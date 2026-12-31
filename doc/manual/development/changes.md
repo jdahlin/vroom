@@ -1,79 +1,73 @@
 # Make a change
 
-This page says where each kind of change goes: the code, the tests, and the pages of the manual.
+Nearly every change to vroom has three parts: the code, [a test](writing-tests.md) that fails without it, and the page in this manual that tells people about it. They go in the same pull request.
 
-A change that a user can see updates the manual in the same pull request. That means a new feature, a different default or message, or a limit that's gone. A refactoring doesn't, and neither does a speedup, or the fix of a bug that no page mentions.
+## An example
 
-Search the manual first. A page may already say that the feature is missing:
+Emscripten passes an option that `v++` used to refuse: `-iwithsysroot`, which names a directory for headers inside the sysroot. It took [40 lines](https://github.com/jdahlin/vroom/commit/d773a4cbcab86011b1b5ca72d077983ddfb5b401) to add.
 
-```sh
-git grep -n NAME -- doc/manual README.md
+All options are rows in [one table](https://github.com/jdahlin/vroom/blob/main/src/command/clang-options.h), so the new one started there. The row has the option's name, says that a directory follows, and has the line that `--help` prints:
+
+```cpp
+Row::joined_or_separate("iwithsysroot", append<&R::sysroot_directories>,
+                        "DIR",
+                        "As -isystem, for DIR below the sysroot"),
 ```
 
-The paths to pages start in `doc/manual/`, and those to code in `src/`.
+A short function then adds the directories to the search, behind those from `-isystem`, because that's the order clang uses.
 
-## Command-line option
+[The test](https://github.com/jdahlin/vroom/blob/main/src/test/command/clang-command-test.cpp) runs the command line through the same parser, and checks which directories come out. The manual already had a page about [directories for headers](../options/include-directories.md), so the option became one row in its table.
 
-- Code: a row in `command/clang-options.h`. The feature's code reads the value from there, never from the environment.
-- Tests: `vtest --tests -R driver`, and a test of what the option does.
-- Manual: a page in `options/`, and a row in `options.md`. If the option did nothing until now, take it out of `options/not-implemented.md` and change `option-support.md`.
+Most changes look like this one. The hard part is finding the place, and the rest of this page is about that.
 
-## Warning
+## Options
 
-- Code: the check goes where the mistake is seen, usually in `frontend/cplusplus/sema/rules/`, or in `frontend/cplusplus/c/` for C. `vtest --gen diagids` then updates `diag/diagnostic-ids.h`.
-- Tests: `vtest diag`.
-- Manual: a page in `warnings/`, and a row in `warnings.md` with the languages and targets that it works for. The text that `--explain` prints is in `doc/diag/`.
+An option starts as a row in the table from the example. If it's about one optimization, it has a row in [the list of optimization options](https://github.com/jdahlin/vroom/blob/main/src/vroom/codegen-options.cpp) as well.
 
-Use the name that clang has for the warning.
+Give it a page in the manual, or a place on the page of an option close to it, and add it to [the list of options](../options.md). Some options used to be accepted without doing anything. If yours is one of them, take it off [the list of options that do nothing](../options/not-implemented.md).
 
-## Language feature
+## Warnings
 
-- Code: for C++, the parser is in `frontend/cplusplus/parser/`, the analysis in `frontend/cplusplus/sema/`, and the step to VIR in `sema/lower/`. For C, it's in `frontend/cplusplus/c/` and `codegen/walk/`. Cite the standard where the code follows it, as [Specifications](specifications.md) shows.
-- Tests: `vtest cxx-run`, `sema`, and `cxx-spec` for C++, and `vcc`, `gcc`, and `tcc` for C.
-- Manual: `language-standards.md`. For something that GCC or clang added, change its row in `extensions.md` or in a page in `extensions/`.
+A warning belongs next to the code that already knows about the mistake. For C++, that's usually among [the rules of the language](https://github.com/jdahlin/vroom/tree/main/src/frontend/cplusplus/sema/rules). C has [its own directory](https://github.com/jdahlin/vroom/tree/main/src/frontend/cplusplus/c). Use clang's name for the warning, so that people's build files keep working.
 
-## VIR instruction
+Then write its page, and add it to [the list of warnings](../warnings.md). Say whether it works in C, in C++, or both. If you have more to explain, write [a page for `--explain`](https://github.com/jdahlin/vroom/tree/main/doc/diag), which the compiler can print.
 
-- Code: its name in `include/vir/vir.h`, and a row in `include/vir/opcode-table.h`. The printer, parser, and verifier then know it. Each processor's code in `arch/` has to handle it too.
-- Tests: `vtest vir`, `vir-shape`, and `vir-equiv`.
-- Manual: a section on the page for its group in `vir/instructions/`, and a line in `vir/instructions.md`. Change `doc/SPEC-vir.md` as well.
+## Language features
 
-## Optimization pass
+A new piece of C++ goes through three steps. [The parser](https://github.com/jdahlin/vroom/tree/main/src/frontend/cplusplus/parser) reads the syntax and nothing more. [The analysis](https://github.com/jdahlin/vroom/tree/main/src/frontend/cplusplus/sema) finds out what it means, and [lowering](https://github.com/jdahlin/vroom/tree/main/src/frontend/cplusplus/sema/lower) turns it into VIR. Say in the code [which paragraph of the standard](specifications.md) you're following. The next person has to be able to check it.
 
-- Code: one file in `vir/pass/`, and a row in `codegen/vir/pass-table.cpp`. A pass for one processor goes in `arch/CPU/vir/`. An option for the pass has its row in `vroom/codegen-options.cpp`.
-- Tests: `change-*.vir` and `keep-*.vir`, as in [Write a test](writing-tests.md#test-an-optimization).
-- Manual: a page in `passes/` with VIR before and after, a row in `passes.md`, and the lists in `options/optimization-level.md`. If programmers should write their code in another way because of it, say so in `optimization/`.
+In the manual, features of the standard are in [Language standards](../language-standards.md). What GCC and clang have added is in [Extensions](../extensions.md), where the tables say what works in which language.
 
-## Code generation
+## The optimizer
 
-- Code: `arch/CPU/`, or `codegen/` for what all processors share.
-- Tests: `vtest cxx-run` and `vcc` with `-O 0`, `1`, `2`, and `3`. Add a test that fails without the change, in `asm-shape`, `vir-shape`, or as a program to run.
-- Manual: `processors/`, if it's about a feature, the name of a processor, or intrinsics.
+[A pass](https://github.com/jdahlin/vroom/tree/main/src/vir/pass) is one file that takes a function in VIR and leaves a better one. [The table of passes](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp) says in which order they run, and at which levels.
 
-If you fix wrong code, add an entry to `doc/CODEGEN-miscompiles.md`. Read that file before you redesign a part of the code generator.
+Before you write a new pass, look for one that nearly does the job. [The list of passes](../passes.md) shows what each does to a small function. Your pass needs a page there too, and a place in the lists for [each level](../options/optimization-level.md).
 
-## Calls and layout
+A new VIR instruction is rarer. It gets a row in [the table of instructions](https://github.com/jdahlin/vroom/blob/main/src/include/vir/opcode-table.h), and then every processor needs code for it. Describe it in [the manual](../vir/instructions.md) and in [the specification](https://github.com/jdahlin/vroom/blob/main/doc/SPEC-vir.md).
 
-- Tests: `vtest abi`, and `cxx-mangle-unit` for names.
-- Manual: `abi.md`. Sizes of types are in `platforms.md` and `implementation-defined.md`.
+## Machine code
 
-## Other changes
+Each processor has [its own directory](https://github.com/jdahlin/vroom/tree/main/src/arch). Run the programs at all four levels when you change something there, since each level uses different parts of the compiler. [Run the tests](testing.md) shows how.
 
-| Change | Tests | Manual |
-| --- | --- | --- |
-| Preprocessor or lexer | `src/scripts/vcc-diff.py cmp`, which compares the tokens with clang's | `extensions.md`, for a new directive |
-| Assembler | `vas-obj` | `assembler-linker.md` |
-| Linker | `vlink-opts`, `vlink-dyn` | `assembler-linker.md`, and `platforms/` for one system |
-| Target system, or how libraries are found | the tests that you can run there | `platforms/` |
-| `vbuild` | the suites whose names start with `vbuild` | `vbuild.md` |
-| Environment variable for users | a test that sets it | `environment.md` |
-| A stage that moves, or a new one | all that use it | `architecture.md` |
-| A project that builds now, or a known problem that's gone | the project's own | `programs.md`, `problems.md` |
+If the compiler made a program that gives the wrong answer, add your bug to [the list of miscompiles](https://github.com/jdahlin/vroom/blob/main/doc/CODEGEN-miscompiles.md). It says what went wrong in the past, so read it before you redesign something.
 
-## What to write
+What users need to know is in [Processors](../processors.md). How functions are called and data is laid out is in [Binary compatibility](../abi.md).
 
-Try everything that you write down, and paste the real output. `__has_attribute` and `__has_builtin` give clang's answers, so they don't prove that something works.
+## Everything else
 
-Say whether it works in C, in C++, and on which targets. What doesn't work yet goes last on the page.
+[The assembler and the linker](../assembler-linker.md) share a page. What only one system has is under [Platforms](../platforms.md).
 
-A new page needs an entry in `zensical.toml`. The `README.md` at the top has tables of its own, so change those too. [`STYLE-docs.md`](https://github.com/jdahlin/vroom/blob/main/doc/STYLE-docs.md) says how to write.
+When you move a stage of the compiler, the drawings in [Architecture](../architecture.md) have to follow. And if you get rid of a [known problem](../problems.md), enjoy deleting it.
+
+## When to leave the manual alone
+
+Users don't notice a refactoring. They don't read about a speedup either, or about a bug that was fixed before anybody wrote it down. Those need no words here.
+
+For anything else, search the manual before you write. It may already say that your feature is missing:
+
+```sh
+git grep -n iwithsysroot -- doc/manual README.md
+```
+
+Run every command that you put on a page, and paste what it really printed. [The style guide](https://github.com/jdahlin/vroom/blob/main/doc/STYLE-docs.md) is short, and worth reading once.

@@ -1,43 +1,33 @@
 # Report and pick issues
 
-What's left to do is in the [issues on GitHub](https://github.com/jdahlin/vroom/issues). Write each one for somebody who has read nothing else. If you only want to report a bug in vroom, [Known problems and reporting bugs](../problems.md) is shorter.
+Everything that's left to do is an [issue on GitHub](https://github.com/jdahlin/vroom/issues). This page is about writing one that somebody else can fix. If you only want to report a bug you ran into, [Known problems and reporting bugs](../problems.md) is shorter.
 
-## Before you write one
+## Imagine a stranger
 
-- Try it with the current `main`. If you've only read the code, say so: "By reading, not reproduced."
-- Search the open and closed issues. If your case belongs to one that exists, add it there.
-- If you can fix it in the change that you're making, do that instead.
+The person who picks up your issue may not know the code, and can't ask you what you meant. [Issue 1825](https://github.com/jdahlin/vroom/issues/1825) is a good one to copy.
 
-## What's in it
+Begin with what goes wrong and why it matters. Two or three sentences are enough. Then show the smallest program that has the problem. Making it small takes work, but it saves the next person more.
 
-[Issue 1825](https://github.com/jdahlin/vroom/issues/1825) is a good model. It has these parts:
+After that come three headings. Under Today, write the command that you ran and the exact message or number that you got, with the commit and the target. Under Done when, write how somebody can see that it's fixed. Under Context, link to what they'd want to look at.
 
-1. The problem and why it matters, in two or three sentences.
-2. The smallest program that shows it.
-3. Under **Today**, what you ran, and the exact message or value, with the commit and the target.
-4. Under **Done when**, a result that somebody can check, and the test that shows it.
-5. Under **Context**, links to the commit, the file, or the section of the standard.
+Give the issue a title that says what the user sees. "`v++` crashes on an empty file" is better than the name of the function you suspect.
 
-The forms on GitHub ask for the same things. `gh issue create` doesn't show them.
+Resist guessing about the cause. A wrong guess sends people to the wrong place. If you're sure, link to the line.
 
-Keep to one problem in each issue. The title says what goes wrong, as in `v++ x.cpp -o /dev/null fails`, and not which function to change. Leave out guesses at the cause. If you've confirmed the cause, one sentence with a link to the line is enough.
+## Before you send it
 
-Give it the label `bug` or `enhancement`, and one label that starts with `area:`. Say what the effect is: wrong code, a crash, or a valid program that's refused.
+Try it with the newest version, and search the closed issues too. If somebody has already reported it, add your example there.
 
-## Afterwards
+One issue has one problem. If you've found five, write five. They'll be fixed by different people at different times.
 
-If a fact changes, correct the text of the issue instead of adding a comment. Comments about progress don't help the next reader.
+## While it's open
 
-The pull request that solves it says `Fixes #1825`. If you close an issue by hand, name the commit that fixed it, or the reason.
+When you learn something new, change the text of the issue. Nobody wants to read twenty comments to find out what's still true.
 
-## In the code
-
-Where the code shows the gap, leave a comment with the issue's number:
+You can point to the issue from the code, at the place where the fix would go:
 
 ```cpp
 // TODO: #12345 the count wraps from 65,280 sections; needs SHT_SYMTAB_SHNDX
 ```
 
-Write it once, where the fix would go. The fix takes it away again, so run `git grep '#12345'` before you close the issue. Don't write a `TODO` without an issue.
-
-A plan for larger work is a document, `doc/PLAN-NAME.md`, that links to the issues for its steps. It's deleted when the work is done.
+Remove the comment with the fix. If the pull request says `Fixes #12345`, GitHub closes the issue when it merges.

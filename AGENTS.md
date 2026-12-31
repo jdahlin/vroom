@@ -122,5 +122,8 @@ An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the
   or a specification.
 - Commit after each completed step, saying what changed and how it was verified.  Nothing under
   a `build/` directory is committed.
+- CI: a fast test that needs only the checkout goes in `src/ci-tests.cmake`; a new job for pull
+  requests goes in the `needs` of `required` (`.github/workflows/premerge.yml`).  Look at
+  `postmerge.yml` and `macos.yml` after landing, and fix forward.
 - Every pull request's base is main, also one on top of another's branch (say "on top of #N");
   another base only when the user asks for it.

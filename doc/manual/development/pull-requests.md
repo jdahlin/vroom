@@ -1,66 +1,45 @@
 # Pull requests
 
-This page is about what happens between your first commit and `main`.
+This page follows a change from your computer to the main branch.
 
-## Install the checks
+## On your computer
+
+Install the checks once. You need `pre-commit`, which is [a Python package](https://pre-commit.com):
 
 ```sh
 pre-commit install
 ```
 
-You need the Python package `pre-commit`. From then on, each commit formats the files that you changed, and checks them. If a check changes a file, there's no commit yet: look at the change, stage it, and commit again.
+Each commit is then formatted and checked. If a check changes one of your files, the commit doesn't happen. Look at what it did, add the file again, and commit once more.
 
-## Commit and open it
+Small commits are easier to review than one large one. Say in the message what you changed and how you know it works.
 
-Make a commit for each finished step. The message says what changed and how you know that it works.
+## Open it
 
-The base is always `main`, also when your change needs another pull request that isn't merged. Write "On top of" and its number in the description.
+Open the pull request against the main branch, even if it builds on another one that isn't merged yet. Mention the other one in the description.
 
-## Tests that run
+GitHub doesn't run every test at this point, since that would keep you waiting. It [builds vroom](https://github.com/jdahlin/vroom/blob/main/.github/workflows/premerge.yml) with clang, GCC, and Microsoft's compiler, and runs the tests most likely to find something. A change to machine code gets more tests, and a change to the manual only builds this website.
 
-| When | What runs |
-| --- | --- |
-| On a pull request | builds with clang and GCC, the tests that don't depend on a processor, most tests on arm64, and a build on Windows |
-| On a pull request that changes `vir/`, `arch/`, or `codegen/` | also the tests on x86-64, and each pass against VIR's interpreter |
-| On a pull request that changes only documentation | the website and Vale |
-| After it's merged | everything, with macOS, Windows, WebAssembly, musl, and the sanitizers |
-| Every night | all programs at every level on every target, the projects in `packages/`, and new random programs |
-
-To run the same tests as one of the jobs, use its preset:
+If a test fails there and you can't see why, run the same job at home:
 
 ```sh
 cd src && cmake --workflow --preset x86
 ```
 
-The jobs are in `.github/workflows/`: `premerge.yml`, `postmerge.yml`, `macos.yml`, and `nightly.yml`. A new job for pull requests also goes in the list `needs` of the job `required`. A new test that's fast and needs only the repository goes in `src/ci-tests.cmake`.
+## Review
 
-The jobs for MinGW, in `win64.yml`, are turned off for now.
+Read all the comments before you answer the first one. Reviewers can be wrong, so check each claim against the code.
 
-You can start the nightly tests by hand:
+Fix what's right. If a suggestion goes against [the rules for the code](code.md), say so in one line and move on. If it's a good idea about something else, [write an issue](issues.md) instead of making the pull request larger.
 
-```sh
-gh workflow run nightly.yml -f only=random -f seed=7
-```
+## Merging and after
 
-## Merge it
-
-`main` takes only pull requests, and the check `required` has to pass. This merges when it does:
+GitHub can merge it for you when the required tests pass:
 
 ```sh
-gh pr merge 1825 --merge --auto
+gh pr merge --merge --auto
 ```
 
-Your change can still break something that only runs afterwards. Look at `postmerge.yml` and `macos.yml` when it's in. If it broke something, fix it with a new pull request.
+[The rest of the tests](https://github.com/jdahlin/vroom/blob/main/.github/workflows/postmerge.yml) start when your change is in: macOS, all of Windows, WebAssembly, and the sanitizers. Look at [the results](https://github.com/jdahlin/vroom/actions) afterwards. If your change broke one, it's yours to fix.
 
-## Review comments
-
-Read all comments before you merge, and handle them together. Check each one against the code first, or against clang when it's about behavior, since the reviewer can be wrong.
-
-| Comment | What to do |
-| --- | --- |
-| A real bug, a crash, a missed error, or a page that's no longer true | fix it here, with a test |
-| Against the [rules for the code](code.md), or away from what clang does | decline, with the reason in one line |
-| Style that a check already decides, or a refactoring for later needs | decline |
-| Right, but about something else | [write an issue](issues.md), and link to it |
-
-Close each thread when you've pushed the fix or answered.
+Every night, [a longer run](https://github.com/jdahlin/vroom/blob/main/.github/workflows/nightly.yml) builds real projects and thousands of random programs.
