@@ -301,6 +301,8 @@ inline bool file_map_private_at(int fd, void *at, size_t n)
 }
 inline void file_unmap_read(const void *p, size_t n)
 {
+    if (!p) /* (as memory_unmap) */
+        return;
     munmap(const_cast<void *>(p), n);
 }
 
@@ -334,6 +336,8 @@ inline void *file_map_write(int fd, size_t size)
 }
 inline bool file_unmap_write(void *p, size_t size)
 {
+    if (!p) /* (as memory_unmap) */
+        return true;
     return munmap(p, size) == 0;
 }
 

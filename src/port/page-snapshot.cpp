@@ -44,7 +44,8 @@ void *page_snapshot_map(int snapshot, size_t n, size_t room)
 
 void page_snapshot_unmap(void *p, size_t room)
 {
-    munmap(p, room);
+    if (p) /* (as host::memory_unmap) */
+        munmap(p, room);
 }
 
 void page_snapshot_close(int snapshot)

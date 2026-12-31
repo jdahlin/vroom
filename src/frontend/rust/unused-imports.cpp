@@ -183,6 +183,8 @@ void UnusedImports::report(uint32_t first, uint32_t last)
             for (const char c : part)
                 list.push_back(c);
     }
+    if (list.empty())
+        return;
     const char *plural = "";
     if (texts.size() > 1)
         plural = "s";
