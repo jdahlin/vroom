@@ -14,7 +14,8 @@ AGENTS.md asks, and checked in:
                                  name this script (the parser's and
                                  analysis's own, after them, are written
                                  there by hand and kept)
-  intro/diagnostic-groups.h      every -W group with the groups it turns on
+  ../../include/frontend/
+  diagnostic-groups.h            every -W group with the groups it turns on
   lexer/keyword.h                every keyword spelling in TokenKinds.def with
                                  clang's token name and its KEY* flags
   lexer/identifier.h             XID_Start and XID_Continue as code point
@@ -26,7 +27,8 @@ AGENTS.md asks, and checked in:
                                  syllables are computed (Unicode 3.12)
   preprocessor/predefined-macros.inc   clang's predefined macros per mode
   ext/clang/feature-checks.h     clang's nonzero answers to __has_feature,
-                                 __has_builtin, ... per mode
+                                 __has_builtin, ... per mode (but for
+                                 attributes: frontend/attribute-names.h)
 
 The other .h files are whole headers (types and an inline constexpr table);
 the .inc files are rows for the macros of several includers.
@@ -70,7 +72,8 @@ OTHER_DIAGNOSTICS = {'warn_float_overflow', 'warn_float_underflow',
                      'ext_for_range'}
 # groups clang defines where a diagnostic uses them, not in DiagnosticGroups.td,
 # that the front end issues under
-OTHER_GROUPS = {'psabi'}
+OTHER_GROUPS = {'psabi', 'nonportable-private-apinotes-path',
+                'nonportable-private-system-apinotes-path'}
 
 
 def camel(name):
@@ -104,7 +107,7 @@ def diagnostics(td):
               '#include <array>',
               '#include <stdint.h>',
               '',
-              'namespace cplusplus',
+              'namespace frontend',
               '{',
               '',
               '/* a -W group, by name; the groups it turns on with it, transitively, are',
@@ -138,7 +141,7 @@ def diagnostics(td):
                *group_rows, '});', '',
                'inline constexpr auto diagnostic_group_members = std::to_array<uint16_t>({']
     glines += ['    ' + ' '.join('%d,' % m for m in members[i:i + 16]) for i in range(0, len(members), 16)]
-    glines += ['});', '', '} // namespace cplusplus']
+    glines += ['});', '', '} // namespace frontend']
     return messages, '\n'.join(glines) + '\n'
 
 
@@ -453,24 +456,9 @@ def feature_check_queries():
         queries.append(('feature', m.group(2)))
         queries.append(('extension', m.group(2)))
     attrs = llvm_file('clang/include/clang/Basic/Attr.td')
-    gnu, cxx, c23, declspec = set(), set(), set(), set()
-    for m in re.finditer(r'(GNU|GCC|Clang|CXX11|C23|Declspec)<"([^"]*)"(?:\s*,\s*"([^"]*)")?', attrs):
-        kind, a, b = m.groups()
-        if kind == 'GNU':
-            gnu.add(a)
-        elif kind == 'GCC':
-            gnu.add(a); cxx.add(('gnu', a)); c23.add(('gnu', a))
-        elif kind == 'Clang':
-            gnu.add(a); cxx.add(('clang', a)); c23.add(('clang', a))
-        elif kind == 'CXX11' and b is not None:
-            cxx.add((a, b))
-        elif kind == 'C23' and b is not None:
-            c23.add((a, b))
-        elif kind == 'Declspec':
-            declspec.add(a)
-    queries += [('attribute', n) for n in sorted(gnu)]
-    queries += [('cpp_attribute', f'{ns}::{n}' if ns else n) for ns, n in sorted(cxx)]
-    queries += [('c_attribute', f'{ns}::{n}' if ns else n) for ns, n in sorted(c23)]
+    declspec = set()
+    for m in re.finditer(r'Declspec<"([^"]*)"', attrs):
+        declspec.add(m.group(1))
     queries += [('declspec_attribute', n) for n in sorted(declspec)]
     names = set()
     for f in ('Builtins.td', 'BuiltinsAArch64.td', 'BuiltinsAArch64Base.td', 'Builtins.def',
@@ -499,8 +487,7 @@ FEATURE_CHECKS_NOT_VCCS = set()
 def feature_checks(clang='clang-23'):
     import subprocess
     macro = {'feature': '__has_feature', 'extension': '__has_extension', 'builtin': '__has_builtin',
-             'attribute': '__has_attribute', 'cpp_attribute': '__has_cpp_attribute',
-             'c_attribute': '__has_c_attribute', 'declspec_attribute': '__has_declspec_attribute',
+             'declspec_attribute': '__has_declspec_attribute',
              'constexpr_builtin': '__has_constexpr_builtin'}
     queries = feature_check_queries()
     source = ''.join(f'@{i} {macro[k]}({n})\n' for i, (k, n) in enumerate(queries))
@@ -567,7 +554,7 @@ def main():
     messages, groups = diagnostics(td)
     files = {
         PUBLIC + 'diagnostic-messages.h': messages,
-        'intro/diagnostic-groups.h': groups,
+        '../../include/frontend/diagnostic-groups.h': groups,
         'lexer/keyword.h': keywords(td),
         'lexer/identifier.h': xid(),
         '../lex/character-name-table.h': names(),

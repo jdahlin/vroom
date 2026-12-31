@@ -67,7 +67,7 @@ bool known_id(const Context *c, const char *id)
     if (has_word(c->ids, "{.name = \"", id))
         return true;
     static constexpr std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    char *dir = text_format("%s/src/frontend/c", c->root);
+    char *dir = text_format("%s/src/frontend/cplusplus/c", c->root);
     common::vector<char *> files;
     files_below(dir, suffixes.data(), 2, &files);
     char *quoted = text_format("\"%s\"", id);

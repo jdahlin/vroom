@@ -19,6 +19,7 @@
 
 namespace cc
 {
+enum class AstSymbolKind : uint8_t;
 struct Unit;
 } // namespace cc
 
@@ -41,7 +42,7 @@ struct LinkExportSymbol {
         name_length; /* in the table's names; the name the others know it by */
     uint32_t local;  /* its number in its unit */
     uint32_t flags;  /* cc::AstSymbolFlag*: what a caller asks */
-    uint8_t kind;    /* cc::AstSymbol* */
+    cc::AstSymbolKind kind;
     LinkPlace place;
     uint8_t visibility; /* obj::Stv* */
     uint8_t purity;     /* Attrs::pure */

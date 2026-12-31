@@ -238,10 +238,10 @@ bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
 
     for (unsigned k = 0; k < 2; k++) {
         const cc::Node *operand = ast_node(c, a->ops[k].expr);
-        if (operand->op != cc::AstNodeVariable ||
+        if (operand->op != cc::AstNodeKind::Variable ||
             !codegen_symbol_is_local_variable(c, operand->a) ||
             SymbolInfo::of(c, operand->a, false).storage ==
-                cc::AstStorageRegister ||
+                cc::AstStorageClass::Register ||
             cc::ast_type_qualifiers(operand->ty) ||
             !codegen_type_is_integer(c, operand->ty) ||
             codegen_type_is_bitint(c, operand->ty) ||
@@ -550,6 +550,22 @@ void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
                 e->vir_builder->current_block,
                 codegen::virbuild_bool_lane_load(e, raddr, i));
         q = -1;
+    } else if (codegen::virbuild_small_vector_result(
+                   e, e->walk_state->return_type, &lanes, &es, &stride) &&
+               codegen::virbuild_result_lane_registers(
+                   e, e->walk_state->return_type)) {
+        q = virbuild_treg(e);
+        for (uint32_t i = 0; i < lanes; i++) {
+            at = {.kind = CodegenLvalueRegister,
+                  .register_number = static_cast<uint8_t>(raddr),
+                  .align = 1,
+                  .offset = static_cast<int64_t>(i * es)};
+            virbuild_load(e, q, &at, static_cast<int>(es), false);
+            virbuild_variable_write(
+                e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE) + i,
+                e->vir_builder->current_block,
+                virbuild_register_read(e, q, vir::Type::I64));
+        }
     } else if (codegen::virbuild_small_vector_result(
                    e, e->walk_state->return_type, &lanes, &es, &stride)) {
         uint32_t v = codegen::virbuild_small_vector_result_pack(

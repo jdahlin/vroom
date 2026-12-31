@@ -179,7 +179,7 @@ CustomChecks:
       match callExpr(callee(functionDecl(hasName("buffer_format_append"))), isExpansionInFileMatching("frontend/cplusplus/")).bind("x")
     Diagnostic:
       - BindName: x
-        Message: print(buffer, pieces...) (frontend/cplusplus/print.h) instead of a format string; a width, padding or base keeps the format
+        Message: print(buffer, pieces...) (common/print.h) instead of a format string; a width, padding or base keeps the format
         Level: Warning
   - Name: sort-has-comparator
     # libc++ keeps std::sort with the default less on arithmetic types in its

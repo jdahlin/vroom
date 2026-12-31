@@ -68,7 +68,7 @@ bool virbuild_function_finish(CodegenContext *e)
     vir::Function *f = &context->f;
 
     if (context
-            ->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
+            ->eh_used) { /* exceptions: the personality routine (frontend/cplusplus/c ast_builder_exceptions_ready) */
         f->flags |= vir::VirFunctionFlagEh;
         f->personality =
             reference_make(CodegenReferenceSymbol, c->eh_personality_sym);

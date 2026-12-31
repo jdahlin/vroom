@@ -33,6 +33,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include "feature-checks.h"
+#include "frontend/attribute-names.h"
 
 module cplusplus;
 
@@ -102,27 +103,9 @@ int compare_check(CheckKind kind, const char *name, size_t n,
     return 0;
 }
 
-/* the attributes clang has for WebAssembly alone (the table is arm64's) */
-bool is_wasm_attribute(CheckKind kind, std::string_view name)
-{
-    constexpr std::string_view scope = "clang::";
-
-    if (kind == CheckKind::CppAttribute || kind == CheckKind::CAttribute) {
-        if (!name.starts_with(scope))
-            return false;
-        name.remove_prefix(scope.size());
-    } else if (kind != CheckKind::Attribute) {
-        return false;
-    }
-    return name == "export_name" || name == "import_module" ||
-           name == "import_name";
-}
-
 int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
                const char *name, size_t n)
 {
-    if (b.wasm && is_wasm_attribute(kind, {name, n}))
-        return 1;
     size_t lo = 0, hi = std::size(feature_checks);
     uint64_t bit = check_variant(b);
     /* the rows of one operand are adjacent (one per value) */
@@ -186,7 +169,9 @@ static bool convention_not_had(const ImplementationDefinedBehavior &b,
 bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length)
 {
-    return answer(b, CheckKind::Attribute, name, length) != 0;
+    return frontend::attribute_is_known(
+        frontend::AttributeSpelling::Gnu,
+        frontend::attribute_normalized({name, length}), b.target);
 }
 
 int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
@@ -195,7 +180,8 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
     if (target_without_musttail(b, "musttail", name, length) ||
         convention_not_had(b, name, length))
         return 0;
-    return answer(b, CheckKind::Attribute, name, length);
+    return frontend::attribute_answer(frontend::AttributeQuery::Gnu,
+                                      {name, length}, b.target);
 }
 
 /* builtins clang has and this front end does not: the answer is 0, so that a
@@ -344,13 +330,13 @@ int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *operand, size_t length,
                                   bool c_attribute)
 {
-    CheckKind kind = CheckKind::CppAttribute;
+    auto query = frontend::AttributeQuery::Cxx;
     if (c_attribute)
-        kind = CheckKind::CAttribute;
+        query = frontend::AttributeQuery::C;
     if (target_without_musttail(b, "clang::musttail", operand, length) ||
         convention_not_had(b, operand, length))
         return 0;
-    return answer(b, kind, operand, length);
+    return frontend::attribute_answer(query, {operand, length}, b.target);
 }
 
 int64_t clang_declspec_attribute_value(const ImplementationDefinedBehavior &b,
@@ -398,6 +384,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
         b.char8_t_keyword = (o->cxx_dialect & pp::CxxDialectChar8) != 0;
     b.exceptions = !(o->cxx_dialect & pp::CxxDialectNoExceptions);
     b.rtti = !(o->cxx_dialect & pp::CxxDialectNoRtti);
+    b.target = o->target;
     b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
     b.wasm = pp::target_is_wasm(o->target);
     if (b.x86_64 && o->x86_features)

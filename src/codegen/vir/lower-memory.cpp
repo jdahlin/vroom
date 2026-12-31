@@ -44,7 +44,7 @@ void virbuild_debug_locals_place(CodegenContext *e, const int64_t *offsets)
                         d.constant.b != 0 &&
                         ast_type_kind(
                             c, SymbolInfo::of(c, l.symbol, false).type) !=
-                            cc::AstTypePointer;
+                            cc::AstTypeKind::Pointer;
                     l.is_placed = true;
                 }
     codegen::SlotAtOffset *index = codegen::slots_by_offset(context);
@@ -1170,12 +1170,12 @@ bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
         } else {
             ty = vir::Type::I32;
         }
-    } else if (ast_type_kind(c, t) == cc::AstTypeFloat)
+    } else if (ast_type_kind(c, t) == cc::AstTypeKind::Float)
         ty = vir::Type::F32;
-    else if (ast_type_kind(c, t) == cc::AstTypeDouble)
+    else if (ast_type_kind(c, t) == cc::AstTypeKind::Double)
         ty = vir::Type::F64;
-    else if (ast_type_kind(c, t) == cc::AstTypeFloat16 ||
-             ast_type_kind(c, t) == cc::AstTypeBfloat16)
+    else if (ast_type_kind(c, t) == cc::AstTypeKind::Float16 ||
+             ast_type_kind(c, t) == cc::AstTypeKind::Bfloat16)
         ty = vir::Type::I32; /* (a half's bits, SPEC-vir.md 7.6) */
     else if (codegen_type_is_externref(c, t))
         ty = vir::Type::Externref;

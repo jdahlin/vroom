@@ -199,48 +199,48 @@ static void debug_prebuilt_operands(CodegenContext *e, const cc::Node *x,
     auto visit = [&](uint32_t n) { debug_prebuilt_statement(e, n, function); };
 
     switch (x->op) {
-    case cc::AstNodeCall:
+    case cc::AstNodeKind::Call:
         visit(x->a);
         [[fallthrough]];
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Builtin:
         for (uint32_t i = 0; i < x->c; i++)
             visit(c->lists[x->b + i]);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         for (uint32_t i = 0; i < x->c; i++)
             if (x->aux == 1)
                 visit(c->lists[x->b + 3 * i + 2]);
             else
                 visit(c->lists[x->b + i]);
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         visit(x->a);
         visit(x->b);
         visit(x->c);
         break;
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeAssign:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
-    case cc::AstNodeCallInto:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
+    case cc::AstNodeKind::CallInto:
         visit(x->a);
         visit(x->b);
         break;
-    case cc::AstNodeMember:
-    case cc::AstNodeUnary:
-    case cc::AstNodeCast:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeStatementExpression:
-    case cc::AstNodeCompoundLiteral:
-    case cc::AstNodeVaArg:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::StatementExpression:
+    case cc::AstNodeKind::CompoundLiteral:
+    case cc::AstNodeKind::VaArg:
         visit(x->a);
         break;
     default:
@@ -257,52 +257,53 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
         return;
     const cc::Node *x = &c->nodes[n];
 
-    if (x->op < cc::AstNodeBlock) {
+    if (x->op < cc::AstNodeKind::Block) {
         debug_prebuilt_operands(e, x, function);
         return;
     }
     uint32_t scope = codegen_debug_statement_enter(e, n, function);
 
     switch (x->op) {
-    case cc::AstNodeDeclaration: {
+    case cc::AstNodeKind::Declaration: {
         const cc::Sym *y = &c->syms[x->a];
 
         if (codegen_symbol_is_local_variable(c, x->a) &&
-            y->kind == cc::AstSymbolVariable)
+            y->kind == cc::AstSymbolKind::Variable)
             codegen_debug_local_add(e, x->a, 0, false, false);
-        if (y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern)
+        if (y->sc != cc::AstStorageClass::Static &&
+            y->sc != cc::AstStorageClass::Extern)
             debug_prebuilt_statement(e, x->b, function);
         break;
     }
-    case cc::AstNodeBlock:
+    case cc::AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             debug_prebuilt_statement(e, c->lists[x->b + i], function);
         break;
-    case cc::AstNodeExpression:
-    case cc::AstNodeGotoIndirect:
-    case cc::AstNodeReturn:
+    case cc::AstNodeKind::Expression:
+    case cc::AstNodeKind::GotoIndirect:
+    case cc::AstNodeKind::Return:
         debug_prebuilt_statement(e, x->a, function);
         break;
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::If:
         debug_prebuilt_statement(e, x->a, function);
         debug_prebuilt_statement(e, x->b, function);
         debug_prebuilt_statement(e, x->c, function);
         break;
-    case cc::AstNodeWhile:
-    case cc::AstNodeDo:
-    case cc::AstNodeSwitch:
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Do:
+    case cc::AstNodeKind::Switch:
         debug_prebuilt_statement(e, x->a, function);
         debug_prebuilt_statement(e, x->b, function);
         break;
-    case cc::AstNodeFor:
+    case cc::AstNodeKind::For:
         debug_prebuilt_statement(e, x->a, function);
         debug_prebuilt_statement(e, x->b, function);
         debug_prebuilt_statement(e, c->lists[x->c], function);
         debug_prebuilt_statement(e, c->lists[x->c + 1], function);
         break;
-    case cc::AstNodeLabel:
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
+    case cc::AstNodeKind::Label:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
         debug_prebuilt_statement(e, x->c, function);
         break;
     default:
@@ -451,7 +452,7 @@ uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
 
     if (!e->unit->debug_frames || !n)
         return outer;
-    if (c->nodes[n].op == cc::AstNodeBlock) {
+    if (c->nodes[n].op == cc::AstNodeKind::Block) {
         if (n == c->syms[function].body)
             return outer;
         codegen_debug_scope_open(e);

@@ -7,19 +7,6 @@ namespace vtest_suite
 namespace
 {
 
-/* the c2y caches choose their mode once per process: replay is a run of its own */
-const std::array<RunStep, 1> cache_replay_steps = {
-    {{.name = "c2y-cache-replay",
-      .suite = "c2y-cache",
-      .environment = {{{.name = "VCC_DR", .value = "1"},
-                       {.name = "VCC_DR_GAIN", .value = "0"}}}}}};
-NamedRun cache_replay = {
-    .name = "cache-replay",
-    .about = "the c2y caches in replay mode (VCC_DR=1, VCC_DR_GAIN=0)",
-    .steps = cache_replay_steps.data(),
-    .step_count = cache_replay_steps.size()};
-NamedRunRegistration cache_replay_registration(&cache_replay);
-
 /* -O0 also fills regions handed back to the pool with 0xa5 (the compiles share one process) */
 const std::array<RunStep, 4> cxx_run_steps = {
     {{.name = "O0",
@@ -82,12 +69,12 @@ const std::array<RunStep, 2> env_ab = {
      {.name = "set",
       .suite = "probe-env",
       .arguments = {"-k", "expect-set"},
-      .environment = {{{.name = "VCC_DR", .value = "0"}}}}}};
+      .environment = {{{.name = "VCC_SYNTAX_RELEASE_CHECK", .value = "0"}}}}}};
 const std::array<RunStep, 2> env_ba = {
     {{.name = "set",
       .suite = "probe-env",
       .arguments = {"-k", "expect-set"},
-      .environment = {{{.name = "VCC_DR", .value = "0"}}}},
+      .environment = {{{.name = "VCC_SYNTAX_RELEASE_CHECK", .value = "0"}}}},
      {.name = "unset",
       .suite = "probe-env",
       .arguments = {"-k", "expect-unset"}}}};

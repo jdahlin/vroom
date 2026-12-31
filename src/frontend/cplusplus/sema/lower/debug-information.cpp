@@ -245,14 +245,14 @@ DebugInformation::RecordedType DebugInformation::unqualified_type(Type type,
     }
     if (type.as_block_pointer())
         return cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     return fundamental(type.fundamental_type());
 }
 
 DebugInformation::RecordedType DebugInformation::bytes(uint64_t count)
 {
     return cc::ast_builder_type_array(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), count,
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedChar), count,
         true);
 }
 
@@ -290,27 +290,27 @@ DebugInformation::represented(FundamentalType which)
 {
     /* by BasicType */
     static constexpr auto kinds =
-        std::to_array<int>({cc::AstTypeVoid,
-                            cc::AstTypeBool,
-                            cc::AstTypeChar,
-                            cc::AstTypeSignedChar,
-                            cc::AstTypeUnsignedChar,
-                            cc::AstTypeShort,
-                            cc::AstTypeUnsignedShort,
-                            cc::AstTypeInt,
-                            cc::AstTypeUnsignedInt,
-                            cc::AstTypeLong,
-                            cc::AstTypeUnsignedLong,
-                            cc::AstTypeLongLong,
-                            cc::AstTypeUnsignedLongLong,
-                            cc::AstTypeInt128,
-                            cc::AstTypeUint128,
-                            cc::AstTypeBfloat16,
-                            cc::AstTypeFloat16,
-                            cc::AstTypeFloat,
-                            cc::AstTypeDouble,
-                            cc::AstTypeLongDouble,
-                            cc::AstTypeFloat128});
+        std::to_array<cc::AstTypeKind>({cc::AstTypeKind::Void,
+                                        cc::AstTypeKind::Bool,
+                                        cc::AstTypeKind::Char,
+                                        cc::AstTypeKind::SignedChar,
+                                        cc::AstTypeKind::UnsignedChar,
+                                        cc::AstTypeKind::Short,
+                                        cc::AstTypeKind::UnsignedShort,
+                                        cc::AstTypeKind::Int,
+                                        cc::AstTypeKind::UnsignedInt,
+                                        cc::AstTypeKind::Long,
+                                        cc::AstTypeKind::UnsignedLong,
+                                        cc::AstTypeKind::LongLong,
+                                        cc::AstTypeKind::UnsignedLongLong,
+                                        cc::AstTypeKind::Int128,
+                                        cc::AstTypeKind::Uint128,
+                                        cc::AstTypeKind::Bfloat16,
+                                        cc::AstTypeKind::Float16,
+                                        cc::AstTypeKind::Float,
+                                        cc::AstTypeKind::Double,
+                                        cc::AstTypeKind::LongDouble,
+                                        cc::AstTypeKind::Float128});
     static_assert(kinds.size() == static_cast<size_t>(BasicType::NullPointer));
     int target = cc::ast_builder_options(&unit)->target;
     BasicType basic = BasicType::None;
@@ -325,7 +325,7 @@ DebugInformation::represented(FundamentalType which)
     switch (basic) {
     case BasicType::NullPointer:
         return cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     case BasicType::VaList:
         return cc::ast_builder_type_va_list(&unit);
     case BasicType::VaListTag:
@@ -428,14 +428,14 @@ DebugInformation::RecordedType DebugInformation::class_type(Class c,
     return classes[c.index()].type;
 }
 
-static int reference_kind(Type type)
+static cc::AstDebugKind reference_kind(Type type)
 {
     auto reference = type.as_reference();
     if (!reference)
-        return cc::AstDebugPlain;
+        return cc::AstDebugKind::Plain;
     if (reference->is_lvalue())
-        return cc::AstDebugReference;
-    return cc::AstDebugRvalueReference;
+        return cc::AstDebugKind::Reference;
+    return cc::AstDebugKind::RvalueReference;
 }
 
 DebugInformation::Member DebugInformation::data_member(DataMember member,
@@ -478,7 +478,7 @@ void DebugInformation::complete(Class c)
     for (BaseClass base : c.bases())
         if (!base.virtual_)
             members.append({.type = class_type(base.base, Described::Now),
-                            .kind = cc::AstDebugBase,
+                            .kind = cc::AstDebugKind::Base,
                             .bit_offset = base.offset * 8});
     if (auto closure = c.closure()) {
         for (auto i = closure->first_capture(); i;
@@ -738,9 +738,9 @@ uint32_t DebugInformation::local(const char *name, size_t length, Type type,
     uint32_t flags = 0;
     if (parameter)
         flags = cc::AstSymbolFlagParameter;
-    uint32_t made =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               recorded(type), cc::AstStorageAuto, flags, 1);
+    uint32_t made = cc::ast_builder_symbol(&unit, cc::AstSymbolKind::Variable,
+                                           name, length, recorded(type),
+                                           cc::AstStorageClass::Auto, flags, 1);
     cc::ast_builder_symbol_debug_kind(&unit, made, reference_kind(type));
     if (parameter)
         parameters.append(made);

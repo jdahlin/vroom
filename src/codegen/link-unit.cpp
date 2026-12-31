@@ -197,13 +197,13 @@ class LinkSymbols
     {
         if (y.attributes->alias)
             return true;
-        if (y.kind == cc::AstSymbolFunction)
+        if (y.kind == cc::AstSymbolKind::Function)
             return (y.flags & cc::AstSymbolFlagDefined) && y.has_body &&
                    !codegen_symbol_is_inline_only(y);
-        return y.kind == cc::AstSymbolVariable &&
+        return y.kind == cc::AstSymbolKind::Variable &&
                ((y.flags &
                  (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) ||
-                (y.local && y.storage == cc::AstStorageStatic));
+                (y.local && y.storage == cc::AstStorageClass::Static));
     }
     void refer(uint32_t s)
     {
@@ -242,38 +242,38 @@ void LinkSymbols::initializer(uint32_t n)
         return;
     const cc::Node &x = c->nodes[n];
     switch (x.op) {
-    case cc::AstNodeVariable:
+    case cc::AstNodeKind::Variable:
         if (in_data && x.a < codegen_symbol_count(c))
             (*in_data)[codegen_symbol_canonical(c, x.a)] = 1;
         refer(x.a);
         break;
-    case cc::AstNodeCompoundLiteral: /* (b: the object it makes) */
+    case cc::AstNodeKind::CompoundLiteral: /* (b: the object it makes) */
         refer(x.b);
         initializer(x.a);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         for (uint32_t i = 0; i < x.c; i++)
             if (x.aux == 1)
                 initializer(c->lists[x.b + 3 * i + 2]);
             else
                 initializer(c->lists[x.b + i]);
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         initializer(x.c);
         [[fallthrough]];
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
         initializer(x.b);
         [[fallthrough]];
-    case cc::AstNodeMember:
-    case cc::AstNodeUnary:
-    case cc::AstNodeCast:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
         initializer(x.a);
         break;
     default:
@@ -317,9 +317,9 @@ void LinkSymbols::find()
         const uint32_t s = work.back();
         work.pop_back();
         const SymbolInfo y = SymbolInfo::of(c, s, false);
-        if (!c->from_ast_builder && y.kind == cc::AstSymbolVariable)
+        if (!c->from_ast_builder && y.kind == cc::AstSymbolKind::Variable)
             initializer(y.body);
-        if (saves && y.kind == cc::AstSymbolFunction && y.has_body &&
+        if (saves && y.kind == cc::AstSymbolKind::Function && y.has_body &&
             (y.flags & cc::AstSymbolFlagDefined) &&
             !(c->prebuilt_functions && c->prebuilt_functions->find(s)))
             is_saved = virbuild_function_save(saves, s) && is_saved;
@@ -368,7 +368,8 @@ void LinkSymbols::print(common::Buffer *out)
         const bool here = seen[s] & Emitted;
         const bool weak =
             y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce);
-        if (!y.name || y.local || (y.storage == cc::AstStorageStatic && !weak))
+        if (!y.name || y.local ||
+            (y.storage == cc::AstStorageClass::Static && !weak))
             continue;
         const char *binding = "\t.globl\t";
         if (weak && (here || (y.flags & cc::AstSymbolFlagWeak)))
@@ -387,7 +388,7 @@ void LinkSymbols::print(common::Buffer *out)
         }
         if (here) {
             const char *section = "\t.data\n", *type = ",@object\n";
-            if (y.kind == cc::AstSymbolFunction) {
+            if (y.kind == cc::AstSymbolKind::Function) {
                 section = "\t.text\n";
                 type = ",@function\n";
             } else if (y.flags & cc::AstSymbolFlagThread) {
@@ -486,39 +487,39 @@ class InitialNodes
 void InitialNodes::children_keep(const cc::Node &x)
 {
     switch (x.op) {
-    case cc::AstNodeNumber:
-    case cc::AstNodeFloatNumber:
-    case cc::AstNodeBitintNumber:
-    case cc::AstNodeString:
-    case cc::
-        AstNodeVariable: /* (its own value, if it is asked for, is a root: LinkSymbols::initializer) */
-    case cc::AstNodeLabelAddress:
-    case cc::AstNodeZero:
+    case cc::AstNodeKind::Number:
+    case cc::AstNodeKind::FloatNumber:
+    case cc::AstNodeKind::BitintNumber:
+    case cc::AstNodeKind::String:
+    case cc::AstNodeKind::
+        Variable: /* (its own value, if it is asked for, is a root: LinkSymbols::initializer) */
+    case cc::AstNodeKind::LabelAddress:
+    case cc::AstNodeKind::Zero:
         break;
-    case cc::AstNodeMember:
-    case cc::AstNodeCast:
-    case cc::AstNodeUnary:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
-    case cc::AstNodeCompoundLiteral:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::CompoundLiteral:
         keep(x.a);
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         keep(x.c);
         [[fallthrough]];
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
         keep(x.a);
         keep(x.b);
         break;
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Builtin:
         list_keep(x.b, x.c);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         if (x.aux != 1) {
             list_keep(x.b, x.c);
             break;
@@ -555,7 +556,7 @@ static void bodies_drop(cc::Unit *c, const common::vector<uint8_t> &reached)
     for (uint32_t i = 0; i < c->ntlasm; i++)
         needed.keep(c->tlasm[i]);
     for (uint32_t s = 1; s < c->nsym; s++)
-        if (reached[s] && c->syms[s].kind == cc::AstSymbolVariable)
+        if (reached[s] && c->syms[s].kind == cc::AstSymbolKind::Variable)
             needed.keep(c->syms[s].body);
     stencils_keep(c, &needed);
     needed.find();
@@ -571,7 +572,7 @@ static void bodies_drop(cc::Unit *c, const common::vector<uint8_t> &reached)
     bodies.resize(c->nnode);
     for (uint32_t s = 1; s < c->nsym; s++) {
         const cc::Sym &y = c->syms[s];
-        if (y.kind == cc::AstSymbolFunction && y.body)
+        if (y.kind == cc::AstSymbolKind::Function && y.body)
             bodies[y.body] = 1;
     }
     /* (-g has the places of statements, and what an array's size is) */

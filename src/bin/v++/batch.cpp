@@ -7,7 +7,7 @@
 #include <stdlib.h>
 
 #include "common/vector.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 #include "port/clock.h"
 #include "port/fd.h"
@@ -79,12 +79,6 @@ static void statistics_show()
     printf("%s\n", text.data());
     cc::lazy_body_statistics(text.data(), text.size());
     printf("%s\n", text.data());
-    cc::replay_coverage_statistics(text.data(), text.size());
-    if (text[0])
-        printf("%s\n", text.data());
-    cc::replay_statistics(text.data(), text.size());
-    if (text[0])
-        printf("%s\n", text.data());
 }
 
 int batch_run(const command::CommandLine &line)

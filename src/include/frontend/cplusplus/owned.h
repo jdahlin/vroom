@@ -21,6 +21,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
 
 #include <atomic>
+#include "common/buffer.h"
 #include "common/bytes.h"
 #include "common/owned-array.h"
 #include "port/job-regions.h"
@@ -303,52 +304,7 @@ template <typename T> class ScratchFrame
     uint32_t count = 0;
 };
 
-/*
- * A vbuffer whose storage is freed with the owner.  The first bytes are in
- * the owner itself (VBUFFER_INLINE): most buffers hold one spelling or one
- * path, and a function that makes one for every token must not allocate for
- * it.  An owner therefore does
- * not move.
- */
-class OwnedBuffer
-{
-  public:
-    OwnedBuffer()
-    {
-        common::buffer_inline(&buffer, first_bytes, sizeof first_bytes);
-    }
-    ~OwnedBuffer()
-    {
-        common::buffer_release(&buffer);
-    }
-    OwnedBuffer(const OwnedBuffer &) = delete;
-    OwnedBuffer &operator=(const OwnedBuffer &) = delete;
-
-    common::Buffer *get()
-    {
-        return &buffer;
-    }
-    common::Buffer *operator->()
-    {
-        return &buffer;
-    }
-    const char *data() const
-    {
-        return buffer.p;
-    }
-    size_t size() const
-    {
-        return buffer.n;
-    }
-    void clear()
-    {
-        buffer.n = 0;
-    }
-
-  private:
-    common::Buffer buffer{};
-    char first_bytes[128];
-};
+using OwnedBuffer = common::OwnedBuffer;
 
 /* one object on the front end's heap rather than on the stack, built in place
    and destroyed with the owner; the reference it hands out replaces the local */

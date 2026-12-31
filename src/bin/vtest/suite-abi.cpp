@@ -114,13 +114,13 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
     collector_cases("abi", collector, h, o, out);
 }
 
-Suite abi_suite = {.name = "abi",
-                   .covers =
-                       "src/arch/a64 src/codegen src/frontend/c src/test/abi",
-                   .about = "calling-convention tests (src/test/abi), caller "
-                            "and callee by vcc, run natively",
-                   .collect = collect_abi,
-                   .native_c = true};
+Suite abi_suite = {
+    .name = "abi",
+    .covers = "src/arch/a64 src/codegen src/frontend/cplusplus/c src/test/abi",
+    .about = "calling-convention tests (src/test/abi), caller "
+             "and callee by vcc, run natively",
+    .collect = collect_abi,
+    .native_c = true};
 SuiteRegistration abi_registration(&abi_suite);
 
 } // namespace

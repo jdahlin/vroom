@@ -994,16 +994,6 @@ struct Context {
     uint32_t file_count, next_location_base;
     uint64_t tokens_delivered; /* tokens pp_token_next delivered */
     uint64_t tokens_skipped; /* tokens of regions pp_top_region_skip dropped */
-    pp::Hitreg *
-        hit_regions; /* VCC_DRCOV: header-cache hits in delivered positions (pp_hit_regions) */
-    uint32_t hit_region_count, open_hit_count;
-    struct {
-        uint64_t pos;
-        int depth;
-        const void *he;
-        uint32_t base;
-        unsigned ctr;
-    } open_hits[64];       /* hits whose replay is still open */
     pp::Topev *top_events; /* top-level region events (pp_top_events) */
     uint32_t top_event_count;
     uint8_t top_events_full, top_region_recording;
@@ -1305,12 +1295,7 @@ void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
 void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
                                        uint32_t b, uint32_t e);
 void context_pop_to(pp::Context *p, int d);
-inline constexpr auto PP_COVERAGE_HIT_MAX = 65536;
-/* next-token.c: VCC_DRCOV and friends, read once */
-extern int coverage_enabled;
 /* header-skip.c */
-void coverage_hit_begin(pp::Context *p, int d0);
-void coverage_hit_end(pp::Context *p);
 void top_event_record(pp::Context *p, const void *e, uint32_t base,
                             unsigned ctr, uint8_t end, uint8_t hit);
 /* token.c */

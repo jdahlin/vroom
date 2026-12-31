@@ -1,0 +1,47 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" role="img" aria-labelledby="vd-compared-with-clang-t vd-compared-with-clang-d">
+<title id="vd-compared-with-clang-t">What vroom shares with clang and GCC</title>
+<desc id="vd-compared-with-clang-d">What is the same on the outside: options, messages, ABI, libraries. What is its own: front ends, optimizer, assembler, and linker.</desc>
+<text class="head" x="14" y="24">The same on the outside</text>
+<text class="soft small" x="14" y="42">so you can swap the compiler</text>
+<rect class="code" x="14" y="54" width="220" height="46" rx="4"/>
+<text class="mid" x="124" y="74">Options</text>
+<text class="mid soft small" x="124" y="90">clang's command line</text>
+<rect class="code" x="14" y="108" width="220" height="46" rx="4"/>
+<text class="mid" x="124" y="128">Messages</text>
+<text class="mid soft small" x="124" y="144">clang's form, for editors</text>
+<rect class="code" x="14" y="162" width="220" height="46" rx="4"/>
+<text class="mid" x="124" y="182">Object files</text>
+<text class="mid soft small" x="124" y="198">link with those of clang and GCC</text>
+<rect class="code" x="14" y="216" width="220" height="46" rx="4"/>
+<text class="mid" x="124" y="236">Libraries</text>
+<text class="mid soft small" x="124" y="252">libstdc++, libc++, libc</text>
+<text class="head" x="262" y="24">vroom</text>
+<text class="soft small" x="262" y="42">inside</text>
+<text class="head" x="494" y="24">clang</text>
+<text class="soft small" x="494" y="42">inside</text>
+<rect class="new" x="262" y="54" width="212" height="46" rx="4"/>
+<text class="mid" x="368" y="74">Own C and C++ front ends</text>
+<text class="mid soft small" x="368" y="90">parse and check</text>
+<rect class="plain" x="494" y="54" width="212" height="46" rx="4"/>
+<text class="mid" x="600" y="74">Clang front ends</text>
+<text class="mid soft small" x="600" y="90">parse and check</text>
+<rect class="new" x="262" y="108" width="212" height="46" rx="4"/>
+<text class="mid" x="368" y="128">VIR</text>
+<text class="mid soft small" x="368" y="144">one form for all processors</text>
+<rect class="plain" x="494" y="108" width="212" height="46" rx="4"/>
+<text class="mid" x="600" y="128">LLVM IR</text>
+<text class="mid soft small" x="600" y="144">then machine IR</text>
+<rect class="new" x="262" y="162" width="212" height="46" rx="4"/>
+<text class="mid" x="368" y="182">Own assembler</text>
+<text class="mid soft small" x="368" y="198">in the same process</text>
+<rect class="plain" x="494" y="162" width="212" height="46" rx="4"/>
+<text class="mid" x="600" y="182">LLVM's assembler</text>
+<text class="mid soft small" x="600" y="198">in the same process</text>
+<rect class="new" x="262" y="216" width="212" height="46" rx="4"/>
+<text class="mid" x="368" y="236">Own linker</text>
+<text class="mid soft small" x="368" y="252">in the same process</text>
+<rect class="plain" x="494" y="216" width="212" height="46" rx="4"/>
+<text class="mid" x="600" y="236">ld, or lld</text>
+<text class="mid soft small" x="600" y="252">a separate program</text>
+<text class="soft" x="14" y="296">vroom uses none of LLVM's code when it runs.</text>
+</svg>

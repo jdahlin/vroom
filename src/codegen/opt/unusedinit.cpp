@@ -42,25 +42,26 @@ static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
     if (!em_unused_int(c, x->ty))
         return false;
     switch (x->op) {
-    case cc::AstNodeNumber:
+    case cc::AstNodeKind::Number:
         return true;
-    case cc::AstNodeVariable:
+    case cc::AstNodeKind::Variable:
         return codegen_symbol_is_local_variable(c, x->a) &&
                em_unused_int(c, c->syms[x->a].ty) &&
-               c->syms[x->a].sc != cc::AstStorageStatic &&
-               c->syms[x->a].sc != cc::AstStorageExtern &&
+               c->syms[x->a].sc != cc::AstStorageClass::Static &&
+               c->syms[x->a].sc != cc::AstStorageClass::Extern &&
                !codegen_symbol_attributes(c, x->a)->asmname;
-    case cc::AstNodeCast:
-        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastInteger &&
-            x->aux != cc::AstCastBool)
+    case cc::AstNodeKind::Cast:
+        if (x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return false;
         return em_unused_pure(c, x->a, left);
-    case cc::AstNodeUnary:
+    case cc::AstNodeKind::Unary:
         if (x->aux != lex::LexTokenPlus && x->aux != lex::LexTokenMinus &&
             x->aux != lex::LexTokenTilde && x->aux != lex::LexTokenExclamation)
             return false;
         return em_unused_pure(c, x->a, left);
-    case cc::AstNodeBinary:
+    case cc::AstNodeKind::Binary:
         switch (x->aux) {
         case lex::LexTokenPlus:
         case lex::LexTokenMinus:
@@ -79,11 +80,11 @@ static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
             return false;
         }
         [[fallthrough]];
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
         return em_unused_pure(c, x->a, left) && em_unused_pure(c, x->b, left);
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         return em_unused_pure(c, x->a, left) && em_unused_pure(c, x->b, left) &&
                em_unused_pure(c, x->c, left);
     default:
@@ -110,8 +111,10 @@ bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
     y = &c->syms[s];
     a = codegen_symbol_attributes(c, s);
     return codegen_symbol_is_local_variable(c, s) &&
-           y->kind == cc::AstSymbolVariable && y->sc != cc::AstStorageStatic &&
-           y->sc != cc::AstStorageExtern && y->sc != cc::AstStorageTypedef &&
+           y->kind == cc::AstSymbolKind::Variable &&
+           y->sc != cc::AstStorageClass::Static &&
+           y->sc != cc::AstStorageClass::Extern &&
+           y->sc != cc::AstStorageClass::Typedef &&
            !(y->flags & cc::AstSymbolFlagAddressTaken) &&
            em_unused_int(c, y->ty) &&
            !codegen_type_is_variably_modified(c, y->ty) && !a->cleanup &&
@@ -129,9 +132,9 @@ unsigned em_unused_init(CodegenContext *e, const cc::Node *decl, uint32_t fn,
         return EmUnusedOmit;
     /* Brace/zero initializer records belong to the initializer walker, not
 	 * the value emitter. Keep that path rather than treating them as values. */
-    if (ast_node(c, decl->b)->op == cc::AstNodeInitializer ||
-        ast_node(c, decl->b)->op == cc::AstNodeZero ||
-        ast_node(c, decl->b)->op == cc::AstNodeString)
+    if (ast_node(c, decl->b)->op == cc::AstNodeKind::Initializer ||
+        ast_node(c, decl->b)->op == cc::AstNodeKind::Zero ||
+        ast_node(c, decl->b)->op == cc::AstNodeKind::String)
         return EmUnusedKeep;
     /* Evaluating a value rather than an effects-only expression preserves
 	 * internal conversions and traps. The final integer conversion is unused. */

@@ -1,5 +1,5 @@
 /* the C front end's __attribute__((overloadable)) functions, which clang
-   mangles as C++ (frontend/c/mangle.cpp on frontend/itanium/writer.h) */
+   mangles as C++ (frontend/cplusplus/c/mangle.cpp on frontend/itanium/writer.h) */
 #define O __attribute__((overloadable))
 struct S {
     int x;

@@ -1,0 +1,36 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="vd-tail-call-depth-t vd-tail-call-depth-d">
+<title id="vd-tail-call-depth-t">Stack depth with and without tail calls</title>
+<desc id="vd-tail-call-depth-d">A function that calls itself a thousand times uses a thousand frames with normal calls, and one frame with tail calls.</desc>
+<text class="head" x="20" y="24">Normal calls</text>
+<text class="soft small" x="20" y="42">one frame for every call</text>
+<rect class="plain" x="20" y="54" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="72.5">count(1000)</text>
+<rect class="plain" x="20" y="82" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="100.5">count(999)</text>
+<rect class="plain" x="20" y="110" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="128.5">count(998)</text>
+<rect class="plain" x="20" y="138" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="156.5">count(997)</text>
+<text class="mid head" x="125" y="184">. . .</text>
+<rect class="plain" x="20" y="198" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="216.5">count(1)</text>
+<rect class="new" x="20" y="226" width="210" height="28" rx="4"/>
+<text class="mid mono" x="125" y="244.5">count(0)</text>
+<path class="arrow" d="M250 60 L250 243"/>
+<path class="tip" d="M250 250 L245.5 241 L254.5 241 Z"/>
+<text class="soft" x="264" y="150">1,001 frames</text>
+<text class="soft" x="264" y="167">deep</text>
+<text class="head" x="400" y="24">Tail calls</text>
+<text class="soft small" x="400" y="42">the same frame, used again</text>
+<rect class="new" x="400" y="54" width="210" height="28" rx="4"/>
+<text class="mid mono" x="505" y="72.5">count(1000 ... 0)</text>
+<path class="arrow hot" d="M612 62 L642 62 L642 75 L621 75"/>
+<path class="tip hot" d="M614 75 L623 70.5 L623 79.5 Z"/>
+<text class="mono" x="650" y="72">jmp</text>
+<text class="mono" x="400" y="130">void count(int n) {</text>
+<text class="mono" x="400" y="147">  if (n &gt; 0)</text>
+<text class="mono" x="400" y="164">    count(n - 1);</text>
+<text class="mono" x="400" y="181">}</text>
+<text class="soft small" x="400" y="220">The call is the last thing count does, so</text>
+<text class="soft small" x="400" y="237">its frame can go before the next one starts.</text>
+</svg>

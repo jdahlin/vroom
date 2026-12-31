@@ -281,8 +281,8 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/platform/darwin/apple-dialect-",
      .module = Module::Assembler},
 
-    {.start = "src/frontend/c/", .module = Module::C},
-    {.start = "src/include/frontend/c/", .module = Module::C},
+    {.start = "src/frontend/cplusplus/c/", .module = Module::C},
+    {.start = "src/include/frontend/cplusplus/c/", .module = Module::C},
     {.start = "src/include/frontend/ast.h", .module = Module::C},
 
     {.start = "src/codegen/", .module = Module::Codegen},

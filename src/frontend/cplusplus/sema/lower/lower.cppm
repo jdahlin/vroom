@@ -31,7 +31,7 @@ module;
 #include "common/buffer.h"
 #include "common/literal.h"
 #include "frontend/wasm-builtins.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "port/job-regions.h"
 
 module cplusplus:lower;
@@ -47,8 +47,8 @@ extern "C++" {
 #include "codegen/emit.h"
 #include "codegen/lane-operations.h"
 #include "codegen/initializer-section.h"
-#include "frontend/c/cc.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c/cc.h"
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "obj/obj.h"
 #include "back-end.h"
 #include "basic-type.h"

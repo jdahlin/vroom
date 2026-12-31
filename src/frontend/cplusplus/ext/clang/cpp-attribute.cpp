@@ -8,6 +8,8 @@ module;
 #include <string.h>
 #include <string_view>
 
+#include "frontend/attribute-names.h"
+
 module cplusplus;
 
 import :internal;
@@ -26,20 +28,6 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
                             const char *scope, size_t scope_length,
                             const char *name, size_t length)
 {
-    static constexpr struct {
-        const char *name;
-        int64_t value;
-    } table18[] = {
-        {.name = "carries_dependency", .value = 200809},
-        {.name = "deprecated", .value = 201309},
-        {.name = "fallthrough", .value = 201603},
-        {.name = "likely", .value = 201803},
-        {.name = "maybe_unused", .value = 201603},
-        {.name = "no_unique_address", .value = 201803},
-        {.name = "nodiscard", .value = 201907},
-        {.name = "noreturn", .value = 200809},
-        {.name = "unlikely", .value = 201803},
-    };
     /* [impl.clang] __name__ is name, in an attribute-token and in its
        attribute-namespace (__gnu__::__const__ is gnu::const; clang's
        normalization of attribute names), except in std's */
@@ -66,9 +54,9 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
         return 0;
     }
     if (!scope_length)
-        for (const auto &a : table18)
-            if (strlen(a.name) == length && !memcmp(a.name, name, length))
-                return a.value;
+        for (const auto &a : frontend::standard_attribute_values)
+            if (a.cxx && a.name == std::string_view(name, length))
+                return a.cxx;
     /* [ext.clang] the attributes clang recognizes */
     if (!b.has(Extension::ClangFeatureChecks))
         return 0;

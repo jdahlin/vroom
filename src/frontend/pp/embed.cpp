@@ -452,17 +452,10 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 
     port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
-        diag::Info di = {.what = "warning",
-                         .loc = nloc,
-                         .r = nullptr,
-                         .nr = 0,
-                         .fx = nullptr,
-                         .nfx = 0,
-                         .ms = nullptr,
-                         .mlen = 0};
+        diag::Info di = {.what = "warning", .loc = nloc};
 
-        diag::warning_report(&p->diagnostics, "c23-extensions", true, nullptr,
-                             &di, "#embed is a C23 extension");
+        diag::warning_report(&p->diagnostics, "c23-extensions", true, {}, &di,
+                             "#embed is a C23 extension");
     }
     pp::context_directive_line_push(p, c, b, e);
     pp::token_raw_next(p, &t);
@@ -493,13 +486,7 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     f = pp::embed_file_find(p, c, buf.data(), n, angled, &path);
     if (!f) {
         diag::Info di = {.what = "fatal error",
-                         .loc = floc,
-                         .r = nullptr,
-                         .nr = 0,
-                         .fx = nullptr,
-                         .nfx = 0,
-                         .ms = nullptr,
-                         .mlen = 0}; /* (clang: no range for #embed) */
+                         .loc = floc}; /* (clang: no range for #embed) */
 
         diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
                               static_cast<int>(n), buf.data());
@@ -512,14 +499,7 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     if (p->prefix && !pp::embed_path_is_main(p, path)) [[unlikely]]
         pp::prefix_named(p, c, path, false);
     if (!pp::embed_file_map(p, path, &raw_)) {
-        diag::Info di = {.what = "fatal error",
-                         .loc = floc,
-                         .r = nullptr,
-                         .nr = 0,
-                         .fx = nullptr,
-                         .nfx = 0,
-                         .ms = nullptr,
-                         .mlen = 0};
+        diag::Info di = {.what = "fatal error", .loc = floc};
 
         diag::report_extended(&p->diagnostics, &di, "cannot open file '%s': %s",
                               path, strerror(errno));

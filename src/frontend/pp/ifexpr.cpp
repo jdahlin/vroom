@@ -69,23 +69,14 @@ static void suffix_extension_report(pp::Context *p, const pp::Ptok *t,
     bool size = suffix.find_first_of("zZ") != std::string_view::npos;
     bool bit_precise = suffix.find_first_of("bB") != std::string_view::npos;
     int cxx = p->options->cxx;
-    diag::Info at = {.what = "warning",
-                     .loc = t->loc,
-                     .r = nullptr,
-                     .nr = 0,
-                     .fx = nullptr,
-                     .nfx = 0,
-                     .ms = nullptr,
-                     .mlen = 0};
+    diag::Info at = {.what = "warning", .loc = t->loc};
 
     if (size && cxx && (cxx < 23 || cxx >= 98))
-        diag::warning_report(&p->diagnostics, "c++23-extensions", true, nullptr,
-                             &at,
+        diag::warning_report(&p->diagnostics, "c++23-extensions", true, {}, &at,
                              "'size_t' suffix for literals is a C++23 "
                              "extension");
     if (bit_precise && !cxx && !p->options->c23)
-        diag::warning_report(&p->diagnostics, "c23-extensions", true, nullptr,
-                             &at,
+        diag::warning_report(&p->diagnostics, "c23-extensions", true, {}, &at,
                              "'_BitInt' suffix for literals is a C23 "
                              "extension");
 }
@@ -145,16 +136,9 @@ pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 static VNOINLINE VCOLD void
 undefined_identifier_report(pp::Context *p, uint32_t id, uint32_t loc)
 {
-    diag::Info d = {.what = "warning",
-                    .loc = loc,
-                    .r = nullptr,
-                    .nr = 0,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = nullptr,
-                    .mlen = 0};
+    diag::Info d = {.what = "warning", .loc = loc};
 
-    diag::warning_report(&p->diagnostics, "undef", false, nullptr, &d,
+    diag::warning_report(&p->diagnostics, "undef", false, {}, &d,
                          "'%.*s' is not defined, evaluates to 0",
                          static_cast<int>(port::intern_ents[id].len),
                          port::intern_ents[id].s);
@@ -240,19 +224,11 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
         }
     }
     if (cnt > 1 && t->kind == lex::LexTokenCharacter) {
-        diag::Span sp{};
-        diag::Info d = {.what = "warning",
-                        .loc = t->loc,
-                        .r = &sp,
-                        .nr = 0,
-                        .fx = nullptr,
-                        .nfx = 0,
-                        .ms = nullptr,
-                        .mlen = 0};
+        diag::Info d = {.what = "warning", .loc = t->loc};
 
         if (cnt != 4) /* (4: -Wfour-char-constants, off) */
-            diag::warning_report(&p->diagnostics, "multichar", true, nullptr,
-                                 &d, "multi-character character constant");
+            diag::warning_report(&p->diagnostics, "multichar", true, {}, &d,
+                                 "multi-character character constant");
         if (cnt > 4)
             diag::report_at(&p->diagnostics, t->loc, "warning",
                             "character constant too long for its type");
@@ -440,15 +416,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 [[unlikely]] {
                 diag::Info d = {.what = "warning",
                                 .loc = e->lookahead.loc,
-                                .r = nullptr,
-                                .nr = 0,
-                                .fx = nullptr,
-                                .nfx = 0,
-                                .ms = "defined",
-                                .mlen = 7};
+                                .macro_token = {"defined", 7}};
 
                 diag::warning_report(&p->diagnostics, "expansion-to-defined",
-                                     true, nullptr, &d,
+                                     true, {}, &d,
                                      "macro expansion producing 'defined' has "
                                      "undefined behavior");
             }
@@ -764,22 +735,17 @@ static void if_end_check(pp::IfEvaluation *e)
     /* clang: at the token, the operand before it underlined */
     diag::Span sp = {.b = e->primary_first,
                      .e = pp::token_end_find(p, e->primary_last)};
-    diag::Info d2 = {.what = "error",
-                     .loc = e->lookahead.loc,
-                     .r = &sp,
-                     .nr = e->primary_first &&
-                           e->primary_last >= e->primary_first,
-                     .fx = nullptr,
-                     .nfx = 0,
-                     .ms = nullptr,
-                     .mlen = 0};
+    diag::Info d2 = {
+        .what = "error",
+        .loc = e->lookahead.loc,
+        .r = common::vspan(&sp, e->primary_first &&
+                                    e->primary_last >= e->primary_first)};
     char *tmp = VALLOCA(char, e->lookahead.len + 1);
     size_t ml = 0;
 
     if (e->lookahead.flags &
         pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
-        d2.ms = pp::token_spell(&e->lookahead, tmp, &ml),
-        d2.mlen = static_cast<uint32_t>(ml);
+        d2.macro_token = {pp::token_spell(&e->lookahead, tmp, &ml), ml};
 
     diag::report_extended(&p->diagnostics, &d2,
                           "token is not a valid binary operator in a "

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generate frontend/c/fmttab.h: clang's -Wformat answers for printf conversions.
+"""Generate frontend/cplusplus/c/fmttab.h: clang's -Wformat answers for printf conversions.
 
 For every length modifier x conversion x argument type (a representative of
 each class vcc maps an argument to) clang is asked once per target; the table
 keeps, per specification, the expected type as clang prints it, whether the
 length modifier is invalid with the conversion, and per argument type whether
 it mismatches and the fix-it clang suggests.  Run once (needs clang):
-    src/tools/gen-fmttab.py > src/frontend/c/fmttab.h
+    src/tools/gen-fmttab.py > src/frontend/cplusplus/c/fmttab.h
 """
 import os, re, subprocess, sys, tempfile
 
@@ -115,7 +115,7 @@ def main():
     for name, rows in tabs:
         out.append(f'inline constexpr auto format_table_{name} = std::to_array<FormatTableEntry>({{')
         for s, badlen, exp, fix in rows:
-            e = 'nullptr' if exp is None else '"' + exp.replace('"', '\\"') + '"'
+            e = '{}' if exp is None else '"' + exp.replace('"', '\\"') + '"'
             out.append(f'\t{{ .spec={{ "{s}" }}, .badlen={badlen}, .exp={e}, .fix={{ ' + ', '.join(map(str, fix)) + ' } },')
         out.append('});')
     out += ['', '} // namespace cc']

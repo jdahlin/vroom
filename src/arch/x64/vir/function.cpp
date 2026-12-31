@@ -868,7 +868,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
                 x64_vir_parameter(&x64_vir_context, &f->insns[i]).object_size)
                 frame_address[i] = 1;
         x64_vir_context.ret32 =
-            ast_type_kind(e->compile_context, ft->base) != cc::AstTypeVoid &&
+            ast_type_kind(e->compile_context, ft->base) !=
+                cc::AstTypeKind::Void &&
             codegen_type_is_integer(e->compile_context, ft->base) &&
             codegen_type_size(e->compile_context, ft->base) <= 4;
         /* (a result in memory: the return still loads its address) */

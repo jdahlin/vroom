@@ -220,8 +220,6 @@ VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
                 p->owed_spacing |= c->entry->owed_spacing_at_end;
             if (c->top_level == 2)
                 pp::top_event_record(p, c->entry, 0, 0, 1, 1);
-            if (pp::coverage_enabled) [[unlikely]]
-                pp::coverage_hit_end(p);
             p->context_depth--;
             continue;
         }

@@ -85,7 +85,7 @@ struct DebugType {
     cc::AstQualifiedType type;
     uint32_t
         tdef; /* the typedef's entry, | DEBUG_POINTER_TO the pointer's; 0: the type's own */
-    uint8_t reference; /* AST_DEBUG_*REFERENCE: the pointer type is one */
+    cc::AstDebugKind reference; /* the pointer type is one */
 };
 
 struct DebugMember {
@@ -138,7 +138,7 @@ static bool debug_chunk_is_function(const cc::Unit *c,
 
     return !(key & 1) && key < (static_cast<uint64_t>(1) << 62) &&
            SymbolInfo::of(c, static_cast<uint32_t>(key >> 1), false).kind ==
-               cc::AstSymbolFunction;
+               cc::AstSymbolKind::Function;
 }
 
 /* what an address takes in the debug sections */
@@ -517,7 +517,7 @@ static const cc::Ctype *debug_function_type(cc::Unit *c, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_type &&
-        ast_type(c, a->debug_type)->kind == cc::AstTypeFunction)
+        ast_type(c, a->debug_type)->kind == cc::AstTypeKind::Function)
         return ast_type(c, a->debug_type);
     return ast_type(c, SymbolInfo::of(c, s, false).type);
 }
@@ -528,7 +528,7 @@ static cc::AstQualifiedType debug_result_type(cc::Unit *c, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_type &&
-        ast_type(c, a->debug_type)->kind != cc::AstTypeFunction)
+        ast_type(c, a->debug_type)->kind != cc::AstTypeKind::Function)
         return a->debug_type;
     return debug_function_type(c, s)->base;
 }
@@ -551,33 +551,33 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
     uint32_t *slot = &w->type_labels[t];
 
     if (!tdef && !cc::ast_type_qualifiers(t) &&
-        ast_type(c, t)->kind == cc::AstTypeVoid &&
+        ast_type(c, t)->kind == cc::AstTypeKind::Void &&
         !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic))
         return 0;
     if (tdef & DEBUG_POINTER_TO)
         slot = &w->typedef_pointer_labels[tdef & ~DEBUG_POINTER_TO];
     else if (tdef)
         slot = &w->typedef_labels[tdef];
-    return debug_type_queue(w, slot,
-                            VCC_LITERAL(DebugType, t, tdef, cc::AstDebugPlain));
+    return debug_type_queue(
+        w, slot, VCC_LITERAL(DebugType, t, tdef, cc::AstDebugKind::Plain));
 }
 
 /* DW_AT_type of a declaration: its type, or for a C++ reference (a pointer to C) a reference
    DWARF5 2.7, 5.3: DW_AT_type; a reference type is a type modifier entry */
 static void debug_die_declared(DebugWriter *w, DebugDie *d,
-                               cc::AstQualifiedType t, uint32_t tdef, int kind)
+                               cc::AstQualifiedType t, uint32_t tdef,
+                               cc::AstDebugKind kind)
 {
     uint32_t label = 0;
 
-    if ((kind == cc::AstDebugReference ||
-         kind == cc::AstDebugRvalueReference) &&
-        ast_type(w->c, t)->kind == cc::AstTypePointer)
+    if ((kind == cc::AstDebugKind::Reference ||
+         kind == cc::AstDebugKind::RvalueReference) &&
+        ast_type(w->c, t)->kind == cc::AstTypeKind::Pointer)
         label = debug_type_queue(
             w,
             &w->reference_labels[2 * static_cast<size_t>(t) +
-                                 static_cast<size_t>(kind -
-                                                     cc::AstDebugReference)],
-            VCC_LITERAL(DebugType, t, 0, (uint8_t)kind));
+                                 (kind == cc::AstDebugKind::RvalueReference)],
+            VCC_LITERAL(DebugType, t, 0, kind));
     else
         label = debug_type_label(w, t, tdef);
     if (label)
@@ -595,7 +595,8 @@ static uint32_t debug_typedef_of(const cc::Unit *c, uint32_t tdef,
     if (named == t)
         return tdef;
     const cc::Ctype *pointer = ast_type(c, t);
-    if (pointer->kind == cc::AstTypePointer && !cc::ast_type_qualifiers(t) &&
+    if (pointer->kind == cc::AstTypeKind::Pointer &&
+        !cc::ast_type_qualifiers(t) &&
         !(pointer->flags & cc::AstTypeFlagAtomic) && pointer->base == named)
         return tdef | DEBUG_POINTER_TO;
     return 0;
@@ -618,54 +619,58 @@ static void debug_base_type_write(DebugWriter *w, cc::AstQualifiedType t)
         uint8_t encoding;
     };
     static const auto base = common::indexed_table<BaseType,
-                                                   cc::AstTypeFloat128 + 1>(
-        {{cc::AstTypeVoid, {.name = "void", .encoding = 0}},
-         {cc::AstTypeBool,
+                                                   cc::AstBasicTypeCount>(
+        {{cc::AstTypeKind::Void, {.name = "void", .encoding = 0}},
+         {cc::AstTypeKind::Bool,
           {.name = "_Bool", .encoding = dwarf::DW_ATE_boolean}},
-         {cc::AstTypeChar,
+         {cc::AstTypeKind::Char,
           {.name = "char", .encoding = dwarf::DW_ATE_signed_char}},
-         {cc::AstTypeSignedChar,
+         {cc::AstTypeKind::SignedChar,
           {.name = "signed char", .encoding = dwarf::DW_ATE_signed_char}},
-         {cc::AstTypeUnsignedChar,
+         {cc::AstTypeKind::UnsignedChar,
           {.name = "unsigned char", .encoding = dwarf::DW_ATE_unsigned_char}},
-         {cc::AstTypeShort,
+         {cc::AstTypeKind::Short,
           {.name = "short", .encoding = dwarf::DW_ATE_signed}},
-         {cc::AstTypeUnsignedShort,
+         {cc::AstTypeKind::UnsignedShort,
           {.name = "unsigned short", .encoding = dwarf::DW_ATE_unsigned}},
-         {cc::AstTypeInt, {.name = "int", .encoding = dwarf::DW_ATE_signed}},
-         {cc::AstTypeUnsignedInt,
+         {cc::AstTypeKind::Int,
+          {.name = "int", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeKind::UnsignedInt,
           {.name = "unsigned int", .encoding = dwarf::DW_ATE_unsigned}},
-         {cc::AstTypeLong, {.name = "long", .encoding = dwarf::DW_ATE_signed}},
-         {cc::AstTypeUnsignedLong,
+         {cc::AstTypeKind::Long,
+          {.name = "long", .encoding = dwarf::DW_ATE_signed}},
+         {cc::AstTypeKind::UnsignedLong,
           {.name = "unsigned long", .encoding = dwarf::DW_ATE_unsigned}},
-         {cc::AstTypeLongLong,
+         {cc::AstTypeKind::LongLong,
           {.name = "long long", .encoding = dwarf::DW_ATE_signed}},
-         {cc::AstTypeUnsignedLongLong,
+         {cc::AstTypeKind::UnsignedLongLong,
           {.name = "unsigned long long", .encoding = dwarf::DW_ATE_unsigned}},
-         {cc::AstTypeInt128,
+         {cc::AstTypeKind::Int128,
           {.name = "__int128", .encoding = dwarf::DW_ATE_signed}},
-         {cc::AstTypeUint128,
+         {cc::AstTypeKind::Uint128,
           {.name = "unsigned __int128", .encoding = dwarf::DW_ATE_unsigned}},
-         {cc::AstTypeBfloat16,
+         {cc::AstTypeKind::Bfloat16,
           {.name = "__bf16", .encoding = dwarf::DW_ATE_float}},
-         {cc::AstTypeFloat16,
+         {cc::AstTypeKind::Float16,
           {.name = "_Float16", .encoding = dwarf::DW_ATE_float}},
-         {cc::AstTypeFloat, {.name = "float", .encoding = dwarf::DW_ATE_float}},
-         {cc::AstTypeDouble,
+         {cc::AstTypeKind::Float,
+          {.name = "float", .encoding = dwarf::DW_ATE_float}},
+         {cc::AstTypeKind::Double,
           {.name = "double", .encoding = dwarf::DW_ATE_float}},
-         {cc::AstTypeLongDouble,
+         {cc::AstTypeKind::LongDouble,
           {.name = "long double", .encoding = dwarf::DW_ATE_float}},
-         {cc::AstTypeFloat128,
+         {cc::AstTypeKind::Float128,
           {.name = "__float128", .encoding = dwarf::DW_ATE_float}}});
     const cc::Ctype *y = ast_type(w->c, t);
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = base[y->kind].encoding;
 
     /* plain char is unsigned on Linux arm64 */
-    if (y->kind == cc::AstTypeChar && w->c->o->target == pp::PpLinuxAarch64)
+    if (y->kind == cc::AstTypeKind::Char &&
+        w->c->o->target == pp::PpLinuxAarch64)
         encoding = dwarf::DW_ATE_unsigned_char;
     const char *name = base[y->kind].name;
-    if (y->kind == cc::AstTypeBool && w->c->from_ast_builder)
+    if (y->kind == cc::AstTypeKind::Bool && w->c->from_ast_builder)
         name = "bool"; /* C++'s */
     debug_die_text(&d, dwarf::DW_AT_name, name, strlen(name));
     debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
@@ -684,7 +689,7 @@ static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = dwarf::DW_ATE_complex_float;
 
-    if (ast_type(c, r->f[0].ty)->kind < cc::AstTypeBfloat16)
+    if (ast_type(c, r->f[0].ty)->kind < cc::AstTypeKind::Bfloat16)
         encoding = dwarf::DW_ATE_lo_user; /* clang's integer complex */
     debug_die_text(&d, dwarf::DW_AT_name, "complex", 7);
     debug_die_number(&d, dwarf::DW_AT_encoding, dwarf::DW_FORM_udata,
@@ -701,7 +706,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool function = y.kind == cc::AstSymbolFunction;
+    bool function = y.kind == cc::AstSymbolKind::Function;
     int tag_of = dwarf::DW_TAG_variable;
 
     if (function)
@@ -768,11 +773,12 @@ static void debug_character_type_write(DebugWriter *w, cc::AstQualifiedType t)
     const char *name = c->strs[c->types.tags[y->aux].debug_name - 1].s;
     DebugDie d = debug_die_new(dwarf::DW_TAG_base_type, false);
     int encoding = dwarf::DW_ATE_UTF;
-    int kind = ast_type(c, y->base)->kind;
+    const cc::AstTypeKind kind = ast_type(c, y->base)->kind;
 
     if (!strcmp(name, "wchar_t")) {
         encoding = dwarf::DW_ATE_signed;
-        if (kind == cc::AstTypeUnsignedShort || kind == cc::AstTypeUnsignedInt)
+        if (kind == cc::AstTypeKind::UnsignedShort ||
+            kind == cc::AstTypeKind::UnsignedInt)
             encoding = dwarf::DW_ATE_unsigned;
     }
     debug_die_text(&d, dwarf::DW_AT_name, name, strlen(name));
@@ -911,18 +917,19 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     for (const auto &entry : r->fields_range()) {
         const cc::Field *f = &entry;
 
-        if ((f->bitfield && !f->name) || f->debug_kind == cc::AstDebugHidden)
+        if ((f->bitfield && !f->name) ||
+            f->debug_kind == cc::AstDebugKind::Hidden)
             continue;
         int tag_of = dwarf::DW_TAG_member;
 
-        if (f->debug_kind == cc::AstDebugBase)
+        if (f->debug_kind == cc::AstDebugKind::Base)
             tag_of = dwarf::DW_TAG_inheritance;
         DebugDie m = debug_die_new(tag_of, false);
 
         debug_die_identifier(&m, f->name);
         cc::AstQualifiedType type = f->ty;
 
-        if (f->debug_kind == cc::AstDebugBase)
+        if (f->debug_kind == cc::AstDebugKind::Base)
             type = f->debug_base;
         else if (f->debug_type)
             type = f->debug_type;
@@ -999,11 +1006,12 @@ static void debug_array_type_write(DebugWriter *w, cc::AstQualifiedType t)
     cc::AstQualifiedType element = t;
     DebugDie d = debug_die_new(dwarf::DW_TAG_array_type, true);
 
-    while (ast_type(c, element)->kind == cc::AstTypeArray)
+    while (ast_type(c, element)->kind == cc::AstTypeKind::Array)
         element = ast_type(c, element)->base;
     debug_die_type(w, &d, element, 0);
     debug_die_write(w, &d);
-    for (cc::AstQualifiedType a = t; ast_type(c, a)->kind == cc::AstTypeArray;
+    for (cc::AstQualifiedType a = t;
+         ast_type(c, a)->kind == cc::AstTypeKind::Array;
          a = ast_type(c, a)->base) {
         const cc::Ctype *y = ast_type(c, a);
         DebugDie r = debug_die_new(dwarf::DW_TAG_subrange_type, false);
@@ -1029,8 +1037,8 @@ static void debug_vector_type_write(DebugWriter *w, cc::AstQualifiedType t)
 
     if (y->ext)
         lanes = y->ext;
-    if (ast_type(w->c, y->base)->kind == cc::AstTypeBool) {
-        lane = cc::ast_qualified_type(cc::AstTypeChar, 0);
+    if (ast_type(w->c, y->base)->kind == cc::AstTypeKind::Bool) {
+        lane = cc::ast_qualified_type(cc::AstTypeKind::Char, 0);
         lanes = y->size;
     }
     debug_die_number(&d, dwarf::DW_AT_GNU_vector, dwarf::DW_FORM_flag, 1);
@@ -1094,10 +1102,10 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     const cc::Ctype *y = ast_type(c, t);
     int q = cc::ast_type_qualifiers(t);
 
-    if (w->types[w->writing].reference) {
+    if (w->types[w->writing].reference != cc::AstDebugKind::Plain) {
         int kind = dwarf::DW_TAG_reference_type;
 
-        if (w->types[w->writing].reference == cc::AstDebugRvalueReference)
+        if (w->types[w->writing].reference == cc::AstDebugKind::RvalueReference)
             kind = dwarf::DW_TAG_rvalue_reference_type;
         debug_type_modifier_write(w, kind, y->base, 0, y->size);
     } else if (tdef & DEBUG_POINTER_TO) {
@@ -1124,26 +1132,27 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     } else if (y->flags & cc::AstTypeFlagAtomic) {
         debug_type_modifier_write(w, dwarf::DW_TAG_atomic_type,
                                   cc::ast_qualified_type(y->n, 0), 0, 0);
-    } else if (y->kind == cc::AstTypePointer) {
+    } else if (y->kind == cc::AstTypeKind::Pointer) {
         debug_type_modifier_write(w, dwarf::DW_TAG_pointer_type, y->base, 0,
                                   y->size);
-    } else if (y->kind == cc::AstTypeArray) {
+    } else if (y->kind == cc::AstTypeKind::Array) {
         debug_array_type_write(w, t);
-    } else if (y->kind == cc::AstTypeVector) {
+    } else if (y->kind == cc::AstTypeKind::Vector) {
         debug_vector_type_write(w, t);
-    } else if (y->kind == cc::AstTypeFunction) {
+    } else if (y->kind == cc::AstTypeKind::Function) {
         debug_subroutine_type_write(w, t);
-    } else if (y->kind == cc::AstTypeStruct &&
+    } else if (y->kind == cc::AstTypeKind::Struct &&
                (c->types.tags[y->aux].flags & cc::AstRecordFlagComplex)) {
         debug_complex_write(w, t);
-    } else if (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion) {
+    } else if (y->kind == cc::AstTypeKind::Struct ||
+               y->kind == cc::AstTypeKind::Union) {
         debug_structure_or_union_type_write(w, t);
-    } else if (y->kind == cc::AstTypeEnum &&
+    } else if (y->kind == cc::AstTypeKind::Enum &&
                (c->types.tags[y->aux].flags & cc::AstRecordFlagCharacter)) {
         debug_character_type_write(w, t);
-    } else if (y->kind == cc::AstTypeEnum) {
+    } else if (y->kind == cc::AstTypeKind::Enum) {
         debug_enumeration_type_write(w, t);
-    } else if (y->kind <= cc::AstTypeFloat128) {
+    } else if (y->kind <= cc::AstTypeKind::Float128) {
         debug_base_type_write(w, t);
     } else {
         /* _BitInt, scalable types: not described yet */
@@ -1173,7 +1182,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
+    if (y.kind != cc::AstSymbolKind::Variable || y.local || !y.name_id ||
         (y.flags & cc::AstSymbolFlagNodebug) ||
         codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y.flags & cc::AstSymbolFlagWeak)))
@@ -1196,7 +1205,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
                            debug_typedef_of(c, y.typedef_symbol, y.type),
                            a->debug_kind);
         debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
-                         y.storage != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageClass::Static);
     }
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
@@ -1213,10 +1222,12 @@ static void debug_types_write(DebugWriter *w)
         uint32_t depth = 0;
 
         /* (a class's entry is in its namespaces, its label on the entry) */
-        if (!t.reference && !t.tdef && !cc::ast_type_qualifiers(t.type) &&
+        if (t.reference == cc::AstDebugKind::Plain && !t.tdef &&
+            !cc::ast_type_qualifiers(t.type) &&
             !(y->flags & cc::AstTypeFlagAtomic) &&
-            (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion ||
-             y->kind == cc::AstTypeEnum))
+            (y->kind == cc::AstTypeKind::Struct ||
+             y->kind == cc::AstTypeKind::Union ||
+             y->kind == cc::AstTypeKind::Enum))
             depth =
                 debug_namespace_open(w, w->c->types.tags[y->aux].debug_scope);
         common::buffer_format_append(w->b, ".Ldbg_t%u:\n", i + 1);
@@ -1833,7 +1844,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
         debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormEnd, function);
     if (!member)
         debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
-                         y.storage != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageClass::Static);
     /* 3.3.2: DW_AT_type, the return type; 3.3.1: DW_AT_prototyped */
     if (!member) {
         debug_die_type(w, &d, debug_result_type(c, function), 0);

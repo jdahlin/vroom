@@ -662,7 +662,7 @@ static bool vir_address_is_aligned(const X64VirContext *context, uint32_t v)
         return false;
     const uint32_t symbol = reference_index(base.a);
     const SymbolInfo variable = SymbolInfo::of(c, symbol, false);
-    return variable.kind == cc::AstSymbolVariable &&
+    return variable.kind == cc::AstSymbolKind::Variable &&
            (variable.flags & cc::AstSymbolFlagDefined) &&
            !(variable.flags & cc::AstSymbolFlagWeak) &&
            !variable.attributes->alias &&

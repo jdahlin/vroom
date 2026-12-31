@@ -2,7 +2,7 @@
  * The contracts suite: what vcc must say or do for wide integers and the language modes, judged on its
  * own output (the programs themselves run in the bitint suite).  Per target:
  *   bitint-constexpr:T  constexpr constraints, wide vector and switch rejections, the supported casts
- *   bitint-replay:T     wide values survive a snapshot and the declaration cache's replay: the assembly of a
+ *   bitint-snapshot:T   wide values survive the declaration cache's snapshot: the assembly of a
  *                       batch of translation units is the one of a process per unit
  *   extint-modes:T      _ExtInt's deprecation warning in each language mode
  *   c90-modes:T         digraph paste, stdin and -D bodies, and mixed-mode batch jobs with a shared header
@@ -236,37 +236,22 @@ char *judge_replay(ContractsContext *c, const char *target)
                 target, source, assembly);
     }
     fclose(jobs);
-    for (int mode = 0; mode < 2 && !problem; mode++) {
-        bool replay = mode != 0;
+    if (!problem) {
         const char *needle = "decl cache: [1-9][0-9]* restores";
-        const char *name = "snapshot";
-        if (mode) {
-            needle = "drcheck: [1-9][0-9]* regions compared, 0 mismatches";
-            name = "replay";
-        }
-        const std::array<const char *, 4> names = {
-            "VCC_DR", "VCC_NODC", "VCC_DRCHECK", "VCC_DR_GAIN"};
-        /* (a variable prefix is not cmd's syntax: the child inherits them) */
-        for (const char *variable : names) {
-            if (!replay)
-                unsetenv(variable);
-            else if (!strcmp(variable, "VCC_DR_GAIN"))
-                setenv(variable, "0", 1);
-            else
-                setenv(variable, "1", 1);
-        }
+        /* (a variable prefix is not cmd's syntax: the child inherits it) */
+        unsetenv("VCC_NODC");
         char *command = text_format("%s --batch %s -j 1 -C %s", c->vcc,
                                     jobs_path, directory);
         char *output = nullptr;
         if (command_run(command, true, &output))
-            problem = text_format("%s: batch failed: %s", name, output);
+            problem = text_format("batch failed: %s", output);
         else if (!pattern_found(output, needle))
-            problem = text_format("%s: no `%s` in %s", name, needle, output);
+            problem = text_format("no `%s` in %s", needle, output);
         for (int i = 0; i < 8 && !problem; i++) {
             if (!port::file_equal(text_format("%s/%d.s", directory, i),
                                   text_format("%s/%d.reference", directory, i)))
                 problem = text_format(
-                    "%s: tu%d differs from its per-process assembly", name, i);
+                    "tu%d differs from its per-process assembly", i);
         }
     }
     directory_remove(directory);
@@ -414,7 +399,7 @@ char *judge_contract(void *, const Instance &instance)
     const char *target = instance.value("target");
     if (!strcmp(name, "bitint-constexpr"))
         return judge_constexpr(c, target);
-    if (!strcmp(name, "bitint-replay"))
+    if (!strcmp(name, "bitint-snapshot"))
         return judge_replay(c, target);
     if (!strcmp(name, "extint-modes"))
         return judge_extint(c, target);
@@ -428,7 +413,7 @@ int run_contracts(const Host &h, const Options &o)
     workspace = collector.fixtures().add<ContractsContext, workspace_up>(
         "workspace", FixtureSuite);
     for (const char *family :
-         {"bitint-constexpr", "bitint-replay", "extint-modes", "c90-modes"})
+         {"bitint-constexpr", "bitint-snapshot", "extint-modes", "c90-modes"})
         collector.test(family)
             .parametrize("target", {"x86_64-linux-gnu", "aarch64-linux-gnu"})
             .uses({workspace});

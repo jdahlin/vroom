@@ -3,7 +3,10 @@
 use std::arch::{asm, global_asm, naked_asm};
 
 static COUNT: u32 = 77;
+#[cfg(not(target_vendor = "apple"))]
 global_asm!(".globl my_three", "my_three:", "mov w0, #{}", "ret", const 1 + 2);
+#[cfg(target_vendor = "apple")]
+global_asm!(".globl _my_three", "_my_three:", "mov w0, #{}", "ret", const 1 + 2);
 unsafe extern "C" { safe fn my_three() -> i32; }
 
 #[unsafe(naked)]

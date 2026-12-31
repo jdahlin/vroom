@@ -5,6 +5,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -185,43 +186,19 @@ void Lexer::append_code_unit(uint32_t unit)
  */
 void Lexer::append_encoded(uint32_t code_point, EncodingPrefix prefix)
 {
-    switch (prefix) {
-    case EncodingPrefix::None:
-    case EncodingPrefix::U8:
-        if (code_point < 0x80)
-            append_code_unit(code_point);
-        else if (code_point < 0x800) {
-            append_code_unit(0xC0 | code_point >> 6);
-            append_code_unit(0x80 | (code_point & 0x3F));
-        } else if (code_point < 0x10000) {
-            append_code_unit(0xE0 | code_point >> 12);
-            append_code_unit(0x80 | (code_point >> 6 & 0x3F));
-            append_code_unit(0x80 | (code_point & 0x3F));
-        } else {
-            append_code_unit(0xF0 | code_point >> 18);
-            append_code_unit(0x80 | (code_point >> 12 & 0x3F));
-            append_code_unit(0x80 | (code_point >> 6 & 0x3F));
-            append_code_unit(0x80 | (code_point & 0x3F));
-        }
-        break;
-    case EncodingPrefix::L:
-        if (behavior.wchar_t_width >= 32) {
-            append_code_unit(code_point);
-            break;
-        }
-        [[fallthrough]];
-    case EncodingPrefix::Utf16:
-        if (code_point < 0x10000)
-            append_code_unit(code_point);
-        else {
-            append_code_unit(0xD800 + ((code_point - 0x10000) >> 10));
-            append_code_unit(0xDC00 + ((code_point - 0x10000) & 0x3FF));
-        }
-        break;
-    case EncodingPrefix::U:
+    if (prefix == EncodingPrefix::None || prefix == EncodingPrefix::U8) {
+        std::array<unsigned char, 4> units;
+        uint32_t n = common::utf8_encode(code_point, units.data());
+        for (uint32_t i = 0; i < n; i++)
+            append_code_unit(units[i]);
+    } else if (prefix == EncodingPrefix::Utf16 ||
+               (prefix == EncodingPrefix::L && behavior.wchar_t_width < 32)) {
+        std::array<uint16_t, 2> units;
+        uint32_t n = common::utf16_encode(code_point, units.data());
+        for (uint32_t i = 0; i < n; i++)
+            append_code_unit(units[i]);
+    } else
         append_code_unit(code_point);
-        break;
-    }
 }
 
 /*
@@ -283,7 +260,8 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
                 i++;
                 continue;
             }
-            CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
+            lex::LiteralCharacter c =
+                evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
                 if (!is_encoding_reported)

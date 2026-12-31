@@ -1,28 +1,33 @@
-# Diagnostics
+# Reading a message
 
-A message has the form that clang's have, so editors and build tools can read it:
+Messages from `v++` look like clang's, so editors and build tools that understand clang can jump to the right line:
 
 ```text
-file:line:column: level: text [-Wflag]
+file:line:column: level: text [-Wname]
 ```
 
-## Explanations
+A name in brackets at the end belongs to a warning you can turn off. [Warnings](warnings.md) says how.
 
-Some diagnostics have a page with the cause, the fix and an example. The pages under this one are the same text that `v++ --explain=ID` prints. `-fdiagnostics-show-id` shows the ID in each message.
+## Get an explanation
+
+Some messages have a longer explanation, with an example and a fix. To find it, ask for the message's ID and then for the explanation:
 
 ```sh
 v++ -x c -c foo.c -fdiagnostics-show-id
 v++ --explain=err_expected
 ```
 
-C messages have IDs. C++ messages mostly share one, `vcc_diag`, which has no page yet. `v++` compiles a `.c` file as C++ unless `-x c` says otherwise, as `clang++` does.
+The explanations are also on this site, next to this page. They cover C so far. Most C++ messages share the ID `vcc_diag`, which has no explanation.
 
-## How messages look
+## Change how messages look
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-fdiagnostics-style=STYLE` | `vcc`, `clang` or `narrated` |
-| `-fdiagnostics-format=FORMAT` | for people or programs: `text`, `clang`, `json` or `sarif` |
-| `-fdiagnostics-add-output=KIND:file=PATH` | write the messages to `PATH` too, as `sarif` or `html` |
-| `-fdiagnostics-color=WHEN` | `always`, `never` or `auto` |
-| `--fix` | apply the fixes that messages suggest |
+| `-fdiagnostics-style=STYLE` | chooses the layout: `vcc`, `clang`, or `narrated` |
+| `-fdiagnostics-format=FORMAT` | chooses the format: `text` and `clang` for people, `json` and `sarif` for programs |
+| `-fdiagnostics-add-output=KIND:file=PATH` | also writes the messages to `PATH`, as `sarif` or `html` |
+| `-fdiagnostics-color=WHEN` | uses color `always`, `never`, or `auto` |
+
+## Fix mistakes automatically
+
+When a message suggests a fix that's certain to be right, such as a missing semicolon, `--fix` makes the change in your source file. Commit your work first, so that you can see what changed.

@@ -73,16 +73,16 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
             c, codegen_symbol_canonical(c, reference_index(ref)), false);
 
         if (target_is_darwin(c) && y.name_id &&
-            y.storage != cc::AstStorageStatic &&
-            (y.kind == cc::AstSymbolFunction ||
-             y.kind == cc::AstSymbolVariable) &&
+            y.storage != cc::AstStorageClass::Static &&
+            (y.kind == cc::AstSymbolKind::Function ||
+             y.kind == cc::AstSymbolKind::Variable) &&
             (!codegen::symbol_defined_here(y) ||
              (y.flags & cc::AstSymbolFlagWeak)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
         if (!target_is_darwin(c) && c->o->pic && y.name_id &&
-            y.storage != cc::AstStorageStatic &&
-            (y.kind == cc::AstSymbolFunction ||
-             y.kind == cc::AstSymbolVariable)) {
+            y.storage != cc::AstStorageClass::Static &&
+            (y.kind == cc::AstSymbolKind::Function ||
+             y.kind == cc::AstSymbolKind::Variable)) {
             /* clang: -fPIC: every preemptible symbol; -fPIE: those not defined here.
 			 * Hidden/protected ones are direct. */
             uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
@@ -123,8 +123,9 @@ int sym_win64_indirect(cc::Unit *c, uint32_t ref)
     s = codegen_symbol_canonical(c, reference_index(ref));
     y = SymbolInfo::of(c, s, false);
     a = codegen_symbol_attributes(c, s);
-    if (!y.name_id || y.storage == cc::AstStorageStatic ||
-        (y.kind != cc::AstSymbolFunction && y.kind != cc::AstSymbolVariable) ||
+    if (!y.name_id || y.storage == cc::AstStorageClass::Static ||
+        (y.kind != cc::AstSymbolKind::Function &&
+         y.kind != cc::AstSymbolKind::Variable) ||
         (a && a->alias))
         return 0;
     if (a && a->dll == cc::CcDllimport)
@@ -134,7 +135,7 @@ int sym_win64_indirect(cc::Unit *c, uint32_t ref)
         return Win64Refptr;
     /* (MSVC's runtime has no pseudo-relocations: data of a DLL is declared
        dllimport) */
-    if (c->o->microsoft_abi || y.kind == cc::AstSymbolFunction ||
+    if (c->o->microsoft_abi || y.kind == cc::AstSymbolKind::Function ||
         (y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return 0;
     if (a && a->visibility) {

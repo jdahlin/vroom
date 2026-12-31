@@ -33,7 +33,8 @@ bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
            e->unit->options->sibling_calls >= 0 &&
            !e->unit->options->instrument &&
            !codegen_symbol_attributes(e->compile_context, fn)->interrupt &&
-           !codegen_symbol_attributes(e->compile_context, fn)->preserve &&
+           codegen_symbol_attributes(e->compile_context, fn)->preserve ==
+               AstPreserve::Nothing &&
            !(codegen_symbol_attributes(e->compile_context, fn)->flags &
              (CcAttributeFlagTailDisable | CcAttributeFlagTailReturnsTwice |
               CcAttributeFlagOptnone));
@@ -45,7 +46,7 @@ bool em_tail_target_ok(CodegenContext *e, uint32_t s)
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
-    if (target->kind != cc::AstSymbolFunction ||
+    if (target->kind != cc::AstSymbolKind::Function ||
         (target->flags & cc::AstSymbolFlagNoreturn) ||
         codegen_symbol_attributes(c, s)->error_fn ||
         codegen_symbol_attributes(c, s)->ifunc ||
@@ -62,7 +63,7 @@ bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
-    if (target->kind != cc::AstSymbolFunction)
+    if (target->kind != cc::AstSymbolKind::Function)
         return false;
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
@@ -72,12 +73,12 @@ bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 /* the call node under casts that keep the register's value, else 0 */
 static uint32_t em_tail_call_under(cc::Unit *c, uint32_t n)
 {
-    while (n && ast_node(c, n)->op == cc::AstNodeCast &&
-           (ast_node(c, n)->aux == cc::AstCastNop ||
-            ast_node(c, n)->aux == cc::AstCastPointerToPointer ||
-            ast_node(c, n)->aux == cc::AstCastVoid))
+    while (n && ast_node(c, n)->op == cc::AstNodeKind::Cast &&
+           (ast_node(c, n)->cast_kind() == cc::AstCastKind::Nop ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::PointerToPointer ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::Void))
         n = ast_node(c, n)->a;
-    if (!n || ast_node(c, n)->op != cc::AstNodeCall ||
+    if (!n || ast_node(c, n)->op != cc::AstNodeKind::Call ||
         ast_node(c, n)->aux == cc::AstCallMusttail)
         return 0;
     return n;
@@ -93,14 +94,14 @@ static bool em_tail_arguments_outside_frame(cc::Unit *c, uint32_t call)
     for (uint32_t i = 0; i < x->c; i++) {
         const cc::Node *a = ast_node(c, c->lists[x->b + i]);
 
-        while (
-            a->op == cc::AstNodeCast &&
-            (a->aux == cc::AstCastNop || a->aux == cc::AstCastPointerToPointer))
+        while (a->op == cc::AstNodeKind::Cast &&
+               (a->cast_kind() == cc::AstCastKind::Nop ||
+                a->cast_kind() == cc::AstCastKind::PointerToPointer))
             a = ast_node(c, a->a);
-        if ((a->op == cc::AstNodeAddress ||
-             (a->op == cc::AstNodeCast &&
-              (a->aux == cc::AstCastArrayDecay ||
-               a->aux == cc::AstCastVectorAddress))) &&
+        if ((a->op == cc::AstNodeKind::Address ||
+             (a->op == cc::AstNodeKind::Cast &&
+              (a->cast_kind() == cc::AstCastKind::ArrayDecay ||
+               a->cast_kind() == cc::AstCastKind::VectorAddress))) &&
             !codegen_prepass_lvalue_is_outside_frame(c, a->a))
             return false;
     }
@@ -120,13 +121,13 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = nullptr;
-    bool is_void = ast_type_kind(c, rt) == cc::AstTypeVoid;
+    bool is_void = ast_type_kind(c, rt) == cc::AstTypeKind::Void;
 
     if (!n)
         return;
     x = ast_node(c, n);
     switch (x->op) {
-    case cc::AstNodeBlock:
+    case cc::AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++) {
             bool then_returns = last;
 
@@ -134,29 +135,29 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
                 const cc::Node *next = ast_node(c, c->lists[x->b + i + 1]);
 
                 then_returns =
-                    is_void && next->op == cc::AstNodeReturn && !next->a;
+                    is_void && next->op == cc::AstNodeKind::Return && !next->a;
             }
             em_tail_statement(e, c->lists[x->b + i], rt, then_returns);
         }
         return;
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::If:
         em_tail_statement(e, x->b, rt, last);
         em_tail_statement(e, x->c, rt, last);
         return;
-    case cc::AstNodeWhile:
-    case cc::AstNodeDo:
-    case cc::AstNodeSwitch:
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Do:
+    case cc::AstNodeKind::Switch:
         em_tail_statement(e, x->b, rt, false);
         return;
-    case cc::AstNodeFor:
+    case cc::AstNodeKind::For:
         em_tail_statement(e, c->lists[x->c + 1], rt, false);
         return;
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
+    case cc::AstNodeKind::Label:
         em_tail_statement(e, x->c, rt, last);
         return;
-    case cc::AstNodeReturn: {
+    case cc::AstNodeKind::Return: {
         uint32_t call = em_tail_call_under(c, x->a);
 
         if (!call)
@@ -166,11 +167,11 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
         /* the callee leaves the result where this function's caller wants it */
         if (cc::ast_type_unqualified(t) == cc::ast_type_unqualified(rt) ||
             (codegen_type_is_pointer(c, t) && codegen_type_is_pointer(c, rt)) ||
-            (is_void && ast_type_kind(c, t) == cc::AstTypeVoid))
+            (is_void && ast_type_kind(c, t) == cc::AstTypeKind::Void))
             em_tail_site_add(e, call);
         return;
     }
-    case cc::AstNodeExpression: {
+    case cc::AstNodeKind::Expression: {
         uint32_t call = 0;
         if (last && is_void) {
             call = em_tail_call_under(c, x->a);
@@ -183,7 +184,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
         cc::AstQualifiedType t = ast_node(c, call)->ty;
 
         /* a dropped result: not one left on the x87 stack or in memory */
-        if (ast_type_kind(c, t) == cc::AstTypeVoid ||
+        if (ast_type_kind(c, t) == cc::AstTypeKind::Void ||
             codegen_type_is_pointer(c, t) ||
             (codegen_type_is_integer(c, t) && codegen_type_size(c, t) <= 8))
             em_tail_site_add(e, call);

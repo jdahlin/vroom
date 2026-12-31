@@ -17,7 +17,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include <type_traits>
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 
 export module rust;

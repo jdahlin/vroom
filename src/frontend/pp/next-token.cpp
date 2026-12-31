@@ -20,7 +20,6 @@ namespace pp
 
 /* the header cache's mode: text for pp_text_render, tokens for pp_token_next */
 static int header_cache_disabled;
-int coverage_enabled;
 
 /* once: a thread that saw the flag but not pp_header_cache_memory_limit stored without a cap (TSan) */
 static void header_cache_environment_read()
@@ -33,8 +32,6 @@ static void header_cache_environment_read()
         pp::header_cache_memory_limit = static_cast<size_t>(8) << 30;
     }
     pp::header_cache_disabled = getenv("VXX_NOHC") != nullptr;
-    pp::coverage_enabled =
-        getenv("VCC_DRCOV") || getenv("VCC_DRREC") || getenv("VCC_DR");
 }
 
 void header_cache_mode_set(pp::Context *p, int mode)

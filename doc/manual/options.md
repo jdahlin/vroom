@@ -1,116 +1,170 @@
 # Command-line options
 
-`v++` takes clang's command line. This page has the options most builds use, by purpose; `v++ --help` lists all of them.
+`v++` takes the same options as clang. This page lists them by what you want to do, and each one links to a page with an example.
 
-An option listed here is not always complete. [How far options are supported](option-support.md) says what each does today, and which ones do nothing.
+Not every option does all that it does in clang. Its page says so where that's the case. [How far options are supported](option-support.md) has a short overview, and [Options without effect](options/not-implemented.md) lists those that do nothing yet.
 
-## Kind of output
+## Choose what to produce
 
-| Option | What |
+Without any of these, `v++` compiles, links, and writes a program called `a.out`.
+
+| Option | Result |
 | --- | --- |
-| `-c` | compile and assemble, do not link |
-| `-S` | compile to assembly |
-| `-E` | preprocess only |
-| `-fsyntax-only` | check the source, write nothing |
-| `-o FILE` | write to `FILE` |
-| `-x LANGUAGE` | the language of the inputs after it |
-| `-###` | show the jobs, run none |
-| `-v` | show the jobs as they run |
+| [`-c`](options/object-file.md) | an object file, without linking |
+| [`-S`](options/assembly.md) | assembly code |
+| [`-E`](options/preprocess.md) | the source after preprocessing |
+| [`-fsyntax-only`](options/syntax-only.md) | only messages, and no file |
+| [`-o FILE`](options/output-file.md) | the output goes to `FILE` |
+| [`-x LANGUAGE`](options/input-language.md) | reads the files after it as `LANGUAGE`, such as `c` or `c++` |
+| [`-v`, `-###`](options/show-steps.md) | shows the steps, with or without running them |
+| [`--version`, `-print-...`](options/compiler-information.md) | facts about the compiler |
+| [`@FILE`](options/response-file.md) | reads more options from `FILE` |
 
-## Language
+## Choose the language
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-std=STANDARD` | the language's edition; see [Language standards](language-standards.md) |
-| `-fno-exceptions` | no exceptions |
-| `-fno-rtti` | no run-time type information |
-| `-fsigned-char` `-funsigned-char` | whether `char` is signed |
-| `-fms-extensions` | Microsoft's extensions |
-| `-ffreestanding` | there may be no C library |
-| `-fno-builtin` | a function like `memcpy` is not known by its name |
+| [`-std=STANDARD`](options/language-standard.md) | chooses the edition of C or C++ |
+| [`-fno-exceptions`](options/exceptions.md) | turns off C++ exceptions |
+| [`-fno-rtti`](options/rtti.md) | turns off run-time type information |
+| [`--precompile`, `-fmodule-file=...`](options/modules.md) | compiles and finds C++ modules |
+| [`-fsigned-char`, `-funsigned-char`](options/signed-char.md) | makes plain `char` signed or unsigned |
+| [`-fshort-enums`, `-fpack-struct`](options/type-layout.md) | makes types smaller |
+| [`-fms-extensions`](options/ms-extensions.md) | accepts Microsoft's extensions |
+| [`-ffreestanding`](options/freestanding.md) | compiles for a system that may have no C library |
+| [`-fno-builtin`](options/builtin.md) | treats functions such as `memcpy` as ordinary functions |
+| [`-fno-threadsafe-statics`](options/threadsafe-statics.md) | leaves out the lock around local static variables |
+| [`-fno-elide-constructors`](options/elide-constructors.md) | copies objects that a function returns |
+| [`-fno-access-control`](options/access-control.md) | ignores `private` and `protected` |
+| [`-fchar8_t`, `-fno-operator-names`, and others](options/cxx-features.md) | turns single C++ features on or off |
+| [`-ftemplate-depth=N`, `-fconstexpr-steps=N`](options/template-limits.md) | limits the work done while compiling |
+| [`-fcheck-uninstantiated-templates`](options/uninstantiated-templates.md) | checks templates that nothing uses |
+| [`-fstrict-flex-arrays=N`](options/flexible-arrays.md) | says which arrays can be longer than they look |
+| [`-flax-vector-conversions=KIND`](options/vector-conversions.md) | says which vector types convert to each other |
+| [`-trigraphs`](options/trigraphs.md) | accepts `??(` for `[` and the like |
+| [`-fgnu89-inline`](options/gnu89-inline.md) | gives `inline` its old meaning in C |
+| [`--edition=YEAR`, `--test`, and others](options/rust.md) | compiles Rust |
 
-## Warnings and messages
+## Control warnings and messages
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-WGROUP` `-Wno-GROUP` | turn a group of warnings on or off |
-| `-Werror` | warnings are errors |
-| `-w` | no warnings |
-| `-ferror-limit=N` | stop after `N` errors; 0 is never |
-| `--explain=ID` | explain a diagnostic; see [Diagnostics](diagnostics.md) |
+| [`-WNAME`, `-Wno-NAME`](warnings.md) | turns a warning on or off |
+| [`-Werror`](options/werror.md) | turns warnings into errors |
+| [`-w`](options/no-warnings.md) | turns off all warnings |
+| [`-pedantic`](options/pedantic.md) | warns about extensions |
+| [`-Wframe-larger-than=BYTES`](options/frame-size.md) | warns about functions that use much of the stack |
+| [`-Qunused-arguments`](options/unused-arguments.md) | keeps quiet about options without effect |
+| [`-ferror-limit=N`](options/error-limit.md) | stops after `N` errors |
+| [`--explain=ID`](options/explain.md) | explains a message |
+| [`--fix`](options/fix.md) | applies suggested fixes to the source |
+| [`-fdiagnostics-format=FORMAT`](options/message-format.md) | prints messages for programs to read |
+| [`-fdiagnostics-style=STYLE`](options/message-style.md) | changes how messages look |
+| [`-fdiagnostics-color=WHEN`](options/color.md) | says when to use color |
+| [`-fno-spell-checking`](options/spelling-suggestions.md) | doesn't suggest names with a similar spelling |
+| [`-fmacro-backtrace-limit=N`](options/macro-backtrace.md) | shows more or fewer steps for an error in a macro |
+| [`-verify`](options/verify.md) | compares messages with comments in the source |
 
-## Debugging
+## Debug
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-g` | debug information |
-| `-gdwarf-VERSION` | of DWARF 2, 3, 4 or 5 |
-| `-fdebug-prefix-map=OLD=NEW` | show paths in `OLD` as in `NEW` |
+| [`-g`, `-gdwarf-VERSION`](options/debug-info.md) | adds debug information |
+| [`-fmacro-prefix-map=OLD=NEW`](options/prefix-map.md) | changes paths that end up in the program |
 
-## Optimization and floating point
+## Optimize
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-OLEVEL` | 0, 1, 2, 3, g, s or z; see [Optimization](../OPTIMIZATION.md) |
-| `-fwrapv` | signed overflow wraps |
-| `-fno-strict-aliasing` | an access of one type may write another |
-| `-ffp-contract=HOW` | whether `a * b + c` is one operation: `off`, `on`, `fast`, `fast-honor-pragmas` |
-| `-ffp-model=MODEL` | `precise`, `strict`, `fast` or `aggressive` |
+| [`-O0` to `-O3`, `-Os`, `-Oz`](options/optimization-level.md) | chooses between fast compiling and a fast program |
+| [`-flto`](options/link-time-optimization.md) | optimizes across source files |
+| [`-fwrapv`](options/wrapv.md) | makes signed integers wrap when they overflow |
+| [`-fno-strict-aliasing`](options/strict-aliasing.md) | allows for code that reads an object through a pointer to another type |
+| [`-ffast-math`](options/fast-math.md) | allows shortcuts in floating-point arithmetic |
+| [`-ffp-contract=HOW`](options/fp-contract.md) | says whether `a * b + c` can be one operation |
+| [`-ffp-model=MODEL`](options/fp-model.md) | sets the floating-point options together |
+| [`-frounding-math`, `-ftrapping-math`](options/fp-environment.md) | allows for code that changes rounding or looks at errors |
+| [`-fno-math-errno`](options/math-errno.md) | lets `sqrt` and others skip `errno` |
+| [`-fno-inline`](options/inlining.md) | keeps functions apart |
+| [`-fno-vectorize`](options/vectorize.md) | handles one loop element at a time |
+| [`-fno-unroll-loops`](options/unroll-loops.md) | does one round of a loop at a time |
+| [`-fno-optimize-sibling-calls`](options/sibling-calls.md) | keeps calls at the end of a function |
+| [`-fno-jump-tables`](options/jump-tables.md) | uses comparisons for `switch` |
+| [`-fno-finite-loops`](options/finite-loops.md) | keeps loops that have no effect |
+| [`-fno-delete-null-pointer-checks`](options/null-pointer-checks.md) | keeps checks for null that seem unnecessary |
+| [`-fno-omit-frame-pointer`](options/frame-pointer.md) | keeps the frame pointer for profilers |
+| [`-fno-shrink-wrap` and others](options/other-optimizations.md) | turns off one step of the optimizer |
 
-## Checks at run time
+## Add checks to the program
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-fstack-protector` | check that no array was written past |
-| `-fcf-protection=WHAT` | `branch`, `return`, `full` or `none` |
-| `-ftrivial-auto-var-init=HOW` | what a variable without a value has: `zero` or `uninitialized` |
-| `-fsanitize=array-bounds` | the one sanitizer check there is |
+| [`-fstack-protector`](options/stack-protector.md) | stops the program when an array on the stack overflows |
+| [`-fcf-protection=branch`](options/cf-protection.md) | checks indirect jumps on x86-64 |
+| [`-ftrivial-auto-var-init=zero`](options/auto-var-init.md) | sets variables without a value to zero |
+| [`-fsanitize=array-bounds`](options/sanitize.md) | checks array indexes |
 
-## Preprocessor and header search
+## Find headers and define macros
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-D NAME=VALUE` `-U NAME` | define or undefine a macro |
-| `-I DIR` | look for headers in `DIR` |
-| `-isystem DIR` | the same, for headers without warnings |
-| `-include FILE` | read `FILE` first |
-| `-MD` `-MMD` | also list the files read, with or without system headers |
-| `-MF FILE` | write that list to `FILE` |
-| `-H` | show each header that is read |
+| [`-D NAME=VALUE`, `-U NAME`](options/define.md) | defines or removes a macro |
+| [`-I DIR`, `-isystem DIR`](options/include-directories.md) | looks for headers in `DIR` |
+| [`-include FILE`](options/include-file.md) | reads `FILE` before the source |
+| [`-MD`, `-MMD`, `-MF FILE`](options/dependencies.md) | lists the headers a file uses, for `make` or Ninja |
+| [`-H`](options/list-headers.md) | prints each header as `v++` opens it |
+| [`-emit-pch`, `-include-pch FILE`](options/precompiled-header.md) | makes and uses a precompiled header |
+| [`-nostdinc`](options/no-standard-headers.md) | leaves out the standard places |
+| [`-MJ FILE`](options/compile-commands.md) | writes an entry for `compile_commands.json` |
 
-## Precompiled headers
+## Link
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-emit-pch` | make a precompiled header |
-| `-include-pch FILE` | start with one |
+| [`-l NAME`, `-L DIR`](options/libraries.md) | links a library, and says where to look for it |
+| [`-shared`](options/shared-library.md) | makes a shared library |
+| [`-static`](options/static.md) | puts all libraries in the program |
+| [`-pie`, `-no-pie`](options/pie.md) | loads the program at any address, or at a fixed one |
+| [`-Wl,OPTION,...`](options/linker-options.md) | passes options to the linker |
+| [`-stdlib=LIBRARY`](options/cxx-library.md) | chooses the C++ library |
+| [`-pthread`](options/pthread.md) | compiles and links a program that uses threads |
+| [`-nostdlib`](options/nostdlib.md) | leaves out the system's libraries |
+| [`-framework NAME`, `-dynamiclib`](options/macos-linking.md) | links for macOS |
 
-## Linking
+## Control the generated code
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-l NAME` `-L DIR` | link a library; where to look for it |
-| `-shared` | make a shared library |
-| `-static` | use no shared library |
-| `-Wl,WORD,...` | words for the linker |
-| `-stdlib=LIBRARY` | the C++ library: `libc++`, `libstdc++` or `platform` |
-| `-pthread` | the program has threads |
+| [`-fPIC`](options/position-independent-code.md) | makes code that can go in a shared library |
+| [`-fvisibility=KIND`](options/visibility.md) | sets which symbols a shared library shows |
+| [`-ftls-model=MODEL`](options/tls-model.md) | sets how the program finds thread-local variables |
+| [`-ffunction-sections`](options/sections.md) | lets the linker drop unused functions |
+| [`-falign-functions=N`](options/align-functions.md) | sets where functions start |
+| [`-finstrument-functions`](options/instrument-functions.md) | calls a function of yours at each entry and exit |
+| [`-fpatchable-function-entry=N`](options/patchable-functions.md) | leaves room to patch functions |
+| [`-Wa,OPTION`](options/assembler-options.md) | passes options to the assembler |
 
-## Code generation
+## Compile for another system or processor
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `-fPIC` | code for a shared library |
-| `-fvisibility=KIND` | `default`, `hidden`, `internal` or `protected` |
-| `-ftls-model=MODEL` | how thread-local variables are reached |
-| `-ffunction-sections` | each function in a section of its own |
+| [`--target=TRIPLE`](options/target.md) | compiles for another system |
+| [`--sysroot=DIR`](options/sysroot.md) | looks for that system's headers and libraries in `DIR` |
+| [`--gcc-install-dir=DIR`](options/gcc-toolchain.md) | chooses which GCC to take the C++ library from |
+| [`-march=CPU`](options/march.md) | uses every instruction that `CPU` has |
+| [`-mtune=CPU`](options/mtune.md) | prefers what's fast on `CPU` |
+| [`-mFEATURE`, `-mno-FEATURE`](options/processor-features.md) | uses or avoids one processor feature, such as `avx2` |
+| [`-mmacos-version-min=VERSION`](options/macos-version.md) | sets the oldest macOS |
+| [`-mwindows`, `-municode`](options/windows-programs.md) | sets the kind of Windows program |
+| [`-mexec-model=MODEL`](options/wasm-exec-model.md) | makes a WebAssembly program or library |
 
-## Target
+## Compile a kernel or firmware
 
-| Option | What |
+| Option | Effect |
 | --- | --- |
-| `--target=TRIPLE` | compile for `TRIPLE`; see [Platforms](platforms.md) |
-| `--sysroot=DIR` | look for the system in `DIR` |
-| `-march=CPU` | use what `CPU` has |
-| `-mFEATURE` `-mno-FEATURE` | use a feature of the processor, or not |
-| `-mcmodel=MODEL` | how far apart code and data may be |
+| [`-mgeneral-regs-only`](options/general-regs-only.md) | uses no vector or floating-point registers |
+| [`-mno-red-zone`](options/red-zone.md) | leaves the space below the stack pointer alone |
+| [`-mstrict-align`](options/strict-align.md) | makes no unaligned accesses on arm64 |
+| [`-mcmodel=MODEL`](options/code-model.md) | sets how far apart code and data can be |
+| [`-mfunction-return=HOW`](options/return-thunks.md) | sends returns through a function of the kernel's |
+| [`-mstack-protector-guard=PLACE`](options/stack-protector-guard.md) | says where the stack protector's value is |

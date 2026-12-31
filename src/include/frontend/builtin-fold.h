@@ -16,7 +16,7 @@
  *     implements the builtin (frontend/pp/builtin.cpp, the C++ front end's
  *     feature checks), so a claim is the row, never a second table;
  *   - the C front end folds a library call through the row's operation
- *     (frontend/c/constant-eval.cpp) and its builtin nodes through the same
+ *     (frontend/cplusplus/c/constant-eval.cpp) and its builtin nodes through the same
  *     operations;
  *   - the C++ front end evaluates a registry row only where the row has the
  *     C++ bit (ext/gnu/builtin-registry.cpp, constant-evaluation.cpp);

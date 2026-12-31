@@ -11,7 +11,8 @@ the function and the reason (`vcc_cannot_compile_function`; the reasons are
 
 The levels are resolved by the library (`src/vroom/generator-options.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
-one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
+one table, in `src/vroom/codegen-options.cpp`; the code generator reads them as
+`cc::Optimizations` (`src/include/frontend/cplusplus/c/cc.h`).
 
 ## The levels
 
@@ -70,7 +71,7 @@ no general register (`movss (%rsi), %xmm0`).
 Most passes start here ("The passes" below).  Besides them:
 
 - **Front end** (C): constant folding across a function body
-  (`frontend/c/function-body-fold.cpp`), library calls known by their arguments.
+  (`frontend/cplusplus/c/function-body-fold.cpp`), library calls known by their arguments.
 - **The C walker's choices on the AST** (`codegen/opt/`): division by
   powers of two as shifts (`divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
   unused initializers; `switch` as a jump table, a bit set or a balanced
@@ -139,7 +140,8 @@ Most passes start here ("The passes" below).  Besides them:
 The rows of `codegen/vir/pass-table.cpp`, in the order they run.  Unless the
 place says otherwise a row is the pass of that name in `vir/pass/`.  "From" is
 the first level that runs it.  A row marked (*) runs only if a pass since the
-last unmarked one changed the function.
+last unmarked one changed the function.  The manual has a page for each pass, with an
+example before and after it ([Optimization passes](manual/passes.md)).
 
 | Row | From | What it does |
 |---|---|---|
@@ -184,7 +186,7 @@ last unmarked one changed the function.
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a divisor that is a power of two on every way to it is a shift; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
-| `copied-fields` | `-O2`, not `-Oz` | in front of the vectorizer: a record of two 4-byte fields that a loop copies as one number of 8 bytes (`Point p = from[i]`) is loaded and stored field by field |
+| `copied-fields` | `-O2` | in front of the vectorizer: a record of two 4-byte fields that a loop copies as one number of 8 bytes (`Point p = from[i]`) is loaded and stored field by field |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `simplify-vectorized`* | `-O2`, not `-Oz` | a constant count folded: no rest behind a vector loop that leaves none |
@@ -344,7 +346,7 @@ Measurements and what is missing: `RESEARCH-x86-tuning.md`.
 
 ## Options for one optimization
 
-Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
+Each `vroom::Optimization` is `-fNAME` and `-fno-NAME`, on from its level
 up.  An option overrides the level whatever their order.
 
 | Option | From | What it does |

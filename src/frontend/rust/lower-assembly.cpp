@@ -87,6 +87,16 @@ void CrateLowering::assembly_constant(Expression &e, OwnedArray<char> &out)
     append_decimal(out, value);
 }
 
+/* a symbol as assembly text names it: Mach-O's have a '_' before what the
+   language says */
+static void append_symbol(OwnedArray<char> &out, const Unit &unit,
+                          std::string_view name)
+{
+    if (unit.target == pp::PpDarwin)
+        out.push_back('_');
+    append(out, name);
+}
+
 void CrateLowering::assembly_symbol(const Expression &e, OwnedArray<char> &out)
 {
     Symbol symbol = 0;
@@ -98,7 +108,7 @@ void CrateLowering::assembly_symbol(const Expression &e, OwnedArray<char> &out)
     if (!symbol)
         return;
     object.place(symbol, {}, false, true);
-    append(out, object.name(symbol));
+    append_symbol(out, program.unit, object.name(symbol));
 }
 
 /* the text, `registers` those of its operands; first_label: the operands'
@@ -194,18 +204,18 @@ void CrateLowering::write_assembly(const Type &definition)
             append(out, "\n.globl ");
             if (f.placement.is_weak)
                 append(out, "\n.weak ");
-            append(out, name);
+            append_symbol(out, program.unit, name);
         }
         append(out, "\n.type ");
-        append(out, name);
+        append_symbol(out, program.unit, name);
         append(out, ",@function\n");
-        append(out, name);
+        append_symbol(out, program.unit, name);
         append(out, ":\n");
         assembly_text(*e->assembly, *e->items[0], nullptr, 0, out);
         append(out, "\n.size ");
-        append(out, name);
+        append_symbol(out, program.unit, name);
         append(out, ",.-");
-        append(out, name);
+        append_symbol(out, program.unit, name);
         out.push_back('\n');
         append(out, ".text\n");
     } else {

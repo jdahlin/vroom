@@ -1,0 +1,17 @@
+extends: existence
+message: "'%s' adds nothing. Cut it, and start with what follows."
+level: error
+ignorecase: true
+tokens:
+  - at its core
+  - in conclusion
+  - in essence
+  - in order to
+  - in summary
+  - in today's
+  - it(?:'s| is) (?:important|worth|crucial) (?:to note|noting|mentioning|to remember)
+  - it should be noted
+  - let's (?:dive|explore|take a look)
+  - note that
+  - when it comes to
+  - whether you're

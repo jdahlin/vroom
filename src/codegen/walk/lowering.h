@@ -152,7 +152,7 @@ CodegenValue virbuild_frame(
     CodegenContext *e, bool ret,
     uint32_t level); /* the return address (ret) or the frame address */
 CodegenValue virbuild_bitop(
-    CodegenContext *e, int bi, int size,
+    CodegenContext *e, cc::BuiltinId bi, int size,
     CodegenValue
         a); /* CC_BUILTIN_CLZ.. CC_BUILTIN_BSWAP64: a nonzero where the builtin requires it */
 CodegenValue

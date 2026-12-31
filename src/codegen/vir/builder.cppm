@@ -430,6 +430,8 @@ CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType to);
 int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                       uint32_t *n);
+uint32_t virbuild_result_lane_registers(CodegenContext *e,
+                                              cc::AstQualifiedType t);
 uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr,
                                        uint32_t i);
 uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr);
@@ -705,7 +707,7 @@ struct VirbuildPass {
         *vir; /* a VIR pass's row: its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */
     bool cc::Optimizations::*
-        option; /* a VIR pass's -fNAME (CC_OPTIMIZATIONS): it runs only when that is on */
+        option; /* a VIR pass's -fNAME (cc::Optimizations): it runs only when that is on */
 };
 
 /* (the switch -fvir-passes fills, virbuild_pass_switch, is the code generator's: internal.cppm) */

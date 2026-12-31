@@ -300,7 +300,7 @@ build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno
 build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan; the ones with threads under TSan too, unit-common-*-tsan)
 build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
-build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
+build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache snapshots, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
 build/linux/src/vtest atomic    # src/test/atomic: whole-object atomics with threads and libatomic, native (<0.1 s)
 build/linux/src/vtest abi        # src/test/abi: caller and callee by vcc, run natively, output = clang x clang's (checked in; 0.1 s); suite cxx-abi: src/test/cxx/abi (the abi-cxx-x86_64 ones)
 build/linux/src/vtest eh -j 6 [-O L]   # src/test/eh: exceptions through vcc's C and C++ frames with the system libstdc++ unwinder, native (0.1 s)
@@ -364,7 +364,7 @@ build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-
 build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
-src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (include/frontend/pp/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
+src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order from clang (include/frontend/pp/predef-data-win64.h)
 build/linux/src/vtest arm-headers [-O L]   # the same for src/headers/arm-intrinsics.txt (<arm_neon.h>, <arm_acle.h>), on an arm64 host or with VTEST_QEMU=1; digests: src/test/a64intrinsics/header-digests.txt (GCC's headers, taken once)
 build/linux/src/vtest x86-headers [-O L]   # the intrinsics of src/headers/x86-intrinsics.txt through our own headers, from C and C++, one program for each target feature: digests of the results against src/test/x86intrinsics/header-digests.txt (clang's and GCC's headers, taken once); the programs stay in build/vtest-x86-headers-O<L>
 build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
@@ -404,7 +404,7 @@ GitHub issues list what is left before vcc is a production compiler, each with w
 XPASS error, so the same commit removes the marker.
 Parity is a token-stream comparison (kind and spelling) of `clang -E -P`
 against `v++`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `frontend/lex/` is
-only done when the parity run is fully green; a change to `frontend/c/` when both
+only done when the parity run is fully green; a change to `frontend/cplusplus/c/` when both
 vcc-sema.py runs are green (878/879: modpost.c lacks a generated header).
 
 ## Sanitizers

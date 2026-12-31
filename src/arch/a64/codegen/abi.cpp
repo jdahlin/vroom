@@ -30,7 +30,7 @@ static bool a64_abi_no_data(cc::Unit *c, cc::AstQualifiedType t)
 {
     const cc::Ctype *y = ast_type(c, t);
 
-    return y->kind == cc::AstTypeStruct &&
+    return y->kind == cc::AstTypeKind::Struct &&
            (c->types.tags[y->aux].flags & cc::AstRecordFlagNoData);
 }
 
@@ -39,7 +39,7 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
 {
     const cc::Ctype *y = ast_type(c, t);
 
-    if (y->kind == cc::AstTypeVector) {
+    if (y->kind == cc::AstTypeKind::Vector) {
         int b = static_cast<int>(y->size) | A64AbiHfaVector;
 
         if ((y->size != 8 && y->size != 16) || (*base && *base != b))
@@ -48,9 +48,12 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
         *n = 1;
         return 1;
     }
-    if (y->kind == cc::AstTypeBfloat16 || y->kind == cc::AstTypeFloat16 ||
-        y->kind == cc::AstTypeFloat || y->kind == cc::AstTypeDouble ||
-        y->kind == cc::AstTypeLongDouble) { /* Apple: long double is 8 bytes */
+    if (y->kind == cc::AstTypeKind::Bfloat16 ||
+        y->kind == cc::AstTypeKind::Float16 ||
+        y->kind == cc::AstTypeKind::Float ||
+        y->kind == cc::AstTypeKind::Double ||
+        y->kind ==
+            cc::AstTypeKind::LongDouble) { /* Apple: long double is 8 bytes */
         int b = static_cast<int>(y->size);
 
         if (*base && *base != b)
@@ -59,7 +62,7 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
         *n = 1;
         return 1;
     }
-    if (y->kind == cc::AstTypeArray) {
+    if (y->kind == cc::AstTypeKind::Array) {
         uint64_t m = 0;
 
         if (y->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete) ||
@@ -68,7 +71,8 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
         *n = m * y->n;
         return y->n > 0;
     }
-    if (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion) {
+    if (y->kind == cc::AstTypeKind::Struct ||
+        y->kind == cc::AstTypeKind::Union) {
         const cc::Tag *g = &c->types.tags[y->aux];
         uint64_t tot = 0;
 
@@ -84,7 +88,7 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
                 continue;
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
-            if (y->kind == cc::AstTypeUnion) {
+            if (y->kind == cc::AstTypeKind::Union) {
                 common::keep_max(tot, m);
             } else
                 tot += m;

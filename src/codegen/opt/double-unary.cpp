@@ -24,11 +24,11 @@ uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     uint64_t size = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeUnary ||
+        x->op != cc::AstNodeKind::Unary ||
         (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenTilde))
         return 0;
     inner = ast_node(c, x->a);
-    if (inner->op != cc::AstNodeUnary || inner->aux != x->aux)
+    if (inner->op != cc::AstNodeKind::Unary || inner->aux != x->aux)
         return 0;
     operand = ast_node(c, inner->a);
     if (cc::ast_type_unqualified(x->ty) !=

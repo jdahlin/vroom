@@ -5,7 +5,7 @@
  * encoding (9), the opcode table every tool reads, and the operations on a
  * function: construction, vir_cfg_build, vir_dominators_build, vir_uses_count and vir_canon.
  *
- * The module depends on nothing in frontend/c/, codegen/ or arch/.  Symbols, signatures
+ * The module depends on nothing in frontend/cplusplus/c/, codegen/ or arch/.  Symbols, signatures
  * and asm templates of a text unit are in unit-local tables (vir_unit).
  *
  * Building a function (the builder form; the parser and the compiler's

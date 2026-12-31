@@ -37,20 +37,21 @@ static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
         codegen_type_is_bitint(c, x->ty) || codegen_type_size(c, x->ty) > 8)
         return false;
     switch (x->op) {
-    case cc::AstNodeNumber:
+    case cc::AstNodeKind::Number:
         return true;
-    case cc::AstNodeVariable:
-        return c->syms[x->a].kind == cc::AstSymbolEnumerator;
-    case cc::AstNodeCast:
-        return (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
-                x->aux == cc::AstCastBool) &&
+    case cc::AstNodeKind::Variable:
+        return c->syms[x->a].kind == cc::AstSymbolKind::Enumerator;
+    case cc::AstNodeKind::Cast:
+        return (x->cast_kind() == cc::AstCastKind::Integer ||
+                x->cast_kind() == cc::AstCastKind::Nop ||
+                x->cast_kind() == cc::AstCastKind::Bool) &&
                em_bound_pure(c, x->a, budget);
-    case cc::AstNodeUnary:
+    case cc::AstNodeKind::Unary:
         return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
                 x->aux == lex::LexTokenTilde ||
                 x->aux == lex::LexTokenExclamation) &&
                em_bound_pure(c, x->a, budget);
-    case cc::AstNodeBinary:
+    case cc::AstNodeKind::Binary:
         return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
                 x->aux == lex::LexTokenStar || x->aux == lex::LexTokenSlash ||
                 x->aux == lex::LexTokenPercent ||
@@ -70,19 +71,19 @@ bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
     unsigned budget = 16;
     cc::Value cv{};
 
-    if (x->op == cc::AstNodeNumber) {
+    if (x->op == cc::AstNodeKind::Number) {
         *value = c->ipool[x->a];
         return true;
     }
-    if (x->op == cc::AstNodeVariable &&
-        c->syms[x->a].kind == cc::AstSymbolEnumerator) {
+    if (x->op == cc::AstNodeKind::Variable &&
+        c->syms[x->a].kind == cc::AstSymbolKind::Enumerator) {
         *value = c->syms[x->a].val;
         return true;
     }
-    if ((x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
-         x->op != cc::AstNodeBinary) ||
+    if ((x->op != cc::AstNodeKind::Cast && x->op != cc::AstNodeKind::Unary &&
+         x->op != cc::AstNodeKind::Binary) ||
         !em_bound_pure(c, n, &budget) || !cc::eval(c, n, &cv) ||
-        cv.kind != cc::CcValueInteger)
+        cv.kind != cc::ValueKind::Integer)
         return false;
     *value = cv.i;
     return true;
@@ -97,7 +98,7 @@ int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
     uint64_t sz = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeBinary)
+        x->op != cc::AstNodeKind::Binary)
         return -1;
     op = x->aux;
     if (op != lex::LexTokenLess && op != lex::LexTokenLessEqual &&
