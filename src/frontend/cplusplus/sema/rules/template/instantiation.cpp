@@ -54,7 +54,7 @@ Checked TemplateRules::exception_needed(Function used)
     if (!at ||
         used.parameters().exception_state() != ExceptionState::Uninstantiated)
         return done;
-    HackShare hack_share(5);
+    HackOwned hack_owned(HackKind::Exception, (*at).hashed());
     if (used.parameters().exception_state() != ExceptionState::Uninstantiated)
         return done;
     context.set_exception_specification(*at,
@@ -103,33 +103,10 @@ static double hack_ms()
     clock_gettime(CLOCK_MONOTONIC, &t);
     return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6;
 }
-/* who defines a function, and the ones this thread is defining */
-static std::atomic<uint32_t> hack_copies;
-static constinit thread_local uint32_t hack_own[256];
-static constinit thread_local uint32_t hack_own_count;
-static bool hack_others(Function f)
-{
-    for (uint32_t i = 0; i < hack_own_count; i++)
-        if (hack_own[i] == f.index().hashed())
-            return false;
-    return true;
-}
-struct HackDefining {
-    explicit HackDefining(Function f)
-    {
-        if (hack_own_count == 256)
-            hack_give_up("definitions nested too deep");
-        hack_own[hack_own_count++] = f.index().hashed();
-    }
-    ~HackDefining() { hack_own_count--; }
-    HackDefining(const HackDefining &) = delete;
-    HackDefining &operator=(const HackDefining &) = delete;
-};
-
 Checked TemplateRules::define(Function used)
 {
     /* (one that an evaluation or a declaration may ask for is made whole) */
-    HackShare hack_share(13, used.has_undeduced_return());
+    HackOwned hack_owned(HackKind::Function, used.index().hashed());
 #ifdef HACK_TIMED
     HackTimedF hack(context, used);
 #endif
@@ -149,21 +126,7 @@ Checked TemplateRules::define(Function used)
     if (!used.specialization() && !used.instantiated_from())
         return done;
     Instantiation before = used.instantiation();
-    bool hack_copy = false;
-    if (hack_sema && before == Instantiation::Defining && used.constexpr_kind() != ConstexprKind::None && hack_others(used)) {
-        if (!hack_holding()) {
-            const double from = hack_ms();
-            while (used.instantiation() == Instantiation::Defining) {
-                __builtin_ia32_pause();
-                if (hack_ms() - from > 100)
-                    hack_give_up("bodies wait for each other");
-            }
-            return define(used);
-        }
-        /* (that thread may wait for this one's lock: a body of its own) */
-        hack_copies++;
-        hack_copy = true;
-    } else if (before != Instantiation::NotBegun && before != Instantiation::Used)
+    if (before != Instantiation::NotBegun && before != Instantiation::Used)
         return instantiation_state(before);
     /* [temp.expl.spec]/1: an explicit specialization's definition is its
        own, never the template's */
@@ -194,14 +157,7 @@ Checked TemplateRules::define(Function used)
         return done;
     Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
-    {
-        HackLock hack;
-        if (hack_sema && used.instantiation() != before && !hack_copy)
-            return define(used);
-        if (!hack_copy)
-            published.instantiation(used, Instantiation::Defining);
-    }
-    HackDefining hack_defining(used);
+    published.instantiation(used, Instantiation::Defining);
     /* [temp.pre]/6: no template has C linkage, wherever it is used */
     LinkageSpecified linkage(context, false, false);
     /* (whatever the use that needs it is part of) */
@@ -666,7 +622,7 @@ static bool hack_inlines(Declaration entity)
     return false;
 }
 
-extern double hack_waited[hack_most];
+extern double hack_waited[hack_most], hack_waited_own[hack_most];
 extern uint64_t hack_holds[40], hack_times[40];
 
 /* the bodies that wait, on threads */
@@ -728,9 +684,9 @@ void TemplateRules::hack_define_used()
     context.hack_tables(hack_width, false);
     context.hack_share(false);
     if (getenv("HACK_SAY")) {
-        fprintf(stderr, "sema: %u bodies (%u twice), ready %.1f all %.1f ms; busy(waited)", round.next.load(), hack_copies.load(), ready - start, hack_ms() - start);
+        fprintf(stderr, "sema: %u bodies, ready %.1f all %.1f ms; busy(waited)", round.next.load(), ready - start, hack_ms() - start);
         for (int i = 0; i < hack_width; i++) {
-            fprintf(stderr, " %.0f(%.0f)", round.busy[i], hack_waited[i + 1]);
+            fprintf(stderr, " %.0f(%.0f+%.0f)", round.busy[i], hack_waited[i + 1], hack_waited_own[i + 1]);
             hack_waited[i + 1] = 0;
         }
         fprintf(stderr, "\n");
@@ -939,7 +895,7 @@ void TemplateRules::analyse_waiting(Function pattern)
         return;
     if (hack_sema && std::atomic_ref(found->second.hack_state).load(std::memory_order_acquire) == 2)
         return;
-    HackShare hack_share(17);
+    HackOwned hack_owned(HackKind::Pattern, pattern.index().hashed());
     Context::WaitingBody waiting = found->second;
     /* (the table keeps its places while others read it) */
     uint32_t &state = found->second.hack_state;
@@ -1183,7 +1139,7 @@ TemplateRules::class_scope_specialization(Specialization made)
 
 Checked TemplateRules::define(Enumeration used)
 {
-    HackShare hack_share(7);
+    HackOwned hack_owned(HackKind::Enumeration, used.index().hashed());
     Optional<Declaration> from = used.instantiated_from();
     if (!from || Declaration(used).is_defined() || !from->is_defined())
         return done;
@@ -1213,7 +1169,7 @@ Checked TemplateRules::define(Enumeration used)
 
 Checked TemplateRules::define(Variable used)
 {
-    HackShare hack_share(6);
+    HackOwned hack_owned(HackKind::Variable, used.index().hashed());
     if (used.specialization() && used.is_defined())
         return initialized_late(used, used.where());
     if (used.specialization())
@@ -2398,8 +2354,11 @@ Checked TemplateRules::complete(Class c)
 {
     if (hack_sema && c.hack_whole())
         return hack_complete(c);
-    HackShare hack_share(1);
-    return hack_complete(c);
+    HackOwned hack_owned(HackKind::Class, c.index().hashed());
+    Checked made = hack_complete(c);
+    if (hack_owned.mine)
+        c.hack_settle();
+    return made;
 }
 
 Checked TemplateRules::hack_complete(Class c)
@@ -3409,7 +3368,7 @@ Checked TemplateRules::member_initializer(DataMember member)
     Instantiation state = member.initializer_instantiation();
     if (state == Instantiation::NotBegun || state == Instantiation::Defined)
         return done;
-    HackShare hack_share(18);
+    HackOwned hack_owned(HackKind::Member, member.index().hashed());
     state = member.initializer_instantiation();
     if (state == Instantiation::NotBegun || state == Instantiation::Defined)
         return done;

@@ -13,14 +13,28 @@ extern int hack_width;
 extern bool hack_sema;
 extern constinit thread_local int hack_segment;
 [[noreturn]] void hack_give_up(const char *why);
-/* the classes that are whole: made before the threads, or by one of them and
-   its lock released since */
+/* the classes that are whole: made before the threads, or by one of them that
+   has let go of it */
 extern unsigned char *hack_settled;
-void hack_settle(uint32_t class_record);
 inline constexpr int hack_most = 17;
+/* What one thread makes and others may ask for is its own meanwhile: they wait
+   for it.  Where waiting would close a circle, each waiting for the next, it is
+   the recursion it would be on one thread, and the state says so. */
+enum class HackKind : uint8_t { Class = 1, Function, Variable, Exception, Member, Pattern, FunctionKey, VariableKey, ClassKey, Constraint, Enumeration };
+bool hack_own(uint64_t key);
+void hack_disown_last();
+/* until no other thread has it; false: a recursion */
+bool hack_wait(uint64_t key);
+inline uint64_t hack_key(HackKind kind, uint32_t index) { return static_cast<uint64_t>(kind) << 32 | index; }
+struct HackOwned {
+    const bool mine;
+    HackOwned(HackKind kind, uint32_t index) : mine(hack_sema && hack_own(hack_key(kind, index))) {}
+    ~HackOwned() { if (mine) hack_disown_last(); }
+    HackOwned(const HackOwned &) = delete;
+    HackOwned &operator=(const HackOwned &) = delete;
+};
 void hack_lock(int site = 0);
 void hack_unlock();
-bool hack_holding();
 struct HackLock {
     const bool held = hack_threaded;
     HackLock() { if (held) hack_lock(); }

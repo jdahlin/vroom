@@ -45,8 +45,6 @@ std::atomic<int> hack_type_word;
 bool hack_sema;
 constinit thread_local int hack_segment;
 unsigned char *hack_settled;
-static OwnedArray<uint32_t> hack_settling;
-void hack_settle(uint32_t class_record) { hack_settling.append(class_record); }
 void hack_give_up(const char *why)
 {
     if (getenv("HACK_SAY"))
@@ -69,10 +67,88 @@ void hack_give_up(const char *why)
 }
 static std::atomic<int> hack_owner;
 static int hack_depth;
-double hack_waited[hack_most];
+double hack_waited[hack_most], hack_waited_own[hack_most];
 uint64_t hack_holds[40], hack_times[40];
 static int hack_site;
 static uint64_t hack_since;
+/* who has what, and who waits for whom: under hack_graph */
+static std::atomic<int> hack_graph;
+struct HackGraph {
+    HackGraph() { while (hack_graph.exchange(1, std::memory_order_acquire)) while (hack_graph.load(std::memory_order_relaxed)) __builtin_ia32_pause(); }
+    ~HackGraph() { hack_graph.store(0, std::memory_order_release); }
+};
+struct alignas(64) HackHas {
+    uint64_t keys[510];
+    int count;
+    /* 0: none; else the thread's number plus one */
+    std::atomic<int> waits_on;
+    uint64_t waits_key;
+};
+static HackHas hack_has[hack_most];
+static constinit thread_local int hack_borrowed;
+/* whether `from`, through who it waits for, waits for `me` */
+static bool hack_leads(int from, int me)
+{
+    for (int steps = 0; steps < hack_most; steps++) {
+        const int next = hack_has[from].waits_on.load(std::memory_order_relaxed) - 1;
+        if (next < 0)
+            return false;
+        if (next == me)
+            return true;
+        from = next;
+    }
+    return false;
+}
+static double hack_clock() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6; }
+static int hack_owner_of(uint64_t key)
+{
+    for (int t = 0; t <= hack_width; t++)
+        for (int i = hack_has[t].count; i-- > 0;)
+            if (hack_has[t].keys[i] == key)
+                return t;
+    return -1;
+}
+/* 1: nobody has it (now this thread's, if `take`), 0: a recursion */
+static bool hack_ask(uint64_t key, bool take)
+{
+    const int me = hack_me;
+    HackHas &mine = hack_has[me];
+    for (;;) {
+        {
+            HackGraph graph;
+            const int owner = hack_owner_of(key);
+            if (owner == me)
+                return false;
+            if (owner < 0) {
+                if (take) {
+                    if (mine.count == 510)
+                        hack_give_up("too much is made at once");
+                    mine.keys[mine.count++] = key;
+                }
+                return true;
+            }
+            if (hack_leads(owner, me))
+                return false;
+            mine.waits_key = key;
+            mine.waits_on.store(owner + 1, std::memory_order_relaxed);
+        }
+        const double from = hack_clock();
+        while (mine.waits_on.load(std::memory_order_acquire))
+            __builtin_ia32_pause();
+        hack_waited_own[me] += hack_clock() - from;
+    }
+}
+bool hack_own(uint64_t key) { return hack_ask(key, true); }
+bool hack_wait(uint64_t key) { return hack_ask(key, false); }
+void hack_disown_last()
+{
+    HackHas &mine = hack_has[hack_me];
+    HackGraph graph;
+    const uint64_t key = mine.keys[--mine.count];
+    for (int t = 0; t <= hack_width; t++)
+        if (hack_has[t].waits_on.load(std::memory_order_relaxed) == hack_me + 1 && hack_has[t].waits_key == key)
+            hack_has[t].waits_on.store(0, std::memory_order_release);
+}
 void hack_lock(int site)
 {
     const int me = hack_me + 1;
@@ -80,30 +156,39 @@ void hack_lock(int site)
         hack_depth++;
         return;
     }
+    if (hack_borrowed) {
+        hack_borrowed++;
+        return;
+    }
     int none = 0;
     if (!hack_owner.compare_exchange_strong(none, me, std::memory_order_acquire)) {
-        timespec a{}, b{};
-        clock_gettime(CLOCK_MONOTONIC, &a);
+        const double from = hack_clock();
+        uint32_t spins = 0;
         do {
-            while (hack_owner.load(std::memory_order_relaxed))
+            while (const int holder = hack_owner.load(std::memory_order_relaxed)) {
                 __builtin_ia32_pause();
+                /* (one that waits for this thread lends it) */
+                if (++spins % 64 == 0 && hack_sema && hack_has[holder - 1].waits_on.load(std::memory_order_relaxed)) {
+                    HackGraph graph;
+                    if (hack_owner.load(std::memory_order_relaxed) == holder && hack_leads(holder - 1, hack_me)) {
+                        hack_borrowed = 1;
+                        return;
+                    }
+                }
+            }
             none = 0;
         } while (!hack_owner.compare_exchange_weak(none, me, std::memory_order_acquire));
-        clock_gettime(CLOCK_MONOTONIC, &b);
-        hack_waited[hack_me] += static_cast<double>(b.tv_sec - a.tv_sec) * 1e3 + static_cast<double>(b.tv_nsec - a.tv_nsec) * 1e-6;
+        hack_waited[hack_me] += hack_clock() - from;
     }
     hack_depth = 1;
     hack_site = site;
     hack_since = __builtin_ia32_rdtsc();
 }
-bool hack_holding() { return hack_owner.load(std::memory_order_relaxed) == hack_me + 1; }
 void hack_unlock()
 {
-    if (hack_depth == 1 && hack_sema) {
-        std::atomic_signal_fence(std::memory_order_release);
-        for (uint32_t c : hack_settling)
-            hack_settled[c] = 1;
-        hack_settling.clear();
+    if (hack_borrowed) {
+        hack_borrowed--;
+        return;
     }
     if (hack_depth == 1) {
         hack_holds[hack_site] += __builtin_ia32_rdtsc() - hack_since;

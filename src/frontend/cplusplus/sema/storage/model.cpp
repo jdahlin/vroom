@@ -1298,12 +1298,8 @@ bool Declaration::is_defined() const
         /* (one that another thread is completing is whole when that is done) */
         const ClassRecordIndex c = record.detail.class_record();
         const Instantiation state = home->classes[c].instantiation;
-        if (state != Instantiation::NotBegun && state != Instantiation::Used && !hack_settled[c.hashed() - 1]) {
-            HackLock hack;
-            std::atomic_signal_fence(std::memory_order_acquire);
-            std::atomic_signal_fence(std::memory_order_seq_cst);
-            return record.defined;
-        }
+        if (state != Instantiation::NotBegun && state != Instantiation::Used && !hack_settled[c.hashed() - 1])
+            (void)hack_wait(hack_key(HackKind::Class, slot.hashed()));
     }
     return record.defined;
 }
@@ -1476,11 +1472,8 @@ ExceptionState ParameterList::exception_state() const
     if (!list.exception)
         return ExceptionState::Known;
     ExceptionState state = home->exception_specifications[*list.exception].state;
-    if (hack_sema && state == ExceptionState::Finding) {
-        HackLock hack;
-        std::atomic_signal_fence(std::memory_order_acquire);
+    if (hack_sema && state == ExceptionState::Finding && hack_wait(hack_key(HackKind::Exception, (*list.exception).hashed())))
         state = home->exception_specifications[*list.exception].state;
-    }
     return state;
 }
 
@@ -3052,12 +3045,8 @@ bool Variable::is_initialized_outside() const
 Instantiation Variable::instantiation() const
 {
     Instantiation state = record().instantiation;
-    if (hack_sema && state == Instantiation::Defining) {
-        /* (another thread's is whole when its lock is released) */
-        HackLock hack;
-        std::atomic_signal_fence(std::memory_order_acquire);
-        state = record().instantiation;
-    }
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Variable, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
     return state;
 }
 
@@ -3087,6 +3076,14 @@ Explicitly Function::explicitly() const
         .explicitly;
 }
 
+void Class::hack_settle() const
+{
+    const ClassRecordIndex c = home->declarations[index()].detail.class_record();
+    const Instantiation state = home->classes[c].instantiation;
+    if (state != Instantiation::NotBegun && state != Instantiation::Used && state != Instantiation::Defining)
+        std::atomic_ref(hack_settled[c.hashed() - 1]).store(1, std::memory_order_release);
+}
+
 bool Class::hack_whole() const
 {
     return hack_settled[home->declarations[index()].detail.class_record().hashed() - 1];
@@ -3095,12 +3092,8 @@ bool Class::hack_whole() const
 Instantiation Class::instantiation() const
 {
     Instantiation state = record().instantiation;
-    if (hack_sema && state == Instantiation::Defining) {
-        /* (another thread's is whole when its lock is released) */
-        HackLock hack;
-        std::atomic_signal_fence(std::memory_order_acquire);
-        state = record().instantiation;
-    }
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Class, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
     return state;
 }
 
@@ -4219,12 +4212,8 @@ bool DataMember::has_default_initializer() const
 Instantiation DataMember::initializer_instantiation() const
 {
     Instantiation state = record().instantiation;
-    if (hack_sema && state == Instantiation::Defining) {
-        /* (another thread's is whole when its lock is released) */
-        HackLock hack;
-        std::atomic_signal_fence(std::memory_order_acquire);
-        state = record().instantiation;
-    }
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Member, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
     return state;
 }
 
@@ -5452,12 +5441,8 @@ Optional<Enumerator> Declaration::as_enumerator() const
 Instantiation Enumeration::instantiation() const
 {
     Instantiation state = enumeration_record(*home, slot).instantiation;
-    if (hack_sema && state == Instantiation::Defining) {
-        /* (another thread's is whole when its lock is released) */
-        HackLock hack;
-        std::atomic_signal_fence(std::memory_order_acquire);
-        state = enumeration_record(*home, slot).instantiation;
-    }
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Enumeration, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(enumeration_record(*home, slot).instantiation)).load(std::memory_order_acquire);
     return state;
 }
 
