@@ -164,11 +164,12 @@ template <class V> void fields_visit(V &visitor, const RustOptions &options)
 template <class V>
 void fields_visit(V &visitor, const AssemblerOptions &options)
 {
-    const auto &[executable_stack, dollar_in_identifiers, warnings_refused] =
-        options;
+    const auto &[executable_stack, dollar_in_identifiers, warnings_refused,
+                 branch_targets_marked] = options;
     visitor(Effect::AfterHeaders, executable_stack);
     visitor(Effect::Everything, dollar_in_identifiers);
     visitor(Effect::AfterHeaders, warnings_refused);
+    visitor(Effect::AfterHeaders, branch_targets_marked);
 }
 
 template <class V>

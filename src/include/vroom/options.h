@@ -215,6 +215,8 @@ struct AssemblerOptions {
     bool executable_stack = true;       /* unless the source says otherwise */
     bool dollar_in_identifiers = false; /* "a$b" is one name (in a .S) */
     bool warnings_refused = false;      /* the assembler's are errors */
+    bool branch_targets_marked = false; /* arm64: the object is said to have
+                                           BTI instructions */
 };
 
 /* The language of one source, with the options only that language has: a

@@ -213,6 +213,9 @@ static constexpr OptionTable machine(
         Row::toggle("strict-align",
                     toggle<&R::settings, &CodegenSettings::strict_alignment>,
                     "No unaligned access"),
+        Row::flag("mark-bti-property",
+                  set<&R::assembler,
+                      &vroom::AssemblerOptions::branch_targets_marked, true>),
         Row::flag("general-regs-only", general_registers_only,
                   "Use no vector or floating-point register"),
         /* (atomics are inline instructions, and a leaf function has no frame) */
