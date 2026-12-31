@@ -78,8 +78,19 @@ Checked TemplateRules::defaulted_validly(Function used)
     return done;
 }
 
+#ifdef HACK_TIMED
+static unsigned long long hack_inner_f;
+struct HackTimedF {
+    Context &c; Function p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f; bool had;
+    HackTimedF(Context &c, Function p) : c(c), p(p) { hack_inner_f = 0; had = static_cast<bool>(p.body()); }
+    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { size_t n = 1, k = 1; const char *x = "?", *y = "?"; if (auto m = p.member_of()) if (!(Declaration(*m).name() == Name{0})) x = c.spelling(Declaration(*m).name(), &n); if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s::%.*s@%u %llu\n", (int)n, x, (int)k, y, p.where().token_number(), t - hack_inner_f); } hack_inner_f = outer + t; }
+};
+#endif
 Checked TemplateRules::define(Function used)
 {
+#ifdef HACK_TIMED
+    HackTimedF hack(context, used);
+#endif
     KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
@@ -2549,6 +2560,7 @@ static bool hack_in_std(Declaration d)
     return n && n->is_std();
 }
 
+static Optional<Class> hack_true;
 /* HACK: std::__and_<B...> and std::__or_<B...>, their base known without
    overload resolution */
 Optional<Class> TemplateRules::hack_junction(Class made, Location where)
@@ -2560,6 +2572,29 @@ Optional<Class> TemplateRules::hack_junction(Class made, Location where)
     if (or_ == Name{0})
         or_ = context.name_of("__or_");
     const Name name = Declaration(made).name();
+    static Name implicitly{0};
+    if (implicitly == Name{0})
+        implicitly = context.name_of("__is_implicitly_default_constructible_safe");
+    if (name == implicitly && hack_true) {
+        auto s = made.specialization();
+        if (!s || s->argument(0).kind != TemplateArgumentKind::Type)
+            return none_value;
+        Type t = context.bound_type(s->argument(0).type);
+        if (t.is_dependent() || t.as_reference())
+            return none_value;
+        if (auto c = t.as_class()) {
+            if (!c->is_defined() || c->has_several_default_constructors())
+                return none_value;
+            auto f = c->default_constructor();
+            if (!f || f->is_explicit() || f->is_deleted() ||
+                Declaration(*f).member_access() != MemberAccess::Public)
+                return none_value;
+            return hack_true;
+        }
+        if (t.is_scalar())
+            return hack_true;
+        return none_value;
+    }
     if (!(name == and_) && !(name == or_))
         return none_value;
     auto s = made.specialization();
@@ -2585,6 +2620,8 @@ Optional<Class> TemplateRules::hack_junction(Class made, Location where)
         last = hack_constant(context, *c, value);
         if (!last)
             return none_value;
+        if (value)
+            hack_true = last;
         if (value == stops)
             return last;
     }
@@ -3734,8 +3771,9 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                             member.access_written());
     context.instantiated_from(made_template, member);
     /* [class.mem]/5: nor a member template twice */
+    const bool hack_system = context.in_system_header(at);
     LookupResult here = context.declarations_here(member.name());
-    for (auto it = here.begin(); it != here.end(); ++it) {
+    for (auto it = here.begin(); it != here.end() && !hack_system; ++it) {
         auto other = (*it).as_template();
         if (other && !it.entry().is_using() && !(*other == made_template) &&
             other->templated() == DeclarationKind::Function &&
@@ -4097,6 +4135,10 @@ Checked TemplateRules::instantiate_member_alias(Substitution &substitution,
 Checked TemplateRules::instantiate_member(Substitution &substitution,
                                           Class made, Declaration member)
 {
+#ifdef HACK_TIMED
+    struct T { Context &c; Class m; Declaration d; unsigned long long t0 = __builtin_ia32_rdtsc();
+        ~T() { size_t n, k; const char *x = c.spelling(Declaration(m).name(), &n), *y = d.name() == Name{0} ? "?" : c.spelling(d.name(), &k); if (d.name() == Name{0}) k = 1; fprintf(stderr, "IM %.*s::%.*s/%d@%u %llu\n", (int)n, x, (int)k, y, (int)d.kind(), d.where().token_number(), __builtin_ia32_rdtsc() - t0); } } timed{context, made, member};
+#endif
     Location at = member.where();
     if (auto property = member.as_property())
         return instantiate_property(substitution, *property);
