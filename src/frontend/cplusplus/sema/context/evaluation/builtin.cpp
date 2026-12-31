@@ -680,6 +680,9 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     switch (builtin) {
     /* (these have side effects or operands no constant expression has) */
     case BuiltinId::Alloca:
+    case BuiltinId::AllocaUninitialized:
+    case BuiltinId::AllocaWithAlign:
+    case BuiltinId::AllocaWithAlignUninitialized:
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

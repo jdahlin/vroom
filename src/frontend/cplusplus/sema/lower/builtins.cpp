@@ -1178,7 +1178,8 @@ Value Lowering::os_log(Expression e, FunctionBuilder &b)
 }
 
 /* __builtin_alloca: `size` bytes that the function's end gives back */
-Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b)
+Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b,
+                            bool zeroed)
 {
     /* [ext:clang_vla]: a variable length array's end gives the stack
        back, a later alloca's block with it */
@@ -1195,7 +1196,7 @@ Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b)
                    "__builtin_alloca in a handler, by Microsoft's ABI");
             break;
         }
-    Value space = zeroed_allocation(size, b);
+    Value space = zeroed ? zeroed_allocation(size, b) : b.stack_allocate(size);
     keep_stack(b);
     return space;
 }
@@ -1509,7 +1510,28 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return none;
     }
     case BuiltinId::Alloca:
-        return stack_space(e, from_word(values[0], false, b), b);
+    case BuiltinId::AllocaUninitialized:
+        return stack_space(e, from_word(values[0], false, b), b,
+                           id == BuiltinId::Alloca);
+    /* the stack pointer is a multiple of 16 bytes: more (the alignment is
+       in bits) is rounded up in a block that much larger */
+    case BuiltinId::AllocaWithAlign:
+    case BuiltinId::AllocaWithAlignUninitialized: {
+        auto asked = constant(e.argument(1));
+        if (!asked)
+            break;
+        int64_t align = *asked / 8;
+        Value size = from_word(values[0], false, b);
+        bool zeroed = id == BuiltinId::AllocaWithAlign;
+        if (align <= 16)
+            return stack_space(e, size, b, zeroed);
+        size = b.binary(codegen::gen::Binary::Add, size,
+                        b.integer(vir::Type::I64, align - 16), false, false);
+        return code.alignment(
+            BuiltinId::AlignUp,
+            {.value = stack_space(e, size, b, zeroed), .scalar = Scalar::Ptr},
+            {.value = b.integer(vir::Type::I64, align), .scalar = Scalar::I64});
+    }
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

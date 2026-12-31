@@ -314,6 +314,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     }
     default: {
         const char *n = type_integer_name(x->kind);
+        if (x->kind == AstTypeKind::Bool && c->o->std == 23)
+            n = "bool";
 
         if (type_kind_is_integer(x->kind) && x->n &&
             !(x->flags & AstTypeFlagAtomic)) {

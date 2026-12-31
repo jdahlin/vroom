@@ -1296,7 +1296,8 @@ class Lowering
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value stack_space(Expression e, codegen::gen::Value size,
-                                    codegen::gen::FunctionBuilder &b);
+                                    codegen::gen::FunctionBuilder &b,
+                                    bool zeroed = true);
     codegen::gen::Value microsoft_list_start(Expression e,
                                              codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>

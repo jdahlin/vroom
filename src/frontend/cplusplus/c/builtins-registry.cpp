@@ -369,8 +369,7 @@ static constexpr auto builtin_rows_after_stencils = std::to_array<Builtin>(
       .sig = "vV."}});
 
 /* ... these follow C23's stdc_* bit functions (frontend/stdc-builtins.h:
-   the rotations are nodes, two counts library bodies; the other spellings
-   are the C++ front end's alone) */
+   the rotations are nodes, the others bodies) */
 static constexpr auto builtin_rows_after_stdc = std::to_array<Builtin>(
     {{.name = "__builtin_va_end",
       .id = BuiltinId::VaEnd,
@@ -623,6 +622,39 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::AllocaUninitialized,
       .flags = 0,
       .sig = "pz"},
+     {.name = "__builtin_alloca_with_align",
+      .id = BuiltinId::Alloca,
+      .flags = 0,
+      .sig = "pzz"},
+     {.name = "__builtin_alloca_with_align_uninitialized",
+      .id = BuiltinId::AllocaUninitialized,
+      .flags = 0,
+      .sig = "pzz"},
+     {.name = "__builtin_align_up",
+      .id = BuiltinId::AlignUp,
+      .flags = 1,
+      .sig = "p.."},
+     {.name = "__builtin_align_down",
+      .id = BuiltinId::AlignDown,
+      .flags = 1,
+      .sig = "p.."},
+     {.name = "__builtin_is_aligned",
+      .id = BuiltinId::IsAligned,
+      .flags = 1,
+      .sig = "b.."},
+     {.name = "__builtin_launder",
+      .id = BuiltinId::Launder,
+      .flags = 0,
+      .sig = "p."},
+     {.name = "__builtin_clear_padding",
+      .id = BuiltinId::ClearPadding,
+      .flags = 0,
+      .sig = "v."},
+     {.name = "__builtin_bswapg",
+      .id = BuiltinId::Body,
+      .flags = 1,
+      .sig = "u.",
+      .body = 1},
      {.name = "__builtin_prefetch",
       .id = BuiltinId::Prefetch,
       .flags = 0,
@@ -1556,17 +1588,6 @@ static constexpr auto builtin_rows_after_sync = std::to_array<Builtin>(
       .sig = "iiSV"},
      {}});
 
-/* how many of frontend/stdc-builtins.h's rows the C front end has */
-static constexpr uint32_t builtin_stdc_count()
-{
-    uint32_t count = 0;
-
-    for (const frontend::StdcBuiltin &row : frontend::stdc_builtins)
-        if (row.lowering != frontend::StdcLowering::None)
-            count++;
-    return count;
-}
-
 /* the stencils' entries (frontend/x86-stencil-names.h) are together in the
    table, in their rows' order, after the target builtins
    (frontend/cplusplus/c/target-builtins.h) and the instructions
@@ -1578,7 +1599,7 @@ static constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
 using BuiltinTable = std::array<
     Builtin,
     stencil_first + stencil_count + builtin_rows_after_stencils.size() +
-        builtin_stdc_count() + builtin_rows_after_stdc.size() +
+        frontend::stdc_builtins.size() + builtin_rows_after_stdc.size() +
         frontend::integer_builtins.size() + frontend::wasm_builtins.size() +
         builtin_rows_after_integer.size() + sync_sized_count +
         builtin_rows_after_sync.size()>;
@@ -1606,8 +1627,6 @@ static constexpr BuiltinTable builtin_table_make()
     for (const Builtin &row : builtin_rows_after_stencils)
         table[n++] = row;
     for (const frontend::StdcBuiltin &row : frontend::stdc_builtins) {
-        if (row.lowering == frontend::StdcLowering::None)
-            continue;
         table[n] = {.name = row.name,
                     .id = row.id,
                     .flags = row.flags,

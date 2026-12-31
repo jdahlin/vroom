@@ -228,6 +228,8 @@ static bool builtin_is_prototyped(BuiltinId id)
     case BuiltinId::MulOverflow:
     case BuiltinId::ClassifyType:
     case BuiltinId::Library:
+    case BuiltinId::Alloca:
+    case BuiltinId::AllocaUninitialized:
     case BuiltinId::Strlen:
     case BuiltinId::Nan:
     case BuiltinId::Nanf:
@@ -639,6 +641,13 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             return complex_unary(c, lex::LexTokenTilde, a, loc);
         return node_rvalue(c, complex_part(c, a, b->id == BuiltinId::Cimag));
     }
+    case BuiltinId::AlignUp:
+    case BuiltinId::AlignDown:
+    case BuiltinId::IsAligned:
+        return builtin_align_build(c, b, loc);
+    case BuiltinId::Launder:
+    case BuiltinId::ClearPadding:
+        return builtin_object_pointer_build(c, b, loc);
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
     case BuiltinId::Popcountg:
@@ -725,14 +734,19 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             builtin_arity_check(c, loc, 1, &args);
         if (b->id == BuiltinId::Prefetch && args.empty())
             builtin_arity_check(c, loc, 1, &args, "at least ");
-        else if (args.size() < np ||
-                 (args.size() > np && !(f->flags & AstTypeFlagVariadic)))
+        else if (args.size() < np && f->flags & AstTypeFlagVariadic)
+            builtin_arity_check(c, loc, np, &args, "at least ");
+        else if (args.size() != np && !(f->flags & AstTypeFlagVariadic))
             builtin_arity_check(c, loc, np, &args);
         if (b->id == BuiltinId::Prefetch && args.size() > 3)
             builtin_arity_check(c, loc, 3, &args, "at most ");
         for (uint32_t i = 0; i < args.size(); i++)
             if (!constant_argument_check(c, b, i, args[i], false, loc))
                 return node_error_new(c, loc);
+        if ((b->id == BuiltinId::Alloca ||
+             b->id == BuiltinId::AllocaUninitialized) &&
+            np == 2 && args.size() == 2)
+            return builtin_alloca_aligned_build(c, b, args.data(), loc);
         /* (__builtin_sadd_overflow and its like: int, int, int *) */
         if ((b->id == BuiltinId::AddOverflow ||
              b->id == BuiltinId::SubOverflow ||

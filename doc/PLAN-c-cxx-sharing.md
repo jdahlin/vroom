@@ -91,6 +91,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Constant evaluation: minimum and maximum (`frontend::fold_float_extremum`), and one evaluator in C for the string and memory functions, which C++ folded and C mostly refused | +78 | 357.9 to 357.7 (31.9 ms, 32.0 ms; 40.2 MB, 40.2 MB) | 1,479.7 to 1,479.8 (112 ms, 110 ms; 55.2 MB, 55.0 MB) |
 | Builtin rules: the atomics (`frontend/atomic-builtins.h`: from a name, the operand types and memory orders it takes).  C has the checks it lacked and clang's messages for them, floating-point fetch operations, and `_Atomic` in the names of types | +209 | 357.6 to 357.7 (32.3 ms, 32.3 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (114 ms, 111 ms; 55 MB, 55 MB) |
 | Builtin rules: the arguments (`frontend/builtin-arguments.h`: which of them shall be constants, and their values).  C converts a builtin's arguments as a call's and has clang's checks of floating-point and integer operands; C++ checks the constants template arguments give | +300 | 357.7 to 357.7 (36.6 ms, 36.7 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (127 ms, 128 ms; 57 MB, 53 MB) |
+| Builtins C lacked: C23's functions of bits, `__builtin_bitreverseg`, `__builtin_bswapg`, `__builtin_align_up` and its like, `__builtin_launder`, `__builtin_clear_padding` (bodies in C: `c/builtin-body.cpp`, `c/builtins-pointer.cpp`); `__builtin_alloca_with_align` in both languages | +528 | 357.6 to 357.7 (33.4 ms, 33.2 ms; 40.2 MB, 40.2 MB) | 1,480.2 to 1,479.8 (114 ms, 113 ms; 54 MB, 54 MB) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -119,6 +120,6 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done; `__builtin_fmaxf16` and its like are not declared in C |
-| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics and the constant arguments one description; next the bit functions and the classification of floating-point numbers |
+| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics and the constant arguments one description; next the `_Float16` and `__float128` library builtins (neither language has them all), then the vector (`__builtin_elementwise_*`) functions C lacks |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

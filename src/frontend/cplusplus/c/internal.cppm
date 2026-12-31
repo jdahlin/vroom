@@ -1113,6 +1113,23 @@ uint32_t builtin_arguments_parse(Context *c, IdList *args);
 /* builtin-body.cpp: builtins written as C over other builtins */
 struct BodyBinding;
 const struct BodyBinding *builtin_body_find(const Context *c, const Builtin *b);
+/* `text`, one expression over the arguments' names; a constant stays one
+   unless the text needs an object of it (an asm's operand) */
+struct BodyArgument {
+    const char *name;
+    uint32_t value;
+    bool is_operand;
+};
+uint32_t body_call_build(Context *c, const char *text,
+                         common::VspanRange<const BodyArgument> args,
+                         AstQualifiedType result, uint32_t loc);
+/* builtins-pointer.cpp */
+uint32_t builtin_align_build(Context *c, const Builtin *b, uint32_t loc);
+uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,
+                                      uint32_t loc);
+uint32_t builtin_alloca_aligned_build(Context *c, const Builtin *b,
+                                      const uint32_t *args, uint32_t loc);
+uint32_t type_object_alignment(Context *c, uint32_t e);
 uint32_t builtin_abs_build(Context *c, const char *name, size_t length,
                            uint32_t arg, uint32_t loc);
 /* a call of the library function the builtin `name` names, with its

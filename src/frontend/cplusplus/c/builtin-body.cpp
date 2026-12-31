@@ -34,8 +34,9 @@ namespace cc
 {
 
 enum class BodyTypeSource : uint8_t {
-    Result,  /* __T: the builtin's result type (the signature's first letter) */
-    Argument /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
+    Result, /* __T: the builtin's result type (the signature's first letter) */
+    Argument, /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
+    Both, /* ... and __T is the result's type too, whatever the signature says */
 };
 
 /* params, one letter per parameter:
@@ -43,6 +44,7 @@ enum class BodyTypeSource : uint8_t {
  *   F  a floating argument
  *   U  an unsigned integer argument (__T is its type)
  *   S  the argument converted to the signature's type for it
+ *   I  an integer argument (__T is its type)
  *   P  a pointer to __T, converted as an argument to a parameter of that type
  * stores: the body writes through a pointer, so only constants are substituted.
  * a64_native: the arm64 code generators lower it themselves, in one adds/adcs;
@@ -87,6 +89,21 @@ static constexpr BodyBinding body_crc32(const char *spelling, const char *text)
             .a64_native = false};
 }
 
+/* a function of an integer's bits, its one argument __x */
+static constexpr BodyBinding
+body_bits(const char *spelling, const char *text,
+          BodyTypeSource type = BodyTypeSource::Argument,
+          const char *params = "U")
+{
+    return {.spelling = spelling,
+            .params = params,
+            .names = "__x",
+            .text = text,
+            .type = type,
+            .stores = false,
+            .a64_native = false};
+}
+
 static const auto body_bindings = std::to_array<const BodyBinding>({
     body_carry("__builtin_addcb", body_addc),
     body_carry("__builtin_addcs", body_addc),
@@ -106,20 +123,64 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
-    {.spelling = "__builtin_stdc_count_ones",
-     .params = "U",
-     .names = "__x",
-     .text = "(unsigned)__builtin_popcountg(__x)",
-     .type = BodyTypeSource::Argument,
-     .stores = false,
-     .a64_native = false},
-    {.spelling = "__builtin_stdc_trailing_zeros",
-     .params = "U",
-     .names = "__x",
-     .text = "(unsigned)__builtin_ctzg(__x, __N)",
-     .type = BodyTypeSource::Argument,
-     .stores = false,
-     .a64_native = false},
+    body_bits("__builtin_stdc_leading_zeros",
+              "(unsigned)__builtin_clzg(__x, __N)"),
+    body_bits("__builtin_stdc_leading_ones",
+              "(unsigned)__builtin_clzg((__T)~__x, __N)"),
+    body_bits("__builtin_stdc_trailing_zeros",
+              "(unsigned)__builtin_ctzg(__x, __N)"),
+    body_bits("__builtin_stdc_trailing_ones",
+              "(unsigned)__builtin_ctzg((__T)~__x, __N)"),
+    /* (one more than the bit's index, 0 for none) */
+    body_bits("__builtin_stdc_first_leading_zero",
+              "(unsigned)__builtin_clzg((__T)~__x, -1) + 1"),
+    body_bits("__builtin_stdc_first_leading_one",
+              "(unsigned)__builtin_clzg(__x, -1) + 1"),
+    body_bits("__builtin_stdc_first_trailing_zero",
+              "(unsigned)__builtin_ctzg((__T)~__x, -1) + 1"),
+    body_bits("__builtin_stdc_first_trailing_one",
+              "(unsigned)__builtin_ctzg(__x, -1) + 1"),
+    body_bits("__builtin_stdc_count_zeros",
+              "(unsigned)__builtin_popcountg((__T)~__x)"),
+    body_bits("__builtin_stdc_count_ones",
+              "(unsigned)__builtin_popcountg(__x)"),
+    body_bits("__builtin_stdc_has_single_bit", "__builtin_popcountg(__x) == 1"),
+    body_bits("__builtin_stdc_bit_width",
+              "(unsigned)(__N - __builtin_clzg(__x, __N))"),
+    body_bits("__builtin_stdc_bit_floor",
+              "__x ? (__T)((__T)1 << (__N - 1 - __builtin_clzg(__x, 0))) : "
+              "(__T)0",
+              BodyTypeSource::Both),
+    /* (shifted twice: past the width it is 0) */
+    body_bits("__builtin_stdc_bit_ceil",
+              "__x <= 1 ? (__T)1 : (__T)((__T)((__T)1 << (__N - 1 - "
+              "__builtin_clzg((__T)(__x - 1), 0))) << 1)",
+              BodyTypeSource::Both),
+    /* the 64-bit or 128-bit number's upper bits; a wider _BitInt's by turns */
+    body_bits(
+        "__builtin_bitreverseg",
+        "__builtin_choose_expr(__N <= 32, (__T)(__builtin_bitreverse32("
+        "(unsigned)__x) >> (32 - __N & 31)), __builtin_choose_expr(__N <= 64, "
+        "(__T)(__builtin_bitreverse64((unsigned long long)__x) >> (64 - __N & "
+        "63)), __builtin_choose_expr(__N <= 128, (__T)(((unsigned __int128)"
+        "__builtin_bitreverse64((unsigned long long)__x) << 64 | "
+        "__builtin_bitreverse64((unsigned long long)((unsigned __int128)__x >> "
+        "64))) >> (128 - __N & 127)), ({ __T __v = __x, __r = 0; for (int __i "
+        "= 0; __i < __N; __i++) { __r = (__T)(__r << 1 | (__v & 1)); __v >>= "
+        "1; } __r; }))))",
+        BodyTypeSource::Both, "I"),
+    body_bits(
+        "__builtin_bswapg",
+        "__builtin_choose_expr(__N <= 8, __x, __builtin_choose_expr(__N <= 32, "
+        "(__T)(__builtin_bswap32((unsigned)__x) >> (32 - __N & 31)), "
+        "__builtin_choose_expr(__N <= 64, (__T)(__builtin_bswap64((unsigned "
+        "long long)__x) >> (64 - __N & 63)), __builtin_choose_expr(__N <= 128, "
+        "(__T)(((unsigned __int128)__builtin_bswap64((unsigned long long)__x) "
+        "<< 64 | __builtin_bswap64((unsigned long long)((unsigned __int128)__x "
+        ">> 64))) >> (128 - __N & 127)), ({ __T __v = __x, __r = 0; for (int "
+        "__i = 0; __i < __N; __i += 8) { __r = (__T)(__r << 8 | (__v & 255)); "
+        "__v >>= 8; } __r; })))))",
+        BodyTypeSource::Both, "I"),
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
@@ -266,6 +327,49 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
     return n;
 }
 
+/* argument n where it is a constant, an integer as its number: a body names
+   it as often as it likes, and is a constant too; 0: it is none */
+static uint32_t body_constant(Context *c, uint32_t n)
+{
+    Value value{};
+    if (!constant_eval(c, n, &value))
+        return 0;
+    if (value.kind != ValueKind::Integer ||
+        !type_is_integer(c, node_at(c, n)->ty))
+        return n;
+    return node_integer_new(c, value.i, node_at(c, n)->ty, node_at(c, n)->loc);
+}
+
+uint32_t body_call_build(Context *c, const char *text,
+                         common::VspanRange<const BodyArgument> args,
+                         AstQualifiedType result, uint32_t loc)
+{
+    std::array<uint32_t, BodyParamsMax> pre = {};
+    uint32_t n = 0;
+    scope_open(c);
+    for (const BodyArgument &arg : args) {
+        uint32_t value = conversion_decay(c, arg.value);
+        const uint32_t constant = arg.is_operand ? 0 : body_constant(c, value);
+        if (constant)
+            value = constant;
+        else
+            value = lowering_save(c, value, &pre[n]);
+        n++;
+        uint32_t s =
+            symbol_new(c, AstSymbolKind::BodyArgument,
+                       port::intern_cstr(arg.name), node_at(c, value)->ty, loc);
+        c->syms[s].body = value;
+        symbol_bind(c, s);
+    }
+    uint32_t e = body_parse(c, text, loc);
+    scope_close_prototype(c);
+    if (!node_is_error(c, e))
+        e = conversion_apply(c, node_rvalue(c, e), result);
+    while (n > 0) /* (in the arguments' order) */
+        e = lowering_sequence(c, pre[--n], e);
+    return e;
+}
+
 static const char *body_ordinal(uint32_t i)
 {
     static std::array<const char *const, BodyParamsMax> names = {
@@ -291,13 +395,37 @@ uint32_t builtin_pointer_argument(Context *c, uint32_t a,
                                ConversionContext::Argument, loc);
 }
 
-static bool body_is_constant(Context *c, uint32_t n)
+/* argument a, parameter i's, is of the integer type its letter asks for */
+static bool body_integer_check(Context *c, const BodyBinding *k, uint32_t a,
+                               uint32_t i)
 {
-    const Node *x = node_at(c, n);
-
-    if (x->op == AstNodeKind::Number || x->op == AstNodeKind::FloatNumber)
-        return true;
-    return x->op == AstNodeKind::Cast && x->a && body_is_constant(c, x->a);
+    const AstQualifiedType t = node_at(c, a)->ty;
+    const bool any = k->params[i] == 'I';
+    const AstTypeKind kind = type_kind(c, t);
+    if (!any && (kind == AstTypeKind::Bool || kind == AstTypeKind::Enum)) {
+        report_error(c, node_range(c, a).b,
+                     "%s argument must not be a boolean or enumeration type "
+                     "(was '%s')",
+                     body_ordinal(i), tyname(c, t));
+        return false;
+    }
+    if (!type_is_integer(c, t) || (!any && type_is_signed(c, t))) {
+        report_error(c, node_range(c, a).b,
+                     "%s argument must be a scalar %sinteger type (was '%s')",
+                     body_ordinal(i), any ? "" : "unsigned ", tyname(c, t));
+        return false;
+    }
+    /* (clang looks through no typedef here; the bytes swap in pairs) */
+    const uint32_t bits = type_integer_bits(c, t);
+    if (!strcmp(k->spelling, "__builtin_bswapg") &&
+        (type_is_bitint(c, t) || type_at(c, t)->n) && bits > 8 && bits % 16) {
+        report_error(c, node_range(c, a).b,
+                     "_BitInt type '%s' (%u bits) must be a multiple of 16 "
+                     "bits for byte swapping",
+                     tyname(c, t), bits);
+        return false;
+    }
+    return true;
 }
 
 uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
@@ -317,8 +445,10 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         if (node_is_error(c, args[i]))
             return node_error_new(c, loc);
     t = result;
-    if (k->type == BodyTypeSource::Argument)
+    if (k->type != BodyTypeSource::Result)
         t = ast_type_unqualified(node_at(c, conversion_decay(c, args[0]))->ty);
+    if (k->type == BodyTypeSource::Both)
+        result = t;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t a = conversion_decay(c, args[i]);
 
@@ -333,18 +463,10 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
                 return node_error_new(c, loc);
             }
             break;
+        case 'I':
         case 'U':
-            if (!type_is_integer(c, node_at(c, a)->ty) ||
-                type_is_signed(c, node_at(c, a)->ty) ||
-                type_kind(c, node_at(c, a)->ty) == AstTypeKind::Bool ||
-                type_kind(c, node_at(c, a)->ty) == AstTypeKind::Enum) {
-                report_error(
-                    c, node_at(c, a)->loc,
-                    "%s argument must be a scalar unsigned integer type (was "
-                    "'%s')",
-                    body_ordinal(i), tyname(c, node_at(c, a)->ty));
+            if (!body_integer_check(c, k, a, i))
                 return node_error_new(c, loc);
-            }
             break;
         case 'P':
             a = builtin_pointer_argument(c, a, t, i, loc);
@@ -365,9 +487,11 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         /* once, in order: a constant as it is, a name that cannot change
            (no store in the body) as it is, anything else in a temporary */
         pre[i] = 0;
+        value[i] = body_constant(c, a);
+        if (value[i])
+            continue;
         value[i] = a;
-        if (!body_is_constant(c, a) &&
-            (k->stores || !lowering_is_pure(c, a, 0)))
+        if (k->stores || !lowering_is_pure(c, a, 0))
             value[i] = lowering_save(c, a, &pre[i]);
     }
     scope_open(c);
@@ -380,7 +504,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             AstSymbolFlagReferenced; /* (no -Wunused-local-typedef) */
         symbol_bind(c, s);
     }
-    if (k->type == BodyTypeSource::Argument && type_is_integer(c, t)) {
+    if (k->type != BodyTypeSource::Result && type_is_integer(c, t)) {
         uint32_t s =
             symbol_new(c, AstSymbolKind::BodyArgument, port::intern_cstr("__N"),
                        type_basic(AstTypeKind::Int), loc);
@@ -524,30 +648,12 @@ uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
     if (!k || n != k->params || (n && node_is_error(c, args[0])))
         return 0;
 
-    AstQualifiedType result = builtin_signature_type(c, k->result);
-    uint32_t pre = 0, value = 0, e = 0;
-
-    if (n) {
-        value = conversion_decay(c, args[0]);
-        /* ldmxcsr's memory operand wants an lvalue: always a temporary */
-        value = lowering_save(c, value, &pre);
-    }
-    scope_open(c);
-    if (n) {
-        uint32_t s =
-            symbol_new(c, AstSymbolKind::BodyArgument, port::intern_cstr("__x"),
-                       node_at(c, value)->ty, loc);
-
-        c->syms[s].body = value;
-        symbol_bind(c, s);
-    }
-    e = body_parse(c, k->text, loc);
-    scope_close_prototype(c);
-    if (!node_is_error(c, e))
-        e = conversion_apply(c, node_rvalue(c, e), result);
-    if (pre)
-        e = lowering_sequence(c, pre, e);
-    return e;
+    /* ldmxcsr's memory operand wants an lvalue: always a temporary */
+    BodyArgument arg = {.name = "__x", .value = 0, .is_operand = true};
+    if (n)
+        arg.value = args[0];
+    return body_call_build(c, k->text, common::vspan(&arg, n),
+                           builtin_signature_type(c, k->result), loc);
 }
 
 } // namespace cc
@@ -563,21 +669,24 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
                                 const uint32_t *args, AstQualifiedType result,
                                 uint32_t loc)
 {
-    static std::array<const char *const, 4> names = {"__a", "__la", "__b",
-                                                     "__lb"};
     static std::array<const char *const, 7> sets = {
         "", "", "seta", "setc", "seto", "sets", "setz"};
     unsigned what = kind & 7;
     const char *letter = "i";
     const char *lengths = "";
-    std::array<uint32_t, 4> pre = {0, 0, 0, 0};
-    std::array<uint32_t, 4> bound = {args[0], 0, args[1], 0};
+    std::array<BodyArgument, 4> bound = {
+        {{.name = "__a", .value = args[0], .is_operand = true},
+         {.name = "__b", .value = args[1], .is_operand = true}}};
+    uint32_t n = 2;
 
     if (kind & 8) {
         letter = "e";
         lengths = R"(, "a"(__la), "d"(__lb))";
-        for (unsigned i = 0; i < 4; i++)
-            bound[i] = args[i];
+        bound = {{{.name = "__a", .value = args[0], .is_operand = true},
+                  {.name = "__la", .value = args[1], .is_operand = true},
+                  {.name = "__b", .value = args[2], .is_operand = true},
+                  {.name = "__lb", .value = args[3], .is_operand = true}}};
+        n = 4;
     }
     std::array<char, 512> text;
     if (what == 0) {
@@ -598,25 +707,8 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
                  ": \"ecx\", \"cc\"); (int)__r; })",
                  letter, imm, sets[what], lengths);
     }
-    scope_open(c);
-    for (unsigned i = 0; i < 4; i++) {
-        if (!bound[i])
-            continue;
-        uint32_t value = conversion_decay(c, bound[i]);
-        value = lowering_save(c, value, &pre[i]);
-        uint32_t s =
-            symbol_new(c, AstSymbolKind::BodyArgument,
-                       port::intern_cstr(names[i]), node_at(c, value)->ty, loc);
-        c->syms[s].body = value;
-        symbol_bind(c, s);
-    }
-    uint32_t e = body_parse(c, text.data(), loc);
-    scope_close_prototype(c);
-    if (!node_is_error(c, e))
-        e = conversion_apply(c, node_rvalue(c, e), result);
-    for (unsigned i = 4; i-- > 0;) /* (in the arguments' order) */
-        e = lowering_sequence(c, pre[i], e);
-    return e;
+    return body_call_build(c, text.data(), common::vspan(bound.data(), n),
+                           result, loc);
 }
 } // namespace cc
 
@@ -751,23 +843,11 @@ uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
     } else {
         memcpy(text + at, "))", 3);
     }
-    std::array<uint32_t, 3> pre = {0, 0, 0};
-    scope_open(c);
-    for (unsigned i = 0; i < n; i++) {
-        uint32_t value = lowering_save(c, args[i], &pre[i]);
-        uint32_t s =
-            symbol_new(c, AstSymbolKind::BodyArgument,
-                       port::intern_cstr(names[i]), node_at(c, value)->ty, loc);
-        c->syms[s].body = value;
-        symbol_bind(c, s);
-    }
-    uint32_t e = body_parse(c, text, loc);
-    scope_close_prototype(c);
-    if (!node_is_error(c, e))
-        e = conversion_apply(c, node_rvalue(c, e), result);
-    for (unsigned i = n; i-- > 0;) /* (in the arguments' order) */
-        e = lowering_sequence(c, pre[i], e);
-    return e;
+    std::array<BodyArgument, 3> bound = {};
+    for (unsigned i = 0; i < n; i++)
+        bound[i] = {.name = names[i], .value = args[i], .is_operand = true};
+    return body_call_build(c, text, common::vspan(bound.data(), n), result,
+                           loc);
 }
 } // namespace cc
 

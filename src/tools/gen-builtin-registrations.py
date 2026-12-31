@@ -164,28 +164,26 @@ def generate_integer(reader):
 # C23's <stdbit.h> functions in clang's custom-type-checked spellings
 # (CustomTypeChecking, prototype "void(...)" or "bool(...)": the operand type
 # decides).  The operation names are the C++ front end's builtin_stdc_op.
-# The C front end lowers the rotations as nodes and two counts as library
-# bodies; the others are known to analysis and constant evaluation only
-# (the C++ front end refuses a call outside a constant expression with the
-# reason).  Columns of the lowering: (kind, AST id, C flags, C signature).
+# The C front end lowers the rotations as nodes and the others as bodies
+# (c/builtin-body.cpp).  Columns of the lowering: (kind, AST id, C flags, C signature).
 STDC_RECORDS = (
-    ('StdcLeadingZeros', 'leading_zeros', None),
-    ('StdcLeadingOnes', 'leading_ones', None),
+    ('StdcLeadingZeros', 'leading_zeros', ('body', '', 1, 'u.')),
+    ('StdcLeadingOnes', 'leading_ones', ('body', '', 1, 'u.')),
     ('StdcTrailingZeros', 'trailing_zeros', ('body', '', 1, 'u.')),
-    ('StdcTrailingOnes', 'trailing_ones', None),
-    ('StdcFirstLeadingZero', 'first_leading_zero', None),
-    ('StdcFirstLeadingOne', 'first_leading_one', None),
-    ('StdcFirstTrailingZero', 'first_trailing_zero', None),
-    ('StdcFirstTrailingOne', 'first_trailing_one', None),
-    ('StdcCountZeros', 'count_zeros', None),
+    ('StdcTrailingOnes', 'trailing_ones', ('body', '', 1, 'u.')),
+    ('StdcFirstLeadingZero', 'first_leading_zero', ('body', '', 1, 'u.')),
+    ('StdcFirstLeadingOne', 'first_leading_one', ('body', '', 1, 'u.')),
+    ('StdcFirstTrailingZero', 'first_trailing_zero', ('body', '', 1, 'u.')),
+    ('StdcFirstTrailingOne', 'first_trailing_one', ('body', '', 1, 'u.')),
+    ('StdcCountZeros', 'count_zeros', ('body', '', 1, 'u.')),
     ('StdcCountOnes', 'count_ones', ('body', '', 1, 'u.')),
-    ('StdcHasSingleBit', 'has_single_bit', None),
-    ('StdcBitWidth', 'bit_width', None),
-    ('StdcBitFloor', 'bit_floor', None),
-    ('StdcBitCeil', 'bit_ceil', None),
+    ('StdcHasSingleBit', 'has_single_bit', ('body', '', 1, 'u.')),
+    ('StdcBitWidth', 'bit_width', ('body', '', 1, 'u.')),
+    ('StdcBitFloor', 'bit_floor', ('body', '', 1, 'u.')),
+    ('StdcBitCeil', 'bit_ceil', ('body', '', 1, 'u.')),
     ('StdcRotateLeft', 'rotate_left', ('node', 'BuiltinId::StdcRotl', 0, 'u..')),
     ('StdcRotateRight', 'rotate_right', ('node', 'BuiltinId::StdcRotr', 0, 'u..')),
-    ('Bitreverseg', 'bitreverse', None),
+    ('Bitreverseg', 'bitreverse', ('body', '', 1, 'u.')),
 )
 
 
@@ -196,14 +194,12 @@ def generate_stdc(reader):
     lines = table_header(
         ['/* C23\'s stdc_* bit builtins and __builtin_bitreverseg: the spelling, the',
          '   operation, and what the C front end has for it: a node (its id, flags',
-         '   and signature), a library body (BuiltinId::Body, flags and signature) or',
-         '   nothing.  Row i is operation i. */'],
+         '   and signature) or a body (BuiltinId::Body).  Row i is operation i. */'],
         ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
     lines += enum_class('StdcOperation',
                         [camel(op) for _, op, _ in STDC_RECORDS])
     lines += ['']
     lines += enum_class('StdcLowering', [
-        ('None', 'known to analysis and constant evaluation only'),
         ('Node', 'the C front end has a node'),
         ('Body', 'the C front end binds a library body')])
     lines += ['', 'struct StdcBuiltin {',
@@ -228,9 +224,7 @@ def generate_stdc(reader):
                 set(row['attributes']) != {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'} or
                 not row['prototype_template'].endswith('(...)')):
             raise ValueError(f'{name}: unexpected availability, attributes or prototype')
-        if lowering is None:
-            fields = ('None', 'BuiltinId::None', 0, 'nullptr')
-        elif lowering[0] == 'node':
+        if lowering[0] == 'node':
             fields = ('Node', lowering[1], lowering[2], f'"{lowering[3]}"')
         else:
             fields = ('Body', 'BuiltinId::Body', lowering[2], f'"{lowering[3]}"')
@@ -314,6 +308,16 @@ SEMA_BUILTINS = (
      {'NoThrow', 'Const', 'Constexpr'}, None),
     ('AllocA', 'Alloca', '__builtin_alloca', 'void*(size_t)', {'NoThrow'},
      None),
+    ('AllocaUninitialized', 'AllocaUninitialized',
+     '__builtin_alloca_uninitialized', 'void*(size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
+    ('AllocaWithAlign', 'AllocaWithAlign', '__builtin_alloca_with_align',
+     'void*(size_t, _Constant size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
+    ('AllocaWithAlignUninitialized', 'AllocaWithAlignUninitialized',
+     '__builtin_alloca_with_align_uninitialized',
+     'void*(size_t, _Constant size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
     ('BuiltinAddressof', 'AddressOf', '__builtin_addressof', 'void*(void&)',
      {'NoThrow', 'Const', 'CustomTypeChecking', 'Constexpr'}, 1),
     ('BuiltinConstantP', 'ConstantP', '__builtin_constant_p', 'int(...)',
