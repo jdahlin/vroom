@@ -143,3 +143,4 @@ format-binary-exported|dyn|-pie -E -b binary wrap/a-file.txt -b elf wrap/start.o
 format-binary-image|img|a.o x.o -b binary inner.rsp
 format-binary-no-machine|err|-r -b binary wrap/a-file.txt
 format-unknown|err|-r -b text wrap/a-file.txt
+undefined-discarded-x86-64|err|dyn/group-without.o dyn/group-with.o

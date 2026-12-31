@@ -103,28 +103,7 @@ void a64_ld_relocation_scan(void *arg, size_t i)
             continue;
         }
         ld::a64_ld_relocation_target_classify(ctx, o, symi, &t);
-        if (symi >= o->first_global_index && (is->flags & ld::ShfAlloc) &&
-            ctx->symbols.globals[o->global_slots[symi - o->first_global_index]]
-                .demoted)
-            /* lld: its winning definition is in a dropped COMDAT member or /DISCARD/ */
-            ld::error_report(
-                ctx,
-                "relocation refers to a symbol in a discarded section: %s\n>>> "
-                "defined in %s\n>>> referenced by %s",
-                ld::global_name(ctx,
-                                o->global_slots[symi - o->first_global_index]),
-                ctx->inputs
-                    .objects[ctx->symbols
-                                 .globals[o->global_slots
-                                              [symi - o->first_global_index]]
-                                 .object]
-                    ->path,
-                o->path);
-        else if (t.discarded && (is->flags & ld::ShfAlloc))
-            ld::error_report(
-                ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
-                o->path, is->name,
-                static_cast<unsigned long long>(rl->r_offset));
+        ld::discarded_reference_check(ctx, is, *rl, t);
         uint32_t symbolic = 0;
         if (ctx->dyn.dynexe || ctx->dyn.deflayout)
             symbolic = ld::a64_dyn_scan_reloc(ctx, o, is, rl);

@@ -99,6 +99,34 @@ void relocation_target_find(ld::Context *ctx, const ld::Object *o,
     t->address = t->symbol_address + static_cast<uint64_t>(addend);
 }
 
+/* code or data that needs what a dropped COMDAT member or /DISCARD/ had: an error, as lld's */
+void discarded_reference_check(ld::Context *ctx, const ld::InputSection *is,
+                               const ld::ElfRela &rela,
+                               const ld::RelocationTarget &t)
+{
+    if (!(is->flags & ld::ShfAlloc))
+        return;
+    const ld::Object *o = ctx->inputs.objects[is->object];
+    uint32_t symbol = rela.r_info >> 32;
+    if (symbol >= o->first_global_index) {
+        uint32_t g = o->global_slots[symbol - o->first_global_index];
+        const ld::GlobalSymbol &global = ctx->symbols.globals[g];
+        if (global.demoted) {
+            ld::error_report(
+                ctx,
+                "relocation refers to a symbol in a discarded section: %s\n>>> "
+                "defined in %s\n>>> referenced by %s",
+                ld::global_name(ctx, g),
+                ctx->inputs.objects[global.object]->path, o->path);
+            return;
+        }
+    }
+    if (t.discarded)
+        ld::error_report(
+            ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
+            o->path, is->name, static_cast<unsigned long long>(rela.r_offset));
+}
+
 /* lld's tombstones: what an address in debug information is when the code or data
    it refers to was dropped, without the addend, so that no debugger takes it for
    something at a low address.  A 0 would end the lists of .debug_loc and

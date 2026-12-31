@@ -1210,6 +1210,9 @@ void global_symbol_finish(void *arg, size_t i);
 void relocation_target_find(ld::Context *ctx, const ld::Object *o,
                                   uint32_t symidx, int64_t addend,
                                   ld::RelocationTarget *t);
+void discarded_reference_check(ld::Context *ctx, const ld::InputSection *is,
+                               const ld::ElfRela &rela,
+                               const ld::RelocationTarget &t);
 std::optional<uint64_t>
 dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t);
 void final_addresses_compute(ld::Context *ctx);
