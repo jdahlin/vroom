@@ -1112,6 +1112,14 @@ void CrateLowering::forget_open()
         program.types.forget_open();
 }
 
+/* f is made without a call: it is of this crate, or has a name for all */
+static bool is_made_unused(const Unit &unit, const Function &f)
+{
+    return !f.module->in_core && f.body && f.generics.empty() &&
+           (f.module->is_compiled(unit.root) || f.link_name) &&
+           !is_left_to_users(unit, f);
+}
+
 bool CrateLowering::run()
 {
     Unit &unit = program.unit;
@@ -1239,15 +1247,12 @@ bool CrateLowering::run()
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
         for (Function *f : i.functions)
-            if (i.module->is_compiled(unit.root) && i.generics.empty() &&
-                f->generics.empty() && !is_left_to_users(unit, *f))
+            if (is_made_unused(unit, *f) && i.generics.empty())
                 make_later(*f);
     }
     for (size_t n = unit.functions.size(); n-- > 0;) {
         Function *f = unit.functions[n];
-        if (!f->module->in_core && f->body && f->generics.empty() &&
-            (f->module->is_compiled(unit.root) || f->link_name) &&
-            !is_left_to_users(unit, *f))
+        if (is_made_unused(unit, *f))
             make_later(*f);
     }
     if (unit.made_part == MadePart::StandardLibrary)
