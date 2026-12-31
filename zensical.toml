@@ -475,6 +475,8 @@ nav = [
       { "Vectors" = "manual/extensions/vectors.md" },
       { "Built-in functions" = "manual/extensions/builtins.md" },
     ] },
+    { "What the standards leave open" = "manual/implementation-defined.md" },
+    { "Binary compatibility" = "manual/abi.md" },
     { "Compared with clang" = "manual/comparison.md" },
     { "Programs it builds" = "manual/programs.md" },
     { "Known problems and reporting bugs" = "manual/problems.md" },
