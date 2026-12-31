@@ -438,7 +438,8 @@ static void x64_intel_branch_target(std::string_view mn, int bytes, as::XOp *o)
 int x64_intel_convert(as::Context *a, char *mn, size_t capacity, as::XOp *o,
                       int nops, int memory_size)
 {
-    bool branch = *mn == 'j' || !strcmp(mn, "call") || !strncmp(mn, "loop", 4);
+    bool branch = *mn == 'j' || !strcmp(mn, "call") ||
+                  !strncmp(mn, "loop", 4) || !strcmp(mn, "xbegin");
 
     if (nops == 1)
         x64_intel_branch_target(mn, memory_size, &o[0]);

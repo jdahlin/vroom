@@ -92,6 +92,23 @@ static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
     return as::X64Next;
 }
 
+/* where a transaction that is aborted goes on, 32 bits away in any case */
+static int x64_begin_transaction(as::Context *a, as::Value target)
+{
+    constexpr size_t opcode = 2, length = opcode + 4;
+    const uint32_t fragment = a->fragment_current;
+    obj::elf_code(a->object, fragment);
+    const uint64_t offset = obj::elf_frag(a->object, fragment)->size;
+    uint8_t *p = obj::elf_grow(a->object, fragment, length);
+    memset(p, 0, length);
+    p[0] = 0xc7;
+    p[1] = 0xf8;
+    target.c -= 4;
+    obj::elf_fixup(a->object, fragment, offset + opcode, p + opcode, RX8664Pc32,
+                   target);
+    return 0;
+}
+
 int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
@@ -105,6 +122,8 @@ int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
         if (r != as::X64Next)
             return r;
     }
+    if (nops == 1 && !strcmp(mn, "xbegin") && o[0].kind == as::XkExpr)
+        return x64_begin_transaction(a, o[0].v);
     if (mn[0] == 'j' && nops == 1) {
         const char *c = mn + 1;
 

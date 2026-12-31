@@ -226,6 +226,8 @@ int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "wrpkru", .b = {0x0f, 0x01, 0xef}, .k = 3},
             {.n = "xgetbv", .b = {0x0f, 0x01, 0xd0}, .k = 3},
             {.n = "xsetbv", .b = {0x0f, 0x01, 0xd1}, .k = 3},
+            {.n = "xend", .b = {0x0f, 0x01, 0xd5}, .k = 3},
+            {.n = "xtest", .b = {0x0f, 0x01, 0xd6}, .k = 3},
             {.n = "monitor", .b = {0x0f, 0x01, 0xc8}, .k = 3},
             {.n = "mwait", .b = {0x0f, 0x01, 0xc9}, .k = 3},
             {.n = "serialize", .b = {0x0f, 0x01, 0xe8}, .k = 3},
@@ -864,6 +866,13 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             b[n++] = static_cast<uint8_t>(o[0].v.c),
             b[n++] = static_cast<uint8_t>(o[0].v.c >> 8);
             return as::x64_raw(a, b, n);
+        }
+        /* xabort $n */
+        if (!strcmp(mn, "xabort") && nops == 1 && o[0].kind == as::XkImm &&
+            !o[0].v.add && !o[0].v.sub && o[0].v.c >= -128 && o[0].v.c <= 255) {
+            const std::array<uint8_t, 3> b = {0xc6, 0xf8,
+                                              static_cast<uint8_t>(o[0].v.c)};
+            return as::x64_raw(a, b.data(), b.size());
         }
         /* int $n */
         if (!strcmp(mn, "int") && nops == 1 && o[0].kind == as::XkImm &&
