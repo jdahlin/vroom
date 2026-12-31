@@ -57,6 +57,37 @@ bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s)
     return s < c->in_image.size() && c->in_image[s];
 }
 
+/* s could be another library's at run time: a shared library shows it */
+static bool symbol_is_shown(cc::Unit *c, const SymbolInfo &y)
+{
+    return c->o->pic == 2 && !target_is_darwin(c) && !target_is_windows(c) &&
+           !target_is_wasm(c) && y.name_id && !y.local &&
+           y.storage != cc::AstStorageStatic &&
+           (y.kind == cc::AstSymbolFunction ||
+            y.kind == cc::AstSymbolVariable) &&
+           codegen_symbol_visibility(c, y.index) == obj::StvDefault;
+}
+
+bool codegen_symbol_has_local_name(cc::Unit *c, uint32_t s)
+{
+    if (!c->o->interposition_none)
+        return false;
+    s = codegen_symbol_canonical(c, s);
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    /* (one of several definitions is chosen by its shown name) */
+    return symbol_is_shown(c, y) && codegen::symbol_defined_here(y) &&
+           !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce |
+                        cc::AstSymbolFlagComdat | cc::AstSymbolFlagThread)) &&
+           !y.attributes->alias && !y.attributes->ifunc;
+}
+
+bool codegen_symbol_is_replaceable(cc::Unit *c, const SymbolInfo &y)
+{
+    return y.replaceable() ||
+           (c->o->interposition_respected &&
+            !(y.flags & cc::AstSymbolFlagWeak) && symbol_is_shown(c, y));
+}
+
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
     if (reference_kind(ref) == CodegenReferenceName)
@@ -94,7 +125,7 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
                 return target_is_wasm(c) && (y.flags & cc::AstSymbolFlagWeak) &&
                        !(y.flags & cc::AstSymbolFlagDefined);
             if (c->o->pic == 2)
-                return true;
+                return !codegen_symbol_has_local_name(c, s);
             if (a && a->alias)
                 return false; /* an alias or ifunc is defined here */
             if (!codegen::symbol_defined_here(y))

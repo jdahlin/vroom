@@ -583,6 +583,10 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     }
     codegen_symbol_name_append(c, b, s);
     common::vtext_string_append(b, ":\n");
+    if (codegen_symbol_has_local_name(c, s)) {
+        codegen_local_name_append(c, b, s);
+        common::vtext_string_append(b, ":\n");
+    }
     if (fn && c->o->debug) {
         codegen::function_begin_append(c, b, s);
         common::vtext_string_append(b, ":\n");

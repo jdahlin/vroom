@@ -288,7 +288,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
         return;
     }
     if (i->registers[1] == Rip) {
-        codegen_reference_offset_append(c, b, i->reference, i->offset);
+        codegen_code_reference_append(c, b, i->reference, i->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
@@ -882,7 +882,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
         x64_register_name_append(b, i->registers[1], 8);
     } else {
         common::vtext_string_append(b, "\tjmp\t");
-        codegen_reference_name_append(c, b, i->reference);
+        codegen_code_reference_append(c, b, i->reference);
         if (c->o->pic &&
             (reference_kind(i->reference) == CodegenReferenceName ||
              codegen_symbol_needs_got(c, i->reference)))
@@ -1850,7 +1850,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 break;
             }
             common::vtext_string_append(b, "\tcallq\t");
-            codegen_reference_name_append(c, b, i->reference);
+            codegen_code_reference_append(c, b, i->reference);
             if (c->o->pic &&
                 (reference_kind(i->reference) == CodegenReferenceName ||
                  codegen_symbol_needs_got(c, i->reference)))
@@ -2532,7 +2532,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         }
         if (tail) {
             common::vtext_string_append(b, "\tjmp\t");
-            codegen_reference_name_append(c, b, tail);
+            codegen_code_reference_append(c, b, tail);
             if (c->o->pic && codegen_symbol_needs_got(c, tail))
                 common::vtext_string_append(b, "@PLT");
             common::vtext_char_append(b, '\n');

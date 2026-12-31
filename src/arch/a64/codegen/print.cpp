@@ -555,7 +555,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         common::vtext_string_append(b, "\tadrp\t");
         a64_register_name_append(b, i->rd, 1);
         common::vtext_string_append(b, ", ");
-        codegen_reference_offset_append(c, b, i->reference, i->offset);
+        codegen_code_reference_append(c, b, i->reference, i->offset);
         common::vtext_char_append(b, '\n');
         return;
     case A64OpAddlo:
@@ -564,7 +564,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         common::vtext_string_append(b, ", ");
         a64_register_name_append(b, i->rn, 1);
         common::vtext_string_append(b, ", :lo12:");
-        codegen_reference_offset_append(c, b, i->reference, i->offset);
+        codegen_code_reference_append(c, b, i->reference, i->offset);
         common::vtext_char_append(b, '\n');
         return;
     case A64OpLdlo:
@@ -586,7 +586,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
             common::vtext_string_append(b, ", [");
             a64_register_name_append(b, i->rn, 1);
             common::vtext_string_append(b, ", :lo12:");
-            codegen_reference_offset_append(c, b, i->reference, i->offset);
+            codegen_code_reference_append(c, b, i->reference, i->offset);
             common::vtext_string_append(b, "]\n");
             return;
         }
@@ -695,7 +695,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         common::vtext_string_append(b, selected_10);
         size_t at = b->n;
 
-        codegen_reference_name_append(c, b, i->reference);
+        codegen_code_reference_append(c, b, i->reference);
         if (a64_print_text_is_register(b->p + at, b->n - at)) {
             /* "bl b1" is a register operand to the assembler (llvm-mc too): quote it */
             size_t n = b->n - at;

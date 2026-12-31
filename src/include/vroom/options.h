@@ -445,6 +445,13 @@ struct DebugOptions {
     common::VspanRange<const common::PathPrefix> prefixes; /* of its paths */
 };
 
+/* Another library's definition in the place of one that a shared library has and shows (LD_PRELOAD) */
+enum class Interposition : uint8_t {
+    Assumed, /* ... means the same: it may be inlined, and is called where the other one would be */
+    Respected, /* ... may mean another thing */
+    None,      /* there is none: the library calls its own directly */
+};
+
 /* The choices of code generation whose default is the same everywhere */
 struct CodegenSettings {
     OptimizationLevel level = OptimizationLevel::O0;
@@ -453,6 +460,7 @@ struct CodegenSettings {
        __PIC__ says of it differs */
     bool small_offset_table = false;
     bool inline_members_hidden = false; /* C++ member functions */
+    Interposition interposition = Interposition::Assumed;
     CodeModel code_model = CodeModel::Small;
     /* the most general model a thread-local variable's access has */
     ThreadLocalModel thread_local_model = ThreadLocalModel::GlobalDynamic;

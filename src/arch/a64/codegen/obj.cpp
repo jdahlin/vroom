@@ -683,7 +683,7 @@ static void a64_commit_words_add(CodegenCommitContext *context, uint32_t frag,
         if (f->label_flag) {
             y = a64_commit_label(context, fid, f->reference);
         } else {
-            y = codegen_commit_symbol_find(context, f->reference);
+            y = codegen_commit_code_symbol_find(context, f->reference);
         }
 
         obj::elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
@@ -957,7 +957,7 @@ int a64_function_commit(CodegenCommitContext *context,
 
             if (g->label_flag)
                 continue;
-            y = codegen_commit_symbol_find(context, g->reference);
+            y = codegen_commit_code_symbol_find(context, g->reference);
             obj::elf_fixup(o, frag, base + 4u * (a + g->word_index),
                            p + 4 * (a + g->word_index), g->type,
                            as::symbol_value(context->assembler, y, g->offset));

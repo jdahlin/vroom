@@ -158,7 +158,7 @@ static void x64_asm_memory_append(cc::Unit *c, common::Buffer *b,
                                   const CodegenLvalue *l, bool mark)
 {
     if (l->kind == CodegenLvalueSymbol) {
-        codegen_reference_offset_append(c, b, l->reference, l->offset);
+        codegen_code_reference_append(c, b, l->reference, l->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
@@ -414,8 +414,8 @@ void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                     if (mod == 'H')
                         place.offset += 8;
                     if (mod == 'P' && place.kind == CodegenLvalueSymbol)
-                        codegen_reference_offset_append(c, rb, place.reference,
-                                                        place.offset);
+                        codegen_code_reference_append(c, rb, place.reference,
+                                                      place.offset);
                     else
                         x64_asm_memory_append(c, rb, &place, true);
                     break;

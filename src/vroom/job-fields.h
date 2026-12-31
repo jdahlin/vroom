@@ -299,9 +299,9 @@ template <class V>
 void fields_visit(V &visitor, const CodegenSettings &settings)
 {
     const auto &[level, visibility, small_offset_table, inline_members_hidden,
-                 code_model, thread_local_model, floating, debug, stack_guard,
-                 branches, patchable_entry, frame_size_limit, freestanding,
-                 builtins, builtins_disabled, function_alignment,
+                 interposition, code_model, thread_local_model, floating, debug,
+                 stack_guard, branches, patchable_entry, frame_size_limit,
+                 freestanding, builtins, builtins_disabled, function_alignment,
                  function_sections, data_sections, at_link_time, jump_tables,
                  constants_merged, pointers_wrap, functions_instrumented,
                  variables_zeroed, strict_alignment, general_registers_only,
@@ -313,6 +313,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::Everything, visibility);
     visitor(Effect::Everything, small_offset_table);
     visitor(Effect::Everything, inline_members_hidden);
+    visitor(Effect::AfterHeaders, interposition);
     visitor(Effect::Everything, code_model);
     visitor(Effect::AfterHeaders, thread_local_model);
     visitor(Effect::Everything, floating);

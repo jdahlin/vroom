@@ -201,8 +201,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
             operand->mod = as::XmTpoff;
         }
         operand->v = as::symbol_value(
-            context->assembler, codegen_commit_symbol_find(context, reference),
-            i->offset);
+            context->assembler,
+            codegen_commit_code_symbol_find(context, reference), i->offset);
     } else {
         if (x64_record_is_thread_load(*i))
             operand->seg = 0x64;
@@ -293,7 +293,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             continue;
         }
         if (i->opcode == X64OpCall) {
-            uint32_t target = codegen_commit_symbol_find(context, i->reference);
+            uint32_t target =
+                codegen_commit_code_symbol_find(context, i->reference);
             bool plt = context->compile_context->o->pic &&
                        (reference_kind(i->reference) == CodegenReferenceName ||
                         codegen_symbol_needs_got(context->compile_context,

@@ -227,7 +227,7 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
     uint32_t max = INLINE_COST_MAX;
-    if (y.replaceable())
+    if (codegen_symbol_is_replaceable(const_cast<cc::Unit *>(c), y))
         return false;
     if (virbuild_inline_hinted(c, s, y))
         max = INLINE_COST_DECLARED_MAX;
@@ -280,7 +280,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
                   (y.flags & cc::AstSymbolFlagAlwaysInline);
     if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
         return nullptr;
-    if (codegen_is_noinline(e->unit, y.flags) || (!always && y.replaceable()))
+    if (codegen_is_noinline(e->unit, y.flags) ||
+        (!always && codegen_symbol_is_replaceable(c, y)))
         return nullptr;
     if (y.attributes->alias || c->prebuilt_functions->stays(s))
         return nullptr;
@@ -632,7 +633,8 @@ static bool virbuild_may_be_copied(const CodegenContext *e, uint32_t s)
         return true;
     const common::vector<uint8_t> *circles = e->unit->circles;
     if (codegen_is_noinline(e->unit, y.flags) || functions.stays(s) ||
-        (circles && s < circles->size() && (*circles)[s]) || y.replaceable())
+        (circles && s < circles->size() && (*circles)[s]) ||
+        codegen_symbol_is_replaceable(e->compile_context, y))
         return false;
     const bool once = e->unit->once && (e->unit->once[s] & 1) &&
                       y.storage == cc::AstStorageClass::Static;

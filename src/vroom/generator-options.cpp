@@ -319,6 +319,9 @@ cc::Options generator_options(const CompileJob &job,
     options.tlsmodel = thread_local_model_of(settings.thread_local_model);
     options.default_visibility = visibility_of(settings.visibility, target);
     options.inlines_hidden = settings.inline_members_hidden;
+    options.interposition_respected =
+        settings.interposition == Interposition::Respected;
+    options.interposition_none = settings.interposition == Interposition::None;
     options.merge_constants = settings.constants_merged;
     options.cfi = codegen.unwind_tables && !target.is_windows();
 

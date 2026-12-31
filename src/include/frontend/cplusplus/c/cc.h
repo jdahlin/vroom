@@ -809,6 +809,9 @@ struct Options : ParseOptions {
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
     int default_visibility, inlines_hidden;
+    /* ELF, pic 2: -fsemantic-interposition, a definition may be replaced by one of another meaning, and
+       -fno-semantic-interposition, none is replaced */
+    bool interposition_respected, interposition_none;
     int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
