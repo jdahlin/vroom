@@ -2,7 +2,7 @@
 
 This page takes you from a fresh checkout to a program compiled with vroom. There are no downloads yet, so you build the toolchain yourself first.
 
-You need Linux or an arm64 Mac to follow along. vroom works on Windows too, but there you link with Microsoft's linker, and [Building and testing](../BUILDING.md) is the better place to start.
+You need Linux or an arm64 Mac to follow along. vroom works on Windows too, but there you link with Microsoft's linker, and [Build vroom](development/building.md) is the better place to start.
 
 ## Build vroom
 
