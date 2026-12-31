@@ -15,6 +15,7 @@ module;
 #include <utility>
 #include "common/fail.h"
 
+#include <unistd.h>
 module cplusplus;
 
 import :internal;
@@ -23,6 +24,7 @@ import :lower;
 import :context;
 
 extern "C++" {
+extern int hack_child;
 
 namespace cplusplus::sema
 {
@@ -196,6 +198,39 @@ void Lowering::translation_unit(const char *main_path)
     context.main_path = main_path;
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
+    /* HACK: from here on several processes, each with its share of the functions */
+    if (hack_lowerers > 1) {
+        /* (the closure types' numbers first, the same in each) */
+        for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+            if (auto c = context.declaration(DeclarationIndex::numbered(i)).as_class())
+                if (auto closure = c->closure(); closure && !Context::closure_numbered(*closure))
+                    (void)context.unit_number(closure->type());
+        int me = 0;
+        for (int j = 1; j < hack_lowerers && !me; j++)
+            if (fork() == 0)
+                me = j;
+        hack_child = me;
+        hack_part = me;
+        hack_parts = hack_lowerers;
+        const uint32_t end = context.next_declaration().hashed();
+        uint32_t turn = 0;
+        const auto ours = [&] { return static_cast<int>(turn++ % static_cast<uint32_t>(hack_lowerers)) == me; };
+        for (uint32_t i = 1; i < end; i++)
+            if (hack_split(i))
+                hack_mark(i, !ours());
+        for (const Context::UsedInstantiation &used : context.used_instantiations) {
+            Declaration d = context.declaration(used.function);
+            auto f = d.as_function();
+            if (!f || !f->body() || f->explicitly() != Explicitly::No || f->is_deleted() || f->is_templated() || hack_split(d.index().hashed()) ||
+                f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()) || inlined_alone(*f) ||
+                asked_of(*f).always_inline || ((f->is_constructor() || f->name().is_destructor()) && f->object_class()->has_virtual_bases()))
+                continue;
+            const bool mine = ours();
+            hack_mark(d.index().hashed(), !mine);
+            if (mine)
+                context.hack_forced.append(d.index());
+        }
+    }
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
@@ -3056,8 +3091,24 @@ void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+/* HACK: whether asked_of finds any, before it copies a record for each level */
+static bool anything_asked(Declaration entity)
+{
+    if (entity.kept_attributes())
+        return true;
+    if (auto pattern = entity.instantiated_from(); pattern && anything_asked(*pattern))
+        return true;
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                return anything_asked(*pattern);
+    return false;
+}
+
 SymbolAttributes Lowering::asked_of(Declaration entity) const
 {
+    if (!anything_asked(entity))
+        return {};
     SymbolAttributes asked;
     if (auto pattern = entity.instantiated_from())
         asked = asked_of(*pattern);

@@ -28,7 +28,7 @@ extern "C++" {
 namespace cplusplus::sema
 {
 uint32_t hack_body_time[1 << 22];
-int hack_parts, hack_part, hack_forks = 1;
+int hack_parts, hack_part, hack_forks = 1, hack_lowerers = 1;
 static unsigned char hack_marks[1 << 24];
 void hack_disown(uint32_t end) { for (uint32_t i = 0; i < end; i++) if (hack_marks[i] == 1) hack_marks[i] = 2; }
 bool hack_split(uint32_t d) { return hack_parts && hack_marks[d]; }
@@ -202,6 +202,10 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     Measurement analysis(s.options.statistics);
     if (const char *hack = getenv("HACK_PART"))
         sscanf(hack, "%d/%d/%d/%d", &context.part, &context.parts, &context.chunk, &hack_forks);
+    if (const char *hack = getenv("HACK_LOWER")) {
+        hack_lowerers = atoi(hack);
+        context.part = 0, context.parts = 1, context.chunk = 16;
+    }
     hack_parts = context.parts, hack_part = context.part;
     context.translation_unit = SyntaxRef(s.parser.tree.root);
     analyse_translation_unit(

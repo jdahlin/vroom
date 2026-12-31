@@ -146,8 +146,13 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
     for (uint32_t k = 0; k < n; k++)
         if (f->slot[k].flags & vir::VirSlotFlagPinned)
             apart[k] = 1;
-    const vir::SlotsPacked packed =
-        vir::slots_pack(f, apart.data(), packed_offsets.data(), alone.data());
+    /* HACK: -O0 packs none, as clang */
+    const bool hack_pack = getenv("HACK_PACK");
+    vir::SlotsPacked packed;
+    if (e->unit->options->opt || hack_pack)
+        packed = vir::slots_pack(f, apart.data(), packed_offsets.data(), alone.data());
+    else
+        std::fill(alone.begin(), alone.end(), uint8_t{1});
     /* the slots kept alone that the walker placed: by walker offset, then
      * each run of overlapping ranges as one object.  (A retargeted copy's
      * destination is written before the walker gave it its range, while an

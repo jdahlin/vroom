@@ -130,9 +130,18 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     return at;
 }
 
+/* HACK: a static variable of a function that one of several processes has */
+static bool local_of_split(Variable local)
+{
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function())
+            return hack_split(f->index().hashed());
+    return false;
+}
+
 static ObjectLinkage name_linkage(const Context &context, Variable v)
 {
-    if (has_local_symbol(v) && !(hack_parts && !v.scope().is_block() && !v.specialization() && !v.instantiated_from()))
+    if (has_local_symbol(v) && !(hack_lowerers > 1 && v.scope().is_block() && local_of_split(v)) && !(hack_parts && !v.scope().is_block() && !v.specialization() && !v.instantiated_from()))
         return ObjectLinkage::Internal;
     /* [temp.explicit]/2 */
     if (v.explicitly() == Explicitly::Instantiated)
@@ -971,7 +980,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     /* ([abi:vague]: an inline function's or a specialization's is one
        object in the program, unless its name is this unit's alone) */
     bool shared = lowered && !unit_local(*lowered, mangler) &&
-                  (made_where_used(*lowered) ||
+                  (made_where_used(*lowered) || (hack_lowerers > 1 && hack_split(lowered->index().hashed())) ||
                    lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;
     if (shared)
@@ -1083,10 +1092,19 @@ void Lowering::define_enclosing(Variable local)
         }
 }
 
+/* HACK: the function that has it is another process's, and so is it */
+static bool local_of_foreign(Variable local)
+{
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function(); f && hack_foreign(f->index().hashed()))
+            return true;
+    return false;
+}
+
 void Lowering::every_named_local_defined()
 {
     for (Variable v : named_locals)
-        if (!symbols[v.index()]) {
+        if (!symbols[v.index()] && !local_of_foreign(v)) {
             context.not_yet(v.where(), "temp.arg.nontype",
                             "the address of a static variable of a function "
                             "this unit does not define");
