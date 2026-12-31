@@ -152,7 +152,16 @@ The 37 programs are not measured again.  Built, measured and left out, each for 
 - Moving the seldom blocks that stand behind a return as well: `ob` +3%.
 - Aligning only the heads of true loops: `ob` +3%.  Aligning places that are jumped back to helps too.
 - Letting a call on less than half of the ways save its registers itself, not only one in a cold block: 0.1 to 0.5% fewer
-  instructions in four of the six programs (0.7% more in `js`), but 1.0% more cycles in the mean (five of six slower) and 0.5% more text.
+  instructions in four of the six programs (0.7% more in `js`), but no fewer cycles (0.5% more in the mean of 24 layouts, standard
+  error 0.3%) and 0.5% more text.
+
+8 layouts do not show a difference of 1 to 2% in one program, so what follows is the mean of 24, the best of 3 runs in each, on a
+loaded machine.  A function passed to an inlined one is inlined there as well (`_PyFloat_ExactDealloc`, given to
+`_Py_DECREF_SPECIALIZED`): up to 1.3% fewer instructions, 0.1% more text, and 0.5% fewer cycles in the mean (standard error 0.3%, so
+hardly above the noise): `nb` 0.0, `ob` -0.5, `cp` -1.3, `js` +0.3, `co` -1.8, `lst` +0.7%.
+
+gcc's 7.9% in `co` is mostly not better code: both run as many instructions, and the difference is indirect jumps guessed wrong,
+which changes with the layout.
 
 Left in `js`: `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
 
