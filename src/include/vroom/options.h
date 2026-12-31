@@ -245,10 +245,11 @@ struct MacroAction {
 enum class IncludeKind : uint8_t {
     Quote, /* only for #include "..." */
     User,
-    System,     /* warnings are off in its files */
-    SystemC,    /* ... and what they declare is extern "C" in C++ */
-    SystemCxx,  /* ... for C++ alone, behind the others */
-    SystemLast, /* after the toolchain's own */
+    System,       /* warnings are off in its files */
+    SystemC,      /* ... and what they declare is extern "C" in C++ */
+    SystemCxx,    /* ... for C++ alone, behind the others */
+    SystemPlainC, /* ... for C alone, behind the others */
+    SystemLast,   /* after the toolchain's own */
     Framework,
     SystemFramework
 };

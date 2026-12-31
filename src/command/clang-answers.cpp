@@ -260,7 +260,7 @@ void link_print(const vroom::Plan &plan, common::Buffer &text)
 }
 
 /* the lists a search goes through, one after the other */
-enum class SearchList : uint8_t { Quote, User, System, Cxx, Last };
+enum class SearchList : uint8_t { Quote, User, System, Cxx, PlainC, Last };
 static SearchList list_of(vroom::IncludeKind kind)
 {
     switch (kind) {
@@ -275,6 +275,8 @@ static SearchList list_of(vroom::IncludeKind kind)
         return SearchList::System;
     case vroom::IncludeKind::SystemCxx:
         return SearchList::Cxx;
+    case vroom::IncludeKind::SystemPlainC:
+        return SearchList::PlainC;
     case vroom::IncludeKind::SystemLast:
         break;
     }
@@ -307,8 +309,9 @@ void include_directories_print(const vroom::CompileJob &job,
     for (const SearchList list :
          {SearchList::User, SearchList::System, SearchList::Last}) {
         list_print(job.preprocessor.directories, list, text);
-        if (list == SearchList::System && is_cxx)
-            list_print(job.preprocessor.directories, SearchList::Cxx, text);
+        if (list == SearchList::System)
+            list_print(job.preprocessor.directories,
+                       is_cxx ? SearchList::Cxx : SearchList::PlainC, text);
         list_print(job.system_directories, list, text);
     }
     add(text, {"End of search list.\n"});

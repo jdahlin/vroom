@@ -1082,6 +1082,21 @@ void surroundings()
                   "first" &&
               searched.invocation()->preprocessor.directories[2].path == ".",
           "CPATH is behind -I");
+    struct Variable {
+        std::string_view name;
+        vroom::IncludeKind kind;
+    };
+    for (const Variable &variable :
+         {Variable{"C_INCLUDE_PATH", vroom::IncludeKind::SystemPlainC},
+          Variable{"CPLUS_INCLUDE_PATH", vroom::IncludeKind::SystemCxx}}) {
+        const command::ParsedCommand one = parse(
+            {"-c", "a.c"}, "clang", {.name = variable.name, .value = "x:y"});
+        const auto *given = one.invocation();
+        check(given && given->preprocessor.directories.size() == 2 &&
+                  given->preprocessor.directories[1].path == "y" &&
+                  given->preprocessor.directories[1].kind == variable.kind,
+              "C_INCLUDE_PATH and CPLUS_INCLUDE_PATH");
+    }
 
     const command::ParsedCommand windows =
         parse({"--target=x86_64-pc-windows-msvc", "a.c"});
