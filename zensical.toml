@@ -452,7 +452,14 @@ nav = [
     { "An unused variable" = "diag/warn_unused_variable.md" },
   ] },
   { "Compatibility" = [
-    { "Platforms" = "manual/platforms.md" },
+    { "Platforms" = [
+      { "Overview" = "manual/platforms.md" },
+      { "Linux" = "manual/platforms/linux.md" },
+      { "macOS" = "manual/platforms/macos.md" },
+      { "Windows" = "manual/platforms/windows.md" },
+      { "Windows with MinGW" = "manual/platforms/mingw.md" },
+      { "WebAssembly" = "manual/platforms/webassembly.md" },
+    ] },
     { "Language standards" = "manual/language-standards.md" },
     { "Compared with clang" = "manual/comparison.md" },
     { "Programs it builds" = "manual/programs.md" },

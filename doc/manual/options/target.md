@@ -19,4 +19,4 @@ v++ --target=aarch64-linux-gnu -c main.cpp
 
 To compile more than plain code, you also need the other system's headers and libraries. If `v++` says that a header such as `bits/c++config.h` isn't found, they're missing or incomplete. On Debian and Ubuntu, `g++-aarch64-linux-gnu` installs those for arm64. For other systems, copy them to a directory and name it with [`--sysroot`](sysroot.md).
 
-[Platforms](../platforms.md) says what works on each.
+[Platforms](../platforms.md) has a page for each system, with what works and how to link for it.

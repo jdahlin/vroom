@@ -9,8 +9,8 @@ What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from 
 | Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION`, `passes` | a page per pass; the levels are written for developers (step 12) |
 | Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `warnings`, `diag/` | the look, 12 explanations, a page per warning |
 | Language standards | 2 | C++ status | `language-standards` | done |
-| Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (steps 6 and 7) |
-| Headers, libraries and tools used | 3.17 | Assembling a Complete Toolchain | none | step 6 |
+| Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms`, `platforms/` | a page per system; the processors are step 7 |
+| Headers, libraries and tools used | 3.17 | Assembling a Complete Toolchain | `platforms/` | done, per system |
 | Precompiled headers | 3.22 | Users Manual | `options` | a page; no guide (step 8) |
 | Known problems, reporting bugs | 15, 16 | Users Manual, Support | `problems` | done |
 | Extensions: attributes, pragmas, inline assembly | 6, 8 | Language Extensions; Attributes | none | step 9 |
@@ -33,7 +33,7 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 3. **The pages that included parts of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`): rewritten on 2026-12-30. The README keeps its own tables, so a change in support goes in both.
 4. **Architecture** (`architecture`): done on 2026-12-31. It changes when a stage moves, when Linux gets vroom's own headers and `libvcc.a` by default ([PLAN-own-toolchain.md](PLAN-own-toolchain.md), OT7), and when `-flto` works on another system.
 5. **VIR**: done. `manual/vir/` has the language on ten pages and the instructions on fourteen, in the order of LLVM's LangRef. `SPEC-vir.md` stays in the repository, since the code cites its sections, but is no longer on the website. A new instruction gets a section on its group's page and a line in `manual/vir/instructions.md`.
-6. **A page per target** (Linux, macOS, Windows with the MSVC ABI, Windows with MinGW, WebAssembly): what works, how to compile and link for it, cross-compiling, the options only it has, and which headers, start files and libraries come from where.
+6. **A page per target**: done on 2026-12-31. `manual/platforms/` has Linux, macOS, Windows, MinGW and WebAssembly, each with how to compile and link, what has to be installed and where it comes from, the options only it has, and its limits. When a limit goes away, take it off the page. The macOS commands were not run on a Mac.
 7. **A page per architecture** (x86-64, arm64, wasm32 and wasm64): its `-m` options, the processors and features `-march=` knows, built-in functions, vectorizing, and what runs natively and what under an emulator.
 8. **Precompiled headers**: a guide with a measured example, once they save time (`options/precompiled-header`).
 9. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
