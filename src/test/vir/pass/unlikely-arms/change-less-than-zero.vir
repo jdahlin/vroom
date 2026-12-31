@@ -1,4 +1,4 @@
-; PASSES: canon,negative-arms
+; PASSES: canon,unlikely-arms
 ; CHANGES: yes
 ; EQUIV: @f 3 4 ; @f -3 4 ; @f 0 -7 ; @f -1 0
 ; the way for a negative number stands behind the others
@@ -46,4 +46,4 @@ b2:
 b3(v6:i64):
   ret v6
 }
-; pass negative-arms @f: changed, 1 instructions
+; pass unlikely-arms @f: changed, 1 instructions

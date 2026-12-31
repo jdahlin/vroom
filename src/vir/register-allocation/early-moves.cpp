@@ -70,6 +70,28 @@ bool alloc_register_is_idle(const Allocator *a, uint32_t b, uint32_t from,
     return true;
 }
 
+/* what register r holds in front of instruction `from` of block b it still holds at the block's end */
+bool alloc_register_is_kept(const Allocator *a, uint32_t b, uint32_t from,
+                            uint32_t r)
+{
+    const vir::Function *f = a->function;
+    const uint32_t nb = f->block_count;
+    uint32_t operand = ax.boff[b + 1];
+
+    for (uint32_t i = alloc_block_last(f, b) + 1; i-- > from;) {
+        if (f->insns[i].type != vir::Type::Void && ax.opr[--operand] == r)
+            return false;
+        operand -= ax.nop[i];
+    }
+    /* (one at `from` itself is made in front of what is added there) */
+    for (uint32_t e = ax.boff[nb + 2 + b];
+         e-- > ax.boff[nb + 1 + b] && ax.edit[e].pos > from;)
+        if (ax.edit[e].dst == r ||
+            (ax.edit[e].kind == VirEditExchange && ax.edit[e].src == r))
+            return false;
+    return true;
+}
+
 /* r may be written in block b as well: it is no callee-saved register, or b is one of the blocks
    that have the frame */
 bool alloc_register_may_be_written(const Allocator *a, uint32_t r, uint32_t b)
@@ -90,6 +112,8 @@ struct EarlyMoves {
     void add(const EdgeMove &move);
     void constants_of_both(AllocEdge *yes, AllocEdge *no);
     void next_round(AllocEdge *edge, uint32_t out);
+    void one_way(uint32_t *index, uint32_t to, uint32_t out,
+                 const AllocEdge *other);
 };
 
 void EarlyMoves::add(const EdgeMove &move)
@@ -167,6 +191,46 @@ void EarlyMoves::next_round(AllocEdge *edge, uint32_t out)
     edge->count = 0;
 }
 
+/* Registers that only one way out of the branch moves, on to block `to`: in front of the compare when the
+   other way, to block `out`, has nothing in the registers written.  The branch then goes to the block itself,
+   where it went to the moves behind the function's code and jumped back from there: CPython's interpreter has
+   that where a reference is dropped, 1 % of its jumps.  The other way makes the moves for nothing, so: few of
+   them, and not on the way out of a loop or to a cold block. */
+void EarlyMoves::one_way(uint32_t *index, uint32_t to, uint32_t out,
+                         const AllocEdge *other)
+{
+    constexpr uint32_t most = 2;
+    const vir::Function *f = a->function;
+    AllocEdge *edge = &ax.edge[*index];
+    const uint32_t loop = a->loops->inner[block];
+
+    if (!edge->count || edge->count > most ||
+        (f->blocks[to].flags & vir::VirBlockFlagCold) ||
+        (loop != vir::BLOCK_NONE &&
+         (to < a->loops->loops[loop].head || to > a->loops->loops[loop].end)))
+        return;
+    for (const EdgeMove &m :
+         common::vspan(&ax.move[edge->first], edge->count)) {
+        if (m.kind != VirEditMove || m.dst >= 128 || m.src >= 128 ||
+            !alloc_register_may_be_written(a, m.dst, block) ||
+            !alloc_register_is_idle(a, block, at, m.dst) ||
+            !alloc_register_is_kept(a, block, at, m.src))
+            return;
+        for (uint32_t j = 0; j < ax.ent_n[out]; j++)
+            if (ax.pr[ax.ent_off[out] + j] == m.dst)
+                return;
+        if (other)
+            for (const EdgeMove &o :
+                 common::vspan(&ax.move[other->first], other->count))
+                if (o.src == m.dst || o.dst == m.dst)
+                    return;
+    }
+    for (const EdgeMove &m : common::vspan(&ax.move[edge->first], edge->count))
+        add(m);
+    edge->count = 0;
+    *index = vir::BLOCK_NONE;
+}
+
 /* the `made` edits behind the others into their blocks, from the last block back */
 void alloc_edits_insert(Allocator *a, uint32_t made)
 {
@@ -209,23 +273,36 @@ void alloc_edge_moves_hoist(Allocator *a)
         const uint32_t last = alloc_block_last(f, b);
         const vir::Insn &t = f->insns[last];
         if (t.op != vir::Op::Brif || t.b == t.c ||
-            ax.soff[b + 1] - ax.soff[b] != 2 ||
-            ax.eidx[ax.soff[b]] != vir::BLOCK_NONE ||
-            ax.eidx[ax.soff[b] + 1] != vir::BLOCK_NONE)
+            ax.soff[b + 1] - ax.soff[b] != 2)
             continue;
-        AllocEdge *yes = alloc_lone_edge(a, t.b);
-        AllocEdge *no = alloc_lone_edge(a, t.c);
+        early.block = b;
+        early.at = last;
+        if (t.a + 1 == last && f->insns[t.a].op == vir::Op::Icmp)
+            early.at = t.a;
+        uint32_t *ways = &ax.eidx[ax.soff[b]];
+        AllocEdge *yes = nullptr, *no = nullptr;
+        if (ways[0] == vir::BLOCK_NONE && ways[1] == vir::BLOCK_NONE) {
+            yes = alloc_lone_edge(a, t.b);
+            no = alloc_lone_edge(a, t.c);
+        }
         size_t moves = 0;
+        for (const uint32_t way : common::vspan(ways, 2))
+            if (way != vir::BLOCK_NONE)
+                moves += ax.edge[way].count;
         if (yes)
             moves += yes->count;
         if (no)
             moves += no->count;
         if (!moves || a->edit_count + 2 * (early.made + moves) > edits_most)
             continue;
-        early.block = b;
-        early.at = last;
-        if (t.a + 1 == last && f->insns[t.a].op == vir::Op::Icmp)
-            early.at = t.a;
+        for (uint32_t k = 0; k < 2; k++)
+            if (ways[k] != vir::BLOCK_NONE &&
+                !(t.flags &
+                  (k ? vir::VirInsnFlagLikely : vir::VirInsnFlagUnlikely)))
+                early.one_way(&ways[k], k ? t.c : t.b, k ? t.b : t.c,
+                              ways[1 - k] == vir::BLOCK_NONE
+                                  ? nullptr
+                                  : &ax.edge[ways[1 - k]]);
         if (yes && no)
             early.constants_of_both(yes, no);
         if (yes && yes->to <= b)

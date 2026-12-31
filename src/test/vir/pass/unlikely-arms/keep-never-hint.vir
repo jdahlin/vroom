@@ -1,4 +1,4 @@
-; PASSES: canon,negative-arms
+; PASSES: canon,unlikely-arms
 ; CHANGES: no
 ; EQUIV: @f 3 4 ; @f -3 4 ; @f 0 -7 ; @f -1 0
 ; the source says which is expected

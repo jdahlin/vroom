@@ -258,7 +258,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `early-returns` | `-O1` | a jump to a block that only returns the value passed to it is a return: a way that is done at once then needs no frame, which is made where the work begins |
-| `negative-arms` | `-O1` | of two short ways that meet again, the one for a negative number is marked `cold`: the usual one needs no jump over it |
+| `unlikely-arms` | `-O1` | of two ways that meet again, the one for a negative number (a short one), or for a count in memory that has just reached zero, is marked `cold`: the usual one needs no jump over it |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp` and
