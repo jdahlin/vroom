@@ -315,8 +315,7 @@ inline uint32_t Template::parameter_count() const
 inline TemplateParameter Template::parameter(uint32_t i) const
 {
     const Storage::TemplateRecord &t = template_record(*home, slot);
-    check_element(i < t.count);
-    return home->template_parameters[t.first.after(i)];
+    return home->template_parameters.element(t.first, t.count, i);
 }
 
 inline Optional<Declaration> Template::pattern() const
@@ -337,8 +336,7 @@ inline uint32_t Specialization::argument_count() const
 inline TemplateArgument Specialization::argument(uint32_t i) const
 {
     Run<TemplateArgument> run = home->specializations[slot].arguments;
-    check_element(i < run.count);
-    return home->template_arguments[run.first.after(i)];
+    return home->template_arguments.element(run.first, run.count, i);
 }
 
 inline Optional<Specialization> Function::specialization() const

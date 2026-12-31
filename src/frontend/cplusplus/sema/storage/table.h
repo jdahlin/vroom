@@ -17,11 +17,17 @@ template <typename I, typename Record> class Table
     }
     Record &operator[](I i)
     {
-        return records[i.position()];
+        return records[i.row()];
     }
     const Record &operator[](I i) const
     {
-        return records[i.position()];
+        return records[i.row()];
+    }
+    /* element i of the count records made together from first on */
+    const Record &element(I first, uint32_t count, uint32_t i) const
+    {
+        check_element(i < count);
+        return records[size_t{first.row()} + i];
     }
     /* the index the next record will have: where a run made from here on
        starts */
