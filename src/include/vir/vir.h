@@ -338,6 +338,12 @@ inline constexpr uint32_t GROUP_SECOND_WORD = 4;
 /* bit 3: WebAssembly with simd128: the only piece is a vector, one v128 (a
    v128 piece without this flag is two i64) */
 inline constexpr uint32_t GROUP_SIMD = 8;
+/* bit 4: a memory group or result that is a vector (256 bytes) or predicate
+   (32) of Arm's SVE, which the target passes in a z or p register.  The
+   call gives the argument's object away: nothing reads it after the call */
+inline constexpr uint32_t GROUP_SCALABLE = 16;
+inline constexpr uint32_t SCALABLE_VECTOR_BYTES = 256;
+inline constexpr uint32_t SCALABLE_PREDICATE_BYTES = 32;
 /* an x87 instruction's operation and its condition or width (bits 8-11) */
 inline constexpr vir::X87Op x87_code(uint32_t c)
 {

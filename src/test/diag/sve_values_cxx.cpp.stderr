@@ -1,0 +1,28 @@
+sve_values_cxx.cpp:4:33: error: argument value 32 is outside the valid range [0, 31] [expr.call]
+    4 | SVE __SVBool_t range() { return __builtin_sve_svptrue_pat_b32(32); }
+      |                                 ^
+sve_values_cxx.cpp:5:41: error: argument to '__builtin_sve_svptrue_pat_b32' must be a constant integer [expr.const]
+    5 | SVE __SVBool_t variable(int n) { return __builtin_sve_svptrue_pat_b32(n); }
+      |                                         ^
+sve_values_cxx.cpp:6:64: error: too few arguments to function call, expected 2, have 1 [expr.call]
+    6 | SVE bool few(__SVBool_t p) { return __builtin_sve_svptest_any(p); }
+      |                                                                ^
+sve_values_cxx.cpp:7:55: error: no matching function for call to '__builtin_sve_svptest_any' [over.match.viable]
+    7 | SVE bool other(__SVBool_t p, __SVUint32_t v) { return __builtin_sve_svptest_any(p, v); }
+      |                                                       ^
+sve_values_cxx.cpp:8:35: error: cannot throw object of sizeless type '__SVUint32_t' [impl.clang]
+    8 | SVE void thrown(__SVUint32_t v) { throw v; }
+      |                                   ^
+sve_values_cxx.cpp:9:47: error: by-copy capture of variable with sizeless type '__SVUint32_t' [impl.clang]
+    9 | SVE void captured(__SVUint32_t v) { auto l = [v] {}; }
+      |                                               ^
+sve_values_cxx.cpp:10:37: error: non-local variable with sizeless type '__SVBool_t' [impl.clang]
+   10 | SVE void kept() { static __SVBool_t p; }
+      |                                     ^
+sve_values_cxx.cpp:11:54: error: invalid application of 'sizeof' to sizeless type '__SVBool_t' [expr.sizeof]
+   11 | SVE unsigned long size(__SVBool_t p) { return sizeof p; }
+      |                                                      ^
+sve_values_cxx.cpp:13:35: error: vcc does not analyse passing this type through an ellipsis yet [expr.call]
+   13 | SVE void ellipsis(__SVBool_t p) { variadic(1, p); }
+      |                                   ^
+9 errors generated.

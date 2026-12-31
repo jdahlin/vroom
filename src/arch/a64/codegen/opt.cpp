@@ -1359,6 +1359,11 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
         } /* msr/mrs/sys: Rt */
         return true;
     }
+    /* ldr and str of a z or p register: the base alone is a general one */
+    if ((w & 0x9fc0a000u) == 0x85800000u && n < 31) {
+        *m = RB(n);
+        return true;
+    }
     if (!fp && (d == 31 || n == 31))
         return false;
     *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0) | (a < 31 ? RB(a) : 0) |

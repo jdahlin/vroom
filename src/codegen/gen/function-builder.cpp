@@ -142,6 +142,8 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
         uint32_t kind = vir::VirGroupMem;
         if (result)
             kind = vir::VirGroupSret;
+        if (p.scalable)
+            flags |= vir::GROUP_SCALABLE;
         out.push_back(vir::group_word0(kind, 0, 0, 0, 0, 0, flags));
         out.push_back(
             vir::group_word1(static_cast<uint32_t>(p.size), log2_of(p.align)));

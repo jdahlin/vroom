@@ -180,6 +180,11 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
         } else if (k != vir::VirGroupNone && k != vir::VirGroupSret) {
             return "unknown group kind";
         }
+        if ((vir::group_flags(w0) & vir::GROUP_SCALABLE) &&
+            k != vir::VirGroupReg &&
+            vir::group_size(w1) != vir::SCALABLE_VECTOR_BYTES &&
+            vir::group_size(w1) != vir::SCALABLE_PREDICATE_BYTES)
+            return "a scalable group is a vector or a predicate";
         if (k == vir::VirGroupSret && g > 0)
             return "sret is only the result group";
         if (g == 0 && k == vir::VirGroupMem)

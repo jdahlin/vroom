@@ -1,0 +1,10 @@
+; a scalable group is a vector's 256 bytes or a predicate's 32
+vir 1
+target arm64-linux
+sig %s = (mem 64 align 16 scalable) -> none
+func @f %s {
+b0:
+  ret
+}
+; ---
+@f b0.0: A2: ret: the function's signature is bad

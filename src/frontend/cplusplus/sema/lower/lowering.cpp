@@ -3145,8 +3145,22 @@ bool Lowering::asks_inlining(Function f) const
            (of && of->is_closure());
 }
 
+/* AAPCS64 6.1.3: a function of an SVE value is of another procedure call
+   standard */
+static bool has_scalable_value(Function f)
+{
+    if (f.return_type().is_scalable())
+        return true;
+    for (Parameter parameter : f.parameters())
+        if (parameter.type.is_scalable())
+            return true;
+    return false;
+}
+
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
+    if (auto f = entity.as_function(); f && has_scalable_value(*f))
+        back_end.variant_pcs(made);
     SymbolAttributes asked = asked_of(entity);
     /* (more than the back end is given with the type) */
     if (auto v = entity.as_variable(); v && v->is_defined()) {
@@ -3464,7 +3478,8 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
         return object;
     }
     /* (a __int128's value is the address of an object holding it) */
-    if (is_wide(e.type()) || e.type().as_vector() || e.type().as_complex()) {
+    if (is_wide(e.type()) || e.type().as_vector() || e.type().as_complex() ||
+        e.type().is_scalable()) {
         if (assignment && assignment->old_left &&
             e.kind() == ExpressionKind::Assigned)
             return *assignment->old_left;
@@ -4773,6 +4788,13 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         return assign_vector(e, b);
     if (object.type().as_complex())
         return assign_complex(e, b);
+    if (object.type().is_scalable()) {
+        Value right =
+            scalable_operand(e.assigned_value(), names_variable(object), b);
+        Value left = accessed_address(object, b);
+        copy_scalable(object.type(), left, right, b);
+        return left;
+    }
     if (is_wide(object.type()))
         return assign_wide(e, b);
     /* (two words: the right operand's kept apart until the object is

@@ -302,6 +302,7 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
     case FundamentalType::SveMfloat8:
     case FundamentalType::SveBool:
     case FundamentalType::SveCount:
+    case FundamentalType::SveUint8x2:
     case FundamentalType::Count:
         break;
     }

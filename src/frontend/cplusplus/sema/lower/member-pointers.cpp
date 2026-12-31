@@ -103,7 +103,8 @@ bool Lowering::held_in_memory(Type type) const
 {
     type = type.atomic_value();
     return type.as_class() || type.as_vector() || type.as_complex() ||
-           is_wide(type) || points_to_member_function(type);
+           type.is_scalable() || is_wide(type) ||
+           points_to_member_function(type);
 }
 
 /* [abi:member-pointers]: ARM's variant marks a virtual function in adj

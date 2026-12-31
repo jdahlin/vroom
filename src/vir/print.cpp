@@ -171,10 +171,15 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1)
         break;
     case vir::VirGroupSret:
         common::buffer_string_append(b, "sret");
+        if (vir::group_flags(w0) & vir::GROUP_SCALABLE)
+            common::buffer_format_append(b, ":scalable %u",
+                                         vir::group_size(w1));
         break;
     case vir::VirGroupMem:
         common::buffer_format_append(b, "mem %u align %u", vir::group_size(w1),
                                      1u << vir::group_align_log2(w1));
+        if (vir::group_flags(w0) & vir::GROUP_SCALABLE)
+            common::buffer_string_append(b, " scalable");
         break;
     default:
         if (vir::group_piece_count(w0) == 0) /* an empty record (x86-64) */
