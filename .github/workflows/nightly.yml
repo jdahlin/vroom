@@ -431,10 +431,10 @@ jobs:
           apt-get update -q
           # (fonts-liberation: Skia's tests draw text and need a font with an italic; libarchive-zip-perl: LibreOffice's
           # configure; libxkbcommon-dev: WebKit WPE, vcpkg's port of it is empty on Linux)
-          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison bzip2 flex \
             fonts-liberation gettext gperf libarchive-zip-perl patch \
             libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
-            tzdata unzip xsltproc zip
+            tzdata unzip xsltproc xz-utils zip
       - uses: actions/download-artifact@v8
         with:
           name: vcc-build-${{ matrix.arch }}
