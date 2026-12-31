@@ -595,7 +595,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.scratch_register10 = r10;
     if (r10)
         regs.alloc[0] |= 1u << R10;
-    if (!vir::loops_build(f, &context->loops)) {
+    if (!vir::block_ranges_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureX64LoopAnalysis);
         return false;
     }

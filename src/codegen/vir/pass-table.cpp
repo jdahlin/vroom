@@ -984,6 +984,11 @@ static const VirbuildPass virbuild_passes[] = {
     /* a value that only one way out of a branch reads: made there.  Behind the passes that turn
        branches into choices, which want short ways, those that move values up,
        and slp, which looks for both ways' values in front of the branch */
+    {.name = "split-conditions",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir =
+         vir::pass_find("split-conditions", 16)}, /* in front of branch-sink */
     {.name = "branch-sink",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

@@ -366,7 +366,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         e->unit->options->opt >= 2 && !e->unit->options->cfi &&
             !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f),
         scalable);
-    if (!vir::loops_build(f, &context->loops)) {
+    if (!vir::block_ranges_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }

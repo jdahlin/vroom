@@ -3,7 +3,7 @@
  * registers (15.1), the allocator's output (15.2), the loop forest the
  * allocator reads (15.5), and the checker (15.11).
  *
- *   vir_loops_build(f, &lp);		// until vir_canon builds the forest (22.5)
+ *   block_ranges_build(f, &lp);		// until vir_canon builds the forest (22.5)
  *   vir_alloc(f, &lp, regs, &out);	// sweeps 5 and 6; f is not changed
  *   vir_alloc_check(f, &lp, regs, &out, &msg);
  *

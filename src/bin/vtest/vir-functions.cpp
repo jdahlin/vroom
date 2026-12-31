@@ -755,9 +755,24 @@ struct Writer {
         const std::array<size_t, 3> of = {type_any(), type_any(), type_any()};
         const size_t count = random.below(4);
         const int one = block_make(), other = block_make(), meet = block_make();
-        const Operand which = condition(values);
-        fprintf(out, "  brif %s, b%d, b%d\nb%d:\n", which.data(), one, other,
-                one);
+        Operand which = condition(values);
+        const char *hint = "";
+        if (chance(20)) { /* __builtin_expect, half the time of two joined */
+            hint = chance(50) ? " likely" : " unlikely";
+            if (chance(50)) {
+                const Operand also = condition(values);
+                const int v = next_value++;
+                if (chance(50))
+                    fprintf(out, "  v%d:i32 = select %s, %s, 0\n", v,
+                            which.data(), also.data());
+                else
+                    fprintf(out, "  v%d:i32 = select %s, 1, %s\n", v,
+                            which.data(), also.data());
+                which = value_named(v);
+            }
+        }
+        fprintf(out, "  brif %s, b%d, b%d%s\nb%d:\n", which.data(), one, other,
+                hint, one);
         way(depth, meet, of, count, *values);
         fprintf(out, "b%d:\n", other);
         if (chance(30)) { /* (another test before the ways meet) */
