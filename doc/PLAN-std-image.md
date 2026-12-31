@@ -15,7 +15,6 @@ One core of a Ryzen 9700X, unless threads are named.
 | front end | 9.9 G cycles | 6.1 G |
 | `-O2`, 1 thread | 4.91 s | 3.75 s |
 | `-O2`, 6 threads (prototype) | 3.00 s | 2.02 s |
-| ... v++ built with LTO and PGO, `-march=native` | not measured | 1.48 s |
 | memory, 1 thread | 374 MB | 249 MB |
 
 FTLC takes 1.38 s with one thread and 0.48 s with six, at `-O3`.
@@ -78,6 +77,32 @@ Slim versions of the templates that cost most, put in front of libstdc++'s: `vec
 The throwaway `vector` ignores the allocator, and is not `constexpr`.  A real one has both, and
 will cost somewhat more than the table says.
 
+## 3. Lazy analysis in `sema`
+
+What is made on first use today: a class specialization's definition, a function's body, the
+bodies of templates that are written but not used.  What is made at once, and what waiting saves:
+
+| Made at once | Never used | Cost of that |
+|---|---|---|
+| the headers' declarations | most | 3 % of index-cpp, nearly all of a small file; the image (1) removes it |
+| the member functions of an instantiated class | 50,742 of 136,186 in index-cpp; 58,694 of 81,140 in 400 `vector<T>`s | 2 % and 5 % |
+| its other members | 28,128 of 65,787; 26,214 of 53,539 | 1 % and 2 % |
+
+"Never used" is: no lookup asked for the name in that class.  What each member costs later, when its
+class is completed and checked, is not in the numbers.  They were taken with a counter that is
+not in the tree.
+
+So a member can wait (its class holds the pattern, and a lookup of the name makes it), and it is
+worth less than it seems.  A member whose type is ill-formed must be reported though nothing names it:
+only members written in a system header may wait.
+
+Most of the time goes to what *is* used: about half of the front end's samples in index-cpp
+are inside a function body being instantiated, 37 % inside the choice of an overload, 24 % inside
+`obligations_valid` (these overlap).  There the question is not to wait but to do less for each: refuse a candidate
+on its number of arguments before deducing it, answer the same question once, keep the parts
+of a body that do not depend on its arguments.  How much of that `sema` does already has not been
+looked at.
+
 ## Steps
 
 | | Step | Done when |
@@ -87,7 +112,9 @@ will cost somewhat more than the table says.
 | SI3 | Write and map an image; `#include` of a header in it parses nothing | a file with 40 headers and an empty `main` below 0.03 G cycles (0.28 today) |
 | SI4 | Visibility per header, and the fallback | every C++ suite gives the same result with and without the image |
 | SI5 | The other slim templates, by profile | each shows its gain on a real port |
-| SI6 | Common instantiations in the image, then their compiled code | measured on index-cpp and Skia |
+| SI6 | Members of system headers' class templates made when looked up | 400 `vector<T>`s take 7 % less |
+| SI7 | Less work for each candidate and body, by profile | each change shows its gain on index-cpp and a file without the library |
+| SI8 | Common instantiations in the image, then their compiled code | measured on index-cpp and Skia |
 
 SI1 and SI2 do not depend on each other.  SI1 gives the most on large files, SI3 on small ones.
 
