@@ -248,7 +248,7 @@ vcc_test_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-rende
 vcc_test_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
 
 ci_test(generic asm-contracts "" [=[for S in switch-bitsets constant-control slot-observable opt-rules-compile; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
-ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 unit-reread; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
+ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86features a64features x86target opt-debug x86-leaf-frame vir-x86 unit-reread; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
 ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=["$B/vtest" vir-x86 -j "$J"]=])
 
 # LPT ordering: start the heaviest CI tests first so the tail is only fast <1 s tests

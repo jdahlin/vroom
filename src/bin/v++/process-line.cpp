@@ -86,6 +86,7 @@ void process_line_read(int count, char **arguments, ProcessLine &to)
                .default_target = host_triple,
                .resource_directory = resource_directory(to.storage),
                .windows = vroom::windows_places_find(to.storage),
+               .host_processor = vroom::host_processor_find,
                .now = static_cast<int64_t>(time(nullptr))};
 }
 

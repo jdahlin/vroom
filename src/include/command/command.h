@@ -20,6 +20,7 @@
 #include "command/presentation.h"
 #include "common/span.h"
 #include "vroom/diagnostic.h"
+#include "vroom/host-processor.h"
 #include "vroom/invocation.h"
 
 namespace command
@@ -43,6 +44,8 @@ struct CommandLine {
     /* the registry's answer, of vroom::windows_places_find; what INCLUDE, LIB
        and ProgramFiles say is added from `environment` */
     vroom::WindowsPlaces windows;
+    /* asked for "native" alone; null: there is no answer */
+    vroom::HostProcessor (*host_processor)(vroom::Storage &) = nullptr;
     int64_t now = 0; /* seconds since 1970 */
 };
 

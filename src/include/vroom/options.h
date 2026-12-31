@@ -37,7 +37,8 @@ enum class CLibrary : uint8_t { Gnu, Musl };
 
 /* The machine and system the output is for.  Not the host's: nothing here is
    found by looking at the machine vroom runs on (a front end that is given no
-   target, or "native", asks port/ and writes the answer here) */
+   target asks port/, for "native" host_processor_find, and writes the answer
+   here) */
 struct Target {
     Architecture architecture = Architecture::X64;
     System system = System::Linux;
@@ -505,6 +506,13 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
    `architecture` may have */
 [[nodiscard]] bool processor_feature_known(Architecture architecture,
                                            std::string_view name);
+/* what Target::cpu or Target::tuning names, where a front end's options for the
+   two kinds are not the same */
+enum class ProcessorName : uint8_t { Architecture, Processor, Tuning };
+/* The part of `name` that A64 has nothing of: all of it, or an extension,
+   "+nosuch".  No value: it is a name of that kind */
+[[nodiscard]] std::optional<std::string_view>
+a64_name_unknown(ProcessorName kind, std::string_view name);
 /* objects of CodegenSettings::at_link_time can be made for `target` */
 [[nodiscard]] bool link_time_possible(const Target &target);
 /* clang or vroom has a group of warnings of this name */

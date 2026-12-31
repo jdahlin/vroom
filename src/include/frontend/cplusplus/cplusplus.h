@@ -208,6 +208,8 @@ struct ImplementationDefinedBehavior {
     int target = 0;
     bool x86_64 = false;
     bool wasm = false;
+    /* WebAssembly's tail-call feature: without it clang::musttail is unknown */
+    bool wasm_tail_calls = false;
     /* its features by the command line (-maes, -march), none elsewhere */
     Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point

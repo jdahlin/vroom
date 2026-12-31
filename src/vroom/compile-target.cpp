@@ -1,9 +1,11 @@
 /* compile-target.cpp: the target's processor and features (compile-target.h). */
 #include "compile-target.h"
 
+#include <algorithm>
 #include <array>
 #include <string.h>
 
+#include "arch/a64/features.h"
 #include "arch/wasm/features.h"
 #include "frontend/pp/pp.h"
 
@@ -173,35 +175,160 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
 
 /* ---- A64 ---- */
 
-/* `architecture` "armv8.1-a" and later have the atomic instructions; a
-   processor has them unless it is one of the first */
-static bool a64_has_atomics(std::string_view cpu)
-{
-    static constexpr auto first_processors = std::to_array<std::string_view>(
-        {"generic",    "cortex-a35",  "cortex-a53",  "cortex-a57",
-         "cortex-a72", "cortex-a73",  "thunderx",    "thunderxt88",
-         "xgene1",     "exynos-m3",   "cyclone",     "apple-a7",
-         "apple-a8",   "apple-a9",    "apple-a10",   "falkor",
-         "kryo",       "thunderxt81", "thunderxt83", "cortex-r82"});
-    const size_t plus = cpu.find('+');
-    std::string_view base = cpu;
-    if (plus != cpu.npos)
-        base.remove_suffix(cpu.size() - plus);
+struct A64Choice {
+    uint32_t features = 0;
+    uint8_t version = 80;
+    bool is_real_time = false;
+    std::optional<std::string_view> unknown;
+};
 
-    bool has = false;
-    if (base.starts_with("armv")) {
-        has = base.starts_with("armv8.") || base.starts_with("armv9");
-    } else if (!base.empty()) {
-        has = true;
-        for (const std::string_view first : first_processors)
-            has = has && base != first;
+/* (substr can throw) */
+static std::string_view text_part(std::string_view text, size_t start,
+                                  size_t end)
+{
+    text.remove_suffix(text.size() - std::min(end, text.size()));
+    text.remove_prefix(std::min(start, text.size()));
+    return text;
+}
+
+static bool is_same_name(std::string_view name, std::string_view given)
+{
+    if (name.size() != given.size())
+        return false;
+    for (size_t i = 0; i < name.size(); i++) {
+        const char c = given[i];
+        if (name[i] != (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c))
+            return false;
     }
-    /* "+lse", "+nolse": the last one wins */
-    const std::string_view given = cpu;
-    const size_t on = given.rfind("+lse"), off = given.rfind("+nolse");
-    if (on != given.npos && (off == given.npos || on > off))
-        return true;
-    return has && off == given.npos;
+    return true;
+}
+
+/* "armv8.2-a", and clang's other spellings "armv8.2a", "armv8a" and "armv8" */
+static const a64::Architecture *a64_architecture_find(std::string_view given)
+{
+    for (const a64::Architecture &one : a64::architectures) {
+        const size_t size = one.name.size();
+        const std::string_view version = text_part(one.name, 0, size - 2);
+        const bool is_first = one.version % 10 == 0 && !one.is_real_time;
+        if (is_same_name(one.name, given) ||
+            (is_first && is_same_name(version, given)) ||
+            (given.size() == size - 1 &&
+             is_same_name(version, text_part(given, 0, size - 2)) &&
+             is_same_name(text_part(one.name, size - 1, size),
+                          text_part(given, size - 2, size))))
+            return &one;
+    }
+    return nullptr;
+}
+
+static const a64::Processor *a64_processor_find(std::string_view given)
+{
+    for (const a64::Processor &one : a64::processors)
+        if (is_same_name(one.name, given))
+            return &one;
+    return nullptr;
+}
+
+static const a64::Extension *a64_extension_find(std::string_view given)
+{
+    for (const a64::Extension &one : a64::extensions)
+        if (is_same_name(one.name, given) ||
+            (!one.other_name.empty() && is_same_name(one.other_name, given)))
+            return &one;
+    return nullptr;
+}
+
+/* What follows from an extension depends on the architecture in two places,
+   and on the others there are in one (LLVM's AArch64TargetParser) */
+static void a64_extension_apply(A64Choice &choice, const a64::Extension &one,
+                                bool is_on)
+{
+    const bool is_crypto = one.name == "crypto";
+    if (is_on) {
+        choice.features |= one.on;
+        const bool is_armv84 = choice.version >= 84 && !choice.is_real_time;
+        if (is_crypto && is_armv84)
+            choice.features |= a64::features_crypto;
+        if ((one.on & a64::FeatureFp16) && is_armv84 && choice.version < 90)
+            choice.features |= a64::FeatureFp16Fml;
+        return;
+    }
+    const bool ends_crypto = (one.name == "aes" || one.name == "sha2") &&
+                             (choice.features & one.off);
+    choice.features &= ~(one.off | (ends_crypto ? a64::features_crypto : 0));
+}
+
+/* `given`: an architecture or a processor, and extensions behind it */
+static A64Choice a64_choose(std::string_view given)
+{
+    A64Choice choice;
+    const size_t end = given.find('+');
+    const std::string_view base = text_part(given, 0, end);
+    const a64::Architecture *architecture = a64_architecture_find(base);
+    if (!architecture) {
+        const a64::Processor *processor = a64_processor_find(base);
+        if (!processor) {
+            choice.unknown = base;
+            return choice;
+        }
+        architecture = a64_architecture_find(processor->architecture);
+        choice.features = processor->more;
+    }
+    choice.features |= architecture->features;
+    choice.version = architecture->version;
+    choice.is_real_time = architecture->is_real_time;
+    for (size_t at = end; at != given.npos;) {
+        const size_t next = given.find('+', at + 1);
+        const std::string_view word = text_part(given, at, next);
+        std::string_view name = text_part(word, 1, word.size());
+        const bool is_off =
+            name.size() > 2 && is_same_name("no", text_part(name, 0, 2));
+        if (is_off)
+            name.remove_prefix(2);
+        const a64::Extension *extension = a64_extension_find(name);
+        /* (clang takes "armv8-a+") */
+        if (!extension && !name.empty()) {
+            choice.unknown = word;
+            return choice;
+        }
+        if (extension)
+            a64_extension_apply(choice, *extension, !is_off);
+        at = next;
+    }
+    return choice;
+}
+
+std::optional<std::string_view> a64_name_unknown(ProcessorName kind,
+                                                 std::string_view name)
+{
+    const std::string_view base = text_part(name, 0, name.find('+'));
+    if (kind == ProcessorName::Tuning)
+        return a64_processor_find(name) ? std::nullopt : std::optional(name);
+    if ((kind == ProcessorName::Architecture) !=
+        (a64_architecture_find(base) != nullptr))
+        return base;
+    return a64_choose(name).unknown;
+}
+
+static Status a64_find(CompileTarget &found, bool general_registers_only,
+                       Diagnostics &diagnostics)
+{
+    std::string_view cpu = found.target.cpu;
+    if (cpu.empty())
+        cpu = found.is_darwin() ? "apple-m1" : "generic";
+    A64Choice choice = a64_choose(cpu);
+    if (choice.unknown)
+        return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                      {"unknown processor", ": '", *choice.unknown, "'"});
+    if (general_registers_only)
+        a64_extension_apply(choice, *a64_extension_find("fp"), false);
+    /* (every Mac has them, whatever the command says) */
+    if (found.is_darwin())
+        choice.features |= a64::FeatureAtomics;
+    found.a64_features = choice.features;
+    found.a64_version = choice.version;
+    found.a64_is_real_time = choice.is_real_time;
+    return Status::Ok;
 }
 
 /* ---- WebAssembly ---- */
@@ -283,8 +410,7 @@ Status compile_target_find(const Target &target, bool general_registers_only,
         return x64_find(found, general_registers_only, diagnostics);
     if (found.is_wasm())
         return wasm_find(found, diagnostics);
-    found.atomics_a64 = found.is_darwin() || a64_has_atomics(target.cpu);
-    return Status::Ok;
+    return a64_find(found, general_registers_only, diagnostics);
 }
 
 } // namespace vroom

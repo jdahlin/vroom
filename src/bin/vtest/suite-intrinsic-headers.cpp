@@ -426,8 +426,11 @@ char *judge(void *, const Instance &instance)
     const char *needs = one.target;
     if (arm) {
         a.push_back(text_dup("--target=aarch64-linux-gnu"));
-        a.push_back(text_format("-march=armv8-a%s%s", feature ? needs : "",
-                                one.half ? "+fp16" : ""));
+        /* clang has no name for frintts, which comes with Armv8.5 */
+        const bool frint = !strcmp(needs, "+frintts");
+        a.push_back(text_format(
+            "-march=%s%s%s", frint ? "armv8.5-a" : "armv8-a",
+            feature && !frint ? needs : "", one.half ? "+fp16" : ""));
         needs = text_format("%s%s", feature ? needs + 1 : "",
                             one.half ? (feature ? ",fp16" : "fp16") : "");
     } else if (feature) {

@@ -14,6 +14,7 @@
 #include "command/gnu-linker.h"
 #include "command/response-file.h"
 #include "common/vector.h"
+#include "port/a64native.h"
 
 namespace
 {
@@ -246,6 +247,111 @@ void says(Words words, vroom::Severity severity, std::string_view message)
         fprintf(stderr, "  said: %.*s\n", static_cast<int>(one.message.size()),
                 one.message.data());
     failures++;
+}
+
+/* a processor that has more than its name says, and less */
+vroom::HostProcessor some_host(vroom::Storage &storage)
+{
+    static constexpr auto features =
+        std::to_array<std::string_view>({"+sha", "-avx2"});
+    return {.architecture = vroom::Architecture::X64,
+            .cpu = "haswell",
+            .tuning = "haswell",
+            .features = storage.array_copy<std::string_view>(features)};
+}
+
+command::ParsedCommand parse_on_host(Words words)
+{
+    common::Owned<common::vector<std::string_view>> line;
+    line.push_back("clang");
+    for (const std::string_view word : words)
+        line.push_back(word);
+    return command::clang::parse({.words = line,
+                                  .directory = "/work",
+                                  .default_target = "x86_64-linux-gnu",
+                                  .resource_directory = "/vroom",
+                                  .host_processor = some_host});
+}
+
+void native()
+{
+    for (const std::string_view word : {"-march=native", "-mcpu=native"}) {
+        const command::ParsedCommand parsed =
+            parse_on_host({"-mavx2", word, "-c", "a.c"});
+        check(parsed.invocation() != nullptr, "native");
+        if (!parsed.invocation())
+            continue;
+        const vroom::Target &target = parsed.invocation()->toolchain.target;
+        check(target.cpu == "haswell" && target.tuning.empty() &&
+                  target.features.size() == 3 && target.features[0] == "+sha" &&
+                  target.features[1] == "-avx2" &&
+                  target.features[2] == "+avx2",
+              "native is the host, and the command's own features win");
+    }
+    const command::ParsedCommand tuned =
+        parse_on_host({"-mtune=native", "-c", "a.c"});
+    check(tuned.invocation() &&
+              tuned.invocation()->toolchain.target.tuning == "haswell" &&
+              tuned.invocation()->toolchain.target.cpu.empty() &&
+              tuned.invocation()->toolchain.target.features.empty(),
+          "-mtune=native tunes alone");
+}
+
+/* arm64's names: a wrong one would be code for another processor */
+void arm64_names()
+{
+    constexpr std::string_view arm = "--target=aarch64-linux-gnu";
+    refuses({arm, "-c", "a.c", "-mcpu=nosuch"},
+            "unsupported argument 'nosuch' to option '-mcpu='");
+    refuses({arm, "-c", "a.c", "-march=nosuch"},
+            "unsupported argument 'nosuch' to option '-march='");
+    refuses({arm, "-c", "a.c", "-mtune=nosuch"},
+            "unsupported argument 'nosuch' to option '-mtune='");
+    refuses({arm, "-c", "a.c", "-march=armv8.2-a+sve+nosuch"},
+            "unsupported argument '+nosuch' to option '-march='");
+    refuses({arm, "-c", "a.c", "-mcpu=neoverse-n1+nonosuch"},
+            "unsupported argument '+nonosuch' to option '-mcpu='");
+    /* each option has its own kind of names */
+    refuses({arm, "-c", "a.c", "-march=cortex-a53"},
+            "unsupported argument 'cortex-a53' to option '-march='");
+    refuses({arm, "-c", "a.c", "-mcpu=armv8-a"},
+            "unsupported argument 'armv8-a' to option '-mcpu='");
+    refuses({arm, "-c", "a.c", "-march=armv8.1-a", "-mcpu=nosuch"},
+            "unsupported argument 'nosuch' to option '-mcpu='");
+    refuses({arm, "-c", "a.c", "-march="},
+            "unsupported argument '' to option '-march='");
+    /* the host is another machine, or none that can be asked */
+    refuses({arm, "-c", "a.c", "-mcpu=native"},
+            "unsupported argument 'native' to option '-mcpu='");
+    for (const std::string_view word :
+         {"-march=armv8.2-a+sve+dotprod+crypto", "-march=ARMv8.1a+rdma",
+          "-march=armv9", "-mcpu=Neoverse-N1+nolse", "-mtune=cortex-a72"})
+        check(parse({arm, "-c", "a.c", word}).invocation() != nullptr,
+              "arm64's names are known");
+    const command::ParsedCommand both = parse(
+        {arm, "-c", "a.c", "-march=armv8-a+crc", "-mcpu=neoverse-n1"});
+    check(both.invocation() &&
+              both.invocation()->toolchain.target.cpu == "armv8-a+crc",
+          "-march= says what the processor has beside -mcpu= too");
+}
+
+/* what Linux says of an arm64 processor, as its name */
+void arm64_host()
+{
+    vroom::Storage storage;
+    /* a Neoverse N1's: Armv8.2 with half precision and dot products */
+    constexpr uint64_t neoverse_n1 = 0x119fff;
+    const uint32_t features = port::a64_features_of_linux(neoverse_n1, 0);
+    const vroom::HostProcessor host =
+        vroom::a64_processor_of(features, storage);
+    check(host.architecture == vroom::Architecture::A64 &&
+              host.tuning == "generic" &&
+              host.cpu == "armv8.2-a+aes+dotprod+fp16+rcpc+sha2",
+          "a processor by Linux's bits");
+    /* a Cortex-A53's */
+    check(vroom::a64_processor_of(port::a64_features_of_linux(0xff, 0), storage)
+                  .cpu == "armv8-a+aes+crc+sha2",
+          "a processor of the first ones");
 }
 
 void machine()
@@ -1441,6 +1547,9 @@ int main()
     codegen();
     math();
     machine();
+    native();
+    arm64_names();
+    arm64_host();
     optimizations();
     expected_diagnostics();
     not_implemented();

@@ -52,19 +52,11 @@ Some of these only record in the object file that the feature is allowed. With `
 
 The macro for a feature is `__wasm_NAME__`, as in `__wasm_simd128__`. `v++` writes the features into each object file.
 
-## Use `simd128`, or turn off vectorizing
+## Use `simd128`
 
-Always give `-msimd128` if your hosts support it, and nearly all do. `v++` vectorizes loops at `-O2` even when it isn't allowed to use vectors. Every vector operation then becomes four or more ordinary ones, which makes the code larger. A file with six small loops gives these sizes:
-
-| Options | Object file |
-| --- | --- |
-| `-O2` | 3,452 bytes |
-| `-O2 -fno-vectorize` | 1,458 bytes |
-| `-O2 -msimd128` | 1,677 bytes |
-
-Without `-msimd128`, add [`-fno-vectorize`](../options/vectorize.md). `-Os` doesn't help, since it vectorizes too.
+Give `-msimd128` if your hosts support it, and nearly all do. Without it, `v++` doesn't vectorize loops, and they handle one element at a time.
 
 ## Limits
 
-- Without `-mtail-call`, `[[clang::musttail]]` gives an ordinary call and no message, so deep recursion can still run out of stack.
+- Without `-mtail-call`, `[[clang::musttail]]` gives an ordinary call and a warning that the attribute is ignored. Deep recursion can then run out of stack.
 - There's no `-mtune`, and no settings for a certain browser or host.

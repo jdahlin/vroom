@@ -40,7 +40,7 @@ void dg_configure(const char *source, bool torture, DgConfiguration *out,
 const char *dg_legacy_options(const char *path, const char *opt,
                               common::vector<char *> *flags, bool *present);
 
-/* whether `flag`, of a GCC test, is an option clang's driver does not take, which v++ refuses as clang
+/* whether `flag`, of a GCC test, is an option (or names an arm64 processor) clang's driver does not take, which v++ refuses as clang
    does: the test is run without it, as most say how GCC's passes run */
 bool is_gcc_option(const char *flag);
 

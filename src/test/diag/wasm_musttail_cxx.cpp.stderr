@@ -1,0 +1,10 @@
+wasm_musttail_cxx.cpp:5:7: warning: unknown attribute 'clang::musttail' ignored [-Wunknown-attributes]
+    5 |     [[clang::musttail]] return callee(value);
+      |       ^
+wasm_musttail_cxx.cpp:8:20: warning: unknown attribute 'musttail' ignored [-Wunknown-attributes]
+    8 |     __attribute__((musttail)) return callee(value);
+      |                    ^
+wasm_musttail_cxx.cpp:11:7: warning: unknown attribute 'clang::musttail' ignored [-Wunknown-attributes]
+   11 |     [[clang::musttail]] return callee(value);
+      |       ^
+3 warnings generated.
