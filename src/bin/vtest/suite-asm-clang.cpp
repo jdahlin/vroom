@@ -413,6 +413,9 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 test.probe_argument("-nostdinc");
                 test.probe_argument("-x");
                 test.probe_argument(choose_text(cxx, "c++", "c"));
+                /* (the expectations are of every error of a C++ file) */
+                if (cxx)
+                    test.probe_argument("-ferror-limit=0");
                 if (run) {
                     if (const char *s = strstr(run, "-std=")) {
                         size_t k = 0;
@@ -505,6 +508,8 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 test.probe_argument("-x");
                 test.probe_argument(
                     choose_text(!strcmp(suffix, ".cpp"), "c++", "c"));
+                if (!strcmp(suffix, ".cpp"))
+                    test.probe_argument("-ferror-limit=0");
                 common::vector<char *> given_flags;
                 dg_flags_add(source, &given_flags);
                 for (int k = 0; k < std::ssize(given_flags); k++) {

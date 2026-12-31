@@ -284,7 +284,7 @@ int analyse(const Run &r, const char *templates, char *directory,
     common::vector<char *> args = run_options(r);
     for (const char *option :
          {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
-          "-fno-caret-diagnostics", templates})
+          "-fno-caret-diagnostics", "-ferror-limit=0", templates})
         args.push_back(text_dup(option));
     if (strcmp(r.path, r.original)) {
         args.push_back(text_dup("-iquote"));
