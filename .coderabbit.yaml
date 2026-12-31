@@ -1,6 +1,6 @@
 # CodeRabbit's review settings: the project's rules, so that it does not
-# suggest what AGENTS.md forbids.  Agents handle its comments as AGENTS.md's
-# "Review comments (CodeRabbit)" says.
+# suggest what AGENTS.md forbids.  Agents handle its comments as
+# doc/HOWTO-review.md says.
 language: en-US
 tone_instructions: >-
   Terse. Report correctness bugs, missed error/cleanup paths, crashes on bad
@@ -137,5 +137,6 @@ knowledge_base:
     enabled: true
     filePatterns:
       - "AGENTS.md"
+      - "doc/STYLE.md"
       - "doc/STYLE-sema.md"
       - "doc/RESEARCH-std-freestanding.md"

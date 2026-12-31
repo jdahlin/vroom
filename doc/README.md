@@ -13,6 +13,9 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 
 - [BUILDING.md](BUILDING.md): Building and testing with CMake
 - [TESTING.md](TESTING.md): Testing vroom
+- [CI.md](CI.md): CI and merging
+- [HOWTO-issues.md](HOWTO-issues.md): Writing an issue
+- [HOWTO-review.md](HOWTO-review.md): Handling review comments
 - [SEP-3.md](SEP-3.md): test collection, fixtures and recorded runs in vtest
 - [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): No test runs clang
 - [PLAN-build.md](PLAN-build.md): Vbuild: a Ninja replacement that knows it is compiling
@@ -21,6 +24,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 
 - [STYLE.md](STYLE.md): Style: files, names, comments
 - [STYLE-docs.md](STYLE-docs.md): Style for the manual, and how Vale checks it
+- [HOWTO-update-manual.md](HOWTO-update-manual.md): Which pages of the manual a change updates
 - [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis
 - [PLAN-layering.md](PLAN-layering.md): Modules in layers (steps LY0-LY7)
 - [PLAN-invariants.md](PLAN-invariants.md): Invariants in the structure, not in conventions
