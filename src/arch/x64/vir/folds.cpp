@@ -1168,14 +1168,35 @@ uint32_t vir_address_clone_count(const X64VirContext *context, uint32_t first,
         n += vir_address_clone_count(context, first, c->b, depth - 1);
     return n;
 }
+
+/* instruction v is `result` against 0, a question that the zero or the sign flag of the op that made it answers */
+bool compares_result_with_zero(const vir::Function *f, uint32_t result,
+                               uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (in.op != vir::Op::Icmp || in.a != result ||
+        !x64_vir_value_immediate(f, in.b, &k) || k)
+        return false;
+    const vir::IntCondition condition = vir::int_condition(&in);
+    return (condition == vir::IntCondition::Eq ||
+            condition == vir::IntCondition::Ne ||
+            condition == vir::IntCondition::Slt ||
+            condition == vir::IntCondition::Sge);
+}
 } // namespace
 
 /* The store, as an index, when v is a load whose only use is the add, sub, and, or or xor after it with a constant or register
  * (the load its first source for a sub), and whose only use is the store after that, of no more
  * bytes than the load read, to the same address: no volatile access, no edit of the allocator
- * between them.  A narrow store of a wider op writes the same low bytes as the narrow op. */
-uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
+ * between them.  A narrow store of a wider op writes the same low bytes as the narrow op.
+ * The op's result may have a second use, a compare with 0 next to the store that asks what the flags of an op of
+ * that width say (`--o->references == 0`): *compare, else 0. */
+uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v,
+                       uint32_t *compare)
 {
+    *compare = 0;
     const vir::Function *f = context->function;
     const vir::Insn *load = &f->insns[v];
 
@@ -1192,15 +1213,20 @@ uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
 
     if (!commutes && op->op != vir::Op::Sub)
         return 0;
-    if (op->type != load->type || op->a == op->b || context->uses[v + 1] != 1 ||
+    const bool is_compared = context->uses[v + 1] == 2;
+    if (op->type != load->type || op->a == op->b ||
+        (context->uses[v + 1] != 1 && !is_compared) ||
         context->allocation->slot[v + 1] != vir::BLOCK_NONE ||
         !(op->a == v || (commutes && op->b == v)) || (op->b == v && !commutes))
         return 0;
     /* (address-sink and address cloning give the store a computation of its own, equal to
        the load's: skip over it, each of its instructions read once) */
-    uint32_t at = v + 2, end = f->blocks[b].first + f->blocks[b].insn_count;
+    uint32_t first = v + 2, end = f->blocks[b].first + f->blocks[b].insn_count;
 
-    while (at < end && at - (v + 2) < RMW_ADDRESS_INSNS &&
+    if (is_compared && compares_result_with_zero(f, v + 1, v + 2))
+        *compare = first++;
+    uint32_t at = first;
+    while (at < end && at - first < RMW_ADDRESS_INSNS &&
            f->insns[at].op != vir::Op::Store) {
         if (context->uses[at] != 1 ||
             context->allocation->slot[at] != vir::BLOCK_NONE)
@@ -1212,26 +1238,35 @@ uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
     store = &f->insns[at];
     /* (the clones are the skipped instructions: one outside the store's address would be
        dropped) */
-    if (at != v + 2 &&
+    if (at != first &&
         (!vir_address_same(context, load->a, store->a, RMW_ADDRESS_INSNS) ||
-         vir_address_clone_count(context, v + 2, store->a, RMW_ADDRESS_INSNS) !=
-             at - (v + 2)))
+         vir_address_clone_count(context, first, store->a, RMW_ADDRESS_INSNS) !=
+             at - first))
         return 0;
     /* (the width of the store selected, not of the address clone in front of it) */
     unsigned width = 1u << vir::insn_width_log2(store->flags);
     if (store->op != vir::Op::Store || (store->flags & vir::VirInsnFlagVol) ||
-        (at == v + 2 && store->a != load->a) || store->b != v + 1 ||
+        (at == first && store->a != load->a) || store->b != v + 1 ||
         vir::type_is_vector(f->insns[v + 1].type) ||
         width > (1u << vir::insn_width_log2(load->flags)) ||
         width > static_cast<unsigned>(x64_vir_type_size(load->type)))
         return 0;
+    uint32_t last = at;
+    if (is_compared) {
+        if (!*compare && at + 1 < end &&
+            compares_result_with_zero(f, v + 1, at + 1))
+            *compare = last = at + 1;
+        if (!*compare ||
+            width != static_cast<unsigned>(x64_vir_type_size(op->type)))
+            return 0;
+    }
     uint32_t other = op->b;
     if (op->b == v)
         other = op->a;
     if (x64_vir_value_immediate(f, other, &k) &&
         (op->b == v || (width == 8 && k != static_cast<int32_t>(k))))
         return 0;
-    for (uint32_t m = v + 1; m <= at; m++)
+    for (uint32_t m = v + 1; m <= last; m++)
         if (!x64_vir_fold_edits_check(context, b, m, X64RegisterNone))
             return 0;
     return at;
@@ -1400,15 +1435,22 @@ bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
 }
 
 bool vir_is_direct_operand(const X64VirContext *context, const vir::Function *f,
-                           uint32_t value)
+                           uint32_t value, bool is_integer_load)
 {
     const vir::Insn *addr = &f->insns[value];
 
     if (x64_vir_is_frame_operand(f, value))
         return true;
-    if (!context || addr->op != vir::Op::Symaddr ||
-        reference_kind(addr->a) >= CodegenReferenceTlsLe ||
-        codegen_symbol_needs_got(context->context->compile_context, addr->a))
+    if (!context || addr->op != vir::Op::Symaddr)
+        return false;
+    cc::Unit *c = context->context->compile_context;
+    const uint32_t kind = reference_kind(addr->a);
+    /* %fs:x@TPOFF; initial-exec takes a register for the offset, which a load has */
+    const bool is_thread = !target_is_windows(c) &&
+                           (kind == CodegenReferenceTlsLe ||
+                            (kind == CodegenReferenceTlsIe && is_integer_load));
+    if (!is_thread &&
+        (kind >= CodegenReferenceTlsLe || codegen_symbol_needs_got(c, addr->a)))
         return false;
     int64_t offset = x64_vir_constant_bits(addr);
     return offset >= INT32_MIN / 2 && offset <= INT32_MAX / 2;
@@ -1423,7 +1465,9 @@ CodegenLvalue x64_vir_memory_operand(X64VirContext *context, uint32_t value,
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                            .offset = context->slot[addr->a] +
                                      x64_vir_constant_bits(addr));
-    if (x64::vir_is_direct_operand(context, context->function, value)) {
+    /* (whether an initial-exec one is, its user has decided: it has a register otherwise) */
+    if (x64::vir_is_direct_operand(context, context->function, value,
+                                   reg == X64RegisterNone)) {
         codegen_reference_note(context->context, addr->a);
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueSymbol,
                            .reference = addr->a,

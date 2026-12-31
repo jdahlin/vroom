@@ -272,11 +272,28 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
         x64_float_constant_append(e, b, i->label);
         return;
     }
+    if (i->registers[1] == Rip &&
+        reference_kind(i->reference) == CodegenReferenceTlsLe) {
+        common::vtext_string_append(b, "%fs:");
+        codegen_reference_offset_append(
+            c, b,
+            reference_make(CodegenReferenceSymbol,
+                           reference_index(i->reference)),
+            0);
+        common::vtext_string_append(b, "@TPOFF");
+        if (i->offset > 0)
+            common::vtext_char_append(b, '+');
+        if (i->offset)
+            common::vtext_signed_append(b, i->offset);
+        return;
+    }
     if (i->registers[1] == Rip) {
         codegen_reference_offset_append(c, b, i->reference, i->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
+    if (x64_record_is_thread_load(*i))
+        common::vtext_string_append(b, "%fs:");
     if (off)
         common::vtext_signed_append(b, off);
     common::vtext_char_append(b, '(');
@@ -924,6 +941,37 @@ static bool x64_epilogue_is_empty(const CodegenContext *e, int64_t frame)
            context->records[k].opcode == X64OpReturn;
 }
 
+/* The jumps to an epilogue that is the return alone are returns, those to a label that stands with the return label (of a
+   block nothing was left of) too.  (In the records: an object is made from them without this text.)  A short epilogue at
+   its jumps, as LLVM's tail duplication has it, made CPython no faster and its unwind tables 15% larger */
+static void x64_returns_at_jumps(X64LoweringContext *context)
+{
+    uint32_t first = 0;
+
+    while (first < context->record_count &&
+           (context->records[first].opcode != X64OpLabel ||
+            context->records[first].label != context->return_label))
+        first++;
+    uint32_t end = first;
+    while (first && context->records[first - 1].opcode == X64OpLabel)
+        first--;
+    while (end < context->record_count &&
+           context->records[end].opcode == X64OpLabel)
+        end++;
+    for (Record &jump :
+         common::vspan(context->records, context->record_count)) {
+        if (jump.opcode != X64OpJmp)
+            continue;
+        bool returns = jump.label == context->return_label;
+        for (uint32_t k = first; k < end && !returns; k++)
+            returns = context->records[k].label == jump.label;
+        if (!returns)
+            continue;
+        jump.opcode = X64OpReturn;
+        jump.condition = 1;
+    }
+}
+
 /* whether control reaches the epilogue at the function's end: not when it stands in the body, nor
    when the last record is a tail call's jump and nothing jumps to the return label */
 static bool x64_end_is_reached(const CodegenContext *e)
@@ -1297,14 +1345,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         x64_frame_make_append(e, b, frame, a, cfi);
     else
         context->frame_size = 0;
-    /* (in the records: an object is made from them without this text) */
     if (returns_at_jumps)
-        for (uint32_t k = 0; k < context->record_count; k++)
-            if (context->records[k].opcode == X64OpJmp &&
-                context->records[k].label == context->return_label) {
-                context->records[k].opcode = X64OpReturn;
-                context->records[k].condition = 1;
-            }
+        x64_returns_at_jumps(context);
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
     bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
@@ -2013,15 +2055,10 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpTls:
-            if (i->condition == 3 || i->condition == 4) {
+            if (i->condition == 3) { /* the offset alone */
                 common::vtext_string_append(b, "\tmovq\t");
-                if (i->condition == 3)
-                    common::vtext_string_append(b, "%fs:0");
-                else {
-                    codegen_reference_offset_append(c, b, i->reference, 0);
-                    common::vtext_string_append(b, "@GOTTPOFF(%rip)");
-                }
-                common::vtext_string_append(b, ", ");
+                codegen_reference_offset_append(c, b, i->reference, 0);
+                common::vtext_string_append(b, "@GOTTPOFF(%rip), ");
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }

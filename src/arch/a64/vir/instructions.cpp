@@ -164,9 +164,8 @@ static void a64_vir_compare_and_swap_lower(A64VirContext *context,
         a64_record_emit_move(e, 1, a64_vir_general_register(res), RX17);
 }
 
-/* the computed gotos' dispatch (lower-call.cpp): br to the address; each address-taken label's
-   .Ltmp.lbl.N (what &&label and data initializers name) is defined here, in front of the jump
-   (with its edge's moves) to its block, as x86-64's lowering does */
+/* the computed gotos' dispatch (lower-call.cpp): br to the address.  What &&label and data initializers name is
+   where each edge leads (virbuild_labels_place): the edges with moves need their blocks, behind this one */
 static void a64_vir_indirect_branch_lower(A64VirContext *context, uint32_t b,
                                           const vir::Insn *in)
 {
@@ -176,22 +175,11 @@ static void a64_vir_indirect_branch_lower(A64VirContext *context, uint32_t b,
     a64_record_emit(e, A64OpBr)->rn = static_cast<uint8_t>(
         a64_vir_operand_general_register(context, 0, RX16));
     e->is_reachable = false;
-    for (uint32_t k = 0; k < f->extra[in->c]; k++) {
-        uint32_t entry = a64_label_new(e), target = f->extra[in->c + 1 + k];
-        uint32_t to = a64_vir_successor_label(context, b, k, target);
-
-        e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
-        a64_label_define_forced(e, entry);
-        A64Record *r = a64_record_emit(e, A64OpRaw);
-        r->offset = static_cast<int32_t>(e->raw.n);
-        codegen_reference_name_append(
-            e->compile_context, &e->raw,
-            e->vir_builder->indirect_targets[k].reference);
-        common::vtext_char_append(&e->raw, ':');
-        r->reference =
-            static_cast<uint32_t>(e->raw.n) - static_cast<uint32_t>(r->offset);
-        a64_jump_emit(e, to);
-    }
+    if (context->dup) /* (the names are the block's own, not a copy's) */
+        return;
+    for (uint32_t k = 0; k < f->extra[in->c]; k++)
+        if (!a64_vir_edge_is_plain(context, b, k))
+            a64_vir_successor_label(context, b, k, f->extra[in->c + 1 + k]);
 }
 
 void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
@@ -869,6 +857,9 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 true; /* (the TLSDESC call or the thunk's writes lr) */
         t->reference = in->a;
         t->condition = models[in->b];
+        if (in->b == 1 && codegen::codegen_symbol_is_in_image(
+                              e->compile_context, reference_index(in->a)))
+            t->condition = A64TlsLocalExec;
         codegen_reference_note(e, in->a);
         if (rd != 0)
             a64_record_emit_move(e, 1, rd, 0);

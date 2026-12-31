@@ -821,17 +821,10 @@ uint32_t expanded_size(const vir::Function *g, const vir::InlineHost &host,
 }
 
 /* a caller that is full still takes a callee about the size of the call: none of it may be left
-   (a class of one operation on constants, Adobe-C++/simple_types_constant_folding) */
-constexpr uint32_t SMALL_LEAF_MAX = 24, SMALL_CALLER_FACTOR = 4;
-bool is_small_leaf(const vir::Function *g)
-{
-    if (g->insn_count - g->constant_count > SMALL_LEAF_MAX)
-        return false;
-    for (uint32_t i = g->constant_count; i < g->insn_count; i++)
-        if (vir::op_is_call(g->insns[i].op))
-            return false;
-    return true;
-}
+   (a class of one operation on constants, Adobe-C++/simple_types_constant_folding), or it saves the call most
+   of the time (CPython's PyStackRef_CLOSE, which each operation of its interpreter ends with).  With what
+   it brings, as for any */
+constexpr uint32_t SMALL_CALLEE_MAX = 32, SMALL_CALLER_FACTOR = 4;
 
 /* what expanded_size said of the callees asked for last: the calls of one caller, and its rounds,
    are of the same few */
@@ -980,14 +973,17 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 continue;
             /* (an always_inline call is left only where the function would grow
                without end: it is a wrapper that its caller's speed counts on) */
-            uint32_t most = host.caller_max;
-            if (host.always && host.always(host.context, f->insns[in.a].a))
-                most = host.caller_always_max;
-            else if (!frame.fits(f, g))
+            const bool always =
+                host.always && host.always(host.context, f->insns[in.a].a);
+            if (!always && !frame.fits(f, g))
                 continue;
+            uint32_t most = host.caller_max;
+            if (always || (host.only_call &&
+                           host.only_call(host.context, f->insns[in.a].a)))
+                most = host.caller_always_max;
             if ((size > most || !sizes.fits(g, most - size)) &&
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
-                 !is_small_leaf(g)))
+                 !sizes.fits(g, SMALL_CALLEE_MAX)))
                 continue;
             if (histories.has(in, f->insns[in.a].a))
                 continue;

@@ -1,0 +1,6 @@
+count 3
+node->value 7
+type:object type = Object *
+type:count type = Count
+type:name type = Character *
+type:node->next type = Object *

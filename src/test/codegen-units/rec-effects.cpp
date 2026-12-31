@@ -1,4 +1,5 @@
 #include <array>
+#include <optional>
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "arch/x64/codegen/extensions.cpp"

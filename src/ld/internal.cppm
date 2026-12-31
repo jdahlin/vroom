@@ -880,6 +880,8 @@ struct NeedVer {
     uint32_t dso, name, hash;
     uint16_t other;
 };
+/* a symbol's type: its address is what a call of it returns (STT_GNU_IFUNC) */
+inline constexpr uint8_t SYMBOL_TYPE_IFUNC = 10;
 /* an ifunc defined in the link, with a PLT entry and an IRELATIVE relocation: a global (object LD_NONE, symbol its id) or a local of an object */
 struct DynIfunc {
     uint32_t object, symbol;

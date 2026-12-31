@@ -595,6 +595,29 @@ bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
     return false;
 }
 
+void codegen_sole_member_find(const cc::Unit *c, cc::AstQualifiedType *type,
+                              uint32_t *initializer)
+{
+    while (*initializer && codegen_type_is_record(c, *type)) {
+        const cc::Node *x = ast_node(c, *initializer);
+        const cc::Tag &record = c->types.tags[ast_type(c, *type)->aux];
+        uint32_t k = 0;
+
+        if (x->op != cc::AstNodeKind::Initializer || x->aux == 1)
+            return;
+        if (x->aux == 2)
+            k = x->a; /* (a union's member) */
+        if (k >= x->c || k >= record.nfield)
+            return;
+        const cc::Field &member = record.f[k];
+        if (!c->lists[x->b + k] || member.bitfield || member.off ||
+            codegen_type_size(c, member.ty) != codegen_type_size(c, *type))
+            return;
+        *type = member.ty;
+        *initializer = c->lists[x->b + k];
+    }
+}
+
 /* The elements first .. first+count-1 of a constant array of integers, zero-extended, when
    the unit defines the array with them and nothing can give it other contents: a variable
    defined here (not tentatively, not weak, no alias), every element const and not volatile, of

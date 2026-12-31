@@ -111,6 +111,7 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](https://gi
 | Project | Result |
 |---|---|
 | PostgreSQL 18.6 | built at `-O2` with assertions; 663 regression and isolation tests pass (2026-12-24) |
+| CPython 3.14.11 | at `-O3`; its `make test`: 49,011 tests pass (2026-12-30), and over 37 programs of pyperformance it is 4% slower than clang's build, and as fast as it with `-flto` (clang's own `-flto` gains 1%) ([PLAN-lto.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-lto.md)) |
 | LibreOffice 27.2.0.1 | the office without a desktop, Java or Python, and the libraries it bundles, at `-O2`; its `make unitcheck slowcheck`: all 628 test programs of the port pass (2026-12-27) |
 | V8 15.9.135 | all 2,079 C++ files; its `mjsunit`: 9,415 of 9,416 (2026-12-23) |
 | LLVM 23.1.7's libc++, libc++abi, libunwind | built by `v++` (the `llvm-tests` port's runtimes); no test of their suites fails, libc++'s in its default, C++03 to C++23 and the debug and extensive hardening modes (default: 10,403 pass, 32 expected failures; 2026-12-29) |

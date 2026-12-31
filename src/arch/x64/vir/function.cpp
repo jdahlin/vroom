@@ -46,7 +46,8 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
         l->test_value = l->compare_memory_value = l->vector_load =
-            l->vector_skip = l->rmw_value = l->rmw_skip = l->rmw_skip_store = 0;
+            l->vector_skip = l->rmw_value = l->rmw_skip = l->rmw_skip_store =
+                l->rmw_compare = 0;
     l->carry_value = l->carry_bit = 0;
     l->select_run.condition = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)
@@ -98,6 +99,11 @@ static void vx_target_edge_moves(void *ctx, uint32_t g)
 static void vx_target_label(void *ctx, uint32_t label)
 {
     x64_label((static_cast<X64VirContext *>(ctx))->context, label);
+}
+
+static void vx_target_named_label(void *ctx, uint32_t reference)
+{
+    x64_named((static_cast<X64VirContext *>(ctx))->context, reference);
 }
 
 static void vx_target_loop_align(void *ctx)
@@ -210,6 +216,7 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .edit = vx_target_edit,
     .edge_moves = vx_target_edge_moves,
     .label = vx_target_label,
+    .named_label = vx_target_named_label,
     .loop_align = vx_target_loop_align,
     .order_adjust = vx_target_order_adjust,
     .before_cold = vx_target_before_cold,
@@ -713,7 +720,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
-    codegen::debug_locations_build(e, f, &regs);
+    codegen::debug_locations_build(e, f, &regs, sym);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &context->allocation)) {
         snprintf(context->failure_detail, sizeof context->failure_detail,
                  "a narrow value in xmm16-xmm31");
@@ -874,8 +881,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vx_lowering_target,
         .ctx = &x64_vir_context, .f = f, .o = &context->allocation,
-        .lp = &context->loops, .order = x64_vir_context.order,
-        .position = x64_vir_context.position,
+        .lp = &context->loops, .labels = context,
+        .order = x64_vir_context.order, .position = x64_vir_context.position,
         .rotation = x64_vir_context.rotations, .chase = x64_vir_context.chase,
         .path = layout + 4 * f->block_count,
         .block_label = x64_vir_context.label,

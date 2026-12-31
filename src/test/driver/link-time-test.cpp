@@ -443,6 +443,108 @@ void languages(const char *level)
     CHECK(run("languages") == thrown);
 }
 
+/* a static inline function that another file's copy calls: named there, it is no inline definition that C leaves to
+   others ([C11 6.7.4p7]) */
+constexpr const char *static_inline_source = R"(
+int sink(int);
+static inline int large(int x)
+{
+    for (int i = 0; i < 4; i++) {
+        x += sink(i) * 3; x ^= sink(x + 1); x += sink(x * 7); x ^= sink(x - 5);
+        x += sink(i ^ 9); x ^= sink(x + 11); x += sink(x * 17); x ^= sink(x - 15);
+        x += sink(i ^ 19); x ^= sink(x + 21); x += sink(x * 27); x ^= sink(x - 25);
+    }
+    return x;
+}
+__attribute__((gnu_inline)) static inline int large_gnu(int x)
+{
+    for (int i = 0; i < 4; i++) {
+        x -= sink(i) * 3; x ^= sink(x + 2); x -= sink(x * 7); x ^= sink(x - 6);
+        x -= sink(i ^ 9); x ^= sink(x + 12); x -= sink(x * 17); x ^= sink(x - 16);
+        x -= sink(i ^ 19); x ^= sink(x + 22); x -= sink(x * 27); x ^= sink(x - 26);
+    }
+    return x;
+}
+int first(int x) { return large(x) + large_gnu(x); }
+int second(int x) { return large(x + 3) - large_gnu(x + 3); }
+)";
+
+void static_inline(const char *level)
+{
+    write_bytes("inline.c", static_inline_source, strlen(static_inline_source));
+    constexpr const char *caller = "int first(int), second(int);\n"
+                                   "int sink(int x) { return x & 1; }\n"
+                                   "int run(void) { return (first(0) * 5 + second(-3)) & 127; }\n";
+    write_bytes("caller.c", caller, strlen(caller));
+    int status[2] = {-1, -1};
+    for (int i = 0; i < 2; i++) {
+        const char *mode = i ? "-flto" : "-fno-lto";
+        CHECK(compile({"-c", level, "-fno-pic", mode, "inline.c", "-o", "inline.o"}) == 0);
+        CHECK(compile({"-c", level, "-fno-pic", mode, "caller.c", "-o", "caller.o"}) == 0);
+        CHECK(link_here({"start.o", "caller.o", "inline.o", "-o", "inline"}) == 0);
+        status[i] = run("inline");
+    }
+    CHECK(status[0] == status[1]);
+}
+
+#ifdef __x86_64__
+/* what another file of the program defines is read where it is: a variable off the instruction pointer, a
+   thread-local as one operand in %fs, neither through a register with its address */
+constexpr const char *image_source = R"(
+extern __thread long counter; extern __thread int small; extern __thread long several[3];
+extern struct { long first, second, third; } shared;
+long room[64];
+int run(void)
+{
+    long *base = room + 32, status;
+    __asm__ volatile("syscall" : "=a"(status) : "0"(158L), "D"(0x1002L), "S"(base) : "rcx", "r11", "memory");
+    *base = (long)base;
+    counter += 40;
+    small++;
+    several[2] = counter * small;
+    shared.third += several[2];
+    return (int)(shared.third + shared.second + counter - 7);
+}
+)";
+constexpr const char *image_other = R"(
+__thread long counter; __thread int small; __thread long several[3];
+struct { long first, second, third; } shared = {1, 2, 2};
+)";
+
+int occurrences(const Bytes &bytes, std::string_view pattern)
+{
+    int n = 0;
+    for (size_t i = 0; i + pattern.size() <= bytes.size(); i++)
+        n += std::string_view(&bytes[i], pattern.size()) == pattern;
+    return n;
+}
+
+void in_image(const char *level)
+{
+    write_bytes("image.c", image_source, strlen(image_source));
+    write_bytes("defines.c", image_other, strlen(image_other));
+    for (const char *mode : {"-fno-lto", "-flto"})
+        for (const char *position : {"-fPIC", "-fPIE", "-fno-pic"}) {
+            CHECK(compile({"-c", level, position, mode, "image.c", "-o", "image.o"}) == 0);
+            CHECK(compile({"-c", level, position, mode, "defines.c", "-o", "defines.o"}) == 0);
+            CHECK(link_here({"start.o", "image.o", "defines.o", "-o", "image"}) == 0);
+            CHECK(run("image") == thrown);
+            if (strcmp(mode, "-flto") != 0 || !strcmp(level, "-O0"))
+                continue;
+            /* movq %fs:0, REG is where an address is made; movl REG, %fs:small one of the operands */
+            Bytes program;
+            read_bytes("image", &program);
+            using std::operator""sv;
+            CHECK(occurrences(program, "\x64\x48\x8b\x04\x25\x00\x00\x00\x00"sv) == 0);
+            CHECK(occurrences(program, "\x64\x89"sv) > 0);
+        }
+    /* a shared object asks for what another object may define in its place */
+    CHECK(compile({"-c", level, "-fPIC", "-flto", "defines.c", "-o", "defines.o"}) == 0);
+    CHECK(compile({"-c", level, "-fPIC", "-flto", "image.c", "-o", "image.o"}) == 0);
+    CHECK(link_here({"-shared", "image.o", "defines.o", "-o", "image.so"}) == 0);
+}
+#endif
+
 /* what nothing reaches is not in the program: functions, their data, and what only they refer to */
 constexpr const char *dropped_source = R"(
 int missing_function(int);
@@ -615,6 +717,10 @@ int main(int argc, char **argv)
         programs(level);
         across(level);
         languages(level);
+        static_inline(level);
+#ifdef __x86_64__
+        in_image(level);
+#endif
     }
     for (const char *level : {"-O1", "-O2", "-O3"})
         unreached(level);

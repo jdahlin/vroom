@@ -21,6 +21,8 @@
  * arguments are one value (or itself) is that value, to a fixed point; the parameter and its
  * arguments go (one whose arguments are all itself, in an unreachable cycle, stays).
  *
+ * The last test of `p && q`, whose 0 the tests before it pass on too, is the value itself.
+ *
  * A choice between x and -x by a bit is no select but the bit xor'ed into x's sign.
  *
  * A choice stays a branch when the next round's condition loads from where it leads (the larger
@@ -385,6 +387,8 @@ struct Pass {
     bool convert(uint32_t b);
     /* ... of a choice between x and -x by a bit */
     bool sign_convert(uint32_t b);
+    /* ... of a choice between 1 and 0 whose arm other blocks go to as well */
+    bool truth_convert(uint32_t b);
 };
 
 /* the values that a condition is computed from, in the order they are found */
@@ -588,6 +592,88 @@ bool Pass::sign_convert(uint32_t b)
     return true;
 }
 
+/* a block that only passes values on */
+static bool only_goes_on(const vir::Function *f, const Pass &pass, uint32_t a)
+{
+    const uint32_t t = terminator(f, a);
+    uint32_t begin = 0, end = 0;
+
+    if (!t || f->insns[t].op != vir::Op::Br || blocks[a].parameter_count ||
+        (blocks[a].flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+        return false;
+    block_body(f, a, &begin, &end);
+    for (uint32_t q = begin; q < end; q++)
+        if (pass.resolve(q) == q)
+            return false;
+    return true;
+}
+
+/* The last test of `p && q` is its value: b's branch goes to a block that passes 1 on and to one that passes 0, which the
+   tests before it go to as well.  b passes the condition itself, or its opposite, and the shared block stays theirs */
+bool Pass::truth_convert(uint32_t b)
+{
+    const uint32_t t = terminator(f, b);
+    const uint32_t yes = f->insns[t].b, no = f->insns[t].c;
+    const uint32_t cond = resolve(f->insns[t].a);
+    if (yes == b || no == b || !only_goes_on(f, *this, yes) ||
+        !only_goes_on(f, *this, no) || rebuilt[yes] || rebuilt[no])
+        return false;
+    const uint32_t yes_end = terminator(f, yes), no_end = terminator(f, no);
+    const uint32_t join = f->insns[yes_end].a;
+    if (join != f->insns[no_end].a || join == b || join == yes || join == no ||
+        f->insns[cond].type != vir::Type::I32)
+        return false;
+    std::array<uint32_t, 64> args;
+    const uint32_t count = blocks[join].parameter_count;
+    uint32_t chosen = NONE;
+    int64_t one = 0, other = 0;
+    if (count > args.size())
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        args[i] = resolve(br_argument(f, yes_end, i));
+        const uint32_t against = resolve(br_argument(f, no_end, i));
+        if (args[i] == against)
+            continue;
+        if (chosen != NONE ||
+            f->insns[blocks[join].first + i].type != vir::Type::I32 ||
+            !vir::alias::signed_constant(f, args[i], &one) ||
+            !vir::alias::signed_constant(f, against, &other) ||
+            (one | other) != 1 || (one & other))
+            return false;
+        chosen = i;
+    }
+    if (chosen == NONE)
+        return false;
+    /* (before the edit: block_of does not know the copy) */
+    const bool is_value = one && value_is_boolean(cond, 4);
+    uint32_t begin = 0, end = 0;
+    block_body(f, b, &begin, &end);
+    inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
+    ed->block_restart(b);
+    rebuilt[b] = 1;
+    for (uint32_t q = blocks[b].first; q < end; q++)
+        if (resolve(q) == q)
+            ed->copy(q);
+    args[chosen] = resolve(cond);
+    if (!is_value) {
+        const uint32_t zero = ed->insert(
+            vir::Insn{.op = vir::Op::Iconst, .type = vir::Type::I32}, t);
+        args[chosen] =
+            ed->insert(vir::Insn{.op = vir::Op::Icmp,
+                                 .type = vir::Type::I32,
+                                 .flags = static_cast<uint16_t>(one != 0),
+                                 .a = resolve(cond),
+                                 .b = zero},
+                       t);
+    }
+    ed->insert(vir::Insn{.op = vir::Op::Br,
+                         .type = vir::Type::Void,
+                         .a = join,
+                         .c = vir::extra_add(f, args.data(), count)},
+               t);
+    return true;
+}
+
 bool Pass::convert(uint32_t b)
 {
     uint32_t t = terminator(f, b);
@@ -617,7 +703,7 @@ bool Pass::convert(uint32_t b)
     else if (ef && fj == t_value)
         j = t_value, et = false;
     else
-        return false;
+        return truth_convert(b);
     if (j == b || (et && ef && (j == t_value || j == f_value)))
         return false;
     /* the values J gets along each way: an arm's br arguments (a direct edge passes none) */

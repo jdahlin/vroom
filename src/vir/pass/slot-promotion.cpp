@@ -406,6 +406,9 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
         v = cast_insert(ed, vir::Type::I32, ed.resolve(v), i);
         from = vir::Type::I32;
     }
+    if (g.type == vir::Type::Ptr && from == vir::Type::I64)
+        return ed.insert(
+            vir::Insn{.op = vir::Op::Iconst, .type = vir::Type::Ptr}, i);
     if (g.type == vir::Type::I64 && from == vir::Type::Ptr)
         op = vir::Op::P2i;
     else if (g.type == vir::Type::I32 && from == vir::Type::I64)

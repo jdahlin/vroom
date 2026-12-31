@@ -52,11 +52,19 @@ int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
     return c->o->default_visibility;
 }
 
+bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s)
+{
+    return s < c->in_image.size() && c->in_image[s];
+}
+
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
     if (reference_kind(ref) == CodegenReferenceName)
         return target_is_darwin(c);
     if (reference_kind(ref) != CodegenReferenceSymbol)
+        return false;
+    if (codegen_symbol_is_in_image(
+            c, codegen_symbol_canonical(c, reference_index(ref))))
         return false;
     if (target_is_windows(c))
         return sym_win64_indirect(c, ref) != 0;

@@ -50,6 +50,9 @@ struct InlineHost {
        with musttail calls of its own (LLVM inlines both: the copy leaves no
        frame to tail call from) */
     bool (*always)(void *context, uint32_t symbol) = nullptr;
+    /* whether the program has one call of symbol and nothing else names it: the copy takes its place, so that the caller
+       grows by what goes elsewhere, and its limit is caller_always_max.  null: not known of any */
+    bool (*only_call)(void *context, uint32_t symbol) = nullptr;
     /* f's own */
     uint32_t symbol = 0;
     /* whether no call of symbol returns, by its body: every way through it
@@ -57,7 +60,7 @@ struct InlineHost {
     bool (*never_returns)(void *context, uint32_t symbol) = nullptr;
     /* a caller stops growing at this many instructions */
     uint32_t caller_max = 0;
-    /* ... and those it is to inline whatever its size */
+    /* ... and for the calls it is to inline whatever its size */
     uint32_t caller_always_max = 0;
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds = 0;

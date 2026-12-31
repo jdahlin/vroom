@@ -63,6 +63,8 @@ struct UnitJobs {
     ld::LinkUnit *units;
     codegen::LinkUnit *opened; /* theirs */
     Kept<Diagnostics> *said;   /* of each */
+    /* the names that an object of the link defines for good */
+    const common::unordered_set<common::StringKey> *in_image;
     std::atomic<bool> failed;
     std::atomic<bool> shared_is_whole;
 };
@@ -230,6 +232,7 @@ void unit_compile(void *arg, size_t at)
         return;
     }
     bool shared_is_whole = true;
+    unit.in_image = jobs->in_image;
     CompileResult result = compile_run(job, {.unit = &unit}, shared_is_whole);
     unit.shrink();
     if (!shared_is_whole)
@@ -287,9 +290,15 @@ bool link_units_compile(void *context, ld::LinkUnit *units, uint32_t count,
     Kept<Diagnostics> said;
     for (uint32_t i = 0; i < count; i++)
         said.add();
+    common::Owned<common::unordered_set<common::StringKey>> in_image;
+    for (uint32_t i = 0; i < count; i++)
+        for (uint32_t k = 0; k < units[i].symbol_count; k++)
+            if (units[i].symbols[k].is_in_image)
+                in_image.insert(key_of(units[i].symbols[k].name));
     UnitJobs jobs = {.units = units,
                      .opened = opened.data(),
                      .said = &said,
+                     .in_image = &in_image,
                      .failed = false,
                      .shared_is_whole = true};
     port::task_parallel_for(count, 0, unit_open, &jobs, 0);

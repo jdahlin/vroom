@@ -259,6 +259,34 @@ static void carry_flag_set(X64VirContext *context, uint32_t b, uint32_t v,
         ->condition = carry;
 }
 
+/* compare v, of the result of the operation on memory before it with 0: its flags say it */
+static void zero_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
+                           int d)
+{
+    CodegenContext *e = context->context;
+    uint8_t condition = X64ConditionE;
+
+    switch (vir::int_condition(&context->function->insns[v])) {
+    case vir::IntCondition::Ne:
+        condition = X64ConditionNe;
+        break;
+    case vir::IntCondition::Slt:
+        condition = X64ConditionS;
+        break;
+    case vir::IntCondition::Sge:
+        condition = X64ConditionNs;
+        break;
+    default:
+        break;
+    }
+    context->compare_condition = v;
+    context->compare_block = b;
+    context->setcc_record = e->x64_context->record_count;
+    x64_record_emit_three_registers(e, X64OpSetcc, 4, d, X64RegisterNone,
+                                    X64RegisterNone)
+        ->condition = condition;
+}
+
 /* the bit `value`, in register `bit`, is the flags' carry; false: it is 0, whatever they are */
 static bool carry_flag_make(X64VirContext *context, uint32_t value, int bit)
 {
@@ -1175,6 +1203,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->scaled_skip = 0;
         return;
     }
+    if (context->rmw_compare == v) {
+        context->rmw_compare = 0;
+        zero_flags_set(context, b, v, d);
+        return;
+    }
     if (context->rmw_skip && v >= context->rmw_skip &&
         v <= context->rmw_skip_store) {
         if (v == context->rmw_skip_store)
@@ -1186,12 +1219,17 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
        a global is lowered as a load, sym(%rip)) */
     bool global = (i->op == vir::Op::Load || i->op == vir::Op::Aload) &&
                   context->function->insns[i->a].op == vir::Op::Symaddr &&
-                  x64::vir_is_direct_operand(context, context->function, i->a);
+                  x64::vir_is_direct_operand(context, context->function, i->a,
+                                             x64::vir_is_integer_load(*i));
+    /* (an initial-exec thread-local's address is a register that only the load itself makes) */
+    const bool foldable =
+        i->op == vir::Op::Load &&
+        !(global && reference_kind(context->function->insns[i->a].a) ==
+                        CodegenReferenceTlsIe);
     /* A single-use ordinary unsigned load, constant mask and zero test
 	 * (a comparison or direct branch) can test memory. Preserve the address until
 	 * the comparison; neither skipped definition may spill or have edits. */
-    if (i->op == vir::Op::Load &&
-        (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
+    if (foldable && (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
         v + 2 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
@@ -1223,7 +1261,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     /* A single-use load branched on directly (`if (p[i])`): cmpl $0 on memory, no
        register.  Of an extended byte too: it is zero when the byte is. */
-    if (i->op == vir::Op::Load && context->context->unit->options->opt &&
+    if (foldable && context->context->unit->options->opt &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) &&
         v + 1 < context->function->blocks[b].first +
@@ -1243,9 +1281,9 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
      * store after it emits nothing. */
-    uint32_t store = 0;
-    if (!global || context->context->unit->options->opt)
-        store = x64::vir_rmw_match(context, b, v);
+    uint32_t store = 0, compare = 0;
+    if (!global || (foldable && context->context->unit->options->opt))
+        store = x64::vir_rmw_match(context, b, v, &compare);
     if (int64_t k = 0;
         store && global &&
         x64_vir_value_immediate(context->function,
@@ -1264,6 +1302,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->rmw_value = v + 1;
             context->rmw_skip = v + 2;
             context->rmw_skip_store = store;
+            context->rmw_compare = compare;
             context->rmw_size = static_cast<uint8_t>(
                 1 << vir::insn_width_log2(
                     context->function->insns[store].flags));
@@ -1273,8 +1312,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     /* Fold an adjacent private scalar load into its comparison. Narrow
 	 * equality with a representable immediate needs no promotion bits. */
-    if (i->op == vir::Op::Load &&
-        (!global || context->context->unit->options->opt) &&
+    if (foldable && (!global || context->context->unit->options->opt) &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) && context->uses[v] == 1 &&
         context->allocation->slot[v] == vir::BLOCK_NONE &&
@@ -3956,13 +3994,13 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Ibr:
         x64_record_emit_three_registers(e, X64OpJmpr, 8, X64RegisterNone, a,
                                         X64RegisterNone);
-        /* Static initializers and &&label name these entry points. A normal
-		 * branch to the same C label has its own parallel copies. */
-        for (uint32_t k = 0; k < context->function->extra[i->c]; k++) {
-            uint32_t target = context->function->extra[i->c + 1 + k];
-            x64_named(e, e->vir_builder->indirect_targets[k].reference);
-            x64_jump(e, x64_vir_edge_target(context, b, k, target));
-        }
+        if (context->dup) /* (the names are the block's own, not a copy's) */
+            return;
+        /* What &&label and static initializers name is where each edge leads (virbuild_labels_place): the edges
+           with moves need their blocks. */
+        for (uint32_t k = 0; k < context->function->extra[i->c]; k++)
+            x64_vir_edge_target(context, b, k,
+                                context->function->extra[i->c + 1 + k]);
         return;
     case vir::Op::Switch:
         x64_vir_switch_lower(context, b, i, a);

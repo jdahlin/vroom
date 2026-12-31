@@ -359,17 +359,20 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
     if (!y.body)
         return y.flags &
                (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative);
-    if (!cc::eval(c, y.body, &value))
+    cc::AstQualifiedType type = y.type;
+    uint32_t initializer = y.body;
+    codegen_sole_member_find(c, &type, &initializer);
+    if (!cc::eval(c, initializer, &value))
         return false;
     if (value.kind == cc::ValueKind::Integer &&
-        !codegen_type_is_float(c, y.type)) {
+        !codegen_type_is_float(c, type)) {
         data->value = static_cast<int64_t>(value.i);
         if (width < 8)
             data->value &= (int64_t{1} << (8 * width)) - 1;
         return true;
     }
     if (value.kind == cc::ValueKind::Float && !value.ld &&
-        codegen_type_is_float(c, y.type)) {
+        codegen_type_is_float(c, type)) {
         if (width == 4)
             data->value = std::bit_cast<uint32_t>(static_cast<float>(value.f));
         else
@@ -377,7 +380,7 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
         return true;
     }
     if (value.kind != cc::ValueKind::Address || !value.sym || value.str ||
-        value.label || width != 8 || !codegen_type_is_pointer(c, y.type) ||
+        value.label || width != 8 || !codegen_type_is_pointer(c, type) ||
         SymbolInfo::of(c, value.sym, false).kind != cc::AstSymbolKind::Variable)
         return false;
     *data = {.is_address = true,

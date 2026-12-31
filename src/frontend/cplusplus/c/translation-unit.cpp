@@ -375,6 +375,7 @@ void translation_unit_free(Context *c)
         &regions[21], used_bytes(c->nnode, c->paren)); /* indexed by node */
     c->cases.release();
     c->pweak.release();
+    c->in_image.release();
     c->rtq.release();
     port::job_region_pool_give(&region_pool, regions);
     regions = {};

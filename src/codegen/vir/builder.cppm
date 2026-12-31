@@ -76,6 +76,11 @@ struct VirbuildStore {
     vir::Type type;
 };
 
+/* a parameter of the function that comes in a register (vir::VirRegisterNone's kind of byte) */
+struct DebugArgument {
+    uint32_t variable;
+    uint8_t register_byte;
+};
 struct X64ArgumentPosition; /* arch/x64/vir */
 struct VirbuildContext {
     common::vector<VirbuildStore> stores;
@@ -113,8 +118,12 @@ struct VirbuildContext {
         indirect_dispatch{}; /* common predecessor for address-taken entries */
     struct IndirectTarget {
         uint32_t reference, block;
+        uint32_t next = 0; /* the next one of the same place (label_places), counted from 1 */
     };
     common::vector<IndirectTarget> indirect_targets;
+    /* where the names of indirect_targets go: per block, then per edge of the allocation (one with moves has a
+       block of its own), the first one there, counted from 1.  Empty: no computed goto */
+    common::vector<uint32_t> label_places;
     uint32_t current_block{}; /* the block being built */
     vir::Type result_type{};  /* the result's type, Type::Void none */
     uint32_t parameter_count{},
@@ -140,6 +149,7 @@ struct VirbuildContext {
     /* D5d: the points the runs start or end at (sorted, their index the mark's id), and which
        of them the lowering marked */
     common::vector<uint32_t> debug_points;
+    common::vector<DebugArgument> debug_arguments;
     common::vector<uint8_t> debug_point_done;
     common::vector<uint8_t>
         debug_folded; /* per VIR instruction, of the lowering */
@@ -304,6 +314,8 @@ uint32_t virbuild_asm_operands_append(CodegenContext *e,
                                             const uint32_t *values);
 uint32_t virbuild_block_new(CodegenContext *e);
 uint32_t virbuild_label_block(CodegenContext *e, uint32_t l);
+uint32_t virbuild_symbol_address(CodegenContext *e, uint32_t reference,
+                                 int64_t offset);
 void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block);
 void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
                                     uint32_t b, uint32_t c, uint32_t fl);
@@ -346,7 +358,7 @@ uint32_t slot_at_offset_find(const SlotAtOffset *index, uint32_t count,
 }
 /* D5c: with -g, V->debug_locations from the allocation (a lowering calls it once it is checked) */
 void debug_locations_build(CodegenContext *e, vir::Function *f,
-                                 const vir::TargetRegisters *regs);
+                                 const vir::TargetRegisters *regs, uint32_t s);
 /* D5d: the lowering's driver marks the points (builder.cppm): mark the target's function
    that adds a mark at its next record */
 void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
@@ -527,6 +539,8 @@ struct VirbuildLoweringTarget {
     void (*edge_moves)(void *ctx, uint32_t g);
     /* define a label */
     void (*label)(void *ctx, uint32_t label);
+    /* the name of an address-taken label (&&label), which a computed goto jumps to, is that of what follows */
+    void (*named_label)(void *ctx, uint32_t reference);
     /* the label to come heads a loop: align it (NULL: the target does not) */
     void (*loop_align)(void *ctx);
     /* the block's last instruction is lowered (arm64: the blocks of its branches' edges follow; NULL on x86-64) */
@@ -560,6 +574,7 @@ struct VirbuildLowering {
     vir::Function *f{};
     const vir::AllocOut *o{};
     const vir::Loops *lp{};
+    VirbuildContext *labels{}; /* whose address-taken labels are named (label_places) */
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
     const uint32_t *block_label{};

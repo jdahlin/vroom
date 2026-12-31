@@ -80,6 +80,9 @@ struct LinkUnitSymbol {
     const char *name;
     bool is_defined; /* here */
     bool is_kept;    /* ... and this is the definition the program gets */
+    /* an object of the link defines it, and nothing can take its place at run time: code need not
+       ask the dynamic linker where it is */
+    bool is_in_image;
 };
 
 /* a unit among a link's inputs: v++ -c -flto's section of it */

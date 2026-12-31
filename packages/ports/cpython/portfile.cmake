@@ -1,0 +1,48 @@
+# CPython's own configure and make, with the triplet's compiler, and its whole test suite, as `make test` runs it.
+set(VCPKG_BUILD_TYPE release)
+vcpkg_from_github(
+    OUT_SOURCE_PATH SOURCE_PATH
+    REPO python/cpython
+    REF "v${VERSION}"
+    SHA512 9f761eb6ccce82802085fe1edb464294288376eaced29c4691eef6cbf373cd813feb95a662432d8310cca887a6000de226d91f85aab571850a8a2197e44d012d
+)
+# (vcc and v++ with the *-vcc triplets)
+vcpkg_cmake_get_vars(vars)
+include("${vars}")
+set(options "")
+if("lto" IN_LIST FEATURES)
+    list(APPEND options --with-lto)
+    # (configure takes vcc for clang and asks for llvm-ar; vcc's objects have an ordinary symbol table, so any ar does)
+    if(TARGET_TRIPLET MATCHES "-vcc$")
+        find_program(AR ar REQUIRED)
+        list(APPEND options "LLVM_AR=${AR}")
+    endif()
+endif()
+
+set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
+file(REMOVE_RECURSE "${build}")
+file(MAKE_DIRECTORY "${build}")
+set(lib "${CURRENT_INSTALLED_DIR}/lib")
+# (the libraries are vcpkg's, never the system's: PKG_CONFIG_LIBDIR)
+vcpkg_execute_required_process(
+    COMMAND ${CMAKE_COMMAND} -E env "PKG_CONFIG_LIBDIR=${lib}/pkgconfig"
+        "${SOURCE_PATH}/configure" "CC=${VCPKG_DETECTED_CMAKE_C_COMPILER}" "CXX=${VCPKG_DETECTED_CMAKE_CXX_COMPILER}"
+        "CPPFLAGS=-I${CURRENT_INSTALLED_DIR}/include" "LDFLAGS=-L${lib} ${VCPKG_LINKER_FLAGS}"
+        --prefix=${CURRENT_PACKAGES_DIR}/tools/${PORT} --without-ensurepip ${options}
+    WORKING_DIRECTORY "${build}"
+    LOGNAME configure-${TARGET_TRIPLET})
+vcpkg_execute_required_process(COMMAND make -j${VCPKG_CONCURRENCY}
+    WORKING_DIRECTORY "${build}" LOGNAME build-${TARGET_TRIPLET})
+if("tests" IN_LIST FEATURES)
+    # (every resource but the network and the like: --fast-ci)
+    vcpkg_execute_required_process(COMMAND make test "TESTOPTS=-j${VCPKG_CONCURRENCY}"
+        WORKING_DIRECTORY "${build}" LOGNAME test-${TARGET_TRIPLET})
+endif()
+vcpkg_execute_required_process(COMMAND make install
+    WORKING_DIRECTORY "${build}" LOGNAME install-${TARGET_TRIPLET})
+vcpkg_install_copyright(FILE_LIST "${SOURCE_PATH}/LICENSE")
+# an installation of its own under tools/, not libraries for other ports
+set(VCPKG_POLICY_EMPTY_INCLUDE_FOLDER enabled)
+set(VCPKG_POLICY_MISMATCHED_NUMBER_OF_BINARIES enabled)
+set(VCPKG_POLICY_SKIP_PKGCONFIG_CHECK enabled)
+set(VCPKG_POLICY_SKIP_ABSOLUTE_PATHS_CHECK enabled)

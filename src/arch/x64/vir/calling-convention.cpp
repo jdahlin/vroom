@@ -333,7 +333,8 @@ void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[0] = 1u << Rax;
     } else if ((i->op == vir::Op::Store || i->op == vir::Op::Load ||
                 i->op == vir::Op::Aload) &&
-               x64::vir_is_direct_operand(target, f, i->a)) {
+               x64::vir_is_direct_operand(target, f, i->a,
+                                          x64::vir_is_integer_load(*i))) {
         /* The displacement is part of the memory operand. */
         if (i->op == vir::Op::Store) {
             x->operand_count = 2;

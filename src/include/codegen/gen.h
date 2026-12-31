@@ -887,6 +887,9 @@ class FunctionBuilder
     bool signed_wraps = false; /* -fwrapv */
 };
 
+/* marks what only seldom runs in a function as a front end built it (vir/pass/cold-blocks.cpp), for the inliner */
+void cold_blocks_mark(vir::Function *f);
+
 /* the functions a front end built while its analysis was alive, kept until
    the code generator compiles their symbols (a copy each, vir::function_save) */
 class PrebuiltFunctions

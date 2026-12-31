@@ -61,6 +61,8 @@ struct Unit : Ast {
     bool from_ast_builder{};
     /* prebuilt_functions has every function of C's that is compiled (codegen_functions_save) */
     bool has_all_functions{};
+    /* a link's: a byte per symbol, whether the image being linked defines it (codegen_symbol_is_in_image) */
+    common::vector<uint8_t> in_image{};
     /* ... and nothing else has: the unit was read from an object of -flto */
     bool has_no_bodies{};
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */

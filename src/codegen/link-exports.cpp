@@ -55,7 +55,7 @@ template <class Map> bool references_renumber(vir::Function *f, Map &map)
                 to = map.string(reference_index(in.a));
             else if (kind == CodegenReferenceSymbol ||
                      kind == CodegenReferenceTlsLe ||
-                     kind == CodegenReferenceTlsOffset ||
+                     kind == CodegenReferenceTlsIe ||
                      kind == CodegenReferenceTlsGd)
                 to = map.symbol(reference_index(in.a));
             else
@@ -484,6 +484,21 @@ void link_functions_take(cc::Unit *c, const common::vector<LinkTake> &takes)
     LinkTaker taker(c);
     for (const LinkTake &taken : takes)
         taker.take(taken);
+}
+
+void link_symbols_locate(
+    cc::Unit *c, const common::unordered_set<common::StringKey> &in_image)
+{
+    c->in_image.resize(c->nsym);
+    for (uint32_t s = 1; s < c->nsym; s++) {
+        const SymbolInfo y = SymbolInfo::of(c, s, false);
+        if ((y.kind != cc::AstSymbolKind::Function &&
+             y.kind != cc::AstSymbolKind::Variable) ||
+            is_internal(y))
+            continue;
+        const std::string_view name = object_name(c, y);
+        c->in_image[s] = !name.empty() && in_image.contains(key_of(name));
+    }
 }
 
 void link_symbols_give(cc::Unit *c, const LinkExports &exports,

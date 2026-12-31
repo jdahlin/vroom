@@ -116,9 +116,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     /* apre[b]: blocks before b entered with every value in its slot */
     ax.apre[0] = 0;
     for (uint32_t b = 0; b < nb; b++)
-        ax.apre[b + 1] =
-            ax.apre[b] + (b && ((f->blocks[b].flags & vir::VirBlockFlagAddr) ||
-                                ax.bmark[b]));
+        ax.apre[b + 1] = ax.apre[b] + (b && ax.bmark[b]);
     for (uint32_t l = 0; l < lp->count; l++) {
         ax.lendpos[l] = vir::alloc_block_last(f, lp->loops[l].end);
         ax.lhead[l] = f->blocks[lp->loops[l].head].first;

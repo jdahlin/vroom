@@ -117,6 +117,22 @@ static void vl_target_label(void *ctx, uint32_t label)
                             label);
 }
 
+/* (br leads to it: the label in front keeps what comes before from being one with what follows) */
+static void vl_target_named_label(void *ctx, uint32_t reference)
+{
+    CodegenContext *e = static_cast<A64VirContext *>(ctx)->context;
+    uint32_t entry = a64_label_new(e);
+
+    e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
+    a64_label_define_forced(e, entry);
+    A64Record *r = a64_record_emit(e, A64OpRaw);
+    r->offset = static_cast<int32_t>(e->raw.n);
+    codegen_reference_name_append(e->compile_context, &e->raw, reference);
+    common::vtext_char_append(&e->raw, ':');
+    r->reference =
+        static_cast<uint32_t>(e->raw.n) - static_cast<uint32_t>(r->offset);
+}
+
 /* the block's branches' edges with moves: a small block each after it (a label, the moves, a jump) */
 static void vl_target_block_end(void *ctx, uint32_t b)
 {
@@ -177,17 +193,8 @@ static void vl_target_after_blocks(void *ctx)
     if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         for (auto indirect_target : context->indirect_targets) {
             CodegenContext *e = l->context;
-            uint32_t entry = a64_label_new(e);
 
-            e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
-            a64_label_define_forced(e, entry);
-            A64Record *r = a64_record_emit(e, A64OpRaw);
-            r->offset = static_cast<int32_t>(e->raw.n);
-            codegen_reference_name_append(e->compile_context, &e->raw,
-                                          indirect_target.reference);
-            common::vtext_char_append(&e->raw, ':');
-            r->reference = static_cast<uint32_t>(e->raw.n) -
-                           static_cast<uint32_t>(r->offset);
+            vl_target_named_label(l, indirect_target.reference);
             a64_record_emit(e, A64OpBrk)->immediate = 1;
             e->is_reachable = false;
         }
@@ -208,6 +215,7 @@ static const VirbuildLoweringTarget vl_lowering_target = {
     .edit = vl_target_edit,
     .edge_moves = vl_target_edge_moves,
     .label = vl_target_label,
+    .named_label = vl_target_named_label,
     .block_end = vl_target_block_end,
     .order_adjust = vl_target_order_adjust,
     .body_begin = vl_target_body_begin,
@@ -447,7 +455,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
-    codegen::debug_locations_build(e, f, &regs);
+    codegen::debug_locations_build(e, f, &regs, s);
     a64_vir_context.context = e, a64_vir_context.function = f,
     a64_vir_context.allocation = &context->allocation;
     a64_vir_thread_state_instance.slot_offsets.resize_for_overwrite(
@@ -484,7 +492,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     a64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vl_lowering_target,
         .ctx = &a64_vir_context, .f = f, .o = a64_vir_context.allocation,
-        .lp = a64_vir_context.loops, .order = a64_vir_context.order,
+        .lp = a64_vir_context.loops, .labels = context,
+        .order = a64_vir_context.order,
         .position = a64_vir_context.order_positions,
         .rotation = a64_vir_thread_state_instance.head_labels.data(),
         .chase = a64_vir_context.chases,
@@ -497,8 +506,6 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &a64_vir_context.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
-    codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
-                                &e->record_count);
     a64_vir_context.drv.low32 = a64_vir_context.low32;
     a64_vir_context.ret32 =
         ast_type_kind(c, ft->base) != cc::AstTypeKind::Void &&
@@ -518,6 +525,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     /* the emitter's per-function state, as emit_function1 sets it */
     e->record_count = 0;
     e->debug_rows.clear();
+    codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
+                                &e->record_count);
     e->raw.n = 0;
     e->label_count = 0;
     e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max = 0;

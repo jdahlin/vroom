@@ -400,6 +400,13 @@ static int virtest_selftest()
         VIRTEST_CHECK(
             !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         blk[1].flags = 0;
+        /* (a computed goto's block, however deep and cold the jump to it) */
+        ins[1].op = vir::Op::Ibr;
+        blk[1].first = blk[1].insn_count = 1;
+        VIRTEST_CHECK(
+            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 8, false));
+        ins[1].op = vir::Op::Br;
+        blk[1] = {.first = 0, .insn_count = 2};
         ins[0].op = vir::Op::Call;
         VIRTEST_CHECK(
             !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));

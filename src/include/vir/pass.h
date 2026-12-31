@@ -311,6 +311,8 @@ bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
 bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* what straight code computes alike is computed in lanes (vir/pass/slp.cpp) */
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
+/* a jump to a block that only returns is a return (vir/pass/early-returns.cpp) */
+bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);

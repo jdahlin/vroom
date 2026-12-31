@@ -681,6 +681,9 @@ void ast_builder_symbol_globalize(Unit *unit, uint32_t s, const char *name,
     ast_builder_attributes(c, s)->emit_owner = 0;
     c->syms[s].sc = AstStorageClass::None;
     c->syms[s].depth = 0;
+    /* (without static, C's inline would leave the definition to others) */
+    c->syms[s].flags &= ~cc::AstSymbolFlagGnuInline;
+    c->syms[s].flags |= cc::AstSymbolFlagExternalDeclaration;
     ast_builder_toplevel_ensure(c, s);
 }
 

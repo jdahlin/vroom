@@ -118,6 +118,16 @@ int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
     }
     if (l->kind != CodegenLvalueSymbol)
         return l->register_number;
+    if (reference_kind(l->reference) == CodegenReferenceTlsIe) {
+        Record *offset = x64_record_emit(e, X64OpTls);
+
+        offset->condition = 3;
+        offset->registers[0] = R11;
+        offset->reference = reference_make(CodegenReferenceSymbol,
+                                           reference_index(l->reference));
+        *ref = reference_make(CodegenReferenceThread, 0);
+        return R11;
+    }
     if (codegen_symbol_needs_got(e->compile_context, l->reference)) {
         Record *g = x64_record_emit(e, X64OpGot);
 

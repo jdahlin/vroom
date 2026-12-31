@@ -191,6 +191,8 @@ static constexpr uint32_t INLINE_SITE_FACTOR = 4;
 /* ... of a call in a cold block, where only size counts: about what the call takes (clang's
    inlinecold-threshold is a fifth of its other) */
 static constexpr uint32_t INLINE_COST_COLD_MAX = 9;
+/* ... and a caller up to this is one that may be inlined itself */
+static constexpr uint32_t INLINE_COST_CALLEE_MAX = 200;
 static constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 static constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
@@ -229,6 +231,15 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
     return cost > max && cost <= INLINE_COST_MEASURED_MAX &&
            !(y.flags & cc::AstSymbolFlagAlwaysInline) &&
            !codegen_is_noinline(unit, y.flags);
+}
+
+/* s, a static function, is called in one place and named in no other */
+static bool virbuild_inline_only_call(void *context, uint32_t s)
+{
+    const auto *e = static_cast<const CodegenContext *>(context);
+    const SymbolInfo y = SymbolInfo::of(e->compile_context, s, false);
+    return e->unit->once && (e->unit->once[s] & 1) &&
+           y.storage == cc::AstStorageClass::Static && !y.attributes->used;
 }
 
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
@@ -275,10 +286,14 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
         if (site && site->hot)
             optimized_max = INLINE_COST_HOT_MAX;
     }
-    if (e->unit->once && (e->unit->once[s] & 1) &&
-        y.storage == cc::AstStorageClass::Static && !y.attributes->used)
+    /* (a rare path stays out of a caller that may be inlined itself, which its only copy would make too large;
+       LLVM drops the bonus of a last call at every cold one) */
+    const bool cold = site && site->cold;
+    if (virbuild_inline_only_call(e, s) &&
+        !(cold &&
+          c->prebuilt_functions->inline_cost(caller) <= INLINE_COST_CALLEE_MAX))
         max = INLINE_COST_ONCE_MAX;
-    else if (site && site->cold)
+    else if (cold)
         max = optimized_max = INLINE_COST_COLD_MAX;
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
@@ -360,6 +375,31 @@ static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
     return false;
 }
 
+/* a thread-local of the image being linked (codegen_symbol_is_in_image) is at an offset from the thread
+   pointer that the link knows, whatever the unit was compiled for: the initial-exec and general-dynamic
+   models become local-exec */
+static void thread_locals_locate(cc::Unit *c, vir::Function *f)
+{
+    const auto is_located = [c](const vir::Insn &in, uint32_t kind) {
+        return in.op == vir::Op::Symaddr && reference_kind(in.a) == kind &&
+               codegen_symbol_is_in_image(
+                   c, codegen_symbol_canonical(c, reference_index(in.a)));
+    };
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (in.op == vir::Op::Call &&
+            is_located(f->insns[in.a], CodegenReferenceTlsGd))
+            in = {.op = vir::Op::P2i, .type = vir::Type::I64, .a = in.a};
+    }
+    for (uint32_t i = 0; i < f->constant_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (is_located(in, CodegenReferenceTlsIe) ||
+            is_located(in, CodegenReferenceTlsGd))
+            in.a = reference_make(CodegenReferenceTlsLe, reference_index(in.a));
+    }
+}
+
 /* s's function as the front end built it, and the state the walker would set;
    false: it built none */
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
@@ -370,6 +410,8 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     VirbuildContext *context = virbuild_context_get(e);
     if (!c->prebuilt_functions->load(s, &context->f))
         return false;
+    if (!c->in_image.empty())
+        thread_locals_locate(c, &context->f);
     WalkState *state = codegen::virbuild_walk_state(e);
     state->function_symbol = s;
     state->canary =
@@ -428,6 +470,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .only_call = virbuild_inline_only_call,
                                 .symbol = s,
                                 .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
@@ -633,9 +676,9 @@ static void virbuild_references_note(CodegenContext *e)
            variable is emitted only if something does) */
         uint32_t kind = reference_kind(in.a);
         if (in.op == vir::Op::Tlsaddr ||
-            (in.op == vir::Op::Symaddr && (kind == CodegenReferenceTlsLe ||
-                                           kind == CodegenReferenceTlsOffset ||
-                                           kind == CodegenReferenceTlsGd)))
+            (in.op == vir::Op::Symaddr &&
+             (kind == CodegenReferenceTlsLe || kind == CodegenReferenceTlsIe ||
+              kind == CodegenReferenceTlsGd)))
             codegen_reference_note(e, reference_make(CodegenReferenceSymbol,
                                                      reference_index(in.a)));
         if (in.op == vir::Op::Landingpad)
@@ -657,6 +700,7 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++) {
         const vir::CallSite site = {.f = f, .insn = i};
         any = vir::op_is_call(f->insns[i].op) &&
+              !(f->insns[i].flags & vir::VirInsnFlagCallNoreturn) &&
               f->insns[f->insns[i].a].op == vir::Op::Symaddr &&
               virbuild_inline_callee(e, f->insns[f->insns[i].a].a, &site);
     }
@@ -668,6 +712,25 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     if (made && !e->measures_inline_cost)
         virbuild_references_note(e);
     return made != 0;
+}
+
+/* the walker ends the block of a call of a function declared noreturn with a trap: such a call is not inlined */
+static void noreturn_calls_mark(cc::Unit *c, vir::Function *f)
+{
+    for (const vir::Block &block : f->blocks_range()) {
+        if (block.insn_count < 2)
+            continue;
+        const uint32_t last = block.first + block.insn_count - 1;
+        vir::Insn &call = f->insns[last - 1];
+        if (f->insns[last].op != vir::Op::Trap || call.op != vir::Op::Call)
+            continue;
+        const vir::Insn &callee = f->insns[call.a];
+        if (callee.op == vir::Op::Symaddr &&
+            reference_kind(callee.a) == CodegenReferenceSymbol &&
+            (SymbolInfo::of(c, reference_index(callee.a), false).flags &
+             cc::AstSymbolFlagNoreturn))
+            call.flags |= vir::VirInsnFlagCallNoreturn;
+    }
 }
 
 /* the function the walker left: canonical, what a copy is made of, and what the state says of it that VIR does not */
@@ -683,6 +746,8 @@ static void virbuild_walked_keep(CodegenContext *e, uint32_t s)
     named.unprotected = codegen_function_is_naked(c, s);
     named.stays = codegen_function_stays(e->unit, c, s);
     vir::slot_places_share(&context->f);
+    noreturn_calls_mark(c, &context->f);
+    gen::cold_blocks_mark(&context->f);
     functions->add(s, &context->f, named);
     debug_function_save(e, s);
     if (SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagAlwaysInline)

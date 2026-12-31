@@ -137,21 +137,13 @@ int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
         uint32_t call = virbuild_insn_append(e, vir::Op::Call, vir::Type::I64,
                                              0, fn, sig, operands);
         addr = virbuild_value_convert(e, call, vir::Type::Ptr);
-    } else if (model == 1) {
-        uint32_t base = virbuild_constant_make(
-            e, vir::Op::Symaddr, vir::Type::Ptr,
-            reference_make(CodegenReferenceTlsBase, 0), 0, 0);
-        uint32_t offset = virbuild_constant_make(
-            e, vir::Op::Symaddr, vir::Type::Ptr,
-            reference_make(CodegenReferenceTlsOffset, reference_index(ref)), 0,
-            0);
-        addr = virbuild_insn_append(
-            e, vir::Op::Ptradd, vir::Type::Ptr, 0, base,
-            virbuild_value_convert(e, offset, vir::Type::I64), 0);
     } else {
+        uint32_t kind = CodegenReferenceTlsLe;
+        if (model == 1)
+            kind = CodegenReferenceTlsIe;
         addr = virbuild_constant_make(
             e, vir::Op::Symaddr, vir::Type::Ptr,
-            reference_make(CodegenReferenceTlsLe, reference_index(ref)), 0, 0);
+            reference_make(kind, reference_index(ref)), 0, 0);
     }
     virbuild_register_write(e, r, addr);
     return r;

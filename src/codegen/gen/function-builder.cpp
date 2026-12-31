@@ -1851,9 +1851,7 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         return v;
     }
     if (model == 1)
-        return offset(symbol_address(reference(6, 0)),
-                      convert(symbol_address(reference(7, symbol)), Scalar::Ptr,
-                              Scalar::I64));
+        return symbol_address(reference(7, symbol));
     return symbol_address(reference(5, symbol));
 }
 
@@ -2363,6 +2361,11 @@ bool FunctionBuilder::finish()
 }
 
 void FunctionBuilder::mark_cold_blocks()
+{
+    cold_blocks_mark(f);
+}
+
+void cold_blocks_mark(vir::Function *f)
 {
     bool any = false;
 

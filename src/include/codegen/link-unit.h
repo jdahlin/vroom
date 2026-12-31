@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "codegen/link-exports.h"
+#include "common/hash-table.h"
 #include "common/vector.h"
 
 namespace cc
@@ -63,6 +64,8 @@ class LinkUnit
     /* the link's decisions, which read carries out */
     common::vector<LinkTake> takes;
     common::vector<uint8_t> given; /* by the numbers of exports() */
+    /* ... the names that the image being linked defines (ld::LinkUnitSymbol::is_in_image), of all its units */
+    const common::unordered_set<common::StringKey> *in_image = nullptr;
     /* the unit for the code generator, opened with the options its job gives; null, or what is wrong */
     const char *read(pp::Context *p, const cc::Options *o, cc::Unit **unit);
 

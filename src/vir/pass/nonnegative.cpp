@@ -1,6 +1,7 @@
 /*
  * The proof that a value is never negative (as a signed one): a constant of no sign bit, a zero
- * extension, a sum or product of such values that promises not to wrap, a remainder of one, and a
+ * extension, a sum or product of such values that promises not to wrap, a remainder of one, the
+ * largest number less such a value, a choice between two, and a
  * block parameter whose every incoming value is such a value, assuming itself (a counter that
  * starts at zero and adds a non-negative constant without wrapping stays non-negative).  Values
  * that nested loops pass on to each other are assumed together: each is shown from the others and
@@ -101,7 +102,13 @@ bool NonnegativeProof::holds(uint32_t v, uint32_t depth)
         return alias::signed_constant(f, in.b, &k) && k >= 0;
     case vir::Op::Srem:
         return holds(in.a, depth - 1);
-    case vir::Op::Sub: /* (x + bias & m) - bias, x % (m + 1) */
+    case vir::Op::Select:
+        return holds(in.b, depth - 1) && holds(in.c, depth - 1);
+    case vir::Op::Sub:
+        if (alias::signed_constant(f, in.a, &k) &&
+            k == INT64_MAX >> (64 - 8 * vir::type_size(in.type)))
+            return holds(in.b, depth - 1);
+        /* (x + bias & m) - bias, x % (m + 1) */
         return is_zero_bias(in.b, depth) && holds(in.a, depth - 1);
     case vir::Op::Bparam:
         return parameter_holds(v, depth);

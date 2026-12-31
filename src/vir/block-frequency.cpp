@@ -1,10 +1,12 @@
 /*
  * block-frequency.cpp: how often each block runs, from the control flow (include/vir/block-frequency.h).
  *
- * One walk over the blocks in their order, which is a reverse postorder: a block has what the edges from
- * the blocks before it bring, 32 times that where it is the head of a loop, and shares it among the edges
- * out of it.  Edges back bring nothing: the 32 stands for them.  The numbers are integers, the same on
- * every host.
+ * A walk over the blocks in their order, which is a reverse postorder: a block has what the edges from the
+ * blocks before it bring and shares it among the edges out of it, one part in 32 to each that leaves its loop.
+ * The head of a loop has as many times what comes in as makes what leaves the loop the same: 32 for a loop with
+ * one exit that each round comes to, 8 with four (LLVM's BlockFrequencyInfo: the loop's scale).  That number is
+ * found by a walk over each loop alone, the innermost first.  Edges back bring nothing: the number stands for
+ * them.  The numbers are integers, the same on every host.
  */
 #include "vir-internal.h"
 #include "vir/block-frequency.h"
@@ -18,24 +20,14 @@ namespace vir
 namespace
 {
 
-/* as LLVM's 124 of 128 for the edge back */
+/* one round in so many goes on where a branch leaves the loop: as LLVM's 124 of 128 for the edge back */
 constexpr uint64_t LOOP_ROUNDS = 32;
 /* an edge the source or a trap behind it says is seldom taken: as LLVM's 1 of 2000 */
 constexpr uint64_t SELDOM = 2048;
 constexpr uint64_t FREQUENCY_MAX = uint64_t{1} << 56;
-
-/* how much seldomer than its block an edge out of loop `inner` to block `to` is taken: 1 for one that
-   stays in it */
-uint64_t rounds_left(const vir::Loops &loops, uint32_t inner, uint32_t to)
-{
-    uint64_t rounds = 1;
-    while (inner != vir::BLOCK_NONE &&
-           (to < loops.loops[inner].head || to > loops.loops[inner].end)) {
-        rounds = std::min(rounds * LOOP_ROUNDS, FREQUENCY_MAX);
-        inner = loops.loops[inner].parent;
-    }
-    return rounds;
-}
+/* a loop's rounds are counted in parts of SCALE_ONE, and are 4096 at most (LLVM's infinite loops) */
+constexpr uint64_t SCALE_ONE = 256;
+constexpr uint64_t SCALE_MAX = 4096 * SCALE_ONE;
 
 /* edge number `at` out of a block that ends in `last` is seldom taken */
 bool is_seldom(const vir::Function *f, const vir::Insn &last, uint32_t at,
@@ -47,56 +39,124 @@ bool is_seldom(const vir::Function *f, const vir::Insn &last, uint32_t at,
     return f->blocks[to].flags & vir::VirBlockFlagCold;
 }
 
+class Walk
+{
+  public:
+    Walk(const vir::Function *f, const vir::Loops &loops,
+         const uint32_t *offsets, const uint32_t *successors,
+         uint64_t *frequency)
+        : f(f), loops(loops), offsets(offsets), successors(successors),
+          frequency(frequency)
+    {
+        scale.resize(loops.count);
+    }
+
+    void run()
+    {
+        /* (a loop is behind the ones around it) */
+        for (uint32_t k = loops.count; k-- > 0;) {
+            const vir::Loop &loop = loops.loops[k];
+            const uint64_t out = blocks(loop.head, loop.end, k);
+            scale[k] = SCALE_MAX;
+            if (out)
+                scale[k] =
+                    std::clamp(vir::BLOCK_FREQUENCY_ENTRY * SCALE_ONE / out,
+                               SCALE_ONE, SCALE_MAX);
+        }
+        if (f->block_count)
+            blocks(0, f->block_count - 1, vir::BLOCK_NONE);
+    }
+
+  private:
+    /* the frequencies of blocks first to last, which are loop `around` or the function, when the first runs once
+       as often as the entry: how much leaves them */
+    uint64_t blocks(uint32_t first, uint32_t last, uint32_t around)
+    {
+        uint64_t out = 0;
+        std::fill_n(frequency + first, last - first + 1, uint64_t{0});
+        frequency[first] = vir::BLOCK_FREQUENCY_ENTRY;
+        for (uint32_t b = first; b <= last; b++) {
+            /* (loops may share a head) */
+            for (uint32_t k = loops.inner[b];
+                 k != around && k != vir::BLOCK_NONE &&
+                 loops.loops[k].head == b;
+                 k = loops.loops[k].parent)
+                frequency[b] =
+                    std::min(std::min(frequency[b], FREQUENCY_MAX / SCALE_MAX) *
+                                 scale[k] / SCALE_ONE,
+                             FREQUENCY_MAX);
+            out += share(b, last);
+        }
+        return out;
+    }
+
+    /* b's frequency to the edges out of it: how much went past block `last` */
+    uint64_t share(uint32_t b, uint32_t last)
+    {
+        const uint32_t begin = offsets[b], end = offsets[b + 1];
+        if (begin == end)
+            return 0;
+        const vir::Insn &jump = f->insns[vir::block_terminator(f, b)];
+        const uint32_t inner = loops.inner[b];
+        uint32_t staying = 0;
+        for (uint32_t i = begin; i < end; i++)
+            staying += !leaves(inner, successors[i]) &&
+                       !is_seldom(f, jump, i - begin, successors[i]);
+        /* the seldom edges first; the others share what is left */
+        uint64_t left = frequency[b], out = 0;
+        for (int round = 0; round < 2; round++)
+            for (uint32_t i = begin; i < end; i++) {
+                const uint32_t to = successors[i];
+                const bool seldom = is_seldom(f, jump, i - begin, to);
+                const bool stays = !seldom && !leaves(inner, to);
+                uint64_t part = 0;
+                if (stays != (round == 1))
+                    continue;
+                if (stays)
+                    part = left / staying;
+                else if (!staying) /* (a block that only leaves) */
+                    part = frequency[b] / (end - begin);
+                else if (seldom)
+                    part = frequency[b] / SELDOM;
+                else
+                    part = frequency[b] / LOOP_ROUNDS;
+                if (!stays) {
+                    part = std::min(part, left);
+                    left -= part;
+                }
+                if (to > last)
+                    out += part;
+                else if (to > b)
+                    frequency[to] =
+                        std::min(frequency[to] + part, FREQUENCY_MAX);
+            }
+        return out;
+    }
+
+    bool leaves(uint32_t inner, uint32_t to) const
+    {
+        return inner != vir::BLOCK_NONE &&
+               (to < loops.loops[inner].head || to > loops.loops[inner].end);
+    }
+
+    const vir::Function *f;
+    const vir::Loops &loops;
+    const uint32_t *offsets, *successors;
+    uint64_t *frequency;
+    common::Owned<common::vector<uint64_t>> scale;
+};
+
 } // namespace
 
 bool block_frequencies(vir::Function *f, uint64_t *frequency)
 {
     vir::Context *x = vir::context_get();
-    uint32_t *offsets = x->bs[0], *successors = x->sc;
     vir::Loops loops{};
 
     if (!vir::loops_build(f, &loops) ||
-        !vir::successors_build(f, offsets, successors))
+        !vir::successors_build(f, x->bs[0], x->sc))
         return false;
-    std::fill_n(frequency, f->block_count, uint64_t{0});
-    frequency[0] = BLOCK_FREQUENCY_ENTRY;
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        const uint32_t inner = loops.inner[b];
-        if (inner != vir::BLOCK_NONE && loops.loops[inner].head == b)
-            frequency[b] = std::min(frequency[b] * LOOP_ROUNDS, FREQUENCY_MAX);
-        const uint32_t first = offsets[b], end = offsets[b + 1];
-        if (first == end)
-            continue;
-        const vir::Insn &last = f->insns[vir::block_terminator(f, b)];
-        /* the seldom edges first; the others share what is left */
-        uint64_t left = frequency[b];
-        uint32_t shares = 0;
-        for (uint32_t i = first; i < end; i++) {
-            const uint32_t to = successors[i];
-            const uint64_t rounds = rounds_left(loops, inner, to);
-            if (rounds == 1 && !is_seldom(f, last, i - first, to)) {
-                shares++;
-                continue;
-            }
-            uint64_t part = frequency[b] / rounds;
-            if (rounds == 1)
-                part = frequency[b] / SELDOM;
-            part = std::min(part, left);
-            /* (a block that only leaves is no part of the loop's rounds) */
-            if (end - first == 1)
-                part = left;
-            left -= part;
-            if (to > b)
-                frequency[to] = std::min(frequency[to] + part, FREQUENCY_MAX);
-        }
-        for (uint32_t i = first; i < end && shares; i++) {
-            const uint32_t to = successors[i];
-            if (to > b && rounds_left(loops, inner, to) == 1 &&
-                !is_seldom(f, last, i - first, to))
-                frequency[to] =
-                    std::min(frequency[to] + left / shares, FREQUENCY_MAX);
-        }
-    }
+    Walk(f, loops, x->bs[0], x->sc, frequency).run();
     return true;
 }
 

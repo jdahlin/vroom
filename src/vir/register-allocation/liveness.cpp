@@ -482,8 +482,8 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                      (!ax.nu[q] || ax.nu[q] > lastcall))
                 ax.vfl[q] |= vir::VirAllocFlagCallFirst;
         }
-        /* a block entered with every value in its slot: an `ibr` target, or one with no earlier predecessor */
-        if (b && (k->flags & vir::VirBlockFlagAddr || ax.bmark[b])) {
+        /* a block entered with every value in its slot: one with no earlier predecessor */
+        if (b && ax.bmark[b]) {
             for (uint32_t j = 0; j < wn; j++)
                 ax.vfl[ax.wd[j]] |= vir::VirAllocFlagNeedsSlot;
         }

@@ -62,6 +62,23 @@ int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
     return static_cast<int>(ctx->layout.program_headers.size() - 1);
 }
 
+/* where segment p, at `address`, begins in the file, from `off` on.  Code is as far from the file's beginning as from
+   the image's, as GNU ld places it, where that takes no more than a page: perf looks for the unwind rules of an address
+   at its offset in the file, and in a program with another layout reads those of another function. */
+static uint64_t segment_offset(const ld::Context *ctx,
+                               const ld::ElfProgramHeader &p, uint64_t address,
+                               uint64_t off)
+{
+    const uint64_t next = valign_skew(off, p.p_align, address);
+    const uint64_t same = address - ctx->layout.file_header_address;
+
+    if ((p.p_flags & ld::PfX) && ctx->layout.headers_loaded &&
+        address >= ctx->layout.file_header_address && same >= next &&
+        same - next <= p.p_align)
+        return same;
+    return next;
+}
+
 void file_offsets_assign(ld::Context *ctx)
 {
     uint64_t off = sizeof(ld::ElfFileHeader) +
@@ -83,9 +100,9 @@ void file_offsets_assign(ld::Context *ctx)
                  ctx->layout.program_header_sections[os->load_segment]
                          .first_output_section ==
                      static_cast<int>(output_section))
-            off = valign_skew(
-                off, ctx->layout.program_headers[os->load_segment].p_align,
-                os->address);
+            off = segment_offset(ctx,
+                                 ctx->layout.program_headers[os->load_segment],
+                                 os->address, off);
         else if (os->type == ld::ShtNobits)
             ;
         else if (os->load_segment < 0)

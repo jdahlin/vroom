@@ -72,6 +72,8 @@ static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
         [record](const codegen::DebugRange &x, const codegen::DebugRange &y) {
             if (x.symbol != y.symbol)
                 return x.symbol < y.symbol;
+            if (x.is_from_entry != y.is_from_entry)
+                return x.is_from_entry;
             if (record[x.start] != record[y.start])
                 return record[x.start] < record[y.start];
             return x.start < y.start;
@@ -79,7 +81,7 @@ static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
     for (uint32_t i = 0; i < f->range_count; i++) {
         const codegen::DebugRange &r = f->ranges[i];
 
-        if (record[r.start] == record[r.end])
+        if (!r.is_from_entry && record[r.start] == record[r.end])
             continue; /* (empty) */
         if (n) {
             codegen::DebugRange &last = f->ranges[n - 1];

@@ -135,7 +135,7 @@ enum {
     X64OpUd2,
     X64OpTls, /* r0 = the address of ref, thread-local: cond 0 local-exec, 1 initial-exec;
 			   2 general dynamic: rax = __tls_get_addr(ref's descriptor) (a call);
-			   3 thread pointer and 4 GOT offset are flag-preserving initial-exec components */
+			   3 its offset from the thread pointer, from the GOT (the flags stay) */
     X64OpGot,  /* r0 = ref's address from the GOT */
     X64OpXchg, /* r0 <-> [r1 + off] (sz; locked) */
     X64OpXadd, /* lock xadd: r0 = [r1 + off], [r1 + off] += old r0 */
@@ -592,6 +592,12 @@ inline int64_t x64_indexed_store_immediate(const Record *r)
 constexpr bool x64_memory_immediate_fits(bool symbol, int64_t v)
 {
     return !symbol || v == static_cast<int8_t>(v);
+}
+/* (an instruction with an immediate has that in `reference`) */
+constexpr bool x64_record_is_thread_load(const Record &r)
+{
+    return r.opcode == X64OpLd && r.registers[1] != Rip &&
+           reference_kind(r.reference) == CodegenReferenceThread;
 }
 inline void x64_memory_immediate_set(Record *r, int32_t v)
 {

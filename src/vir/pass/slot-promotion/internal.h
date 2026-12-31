@@ -29,10 +29,11 @@ struct Field {
     /* what its accesses are */
     bool written;
     bool has_float, has_double, has_pointer;
-    bool has_integer; /* of 4 bytes */
-    bool spread;      /* its accesses are of several pieces */
-    bool integers;    /* a piece of an integer, joined by shifts */
-    uint32_t into;    /* its accesses are of this field + 1, 0 its own */
+    bool has_other_integer; /* an i64 but 0 is stored */
+    bool has_integer;       /* of 4 bytes */
+    bool spread;            /* its accesses are of several pieces */
+    bool integers;          /* a piece of an integer, joined by shifts */
+    uint32_t into;          /* its accesses are of this field + 1, 0 its own */
     uint32_t
         group; /* the pieces of one group stay in memory together: its number, 0 none */
 };

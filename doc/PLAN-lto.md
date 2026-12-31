@@ -57,7 +57,7 @@ everything again after each change; native code beside the VIR (gcc's fat object
 
 | Step | What | Done when | Status |
 |---|---|---|---|
-| L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | open: [#1847](https://github.com/jdahlin/vroom/issues/1847); needs the native CPython port |
+| L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | done: "CPython" below |
 | L1 | The binary form of VIR | every unit of `vtest vir` goes through it; damaged input is refused | done |
 | L2 | A compiled unit as bytes, and read back; code generated from it is the same as without | `vtest unit-reread`: the objects of the C++ run programs are the same bytes | done for C++ and Rust (`-fvir-reread`); C's units go through bytes with `-flto` alone |
 | L3 | `v++ -flto` and `vlink`: the unit in an object file with a header that refuses another compiler's and damaged ones, the options it was compiled with, and source locations for `-g`; VIR objects, also in archives, compiled at link time, nothing taken across files; mixed with native objects | zlib and Stockfish build and pass; output the same for every `-j` | done: Stockfish through its port is the same bytes as without `-flto`; zlib through its port, with L5 |
@@ -88,6 +88,28 @@ of a cost up to 90, readable without the unit.  From these tables, on one thread
 function reached only through a taken one has to be smaller at each step.  A `static` that a copy names gets a hidden
 name of its own (`NAME.vroom.N.HASH`).  Units compiled with different options (but for `-I`, `-D`, `-W` and the like)
 take nothing from each other, nor does a unit take a function with `asm`, a label's address or variable arguments.
+
+#### CPython 2026-12-30
+
+3.14.11 through its port on x86-64, `-O3` as its configure chooses, no profile (`--enable-optimizations` is off), LTO by
+`--with-lto` (clang's is ThinLTO).  Speed: the time of 37 programs of pyperformance that need no other package, the best of 9
+values of 3 processes each on one idle core, as the geometric mean of the ratios to clang without LTO: smaller is faster.
+One program moves by up to 15% with where its code lies; two runs of the mean were within 0.2%.  Build: wall time of the
+port's install without its tests, configure among it, at `-j 6`, measured once.  gcc's rows are from a run earlier that
+day, against the same clang build.
+
+| | time of the programs | `.text` and read-only data | build |
+|---|---|---|---|
+| v++ | 1.043 | 5.23 MB | 24 s |
+| v++ `-flto` | 1.002 | 6.48 MB | 30 s |
+| clang 23 | 1.000 | 4.87 MB | 39 s |
+| clang `-flto=thin` | 0.988 | 5.44 MB | 91 s |
+| gcc 15 | 0.950 | 5.56 MB | 42 s |
+| gcc `-flto` | 1.005 | 5.91 MB | 82 s |
+
+`make test` passes in the port's install (49,011 tests).  Link-time optimization gives v++ 4%, more than clang's 1.2%, for 24% more
+text to clang's 12%.  Furthest behind clang without it: `scimark_sparse_mat_mult` (1.22), `scimark_fft` (1.18),
+`xml_etree_generate` and `xml_etree_process` (1.14); ahead: `regex_effbot` (0.78), `generators` (0.92), `nbody` (0.93).
 
 #### Stockfish 2026-12-29
 
