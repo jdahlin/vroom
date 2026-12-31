@@ -45,3 +45,8 @@ libs/phoenix/test/bug_000008
 ? libs/cobalt/test/lookup
 # print_args_spec_out reads a file before the process that writes it has ended
 ? libs/process/test/v2/process
+# clang and GCC refuse them too: libstdc++'s std::tuple<int> does not convert to std::tuple<const double &>
+libs/histogram/test/algorithm_empty_test
+libs/histogram/test/histogram_custom_axis_test
+libs/histogram/test/histogram_fill_test
+libs/histogram/test/histogram_test

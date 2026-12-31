@@ -20,3 +20,5 @@ libs/pfr/test/core/offset_based_getter
 libs/spirit/test/karma/karma_regression_real_policy_precision
 # expects a division of integers by zero to trap, which arm64's does not
 libs/test/test/system-exception-test
+# clang 23 fails it too, at -O0 and -O2: a root is 7 ULP off where 5 are allowed
+libs/math/test/quartic_roots_test
