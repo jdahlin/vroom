@@ -259,7 +259,8 @@ Status crates_find(Command &command, vroom::Files &files,
         return Status::Ok;
     /* (rustup's component is a directory of the toolchain's) */
     const std::string_view sysroot = command.library.sysroot;
-    if (!files.exists(storage.text_join(
+    if (!command.library.is_left_out &&
+        !files.exists(storage.text_join(
             {sysroot, "/lib/rustlib/src/rust/library/core/src/lib.rs"})))
         return vroom::refuse(
             diagnostics, Status::Failed, "library",

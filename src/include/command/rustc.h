@@ -70,6 +70,7 @@ struct JsonLook {
 
 /* Rust's library, as the options have it */
 struct LibraryPlaces {
+    bool is_left_out = false; /* -Zno-library */
     std::string_view sysroot, image, object;
 };
 

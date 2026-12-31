@@ -125,39 +125,39 @@ void Writer::span(const Span &span)
 {
     const SourceRange &range = span.range;
     const vroom::SourceLocation &begin = range.begin;
-    add("{\"file_name\":");
+    add(R"({"file_name":)");
     string(begin.path);
-    member(",\"byte_start\":", begin.offset);
-    member(",\"byte_end\":", std::max(range.end_offset, begin.offset));
-    member(",\"line_start\":", begin.line);
-    member(",\"line_end\":", range.end_line);
-    member(",\"column_start\":", begin.column);
-    member(",\"column_end\":", range.end_column);
-    add(",\"is_primary\":");
+    member(R"(,"byte_start":)", begin.offset);
+    member(R"(,"byte_end":)", std::max(range.end_offset, begin.offset));
+    member(R"(,"line_start":)", begin.line);
+    member(R"(,"line_end":)", range.end_line);
+    member(R"(,"column_start":)", begin.column);
+    member(R"(,"column_end":)", range.end_column);
+    add(R"(,"is_primary":)");
     static constexpr auto truths =
         std::to_array<std::string_view>({"false", "true"});
     add(truths[size_t{span.is_primary}]);
-    add(",\"text\":[");
+    add(R"(,"text":[)");
     if (!span.line.empty() && begin.line == range.end_line) {
-        add("{\"text\":");
+        add(R"({"text":)");
         string(span.line);
-        member(",\"highlight_start\":", begin.column);
-        member(",\"highlight_end\":", range.end_column);
+        member(R"(,"highlight_start":)", begin.column);
+        member(R"(,"highlight_end":)", range.end_column);
         add("}");
     }
-    add("],\"label\":");
+    add(R"(],"label":)");
     string_or_null(span.label);
-    add(",\"suggested_replacement\":");
+    add(R"(,"suggested_replacement":)");
     if (span.fix)
         string(span.fix->replacement);
     else
         add("null");
-    add(",\"suggestion_applicability\":");
+    add(R"(,"suggestion_applicability":)");
     std::string_view applicability;
     if (span.fix)
         applicability = name_of(span.fix->applicability);
     string_or_null(applicability);
-    add(",\"expansion\":null}");
+    add(R"(,"expansion":null})");
 }
 
 void Writer::spans(const Diagnostic &diagnostic)
@@ -196,22 +196,22 @@ void Writer::head(const Diagnostic &diagnostic)
 {
     std::string_view message = diagnostic.message;
     const std::string_view code = code_cut(message);
-    add("\"message\":");
+    add(R"("message":)");
     string(message);
-    add(",\"code\":");
+    add(R"(,"code":)");
     if (code.empty() && diagnostic.group.empty()) {
         add("null");
     } else {
-        add("{\"code\":");
+        add(R"({"code":)");
         if (code.empty())
             string(diagnostic.group);
         else
             string(code);
-        add(",\"explanation\":null}");
+        add(R"(,"explanation":null})");
     }
-    add(",\"level\":");
+    add(R"(,"level":)");
     string(level_of(diagnostic.severity));
-    add(",\"spans\":[");
+    add(R"(,"spans":[)");
     spans(diagnostic);
     add("]");
 }
@@ -223,22 +223,22 @@ void Writer::children(const Diagnostic &diagnostic)
         add(before);
         add("{");
         head(note);
-        add(",\"children\":[],\"rendered\":null}");
+        add(R"(,"children":[],"rendered":null})");
         before = ",";
     }
     if (diagnostic.help.empty() && diagnostic.fixes.empty())
         return;
     add(before);
-    add("{\"message\":");
+    add(R"({"message":)");
     string(diagnostic.help);
-    add(",\"code\":null,\"level\":\"help\",\"spans\":[");
+    add(R"(,"code":null,"level":"help","spans":[)");
     before = {};
     for (const vroom::DiagnosticFix &fix : diagnostic.fixes) {
         add(before);
         span({.range = fix.range, .is_primary = true, .fix = &fix});
         before = ",";
     }
-    add("],\"children\":[],\"rendered\":null}");
+    add(R"(],"children":[],"rendered":null})");
 }
 
 void json_diagnostics_print(const vroom::Diagnostics &diagnostics,
@@ -253,11 +253,11 @@ void json_diagnostics_print(const vroom::Diagnostics &diagnostics,
         common::Buffer rendered = {};
         diagnostics_print(diagnostics, {&diagnostic, &diagnostic + 1}, origin,
                           presentation, surface, rendered);
-        writer.add("{\"$message_type\":\"diagnostic\",");
+        writer.add(R"({"$message_type":"diagnostic",)");
         writer.head(diagnostic);
-        writer.add(",\"children\":[");
+        writer.add(R"(,"children":[)");
         writer.children(diagnostic);
-        writer.add("],\"rendered\":");
+        writer.add(R"(],"rendered":)");
         writer.string({rendered.p, rendered.n});
         writer.add("}\n");
         common::buffer_release(&rendered);
@@ -268,9 +268,9 @@ void json_artifact_print(std::string_view path, std::string_view kind,
                          common::Buffer &text)
 {
     Writer writer(text);
-    writer.add("{\"$message_type\":\"artifact\",\"artifact\":");
+    writer.add(R"({"$message_type":"artifact","artifact":)");
     writer.string(path);
-    writer.add(",\"emit\":");
+    writer.add(R"(,"emit":)");
     writer.string(kind);
     writer.add("}\n");
 }

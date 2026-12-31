@@ -433,6 +433,9 @@ static constexpr OptionTable unstable_options(
         Row::flag("build-library",
                   set<&R::rust, &RustOptions::builds_library, true>,
                   "Compile Rust's library for -Zlibrary-object="),
+        Row::flag("no-library", set<&R::leaves_library_out, true>,
+                  "Compile without Rust's library, with the small part of it "
+                  "that the front end has itself"),
         Row::equals_or_alone(
             "contract-checks",
             choice<&R::rust, &RustOptions::contract_checks, switches>),

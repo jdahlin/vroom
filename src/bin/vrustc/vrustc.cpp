@@ -101,7 +101,8 @@ Status Compiler::compile(vroom::Files &files)
     if (found != Status::Ok)
         return found;
     driver::standard_input_give(*command.parsed.invocation(), 0);
-    vroom::Session session({.one_command = true});
+    /* (not .one_command: that leaves out which files were read) */
+    vroom::Session session({});
     vroom::Result<vroom::PreparedCommand> prepared =
         session.prepare(std::move(*command.parsed.invocation()));
     explain(prepared.diagnostics, {});

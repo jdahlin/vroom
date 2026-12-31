@@ -35,7 +35,7 @@ enum class Field : char {
 static void field_write(common::Buffer &text, Field kind,
                         std::string_view first, std::string_view second = {})
 {
-    const char letter = static_cast<char>(kind);
+    const auto letter = static_cast<char>(kind);
     common::buffer_append(&text, &letter, 1);
     common::buffer_append(&text, first.data(), first.size());
     if (kind == Field::Variable || kind == Field::Use) {
@@ -90,7 +90,7 @@ bool crate_record_read(std::string_view text, vroom::Storage &storage,
     List<CrateUse> uses;
     bool is_whole = false;
     while (!rest.empty() && !is_whole) {
-        const Field kind = static_cast<Field>(rest.front());
+        const auto kind = static_cast<Field>(rest.front());
         std::string_view value = text_after(text_cut(rest, '\0'), 1);
         switch (kind) {
         case Field::Name:

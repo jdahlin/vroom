@@ -242,6 +242,47 @@ Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31):
 ripgrep (52 crates, one compilation) takes 11.8 s at `-O0` with neither and 10.1 s with both, at `-O2`
 13.7 s and 12.5 s: the rest is its own crates.
 
+### cargo
+
+`vrustc` is a rustc for cargo: `RUSTC=vrustc cargo build`, `run`, `check` and `test`
+work, with build scripts and crates of procedural macros, which are programs that it
+compiles and that are run.  It is a program of its own beside `v++`
+(`bin/vrustc/`, `command/rustc.h`).
+
+A program and its crates are one compilation (above), and cargo asks for them one at a
+time.  So the `.rlib` and `.rmeta` of a library are a record of how to compile it
+(`command/crate-record.h`): its root file, edition, `cfg`s, the crates it uses by the files
+of theirs, the linker's words, and the variables that `env!()` has in it.  The command
+for a program reads them, and theirs, and compiles everything.
+
+- A library of the project is checked when cargo asks for it, so its errors are said there.
+  One that cargo gives `--cap-lints allow`, somebody else's, is only recorded: checking
+  each with all that it uses would read the crates below over and over.
+- Of the environment a record has what cargo sets (`CARGO_PKG_*`, `OUT_DIR`, ...) and the
+  names that the sources write in `env!()` and `option_env!()`; the rest may be secret.
+  A name put together by a macro (`env!(concat!(...))`) is not seen.
+- The variables of the crate that calls it are what a procedural macro reads: the compiler
+  sends them when the caller is another crate (`macro-program.cpp`).
+- The library's sources are found from `--sysroot`, or from cargo's own place in its toolchain, which
+  needs the component `rust-src`.  `-Zno-library` does without.
+- With `RUSTFLAGS="-Zlibrary-image=FILE"` the library is read once and not by each command.
+  The file is tied to the program that made it: `v++` and `vrustc` do not share one.
+
+`cargo test` (`--tests --lib`, one job) of 20 of the packages that crates.io counts the most
+downloads of gives what it gives with rustc for 18, `serde_json`, `itertools`, `hashbrown`,
+`indexmap` and `memchr` among them.  Of `base64`'s, which are slow, 217 of 246 were run, with
+the same result; `syn`'s cannot be built with rustc either.  A run takes 1 to 7 times what it
+takes with rustc, mostly about 2: each program compiles its crates again.  ripgrep 14.1.1 is built
+in 12 s, with 3 jobs.
+
+Open:
+- Each crate compiled once, and its parsed form and its code kept.
+- Warnings are not printed: the front end reports a lint where its level is an error.
+- `dylib`, `cdylib`, `staticlib` and several `--crate-type`s at once are refused.
+- `--emit=llvm-ir` and `asm` check the crate and write nothing, with a warning (build scripts ask so).
+- `#[link(name = "z")]` in a crate links nothing; `-l`, which build scripts print, does.
+- Another target than the host's was not tried.
+
 ## What works
 
 Functions, structs, tuples, enums, arrays, slices, `str`, references, raw

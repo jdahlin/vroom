@@ -8,13 +8,16 @@ text, and compiles, links and looks for nothing itself.
 |---|---|---|
 | `command.h` | what all share: `CommandLine`, `ParsedCommand`, `parse` by dialect | written |
 | `clang.h` | `clang`, `clang++`, `gcc`, `g++` | parser written; messages are printed in clang's look, the other formats (JSON, SARIF, HTML, applied fixes) are not |
+| `rustc.h` | `rustc`, as cargo and build scripts call it | parser, `--print`, messages as text and as JSON |
+| `crate-record.h` | the `.rlib` and `.rmeta` that `rustc.h` writes and reads | written |
+| `messages.h` | records as clang and rustc print them | written |
 | `response-file.h` | `@FILE`, between a program's arguments and a parser | GNU's quoting written, cl's is a stub |
 | `gnu-linker.h` | `ld` | parser written |
 | `msvc.h` | `cl` | stub |
 | `presentation.h` | how a command wants its diagnostics shown | written |
 
 A front end includes nothing of another, with one exception that is the point of it:
-clang's has a reader of GNU ld's inside (below).  `vbuild` is not one: it reads a build's
+clang's and rustc's have a reader of GNU ld's inside (below).  `vbuild` is not one: it reads a build's
 graph and parses the commands in it with these.
 
 ## Reading a command line
@@ -27,7 +30,13 @@ graph and parses the commands in it with these.
 | `clang-machine.h` | the `-m` options, the same way; and x86-64's features |
 | `clang-developer.h` | vroom's own, for its developers: `--help-hidden` shows them |
 | `clang-unimplemented.h` | options that are taken with a warning, and what does not happen |
-| `rust-options.h` | rustc's |
+| `rust-options.h` | those of `v++` for Rust |
+| `rustc-options.h`, `rustc-reading.h`, `rustc.cpp` | rustc's: a table for its own, one behind `-C`, one behind `-Z` |
+| `rust-values.h` | what the values of both are called |
+| `rustc-crates.cpp`, `crate-record.cpp` | the crates that a program uses, from their records |
+| `rustc-variables.cpp` | what `env!()` can ask for, of the environment |
+| `rustc-answers.cpp`, `rustc-messages.cpp` | `--print` and make's rules; JSON |
+| `help-table.h` | `--help`, made of the rows |
 | `make-quote.h` | names as a makefile spells them |
 | `gnu-linker-options.h`, `gnu-linker.cpp` | GNU ld's |
 | `gnu-linker-reading.h` | what clang's front end passes linker words to |

@@ -277,12 +277,15 @@ static void finish(Reading &reading, const CommandLine &line)
         for (Question &question : rustc.questions)
             if (question == Question::Version)
                 question = Question::VerboseVersion;
-    if (reading.sysroot.empty())
+    if (reading.leaves_library_out)
+        reading.sysroot = {};
+    else if (reading.sysroot.empty())
         reading.sysroot = storage.text_copy(cargo_sysroot(line));
 
     vroom::RustOptions &rust = reading.rust;
     rust.sysroot = reading.sysroot;
-    rustc.library = {.sysroot = rust.sysroot,
+    rustc.library = {.is_left_out = reading.leaves_library_out,
+                     .sysroot = rust.sysroot,
                      .image = rust.library_image,
                      .object = rust.library_object};
     rust.conditions = storage.array_copy<std::string_view>(reading.conditions);

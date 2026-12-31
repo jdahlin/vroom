@@ -205,6 +205,10 @@ vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main ${VROOM_OB
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
 vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# rustc-command-test: the same for rustc's, and the records of crates
+vcc_objects(rustc_command_test_main SOURCES test/command/rustc-command-test.cpp)
+vcc_tool(rustc-command-test HOST_LIBS OBJECTS rustc_command_test_main ${VROOM_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)

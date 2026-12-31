@@ -44,6 +44,7 @@ struct Reading : CommandReading {
     std::string_view output, output_directory, extra_name, metadata_hash;
     std::string_view sysroot, triple;
     bool links_statically = false;
+    bool leaves_library_out = false;
 
     explicit Reading(Command &to) : CommandReading(to.parsed), rustc(to)
     {

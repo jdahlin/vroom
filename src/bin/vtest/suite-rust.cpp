@@ -31,6 +31,10 @@
  * Its case library-object does so for -Zbuild-library and -Zlibrary-object=FILE,
  * with programs that are linked with that and run.
  *
+ * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
+ * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
+ * what it is told of an error.
+ *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
  * It needs the library of 1.101 (--sysroot=DIR among the --vflags).
@@ -154,15 +158,15 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     collector_cases("rust-fail", collector, h, o, out);
 }
 
-/* the v++ beside this program */
-char *built_compiler()
+/* the program of that name beside this one */
+char *built_compiler(const char *name = "v++")
 {
     std::array<char, 4096> program{};
     if (port::process_executable(program.data(), program.size()) <= 0)
-        return text_dup("v++");
+        return text_dup(name);
     const char *slash = strrchr(program.data(), '/');
-    return text_format("%.*s/v++", static_cast<int>(slash - program.data()),
-                       program.data());
+    return text_format("%.*s/%s", static_cast<int>(slash - program.data()),
+                       program.data(), name);
 }
 
 /* whether it is an ELF program linked for a fixed address */
@@ -232,13 +236,14 @@ bool image_verify(const char *base, const char *source, char **detail)
     return !*detail;
 }
 
-/* the v++ that is built, with these words; its exit status, and with `output`
-   what it writes there */
-int run_compiler(std::initializer_list<const char *> words, const char *output)
+/* the v++ that is built, or the program called that, with these words; its exit
+   status, and with `output` what it writes there */
+int run_compiler(std::initializer_list<const char *> words, const char *output,
+                 const char *name = "v++")
 {
-    std::array<char *, 12> argv{};
+    std::array<char *, 20> argv{};
     size_t n = 0;
-    argv[n++] = built_compiler();
+    argv[n++] = built_compiler(name);
     for (const char *word : words)
         argv[n++] = text_dup(word);
     const int fd = port::file_create(output);
@@ -388,6 +393,89 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
     free(dir);
 }
 
+/* whether the file has the text; if not, *detail says so */
+bool has_text(const char *path, const char *wanted, char **detail)
+{
+    const char *text = file_text(path, nullptr);
+    if (text && strstr(text, wanted))
+        return true;
+    *detail = text_format("%s is without %s: %s", path, wanted, text);
+    return false;
+}
+
+/* cargo's build of a crate, of a program with it, and of one that is wrong */
+bool cargo_verify(const char *base, const char *tests, char **detail)
+{
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const char *output = text_format("%s.output", base);
+    const char *used = text_format("used=%s/libused-1a.rmeta", directory);
+    const char *json = "--error-format=json";
+    const char *look = "--json=diagnostic-rendered-ansi,artifacts";
+    const char *library = "-Zno-library";
+    if (run_compiler({"--crate-name", "used", "--edition=2021",
+                      text_format("%s/used.rs", tests), json, look,
+                      "--crate-type", "lib", "--emit=dep-info,metadata,link",
+                      "-C", "extra-filename=-1a", "--cfg", R"(feature="large")",
+                      "--out-dir", directory, library},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    if (!has_text(output, R"("emit":"metadata")", detail) ||
+        !has_text(output, R"("emit":"link")", detail) ||
+        !has_text(text_format("%s/used-1a.d", directory), "/inner.rs", detail))
+        return false;
+    const char *program = text_format("%s/app-2b", directory);
+    if (run_compiler({"--crate-name", "app", "--edition=2021",
+                      text_format("%s/app.rs", tests), json, look,
+                      "--crate-type", "bin", "--emit=dep-info,link", "-C",
+                      "extra-filename=-2b", "--extern", used, "--out-dir",
+                      directory, library},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    const std::array<char *, 2> argv = {text_dup(program), nullptr};
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(program, argv.data(), ".", fd);
+    port::file_close(fd);
+    if (status || !has_text(output, "large 42\n", detail))
+        return false;
+    if (!run_compiler({"--crate-name", "wrong", "--edition=2021",
+                       text_format("%s/wrong.rs", tests), json, look,
+                       "--crate-type", "lib", "--emit=metadata", "--out-dir",
+                       directory, library},
+                      output, "vrustc")) {
+        *detail = text_dup("a crate with an error is not refused");
+        return false;
+    }
+    return has_text(output, R"("level":"error")", detail) &&
+           has_text(output, R"("code":"E0425")", detail) &&
+           has_text(output, R"("line_start":4)", detail);
+}
+
+void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/cargo", h.source_root);
+    const char *used = text_format("%s/used.rs", dir);
+    Collector collector;
+    /* (the program is run) */
+    if (strstr(h.triple, "linux"))
+        collector.test("crate-and-program")
+            .source(used)
+            .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib", used},
+                    .expectation = "",
+                    .render_argument = dir,
+                    .checks = check_silent,
+                    .verify = cargo_verify});
+    else
+        collector.drop(text_dup("crate-and-program: links for Linux"));
+    collector_cases("rust-cargo", collector, h, o, out);
+    free(dir);
+}
+
 void collect_rust_macros(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust/macros", h.source_root);
@@ -443,6 +531,14 @@ Suite depfile_suite = {.name = "rust-depfile",
                        .collect = collect_rust_depfile,
                        .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
+
+Suite cargo_suite = {.name = "rust-cargo",
+                     .covers = "src/bin/vrustc src/command src/test/rust/cargo",
+                     .about = "crates compiled as cargo has them compiled, by "
+                              "vrustc (src/test/rust/cargo)",
+                     .collect = collect_rust_cargo,
+                     .snapshot = true};
+SuiteRegistration cargo_registration(&cargo_suite);
 
 Suite macros_suite = {.name = "rust-macros",
                       .covers = "src/frontend/rust src/test/rust/macros",
