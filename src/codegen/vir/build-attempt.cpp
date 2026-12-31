@@ -642,8 +642,13 @@ static bool hack_function_emit(CodegenContext *e, uint32_t first, uint32_t end)
         return true;
     }
     h.give();
+    const unsigned long long t0 = hack_clock();
     if (!virbuild_function_emit(e, first, end))
         return false;
+#ifdef HACK_TIMED
+    { const port::Vident *id = &port::intern_ents[SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id];
+      fprintf(stderr, "MISS %d %llu %u %u %.*s\n", kind, hack_clock() - t0, before, f->insn_count, static_cast<int>(id->len), id->s); }
+#endif
     if (e->vir_failure_reason || vir::is_failed())
         return true;
     for (uint32_t i = 0; i < f->insn_count; i++)

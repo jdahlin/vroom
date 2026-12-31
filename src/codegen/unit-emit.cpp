@@ -16,6 +16,7 @@
  */
 module;
 
+#include "common/hack-phase.h"
 #include "port/jump.h"
 #include <algorithm>
 #include <array>
@@ -437,9 +438,11 @@ static void codegen_reduction_slot_run(void *arg, size_t i)
     codegen_slot_run(slot.context->unit, codegen_reductions_run, &slot);
 }
 
+static HackPhase h_reduce{"reduce"};
 static void codegen_functions_reduce(cc::Unit *c, CodegenContext *contexts,
                                      int threads, bool all)
 {
+    HackIn hack_in{h_reduce};
     common::Owned<common::vector<uint32_t>> order, ends;
     codegen::virbuild_reductions_order(&contexts[0], all, &order, &ends);
     uint32_t first = 0;

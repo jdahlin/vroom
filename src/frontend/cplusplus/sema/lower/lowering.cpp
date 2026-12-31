@@ -3,6 +3,7 @@
  */
 module;
 
+#include "common/hack-phase.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -188,8 +189,10 @@ bool Lowering::made_where_used(Function f)
     return defined_where_used(f) || instantiated;
 }
 
+static HackPhase h_lowering{"sema-lowering"};
 void Lowering::translation_unit(const char *main_path)
 {
+    HackIn hack_in{h_lowering};
     context.main_path = main_path;
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
