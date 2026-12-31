@@ -13,6 +13,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 
 - [BUILDING.md](BUILDING.md): Building and testing with CMake
 - [TESTING.md](TESTING.md): Testing vroom
+- [manual/development/](manual/development/index.md): how to change vroom: code, issues, pull requests and CI
 - [SEP-3.md](SEP-3.md): test collection, fixtures and recorded runs in vtest
 - [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): No test runs clang
 - [PLAN-build.md](PLAN-build.md): Vbuild: a Ninja replacement that knows it is compiling

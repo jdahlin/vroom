@@ -526,6 +526,10 @@ nav = [
     { "Run the tests" = "manual/development/testing.md" },
     { "Write a test" = "manual/development/writing-tests.md" },
     { "The source tree" = "manual/development/source.md" },
+    { "Make a change" = "manual/development/changes.md" },
+    { "Rules for the code" = "manual/development/code.md" },
+    { "Issues" = "manual/development/issues.md" },
+    { "Pull requests" = "manual/development/pull-requests.md" },
     { "Specifications" = "manual/development/specifications.md" },
   ] },
 ]

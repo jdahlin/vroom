@@ -40,7 +40,14 @@ Start with paragraphs. Use a list for things that really are a list, a numbered 
 
 A diagram helps when the reader has to picture something: memory, an order of steps, or a before and after. Say in the text what it shows, since not everyone can see it. [The website's README](manual/README.md) says how to add one.
 
-Headings are in sentence case and say what the section helps with. Keep bold for the rare word a reader must not miss. Code, options, and file names go in `code`.
+Headings are in sentence case and say what the section helps with. Keep bold for the rare word a reader must not miss. 
+
+Use `code` for what the reader types or sees on the screen: a command, an option, a line of a program. Don't use it to point at things. A sentence full of paths looks like noise, and the reader still doesn't know what's in the files. Say what the thing is, and link to it:
+
+| Instead of | Write |
+| --- | --- |
+| "a row in `codegen/vir/pass-table.cpp`" | "a row in [the table of passes](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp)" |
+| "update `options.md`" | "add it to [the list of options](manual/options.md)" |
 
 ## Leave out our own work
 
