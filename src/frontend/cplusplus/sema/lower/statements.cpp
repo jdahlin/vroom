@@ -343,6 +343,9 @@ void Lowering::branch_operands(Expression condition, bool only_tested,
         branch_operands(condition.right(), only_tested, yes, no, expected, b);
         return;
     }
+    /* (an operand's own __builtin_expect says more than the whole's) */
+    if (auto own = expected_value(condition))
+        expected = own;
     Value tested = condition_value(condition, only_tested, b);
     if (expected)
         b.branch_if(tested, yes, no, *expected);
