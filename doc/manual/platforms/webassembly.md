@@ -37,8 +37,6 @@ The host passes `now` to `WebAssembly.instantiate` in the object `{ env: { now: 
 
 ## Whole programs
 
-This doesn't work at the moment without a workaround. `v++` rejects the option `-iwithsysroot`, which Emscripten always uses, and you get `unknown argument: '-iwithsysroot/include/compat'`. It also warns that `-ffile-prefix-map` isn't implemented, and Emscripten builds its libraries with `-Werror`. Until that's fixed, `clang` and `clang++` in the following steps have to be scripts instead of links. They run `vcc` and `v++`, leave out `-ffile-prefix-map`, and replace `-iwithsysroot/DIR` with `-isystem` and `DIR` in Emscripten's cache.
-
 Emscripten brings the C and C++ libraries, and the JavaScript that starts the program. It normally runs clang and `wasm-ld`. To make it run vroom, give it a directory where those names lead to vroom:
 
 ```sh

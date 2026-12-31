@@ -60,12 +60,6 @@ v++ --target=x86_64-linux-musl --sysroot=alpine -static hello.cpp -o hello
 
 A static program with musl has everything in one file and runs on any Linux system with the same processor.
 
-With Alpine 3.25, the last command fails with `relocation at 0xe2 is past the end of section 7`. Alpine compresses the debug information in its startup files, and vroom's linker can't read that yet. Decompress it first:
-
-```sh
-find alpine/usr/lib \( -name '*.o' -o -name '*.a' \) -exec objcopy --decompress-debug-sections {} \;
-```
-
 ## Options only for Linux
 
 | Option | Effect |
@@ -78,6 +72,6 @@ find alpine/usr/lib \( -name '*.o' -o -name '*.a' \) -exec objcopy --decompress-
 ## Limits
 
 - `-static-pie` gives an error.
-- Compressed debug information in an object file gives an error when you link.
+- Debug information that's compressed with zstd gives an error when you link. zlib works.
 - On arm64, the generated code isn't as well tuned: some [optimization passes](../passes.md) run only for x86-64.
 - Android isn't supported.
