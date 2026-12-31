@@ -345,20 +345,18 @@ static bool x64_vir_jumps_find(const X64VirContext *context,
     return any;
 }
 
-/* saves[i]: call i is in a cold block and saves the registers that live across it itself, where the way
-   past it would otherwise make a frame for them: CPython's _PyObject_Malloc, which calls only where a
+/* saves[i]: call i can save the registers that live across it itself, where the way past it would otherwise
+   make a frame for them (the allocator chooses, vir/register-allocation/save-point.cpp): CPython's _PyObject_Malloc, which calls only where a
    pool is full, pushed and popped three registers each time.  Not one with arguments on the stack, or
    more results than one register.  Whether there is any */
-static bool x64_vir_cold_calls_find(const vir::Function *f,
-                                    const uint8_t *jumps,
-                                    common::vector<uint8_t> &saves)
+static bool x64_vir_saving_calls_find(const vir::Function *f,
+                                      const uint8_t *jumps,
+                                      common::vector<uint8_t> &saves)
 {
     bool any = false;
 
     saves.assign(size_t{f->insn_count} + 1, 0);
     for (const vir::Block &k : common::vspan(f->blocks, f->block_count)) {
-        if (!(k.flags & vir::VirBlockFlagCold))
-            continue;
         for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
             const vir::Insn &in = f->insns[i];
 
@@ -805,7 +803,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         x64_vir_jumps_find(&x64_vir_context, context->lowering_jumps))
         options.no_frame = context->lowering_jumps.data();
     if (options.shrink && x64_vir_context.vector_size == 16 &&
-        x64_vir_cold_calls_find(f, options.no_frame, context->lowering_saves)) {
+        x64_vir_saving_calls_find(f, options.no_frame,
+                                  context->lowering_saves)) {
         options.saves_registers = context->lowering_saves.data();
         x64_vir_context.saves_registers = options.saves_registers;
     }

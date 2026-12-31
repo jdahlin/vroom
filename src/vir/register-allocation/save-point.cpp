@@ -9,6 +9,7 @@
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
 #include "state.h"
+#include "vir/block-frequency.h"
 
 namespace vir
 {
@@ -156,12 +157,12 @@ uint32_t alloc_save_point_find(vir::Allocator *a, const vir::AllocOptions *opt)
 static bool alloc_returns_without_frame(vir::Allocator *a, uint32_t from)
 {
     const vir::Function *f = a->function;
-    constexpr uint32_t reached = 1;
+    constexpr uint8_t reached = 1;
 
-    std::fill_n(ax.bmark, f->block_count, uint32_t{0});
-    ax.bmark[from] = reached;
+    std::fill_n(ax.inp, f->block_count, uint8_t{0});
+    ax.inp[from] = reached;
     for (uint32_t b = from; b < f->block_count; b++) {
-        if (ax.bmark[b] != reached || b == a->save_point ||
+        if (ax.inp[b] != reached || b == a->save_point ||
             (f->blocks[b].flags & vir::VirBlockFlagCold))
             continue;
         if (f->insns[alloc_block_last(f, b)].op == vir::Op::Ret)
@@ -169,9 +170,38 @@ static bool alloc_returns_without_frame(vir::Allocator *a, uint32_t from)
         /* (the blocks are in dominator order: a way out needs no edge back) */
         for (uint32_t k = ax.soff[b]; k < ax.soff[b + 1]; k++)
             if (ax.succ[k] > b)
-                ax.bmark[ax.succ[k]] = reached;
+                ax.inp[ax.succ[k]] = reached;
     }
     return false;
+}
+
+/* Of the calls that could save the registers themselves, those that seldom run do.  What lives across a call is
+   saved in a frame on every way through the function, and around the call only when it is made: cheaper
+   when the seldom calls together run on less than half of the ways.  Those in cold blocks do not count */
+void alloc_seldom_calls_keep(const vir::Allocator *a, uint8_t *saves)
+{
+    constexpr uint64_t most = vir::BLOCK_FREQUENCY_ENTRY / 2;
+    const vir::Function *f = a->function;
+    uint64_t often = 0;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+        if (k.flags & vir::VirBlockFlagCold)
+            continue;
+        for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+            if (!saves[i])
+                continue;
+            if (a->frequency[b] < most)
+                often += a->frequency[b];
+            else
+                saves[i] = 0;
+        }
+    }
+    if (often < most)
+        return;
+    for (const vir::Block &k : common::vspan(f->blocks, f->block_count))
+        if (!(k.flags & vir::VirBlockFlagCold))
+            std::fill_n(saves + k.first, k.insn_count, uint8_t{0});
 }
 
 /* A call that could save the registers itself does so only in front of the save point, and only when a usual

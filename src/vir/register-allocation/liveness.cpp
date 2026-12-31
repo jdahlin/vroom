@@ -365,7 +365,9 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                 if (fx.result != vir::VirRegisterNone && !ax.hint[i])
                     ax.hint[i] = VIR_ALLOC_HINT_REGISTER | fx.result;
             }
-            if (vir::op_is_call(in->op) && !cold) {
+            if (vir::op_is_call(in->op) && !cold &&
+                !(a->options && a->options->saves_registers &&
+                  a->options->saves_registers[i])) {
                 lastcall = i;
                 callloop = li != vir::BLOCK_NONE;
                 if (callloop && calls_from != b) {

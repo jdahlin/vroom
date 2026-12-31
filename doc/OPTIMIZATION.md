@@ -359,7 +359,7 @@ up.  An option overrides the level whatever their order.
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
 | `-freorder-blocks` | `-O1` | what a branch seldom goes to stands behind the other blocks, and the function's return in front of it: a way for a null pointer or a negative number, one that returns an error, one that calls or returns where the other goes on (`vir/branch-prediction.cpp`; GCC's chances), where fewer jumps are taken then |
-| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp); x86-64: a call in a cold block saves the registers that live across it itself where the usual way has no frame |
+| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp); x86-64: a call that is seldom made (in a cold block, or on less than half of the ways) saves the registers that live across it itself where the usual way has no frame |
 | `-finline`, `-finline-functions` | `-O1` | calls of functions of the unit are inlined (`-fno-inline`, `-fno-inline-functions`: only `always_inline` ones; `__NO_INLINE__` is then defined).  As clang, `-f[no-]inline` decides where both are given, whatever their order |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fslp-vectorize` (`-ftree-slp-vectorize`) | `-O2` | straight code in lanes (`slp`) |
