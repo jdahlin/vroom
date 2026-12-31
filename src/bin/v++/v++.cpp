@@ -18,16 +18,17 @@
 #include <stdlib.h>
 #include <sys/wait.h>
 #include <unistd.h>
-static int hack_main(int count, char **arguments);
+int hack_main(int, char **, int (*)(int, char **));
+static int real_main(int count, char **arguments);
 int main(int c, char **a)
 {
-    int r = hack_main(c, a);
+    int r = hack_main(c, a, real_main);
     fflush(stderr);
     while (wait(nullptr) > 0)
         ;
     return r;
 }
-static int hack_main(int count, char **arguments)
+static int real_main(int count, char **arguments)
 {
     /* (a deep expression nests as deep in the compiler) */
     port::stack_limit_raise(16u << 20);
@@ -38,3 +39,4 @@ static int hack_main(int count, char **arguments)
         return vxx::batch_run(process.line);
     return vxx::program_run(process.line, {.process_ends = true});
 }
+

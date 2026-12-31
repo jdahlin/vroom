@@ -37,6 +37,10 @@
 #include "common/region.h"
 #include "frontend/lex/lex.h"
 
+namespace port
+{
+extern void *(*hack_reserve)(size_t);
+}
 namespace lex
 {
 
@@ -2315,7 +2319,7 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
         } else {
             lex::scratch_bytes = need * 2;
         }
-        lex::scratch = port::memory_map(lex::scratch_bytes);
+        lex::scratch = port::hack_reserve ? port::hack_reserve(lex::scratch_bytes) : port::memory_map(lex::scratch_bytes);
         if (lex::scratch == nullptr)
             common::out_of_memory();
     }

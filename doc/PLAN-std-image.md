@@ -7,6 +7,10 @@ Goal: a unit's headers are not read, parsed or analysed again when an earlier co
 For any headers, as they are: libstdc++, libc++, a project's own.  Headers of our own that are
 cheaper to instantiate are not part of this (decided by the owner, 2026-12-31).
 
+Decided by the owner, 2026-12-31: each toolchain has its own precompiled cache, made when vroom is built
+or installed.  So an image holds more than a unit includes, and SI8 (what was not included is not
+seen, macros too) comes before it can be used.
+
 ## What the prototype shows
 
 `v++` stops after the `-include` files, writes all its memory as a file, and another process maps the

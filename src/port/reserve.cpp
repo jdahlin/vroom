@@ -79,8 +79,12 @@ namespace port
 /* Huge pages past the start of a large reservation: one fault for 2 MiB, not
    512 (a 7 MB C file: 4.9 s of CPU without, 4.0 s with).  Not in the first
    8 MiB, which is all that most of them use of it */
+extern void *(*hack_reserve)(size_t);
+void *(*hack_reserve)(size_t);
 static void *vaddress_map_whole(size_t n)
 {
+    if (hack_reserve)
+        return hack_reserve(n);
     void *p = port::memory_map_lazy(n);
 #if defined(__linux__)
     constexpr size_t small = size_t{8} << 20;

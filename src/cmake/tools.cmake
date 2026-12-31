@@ -5,9 +5,9 @@
 vcc_objects(driver SOURCES bin/driver/process-line.cpp bin/driver/output.cpp)
 vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/debug-bundle.cpp)
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
-vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
+vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp bin/v++/image-hack.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld} -no-pie)
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
 # vrustc: rustc's command line on the library

@@ -118,4 +118,34 @@ The last looks like the one to skip, but is not: left to the caller (`HACK_ONCE=
 falls from 0.97 to 0.51 s, the callers' passes rise from 0.77 to 1.60 s, and the compile from 4.02 to
 4.85 s.  Small functions are cheaper to optimize before they are copied into large ones.
 
+## Where `-O0` goes, against FTLC
+FTLC with symbols is the port's `symbols` feature (`vcpkg install ftlc[symbols]`: `tools/ftlc/ftlc-symbols`,
+the same instructions and output as the published binary).  One core, index-cpp:
+
+| | v++ (`-c`) | FTLC (linked) |
+|---|---|---|
+| instructions | 23.4 G | 2.9 G |
+| instructions for each function emitted | 578,000 | 308,000 |
+| functions emitted | 40,534 | 9,368 |
+| of them libstdc++'s own | 32,504 | |
+| of at most 48 bytes | 24,493 | |
+| distinct machine code, call targets left out | 5,876 | |
+| share: parse and analyse / the rest | 51 / 49 % | 53 / 47 % (16 % not attributed) |
+
+Both spend about half in the front end: there is no single slow stage, v++ does more in each.
+The commonest functions are `_Tuple_impl`, `_Head_base`, `get`, `_M_head`, `unique_ptr`'s and
+`function`'s layers, 400 to 1,600 of each.  FTLC's library has none of these layers.
+
+Leads that keep the semantics:
+1. machine code reused for a function whose VIR is one emitted before but for the symbols: 85 % of the
+   functions repeat a shape.  The cache of pipeline results does nothing below `-O2` today;
+2. four passes run at `-O0` (`fold-constants`, `slot-forwarding`, `dead-stores`, `address-sink`): 136 ms of the timer build;
+3. the bodies of those layers in the front end: each is still instantiated, since its errors must be reported.
+
+## An image of every standard header
+`<bits/stdc++.h>`, C++17, in the prototype: made in 0.2 s, 130 MB (C++20 163 MB, C++23 173 MB); one
+for each edition and level tried.  A file of three headers: 45 to 20 ms.  index-cpp: the same time with and
+without (2.0 s, 3.2 s) and the same object.  Not usable for any file yet: macros of headers that were
+not included are defined (`assert`, `INT_MAX`); names were not tested properly.
+
 No test suite has run on this branch.

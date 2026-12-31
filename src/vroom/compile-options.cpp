@@ -11,6 +11,8 @@
 
 #include "predefined-macros.h"
 
+#include <string.h>
+__attribute__((weak)) bool hack_image_on();
 namespace vroom
 {
 
@@ -360,8 +362,8 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     const PreprocessorOptions &asked = job.preprocessor;
     pp::Opts &options = setup.options;
     options.main = source_name(job, storage);
-    options.main_src = source.text;
-    options.main_len = source.size;
+    options.main_src = hack_image_on && hack_image_on() ? "" : source.text;
+    options.main_len = hack_image_on && hack_image_on() ? 0 : source.size;
     options.cwd = storage.text_copy(job.place.directory).data();
     options.listing_fd = outputs.listing;
     options.errfd = -1; /* (the records are read, not written) */
@@ -429,6 +431,15 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
 
 /* ---- the front ends ---- */
 
+} // namespace vroom
+__attribute__((weak)) void hack_boundary();
+namespace vroom
+{
+static void hack_stop(void *, const char **path, const char **)
+{
+    hack_boundary();
+    *path = strdup(*path);
+}
 cplusplus::CompileOptions cxx_options(const CompileJob &job,
                                       const PreprocessorSetup &setup,
                                       const SourceText &source,
@@ -457,6 +468,11 @@ cplusplus::CompileOptions cxx_options(const CompileJob &job,
         static_cast<int>(setup.embed_directories.size());
     options.preprocessed_input = job.source.is_preprocessed;
     options.module_unit = job.source.is_module_unit;
+    if (hack_image_on && hack_image_on()) {
+        static bool missed;
+        options.boundary = hack_stop;
+        options.boundary_missed = &missed;
+    }
     return options;
 }
 
