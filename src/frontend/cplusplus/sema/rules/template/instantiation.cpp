@@ -88,7 +88,7 @@ static unsigned long long hack_inner_f;
 struct HackTimedF {
     Context &c; Function p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f; bool had;
     HackTimedF(Context &c, Function p) : c(c), p(p) { hack_inner_f = 0; had = static_cast<bool>(p.body()); }
-    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { DiagnosticText out; if (auto m = p.member_of()) c.append_type(out, Type::of_class(*m)); out.append(" "); if (auto f = p.specialization()) c.format(out, "{}", TemplateBindings{*f}); size_t k = 1; const char *y = "?"; if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s %llu ", (int)k, y, t - hack_inner_f); hack_text(out); } hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
+    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { hack_body_time[Declaration(p).index().hashed() & 0x3fffff] += (t - hack_inner_f) / 100; DiagnosticText out; if (auto m = p.member_of()) c.append_type(out, Type::of_class(*m)); out.append(" "); if (auto f = p.specialization()) c.format(out, "{}", TemplateBindings{*f}); size_t k = 1; const char *y = "?"; if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s %llu ", (int)k, y, t - hack_inner_f); hack_text(out); } hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
 };
 #endif
 Checked TemplateRules::define(Function used)

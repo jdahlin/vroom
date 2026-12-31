@@ -94,4 +94,28 @@ FTLC has a standard library of its own, in the compiler as an analysed image; v+
 libstdc++, whose layers are most of the 40,534 functions.  FTLC's cache of compiled runtime
 functions hardly counts: 1.40 s without it.
 
+## Would a precompiled std help index-cpp?
+Little.  Its work is the library's templates on its own types.  Timer build, one core, `-O2`:
+
+| What a precompiled std could take | Of | Share |
+|---|---|---|
+| instantiated classes and bodies that name no type of the program: 170 ms | 960 ms | 18 % |
+| functions optimized before inlining whose VIR an unrelated program also has: 13 ms | 934 ms | 1.4 % |
+
+The second row matches functions by content, with callees by name (`HACK_PORTABLE`), against a
+program that uses the containers, algorithms and streams on 20 types.  Control: that program with
+other declarations in front finds 6,438 of its 6,448 distinct functions, so the keys do carry over.
+The same control says that a cache of the project's own earlier compiles would hit nearly always.
+
+## Work whose result is not used
+| | Time | Count |
+|---|---|---|
+| bodies analysed and never lowered (many only answer a constant expression) | 54 of 582 ms | 7,215 of 46,661 |
+| functions optimized before inlining and then neither inlined nor emitted | 18 of 930 ms | 18,693 of 46,664 |
+| functions called from one place, optimized alone and again in the caller | 452 ms | 17,130 |
+
+The last looks like the one to skip, but is not: left to the caller (`HACK_ONCE=1,225`), the reduction
+falls from 0.97 to 0.51 s, the callers' passes rise from 0.77 to 1.60 s, and the compile from 4.02 to
+4.85 s.  Small functions are cheaper to optimize before they are copied into large ones.
+
 No test suite has run on this branch.

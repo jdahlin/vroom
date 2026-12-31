@@ -18,6 +18,7 @@
 namespace cplusplus::sema
 {
 /* HACK: the unit in parts */
+extern uint32_t hack_body_time[1 << 22];
 extern int hack_parts, hack_part, hack_forks;
 void hack_disown(uint32_t end);
 bool hack_split(uint32_t declaration);

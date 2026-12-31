@@ -87,6 +87,7 @@ template <typename Tag> class Index
     {
         return number - 1;
     }
+  public: /* HACK */
     static constexpr Index numbered(uint32_t number)
     {
         Index made;

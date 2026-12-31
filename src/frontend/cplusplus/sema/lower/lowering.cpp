@@ -283,6 +283,23 @@ void Lowering::translation_unit(const char *main_path)
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+#ifdef HACK_TIMED
+    unsigned long long used = 0, unused = 0, n = 0, u = 0;
+    for (uint32_t i = 1; i < context.next_declaration().hashed() && i < (1u << 22); i++) {
+        if (!hack_body_time[i])
+            continue;
+        const DeclarationIndex at = DeclarationIndex::numbered(i);
+        if (symbols[at]) { used += hack_body_time[i]; n++; }
+        else {
+            unused += hack_body_time[i]; u++;
+            size_t k = 1; const char *y = "?";
+            Declaration d = context.declaration(at);
+            if (!(d.name() == Name{0})) y = context.spelling(d.name(), &k);
+            fprintf(stderr, "UNUSED %u %.*s\n", hack_body_time[i], static_cast<int>(k), y);
+        }
+    }
+    fprintf(stderr, "PHASE bodies-lowered %llu %llu\nPHASE bodies-never-lowered %llu %llu\n", used * 100, n, unused * 100, u);
+#endif
 }
 
 /* the implicit instantiations that are emitted though nothing here uses them:
