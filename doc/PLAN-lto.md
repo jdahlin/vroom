@@ -130,6 +130,30 @@ programs, against gcc: 1.3% more (3.1% before); against clang: 0.6% more (2.4% b
 | gcc 15 | 1411 M | 1808 M | 2176 M | 1429 M | 1624 M | 2847 M |
 
 Cycles moved less: 1% fewer over the 8 layouts, where clang takes 1% and gcc 5% fewer than v++ now does.  The 37 programs are not measured again.
+
+Then branches: a choice between two constants one apart, or 0 and a power of two, is computed (`if-conversion`), and branches are guessed
+(`vir/branch-prediction.cpp`), so that what seldom runs stands last (`-freorder-blocks`).  The same programs, millions of
+instructions, of taken branches and of user cycles; cycles are the mean of 8 layouts, the best of 4 or 5 runs in each, two builds in turn:
+
+| | `js` | `nb` | `ob` | `co` | `cp` | `lst` |
+|---|---|---|---|---|---|---|
+| v++, instructions | 1490 | 1878 | 2127 | 1423 | 1664 | 2799 |
+| gcc 15, instructions | 1402 | 1808 | 2176 | 1429 | 1625 | 2847 |
+| v++ before, taken | 203 | 237 | 228 | 127 | 189 | 327 |
+| v++, taken | 191 | 212 | 221 | 126 | 179 | 302 |
+| gcc 15, taken | 170 | 196 | 222 | 126 | 163 | 306 |
+| v++, cycles against before | -2.9% | -2.3% | -0.4% | -1.6% | -3.8% | -3.9% |
+| gcc 15, cycles against v++ | -3.9% | -3.6% | +0.6% | -7.9% | -3.4% | +0.5% |
+
+In the mean v++ takes 2.5% fewer cycles than before and gcc 3.0% fewer than v++ (standard errors 0.5 to 2% for a program).  Text and
+read-only data: 5.30 MB, and 6.82 MB with `-flto`.  CPython's own tests pass with and without `-flto` (48,281 run).
+The 37 programs are not measured again.  Built, measured and left out, each for more cycles:
+
+- Moving the seldom blocks that stand behind a return as well: `ob` +3%.
+- Aligning only the heads of true loops: `ob` +3%.  Aligning places that are jumped back to helps too.
+- Letting a call on less than half of the ways save its registers itself, not only one in a cold block: 0.1 to 0.5% fewer
+  instructions in four of the six programs (0.7% more in `js`), but 1.0% more cycles in the mean (five of six slower) and 0.5% more text.
+
 Left in `js`: `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
 
 #### Stockfish 2026-12-29
