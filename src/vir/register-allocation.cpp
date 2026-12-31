@@ -179,23 +179,12 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
             ge = sm;
         }
     }
-    /* (before the sweep: a value has no need of a saved register for a call that saves it) */
-    const bool shrinks = opt && opt->shrink;
-    if (shrinks && opt->saves_registers)
-        alloc_seldom_calls_keep(a, opt->saves_registers);
-    a->save_point =
-        shrinks ? vir::alloc_save_point_find(a, opt) : vir::BLOCK_NONE;
-    if (a->failed)
-        return false;
-    if (shrinks && opt->saves_registers)
-        alloc_saving_calls_choose(a, opt->saves_registers);
     vir::alloc_value_blocks_build(a);
     alloc_webs_build(a);
     if (!vir::alloc_liveness_sweep(a)) {
         if (a->failed)
             return false;
         a->linear = true;
-        a->save_point = vir::BLOCK_NONE;
         out->statistics.linear = 1;
         alloc_webs_build(a);
         if (!vir::alloc_liveness_sweep(a))
@@ -203,6 +192,13 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     }
     vir::alloc_webs_loops_trim(a);
     out->statistics.pool = a->pool_count;
+    a->save_point = opt && opt->shrink && !a->linear
+                        ? vir::alloc_save_point_find(a, opt)
+                        : vir::BLOCK_NONE;
+    if (a->failed)
+        return false;
+    if (opt && opt->saves_registers)
+        alloc_saving_calls_choose(a, opt->saves_registers);
     const bool entry_needs_frame = a->save_point == 0;
     if (entry_needs_frame)
         a->save_point = vir::BLOCK_NONE;

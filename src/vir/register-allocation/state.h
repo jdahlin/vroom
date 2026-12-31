@@ -262,7 +262,6 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term);
 
 /* save-point.cpp */
 uint32_t alloc_save_point_find(vir::Allocator *a, const vir::AllocOptions *opt);
-void alloc_seldom_calls_keep(const vir::Allocator *a, uint8_t *saves);
 void alloc_saving_calls_choose(vir::Allocator *a, uint8_t *saves);
 uint32_t alloc_save_point_spills(vir::Allocator *a, uint32_t s);
 

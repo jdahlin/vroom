@@ -1,12 +1,12 @@
 /* A value read in a loop, with calls that lie between it and the loop in the order of the blocks but on another way,
- * lives across no call: it stays in a register (a rare call saves the pointers that live across it, 64 bits each).
+ * lives across no call: it stays in a register.
  *
  * Why: such a value was taken to cross them by the order of the blocks alone; V8's typed arrays' Fill wrote it to the
  * stack in eight places.
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * NO-MATCH: fill: mov[blzs]\S*\t[^\n]*\(%rsp\)
+ * NO-MATCH: fill: \(%rsp\)
  */
 extern "C" void *memset(void *, int, unsigned long); [[noreturn]] void abort_();
 long convert(double);
