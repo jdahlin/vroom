@@ -83,11 +83,12 @@ Checked TemplateRules::defaulted_validly(Function used)
 }
 
 #ifdef HACK_TIMED
+static void hack_text(const DiagnosticText &out) { fwrite(out.text(), 1, out.size(), stderr); fputc(10, stderr); }
 static unsigned long long hack_inner_f;
 struct HackTimedF {
     Context &c; Function p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f; bool had;
     HackTimedF(Context &c, Function p) : c(c), p(p) { hack_inner_f = 0; had = static_cast<bool>(p.body()); }
-    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { size_t n = 1, k = 1; const char *x = "?", *y = "?"; if (auto m = p.member_of()) if (!(Declaration(*m).name() == Name{0})) x = c.spelling(Declaration(*m).name(), &n); if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s::%.*s@%u %llu\n", (int)n, x, (int)k, y, p.where().token_number(), t - hack_inner_f); } hack_inner_f = outer + t; }
+    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { DiagnosticText out; if (auto m = p.member_of()) c.append_type(out, Type::of_class(*m)); out.append(" "); if (auto f = p.specialization()) c.format(out, "{}", TemplateBindings{*f}); size_t k = 1; const char *y = "?"; if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s %llu ", (int)k, y, t - hack_inner_f); hack_text(out); } hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
 };
 #endif
 Checked TemplateRules::define(Function used)
@@ -3085,18 +3086,18 @@ void TemplateRules::keep_default_initializers(Class made)
 }
 
 #ifdef HACK_TIMED
-static unsigned long long hack_inner;
 struct HackTimed {
-    Context &c; Class p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner;
-    HackTimed(Context &c, Class p) : c(c), p(p) { hack_inner = 0; }
-    ~HackTimed() { unsigned long long t = __builtin_ia32_rdtsc() - t0; size_t n; const char *x = c.spelling(Declaration(p).name(), &n); fprintf(stderr, "IC %.*s %llu\n", (int)n, x, t - hack_inner); hack_inner = outer + t; }
+    Context &c; Class p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f;
+    Class m;
+    HackTimed(Context &c, Class p, Class m) : c(c), p(p), m(m) { hack_inner_f = 0; }
+    ~HackTimed() { unsigned long long t = __builtin_ia32_rdtsc() - t0; DiagnosticText out; c.append_type(out, Type::of_class(m)); fprintf(stderr, "IC x %llu ", t - hack_inner_f); hack_text(out); hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
 };
 #endif
 Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
 #ifdef HACK_TIMED
-    HackTimed hack(context, pattern);
+    HackTimed hack(context, pattern, made);
 #endif
     /* (clang: a class explicitly instantiated is where it is named) */
     Location named_at =
@@ -4169,10 +4170,6 @@ Checked TemplateRules::instantiate_member_alias(Substitution &substitution,
 Checked TemplateRules::instantiate_member(Substitution &substitution,
                                           Class made, Declaration member)
 {
-#ifdef HACK_TIMED
-    struct T { Context &c; Class m; Declaration d; unsigned long long t0 = __builtin_ia32_rdtsc();
-        ~T() { size_t n, k; const char *x = c.spelling(Declaration(m).name(), &n), *y = d.name() == Name{0} ? "?" : c.spelling(d.name(), &k); if (d.name() == Name{0}) k = 1; fprintf(stderr, "IM %.*s::%.*s/%d@%u %llu\n", (int)n, x, (int)k, y, (int)d.kind(), d.where().token_number(), __builtin_ia32_rdtsc() - t0); } } timed{context, made, member};
-#endif
     Location at = member.where();
     if (auto property = member.as_property())
         return instantiate_property(substitution, *property);
