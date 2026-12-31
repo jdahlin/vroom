@@ -18,7 +18,7 @@ These programs were built by `v++` and then ran their own tests. If yours is of 
 
 SQLite, Stockfish, OpenTTD, zlib, libpng, and a dozen C++ libraries such as simdjson and fmt also build.
 
-Some of them have been built for [WebAssembly](platforms.md#webassembly), and run under Node.js:
+Some of them have been built for [WebAssembly](platforms/webassembly.md), and run under Node.js:
 
 | Program | Result |
 | --- | --- |
