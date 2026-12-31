@@ -17,6 +17,7 @@
  */
 module;
 
+#include "common/hack-phase.h"
 #include "port/jump.h"
 #include <algorithm>
 #include <array>
@@ -799,8 +800,10 @@ static void virbuild_walked_keep(CodegenContext *e, uint32_t s)
         functions->always_inline_note();
 }
 
+static HackPhase h_save{"function_save"};
 bool virbuild_function_save(CodegenContext *e, uint32_t s)
 {
+    HackIn hack_in{h_save};
     const int untag_depth = e->volatile_untag_depth;
 
     e->vir_try = e->saves_functions = true;
@@ -819,8 +822,10 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
     return built;
 }
 
+static HackPhase h_pre{"load+inline+passes"};
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 {
+    HackIn hack_in{h_pre};
     /* (C's function that failed is walked again, with most of its locals in their slots) */
     if (e->vir_local_variable_max && !e->compile_context->from_ast_builder &&
         !e->compile_context->has_no_bodies)
@@ -846,11 +851,13 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     return true;
 }
 
+static HackPhase h_low{"lower"};
 /* s's VIR as the target's records; false: why.  Whatever fails in a lowering, from its first instruction, comes
    back here: the build's own frame, where a failure jumped until now, has returned */
 static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
                                     const char **why)
 {
+    HackIn hack_in{h_low};
     const bool is_x64 = target_is_x64(e->compile_context);
 
     e->vir_failure_reason = nullptr;
@@ -882,8 +889,10 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
     return ok;
 }
 
+static HackPhase h_try{"function_try"};
 bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
+    HackIn hack_in{h_try};
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
     bool timed =
@@ -1035,6 +1044,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
     return false;
 }
 
+static HackPhase h_chk{"allocation_check"};
 /* The allocation of f checked, on both targets and at every level: a wrong one must
  * not become a wrong program.  False: the failures are in the builder's
  * failure_detail, the first one, and all on stderr. */
@@ -1042,6 +1052,7 @@ bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                const vir::TargetRegisters *registers,
                                bool returns_twice)
 {
+    HackIn hack_in{h_chk};
     VirbuildContext *context = e->vir_builder;
 
     if (e->unit->options->vir_aid.no_check)

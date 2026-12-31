@@ -535,13 +535,13 @@ void eh_frame_emit(as::Context *a)
                        static_cast<uint32_t>(f->is_simple) << 29 |
                        f->return_address_register << 1 | f->uses_b_key;
         rank[i] = personality << 47 | encodings << 31 | key;
-        uint32_t k = i;
-        while (k > 0 && rank[ord[k - 1]] > rank[i]) {
-            ord[k] = ord[k - 1];
-            k--;
-        }
-        ord[k] = i;
+        ord[i] = i;
     }
+    /* (by index where the keys are equal: the order they were made in) */
+    std::sort(ord, ord + a->frame_descriptions.size(),
+              [rank](uint32_t x, uint32_t y) {
+                  return rank[x] < rank[y] || (rank[x] == rank[y] && x < y);
+              });
     for (uint32_t oi = 0; oi < a->frame_descriptions.size(); oi++) {
         uint32_t i = ord[oi];
         as::FrameDescription *f = &a->frame_descriptions[i];
@@ -895,8 +895,7 @@ void eh_frame_emit(as::Context *a)
             uint32_t type;
             as::Value v;
         } *fix = static_cast<decltype(fix)>(common::region_push(
-              &a->definitions, sizeof *fix * (nfix + 1), 8)),
-          t{};
+              &a->definitions, sizeof *fix * (nfix + 1), 8));
 
         for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
@@ -913,15 +912,9 @@ void eh_frame_emit(as::Context *a)
             fix[n].off = ptr.off,
             fix[n].type = pointer_relocation(x86, ptr.size, ptr.relative),
             fix[n++].v = ptr.v;
-        for (uint32_t i = 1; i < n; i++) {
-            uint32_t k = i;
-            t = fix[i];
-            while (k > 0 && fix[k - 1].off > t.off) {
-                fix[k] = fix[k - 1];
-                k--;
-            }
-            fix[k] = t;
-        }
+        std::sort(fix, fix + n, [](const auto &x, const auto &y) {
+            return x.off < y.off;
+        });
         for (const auto &entry : common::vspan(fix, n))
             obj::elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
                            entry.v);

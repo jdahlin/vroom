@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64.cppm) */
 module;
 
+#include "common/hack-phase.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -1140,8 +1141,10 @@ static bool x64_frame_is_made_later(CodegenContext *e)
     return later;
 }
 
+static HackPhase h_print{"x64_print"};
 void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
+    HackIn hack_in{h_print};
     cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators

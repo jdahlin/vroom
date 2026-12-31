@@ -4,6 +4,7 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 module;
 
+#include "common/hack-phase.h"
 #include <string_view>
 #include <algorithm>
 #include <array>
@@ -1242,8 +1243,10 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->fragment_current = a->fragment_previous = text_sec;
 }
 
+static HackPhase h_snip{"snippet_assemble"};
 int snippet_assemble(as::Context *a, const char *text, size_t len)
 {
+    HackIn hack_in{h_snip};
     obj::ElfObj *o = a->object;
     if (a->failed)
         return -1;
@@ -1308,8 +1311,10 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
     return 0;
 }
 
+static HackPhase h_end{"as_end"};
 int as_end(as::Context *a)
 {
+    HackIn hack_in{h_end};
     obj::ElfObj *o = a->object;
     if (a->condition_count &&
         (!a->failed ||

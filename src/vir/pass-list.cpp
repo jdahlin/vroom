@@ -621,6 +621,9 @@ bool bisect_item(const vir::PassContext *ctx, const char *pass,
     return run;
 }
 
+#ifdef HACK_TIMED
+static struct Times { struct Row { const char *name; unsigned long long t, n, c; } rows[256]; ~Times() { for (Row &r : rows) if (r.n) fprintf(stderr, "PASS %s %llu %llu %llu\n", r.name, r.t, r.n, r.c); } } times;
+#endif
 bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
               char *err, size_t n)
 {
@@ -638,7 +641,13 @@ bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
         (p->flags & vir::VirPassLoops) && vir::cfg_build(f) && !f->has_loops;
     if (passes_by && !check)
         return false;
+#ifdef HACK_TIMED
+    unsigned long long hack_t = __builtin_ia32_rdtsc();
+#endif
     bool changed = p->run(f, ctx);
+#ifdef HACK_TIMED
+    for (auto &r : times.rows) if (!r.name || !strcmp(r.name, p->name)) { r.name = p->name; r.t += __builtin_ia32_rdtsc() - hack_t; r.n++; r.c += changed; break; }
+#endif
     x->check_analyses = false;
 
     if (passes_by && changed)
