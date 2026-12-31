@@ -13,20 +13,22 @@ generator, assembler and linker, behind the programs `v++`, `vasm` and `vlink`.
   there is no fallback.
 
 ## Read when
+`doc/manual/development/` is the developer section of https://vroom.readthedocs.io.  Rules for
+working on vroom are written there, once; here is only what every task needs.
 
 | You are about to | Read |
 | --- | --- |
 | look for code | `src/README.md` (the tree and file map), then the module's `README.md`; update it when what it says changes |
-| write code | `doc/STYLE.md`; under `sema/` also `doc/STYLE-sema.md` |
+| write code | `doc/manual/development/code.md`, and `doc/STYLE.md`; under `sema/` also `doc/STYLE-sema.md` |
 | make a design choice | `doc/DECISIONS.md` (what the owner has decided); every other document: `doc/README.md` |
 | change VIR or a pass | `doc/SPEC-vir.md`, `doc/OPTIMIZATION.md` |
 | fix a miscompile, or redesign a part of the code generator | `doc/CODEGEN-miscompiles.md` |
 | write or run tests | `doc/TESTING.md` |
-| change what a user can see | `doc/HOWTO-update-manual.md` |
+| add an option, warning, pass, instruction or language feature | `doc/manual/development/changes.md`: the code, the tests and the manual's pages of each |
 | build a real project | `doc/HOWTO-project-bringup.md` |
-| file or fix an issue, or leave a `TODO` | `doc/HOWTO-issues.md` |
-| land a pull request, or look at a CI failure | `doc/CI.md` |
-| answer review comments | `doc/HOWTO-review.md` |
+| file or fix an issue, or leave a `TODO` | `doc/manual/development/issues.md` |
+| land a pull request, answer a review or look at a CI failure | `doc/manual/development/pull-requests.md` |
+| write a page of the manual | `doc/STYLE-docs.md`, `doc/manual/README.md` |
 
 ## Goals and constraints (from the user)
 - Every part is state of the art in performance: SIMD, parallel, minimal allocation, mmap,
@@ -111,7 +113,7 @@ An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the
 ## Working
 - A change that a user can see updates `doc/manual/` in the same pull request: a new option,
   warning, VIR instruction, pass or language feature, a changed default, a limit that is gone.
-  `doc/HOWTO-update-manual.md` says which pages.
+  `doc/manual/development/changes.md` says which pages.
 - A miscompile fix adds an entry to `doc/CODEGEN-miscompiles.md`, with a test that was seen to
   fail without it.
 - What you find and do not fix is a GitHub issue, not a Markdown file (no `TODO.md`,

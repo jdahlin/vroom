@@ -7,11 +7,11 @@ The source is in [`src/`](https://github.com/jdahlin/vroom/tree/main/src), and i
 | Directory | Has |
 |---|---|
 | `frontend/lex/`, `frontend/pp/` | The lexer and the preprocessor |
-| `frontend/cplusplus/` | C++: the parser, and in `sema/` the analysis |
+| `frontend/cplusplus/` | C and C++: the parser, and in `sema/` the analysis |
 | `frontend/cplusplus/sema/lower/` | From C++ to VIR |
-| `frontend/c/` | C |
+| `frontend/cplusplus/c/` | What's only for C |
 | `frontend/rust/` | Rust |
-| `codegen/` | From C to VIR, and the list of passes |
+| `codegen/` | From C to VIR, from VIR to a file, and the list of passes |
 | `vir/` | VIR: the passes in `pass/`, the verifier, the interpreter, and the choice of registers |
 | `arch/x64/`, `arch/a64/`, `arch/wasm/` | Everything about one kind of processor |
 | `diag/` | Errors and warnings, and how they're printed |

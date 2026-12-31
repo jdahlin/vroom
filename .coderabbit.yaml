@@ -1,6 +1,6 @@
 # CodeRabbit's review settings: the project's rules, so that it does not
 # suggest what AGENTS.md forbids.  Agents handle its comments as
-# doc/HOWTO-review.md says.
+# doc/manual/development/pull-requests.md says.
 language: en-US
 tone_instructions: >-
   Terse. Report correctness bugs, missed error/cleanup paths, crashes on bad
