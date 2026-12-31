@@ -329,7 +329,8 @@ Checked TemplateRules::instantiation_state(Instantiation state) const
    function, whose definition a constant expression may need at once */
 Checked TemplateRules::use(Function used, Location at)
 {
-    HackShare hack_share(9);
+    /* (most are used already: nothing of theirs changes) */
+    HackShare hack_share(9, !used.body() ? used.instantiation() == Instantiation::NotBegun || used.has_undeduced_return() || used.is_defaulted() : used.is_defaulted() || context.body_waits(used));
     /* ([temp.inst]/4: a templated entity's own definition uses nothing: each
        instantiation of it does; a return type to deduce is needed in it) */
     if (context.scope().is_templated() && !used.has_undeduced_return())
@@ -2292,9 +2293,13 @@ bool TemplateRules::defined_within(Declaration pattern)
 Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    HackShare hack_share(8);
     Specializations published(context);
-    if (auto made = published.find(of, arguments)) {
+    /* (found without the lock when it is recorded in full) */
+    auto hack_made = published.find(of, arguments);
+    if (hack_made && !hack_made->declaration().as_class()->specialization())
+        hack_made = none_value;
+    HackShare hack_share(8, !hack_made);
+    if (auto made = hack_made ? hack_made : published.find(of, arguments)) {
         Class c = *made->declaration().as_class();
         /* (failed before, and reported then) */
         if (c.instantiation() == Instantiation::Diagnosed)
