@@ -90,8 +90,8 @@ Status answers_print(const Command &command, vroom::Diagnostics &diagnostics,
                      common::Buffer &text)
 {
     const vroom::Invocation &invocation = *command.parsed.invocation();
-    const auto &rust = std::get<vroom::RustOptions>(
-        std::get<vroom::SourceInput>(invocation.inputs[0]).language);
+    const auto &rust = *std::get_if<vroom::RustOptions>(
+        &std::get_if<vroom::SourceInput>(&invocation.inputs[0])->language);
     Status status = Status::Ok;
     for (const Question question : command.questions) {
         switch (question) {

@@ -324,7 +324,7 @@ static void finish(Reading &reading, const CommandLine &line)
     invocation.inputs.push_back(vroom::SourceInput{
         .path = reading.source, .language = rust, .outputs = {}});
     if (rust.part == vroom::RustPart::StandardLibrary)
-        std::get<vroom::SourceInput>(invocation.inputs[0]).outputs.main =
+        std::get_if<vroom::SourceInput>(&invocation.inputs[0])->outputs.main =
             reading.output;
 }
 
