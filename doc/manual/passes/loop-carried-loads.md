@@ -89,7 +89,7 @@ The store stays in the loop, because `a` might point to the same memory.
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-To turn it off, use [`-fno-hoist-loop-loads`](../options/other-optimizations.md).
+To turn it off, use [`-fno-hoist-loop-loads`](../options/hoist-loop-loads.md).
 
 ## Source
 

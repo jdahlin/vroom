@@ -36,7 +36,12 @@ Without any of these, `v++` compiles, links, and writes a program called `a.out`
 | [`-fno-threadsafe-statics`](options/threadsafe-statics.md) | leaves out the lock around local static variables |
 | [`-fno-elide-constructors`](options/elide-constructors.md) | copies objects that a function returns |
 | [`-fno-access-control`](options/access-control.md) | ignores `private` and `protected` |
-| [`-fchar8_t`, `-fno-operator-names`, and others](options/cxx-features.md) | turns single C++ features on or off |
+| [`-fno-char8_t`](options/char8.md) | makes `u8"text"` of `char`, as before C++20 |
+| [`-fno-operator-names`](options/operator-names.md) | makes `and`, `or`, and `not` ordinary names |
+| [`-fno-aligned-new`](options/aligned-new.md) | `new` ignores large alignments |
+| [`-fno-sized-deallocation`](options/sized-deallocation.md) | `delete` doesn't pass the size |
+| [`-fcheck-new`](options/check-new.md) | `new` checks whether it got memory |
+| [`-fno-use-cxa-atexit`](options/use-cxa-atexit.md) | destroys global objects by way of `atexit` |
 | [`-ftemplate-depth=N`, `-fconstexpr-steps=N`](options/template-limits.md) | limits the work done while compiling |
 | [`-fcheck-uninstantiated-templates`](options/uninstantiated-templates.md) | checks templates that nothing uses |
 | [`-fstrict-flex-arrays=N`](options/flexible-arrays.md) | says which arrays can be longer than they look |
@@ -93,7 +98,22 @@ Without any of these, `v++` compiles, links, and writes a program called `a.out`
 | [`-fno-finite-loops`](options/finite-loops.md) | keeps loops that have no effect |
 | [`-fno-delete-null-pointer-checks`](options/null-pointer-checks.md) | keeps checks for null that seem unnecessary |
 | [`-fno-omit-frame-pointer`](options/frame-pointer.md) | keeps the frame pointer for profilers |
-| [`-fno-shrink-wrap` and others](options/other-optimizations.md) | turns off one step of the optimizer |
+
+Each of these turns off one step of the optimizer, which helps when you look for the reason that a program goes wrong:
+
+| Option | Effect |
+| --- | --- |
+| [`-fno-rotate-loops`](options/rotate-loops.md) | a loop's test stays at the top |
+| [`-fno-shrink-wrap`](options/shrink-wrap.md) | registers are saved at the start of a function |
+| [`-fno-hoist-loop-constants`](options/hoist-loop-constants.md) | constants are loaded inside a loop |
+| [`-fno-hoist-loop-values`](options/hoist-loop-values.md) | a loop computes the same value in every round |
+| [`-fno-hoist-loop-addresses`](options/hoist-loop-addresses.md) | a loop computes the same address in every round |
+| [`-fno-hoist-loop-loads`](options/hoist-loop-loads.md) | a loop reads the same value in every round |
+| [`-fno-sink-increments`](options/sink-increments.md) | `p++` is computed before the last use of the old `p` |
+| [`-fno-address-clone`](options/address-clone.md) | accesses share one address |
+| [`-fno-carry-flags`](options/carry-flags.md) | overflow is found by comparing |
+| [`-fno-redundant-extensions`](options/redundant-extensions.md) | keeps conversions that change nothing |
+| [`-fno-sorted-tables`](options/sorted-tables.md) | a loop over a sorted table stays a loop |
 
 ## Add checks to the program
 
