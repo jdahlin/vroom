@@ -1092,6 +1092,10 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("early-returns", 13)},
+    {.name = "negative-arms",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("negative-arms", 13)},
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

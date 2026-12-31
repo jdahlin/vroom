@@ -313,6 +313,8 @@ bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* a jump to a block that only returns is a return (vir/pass/early-returns.cpp) */
 bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
+/* of two short ways that meet again, the one for a negative number is cold (vir/pass/negative-arms.cpp) */
+bool negative_arms_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);
