@@ -215,3 +215,16 @@ In code generation: optional-looking passes 5.4 % and value numbering 0.8 %, inl
 stack slots 1.9 % (`slots_pack` alone 1.45 %), printing 1.7 %, committing chunks 5.2 % (3.2 % assembling text).
 In lowering: mangling 3.0 %, constant evaluation 1.4 %, value numbering 0.9 %, `asked_of` 0.95 % and
 `SymbolAttributes::merge` 0.6 % in themselves; the rest is spread.
+
+### Cuts at `-O0`, one core
+| | best of six | instructions | text |
+|---|---|---|---|
+| before | 1.88 s | 21.64 G | 5.45 MB |
+| no slot packing, `asked_of` without copies (kept) | 1.80-1.83 s | 21.21 G | 5.48 MB |
+| ... and no slot-forwarding | 1.80 s | 20.92 G | 5.56 MB |
+| ... or no dead-stores | 1.82 s | 21.07 G | 5.56 MB |
+| ... or no fold-constants | 1.81 s | 21.05 G | 5.67 MB |
+
+The passes are left in: each gives 0.01-0.03 s, within the noise, and two are marked required.  (address-sink and the
+rest were measured on a busy machine and say nothing.)  The 350 tests pass with each.
+The split over processes, `HACK_LOWER=N` and `Ne`: `PLAN-parallel-pipeline.md`.

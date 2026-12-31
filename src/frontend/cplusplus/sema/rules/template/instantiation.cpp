@@ -586,6 +586,20 @@ void TemplateRules::undefined_instantiation(Declaration entity, Location at)
         context.note(from->where(), "explicit instantiation refers here");
 }
 
+/* HACK: always_inline or gnu_inline, its own or its pattern's */
+static bool hack_inlines(Declaration entity)
+{
+    if (auto kept = entity.kept_attributes(); kept && (kept->always_inline || kept->gnu_inline))
+        return true;
+    if (auto pattern = entity.instantiated_from(); pattern && hack_inlines(*pattern))
+        return true;
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                return hack_inlines(*pattern);
+    return false;
+}
+
 void TemplateRules::define_used(bool at_end)
 {
     /* (each definition may use others, and make objects of other classes) */
@@ -596,25 +610,31 @@ void TemplateRules::define_used(bool at_end)
         if (getenv("HACK_SAY"))
             fprintf(stderr, "part %d: %u waiting\n", hack_part, n);
         if (n > 1500) {
+            hack_number_closures(context);
+            hack_forked = true;
             int me = 0;
             for (int j = 1; j < hack_forks && !me; j++)
                 if (fork() == 0)
                     me = j;
             hack_child = me;
-            if (me) {
-                hack_disown(context.next_declaration().hashed());
-                hack_part = 1000;
-            }
+            hack_part = me;
+            hack_parts = hack_forks;
+            uint32_t turn = 0;
+            const auto ours = [&] { return static_cast<int>(turn++ % static_cast<uint32_t>(hack_forks)) == me; };
+            for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+                if (hack_split(i))
+                    hack_mark(i, !ours());
             for (uint32_t i = 0; i < n; i++) {
                 Declaration d =
                     context.declaration(context.used_instantiations[i].function);
                 auto f = d.as_function();
-                if (!f || f->explicitly() != Explicitly::No || f->body() || f->is_deleted() || hack_split(d.index().hashed()) ||
-                    f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()))
+                if (!f || f->explicitly() != Explicitly::No || f->is_deleted() || f->is_templated() || hack_split(d.index().hashed()) ||
+                    f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()) || hack_inlines(d) ||
+                    ((f->is_constructor() || f->name().is_destructor()) && f->object_class()->has_virtual_bases()))
                     continue;
-                const bool ours = static_cast<int>(i / 4 % static_cast<uint32_t>(hack_forks)) == me;
-                hack_mark(d.index().hashed(), !ours);
-                if (ours)
+                const bool mine = ours();
+                hack_mark(d.index().hashed(), !mine);
+                if (mine)
                     context.hack_forced.append(d.index());
             }
         }

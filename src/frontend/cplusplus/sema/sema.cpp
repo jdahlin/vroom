@@ -25,10 +25,20 @@ extern "C++" {
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 namespace cplusplus::sema
 {
 uint32_t hack_body_time[1 << 22];
 int hack_parts, hack_part, hack_forks = 1, hack_lowerers = 1;
+bool hack_forked;
+void hack_number_closures(Context &context)
+{
+    /* (the closure types' numbers first, the same in each) */
+    for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+        if (auto c = context.declaration(DeclarationIndex::numbered(i)).as_class())
+            if (auto closure = c->closure(); closure && !Context::closure_numbered(*closure))
+                (void)context.unit_number(closure->type());
+}
 static unsigned char hack_marks[1 << 24];
 void hack_disown(uint32_t end) { for (uint32_t i = 0; i < end; i++) if (hack_marks[i] == 1) hack_marks[i] = 2; }
 bool hack_split(uint32_t d) { return hack_parts && hack_marks[d]; }
@@ -204,6 +214,8 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
         sscanf(hack, "%d/%d/%d/%d", &context.part, &context.parts, &context.chunk, &hack_forks);
     if (const char *hack = getenv("HACK_LOWER")) {
         hack_lowerers = atoi(hack);
+        if (strchr(hack, 'e')) /* (Ne: before the instantiations the end of the unit makes) */
+            hack_forks = hack_lowerers;
         context.part = 0, context.parts = 1, context.chunk = 16;
     }
     hack_parts = context.parts, hack_part = context.part;

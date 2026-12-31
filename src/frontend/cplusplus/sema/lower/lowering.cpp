@@ -199,12 +199,8 @@ void Lowering::translation_unit(const char *main_path)
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
     /* HACK: from here on several processes, each with its share of the functions */
-    if (hack_lowerers > 1) {
-        /* (the closure types' numbers first, the same in each) */
-        for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
-            if (auto c = context.declaration(DeclarationIndex::numbered(i)).as_class())
-                if (auto closure = c->closure(); closure && !Context::closure_numbered(*closure))
-                    (void)context.unit_number(closure->type());
+    if (hack_lowerers > 1 && !hack_forked) {
+        hack_number_closures(context);
         int me = 0;
         for (int j = 1; j < hack_lowerers && !me; j++)
             if (fork() == 0)

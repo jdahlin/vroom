@@ -1010,7 +1010,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         bool named = false;
         for (Variable other : named_locals)
             named = named || other == v;
-        if (!shared || named)
+        if (!shared || named || (hack_lowerers > 1 && hack_split(lowered->index().hashed())))
             back_end.keep(*symbols[v.index()]);
         /* ([impl.clang]: without optimization one nothing reads is there
            when its function is) */
