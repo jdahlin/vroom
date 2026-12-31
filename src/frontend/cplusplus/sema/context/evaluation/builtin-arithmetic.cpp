@@ -32,11 +32,9 @@ static Optional<VfoldOp> integer_operation_of(BuiltinId id)
     case BuiltinId::Ctzg:
         return VfoldCtz;
     case BuiltinId::Ffs:
-    case BuiltinId::StdcFirstTrailingOne:
         return VfoldFfs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
         return VfoldPopcount;
     case BuiltinId::Parity:
         return VfoldParity;
@@ -48,41 +46,6 @@ static Optional<VfoldOp> integer_operation_of(BuiltinId id)
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
         return VfoldBitreverse;
-    default:
-        return none_value;
-    }
-}
-
-/* ... of its vfold_stdc ([stdbit.h.syn]) */
-static Optional<VfoldStdcKind> stdc_operation_of(BuiltinId id)
-{
-    switch (id) {
-    case BuiltinId::StdcLeadingZeros:
-        return VfoldStdcLeadingZeros;
-    case BuiltinId::StdcLeadingOnes:
-        return VfoldStdcLeadingOnes;
-    case BuiltinId::StdcTrailingOnes:
-        return VfoldStdcTrailingOnes;
-    case BuiltinId::StdcFirstLeadingZero:
-        return VfoldStdcFirstLeadingZero;
-    case BuiltinId::StdcFirstLeadingOne:
-        return VfoldStdcFirstLeadingOne;
-    case BuiltinId::StdcFirstTrailingZero:
-        return VfoldStdcFirstTrailingZero;
-    case BuiltinId::StdcCountZeros:
-        return VfoldStdcCountZeros;
-    case BuiltinId::StdcBitWidth:
-        return VfoldStdcBitWidth;
-    case BuiltinId::StdcHasSingleBit:
-        return VfoldStdcHasSingleBit;
-    case BuiltinId::StdcBitCeil:
-        return VfoldStdcBitCeil;
-    case BuiltinId::StdcBitFloor:
-        return VfoldStdcBitFloor;
-    case BuiltinId::StdcRotateLeft:
-        return VfoldStdcRotateLeftBy;
-    case BuiltinId::StdcRotateRight:
-        return VfoldStdcRotateRightBy;
     default:
         return none_value;
     }
@@ -102,18 +65,15 @@ static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
             return none_value;
         return made;
     }
-    if (auto kind = stdc_operation_of(id)) {
-        if (!vfold_stdc(*kind, x, width, count, count_negative, &made))
-            return none_value;
-        return made;
-    }
     switch (id) {
-    case BuiltinId::StdcTrailingZeros:
-        return common::UInt128{vfold_trailing_zeros_of(x, width)};
     case BuiltinId::RotateLeft:
         return vfold_rotate(x, width, count, 0);
     case BuiltinId::RotateRight:
         return vfold_rotate(x, width, count, 1);
+    case BuiltinId::StdcRotateLeft:
+        return vfold_rotate_by(x, width, count, count_negative, false);
+    case BuiltinId::StdcRotateRight:
+        return vfold_rotate_by(x, width, count, count_negative, true);
     default:
         return none_value;
     }
@@ -304,75 +264,19 @@ static BigInteger number(uint64_t value)
 static bool big_bit_value(BuiltinId id, const BigInteger &x, uint32_t width,
                           BigInteger &made)
 {
-    BigInteger inverse = x.complement().wrapped(width, false);
-    uint32_t leading = width - static_cast<uint32_t>(x.bits());
-    uint32_t leading_ones = width - static_cast<uint32_t>(inverse.bits());
     switch (id) {
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
         made = number(set_bits(x));
-        return true;
-    case BuiltinId::StdcCountZeros:
-        made = number(width - set_bits(x));
         return true;
     case BuiltinId::Clzg:
         if (x.is_zero())
             return false;
-        made = number(leading);
-        return true;
-    case BuiltinId::StdcLeadingZeros:
-        made = number(leading);
-        return true;
-    case BuiltinId::StdcLeadingOnes:
-        made = number(leading_ones);
+        made = number(width - x.bits());
         return true;
     case BuiltinId::Ctzg:
         if (x.is_zero())
             return false;
         made = number(trailing_zeros(x, width));
-        return true;
-    case BuiltinId::StdcTrailingZeros:
-        made = number(trailing_zeros(x, width));
-        return true;
-    case BuiltinId::StdcTrailingOnes:
-        made = number(trailing_zeros(inverse, width));
-        return true;
-    /* ([stdbit.h.syn]: 0 where there is none, else counted from 1) */
-    case BuiltinId::StdcFirstLeadingZero:
-        made = number(0);
-        if (!inverse.is_zero())
-            made = number(leading_ones + 1);
-        return true;
-    case BuiltinId::StdcFirstLeadingOne:
-        made = number(0);
-        if (!x.is_zero())
-            made = number(leading + 1);
-        return true;
-    case BuiltinId::StdcFirstTrailingZero:
-        made = number(0);
-        if (!inverse.is_zero())
-            made = number(trailing_zeros(inverse, width) + 1);
-        return true;
-    case BuiltinId::StdcFirstTrailingOne:
-        made = number(0);
-        if (!x.is_zero())
-            made = number(trailing_zeros(x, width) + 1);
-        return true;
-    case BuiltinId::StdcBitWidth:
-        made = number(x.bits());
-        return true;
-    case BuiltinId::StdcHasSingleBit:
-        made = number(static_cast<uint64_t>(set_bits(x) == 1));
-        return true;
-    case BuiltinId::StdcBitFloor:
-        made = number(0);
-        if (!x.is_zero())
-            made = BigInteger::power_of_two(x.bits() - 1);
-        return true;
-    case BuiltinId::StdcBitCeil:
-        made = number(1);
-        if (x.bits() > 1)
-            made = BigInteger::power_of_two(x.minus(number(1)).bits());
         return true;
     case BuiltinId::Bswapg:
         made = reversed(x, width, 8);

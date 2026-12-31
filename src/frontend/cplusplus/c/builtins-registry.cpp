@@ -332,10 +332,17 @@ static constexpr auto builtin_rows_after_stencils = std::to_array<Builtin>(
       .flags = 0,
       .sig = "vV."}});
 
-/* ... these follow C23's stdc_* bit functions (frontend/stdc-builtins.h:
-   the rotations are nodes, the others bodies) */
-static constexpr auto builtin_rows_after_stdc = std::to_array<Builtin>(
-    {{.name = "__builtin_va_end",
+/* ... these follow frontend/builtin-bodies.h's */
+static constexpr auto builtin_rows_after_bodies = std::to_array<Builtin>(
+    {{.name = "__builtin_stdc_rotate_left",
+      .id = BuiltinId::StdcRotl,
+      .flags = 0,
+      .sig = "u.."},
+     {.name = "__builtin_stdc_rotate_right",
+      .id = BuiltinId::StdcRotr,
+      .flags = 0,
+      .sig = "u.."},
+     {.name = "__builtin_va_end",
       .id = BuiltinId::VaEnd,
       .flags = 0,
       .sig = "vV"},
@@ -516,56 +523,6 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::MulOverflow,
       .flags = 0,
       .sig = "bWW."},
-     {.name = "__builtin_addcb",
-      .id = BuiltinId::Addc,
-      .flags = 0,
-      .sig = "CCCC.",
-      .body = 1},
-     {.name = "__builtin_addcs",
-      .id = BuiltinId::Addc,
-      .flags = 0,
-      .sig = "hhhh.",
-      .body = 1},
-     {.name = "__builtin_addc",
-      .id = BuiltinId::Addc,
-      .flags = 0,
-      .sig = "uuuu.",
-      .body = 1},
-     {.name = "__builtin_addcl",
-      .id = BuiltinId::Addc,
-      .flags = 0,
-      .sig = "LLLL.",
-      .body = 1},
-     {.name = "__builtin_addcll",
-      .id = BuiltinId::Addc,
-      .flags = 0,
-      .sig = "WWWW.",
-      .body = 1},
-     {.name = "__builtin_subcb",
-      .id = BuiltinId::Subc,
-      .flags = 0,
-      .sig = "CCCC.",
-      .body = 1},
-     {.name = "__builtin_subcs",
-      .id = BuiltinId::Subc,
-      .flags = 0,
-      .sig = "hhhh.",
-      .body = 1},
-     {.name = "__builtin_subc",
-      .id = BuiltinId::Subc,
-      .flags = 0,
-      .sig = "uuuu.",
-      .body = 1},
-     {.name = "__builtin_subcl",
-      .id = BuiltinId::Subc,
-      .flags = 0,
-      .sig = "LLLL.",
-      .body = 1},
-     {.name = "__builtin_subcll",
-      .id = BuiltinId::Subc,
-      .flags = 0,
-      .sig = "WWWW.",
-      .body = 1},
      {.name = "__builtin_object_size",
       .id = BuiltinId::ObjectSize,
       .flags = 0,
@@ -614,56 +571,6 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::ClearPadding,
       .flags = 0,
       .sig = "v."},
-     {.name = "__builtin_assume_dereferenceable",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vPz",
-      .body = 1},
-     {.name = "__builtin_canonicalize",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "dd",
-      .body = 1},
-     {.name = "__builtin_canonicalizef",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "ff",
-      .body = 1},
-     {.name = "__builtin_canonicalizel",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "DD",
-      .body = 1},
-     {.name = "__builtin_char_memchr",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "sSiz",
-      .body = 1},
-     {.name = "__builtin_clzs",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "ih",
-      .body = 1},
-     {.name = "__builtin_ctzs",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "ih",
-      .body = 1},
-     {.name = "__builtin_memcpy_inline",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vpPz",
-      .body = 1},
-     {.name = "__builtin_memset_inline",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vpiz",
-      .body = 1},
-     {.name = "__builtin_verbose_trap",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vSS",
-      .body = 1},
      {.name = "__builtin_vfprintf",
       .id = BuiltinId::Library,
       .flags = 0,
@@ -684,61 +591,6 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::Library,
       .flags = 0,
       .sig = "iSSV"},
-     {.name = "__builtin_allow_runtime_check",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "bS",
-      .body = 1},
-     {.name = "__builtin_allow_sanitize_check",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "bS",
-      .body = 1},
-     {.name = "__builtin_annotation",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "i.S",
-      .body = 1},
-     {.name = "__builtin_extend_pointer",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "Wp",
-      .body = 1},
-     {.name = "__builtin_frob_return_addr",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "pp",
-      .body = 1},
-     {.name = "__builtin_readsteadycounter",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "W",
-      .body = 1},
-     {.name = "__builtin_dwarf_cfa",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "p",
-      .body = 1},
-     {.name = "__builtin_dwarf_sp_column",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "u",
-      .body = 1},
-     {.name = "__builtin_init_dwarf_reg_size_table",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vp",
-      .body = 1},
-     {.name = "__builtin_unwind_init",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "v",
-      .body = 1},
-     {.name = "__builtin_set_flt_rounds",
-      .id = BuiltinId::Body,
-      .flags = 0,
-      .sig = "vi",
-      .body = 1},
      {.name = "__builtin_addressof",
       .id = BuiltinId::AddressOf,
       .flags = 0,
@@ -783,11 +635,6 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::Masked,
       .flags = 0,
       .sig = "v."},
-     {.name = "__builtin_bswapg",
-      .id = BuiltinId::Body,
-      .flags = 1,
-      .sig = "u.",
-      .body = 1},
      {.name = "__builtin_prefetch",
       .id = BuiltinId::Prefetch,
       .flags = 0,
@@ -887,16 +734,6 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::Isfpclass,
       .flags = 1,
       .sig = "i."},
-     {.name = "__builtin_issubnormal",
-      .id = BuiltinId::Body,
-      .flags = 1,
-      .sig = "i.",
-      .body = 1},
-     {.name = "__builtin_iszero",
-      .id = BuiltinId::Body,
-      .flags = 1,
-      .sig = "i.",
-      .body = 1},
      {.name = "__builtin_isgreater",
       .id = BuiltinId::Isgreater,
       .flags = 1,
@@ -1729,11 +1566,30 @@ static constexpr uint32_t stencil_first =
     target_builtins.size() + frontend::x86_instructions.size();
 static constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
 
+/* the rows of frontend/builtin-bodies.h that are whole builtins of C */
+static consteval size_t body_row_count()
+{
+    size_t count = 0;
+    for (const frontend::BodyBinding &row : frontend::body_bindings)
+        count += *row.signature != 0;
+    return count;
+}
+
+/* arm64's code generator has the carries itself */
+static constexpr BuiltinId body_id(const frontend::BodyBinding &row)
+{
+    if (!row.a64_native)
+        return BuiltinId::Body;
+    if (std::string_view(row.spelling).starts_with("__builtin_add"))
+        return BuiltinId::Addc;
+    return BuiltinId::Subc;
+}
+
 using BuiltinTable = std::array<
     Builtin,
     stencil_first + stencil_count + builtin_rows_after_stencils.size() +
-        frontend::lane_builtins.size() + frontend::stdc_builtins.size() +
-        builtin_rows_after_stdc.size() + frontend::integer_builtins.size() +
+        frontend::lane_builtins.size() + body_row_count() +
+        builtin_rows_after_bodies.size() + frontend::integer_builtins.size() +
         frontend::wasm_builtins.size() + builtin_rows_after_integer.size() +
         sync_sized_count + builtin_rows_after_sync.size()>;
 
@@ -1764,16 +1620,14 @@ static constexpr BuiltinTable builtin_table_make()
                       .id = BuiltinId::LaneGeneric,
                       .flags = 1,
                       .sig = "i."};
-    for (const frontend::StdcBuiltin &row : frontend::stdc_builtins) {
-        table[n] = {.name = row.name,
-                    .id = row.id,
-                    .flags = row.flags,
-                    .sig = row.signature};
-        if (row.lowering == frontend::StdcLowering::Body)
-            table[n].body = 1;
-        n++;
-    }
-    for (const Builtin &row : builtin_rows_after_stdc)
+    for (const frontend::BodyBinding &row : frontend::body_bindings)
+        if (*row.signature)
+            table[n++] = {.name = row.spelling,
+                          .id = body_id(row),
+                          .flags = row.constant,
+                          .sig = row.signature,
+                          .body = 1};
+    for (const Builtin &row : builtin_rows_after_bodies)
         table[n++] = row;
     for (const frontend::IntegerBuiltin &row : frontend::integer_builtins)
         table[n++] = {.name = row.name,

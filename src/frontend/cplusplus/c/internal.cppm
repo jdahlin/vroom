@@ -64,7 +64,6 @@ extern "C++" {
 #include "frontend/cplusplus/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
 #include "frontend/lane-builtins.h"
-#include "frontend/stdc-builtins.h"
 #include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"

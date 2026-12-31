@@ -96,6 +96,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Builtins C lacked: the loads and stores of a mask's lanes (`c/builtins-masked.cpp`), `__builtin_dump_struct` (`c/builtins-dump.cpp`), `__builtin_addressof`, `__builtin_function_start`, and the unwinder's and other small ones as bodies | +1198 | 357.7 to 357.7 (32.1 ms, 32.1 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (111 ms, 110 ms; 54 MB, 55 MB) |
 | Builtins as bodies (`frontend/builtin-bodies.h`): one text for both languages.  C parses it at the call; C++ gets it as an always_inline function, and only a unit that names one does (`parser/builtin-definitions.cpp`).  C++ compiles the masked accesses, the unwinder's builtins and seven small ones it refused; C has `__builtin_vectorelements` | +640 | 357.8 to 357.9 (48.9 ms, 48.0 ms on a busy machine; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (172 ms, 173 ms; 55 MB, 55 MB) |
 | The functions of lanes from one table (`frontend/lane-builtins.h`): C++ gets a function of each type of a lane and one of a vector, instead of 31 operators of its own.  C++ has all of them, for `_Float16` and `__float128` lanes too, and `abs` and `fma` in constant expressions; C has `nearbyint` of a `_Float16` | +253 | 357.9 to 357.8 (37.1 ms, 37.1 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.9 (131 ms, 131 ms; 55 MB, 55 MB) |
+| C23's functions of bits as bodies in C++ too: 14 functions, instead of a signature, a constant evaluation and three lowerings (a word, two words, any `_BitInt`).  C's registry has a body's row from `builtin-bodies.h`, and the tables of the library's functions are generated from clang's (`c/library-builtins.h`, equal to the 720 rows kept by hand).  `__builtin_clzg(x, width)`, `std::countl_zero`'s, has no test of zero in C++ | −1337 | 357.8 to 357.8 (32.3 ms, 31.8 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,480.0 (111 ms, 110 ms; 54 MB, 54 MB) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -124,6 +125,29 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done |
-| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics and the constant arguments one description; what C still refuses needs the code generator (`__builtin_eh_return`, `__builtin_call_with_static_chain`) or is of another language or system (`__builtin_load_half`, the `CFString`s); the bodies are one table (`frontend/builtin-bodies.h`), but C++ still evaluates and lowers the functions of bits, the carries, the classifications and the lanes' operations with instructions or constant values (`direct` in `frontend/lane-builtins.h`) itself, which is less code for the program than a call of a body |
+| Builtin rules | 9,021 / 10,574 | see "Builtins, reviewed" |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |
+
+### Builtins, reviewed
+
+About 740 of the builtins that are not a processor's own are in both languages.
+What each still has twice, the lines of C / C++:
+
+| What | C / C++ | Verdict |
+|---|---|---|
+| Names, signatures and library functions | one generator, but 382 rows of C's registry are by hand | 68 of its 84 library rows are in the generated table too, with clang's type string: derive them |
+| `__builtin_dump_struct` | 297 / 415 | the formats and the texts could be one table of about 60 lines; the walk over the members is each front end's |
+| x86-64's vector builtins | 570 and part of 1,278 / 1,109 | the instructions and stencils are one table; the SSE2 forms that are shuffles and shifts are expressed in each.  To be measured: the next one worth doing |
+| C's counts of a `_BitInt` and its rotations | 398 / part of 970 | C could take bodies; C++ needs its own, as libc++ names `__builtin_clzg` in every unit |
+| `__builtin_object_size` | 286 / in the analysis | no: it reads each front end's expressions |
+| Atomics | 555 / 1,174 | the rules are one table (`atomic-builtins.h`); the rest is typing and code |
+| Carries | bodies / own | no: arm64 has `adcs`, and C++ evaluates them |
+| Classifications of floating-point values | nodes / own | no: the folding is one (`builtin-fold.h`), the code is VIR's in each |
+| Alignments, `__builtin_clear_padding`, `__builtin_launder` | 355 / about 250 | no: pointers in constant expressions, and each one's record layout |
+| Lanes with an instruction or a constant value | `direct` in `lane-builtins.h` | no: a call of a body is more code |
+
+Refused in both: `__builtin_eh_return` and `__builtin_call_with_static_chain`
+(need the code generator), `__builtin_load_half` and the `CFString`s (another
+language or system).  Before C++11 the functions of bits are no constant
+expressions, as a body there has no `constexpr`.

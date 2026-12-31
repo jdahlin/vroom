@@ -603,7 +603,7 @@ inline TlsModel tls_model_parse(const char *m)
     return TlsModel::None;
 }
 
-/* generated libbuiltins.h indices */
+/* library-builtins.h indices */
 inline constexpr int CcDisabledBuiltinWords = 6;
 
 /*

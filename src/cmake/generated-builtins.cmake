@@ -31,8 +31,9 @@ else()
 endif()
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/third_party/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
-  ${GEN}/frontend/integer-builtins.h ${GEN}/frontend/stdc-builtins.h
-  ${GEN}/frontend/cxx-builtins.h ${GEN}/frontend/sema-builtins.h
+  ${GEN}/frontend/integer-builtins.h
+  ${GEN}/frontend/cplusplus/c/library-builtins.h
+  ${GEN}/frontend/sema-builtins.h
   ${GEN}/frontend/sema-x86-builtins.h
   ${GEN}/frontend/cplusplus/c/target-builtins.h
   ${GEN}/frontend/cplusplus/c/builtin-stubs.h ${GEN}/frontend/x86-instructions.h)

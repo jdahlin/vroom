@@ -129,26 +129,40 @@ Analysed<Type> BuiltinSignatures::bit_count()
     return count;
 }
 
-/* C23's <stdbit.h> functions of one unsigned integer (C23 7.18), of which
-   the rotations take a count too, and __builtin_bswapg and
-   __builtin_bitreverseg of any integer */
-Analysed<Type> BuiltinSignatures::bit_function()
+Checked BuiltinSignatures::unsigned_bits(Analysed<Type> of)
 {
-    bool any =
-        builtin.id == BuiltinId::Bswapg || builtin.id == BuiltinId::Bitreverseg;
-    bool rotates = builtin.id == BuiltinId::StdcRotateLeft ||
-                   builtin.id == BuiltinId::StdcRotateRight;
-    Analysed<Type> of = Type::placeholder();
-    if (rotates)
-        of = converted_integer(0, true);
-    else
-        of = integer(0, !any);
     if (!of)
         return of.failure();
-    /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
-       it is) */
-    if (!any && (is_bool(*of) || of->is_enumeration()))
+    if (is_bool(*of) || of->is_enumeration())
         return wrong(0, "neither a boolean nor an enumeration");
+    return done;
+}
+
+Checked BuiltinSignatures::unsigned_operand()
+{
+    return unsigned_bits(integer(0, true));
+}
+
+/* C23's rotations (C23 7.18.15) of an unsigned integer by a count, and
+   __builtin_bswapg and __builtin_bitreverseg of any integer */
+Analysed<Type> BuiltinSignatures::bit_function()
+{
+    if (builtin.id == BuiltinId::StdcRotateLeft ||
+        builtin.id == BuiltinId::StdcRotateRight) {
+        auto turned = converted_integer(0, true);
+        if (Checked checked = unsigned_bits(turned); !checked)
+            return checked.failure();
+        auto count = converted_integer(1, false);
+        if (!count)
+            return count.failure();
+        parameters.append(*turned);
+        parameters.append(*count);
+        return *turned;
+    }
+    /* (a bool or an unscoped enumeration as it is) */
+    auto of = integer(0, false);
+    if (!of)
+        return of.failure();
     /* [ext:clang_bit_int]: bytes are swapped in pairs, so a _BitInt has a
        multiple of 16 bits (or one byte, or one bit).  Clang sees only a type
        written so, not through an alias: a slip of its own, not followed */
@@ -168,25 +182,7 @@ Analysed<Type> BuiltinSignatures::bit_function()
                 *of, width);
     }
     parameters.append(*of);
-    switch (builtin.id) {
-    case BuiltinId::StdcRotateLeft:
-    case BuiltinId::StdcRotateRight: {
-        auto count = converted_integer(1, false);
-        if (!count)
-            return count.failure();
-        parameters.append(*count);
-        return *of;
-    }
-    case BuiltinId::Bswapg:
-    case BuiltinId::Bitreverseg:
-    case BuiltinId::StdcBitCeil:
-    case BuiltinId::StdcBitFloor:
-        return *of;
-    case BuiltinId::StdcHasSingleBit:
-        return Type::fundamental(FundamentalType::Bool);
-    default:
-        return Type::fundamental(FundamentalType::UnsignedInt);
-    }
+    return *of;
 }
 
 /* __builtin_isnan and the others of one floating-point value, unpromoted;
@@ -549,20 +545,6 @@ Analysed<Type> BuiltinSignatures::signature()
         return argument_list();
     case BuiltinId::Bswapg:
     case BuiltinId::Bitreverseg:
-    case BuiltinId::StdcBitCeil:
-    case BuiltinId::StdcBitFloor:
-    case BuiltinId::StdcBitWidth:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcCountZeros:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstTrailingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcHasSingleBit:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcTrailingZeros:
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight:
         return bit_function();

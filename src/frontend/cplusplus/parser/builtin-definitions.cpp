@@ -35,11 +35,14 @@ body_of(const frontend::BodyBinding &row,
 }
 
 static void define(const frontend::BodyBinding &row, const char *body,
+                   const ImplementationDefinedBehavior &behavior,
                    common::Buffer *out)
 {
     const frontend::CxxDeclaration &declared = row.cxx;
     if (*declared.template_head)
         common::print(out, "template <", declared.template_head, ">\n");
+    if (declared.constant && behavior.edition >= StandardEdition::Cplusplus11)
+        common::print(out, "constexpr ");
     common::print(out,
                   "static __inline__ __attribute__((__always_inline__, "
                   "__nothrow__)) ",
@@ -228,7 +231,7 @@ bool TokenStream::enter_builtins(TokenIndex at)
             continue;
         }
         const frontend::BodyBinding &row = frontend::body_bindings[asked.row];
-        define(row, *body_of(row, files.behavior), text.get());
+        define(row, *body_of(row, files.behavior), files.behavior, text.get());
     }
     if (!text.size())
         return false;

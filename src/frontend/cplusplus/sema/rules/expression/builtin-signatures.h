@@ -22,6 +22,8 @@ class BuiltinSignatures
     /* the result's type; each argument's parameter type is appended to
        `parameters` */
     Analysed<Type> signature();
+    /* the first argument is an unsigned integer, no bool or enumeration */
+    Checked unsigned_operand();
     /* the va_list parameters of the first `lists` arguments, no more */
     Checked argument_lists(uint32_t lists);
 
@@ -42,6 +44,7 @@ class BuiltinSignatures
     Analysed<Type> overflow();
     Analysed<Type> bit_count();
     Analysed<Type> bit_function();
+    Checked unsigned_bits(Analysed<Type> of);
     Analysed<Type> classification();
     Analysed<Type> comparison();
     Analysed<Type> alignment();

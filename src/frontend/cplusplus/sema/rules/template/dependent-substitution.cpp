@@ -741,7 +741,7 @@ Substitution::dependent(Expression pattern,
                 return expressions.member_function_call(
                     SyntaxElement(), at, name, **object, candidates,
                     call_arguments, written, at, none_value, given);
-            if (Checked checked = expressions.lane_call(
+            if (Checked checked = expressions.defined_builtin_call(
                     at, name, candidates, call_arguments, written, at);
                 !checked)
                 return checked.failure();

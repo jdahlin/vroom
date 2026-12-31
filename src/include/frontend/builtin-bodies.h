@@ -40,10 +40,15 @@ struct CxxDeclaration {
     const char *parameters = "";
     const char *template_head = "";
     const char *check = ""; /* what is asserted of the template's arguments */
+    bool constant = false;  /* a function constant expressions call */
 };
 
 struct BodyBinding {
     const char *spelling;
+    /* C's (Builtin::sig), the result's type first; "": the builtin has more to
+       check, and a row of its own (c/builtins-registry.cpp) */
+    const char *signature = "";
+    bool constant = false; /* a constant expression in C */
     const char *params;
     const char *names; /* the parameters' names in the body, space separated */
     const char *text;  /* one expression; a statement expression for more */
@@ -63,9 +68,11 @@ inline constexpr const char *body_addc =
 inline constexpr const char *body_subc =
     "({ __T __r = (__T)(__x - __y); __T __s = (__T)(__r - __ci); "
     "*__co = (__T)((__x < __y) | (__r < __ci)); __s; })";
-inline constexpr BodyBinding body_carry(const char *spelling, const char *text)
+inline constexpr BodyBinding body_carry(const char *spelling,
+                                        const char *signature, const char *text)
 {
     return {.spelling = spelling,
+            .signature = signature,
             .params = "TTTP",
             .names = "__x __y __ci __co",
             .text = text,
@@ -78,24 +85,42 @@ inline constexpr BodyBinding body_carry(const char *spelling, const char *text)
 inline constexpr BodyBinding
 body_bits(const char *spelling, const char *text,
           BodyTypeSource type = BodyTypeSource::Argument,
-          const char *params = "U")
+          const char *params = "U", CxxDeclaration cxx = {})
 {
     return {.spelling = spelling,
+            .signature = "u.",
+            .constant = true,
             .params = params,
             .names = "__x",
             .text = text,
             .type = type,
             .stores = false,
-            .a64_native = false};
+            .a64_native = false,
+            .cxx = cxx};
+}
+
+/* C23 7.18's functions of an unsigned integer, which return `returns` */
+inline constexpr BodyBinding body_stdc(const char *spelling, const char *text,
+                                       const char *returns = "unsigned")
+{
+    BodyTypeSource type = BodyTypeSource::Argument;
+    if (std::string_view(returns) == "__T")
+        type = BodyTypeSource::Both;
+    return body_bits(
+        spelling, text, type, "U",
+        {.returns = returns,
+         .parameters = "__T __x",
+         .template_head = "class __T, int __N = __builtin_popcountg((__T)-1)",
+         .constant = true});
 }
 
 /* a function of the signature's types, its arguments __x, __y and __z */
-inline constexpr BodyBinding body_function(const char *spelling,
-                                           const char *params, const char *text,
-                                           const char *arm64 = {},
-                                           CxxDeclaration cxx = {})
+inline constexpr BodyBinding
+body_function(const char *spelling, const char *signature, const char *params,
+              const char *text, const char *arm64 = {}, CxxDeclaration cxx = {})
 {
     return {.spelling = spelling,
+            .signature = signature,
             .params = params,
             .names = "__x __y __z",
             .text = text,
@@ -189,57 +214,60 @@ constexpr BodyBinding body_masked(const char *spelling, const char *text,
 }
 
 inline constexpr auto body_bindings = std::to_array<BodyBinding>({
-    body_carry("__builtin_addcb", body_addc),
-    body_carry("__builtin_addcs", body_addc),
-    body_carry("__builtin_addc", body_addc),
-    body_carry("__builtin_addcl", body_addc),
-    body_carry("__builtin_addcll", body_addc),
-    body_carry("__builtin_subcb", body_subc),
-    body_carry("__builtin_subcs", body_subc),
-    body_carry("__builtin_subc", body_subc),
-    body_carry("__builtin_subcl", body_subc),
-    body_carry("__builtin_subcll", body_subc),
+    body_carry("__builtin_addcb", "CCCC.", body_addc),
+    body_carry("__builtin_addcs", "hhhh.", body_addc),
+    body_carry("__builtin_addc", "uuuu.", body_addc),
+    body_carry("__builtin_addcl", "LLLL.", body_addc),
+    body_carry("__builtin_addcll", "WWWW.", body_addc),
+    body_carry("__builtin_subcb", "CCCC.", body_subc),
+    body_carry("__builtin_subcs", "hhhh.", body_subc),
+    body_carry("__builtin_subc", "uuuu.", body_subc),
+    body_carry("__builtin_subcl", "LLLL.", body_subc),
+    body_carry("__builtin_subcll", "WWWW.", body_subc),
     /* (a -Wfloat-equal, if vcc gets one, must stay quiet for the text of a body) */
     {.spelling = "__builtin_iszero",
+     .signature = "i.",
+     .constant = true,
      .params = "F",
      .names = "__x",
      .text = "__x == 0",
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
-    body_bits("__builtin_stdc_leading_zeros",
+    body_stdc("__builtin_stdc_leading_zeros",
               "(unsigned)__builtin_clzg(__x, __N)"),
-    body_bits("__builtin_stdc_leading_ones",
+    body_stdc("__builtin_stdc_leading_ones",
               "(unsigned)__builtin_clzg((__T)~__x, __N)"),
-    body_bits("__builtin_stdc_trailing_zeros",
+    body_stdc("__builtin_stdc_trailing_zeros",
               "(unsigned)__builtin_ctzg(__x, __N)"),
-    body_bits("__builtin_stdc_trailing_ones",
+    body_stdc("__builtin_stdc_trailing_ones",
               "(unsigned)__builtin_ctzg((__T)~__x, __N)"),
     /* (one more than the bit's index, 0 for none) */
-    body_bits("__builtin_stdc_first_leading_zero",
+    body_stdc("__builtin_stdc_first_leading_zero",
               "(unsigned)__builtin_clzg((__T)~__x, -1) + 1"),
-    body_bits("__builtin_stdc_first_leading_one",
+    body_stdc("__builtin_stdc_first_leading_one",
               "(unsigned)__builtin_clzg(__x, -1) + 1"),
-    body_bits("__builtin_stdc_first_trailing_zero",
+    body_stdc("__builtin_stdc_first_trailing_zero",
               "(unsigned)__builtin_ctzg((__T)~__x, -1) + 1"),
-    body_bits("__builtin_stdc_first_trailing_one",
+    body_stdc("__builtin_stdc_first_trailing_one",
               "(unsigned)__builtin_ctzg(__x, -1) + 1"),
-    body_bits("__builtin_stdc_count_zeros",
+    body_stdc("__builtin_stdc_count_zeros",
               "(unsigned)__builtin_popcountg((__T)~__x)"),
-    body_bits("__builtin_stdc_count_ones",
+    body_stdc("__builtin_stdc_count_ones",
               "(unsigned)__builtin_popcountg(__x)"),
-    body_bits("__builtin_stdc_has_single_bit", "__builtin_popcountg(__x) == 1"),
-    body_bits("__builtin_stdc_bit_width",
+    body_stdc("__builtin_stdc_has_single_bit", "__builtin_popcountg(__x) == 1",
+              "bool"),
+    body_stdc("__builtin_stdc_bit_width",
               "(unsigned)(__N - __builtin_clzg(__x, __N))"),
-    body_bits("__builtin_stdc_bit_floor",
+    body_stdc("__builtin_stdc_bit_floor",
               "__x ? (__T)((__T)1 << (__N - 1 - __builtin_clzg(__x, 0))) : "
               "(__T)0",
-              BodyTypeSource::Both),
+              "__T"),
     /* (shifted twice: past the width it is 0) */
-    body_bits("__builtin_stdc_bit_ceil",
+    body_stdc("__builtin_stdc_bit_ceil",
               "__x <= 1 ? (__T)1 : (__T)((__T)((__T)1 << (__N - 1 - "
               "__builtin_clzg((__T)(__x - 1), 0))) << 1)",
-              BodyTypeSource::Both),
+              "__T"),
     /* the 64-bit or 128-bit number's upper bits; a wider _BitInt's by turns */
     body_bits(
         "__builtin_bitreverseg",
@@ -265,25 +293,26 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
         "__i = 0; __i < __N; __i += 8) { __r = (__T)(__r << 8 | (__v & 255)); "
         "__v >>= 8; } __r; })))))",
         BodyTypeSource::Both, "I"),
-    body_function("__builtin_assume_dereferenceable", "SS", "(void)0"),
-    body_function("__builtin_canonicalize", "S", "__x * 1"),
-    body_function("__builtin_canonicalizef", "S", "__x * 1"),
-    body_function("__builtin_canonicalizel", "S", "__x * 1"),
-    body_function("__builtin_char_memchr", "SSS",
+    body_function("__builtin_assume_dereferenceable", "vPz", "SS", "(void)0"),
+    body_function("__builtin_canonicalize", "dd", "S", "__x * 1"),
+    body_function("__builtin_canonicalizef", "ff", "S", "__x * 1"),
+    body_function("__builtin_canonicalizel", "DD", "S", "__x * 1"),
+    body_function("__builtin_char_memchr", "sSiz", "SSS",
                   "(char *)__builtin_memchr(__x, __y, __z)"),
-    body_function("__builtin_clzs", "S", "__builtin_clz(__x) - 16"),
-    body_function("__builtin_ctzs", "S", "__builtin_ctz(__x)"),
-    body_function("__builtin_memcpy_inline", "SSS",
+    body_function("__builtin_clzs", "ih", "S", "__builtin_clz(__x) - 16"),
+    body_function("__builtin_ctzs", "ih", "S", "__builtin_ctz(__x)"),
+    body_function("__builtin_memcpy_inline", "vpPz", "SSS",
                   "(void)__builtin_memcpy(__x, __y, __z)"),
-    body_function("__builtin_memset_inline", "SSS",
+    body_function("__builtin_memset_inline", "vpiz", "SSS",
                   "(void)__builtin_memset(__x, __y, __z)"),
-    body_function("__builtin_verbose_trap", "SS", "__builtin_trap()"),
+    body_function("__builtin_verbose_trap", "vSS", "SS", "__builtin_trap()"),
     /* (clang's passes ask them, and without one the answers are these) */
-    body_function("__builtin_allow_runtime_check", "L", "1", {},
+    body_function("__builtin_allow_runtime_check", "bS", "L", "1", {},
                   {.returns = "bool", .parameters = "const char *"}),
-    body_function("__builtin_allow_sanitize_check", "L", "0", {},
+    body_function("__builtin_allow_sanitize_check", "bS", "L", "0", {},
                   {.returns = "bool", .parameters = "const char *"}),
     {.spelling = "__builtin_annotation",
+     .signature = "i.S",
      .params = "IL",
      .names = "__x __y",
      .text = "__x",
@@ -295,25 +324,25 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
              .template_head = "class __T, __typeof__(sizeof(0)) __K",
              .check = "__is_integral(__T), \"first argument to "
                       "__builtin_annotation must be an integer\""}},
-    body_function("__builtin_extend_pointer", "S",
+    body_function("__builtin_extend_pointer", "Wp", "S",
                   "(unsigned long long)(__typeof__(sizeof(0)))__x", {},
                   {.returns = "unsigned long long", .parameters = "void *__x"}),
-    body_function("__builtin_frob_return_addr", "S", "__x", {},
+    body_function("__builtin_frob_return_addr", "pp", "S", "__x", {},
                   {.returns = "void *", .parameters = "void *__x"}),
-    body_function("__builtin_readsteadycounter", "", "0", {},
+    body_function("__builtin_readsteadycounter", "W", "", "0", {},
                   {.returns = "unsigned long long", .parameters = ""}),
     /* the unwinder's: the frame's address after the call that made it, the
        stack pointer's DWARF number, and the registers' sizes by number */
-    body_function("__builtin_dwarf_cfa", "",
+    body_function("__builtin_dwarf_cfa", "p", "",
                   "(char *)__builtin_frame_address(0) + 16", "",
                   {.returns = "void *", .parameters = ""}),
-    body_function("__builtin_dwarf_sp_column", "", "7", "31",
+    body_function("__builtin_dwarf_sp_column", "u", "", "7", "31",
                   {.returns = "int", .parameters = ""}),
-    body_function("__builtin_init_dwarf_reg_size_table", "S",
+    body_function("__builtin_init_dwarf_reg_size_table", "vp", "S",
                   "(void)__builtin_memset(__x, 8, 17)", "",
                   {.returns = "void", .parameters = "void *__x"}),
     /* every register a call preserves is saved in the frame */
-    body_function("__builtin_unwind_init", "",
+    body_function("__builtin_unwind_init", "v", "",
                   "({ __asm__ __volatile__(\"\" : : : \"rbx\", \"r12\", "
                   "\"r13\", \"r14\", \"r15\"); })",
                   "({ __asm__ __volatile__(\"\" : : : \"x19\", \"x20\", "
@@ -323,7 +352,7 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
                   {.returns = "void", .parameters = ""}),
     /* FLT_ROUNDS' numbers into the x87's and SSE's control words, or FPCR */
     body_function(
-        "__builtin_set_flt_rounds", "S",
+        "__builtin_set_flt_rounds", "vi", "S",
         "({ unsigned short __w; unsigned __m, __r = 201u << (__x * 2 + 4) & "
         "0xc00; __asm__ __volatile__(\"fnstcw %0\" : \"=m\"(__w)); __w = "
         "(unsigned short)((__w & ~0xc00u) | __r); __asm__ "
@@ -335,6 +364,8 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
         "__asm__ __volatile__(\"msr fpcr, %0\" : : \"r\"(__r)); })",
         {.returns = "void", .parameters = "int __x"}),
     {.spelling = "__builtin_issubnormal",
+     .signature = "i.",
+     .constant = true,
      .params = "F",
      .names = "__x",
      .text = "__x != 0 && __builtin_isfinite(__x) && !__builtin_isnormal(__x)",

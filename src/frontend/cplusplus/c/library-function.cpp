@@ -10,8 +10,7 @@ module;
 #include <string_view>
 #include "common/literal.h"
 #include "frontend/lex/keywords.h"
-#include "libbuiltins.h"
-#include "libfuncs.h"
+#include "frontend/cplusplus/c/library-builtins.h"
 #include "libnames.h"
 
 module cc;
@@ -23,7 +22,7 @@ extern "C++" {
 namespace cc
 {
 
-/* ---------------- library builtins (frontend/cplusplus/c/libbuiltins.h, from clang) ---------------- */
+/* ---------------- library builtins (frontend/cplusplus/c/library-builtins.h, generated from clang's) ---------------- */
 
 /* the tables are searched by bisection: each is in strcmp order of its names, none twice */
 template <typename Table>
@@ -220,7 +219,7 @@ static const struct LibraryBuiltinEntry *library_builtin_find(const char *n,
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
 static_assert(std::size(library_builtins) <= CcDisabledBuiltinWords * 64,
-              "increase the disabled-builtin bitset for libbuiltins.h");
+              "increase the disabled-builtin bitset for library-builtins.h");
 
 static const struct LibraryBuiltinEntry *library_disabled_find(const char *name,
                                                                size_t len)
@@ -418,7 +417,7 @@ uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
 
-/* clang's library functions with their header (frontend/cplusplus/c/libfuncs.h) and the
+/* clang's library functions with their header (frontend/cplusplus/c/library-builtins.h) and the
    other names standard headers declare (frontend/cplusplus/c/libnames.h, by hand) */
 
 template <typename Table>

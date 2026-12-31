@@ -1133,7 +1133,7 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
     if (found.empty() && builtin_waits(name, call.arguments))
         dependent_arguments = true;
     if (!dependent_arguments)
-        if (Checked checked = lane_call(
+        if (Checked checked = defined_builtin_call(
                 context.location(call.name), name, found, call.arguments,
                 call.items, context.last_location(call.written.node));
             !checked)

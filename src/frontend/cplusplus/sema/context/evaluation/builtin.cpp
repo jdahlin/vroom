@@ -784,7 +784,7 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     /* (arm64's spellings of these are not marked constexpr) */
     case BuiltinId::Bitreverse:
     case BuiltinId::Clrsb:
-    case BuiltinId::StdcLeadingZeros:
+    case BuiltinId::Clzg:
         return arithmetic(call, builtin);
     case BuiltinId::Library:
         if (Optional<Evaluated> made = library_builtin(call))

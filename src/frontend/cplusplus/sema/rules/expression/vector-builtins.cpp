@@ -230,11 +230,10 @@ static bool has_lane_function(FundamentalType type)
     }
 }
 
-Checked ExpressionRules::lane_call(Location place, Name name,
-                                   const LookupResult &found,
-                                   const ScratchFrame<Expression> &arguments,
-                                   const ScratchFrame<SyntaxElement> &written,
-                                   Location closing)
+Checked ExpressionRules::defined_builtin_call(
+    Location place, Name name, const LookupResult &found,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written, Location closing)
 {
     if (!context.has_builtins() || found.empty() ||
         !context.module_units().is_builtin(found.first()->index()))
@@ -242,13 +241,25 @@ Checked ExpressionRules::lane_call(Location place, Name name,
     size_t length = 0;
     const char *spelled = context.spelling(name, &length);
     const auto *row = frontend::lane_builtin({spelled, length});
-    if (!row)
-        return done;
-    const BuiltinDescriptor builtin{
-        .spelling = row->name, .least = row->least, .most = row->most};
+    BuiltinDescriptor builtin{.least = 1, .most = 1};
+    if (row) {
+        builtin = {
+            .spelling = row->name, .least = row->least, .most = row->most};
+    } else {
+        /* (the other bodies' declarations say all of their arguments) */
+        const auto *body = frontend::builtin_body({spelled, length});
+        if (!body || !body->cxx.constant)
+            return done;
+        builtin.spelling = body->spelling;
+    }
     if (!builtin.takes(arguments.size()))
         return wrong_argument_count(builtin, arguments.size(), written,
                                     closing);
+    if (!row) {
+        ScratchFrame<Type> types(context.scratch);
+        return BuiltinSignatures(context, builtin, place, arguments, types)
+            .unsigned_operand();
+    }
     ScratchFrame<Expression> values(context.scratch);
     if (Checked made = vector_builtin_operands(place, arguments, values); !made)
         return made;
