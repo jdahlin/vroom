@@ -166,8 +166,10 @@ class DeclarationDetail
     }
     static void expect(bool right_kind)
     {
+#ifndef HACK_NO_CHECKS
         if (!right_kind) [[unlikely]]
             wrong_kind();
+#endif
     }
     /* (the index's, checked where the record is read) */
     uint32_t number;

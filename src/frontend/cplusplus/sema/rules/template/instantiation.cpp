@@ -412,6 +412,8 @@ void TemplateRules::define_later(Function used, Location at)
     if (context.body_waits(used)) {
         Context::WaitingBody &waiting =
             context.waiting_bodies.find(used.index().hashed())->second;
+        if (waiting.foreign)
+            return;
         if (!waiting.asked)
             context.used_instantiations.append(
                 {.function = used.index(),

@@ -2642,8 +2642,12 @@ class Context : public Diagnostics
         /* no template's: an imported unit's function, whose own compile
            reported its errors; asked for by a use */
         bool imported = false, asked = false;
+        bool foreign = false; /* HACK: another part has it */
     };
     unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    /* HACK: the unit in parts: this one, how many, tokens in a chunk */
+    int part = 0, parts = 0, chunk = 20000;
+    bool ours(uint32_t token) const { return static_cast<int>(token / static_cast<uint32_t>(chunk) % static_cast<uint32_t>(parts)) == part; }
     /* what is analysed now, several files may go on from
        (Analysis::leading_declarations) */
     bool leading = false;

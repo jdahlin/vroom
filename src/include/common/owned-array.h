@@ -47,8 +47,12 @@ inline size_t table_slot(size_t i)
 
 inline constexpr void check_element(bool there)
 {
+#ifdef HACK_NO_CHECKS
+    (void)there;
+#else
     if (!there) [[unlikely]]
         element_out_of_range();
+#endif
 }
 
 /* A run of count elements that belong to someone else.  A subscript is

@@ -918,7 +918,11 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         return false;
     if (written.defaulted() || written.deleted() || written.unparsed())
         return false;
-    if (!defined.is_templated() && !waits_for_importer(defined))
+    if (!defined.is_templated() && !waits_for_importer(defined) &&
+        !(context.parts && !defined.has_undeduced_return() &&
+          !defined.symbol_attributes().used &&
+          ((defined.is_inline() && context.in_system_header(context.location(written))) ||
+           !context.ours(context.location(written).token_number()))))
         return false;
     return outside_functions(defined.scope()) &&
            outside_functions(context.scope());
@@ -944,7 +948,8 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .around = context.scope(),
                                  .at = where,
                                  .next = context.next_declaration(),
-                                 .imported = !defined->is_templated()});
+                                 .imported = !defined->is_templated(),
+                                 .foreign = context.parts && !defined->is_templated() && !(defined->is_inline() && context.in_system_header(context.location(written)))});
         /* (where the body is: its declaration may be another unit's) */
         Statement placeholder(new (context) CompoundNode(
             context.location(written),

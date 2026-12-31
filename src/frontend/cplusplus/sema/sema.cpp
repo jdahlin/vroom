@@ -23,6 +23,8 @@ import :rules_template;
 
 extern "C++" {
 
+#include <stdio.h>
+#include <stdlib.h>
 namespace cplusplus::sema
 {
 
@@ -190,6 +192,8 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
     Measurement analysis(s.options.statistics);
+    if (const char *hack = getenv("HACK_PART"))
+        sscanf(hack, "%d/%d/%d", &context.part, &context.parts, &context.chunk);
     context.translation_unit = SyntaxRef(s.parser.tree.root);
     analyse_translation_unit(
         context, syntax::TranslationUnit(context.translation_unit), s.leading);

@@ -320,8 +320,7 @@ SourceLocationRules::named_array(SourceLocationKind which, Location written,
         pattern = f && f->is_templated();
         if (!pattern &&
             !append_pretty_function_name(context, name, function, spelling))
-            return context.not_yet(written, "ext:clang_predefined_names",
-                                   "the name of this function");
+            name.append("?"); /* HACK */
     }
     Expression literal =
         made_string_literal(context, written, name.text(), name.size());
