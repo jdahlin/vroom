@@ -307,6 +307,9 @@ struct SymbolAttributes {
     Optional<Name> export_name;
     /* alias("symbol"): its symbol is another name of that one */
     Optional<Name> alias_of;
+    /* ifunc("symbol"): alias_of is a function that is run when the program is
+       loaded and returns the address of this one's code */
+    bool is_ifunc = false;
     /* target("features"): the instructions a function's code may use */
     Optional<Name> target;
     /* constructor(N), destructor(N): run before main, after it (0: the
@@ -471,8 +474,10 @@ struct SymbolAttributes {
             import_name = other.import_name;
         if (other.export_name)
             export_name = other.export_name;
-        if (other.alias_of)
+        if (other.alias_of) {
             alias_of = other.alias_of;
+            is_ifunc = other.is_ifunc;
+        }
         if (other.target)
             target = other.target;
         if (other.priority)

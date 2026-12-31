@@ -642,6 +642,7 @@ static constexpr OptionTable options(
         /* (words_expand has taken them with their words) */
         Row::separate("Xclang", nullptr),
         Row::separate("Xpreprocessor", nullptr),
+        Row::separate("target-feature", target_feature),
 
         /* the preprocessor */
         Row::joined_or_separate("D", macro<MacroActionKind::Define>,

@@ -100,6 +100,7 @@ enum class BuiltinId : uint8_t {
     CpuIs,
     CpuInit,
     ArmRsr,
+    ArmCrc32,
     ThreadPointer,
     ReadCycleCounter,
     FltRounds,

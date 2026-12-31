@@ -1,0 +1,4 @@
+attribute-ifunc-darwin.cpp:3:24: error: attribute 'ifunc' is not supported for this target [ext:gnu_attributes]
+    3 | int a() __attribute__((ifunc("choose")));
+      |                        ^
+1 error generated.

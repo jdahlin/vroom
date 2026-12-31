@@ -264,6 +264,8 @@ class Lowering
                                       codegen::gen::FunctionBuilder &b);
     bool register_name(StringUnits units, std::array<char, 80> &written,
                        size_t &size) const;
+    codegen::gen::Value arm_crc32(Expression e,
+                                  codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arm_builtin(Expression e,
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value cpu_builtin(Expression e,
@@ -502,7 +504,7 @@ class Lowering
     /* (two classes may befriend one) */
     IndexSet<DeclarationIndex> friends_defined;
     void aliases(Scope region);
-    void alias(Declaration entity, Name target);
+    void alias(Declaration entity, const SymbolAttributes &asked);
     Optional<Symbol> symbol_of(Declaration entity);
     bool has_symbol(Declaration entity, std::string_view symbol);
     Optional<Declaration> definition_named(Scope region,

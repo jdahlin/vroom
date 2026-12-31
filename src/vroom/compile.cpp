@@ -435,6 +435,7 @@ static void assemble(Compile &compile, SourceText text)
                                : storage.text_copy(debug.producer).data());
     as::dwarf_version_set(assembler, debug.dwarf_version);
     as::no_executable_stack_set(assembler, !options.executable_stack);
+    as::branch_targets_marked_set(assembler, options.branch_targets_marked);
     const char *debug_directory = nullptr;
     if (debug.level != DebugInfo::None)
         debug_directory = debug.directory.empty()

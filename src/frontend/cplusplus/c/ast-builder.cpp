@@ -613,11 +613,12 @@ void ast_builder_symbol_debug_owner(Unit *unit, uint32_t s, uint32_t function)
 }
 
 void ast_builder_symbol_alias(Unit *unit, uint32_t s, const char *name,
-                              size_t length)
+                              size_t length, bool is_ifunc)
 {
     Context *c = context_of(unit);
-    ast_builder_attributes(c, s)->alias =
-        ast_builder_attribute_string(c, name, length);
+    Attrs *attributes = ast_builder_attributes(c, s);
+    attributes->alias = ast_builder_attribute_string(c, name, length);
+    attributes->ifunc = is_ifunc;
 }
 
 void ast_builder_symbol_comdat(Unit *unit, uint32_t s, const char *name,

@@ -653,7 +653,7 @@ void Lowering::scope(Scope region)
     }
 }
 
-/* [ext:gnu_attributes] alias("symbol"), of a namespace's functions and
+/* [ext:gnu_attributes] alias("symbol") and ifunc("symbol"), of a namespace's functions and
    variables and the static data members; [impl.clang]: a block's or a member
    function's names a symbol of another unit */
 void Lowering::aliases(Scope region)
@@ -665,24 +665,26 @@ void Lowering::aliases(Scope region)
             if (!d.is_pattern())
                 aliases(c->members());
         } else if (auto f = d.as_function()) {
-            if (auto target = f->symbol_attributes().alias_of;
-                target && !f->object_class() && !f->specialization())
-                alias(d, *target);
+            if (const SymbolAttributes &asked = f->symbol_attributes();
+                asked.alias_of && !f->object_class() && !f->specialization())
+                alias(d, asked);
         } else if (auto v = d.as_variable()) {
-            if (auto target = v->symbol_attributes().alias_of;
-                target && !v->is_pattern())
-                alias(d, *target);
+            if (const SymbolAttributes &asked = v->symbol_attributes();
+                asked.alias_of && !v->is_pattern())
+                alias(d, asked);
         }
     }
 }
 
-void Lowering::alias(Declaration entity, Name target)
+void Lowering::alias(Declaration entity, const SymbolAttributes &asked)
 {
     size_t length = 0;
-    const char *name = context.spelling(target, &length);
+    const char *name = context.spelling(*asked.alias_of, &length);
     if (entity.is_defined()) {
         context.ill_formed(entity.where(), "ext:gnu_attributes",
-                           "definition '{}' cannot also be an alias",
+                           asked.is_ifunc
+                               ? "definition '{}' cannot also be an ifunc"
+                               : "definition '{}' cannot also be an alias",
                            entity.name());
         failed = true;
         return;
@@ -693,6 +695,24 @@ void Lowering::alias(Declaration entity, Name target)
         Declaration d = context.explicit_instantiation(i);
         if (has_symbol(d, {name, length}))
             of = d;
+    }
+    if (asked.is_ifunc) {
+        Optional<Function> resolver;
+        if (of)
+            resolver = of->as_function();
+        if (!resolver || !resolver->body()) {
+            context.ill_formed(entity.where(), "ext:gnu_attributes",
+                               "ifunc must point to a defined function");
+            failed = true;
+            return;
+        }
+        if (!resolver->return_type().as_pointer()) {
+            context.ill_formed(entity.where(), "ext:gnu_attributes",
+                               "ifunc resolver function must return a "
+                               "pointer");
+            failed = true;
+            return;
+        }
     }
     if (!of) {
         context.ill_formed(entity.where(), "ext:gnu_attributes",
@@ -718,7 +738,7 @@ void Lowering::alias(Declaration entity, Name target)
     if (auto kept = symbol_of(*of); kept && of->is_defined())
         back_end.keep(*kept);
     if (auto made = symbol_of(entity))
-        back_end.alias(*made, name, length);
+        back_end.alias(*made, name, length, asked.is_ifunc);
 }
 
 Optional<Symbol> Lowering::symbol_of(Declaration entity)

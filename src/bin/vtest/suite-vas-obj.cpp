@@ -65,6 +65,15 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
                         .format = ProbeFormat::Assembled,
                         .output_file = "@OBJECT@",
                         .expectation = stack_expect});
+        char *marked_expect = text_format("%s.bti.object", path);
+        if (file_exists(marked_expect))
+            collector.test(text_format("%s -mmark-bti-property", name))
+                .source(path)
+                .probe({.argv = {"v++", target, "-mmark-bti-property", "-c",
+                                 name, "-o", "@OBJECT@"},
+                        .format = ProbeFormat::Assembled,
+                        .output_file = "@OBJECT@",
+                        .expectation = marked_expect});
         /* -g: MC's debug information for an assembler source, with the producer and compilation directory the
            expected object was made with; a source clang rejects has no -g object */
         if (!file_exists(debug_expect))

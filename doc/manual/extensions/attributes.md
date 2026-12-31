@@ -68,7 +68,7 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | `visibility` | whether other libraries see it | yes | yes |
 | `weak`, `alias` | another definition may replace it; a second name | yes | yes |
 | `weakref` | a name that may be missing | ignored | error |
-| `ifunc` | choose the function when the program starts | yes | error |
+| `ifunc` | choose the function when the program starts | yes | yes |
 | `section` | where it goes | yes | yes |
 | `used` | keep it, also if nothing uses it | yes | yes |
 | `retain` | the linker keeps it too | ignored | ignored |

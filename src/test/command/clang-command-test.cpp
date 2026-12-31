@@ -390,6 +390,15 @@ void machine()
             "'x86_64-linux-gnu'");
     refuses({"-c", "a.c", "--target=aarch64-linux-gnu", "-msse2"},
             "unsupported option '-msse2' for target 'aarch64-linux-gnu'");
+    refuses({"-c", "a.c", "--target=aarch64-linux-gnu", "-maes"},
+            "unsupported option '-maes' for target 'aarch64-linux-gnu'");
+    refuses({"-c", "a.c", "--target=aarch64-linux-gnu", "-Xclang",
+             "-target-feature", "-Xclang", "+nosuch"},
+            "unsupported option '-target-feature +nosuch' for target "
+            "'aarch64-linux-gnu'");
+    refuses({"-c", "a.c", "-Xclang", "-target-feature", "-Xclang", "+mte"},
+            "unsupported option '-target-feature +mte' for target "
+            "'x86_64-linux-gnu'");
     refuses({"-c", "a.c", "-mcmodel=tiny"},
             "unsupported argument 'tiny' to option '-mcmodel=' for target "
             "'x86_64-linux-gnu'");

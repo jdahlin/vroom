@@ -1129,6 +1129,29 @@ void no_executable_stack_set(as::Context *a, bool on)
 {
     a->no_executable_stack = on;
 }
+void branch_targets_marked_set(as::Context *a, bool on)
+{
+    a->branch_targets_marked = on;
+}
+static void branch_targets_note_append(as::Context *a)
+{
+    static constexpr std::string_view name = ".note.gnu.property";
+    /* the note's sizes and type (NT_GNU_PROPERTY_TYPE_0), "GNU", then
+       GNU_PROPERTY_AARCH64_FEATURE_1_AND = BTI, padded to 8 bytes */
+    static constexpr std::string_view section =
+                                          ".note.gnu.property,\"a\",@note",
+                                      alignment = "3",
+                                      words = "4,16,5,0x554e47,0xc0000000,4,1,"
+                                              "0";
+    if (obj::elf_find_section(a->object, name.data(),
+                              static_cast<uint32_t>(name.size()), 0))
+        return;
+    as::directive_section(a, section.data(), section.data() + section.size(),
+                          0);
+    as::directive_align(a, alignment.data(),
+                        alignment.data() + alignment.size(), 1);
+    as::directive_data(a, words.data(), words.data() + words.size(), 4);
+}
 void debug_directory_set(as::Context *a, const char *dir,
                          common::VspanRange<const common::PathPrefix> prefixes)
 {
@@ -1297,6 +1320,9 @@ int as_end(as::Context *a)
     if (!a->failed && !a->literal_pools.empty())
         as::a64_as_pools_flush(a);
     /* (where the source ends, before what is made of it: as MC) */
+    if (a->branch_targets_marked && o->format == obj::ObjElf &&
+        o->machine == obj::EmAarch64 && !a->failed)
+        branch_targets_note_append(a);
     if (a->no_executable_stack && o->format == obj::ObjElf)
         as::section_standard_find(a, ".note.GNU-stack");
     if (!a->failed) {
