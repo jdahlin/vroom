@@ -226,6 +226,8 @@ static void assembler_words(Reading &reading, const Argument &argument)
             reading.assembler.warnings_refused = true;
         else if (word == "--crel" || word == "--allow-experimental-crel")
             continue; /* smaller relocations; every linker takes the others */
+        else if (word == "-fdebug-compilation-dir" && !rest.empty())
+            reading.debug().directory = text_cut(rest, ',');
         else
             reading.report(
                 Severity::Error, "err_drv_unsupported_option_argument",

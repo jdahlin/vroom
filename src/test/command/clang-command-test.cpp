@@ -391,6 +391,7 @@ void not_implemented()
                 "-fdiagnostics-show-inlining-chain",
                 "-fcomplete-member-pointers", "-fmodule-name=//a:b",
                 "-gsimple-template-names", "-Wa,--crel,--allow-experimental-crel",
+                "-Wa,-fdebug-compilation-dir,.",
                 "-fsanitize-ignore-for-ubsan-feature=return"},
           Words{"--target=aarch64-linux-gnu", "-c", "a.c", "-mno-outline"},
           Words{windows, "-c", "a.c", "--start-no-unused-arguments", "-flto", "-gz",
