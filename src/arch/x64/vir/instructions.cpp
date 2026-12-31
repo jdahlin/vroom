@@ -455,6 +455,12 @@ static void x64_vir_frame_lower(X64VirContext *context, const vir::Insn *i,
 
     if (d == context->general_temporary)
         return; /* (no result) */
+    if (e->x64_context->stack_pointer_frame) {
+        /* (vir/function.cpp frame_may_be_walked: the number alone) */
+        const CodegenLvalue frame = {.kind = CodegenLvalueFrame};
+        x64_record_emit_memory(e, X64OpLea, 8, d, &frame, false);
+        return;
+    }
     x64_mov(e, d, Rbp);
     if (level <= 4) {
         for (uint32_t k = 0; k < level; k++)

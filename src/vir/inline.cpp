@@ -55,8 +55,8 @@ bool has_filter(const vir::Function *g, uint32_t at)
     return false;
 }
 
-/* `always`: g is always_inline.  Its frame is then the caller's, and so is the
-   return address, as clang's; of another function the program sees its own */
+/* `always`: g is always_inline.  Its frame and those above it are then the caller's, and so is the
+   return address, as clang's; of another function only its own frame is */
 Shape shape_of(const vir::Function *g, bool always)
 {
     Shape s;
@@ -80,9 +80,13 @@ Shape shape_of(const vir::Function *g, bool always)
         case vir::Op::Setjmp:
         case vir::Op::Longjmp:
             return s;
-        case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
             if (!always)
+                return s;
+            break;
+        case vir::Op::Frameaddr:
+            /* its own frame is the caller's then, as in clang and GCC; a level above it is another one */
+            if (in.a && !always)
                 return s;
             break;
         case vir::Op::Landingpad:

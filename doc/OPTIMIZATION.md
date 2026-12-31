@@ -105,6 +105,9 @@ Most passes start here ("The passes" below).  Besides them:
   needed, branch relaxation.
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
+- **x86-64**: a function that reads `__builtin_frame_address(0)` only to compare it, or to make a
+  number of 32 bits of it, needs no frame pointer: the address is computed from `%rsp`.  One that
+  stores it, returns it or passes it on keeps `%rbp`, which may be followed to the caller.
 
 ### Inlining
 

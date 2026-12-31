@@ -401,6 +401,65 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
 }
 } // namespace
 
+/* a frame's address is only compared, or a number is made of it that is: nobody can follow it to the
+   caller's frame, so rbp need not point there and is a register like the others.  (Clang and GCC keep
+   the frame pointer; CPython compares the address with the stack's limit in its interpreter loop) */
+static bool frame_may_be_walked(vir::Function *f)
+{
+    common::Owned<common::vector<uint8_t>> derived;
+    bool again =
+        true; /* a parameter of a block in front of the jump to it is derived too */
+
+    derived.resize(f->insn_count);
+    while (again) {
+        again = false;
+        for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+            vir::Insn &in = f->insns[v];
+            bool reads = false;
+
+            if (in.op == vir::Op::Frameaddr) {
+                if (in.a)
+                    return true;
+                derived[v] = 1;
+                continue;
+            }
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                reads = reads || derived[*o];
+            if (!reads)
+                continue;
+            switch (in.op) {
+            case vir::Op::Icmp:
+            case vir::Op::Trunc: /* (32 bits lead nowhere) */
+            case vir::Op::Ext:
+                break;
+            case vir::Op::P2i:
+            case vir::Op::Add:
+            case vir::Op::Sub:
+            case vir::Op::Ptradd:
+            case vir::Op::And:
+            case vir::Op::Lshr:
+            case vir::Op::Ashr:
+                derived[v] = 1;
+                break;
+            case vir::Op::Br: {
+                const vir::Block &to = f->blocks[in.a];
+                for (uint32_t i = 0; i < to.parameter_count; i++) {
+                    if (!derived[f->extra[in.c + i]] || derived[to.first + i])
+                        continue;
+                    derived[to.first + i] = 1;
+                    again = again || to.first < v;
+                }
+                break;
+            }
+            default:
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
@@ -422,7 +481,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     const bool naked = codegen_function_is_naked(e->compile_context, sym);
     /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
        restored (setjmp's resume): the frame is rbp's */
-    bool moves_stack = false, builtin_setjmp = false;
+    bool moves_stack = false, builtin_setjmp = false, reads_frame = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++)
         switch (f->insns[i].op) {
         case vir::Op::Setjmp:
@@ -432,13 +491,17 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         case vir::Op::Alloca:
         case vir::Op::Stacksave:
         case vir::Op::Stackrestore:
-        case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
             moves_stack = true;
+            break;
+        case vir::Op::Frameaddr:
+            reads_frame = true;
             break;
         default:
             break;
         }
+    if (reads_frame && frame_may_be_walked(f))
+        moves_stack = true;
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
     bool variadic = !naked && (f->flags & vir::VirFunctionFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
