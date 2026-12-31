@@ -17,7 +17,7 @@ set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(REMOVE_RECURSE "${build}")
 file(MAKE_DIRECTORY "${build}")
 vcpkg_execute_required_process(
-    COMMAND "${SOURCE_PATH}/configure" "CC=${vcc_bin}/v++" "CXX=${vcc_bin}/v++" "CFLAGS=-O2"
+    COMMAND "${SOURCE_PATH}/configure" "CC=${vcc_bin}/vcc" "CXX=${vcc_bin}/v++" "CFLAGS=-O2"
         --prefix=${CURRENT_PACKAGES_DIR}/tools/${PORT} --enable-cassert
         --with-includes=${CURRENT_INSTALLED_DIR}/include --with-libraries=${CURRENT_INSTALLED_DIR}/lib
         --without-icu --without-readline
