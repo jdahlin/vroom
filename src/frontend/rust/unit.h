@@ -173,7 +173,8 @@ struct NameEntry {
        writes items (late-bodies.cpp), if that is known */
     const MacroRules *last_macro = nullptr;
     std::optional<bool> writes_items;
-    bool is_crate = false; /* of --extern */
+    std::optional<bool> writes_outside; /* ... that matter outside of a body */
+    bool is_crate = false;              /* of --extern */
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -234,6 +235,13 @@ bool file_mapped(const char *directory, const char *path,
                  port::FileMapping &file);
 
 class MacroAnswers;
+
+/* which body it is of those that macros made of the same text.  They are counted
+   as the crate's items are read, so it is the same whatever body is read first */
+struct BodyPlace {
+    uint64_t inside = 0; /* in this process */
+    uint64_t number = 0; /* for the symbols of all; 0: it is the only one */
+};
 
 class Unit
 {
@@ -467,8 +475,12 @@ class Unit
     const Definitions *extern_named(const Module *scope, Name name) const;
     /* of a block with items, for their symbols.  The library's follows from its
        place alone: it is the same whatever is read before it */
-    uint64_t block_number(const Module &block);
+    uint64_t block_number(const Module &block, const BodyPlace &in);
     uint32_t blocks_numbered = 0;
+    /* a body that begins at `at`, in the body `outer` */
+    BodyPlace place_body(const BodyPlace &outer, Location at);
+    uint64_t number_of_place(uint64_t number, Location at) const;
+    OwnedMap<uint64_t, uint32_t> bodies_at;
     OwnedSet<uint64_t> library_blocks;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
@@ -717,6 +729,8 @@ void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 void collect_items(Unit &unit);
+/* those of a body that is read late (LateItems) */
+void collect_late_items(Unit &unit);
 /* the functions of each `reuse Trait::*;`, once names are bound
    (parse-delegation.cpp) */
 void expand_delegations(Unit &unit);

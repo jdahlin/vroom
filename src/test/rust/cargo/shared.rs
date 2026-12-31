@@ -20,6 +20,21 @@ pub fn twice() -> u32 {
     count() + count()
 }
 
+/* who calls it makes it: what is in the body is still one */
+pub fn times<T: Fn(u32) -> u32>(change: T) -> u32 {
+    static mut TIMES: u32 = 0;
+    struct Step(u32);
+    impl Step {
+        fn next(&self) -> u32 {
+            unsafe {
+                TIMES += self.0;
+                TIMES
+            }
+        }
+    }
+    change(Step(1).next())
+}
+
 pub trait Named {
     fn name(&self) -> &'static str;
 }

@@ -6,3 +6,7 @@ pub fn count_there() -> u32 {
 pub fn name_of<T: shared::Named>(it: &T) -> &'static str {
     it.name()
 }
+
+pub fn times_there() -> u32 {
+    shared::times(|n| n + 100)
+}

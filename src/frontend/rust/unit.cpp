@@ -209,10 +209,15 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
 
 const SourceText *Unit::place_of_source(Location at) const
 {
-    size_t of = sources.size() - 1;
-    while (of && sources[of].base > at.at)
-        of--;
-    return &sources[of];
+    size_t first = 0, last = sources.size();
+    while (last - first > 1) {
+        const size_t middle = first + (last - first) / 2;
+        if (sources[middle].base > at.at)
+            last = middle;
+        else
+            first = middle;
+    }
+    return &sources[first];
 }
 
 Place Unit::place_of(Location at)
@@ -461,31 +466,43 @@ void Unit::unsupported(Location at, const char *what)
     error(at, nullptr, "%s is not supported yet", what);
 }
 
-uint64_t Unit::block_number(const Module &block)
+/* the files and the offsets in them of the text and the calls that it is of */
+uint64_t Unit::number_of_place(uint64_t number, Location at) const
+{
+    while (true) {
+        const SourceText &of = *place_of_source(at);
+        const std::string_view path = of.path;
+        number = common::hash_combine(
+            number, common::digest_xxh3(path.data(), path.size()));
+        number = common::hash_combine(number, at.at - of.base);
+        if (!at.expansion)
+            return number;
+        at = expansions[at.expansion].call;
+    }
+}
+
+BodyPlace Unit::place_body(const BodyPlace &outer, Location at)
+{
+    BodyPlace made{.inside = common::hash_combine(outer.inside, at.at)};
+    for (Location of = at; of.expansion;) {
+        of = expansions[of.expansion].call;
+        made.inside = common::hash_combine(made.inside, of.at);
+    }
+    const uint32_t before = bodies_at[made.inside]++;
+    made.inside = common::hash_combine(made.inside, before);
+    if (at.expansion || before || outer.number)
+        made.number =
+            common::hash_combine(number_of_place(outer.number, at), before);
+    return made;
+}
+
+uint64_t Unit::block_number(const Module &block, const BodyPlace &in)
 {
     /* (the crate's name is that of another compilation: a part of one) */
     if (!block.in_core && !block.root()->name)
         return ++blocks_numbered;
-    uint64_t number = 0;
-    Location at = block.at;
-    while (true) {
-        const SourceText *of = nullptr;
-        for (const SourceText &source : sources)
-            if (at.at >= source.base && at.at - source.base <= source.length)
-                of = &source;
-        uint32_t base = 0;
-        if (of) {
-            base = of->base;
-            const std::string_view path = of->path;
-            number = common::hash_combine(
-                number, common::digest_xxh3(path.data(), path.size()));
-        }
-        number = common::hash_combine(number, at.at - base);
-        if (!at.expansion)
-            break;
-        at = expansions[at.expansion].call;
-    }
-    /* (a macro may write one of its arguments twice) */
+    uint64_t number = number_of_place(in.number, block.at);
+    /* (a macro may write one of its arguments twice in a body) */
     while (!number || !library_blocks.insert(number).second)
         number++;
     return number;

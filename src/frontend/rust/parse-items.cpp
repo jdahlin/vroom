@@ -2814,6 +2814,8 @@ UnreadBody Parser::unread(UnreadBody made) const
 
 void Parser::read_later(UnreadBody made)
 {
+    if (made.kind != UnreadBody::Kind::Items)
+        made.place = unit.place_body(body_place, current.at);
     bodies.push_back(unread(made));
 }
 
@@ -5132,7 +5134,7 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
       bodies(function_bodies), source(0), scope(body.scope), outer(nullptr),
       tokens(body.tokens), current(tokens[body.position]),
       position(body.position), depth(body.depth), textual(body.textual),
-      nested(body.nested), expansions(body.expansions),
+      nested(body.nested), expansions(body.expansions), body_place(body.place),
       allows_overflow(body.allows_overflow)
 {
 }
@@ -5308,9 +5310,14 @@ void read_body(Unit &unit, Function &f)
     const UnreadBody *from = std::exchange(f.unread, nullptr);
     if (!from)
         return;
+    std::optional<LateItems> items;
+    if (from->has_items)
+        items.emplace(unit);
     OwnedArray<UnreadBody> bodies;
     Parser(unit, bodies, *from).function_body(*from->into, &f, from->contract);
     read_bodies(unit, bodies);
+    if (items)
+        collect_late_items(unit);
 }
 
 /* (a body's own functions add theirs) */

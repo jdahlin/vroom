@@ -322,14 +322,16 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
-| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB; 10 s, 3.4 GB with the crates kept | 1.0 s (incremental) |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 7 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB; 10 s, 3.2 GB with the crates kept | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
 the program does not use.  Of the 17 s 7 are reading the packages' sources again, which
-`-Cincremental` saves, for a file of 3.9 GB: most of it is bodies that are read early, as they
-have an item in them (`is_read_late`).  The packages' tokens are given back when a package has been read, and what few expressions have is beside
-them (`ExpressionMore`): an `Expression` is 352 bytes.
+`-Cincremental` saves, for a file of 3.4 GB.  A body with items of its own is read when it is used,
+as others are, but for one with an impl that may matter outside of it (`late-bodies.cpp`).  What
+is left in the file is mostly values of constants and statics, which are read with the crate.  The
+packages' tokens are given back when a package has been read, and what few expressions have is
+beside them (`ExpressionMore`): an `Expression` is 352 bytes.
 
 Open:
 - The library's image and object are made by hand, and named by options.
