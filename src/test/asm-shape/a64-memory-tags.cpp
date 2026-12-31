@@ -3,7 +3,7 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20 -ffreestanding -nostdlibinc
+ * FLAGS: -std=c++20 -ffreestanding -nostdinc -Isrc/headers -Isrc/headers/freestanding
  * MATCH: _Z6randomPi: irg x\d+, x\d+, x\d+\n
  * MATCH: _Z4nextPKc: addg x\d+, x\d+, #0, (#)?3\n
  * MATCH: _Z8excludedPv: gmi x\d+, x\d+, x\d+\n
