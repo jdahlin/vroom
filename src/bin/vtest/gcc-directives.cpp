@@ -1,6 +1,7 @@
 #include "gcc-directives.h"
 #include "clang-options.h"
 #include "collect.h"
+#include "arch/a64/features.h"
 #include <ctype.h>
 #include <host/posix.h>
 #include "port/glob.h"
@@ -622,9 +623,29 @@ const char *dg_legacy_options(const char *path, const char *opt,
     return "unsupported legacy .x script";
 }
 
+/* whether `flag` names an arm64 processor clang does not know (-mcpu=xgene1): `vtest a64features`
+   holds the names v++ takes against clang's */
+static bool is_gcc_a64_processor(std::string_view flag)
+{
+    if (!flag.starts_with("-mcpu=") && !flag.starts_with("-mtune="))
+        return false;
+    flag.remove_prefix(flag.find('=') + 1);
+    if (const size_t plus = flag.find('+'); plus != std::string_view::npos)
+        flag.remove_suffix(flag.size() - plus);
+    if (flag == "native" || flag == "generic")
+        return false;
+    for (const a64::Processor &processor : a64::processors)
+        if (processor.name == flag)
+            return false;
+    return true;
+}
+
 bool is_gcc_option(const char *flag)
 {
-    return flag[0] == '-' && flag[1] && !is_clang_option(flag);
+    if (flag[0] != '-' || !flag[1])
+        return false;
+    return !is_clang_option(flag) || (!strncmp(host_triple(), "aarch64", 7) &&
+                                      is_gcc_a64_processor(flag));
 }
 
 } // namespace vtest_suite
