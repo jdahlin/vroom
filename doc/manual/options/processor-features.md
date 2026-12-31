@@ -19,4 +19,6 @@ With `-mavx2` it compiles. Common names on x86-64 are `sse4.2`, `popcnt`, `avx`,
 
 A program compiled this way needs a processor that has the feature. To use it only when it's there, leave the option out, mark the one function `__attribute__((target("avx2")))`, and test with `__builtin_cpu_supports("avx2")` before you call it.
 
-If an option belongs to another processor than the one you compile for, you get an error. On arm64, features go after a plus sign in `-march`.
+If an option belongs to another processor than the one you compile for, you get an error. arm64 has no such options.
+
+The pages on [x86-64](../processors/x86-64.md) and [WebAssembly](../processors/webassembly.md) list all the names.

@@ -14,10 +14,12 @@ Without it, you get code for any x86-64 or arm64 processor. The `x86-64-v` level
 | `x86-64-v3` | AVX2, BMI, FMA | most desktops and servers since 2015 |
 | `x86-64-v4` | AVX-512 | many servers, and AMD's Zen 4 and later |
 
-You can also name a processor, such as `znver5` or `skylake`. On arm64, use `-mcpu=neoverse-n1` or `-mcpu=apple-m1`, or a version of the architecture such as `-march=armv8.2-a+dotprod`.
+You can also name a processor, such as `znver5` or `skylake`. [x86-64](../processors/x86-64.md) lists the names, and says which instructions `v++` then uses.
+
+On arm64, the option only decides whether `v++` uses the newer atomic instructions. [arm64](../processors/arm64.md) has the details. For WebAssembly, `-mcpu` chooses [a set of features](../processors/webassembly.md).
 
 A program that uses an instruction the processor lacks stops with `Illegal instruction`.
 
 ## `-march=native`
 
-`native` means the processor you're compiling on. It may fail with `unknown processor: 'native'`. An AMD Ryzen 7 9700X is one processor where that happens. In that case, name the processor instead, such as `znver5`.
+`native` would mean the processor you're compiling on. It isn't implemented, and you get `unknown processor: 'native'`. Name the processor instead, such as `znver5`.

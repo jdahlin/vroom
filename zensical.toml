@@ -460,6 +460,12 @@ nav = [
       { "Windows with MinGW" = "manual/platforms/mingw.md" },
       { "WebAssembly" = "manual/platforms/webassembly.md" },
     ] },
+    { "Processors" = [
+      { "Overview" = "manual/processors.md" },
+      { "x86-64" = "manual/processors/x86-64.md" },
+      { "arm64" = "manual/processors/arm64.md" },
+      { "WebAssembly instructions" = "manual/processors/webassembly.md" },
+    ] },
     { "Language standards" = "manual/language-standards.md" },
     { "Compared with clang" = "manual/comparison.md" },
     { "Programs it builds" = "manual/programs.md" },
