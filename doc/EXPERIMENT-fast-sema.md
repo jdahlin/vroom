@@ -74,4 +74,24 @@ What is left of `-O2` there: the reductions 0.96 s, emitted functions' passes 0.
 sema's lowering 0.39 s, register allocation and x86-64 lowering 0.29 s, the assembler
 0.08 s.  No template is over 15 ms of the passes, and no pass over 0.4 s.
 
+## Side by side with FTLC 0.5.10
+One core, `-std=c++17`, no cache, the program linked.  FTLC's `-c` writes no machine code
+(one section, `.ftlc.tu`), so only its links compare; its phases are from `--time`.
+
+| | v++ | FTLC | |
+|---|---|---|---|
+| read, parse, analyse | 0.97 s | 0.21 s | 4.6x |
+| the rest at `-O0` | 1.18 s | 0.13 s | 9x |
+| the rest at `-O3` | 2.65 s | 1.21 s | 2.2x |
+| whole, `-O0` | 2.15 s | 0.33 s | 6.5x |
+| whole, `-O3` | 3.62 s | 1.36 s | 2.7x |
+| instructions, `-O0` / `-O3` (v++ without the link) | 23.5 / 41.6 G | 2.9 / 10.3 G | 8x / 4x |
+| functions at `-O0` | 40,534 | 9,368 | 4.3x |
+| the library's headers alone | 0.08-0.09 s | under 0.01 s | |
+| the program's own run, `-O3` | 0.113 s | 0.089 s | 1.27x |
+
+FTLC has a standard library of its own, in the compiler as an analysed image; v++ compiles
+libstdc++, whose layers are most of the 40,534 functions.  FTLC's cache of compiled runtime
+functions hardly counts: 1.40 s without it.
+
 No test suite has run on this branch.
