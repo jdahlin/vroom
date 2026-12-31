@@ -535,7 +535,7 @@ static void compile_code(Compile &compile)
     } else if (compile.is_rust()) {
         compile.messages.source_blame();
         const auto &asked = std::get<RustOptions>(job.source.language);
-        if (asked.builds_library)
+        if (asked.part != RustPart::Program)
             options.sections |= 3; /* a link drops what a program has not */
         const rust::CompileOptions rust =
             rust_options(job, compile.target, compile.source,

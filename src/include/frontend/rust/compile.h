@@ -97,6 +97,9 @@ constexpr bool read_check(std::string_view option, SaidChecks &out)
 /* what {:?} writes: all, a derived one's names alone, or nothing */
 enum class DebugFormat : uint8_t { Full, Shallow, None };
 
+/* what of a program and its crates is made */
+enum class MadePart : uint8_t { Program, OneCrate, StandardLibrary };
+
 struct CompileOptions {
     /* the crate's root file, as the command line names it */
     const char *path = nullptr;
@@ -114,8 +117,12 @@ struct CompileOptions {
     /* -Zlibrary-object: the library compiled, which the program is linked with,
        or null */
     const char *library_object = nullptr;
-    /* -Zbuild-library: what is compiled is that */
-    bool builds_library = false;
+    /* the objects of the other crates (crate-objects.h), or archives with one:
+       each a path and a NUL */
+    std::string_view crate_objects;
+    /* OneCrate: the root crate's functions, for other crates; without code->emit
+       it alone is checked.  StandardLibrary: -Zbuild-library */
+    MadePart part = MadePart::Program;
     /* --edition, of the crate; the library's own have theirs */
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */

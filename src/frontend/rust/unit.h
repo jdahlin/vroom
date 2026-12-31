@@ -278,8 +278,13 @@ class Unit
     bool is_msvc = false;
     /* the library is 1.101's, not 1.49's or the stand-in */
     bool has_newer_library = false;
-    /* -Zbuild-library: the object has the library's functions, not a crate's */
-    bool builds_library = false;
+    /* StandardLibrary: the object has the library's functions, not a crate's */
+    MadePart made_part = MadePart::Program;
+    /* what the root crate uses of others is checked with it and made in its
+       object; false: it is only named */
+    bool follows_crates = true;
+    /* the crates of --extern that are read from their sources */
+    OwnedArray<Module *> source_crates;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
     VaryingAdts varying;

@@ -149,6 +149,13 @@ struct CxxOptions {
 };
 
 enum class RustCrate : uint8_t { Program, Library, ProceduralMacros };
+/* What of a program and its crates is made */
+enum class RustPart : uint8_t {
+    Program,         /* all that the program needs */
+    OneCrate,        /* the crate, for programs that use it: what it uses of
+                        others is only named */
+    StandardLibrary, /* Rust's library, whatever the source is */
+};
 enum class RustDebugFormat : uint8_t { Full, Shallow, None }; /* of {:?} */
 /* what a program does about SIGPIPE when it starts; Unsaid: std's choice */
 enum class RustBrokenPipe : uint8_t { Unsaid, Kill, Error, Inherit };
@@ -214,7 +221,10 @@ struct RustOptions {
     std::string_view library_image;
     /* the library compiled, which programs are linked with; empty: none */
     std::string_view library_object;
-    bool builds_library = false; /* the source is compiled to that */
+    /* the other crates compiled, objects or archives of one; those of all that
+       `externals` has, or none */
+    common::VspanRange<const std::string_view> crate_objects;
+    RustPart part = RustPart::Program;
 };
 
 struct AssemblerOptions {

@@ -433,7 +433,15 @@ static const char *read_own_option(Unit &unit, std::string_view text,
 {
     constexpr std::string_view prefix = "--remap-path-prefix=",
                                scope = "--remap-path-scope=",
-                               given = "--crate-name=";
+                               given = "--crate-name=", apart = "--crate-id=";
+    if (text.starts_with(apart)) {
+        text.remove_prefix(apart.size());
+        if (!is_crate_name(text))
+            return "that is not a name for a crate";
+        root.name =
+            unit.intern(unit.pool.text(text.data(), text.size(), "", 0, ""));
+        return nullptr;
+    }
     if (text.starts_with(given)) {
         text.remove_prefix(given.size());
         if (!is_crate_name(text))
@@ -711,6 +719,8 @@ static bool read_externals(Unit &unit, const CompileOptions &options,
         const bool is_text = std::string_view(e.path).ends_with(".rs");
         if (!is_text && !start_macros(unit, e.path, e.root))
             return false;
+        if (is_text)
+            unit.source_crates.push_back(e.root);
         if (is_text &&
             (!parse_file(unit, options, e.path, e.root, source) || unit.is_cut))
             return false;
@@ -840,6 +850,10 @@ static bool read_program(Unit &unit, const CompileOptions &options)
     }
     if (unit.is_cut)
         return false;
+    /* (they have statics: one object has to have them for all crates) */
+    if (options.part == MadePart::StandardLibrary)
+        for (const Vendored &crate : on_demand)
+            static_cast<void>(crate_on_demand(unit, unit.intern(crate.name)));
     if (options.is_macros && !make_macro_program(unit))
         return false;
     const std::string_view of_tests = test_main_source(unit);
@@ -867,6 +881,7 @@ static void use_options(Unit &unit, const CompileOptions &options,
     unit.is_macros = options.is_macros;
     unit.is_test = options.is_test;
     unit.is_built = code.emit != 0;
+    unit.made_part = options.part;
     unit.checks.clear();
     unit.checks.push_back(options.checks);
     unit.debug_format = options.debug_format;
@@ -901,7 +916,10 @@ static void define_mark(const Unit &unit, const CompileOptions &options,
                         ObjectUnit &object)
 {
     OwnedArray<char> name;
-    LibraryObject::write_mark(unit, options, name);
+    const Module *crate = nullptr;
+    if (unit.made_part == MadePart::OneCrate)
+        crate = unit.root;
+    LibraryObject::write_mark(unit, options, crate, name);
     StaticData byte;
     byte.bytes.push_back(1);
     object.define_data(name, byte, 1, true, true);
@@ -930,18 +948,27 @@ int compile(const CompileOptions &options, pp::Context *p,
         return 1;
     }
     LibraryObject library;
-    unit.builds_library = options.builds_library;
     /* (a program that has its own part of the library makes all of it) */
-    if (options.library_object && !options.builds_library &&
+    if (options.library_object && options.part != MadePart::StandardLibrary &&
         !changes_library(unit) && !library.open(unit, options))
         return 1;
-    if (unit.has_newer_library && (unit.builds_library || library.is_open()))
+    if (unit.made_part == MadePart::OneCrate) {
+        unit.follows_crates = unit.is_built;
+        for (const Module *crate : unit.source_crates)
+            unit.follows_crates &= library.has_crate(crate);
+    }
+    if (unit.has_newer_library &&
+        (unit.made_part == MadePart::StandardLibrary || library.is_open()))
         use_library_checks(unit);
     Program program(unit);
     cc::Unit *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
     bool is_lowered = CrateLowering(program, object, library).run();
-    if (unit.builds_library)
+    /* (without it nobody uses the object: it is of a crate that needs one that
+       has none) */
+    if (unit.made_part == MadePart::StandardLibrary ||
+        (unit.made_part == MadePart::OneCrate && unit.is_built &&
+         unit.follows_crates))
         define_mark(unit, options, object);
     unit.report_gates();
     check_style(unit);

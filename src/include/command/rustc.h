@@ -7,8 +7,8 @@
  *     -> its questions: answers_print
  *     -> crates_find: the crates it uses, from the records that earlier commands
  *        wrote (crate-record.h), and with them the whole invocation
- * Boundary: as command.h's.  A library is recorded, not compiled: the program
- * that uses it compiles it (doc/PLAN-rust.md, "cargo").
+ * Boundary: as command.h's.  A library is recorded, and compiled for its
+ * object alone: the program that uses it reads its source (doc/PLAN-rust.md, "cargo").
  */
 #ifndef VCC_COMMAND_RUSTC_H
 #define VCC_COMMAND_RUSTC_H
@@ -90,11 +90,17 @@ struct Command {
     bool links_statically = false;
     std::string_view host; /* a triple */
 
+    /* the library's file has an object (it needs Rust's library as one, too) */
+    bool makes_object() const
+    {
+        return !outputs.library.empty() && !library.object.empty();
+    }
     /* false: the crate is only recorded */
     bool is_compiled() const
     {
-        return !is_foreign || types.empty() || types[0] != CrateType::Library ||
-               !outputs.program.empty() || crate.source == "-";
+        return !is_foreign || makes_object() || types.empty() ||
+               types[0] != CrateType::Library || !outputs.program.empty() ||
+               crate.source == "-";
     }
 };
 

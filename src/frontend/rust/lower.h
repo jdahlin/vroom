@@ -37,6 +37,8 @@ enum class Form : uint8_t { Nothing, Scalar, Memory };
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
 /* other objects may use the function by its name */
 bool is_exported(const Program &program, const Type &definition);
+/* the object is for programs that use the crate, one of the library's or ours */
+bool is_for_others(const Unit &unit, const Module &of);
 /* the place is not a variable's */
 bool is_temporary(const Owned &place);
 /* what core's type_id knows a type by */

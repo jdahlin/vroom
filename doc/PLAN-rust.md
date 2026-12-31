@@ -211,12 +211,13 @@ compilation of a process at a time has one.  There the library is read.
 ### The library's object
 
 `v++ --sysroot=DIR -Zbuild-library -O2 -c empty.rs -o std.o` compiles the library itself,
-whatever the source is (`library-object.h`): 3.3 s and 3 MB for 1.101's.  With
+whatever the source is (`library-object.h`): 3.0 s and 5 MB for 1.101's, `test` and
+`proc_macro` among it.  With
 `-Zlibrary-object=std.o` a program declares what is in it, and is linked with it and
 `--gc-sections`.  The object has what rustc's has:
 
 - each function that is made once: neither generic nor `#[inline]`, nor with
-  `#[rustc_inherit_overflow_checks]`.  The program makes the others, with its own checks.
+  `#[rustc_inherit_overflow_checks]` or a result that is an `impl Trait`.  The program makes the others, with its own checks.
   The library's functions check what its release does; without the object they check what
   the program does.
 - the library's statics.  A program has its own copy of one that is constant, as a
@@ -255,9 +256,28 @@ time.  So the `.rlib` and `.rmeta` of a library are a record of how to compile i
 of theirs, the linker's words, and the variables that `env!()` has in it.  The command
 for a program reads them, and theirs, and compiles everything.
 
+With `RUSTFLAGS="-Zlibrary-object=FILE"` (above) each crate is compiled once: its `.rlib` is an
+archive of the record and of an object, which has the crate's functions and statics but for
+those that are made where they are used: generic ones, `#[inline]` ones, and those whose result
+is an `impl Trait`, as a closure in one is part of its type.  Of what the crate uses of others
+only the names are in it.  Who uses the crate still reads its source, and declares what the
+object has.
+
+- A symbol in the object says by which compiler, library and options it was made
+  (`library-object.h`).  A crate gets it only when all that it uses have theirs, so a program
+  makes itself what the others have, and a static is in one object.
+- A crate of somebody else's that cannot be compiled whole has no object, and nothing is said
+  of it: the program that uses it says what it cannot do.
+- The library's object has `proc_macro` and `test`, too: each has statics.
+- The metadata is told of when the object is done, so cargo starts a crate that uses it later
+  than with rustc.
+
+And:
+
 - A library of the project is checked when cargo asks for it, so its errors are said there.
-  One that cargo gives `--cap-lints allow`, somebody else's, is only recorded: checking
-  each with all that it uses would read the crates below over and over.
+  What it uses of others is only declared there, their functions and Rust's.
+  One that cargo gives `--cap-lints allow`, somebody else's, is only recorded when it is to
+  have no object.
 - Of the environment a record has what cargo sets (`CARGO_PKG_*`, `OUT_DIR`, ...) and the
   names that the sources write in `env!()` and `option_env!()`; the rest may be secret.
   A name put together by a macro (`env!(concat!(...))`) is not seen.
@@ -271,12 +291,24 @@ for a program reads them, and theirs, and compiles everything.
 `cargo test` (`--tests --lib`, one job) of 20 of the packages that crates.io counts the most
 downloads of gives what it gives with rustc for 18, `serde_json`, `itertools`, `hashbrown`,
 `indexmap` and `memchr` among them.  Of `base64`'s, which are slow, 217 of 246 were run, with
-the same result; `syn`'s cannot be built with rustc either.  A run takes 1 to 7 times what it
-takes with rustc, mostly about 2: each program compiles its crates again.  ripgrep 14.1.1 is built
-in 12 s, with 3 jobs.
+the same result; `syn`'s cannot be built with rustc either.  With the library's image and object
+the other 18 give the same, and take 0.7 to 2 times what they take with rustc
+(`autocfg`, 4 times), and not up to 7.
+
+ripgrep 14.1.1, 32 crates, 3 jobs, no optimization, s:
+
+| | without objects | with | rustc |
+| --- | --- | --- | --- |
+| `cargo build` from nothing | 12 | 9.2 | 6.2 |
+| ... after a change to its own crate | 9.3 | 2.9 | 0.4 |
+| `cargo check` from nothing | - | 0.9 | 2.8 |
+
+(rustc's 0.4 s is of its incremental cache: the file was only touched.)
 
 Open:
-- Each crate compiled once, and its parsed form and its code kept.
+- The library's image and object are made by hand, and named by options.
+- What is generic is made again in each crate that uses it, and nothing is kept of a crate that
+  has changed.
 - Warnings are not printed: the front end reports a lint where its level is an error.
 - `dylib`, `cdylib`, `staticlib` and several `--crate-type`s at once are refused.
 - `--emit=llvm-ir` and `asm` check the crate and write nothing, with a warning (build scripts ask so).

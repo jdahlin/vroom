@@ -1258,7 +1258,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "crate_name") && at(TokenKind::Equal)) {
         advance();
         const std::string_view given_name = Unit::string_of(current);
-        if (scope == unit.root && is_crate_name(given_name))
+        /* (--crate-id has said what it is among others) */
+        if (scope == unit.root && !scope->name && is_crate_name(given_name))
             unit.root->name = unit.intern(std::string_view(
                 unit.pool.text(given_name.data(), given_name.size(), "", 0, ""),
                 given_name.size()));

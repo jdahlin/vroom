@@ -9,6 +9,7 @@ module;
 #include <stdio.h>
 #include <string.h>
 #include <string_view>
+#include "common/archive-reader.h"
 #include "common/fail.h"
 
 module rust;
@@ -24,7 +25,7 @@ namespace rust
 
 /* the compiler, what the library is read by, and the files */
 void LibraryObject::write_mark(const Unit &unit, const CompileOptions &options,
-                               OwnedArray<char> &out)
+                               const Module *crate, OwnedArray<char> &out)
 {
     OwnedArray<char> all;
     write_library_identity(options, unit.target, !unit.has_newer_library, all);
@@ -43,7 +44,13 @@ void LibraryObject::write_mark(const Unit &unit, const CompileOptions &options,
     }
     std::array<uint8_t, 16> digest{};
     common::digest_blake3(all.data(), all.size(), digest.data(), digest.size());
-    out.append_range(std::string_view("__rust_library_"));
+    if (crate) {
+        out.append_range(std::string_view("__rust_crate_"));
+        out.append_range(unit.written(crate->name));
+        out.push_back('_');
+    } else {
+        out.append_range(std::string_view("__rust_library_"));
+    }
     for (const uint8_t byte : digest) {
         constexpr std::string_view digits = "0123456789abcdef";
         out.push_back(digits[byte >> 4]);
@@ -129,28 +136,98 @@ bool LibraryObject::read(std::string_view file)
     return true;
 }
 
-bool LibraryObject::open(Unit &unit, const CompileOptions &options)
+bool LibraryObject::read_member(std::string_view file)
 {
-    const char *directory = options.directory;
+    common::ArchiveCursor cursor{};
+    common::archive_cursor_init(&cursor, file.data(), file.size());
+    common::ArchiveMember member{};
+    bool is_read = false;
+    while (!is_read && common::archive_member_next(&cursor, &member)) {
+        if (!member.header_valid || (member.has_data && !member.data_fits))
+            return false;
+        if (member.kind == common::VarchiveMemberFile && member.has_data) {
+            /* (in the archive it begins at any even place) */
+            OwnedArray<uint64_t> aligned;
+            aligned.resize(member.size / sizeof(uint64_t) + 1);
+            memcpy(aligned.data(), member.data, member.size);
+            is_read = read({static_cast<const char *>(
+                                static_cast<const void *>(aligned.data())),
+                            member.size});
+        }
+        common::archive_cursor_advance(&cursor, &member);
+    }
+    return is_read;
+}
+
+bool LibraryObject::read_path(const char *directory, const char *path,
+                              bool &is_object)
+{
     if (!directory)
         directory = ".";
-    std::array<char, 4096> path{};
+    std::array<char, 4096> joined{};
     port::MappedFile file;
     port::FileStat st{};
+    if (!port::vpath_join(directory, path, joined.data(), joined.size()) ||
+        !port::file_map(joined.data(), &file, &st))
+        return false;
+    const std::string_view text(
+        static_cast<const char *>(static_cast<const void *>(file.p)), file.n);
+    if (common::archive_format_detect(text.data(), text.size()) ==
+        common::VarchiveFormatRegular)
+        is_object = read_member(text);
+    else
+        is_object = read(text);
+    return true;
+}
+
+bool LibraryObject::has_crate(const Module *root) const
+{
+    for (const Module *crate : crates)
+        if (crate == root)
+            return true;
+    return false;
+}
+
+/* (a crate without one, or with one of another compiler's, is no error: its
+   functions are made here) */
+void LibraryObject::open_crates(const Unit &unit, const CompileOptions &options)
+{
+    std::string_view rest = options.crate_objects;
+    while (!rest.empty()) {
+        LibraryObject one;
+        bool is_object = false;
+        const bool is_read =
+            one.read_path(options.directory, rest.data(), is_object);
+        rest.remove_prefix(strlen(rest.data()) + 1);
+        if (!is_read || !is_object)
+            continue;
+        for (const Module *crate : unit.source_crates) {
+            OwnedArray<char> mark;
+            write_mark(unit, options, crate, mark);
+            if (!one.has(mark))
+                continue;
+            crates.push_back(crate);
+            for (const uint64_t symbol : one.symbols)
+                symbols.insert(symbol);
+        }
+    }
+}
+
+bool LibraryObject::open(Unit &unit, const CompileOptions &options)
+{
     const Location at{.at = unit.sources[unit.main_source].base};
-    if (!port::vpath_join(directory, options.library_object, path.data(),
-                          path.size()) ||
-        !port::file_map(path.data(), &file, &st)) {
+    bool is_object = false;
+    if (!read_path(options.directory, options.library_object, is_object)) {
         unit.error(at, nullptr, "Rust's library cannot be read from `%s`: %s",
                    options.library_object, strerror(errno));
         return false;
     }
     OwnedArray<char> mark;
-    write_mark(unit, options, mark);
-    if (read({static_cast<const char *>(static_cast<const void *>(file.p)),
-              file.n}) &&
-        has(mark))
+    write_mark(unit, options, nullptr, mark);
+    if (is_object && has(mark)) {
+        open_crates(unit, options);
         return true;
+    }
     symbols.clear();
     unit.error(at, nullptr,
                "`%s` is not Rust's library as this compiler and these options "

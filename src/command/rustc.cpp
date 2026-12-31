@@ -307,18 +307,23 @@ static void finish(Reading &reading, const CommandLine &line)
                         "is not written"});
 
     using vroom::Action;
-    if (rust.builds_library) {
+    if (rust.part == vroom::RustPart::StandardLibrary) {
         invocation.action = Action::Object;
     } else if (!rustc.outputs.program.empty()) {
         invocation.action = Action::Link;
         rustc.link_arguments =
             storage.array_copy<std::string_view>(reading.link_arguments);
         rustc.links_statically = reading.links_statically;
-    } else
+    } else {
+        /* (what it uses of other crates was checked with those) */
         invocation.action = Action::Check;
+        rust.part = vroom::RustPart::OneCrate;
+        if (rustc.makes_object())
+            invocation.action = Action::Object;
+    }
     invocation.inputs.push_back(vroom::SourceInput{
         .path = reading.source, .language = rust, .outputs = {}});
-    if (rust.builds_library)
+    if (rust.part == vroom::RustPart::StandardLibrary)
         std::get<vroom::SourceInput>(invocation.inputs[0]).outputs.main =
             reading.output;
 }

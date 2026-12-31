@@ -8,6 +8,7 @@
  * Boundary: as v++'s: it asks the process and writes; what words mean is
  * command/rustc.h's, and the library compiles.
  */
+#include <array>
 #include <errno.h>
 #include <string.h>
 #include <utility>
@@ -50,6 +51,7 @@ class Compiler : public driver::Output
                  const command::MessageOrigin &origin);
     Status compile(vroom::Files &files);
     Status results_write(vroom::Files &files);
+    Status library_write(const common::Buffer &record);
     Status write_file(std::string_view path, const common::Buffer &text);
     void announce(std::string_view path, std::string_view kind);
 
@@ -57,7 +59,8 @@ class Compiler : public driver::Output
     rustc::Command &command;
     vroom::Storage storage;
     common::Owned<common::vector<std::string_view>>
-        read; /* the compile's files */
+        read;                                      /* the compile's files */
+    common::Owned<common::vector<uint8_t>> object; /* a library's, or empty */
 };
 
 } // namespace
@@ -79,12 +82,16 @@ void Compiler::compiled(void *context, const vroom::CompileJob &job,
                         const vroom::CompileResult &result)
 {
     auto &compiler = *static_cast<Compiler *>(context);
-    compiler.explain(result.diagnostics, {.directory = job.place.directory,
-                                          .source = job.source.path,
-                                          .words = compiler.line.words});
+    /* (what a program uses of somebody else's crate is said there) */
+    if (!compiler.command.is_foreign || !compiler.command.makes_object())
+        compiler.explain(result.diagnostics, {.directory = job.place.directory,
+                                              .source = job.source.path,
+                                              .words = compiler.line.words});
     for (const vroom::FileRead &file : result.dependencies.read)
         if (!rustc::is_library_file(compiler.command, file.path))
             compiler.read.push_back(compiler.storage.text_copy(file.path));
+    if (compiler.command.makes_object() && result.status == Status::Ok)
+        compiler.object.append_range(result.output);
 }
 
 void Compiler::linked(void *context, const vroom::LinkJob & /*job*/,
@@ -113,6 +120,10 @@ Status Compiler::compile(vroom::Files &files)
                     {.context = this, .compiled = compiled, .linked = linked});
     /* (the crate's words are in its storage) */
     *command.parsed.invocation() = std::move(prepared.value.invocation);
+    /* (such a crate is made with the program then) */
+    if (command.is_foreign && command.makes_object() &&
+        status == Status::Failed)
+        return Status::Ok;
     return status;
 }
 
@@ -132,6 +143,33 @@ Status Compiler::write_file(std::string_view path, const common::Buffer &text)
                       {"error writing `", path, "`: ", strerror(error)});
     explain(diagnostics, {});
     return status;
+}
+
+Status Compiler::library_write(const common::Buffer &record)
+{
+    const std::string_view path = command.outputs.library;
+    if (object.empty())
+        return write_file(path, record);
+    const std::string_view name = storage.text_join({command.crate.id, ".o"});
+    const auto files = std::to_array<vroom::GivenFile>(
+        {{.path = "crate", .content = {record.p, record.n}},
+         {.path = name,
+          .content = {static_cast<const char *>(
+                          static_cast<const void *>(object.data())),
+                      object.size()}}});
+    const auto members = std::to_array<std::string_view>({"crate", name});
+    vroom::ArchiveFormat format = vroom::ArchiveFormat::Gnu;
+    if (command.parsed.invocation()->toolchain.target.system ==
+        vroom::System::Darwin)
+        format = vroom::ArchiveFormat::Darwin;
+    vroom::Session session({});
+    const vroom::ArchiveResult result = session.archive(
+        {.place = {.directory = line.directory, .given_files = files},
+         .format = format,
+         .output = path,
+         .members = members});
+    explain(result.diagnostics, {});
+    return result.status;
 }
 
 void Compiler::announce(std::string_view path, std::string_view kind)
@@ -157,7 +195,7 @@ Status Compiler::results_write(vroom::Files &files)
     if (!outputs.metadata.empty())
         status = write_file(outputs.metadata, record);
     if (status == Status::Ok && !outputs.library.empty())
-        status = write_file(outputs.library, record);
+        status = library_write(record);
     if (status == Status::Ok && !outputs.dependencies.empty())
         status = write_file(outputs.dependencies, rules);
     common::buffer_release(&record);

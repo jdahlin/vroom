@@ -11,6 +11,7 @@
 
 #include "command/crate-record.h"
 #include "command/rustc.h"
+#include "vroom/session.h"
 #include "common/vector.h"
 
 namespace
@@ -168,6 +169,25 @@ void check_crates()
     check(!command::crate_record_read(text_of(one).substr(0, one.n / 2),
                                       storage, read),
           "half a record is none");
+    /* an .rlib is an archive of the record and the crate's object */
+    vroom::Session session({});
+    const auto parts = std::to_array<vroom::GivenFile>(
+        {{.path = "crate", .content = text_of(one)},
+         {.path = "one-1.o", .content = "an object"}});
+    const auto members =
+        std::to_array<std::string_view>({"one-1.o", "crate"});
+    const vroom::ArchiveResult archive = session.archive(
+        {.place = {.directory = "/", .given_files = parts},
+         .members = members});
+    const std::string_view bytes(
+        static_cast<const char *>(
+            static_cast<const void *>(archive.output.data())),
+        archive.output.size());
+    command::Crate archived;
+    check(archive.status == vroom::Status::Ok &&
+              command::crate_record_read(bytes, storage, archived) &&
+              archived.id == "one-1",
+          "a record is found in an archive");
 
     const auto given = std::to_array<vroom::GivenFile>(
         {{.path = "/o/libone-1.rlib", .content = text_of(one)},

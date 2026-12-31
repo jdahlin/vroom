@@ -431,7 +431,8 @@ void Unit::unsupported(Location at, const char *what)
 
 uint64_t Unit::block_number(const Module &block)
 {
-    if (!block.in_core)
+    /* (the crate's name is that of another compilation: a part of one) */
+    if (!block.in_core && !block.root()->name)
         return ++blocks_numbered;
     uint64_t number = 0;
     Location at = block.at;

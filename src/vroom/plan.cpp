@@ -92,7 +92,8 @@ static std::string_view rust_library(const Plan &plan)
 {
     for (const CompileJob &job : plan.compiles)
         if (const auto *rust = std::get_if<RustOptions>(&job.source.language))
-            if (!rust->library_object.empty() && !rust->builds_library)
+            if (!rust->library_object.empty() &&
+                rust->part == RustPart::Program)
                 return rust->library_object;
     return {};
 }
@@ -206,8 +207,13 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
     }
     result.diagnostics = std::move(around.diagnostics);
     const std::string_view rust = rust_library(plan);
-    if (!rust.empty())
+    if (!rust.empty()) {
+        for (const CompileJob &job : plan.compiles)
+            if (const auto *of = std::get_if<RustOptions>(&job.source.language))
+                for (const std::string_view object : of->crate_objects)
+                    link_inputs.push_back(LinkInput{.text = object});
         link_inputs.push_back(LinkInput{.text = rust});
+    }
     plan.link = link_job_make(invocation, toolchain, link_inputs, around.value,
                               plan.storage);
     /* (it has all of std) */

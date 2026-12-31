@@ -10,6 +10,7 @@
 #include <array>
 
 #include "command/rustc.h"
+#include "common/archive-reader.h"
 #include "common/hash-table.h"
 #include "gnu-linker-reading.h"
 #include "text.h"
@@ -34,10 +35,14 @@ class Finder
     {
     }
 
-    void program_add(const Crate &program);
+    void program_add(const Crate &program, bool is_for_others);
 
     List<vroom::RustExternal> externals;
     List<std::string_view> link_words;
+    /* the crates' files with their objects */
+    List<std::string_view> objects;
+    /* false: a crate has none, so that `objects` are not all */
+    bool have_objects = true;
     Status status = Status::Ok;
 
   private:
@@ -47,6 +52,7 @@ class Finder
     /* ... in the files that `user` uses, each with that name as its path */
     void files_add(const Crate &user, List<CrateUse> &uses);
     void crate_add(const Crate &crate);
+    void object_add(std::string_view path);
     /* that a crate knows those, and no others */
     void uses_say(std::string_view user,
                   common::VspanRange<const CrateUse> uses);
@@ -145,6 +151,24 @@ void Finder::crate_add(const Crate &crate)
             storage.text_join({variable.name, "=", variable.value}));
 }
 
+/* An .rmeta has none: the .rlib beside it has, once that is written */
+void Finder::object_add(std::string_view path)
+{
+    static constexpr std::string_view metadata = ".rmeta";
+    if (path.ends_with(metadata))
+        path = storage.text_join(
+            {text_first(path, path.size() - metadata.size()), ".rlib"});
+    Status reading = Status::Ok;
+    vroom::Diagnostics unsaid;
+    const std::optional<std::string_view> file =
+        files.read(path, reading, unsaid);
+    if (file && common::archive_format_detect(file->data(), file->size()) ==
+                    common::VarchiveFormatRegular)
+        objects.push_back(storage.text_copy(path));
+    else
+        have_objects = false;
+}
+
 std::string_view Finder::file_add(const CrateUse &use)
 {
     if (is_macros_file(use.path)) {
@@ -182,6 +206,7 @@ std::string_view Finder::file_add(const CrateUse &use)
     crate_add(crate);
     uses_say(crate.id, uses);
     link_words.append_range(crate.link_words);
+    object_add(use.path);
     return crate.id;
 }
 
@@ -208,13 +233,17 @@ void Finder::uses_say(std::string_view user,
             storage.text_join({use.name, "=", use.path}));
 }
 
-void Finder::program_add(const Crate &program)
+void Finder::program_add(const Crate &program, bool is_for_others)
 {
     List<CrateUse> uses;
     files_add(program, uses);
     uses_say("crate", uses);
     add(RustExternalKind::Option, "crate",
         storage.text_join({"--crate-name=", program.name}));
+    /* (its symbols are those that a program that uses it asks for) */
+    if (is_for_others)
+        add(RustExternalKind::Option, "crate",
+            storage.text_join({"--crate-id=", program.id}));
     link_words.append_range(program.link_words);
 }
 
@@ -270,12 +299,15 @@ Status crates_find(Command &command, vroom::Files &files,
              "/lib/rustlib/src/rust` (`rustup component add rust-src` "
              "puts them in a toolchain, which --sysroot=DIR names)"});
     Finder finder(invocation.directory, storage, files, diagnostics);
-    finder.program_add(command.crate);
+    finder.program_add(command.crate, command.makes_object());
     if (finder.status != Status::Ok)
         return finder.status;
     auto &source = std::get<vroom::SourceInput>(invocation.inputs[0]);
     std::get<vroom::RustOptions>(source.language).externals =
         storage.array_copy<vroom::RustExternal>(finder.externals);
+    if (!command.library.object.empty() && finder.have_objects)
+        std::get<vroom::RustOptions>(source.language).crate_objects =
+            storage.array_copy<std::string_view>(finder.objects);
     if (invocation.action != vroom::Action::Link)
         return Status::Ok;
     link_finish(command, finder.link_words);

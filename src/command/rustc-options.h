@@ -430,9 +430,10 @@ static constexpr OptionTable unstable_options(
                     text<&R::rust, &RustOptions::library_object>, "FILE",
                     "Link with Rust's library in FILE, which -Zbuild-library "
                     "has made, instead of compiling it"),
-        Row::flag("build-library",
-                  set<&R::rust, &RustOptions::builds_library, true>,
-                  "Compile Rust's library for -Zlibrary-object="),
+        Row::flag(
+            "build-library",
+            set<&R::rust, &RustOptions::part, vroom::RustPart::StandardLibrary>,
+            "Compile Rust's library for -Zlibrary-object="),
         Row::flag("no-library", set<&R::leaves_library_out, true>,
                   "Compile without Rust's library, with the small part of it "
                   "that the front end has itself"),

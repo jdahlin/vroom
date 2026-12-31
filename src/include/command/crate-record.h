@@ -3,7 +3,8 @@
  *
  * Purpose: vroom compiles a Rust program and all its crates at once, from their
  * sources.  So a library's file says how that crate is compiled: its root, its
- * options, what env!() has in it and the files of the crates it uses.
+ * options, what env!() has in it and the files of the crates it uses.  An .rlib
+ * is an archive of that and of the crate's object, when it has one.
  * Boundary: the file's form.  Which crates a program needs is found by
  * rustc-crates.cpp.
  */
@@ -48,9 +49,9 @@ struct Crate {
 
 void crate_record_write(const Crate &crate, common::Buffer &text);
 
-/* false: it is no such file, or another vrustc's.  The strings are copied to
-   `storage` */
-[[nodiscard]] bool crate_record_read(std::string_view text,
+/* `file` is the record or an archive with it.  false: it is no such file, or
+   another vrustc's.  The strings are copied to `storage` */
+[[nodiscard]] bool crate_record_read(std::string_view file,
                                      vroom::Storage &storage, Crate &crate);
 
 } // namespace command

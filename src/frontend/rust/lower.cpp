@@ -265,10 +265,17 @@ void CrateLowering::name_function(Type *definition, OwnedArray<char> &out)
         mangle_function(program, definition, out);
 }
 
+bool is_for_others(const Unit &unit, const Module &of)
+{
+    if (unit.made_part == MadePart::StandardLibrary)
+        return of.in_core;
+    return unit.made_part == MadePart::OneCrate && of.is_compiled(unit.root);
+}
+
 bool is_exported(const Program &program, const Type &definition)
 {
     const Function &f = *definition.function;
-    if (program.unit.builds_library && f.module->in_core)
+    if (is_for_others(program.unit, *f.module))
         return !is_made_where_used(definition);
     const bool is_trait_method = f.trait || (f.impl && f.impl->trait);
     return f.link_name || (f.visibility.is_public() && !is_trait_method &&
@@ -336,11 +343,17 @@ static Type *of_handlers(Program &program, const Function &f)
     return program.types.definition(own->function, unit.pool.list(handler));
 }
 
+/* a function that each object with a call of it has a copy of, though it is not
+   generic.  (A closure in it may be its result: that is made with it) */
+static bool is_copied(const Function &f)
+{
+    return f.is_inline || f.inherits_overflow || f.returns_opaque();
+}
+
 bool is_made_where_used(const Type &definition)
 {
     const Function &f = *definition.function;
-    return !f.link_name && (!definition.arguments.empty() || f.is_inline ||
-                            f.inherits_overflow);
+    return !f.link_name && (!definition.arguments.empty() || is_copied(f));
 }
 
 /* the instance that is made for one: a crate's function checks what that crate's
@@ -409,10 +422,13 @@ bool CrateLowering::is_only_declared(const Type &definition,
                                      const OwnedArray<char> &name) const
 {
     const Function &f = *definition.function;
-    if (!f.body || !f.module->in_core)
+    const Unit &unit = program.unit;
+    if (!f.body || f.module->is_compiled(unit.root))
         return false;
-    if (program.unit.builds_library)
+    if (unit.made_part == MadePart::StandardLibrary)
         return f.body->refused != nullptr;
+    if (!unit.follows_crates)
+        return true;
     return library.is_open() && !is_made_where_used(definition) &&
            library.has(name);
 }
@@ -1047,10 +1063,17 @@ void CrateLowering::make_later(Function &f)
         called_symbol(definition);
 }
 
+/* one of a crate's object, in which nobody could call it */
+static bool is_left_to_users(const Unit &unit, const Function &f)
+{
+    return unit.made_part == MadePart::OneCrate && unit.is_built &&
+           !f.link_name && (is_copied(f) || !f.module->is_compiled(unit.root));
+}
+
 static bool is_made_by_library(const Function &f)
 {
     return f.module->in_core && f.body && !f.body->refused &&
-           f.generics.empty() && !f.is_inline && !f.inherits_overflow;
+           f.generics.empty() && !is_copied(f);
 }
 
 /* -Zbuild-library: what the library's crates make once */
@@ -1217,16 +1240,17 @@ bool CrateLowering::run()
         const Impl &i = *unit.impls[n];
         for (Function *f : i.functions)
             if (i.module->is_compiled(unit.root) && i.generics.empty() &&
-                f->generics.empty())
+                f->generics.empty() && !is_left_to_users(unit, *f))
                 make_later(*f);
     }
     for (size_t n = unit.functions.size(); n-- > 0;) {
         Function *f = unit.functions[n];
         if (!f->module->in_core && f->body && f->generics.empty() &&
-            (f->module->is_compiled(unit.root) || f->link_name))
+            (f->module->is_compiled(unit.root) || f->link_name) &&
+            !is_left_to_users(unit, *f))
             make_later(*f);
     }
-    if (unit.builds_library)
+    if (unit.made_part == MadePart::StandardLibrary)
         make_library();
     /* (each check says that it is not so) */
     program.is_erased = true;
@@ -1263,6 +1287,12 @@ bool CrateLowering::run()
         return false;
     const bool is_good = check_unused();
     checker.check_kept(true);
+    /* (those of functions that were only checked, too) */
+    if (is_good && unit.made_part == MadePart::OneCrate && unit.is_built)
+        for (Constant *c : unit.constants)
+            if (c->module->is_compiled(unit.root) && c->is_static &&
+                !c->is_external)
+                static_symbol(*c);
     return is_good && !unit.errors;
 }
 

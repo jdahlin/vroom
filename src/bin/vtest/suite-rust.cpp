@@ -33,7 +33,8 @@
  *
  * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
  * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
- * what it is told of an error.
+ * what it is told of an error; and crates that are compiled once, whose objects a
+ * program is linked with.
  *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
@@ -238,18 +239,27 @@ bool image_verify(const char *base, const char *source, char **detail)
 
 /* the v++ that is built, or the program called that, with these words; its exit
    status, and with `output` what it writes there */
-int run_compiler(std::initializer_list<const char *> words, const char *output,
-                 const char *name = "v++")
+int run_compiler(const common::vector<const char *> &words, const char *output,
+                 const char *name)
 {
-    std::array<char *, 20> argv{};
-    size_t n = 0;
-    argv[n++] = built_compiler(name);
+    common::vector<char *> argv;
+    argv.push_back(built_compiler(name));
     for (const char *word : words)
-        argv[n++] = text_dup(word);
+        argv.push_back(text_dup(word));
+    argv.push_back(nullptr);
     const int fd = port::file_create(output);
     const int status = port::process_run_in(argv[0], argv.data(), ".", fd);
     port::file_close(fd);
     return status;
+}
+
+int run_compiler(std::initializer_list<const char *> words, const char *output,
+                 const char *name = "v++")
+{
+    common::vector<const char *> all;
+    for (const char *word : words)
+        all.push_back(word);
+    return run_compiler(all, output, name);
 }
 
 /* the library's object, and programs that are linked with it: they write what
@@ -456,13 +466,79 @@ bool cargo_verify(const char *base, const char *tests, char **detail)
            has_text(output, R"("line_start":4)", detail);
 }
 
+/* one crate of linked_verify's; false: *detail has why */
+bool crate_compile(const char *directory, const char *tests, const char *name,
+                   const char *type, const char *emits,
+                   std::initializer_list<const char *> uses, char **detail)
+{
+    const char *output = text_format("%s/linked.output", directory);
+    const char *object =
+        text_format("-Zlibrary-object=%s/library.o", directory);
+    common::vector<const char *> words;
+    for (const char *word :
+         {"--crate-name", name, "--edition=2021", "--crate-type", type,
+          "--out-dir", directory, "-Zno-library", object, emits,
+          static_cast<const char *>(text_format("%s/%s.rs", tests, name))})
+        words.push_back(word);
+    for (const char *use : uses) {
+        words.push_back("--extern");
+        words.push_back(use);
+    }
+    if (!run_compiler(words, output, "vrustc"))
+        return true;
+    *detail = file_text(output, nullptr);
+    return false;
+}
+
+/* a crate's object is used by another crate and by the program with both */
+bool linked_verify(const char *base, const char *tests, char **detail)
+{
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const char *output = text_format("%s/linked.output", directory);
+    const char *both = "--emit=metadata,link";
+    if (run_compiler({"-Zno-library", "-Zbuild-library",
+                      text_format("%s/used.rs", tests), "-o",
+                      text_format("%s/library.o", directory)},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    /* (cargo names the .rmeta to libraries and the .rlib to programs) */
+    if (!crate_compile(directory, tests, "shared", "lib", both, {}, detail) ||
+        !crate_compile(directory, tests, "between", "lib", both,
+                       {text_format("shared=%s/libshared.rmeta", directory)},
+                       detail) ||
+        !crate_compile(directory, tests, "linked", "bin", "--emit=link",
+                       {text_format("shared=%s/libshared.rlib", directory),
+                        text_format("between=%s/libbetween.rlib", directory)},
+                       detail))
+        return false;
+    /* (it has a mark only when shared's object was used) */
+    constexpr std::string_view mark = "__rust_crate_between_";
+    size_t size = 0;
+    const char *archive =
+        file_text(text_format("%s/libbetween.rlib", directory), &size);
+    if (!archive || !std::string_view(archive, size).contains(mark)) {
+        *detail = text_dup("the crate between has no object that is used");
+        return false;
+    }
+    const char *program = text_format("%s/linked", directory);
+    const std::array<char *, 2> argv = {text_dup(program), nullptr};
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(program, argv.data(), ".", fd);
+    port::file_close(fd);
+    return !status && has_text(output, "1 12 7 20\nthing\n", detail);
+}
+
 void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust/cargo", h.source_root);
     const char *used = text_format("%s/used.rs", dir);
     Collector collector;
     /* (the program is run) */
-    if (strstr(h.triple, "linux"))
+    if (strstr(h.triple, "linux")) {
         collector.test("crate-and-program")
             .source(used)
             .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib", used},
@@ -470,7 +546,16 @@ void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
                     .render_argument = dir,
                     .checks = check_silent,
                     .verify = cargo_verify});
-    else
+        const char *shared = text_format("%s/shared.rs", dir);
+        collector.test("linked-crates")
+            .source(shared)
+            .probe(
+                {.argv = {"v++", "-fsyntax-only", "--crate-type=lib", shared},
+                 .expectation = "",
+                 .render_argument = dir,
+                 .checks = check_silent,
+                 .verify = linked_verify});
+    } else
         collector.drop(text_dup("crate-and-program: links for Linux"));
     collector_cases("rust-cargo", collector, h, o, out);
     free(dir);

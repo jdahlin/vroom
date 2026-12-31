@@ -8,6 +8,7 @@
 #include "command/crate-record.h"
 
 #include "command-reading.h"
+#include "common/archive-reader.h"
 #include "text.h"
 
 namespace command
@@ -76,9 +77,33 @@ void crate_record_write(const Crate &crate, common::Buffer &text)
     field_write(text, Field::End, {});
 }
 
-bool crate_record_read(std::string_view text, vroom::Storage &storage,
+/* the member of an archive that is a record; empty: there is none */
+static std::string_view record_member(std::string_view file)
+{
+    common::ArchiveCursor cursor{};
+    common::archive_cursor_init(&cursor, file.data(), file.size());
+    common::ArchiveMember member{};
+    while (common::archive_member_next(&cursor, &member)) {
+        if (!member.header_valid || !member.data_fits)
+            return {};
+        const std::string_view text(
+            static_cast<const char *>(static_cast<const void *>(member.data)),
+            member.size);
+        if (member.kind == common::VarchiveMemberFile &&
+            text.starts_with(beginning))
+            return text;
+        common::archive_cursor_advance(&cursor, &member);
+    }
+    return {};
+}
+
+bool crate_record_read(std::string_view file, vroom::Storage &storage,
                        Crate &crate)
 {
+    std::string_view text = file;
+    if (common::archive_format_detect(file.data(), file.size()) ==
+        common::VarchiveFormatRegular)
+        text = record_member(file);
     if (!text.starts_with(beginning))
         return false;
     /* (the file may go before the crate does) */
