@@ -40,11 +40,11 @@ OPERATIONS(uc, unsigned char)
 OPERATIONS(s, short)
 OPERATIONS(i, int)
 OPERATIONS(u, unsigned)
-OPERATIONS(l, long)
-static const long values[] = {0, 1, 3, -3, -1, 7, 100, -100, 0x7ffffff0, -0x7ffffff0, 0x7ffffffffffffff0};
+OPERATIONS(l, long long)
+static const long long values[] = {0, 1, 3, -3, -1, 7, 100, -100, 0x7ffffff0, -0x7ffffff0, 0x7ffffffffffffff0};
 #define COUNT (int)(sizeof values / sizeof *values)
-static unsigned long hash;
-static void note(long x) { hash = hash * 1000003 ^ (unsigned long)x; }
+static unsigned long long hash;
+static void note(long long x) { hash = hash * 1000003 ^ (unsigned long long)x; }
 /* (an unsigned y where a signed sum would overflow is left out) */
 #define RUN(name, type)                                      \
     for (int j = 0; j < COUNT; j++)                          \
@@ -68,7 +68,7 @@ static void note(long x) { hash = hash * 1000003 ^ (unsigned long)x; }
     RUN_CONDITIONS(name##_and, type)                         \
     RUN_CONDITIONS(name##_or, type)                          \
     RUN_CONDITIONS(name##_xor, type)                         \
-    printf(#type " %lx\n", hash);
+    printf(#type " %llx\n", hash);
 int main(void)
 {
     RUN_OPERATIONS(c, signed char)
@@ -76,5 +76,5 @@ int main(void)
     RUN_OPERATIONS(s, short)
     RUN_OPERATIONS(i, int)
     RUN_OPERATIONS(u, unsigned)
-    RUN_OPERATIONS(l, long)
+    RUN_OPERATIONS(l, long long)
 }
