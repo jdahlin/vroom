@@ -27,7 +27,7 @@ v++ -std=c++17 -c point.cpp
 
 Otherwise, write it in the older way. `-pedantic-errors` turns these warnings into errors, which helps in a project that promises to support an old standard.
 
-The number in the name says which standard has the feature: `-Wc++11-extensions`, `-Wc++17-extensions`, `-Wc++23-extensions`, and `-Wc++26-extensions`. Messages about C++26 call it C++2c, its name while it was being written. Two small features have names of their own and need `-pedantic`: `-Wc++14-binary-literal` for `0b101`, and `-Wdelimited-escape-sequence-extension` for `"\x{41}"`.
+The number in the name says which standard has the feature: `-Wc++11-extensions`, `-Wc++17-extensions`, `-Wc++23-extensions`, and `-Wc++26-extensions`. Messages about C++26 call it C++2c, its name while it was being written. Two small features have names of their own: [`-Wc++14-binary-literal`](cpp14-binary-literal.md) and [`-Wdelimited-escape-sequence-extension`](delimited-escape-sequence-extension.md).
 
 `v++` doesn't notice every newer feature. The only certain test is to compile with the oldest compiler that you support.
 

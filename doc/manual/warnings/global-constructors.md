@@ -1,4 +1,4 @@
-# Code that runs before or after `main`: `-Wglobal-constructors`
+# Code that runs before `main`: `-Wglobal-constructors`
 
 You have a global object whose constructor runs before `main`.
 
@@ -35,7 +35,7 @@ Log &log() {
 
 A `constexpr` constructor also works, since the compiler then does the job.
 
-`-Wexit-time-destructors` is the counterpart for destructors that run after `main`. Those cause trouble when a thread still uses the object. It also reports a `static` object in a function.
+[`-Wexit-time-destructors`](exit-time-destructors.md) finds destructors that run after `main`.
 
 ## Turn it on or off
 

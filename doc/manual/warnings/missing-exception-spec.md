@@ -27,7 +27,7 @@ extern "C" int read_clock() __attribute__((nothrow));
 
 It often happens when you declare a function of the C library yourself. Include its header instead. If the first declaration has `noexcept`, the difference is an error.
 
-When you replace `operator delete`, the name is `-Wimplicit-exception-spec-mismatch`. Add `noexcept` to your version.
+When you replace `operator delete`, the name is [`-Wimplicit-exception-spec-mismatch`](implicit-exception-spec-mismatch.md).
 
 ## Turn it on or off
 

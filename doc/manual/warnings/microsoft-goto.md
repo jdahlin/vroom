@@ -1,50 +1,46 @@
-# Microsoft's extensions: `-Wmicrosoft-goto`
+# `goto` past a variable: `-Wmicrosoft-goto`
 
-You compile for Windows, or with `-fms-compatibility`, and the code relies on something that Microsoft's compiler allows and the standard doesn't.
+You jump over the line that gives a variable its first value. Standard C++ doesn't allow that, and Microsoft's compiler does.
 
 ```cpp
-template <class T> struct Base { void clear(); };
+int open_file(const char *);
 
-template <class T> struct List : Base<T> {
-  void reset() { clear(); }
-};
-
-template struct List<int>;
+int load(const char *name) {
+  if (!name)
+    goto failed;
+  int file = open_file(name);
+  return file;
+failed:
+  return -1;
+}
 ```
 
 ```console
-$ v++ -fms-compatibility -c list.cpp
-list.cpp:4:18: warning: use of member 'clear' found via unqualified lookup into dependent bases of class templates is a Microsoft extension [-Wmicrosoft-template]
-    1 | template <class T> struct Base { void clear(); };
-      |                                       - must qualify identifier to find this declaration in dependent base class
-  ...
-    4 |   void reset() { clear(); }
-      |                  ^
-list.cpp:1:39: note: must qualify identifier to find this declaration in dependent base class
+$ v++ -fms-compatibility -c open.cpp
+open.cpp:5:5: warning: jump from this goto statement to its label is a Microsoft extension [-Wmicrosoft-goto]
+    5 |     goto failed;
+      |     ^
+    6 |   int file = open_file(name);
+      |       - jump bypasses variable initialization
+open.cpp:6:7: note: jump bypasses variable initialization
 1 warning generated.
 ```
 
-A template can't see what's in a base class that depends on `T`. Say that it's a member:
+The variable exists after the label, but nothing has set it. Leave the function directly:
 
 ```cpp
-template <class T> struct Base { void clear(); };
+int open_file(const char *);
 
-template <class T> struct List : Base<T> {
-  void reset() { this->clear(); }
-};
-
-template struct List<int>;
+int load(const char *name) {
+  if (!name)
+    return -1;
+  int file = open_file(name);
+  return file;
+}
 ```
 
-| Warning | Reports |
-| --- | --- |
-| `-Wmicrosoft-template` | a name from a base class that depends on the template |
-| `-Wmicrosoft-goto` | a `goto` that skips a variable's initialization |
-| `-Wmicrosoft-redeclare-static` | a function declared first without `static` and then with it; needs `-pedantic` |
-| `-Winconsistent-dllimport` | a function declared again without its `__declspec(dllimport)` |
-
-Without Microsoft's rules, the first three are errors, so fix them if the code should also compile on other systems.
+You can also declare the variable before the `goto`, or in a block of its own. Without Microsoft's rules, the jump is an error.
 
 ## Turn it on or off
 
-In C++, it's on by default. `-Wno-microsoft-goto` turns it off.
+In C++, it's on by default. `-Wno-microsoft-goto` turns it off. It's only given when you compile for Windows with Microsoft's rules, or with [`-fms-compatibility`](../options/ms-extensions.md).

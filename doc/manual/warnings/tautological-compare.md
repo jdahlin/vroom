@@ -29,7 +29,7 @@ int same(struct Size a, struct Size b) {
 }
 ```
 
-Two more names cover similar mistakes. `-Wtautological-constant-out-of-range-compare` finds a comparison with a number that the type can't hold. An example is `c == 300` when `c` is an `unsigned char`. `-Wtautological-pointer-compare` finds a test of whether a variable's own address is null, which it never is.
+Two similar mistakes have names of their own: comparing with [a number that the type can't hold](tautological-constant-out-of-range-compare.md), and testing [an address that's never null](tautological-pointer-compare.md).
 
 ## Turn it on or off
 
