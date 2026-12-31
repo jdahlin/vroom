@@ -1482,10 +1482,10 @@ struct Impl {
        generics (TraitRef) */
     Type *type = nullptr;
     List<Type *> trait_arguments;
-    /* what the type and the trait's first argument are, whatever the generics
-       stand for: a type of the form, without its arguments' types.  Null: not
-       known, or it depends on them */
-    std::array<const Type *, 2> forms{};
+    /* what the type and the trait's arguments are, whatever the generics stand
+       for: a type of the form, without its arguments' types (of a tuple `length`
+       says how many).  Null: not known, or it depends on them */
+    List<const Type *> forms;
     bool has_forms = false;
 };
 

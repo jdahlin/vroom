@@ -176,7 +176,8 @@ bool Program::has_destructor(Type *t)
         return false;
     for (Impl *i = drop_trait->first_impl; i; i = i->next_of_trait) {
         make_forms(*i);
-        if (!i->names_missing && i->forms[0] && i->forms[0]->adt == t->adt)
+        if (!i->names_missing && !i->forms.empty() && i->forms[0] &&
+            i->forms[0]->adt == t->adt)
             return true;
     }
     return false;
@@ -1509,6 +1510,8 @@ static bool has_form(const Type &t)
     case Type::Kind::Adt:
     case Type::Kind::Function:
         return true;
+    case Type::Kind::Constant:
+        return !t.has_unknown;
     default:
         return false;
     }
@@ -1524,8 +1527,16 @@ static bool may_be_of_form(const Type *form, const Type &t)
         return t.unknown == Type::Unknown::Any || form->is_number();
     if (t.is(Type::Kind::Opaque))
         return true;
+    /* (it may be another that is not evaluated yet, or a list of parts) */
+    if (form->is(Type::Kind::Constant))
+        return !t.is(Type::Kind::Constant) || t.element != form->element ||
+               !t.arguments.empty() || !form->arguments.empty() ||
+               t.length == form->length;
     if (t.kind != form->kind || t.adt != form->adt)
         return false;
+    if (t.is(Type::Kind::Tuple))
+        return t.arguments.count + t.length ==
+               form->arguments.count + form->length;
     return !t.is_number() || &t == form;
 }
 
@@ -1537,22 +1548,26 @@ void Program::find_forms(Impl &i, const Environment &in)
     header.push_back(in.self);
     if (i.trait && i.trait->generics.count > 0) {
         const TraitRef trait = convert_trait(*i.trait_path, in.self, in, false);
-        if (trait.arguments.count > 1)
-            header.push_back(trait.arguments[1]);
+        for (uint32_t n = 1; n < trait.arguments.count; n++)
+            header.push_back(trait.arguments[n]);
     }
-    for (size_t n = 0; n < header.size(); n++) {
-        const Type *t = TypeTable::known(header[n]);
-        if (names_missing || !has_form(*t))
-            continue;
-        i.forms[n] = t;
-        if (!t->has_unknown)
-            continue;
-        /* (its unknowns are gone after the item) */
-        Type *form = unit.pool.made(*t);
-        form->element = nullptr;
-        form->arguments = {};
-        i.forms[n] = form;
+    OwnedArray<const Type *> forms;
+    for (Type *of : header) {
+        const Type *t = TypeTable::known(of);
+        if (names_missing || !has_form(*t)) {
+            t = nullptr;
+        } else if (t->has_unknown) {
+            /* (its unknowns are gone after the item) */
+            Type *form = unit.pool.made(*t);
+            if (t->is(Type::Kind::Tuple))
+                form->length = t->arguments.count;
+            form->element = nullptr;
+            form->arguments = {};
+            t = form;
+        }
+        forms.push_back(t);
     }
+    i.forms = unit.pool.list(forms);
 }
 
 bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
@@ -1583,10 +1598,13 @@ bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
    arguments */
 bool Program::may_be_header(const Impl &i, const TraitRef &wanted)
 {
-    const Type &self = *TypeTable::known(wanted.self());
-    return may_be_for(*i.self_type, self) && may_be_of_form(i.forms[0], self) &&
-           (wanted.arguments.count < 2 ||
-            may_be_of_form(i.forms[1], *TypeTable::known(wanted.arguments[1])));
+    if (!may_be_for(*i.self_type, *TypeTable::known(wanted.self())))
+        return false;
+    const uint32_t count = std::min(i.forms.count, wanted.arguments.count);
+    for (uint32_t n = 0; n < count; n++)
+        if (!may_be_of_form(i.forms[n], *TypeTable::known(wanted.arguments[n])))
+            return false;
+    return true;
 }
 
 bool Program::match_impl(Impl &i, const TraitRef &wanted,
@@ -1743,7 +1761,8 @@ bool Program::may_forms_meet(Impl &a, Impl &b)
 {
     make_forms(a);
     make_forms(b);
-    for (size_t n = 0; n < a.forms.size(); n++)
+    const uint32_t count = std::min(a.forms.count, b.forms.count);
+    for (uint32_t n = 0; n < count; n++)
         if (a.forms[n] && !may_be_of_form(b.forms[n], *a.forms[n]))
             return false;
     return true;

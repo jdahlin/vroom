@@ -113,12 +113,12 @@ void Unit::check_deprecated(Location use, Location at)
 {
     /* (nothing is said of a use in another crate) */
     if (deprecated_ranges.empty() || !has_levels || quiet ||
-        highest_level < LintLevel::Deny || is_of_library(use) ||
-        level_of(Lint::Deprecated, use) < LintLevel::Deny)
+        highest_level < LintLevel::Deny || is_of_library(use))
         return;
     const DeprecatedRange *by = deprecated_at(at);
     /* (what is deprecated with it may use it) */
-    if (!by || deprecated_at(use) == by)
+    if (!by || deprecated_at(use) == by ||
+        level_of(Lint::Deprecated, use) < LintLevel::Deny)
         return;
     const SourceText &source = *place_of_source(at);
     const char *name = source.text + (at.at - source.base);
