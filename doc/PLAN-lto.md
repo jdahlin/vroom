@@ -164,7 +164,8 @@ Then what gcc inlines and v++ did not, in user cycles, the standard errors 0.2% 
 - A function passed to an inlined one is inlined there as well (`_PyFloat_ExactDealloc`, given to `_Py_DECREF_SPECIALIZED`): 1.0%
   fewer in the mean, up to 1.3% fewer instructions, 0.1% more text.
 - At `-O3`, a call that takes 15% of the time of its caller and callee together, a wrapper's, up to the size of one in a loop of a
-  loop: `nb` -1.7%, `cp` -0.6%, `js` within the noise, the others run the same instructions; 1.5% more text (5.39 MB).
+  loop: 1.0% more text (5.36 MB) and, measured again as below, no gain in the mean: without the rule the cycles are 0.5%
+  fewer (standard error 0.24): `nb` 1.3% more, `js` 1.9% fewer, though `js` runs no fewer instructions.  Why is not known.
   `nb` makes 32.0 million calls (38.2 before both, gcc 31.9), `cp` 23.8 (gcc 24.7).  Stockfish: 0.7% fewer, its text the same.
 
 gcc's 7.9% in `co` is mostly not better code: both run as many instructions, and the difference is indirect jumps guessed wrong,
@@ -172,6 +173,21 @@ which changes with the layout.
 
 Left in `js` (31.3 million calls, gcc 27.5): `encoder_listencode_list` and `_dict`, which call each other in a circle, are not
 inlined into `encoder_listencode_obj`, `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
+
+The timing method since: 24 layouts, the least of 3 runs, each of a fresh copy of the binary (the physical pages that the file cache
+has for a file are worth up to 40% for as long as they stay).  So measured gcc 15 takes 3.5% fewer cycles than v++.
+
+The interpreter whose instructions are functions that jump to each other (`cpython[tail-calls]`, `--with-tail-call-interp`), which
+needs `preserve_none` and `musttail`; user cycles against v++'s ordinary loop (standard errors 0.2 to 0.3% for a mean, 0.4 to 1.3% for a program):
+
+| | `nb` | `ob` | `cp` | `js` | `co` | `lst` | mean |
+|---|---|---|---|---|---|---|---|
+| v++, tail calls | +1.9% | +4.7% | +1.8% | +0.6% | +5.2% | +2.0% | +2.7% |
+| clang 23, tail calls | +3.1% | +4.0% | -1.8% | -4.0% | +1.2% | +2.5% | +0.8% |
+| gcc 15, ordinary loop | -3.6% | -0.6% | -3.0% | -6.7% | -6.4% | -0.8% | -3.5% |
+
+It is no gain with v++, so the port does not use it unless asked: 0.3 to 5% more instructions (`nb` 1920 M, 1853 M in the loop) and
+0.4% more text.  gcc 15 has no `preserve_none` for x86-64.
 
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:

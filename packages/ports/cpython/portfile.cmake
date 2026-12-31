@@ -18,6 +18,10 @@ if("lto" IN_LIST FEATURES)
         list(APPEND options "LLVM_AR=${AR}")
     endif()
 endif()
+if("tail-calls" IN_LIST FEATURES)
+    # (needs preserve_none and musttail: v++ and clang)
+    list(APPEND options --with-tail-call-interp)
+endif()
 if("shared" IN_LIST FEATURES)
     # What makes libpython as fast as the interpreter in one piece, for none of which --enable-shared asks: its files call each
     # other directly (configure has the first with --enable-optimizations), and the thread's state is at a fixed place, not
