@@ -139,8 +139,14 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
     }
     bool before = ended;
     ended = false;
-    for (Statement &s : b->statements)
+    const Constness was_from = called_from;
+    for (Statement &s : b->statements) {
         check_statement(s);
+        /* (a constant runs nothing behind it, so what is called there need not
+           be const: rustc asks what is left of the flow) */
+        if (ended)
+            called_from = Constness::Never;
+    }
     Type *t = types.unit_type;
     if (b->tail && demanded) {
         demand(b->tail, expected);
@@ -151,6 +157,7 @@ Type *Checker::check_block(Block *b, Type *expected, bool demanded)
         t = types.never;
     }
     ended = ended || before;
+    called_from = was_from;
     scope.resize(outer);
     environment.block = around;
     return t;
