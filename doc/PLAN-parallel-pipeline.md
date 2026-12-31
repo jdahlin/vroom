@@ -38,9 +38,11 @@ bytes for any number of threads.
 3. **Instantiated bodies on threads.**  The hard one: declarations, types, specializations and the syntax are appended to
    from everywhere.  Needs tables whose records never move, interning that is safe to share, and one owner for each
    specialization while it is completed.  Diagnostics are put in source order at the end.  Bound: 0.68 s.
-   *Prototype done*: see "Instantiated bodies on threads" below.
+   *Prototype done, not correct on larger programs*: see "Instantiated bodies on threads" below.
 4. **Bodies written in the unit.**  A function's body is analysed after the declarations, on any thread, where nothing
    before the end asks for its result (`auto`, `constexpr`, a lambda's type).  Attacks the 0.45 s.
+   *Begun* (`HACK_LATE=0` turns it off): index-cpp `-O0` from 1.05 to 0.66 s side by side on a loaded machine, 36 of 40 runs one object, which
+   is not that of one thread; the others fell back.  Stopped: it is built on 3.
 5. **The parser ahead of the analysis**, on a thread of its own: at most 0.08 s, and only if 4 leaves it in the way.
 
 Not a step: processes.  They need internal functions to have global names, which can clash with another unit's, and they do
@@ -116,6 +118,9 @@ The 4,810 tests of `test/cxx/run`, without threads, on 1 and on 4:
 | template variables initialized in another order ([basic.start.dynamic]/1 leaves it open) | 1 | 1 |
 
 ## Instantiated bodies on threads: what the prototype does
+**Not correct, found later on larger programs**: built this way FTLC does not link (friend functions of class templates are missing),
+and 5 of 40 LLVM files are refused.  What follows holds for index-cpp and the run tests only.  See `RESEARCH-ftlc-gap.md`.
+
 - Each thread has a `Context` of its own for where it is, and shares the first one's tables.  It appends to a segment of
   its own in every table, so records never move; maps are read without a lock and never grow meanwhile.
 - What others may ask for (a class, a function, a variable, an exception specification, a specialization by template and
