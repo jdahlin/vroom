@@ -26,6 +26,7 @@
 #include "frontend/cplusplus/keywords.h"
 #include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/syntax-kinds.h"
+#include "frontend/builtin-bodies.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <initializer_list>
@@ -64,6 +65,21 @@ class TokenStream
     /* the tokens ended but the source goes on (preprocessor::enter_main):
        the end-of-file token is taken back */
     void resume();
+    /* at the end of the tokens, `at`: the functions of the builtins they name whose
+       behaviour both languages have as text (frontend/builtin-bodies.h),
+       declared by the tokens that follow; false: none are missing */
+    bool enter_builtins(TokenIndex at);
+    /* ... whose tokens were read */
+    void leave_builtins();
+    bool has_builtins() const
+    {
+        return builtins_first < builtins_end;
+    }
+    /* the token is of the last such text */
+    bool of_builtins(TokenIndex i) const
+    {
+        return builtins_first <= i && i < builtins_end;
+    }
     explicit TokenStream(Preprocessor &pp);
     TokenStream(const TokenStream &) = delete;
     TokenStream &operator=(const TokenStream &) = delete;
@@ -201,6 +217,9 @@ class TokenStream
 
   private:
     StableArray<Token, TokenIndex> tokens;
+    TokenIndex builtins_first;
+    TokenIndex builtins_end;
+    std::array<bool, frontend::body_bindings.size()> builtins_given = {};
     /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
     OwnedArray<TokenIndex> system_spelled;
@@ -1579,6 +1598,8 @@ class Parser
        (TokenStream::resume; not a module unit, unless there were none);
        their nodes */
     void prefix_declarations(OwnedArray<NodeIndex> *out);
+    /* declarations up to the end, and those of the builtins they name */
+    void declarations_to_end();
     /* the module- and import-declarations a unit is known to have, read
        before it for the units they import, and no part of it: it has them
        again */

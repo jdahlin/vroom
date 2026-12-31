@@ -84,6 +84,17 @@ Template:
 - **Class**: what is emitted together is decided apart.
 - **Structure**: a group is one record that lists its members, and what is unused is dropped a whole group at a time.
 
+### 2026-12-31 An always_inline function's frame address is its own
+- **Symptom**: `__builtin_frame_address(0)` and `__builtin_return_address(0)` in an `always_inline` function gave that function's
+  frame and return address; clang inlines it, and both are the caller's.  Seen in C++ at `-O2` on x86-64; the inliner is every language's and target's.
+- **Reduced**: `test/cxx/run/always-inline-frame-address.cpp`; found by writing `__builtin_dwarf_cfa` as such a function.
+- **Root cause**: the inliner refused every function that asks for its frame, `always_inline` or not, and said nothing.  For another
+  function that is right (inlining it would change the answer), for this one it is what the program asked for.
+- **Why nothing caught it**: the tests of `always_inline` look at results that do not depend on whether the call is there.
+- **Fix and test**: `shape_of` lets both operations through for an `always_inline` function.  Without the fix `-O2` was seen to call it.
+- **Class**: an inlining that is a promise, treated as an optimization.
+- **Structure**: a call of an `always_inline` function that the inliner leaves is reported with its reason; open.
+
 ### 2026-12-31 C folds a NaN's payload away
 - **Symptom**: `(float)__builtin_nan("0x123456789abcd")` folded to `7fc00000`; the conversion at run time and clang give `7fc91a2b`.
   Every conversion between floating types that drops or adds bits, every level and target.

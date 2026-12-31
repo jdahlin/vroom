@@ -61,6 +61,8 @@ void cxx_file_token_take(pp::Context *p);
  */
 void module_text_enter(pp::Context *p, const char *path, const char *text,
                        size_t length);
+/* ... the front end's own text, of a system header that is no file */
+void builtin_text_enter(pp::Context *p, const char *text, size_t length);
 void module_text_leave(pp::Context *p);
 
 /*

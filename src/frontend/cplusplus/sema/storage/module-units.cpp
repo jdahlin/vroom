@@ -285,7 +285,8 @@ bool Storage::seen_from(ModuleUnitNumber from, DeclarationIndex at) const
     if (scopes[declared.scope].kind != ScopeKind::Namespace)
         return true;
     ModuleUnitNumber unit = module_units.unit_of(at);
-    if (unit == from || module_units.is_shared(at, from))
+    if (unit == from || module_units.is_shared(at, from) ||
+        module_units.is_builtin(at))
         return true;
     if (declared.internal || scopes[declared.scope].unnamed)
         return false;

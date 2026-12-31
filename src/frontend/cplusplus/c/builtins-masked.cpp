@@ -1,12 +1,10 @@
-/* vcc front end: clang's loads and stores of the lanes a mask of bool has: __builtin_masked_load, _store, _expand_load, _compress_store, _gather and _scatter, as bodies (builtin-body.cpp) */
+/* vcc front end: clang's loads and stores of the lanes a mask of bool has: __builtin_masked_load, _store, _expand_load, _compress_store, _gather and _scatter, their checks and calls of the bodies (frontend/builtin-bodies.h) */
 module;
 
 #include <array>
 #include <stdint.h>
 #include <string_view>
-#include "common/buffer.h"
 #include "common/owned-array.h"
-#include "common/print.h"
 #include "common/span.h"
 
 module cc;
@@ -25,34 +23,17 @@ struct MaskedAccess {
     std::string_view name;
     bool stores;
     bool indexed; /* lane I is at the index's lane I */
-    bool packed;  /* the lanes the mask has are next to each other */
 };
 
 static constexpr auto masked_accesses = std::to_array<MaskedAccess>({
-    {.name = "__builtin_masked_load",
-     .stores = false,
-     .indexed = false,
-     .packed = false},
-    {.name = "__builtin_masked_store",
-     .stores = true,
-     .indexed = false,
-     .packed = false},
-    {.name = "__builtin_masked_expand_load",
-     .stores = false,
-     .indexed = false,
-     .packed = true},
+    {.name = "__builtin_masked_load", .stores = false, .indexed = false},
+    {.name = "__builtin_masked_store", .stores = true, .indexed = false},
+    {.name = "__builtin_masked_expand_load", .stores = false, .indexed = false},
     {.name = "__builtin_masked_compress_store",
      .stores = true,
-     .indexed = false,
-     .packed = true},
-    {.name = "__builtin_masked_gather",
-     .stores = false,
-     .indexed = true,
-     .packed = false},
-    {.name = "__builtin_masked_scatter",
-     .stores = true,
-     .indexed = true,
-     .packed = false},
+     .indexed = false},
+    {.name = "__builtin_masked_gather", .stores = false, .indexed = true},
+    {.name = "__builtin_masked_scatter", .stores = true, .indexed = true},
 });
 
 static const char *masked_ordinal(uint32_t at)
@@ -62,7 +43,7 @@ static const char *masked_ordinal(uint32_t at)
     return words[at];
 }
 
-static uint32_t vector_lanes(Context *c, AstQualifiedType t)
+uint32_t vector_lanes(Context *c, AstQualifiedType t)
 {
     const Ctype &vector = *type_at(c, t);
     if (vector.ext)
@@ -213,28 +194,6 @@ uint32_t builtin_masked_build(Context *c, const Builtin *b, uint32_t loc)
         id_list_append(&args, conversion_apply(c, zero, result));
     }
 
-    common::OwnedBuffer text;
-    common::print(text.get(), "({ ");
-    if (access.packed)
-        common::print(text.get(), "unsigned __n = 0; ");
-    if (!access.stores)
-        common::print(text.get(), "__typeof__(__e) __r = __e; ");
-    for (uint32_t i = 0; i < lanes; i++) {
-        common::print(text.get(), "if (__m[", i, "]) ");
-        if (!access.stores)
-            common::print(text.get(), "__r[", i, "] = ");
-        if (access.packed)
-            common::print(text.get(), "__p[__n++]");
-        else if (access.indexed)
-            common::print(text.get(), "__p[__i[", i, "]]");
-        else
-            common::print(text.get(), "__p[", i, "]");
-        if (access.stores)
-            common::print(text.get(), " = __v[", i, "]");
-        common::print(text.get(), "; ");
-    }
-    common::print(text.get(), access.stores ? "})" : "__r; })");
-
     std::array<BodyArgument, 4> bound = {};
     for (uint32_t i = 0; i < args.size(); i++) {
         const char *name = "__v";
@@ -248,8 +207,9 @@ uint32_t builtin_masked_build(Context *c, const Builtin *b, uint32_t loc)
             name = "__i";
         bound[i] = {.name = name, .value = args[i], .is_operand = true};
     }
-    return body_call_build(
-        c, text.data(), common::vspan(bound.data(), args.size()), result, loc);
+    return body_call_build(c, frontend::builtin_body(b->name)->text,
+                           common::vspan(bound.data(), args.size()), result,
+                           loc);
 }
 
 } // namespace cc

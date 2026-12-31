@@ -406,7 +406,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return math;
 
     if (b->body) [[unlikely]] {
-        const struct BodyBinding *k = builtin_body_find(c, b);
+        const frontend::BodyBinding *k = builtin_body_find(c, b);
 
         if (k) {
             builtin_arguments_parse(c, &args);
@@ -530,6 +530,28 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             type_is_compatible(c, type_unqualified_array(c, a),
                                type_unqualified_array(c, t)),
             type_basic(AstTypeKind::Int), loc);
+    }
+    /* clang's number of lanes of a vector's type or of an expression's, which
+       is not evaluated */
+    case BuiltinId::VectorElements: {
+        AstQualifiedType of = 0;
+        token_expect(c, lex::LexTokenLeftParen, "'('");
+        if (token_is_type_start(c, tok(c))) {
+            of = type_name_parse(c);
+        } else {
+            c->unevaluated++;
+            of = node_at(c, expr(c))->ty;
+            c->unevaluated--;
+        }
+        token_expect_here(c, lex::LexTokenRightParen, "')'");
+        if (!type_is_vector(c, of)) {
+            report_error(c, loc,
+                         "argument to __builtin_vectorelements must be of "
+                         "vector type");
+            return node_error_new(c, loc);
+        }
+        return node_integer_new(c, vector_lanes(c, of),
+                                builtin_signature_type(c, b->sig[0]), loc);
     }
     case BuiltinId::Offsetof:
         return builtin_offsetof_build(c, loc);

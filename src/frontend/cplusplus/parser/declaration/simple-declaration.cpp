@@ -31,6 +31,8 @@ NodeIndex Parser::declaration_seq(bool until_closing_brace)
             break;
         declaration();
     }
+    if (!until_closing_brace)
+        declarations_to_end();
     if (position == first)
         return 0;
     return finish_node(SyntaxKind::DeclarationSeq, mark, first);

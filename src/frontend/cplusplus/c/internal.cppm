@@ -55,6 +55,7 @@ extern "C++" {
 #include "common/bigint.h"
 #include "frontend/atomic-builtins.h"
 #include "frontend/builtin-arguments.h"
+#include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
@@ -1114,8 +1115,8 @@ bool builtin_fold(Context *c, const Node *x, Value *v);
 bool builtin_is_pure(BuiltinId id);
 uint32_t builtin_arguments_parse(Context *c, IdList *args);
 /* builtin-body.cpp: builtins written as C over other builtins */
-struct BodyBinding;
-const struct BodyBinding *builtin_body_find(const Context *c, const Builtin *b);
+const frontend::BodyBinding *builtin_body_find(const Context *c,
+                                               const Builtin *b);
 /* `text`, one expression over the arguments' names; a constant stays one
    unless the text needs an object of it (an asm's operand) */
 struct BodyArgument {
@@ -1132,6 +1133,8 @@ bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
 AstQualifiedType library_float128_type(Context *c, uint32_t id);
 uint32_t builtin_sized_float_build(Context *c, uint32_t id, uint32_t loc);
 /* builtins-masked.cpp */
+/* the lanes of a vector type */
+uint32_t vector_lanes(Context *c, AstQualifiedType t);
 uint32_t builtin_masked_build(Context *c, const Builtin *b, uint32_t loc);
 /* builtins-dump.cpp */
 uint32_t builtin_dump_struct_build(Context *c, uint32_t loc);
@@ -1179,10 +1182,10 @@ uint32_t builtin_library_call_build(Context *c, const Builtin *b,
 int x86_header_body_params(const char *name, size_t length);
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc);
-uint32_t builtin_body_apply(Context *c, const struct BodyBinding *k,
+uint32_t builtin_body_apply(Context *c, const frontend::BodyBinding *k,
                             const Builtin *b, const uint32_t *args, uint32_t n,
                             uint32_t loc);
-unsigned builtin_body_arity(const struct BodyBinding *k);
+unsigned builtin_body_arity(const frontend::BodyBinding *k);
 uint32_t builtin_pointer_argument(Context *c, uint32_t a,
                                   AstQualifiedType pointee, uint32_t index,
                                   uint32_t loc);

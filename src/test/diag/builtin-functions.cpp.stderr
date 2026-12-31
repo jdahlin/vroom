@@ -1,0 +1,41 @@
+builtin-functions.cpp:12:2: error: no matching function for call to '__builtin_masked_load' [over.match.viable]
+   12 |         __builtin_masked_load(m);
+      |         ^
+builtin-functions.cpp:16:2: error: no matching function for call to '__builtin_set_flt_rounds' [over.match.viable]
+   16 |         __builtin_set_flt_rounds();
+      |         ^
+<builtins>:7:72: note: candidate function not viable: requires single argument '__x', but no arguments were provided
+    7 | static __inline__ __attribute__((__always_inline__, __nothrow__)) void __builtin_set_flt_rounds(int __x)
+      |                                                                        ^
+<builtins>:14:16: error: static assertion failed due to requirement '__is_same(int, bool)': 1st argument must be a vector of boolean types [dcl.pre]
+   14 | _Static_assert(__is_same(__remove_cvref(decltype(__M()[0])), bool), "1st argument must be a vector of boolean types");
+      |                ^
+builtin-functions.cpp:9:2: note: in instantiation of function template specialization '__builtin_masked_load<int __attribute__((ext_vector_type(4))), int>' requested here
+    9 |         __builtin_masked_load(v, p);
+      |         ^
+<builtins>:26:71: error: static assertion failed due to requirement '__is_same(int, double)': the mask must be a vector of boolean types and the value one of as many of what the pointer points to [dcl.pre]
+   26 | _Static_assert(__is_same(__remove_cvref(decltype(__M()[0])), bool) && __is_same(__remove_cvref(decltype(__V()[0])), __P) && __builtin_vectorelements(__V) == __builtin_vectorelements(__M), "the mask must be a vector of boolean types and the value one of as many of what the pointer points to");
+      |                                                                       ^
+builtin-functions.cpp:10:2: note: in instantiation of function template specialization '__builtin_masked_store<bool __attribute__((ext_vector_type(4))), int __attribute__((ext_vector_type(4))), double>' requested here
+   10 |         __builtin_masked_store(m, v, d);
+      |         ^
+<builtins>:20:124: error: static assertion failed due to requirement '__builtin_vectorelements(int __attribute__((ext_vector_type(8)))) == __builtin_vectorelements(bool __attribute__((ext_vector_type(4))))': the mask must be a vector of boolean types and the index one of as many integers [dcl.pre]
+   20 | _Static_assert(__is_same(__remove_cvref(decltype(__M()[0])), bool) && __is_integral(__remove_cvref(decltype(__I()[0]))) && __builtin_vectorelements(__I) == __builtin_vectorelements(__M), "the mask must be a vector of boolean types and the index one of as many integers");
+      |                                                                                                                            ^                             - expression evaluates to '8 == 4'
+<builtins>:20:154: note: expression evaluates to '8 == 4'
+builtin-functions.cpp:11:8: note: in instantiation of function template specialization '__builtin_masked_gather<bool __attribute__((ext_vector_type(4))), int __attribute__((ext_vector_type(8))), int>' requested here
+   11 |         (void)__builtin_masked_gather(m, wide, p);
+      |               ^
+<builtins>:4:16: error: static assertion failed due to requirement '__is_integral(double)': first argument to __builtin_annotation must be an integer [dcl.pre]
+    4 | _Static_assert(__is_integral(__T), "first argument to __builtin_annotation must be an integer");
+      |                ^
+builtin-functions.cpp:13:8: note: in instantiation of function template specialization '__builtin_annotation<double, 2>' requested here
+   13 |         (void)__builtin_annotation(1.5, "x");
+      |               ^
+<builtins>:32:16: error: static assertion failed due to requirement '__is_function(int)': argument must be a function [dcl.pre]
+   32 | _Static_assert(__is_function(__F), "argument must be a function");
+      |                ^
+builtin-functions.cpp:15:2: note: in instantiation of function template specialization '__builtin_function_start<int>' requested here
+   15 |         __builtin_function_start(x);
+      |         ^
+7 errors generated.

@@ -186,6 +186,7 @@ enum class BuiltinId : uint8_t {
     LaneGeneric,
     AddressOf,
     FunctionStart,
+    VectorElements,
     Masked,
     DumpStruct,
     Nondeterministic,

@@ -26,8 +26,7 @@ void Parser::prefix_declarations(OwnedArray<NodeIndex> *out)
     unit_begun = true;
     unit_mark = begin_node();
     unit_first = position;
-    while (!at_end())
-        declaration();
+    declarations_to_end();
     for (size_t i = unit_mark; i < pending.size(); i++)
         if (!pending[i].is_token())
             out->append(pending[i].node());
@@ -50,8 +49,7 @@ NodeIndex Parser::translation_unit()
 {
     /* (after leading declarations; with none, the unit may be a module's) */
     if (unit_begun && position != unit_first) {
-        while (!at_end())
-            declaration();
+        declarations_to_end();
         if (position != unit_first)
             finish_node(SyntaxKind::DeclarationSeq, unit_mark, unit_first);
         tree.root =

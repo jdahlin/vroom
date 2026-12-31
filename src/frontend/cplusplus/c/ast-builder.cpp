@@ -1095,7 +1095,7 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
         return 0;
     /* a builtin with a C body: the body's tree */
     if (b->body) {
-        const struct BodyBinding *k = builtin_body_find(c, b);
+        const frontend::BodyBinding *k = builtin_body_find(c, b);
 
         if (k)
             return builtin_body_apply(c, k, b, args, count, 0);
