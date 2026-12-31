@@ -36,7 +36,8 @@ enum class CLibrary : uint8_t { Gnu, Musl };
 
 /* The machine and system the output is for.  Not the host's: nothing here is
    found by looking at the machine vroom runs on (a front end that is given no
-   target, or "native", asks port/ and writes the answer here) */
+   target asks port/, for "native" host_processor_find, and writes the answer
+   here) */
 struct Target {
     Architecture architecture = Architecture::X64;
     System system = System::Linux;

@@ -20,4 +20,4 @@ A program that uses an instruction the processor lacks stops with `Illegal instr
 
 ## `-march=native`
 
-`native` means the processor you're compiling on. It may fail with `unknown processor: 'native'`. An AMD Ryzen 7 9700X is one processor where that happens. In that case, name the processor instead, such as `znver5`.
+`native` means the processor you're compiling on, with everything it has. It's for programs that you run on the same machine. [`-mtune=native`](mtune.md) tunes for that processor, and the program still runs elsewhere.

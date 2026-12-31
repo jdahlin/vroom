@@ -413,6 +413,34 @@ static void general_registers_drop(Reading &reading)
     reading.feature_words = std::move(words);
 }
 
+/* "native" becomes the host's processor, whose features come before the
+   command's own.  It stays where the target is another machine's */
+static void native_resolve(Reading &reading, const CommandLine &line)
+{
+    vroom::Target &target = reading.toolchain().target;
+    const bool is_cpu = target.cpu == "native";
+    const bool is_tuning = target.tuning == "native";
+    if ((!is_cpu && !is_tuning) || !line.host_processor)
+        return;
+    const vroom::HostProcessor host =
+        line.host_processor(reading.invocation.storage);
+    if (host.cpu.empty() || host.architecture != target.architecture)
+        return;
+    if (is_tuning)
+        target.tuning = host.cpu;
+    if (!is_cpu)
+        return;
+    target.cpu = host.cpu;
+    List<std::string_view> all, words;
+    all.append_range(host.features);
+    for (uint32_t i = 0; i < host.features.size(); i++)
+        words.push_back("-march=native");
+    all.append_range(reading.cpu_features);
+    words.append_range(reading.feature_words);
+    reading.cpu_features = std::move(all);
+    reading.feature_words = std::move(words);
+}
+
 /* What both a command and a question to it follow from.  The triple */
 static std::string_view toolchain_finish(Reading &reading,
                                          const CommandLine &line)
@@ -447,6 +475,7 @@ static std::string_view toolchain_finish(Reading &reading,
         reading.settings().general_registers_only = false; /* (features) */
     else
         general_registers_drop(reading);
+    native_resolve(reading, line);
     toolchain.target.triple = triple;
     toolchain.target.features =
         storage.array_copy<std::string_view>(reading.cpu_features);

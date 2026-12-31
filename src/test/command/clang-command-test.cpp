@@ -248,6 +248,53 @@ void says(Words words, vroom::Severity severity, std::string_view message)
     failures++;
 }
 
+/* a processor that has more than its name says, and less */
+vroom::HostProcessor some_host(vroom::Storage &storage)
+{
+    static constexpr auto features =
+        std::to_array<std::string_view>({"+sha", "-avx2"});
+    return {.architecture = vroom::Architecture::X64,
+            .cpu = "haswell",
+            .features = storage.array_copy<std::string_view>(features)};
+}
+
+command::ParsedCommand parse_on_host(Words words)
+{
+    common::Owned<common::vector<std::string_view>> line;
+    line.push_back("clang");
+    for (const std::string_view word : words)
+        line.push_back(word);
+    return command::clang::parse({.words = line,
+                                  .directory = "/work",
+                                  .default_target = "x86_64-linux-gnu",
+                                  .resource_directory = "/vroom",
+                                  .host_processor = some_host});
+}
+
+void native()
+{
+    for (const std::string_view word : {"-march=native", "-mcpu=native"}) {
+        const command::ParsedCommand parsed =
+            parse_on_host({"-mavx2", word, "-c", "a.c"});
+        check(parsed.invocation() != nullptr, "native");
+        if (!parsed.invocation())
+            continue;
+        const vroom::Target &target = parsed.invocation()->toolchain.target;
+        check(target.cpu == "haswell" && target.tuning.empty() &&
+                  target.features.size() == 3 && target.features[0] == "+sha" &&
+                  target.features[1] == "-avx2" &&
+                  target.features[2] == "+avx2",
+              "native is the host, and the command's own features win");
+    }
+    const command::ParsedCommand tuned =
+        parse_on_host({"-mtune=native", "-c", "a.c"});
+    check(tuned.invocation() &&
+              tuned.invocation()->toolchain.target.tuning == "haswell" &&
+              tuned.invocation()->toolchain.target.cpu.empty() &&
+              tuned.invocation()->toolchain.target.features.empty(),
+          "-mtune=native tunes alone");
+}
+
 void machine()
 {
     const command::ParsedCommand parsed =
@@ -1387,6 +1434,7 @@ int main()
     codegen();
     math();
     machine();
+    native();
     optimizations();
     expected_diagnostics();
     not_implemented();
