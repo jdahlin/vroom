@@ -277,30 +277,30 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
     {.name = "__builtin_copysignl",
      .op = VfoldCopysign,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_CXX},
+    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_num",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numf",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numl",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_num",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numf",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numl",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_val", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_valf",
      .op = VfoldHugeVal,
@@ -374,18 +374,18 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
     {.name = "__builtin_strcmp", .op = VfoldStrcmp, .languages = VFOLD_BOTH},
     {.name = "__builtin_strncmp", .op = VfoldStrncmp, .languages = VFOLD_BOTH},
     {.name = "__builtin_memcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_CXX},
+    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_BOTH},
     {.name = "__builtin_char_memchr",
      .op = VfoldMemchr,
-     .languages = VFOLD_CXX},
-    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_CXX},
-    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_CXX},
-    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_BOTH},
+    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_BOTH},
 
     /* the overflow checks (they write the object the third argument points to) */
     {.name = "__builtin_add_overflow",
@@ -598,11 +598,14 @@ inline unsigned vfold_trailing_zeros(common::UInt128 value)
                     std::countr_zero(static_cast<uint64_t>(value >> 64)));
 }
 
+namespace frontend
+{
+
 /*
  * The classification op of value, a value of format.  False when op is none.
  */
-inline bool vfold_float_class(int op, common::FloatFormat format,
-                              common::UInt128 value, int *result)
+inline bool fold_float_class(int op, common::FloatFormat format,
+                             common::UInt128 value, int *result)
 {
     const uint32_t is = common::float_class(format, value);
     uint32_t wanted = 0;
@@ -644,8 +647,8 @@ inline bool vfold_float_class(int op, common::FloatFormat format,
 }
 
 /* the comparison op of two values of one format; false when op is none */
-inline bool vfold_float_compare(int op, common::UInt128 a, common::UInt128 b,
-                                int *result)
+inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
+                               int *result)
 {
     /* (-1, 0, 1; 2 unordered) */
     const int order = common::softfloat_compare(a, b);
@@ -673,6 +676,34 @@ inline bool vfold_float_compare(int op, common::UInt128 a, common::UInt128 b,
         return false;
     }
 }
+
+/* fmin, fmax and the *_num forms, as llvm's minnum, maxnum, minimumnum and
+   maximumnum: the *_num ones ignore a signaling NaN as any other, the others
+   give it quieted; -0 is below +0 */
+inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
+                                           common::UInt128 b)
+{
+    const common::UInt128 sign = common::UInt128{1} << 127;
+    const common::UInt128 quiet = common::UInt128{1} << 111;
+    const bool maximum = op == VfoldFmax || op == VfoldFmaximumNum;
+    const bool numbers = op == VfoldFminimumNum || op == VfoldFmaximumNum;
+    const bool a_nan = common::softfloat_is_nan(a);
+    const bool b_nan = common::softfloat_is_nan(b);
+
+    if (!numbers && a_nan && !(a & quiet))
+        return a | quiet;
+    if (b_nan && (a_nan || (!numbers && !(b & quiet))))
+        return b | quiet;
+    if (a_nan)
+        return b;
+    if (b_nan)
+        return a;
+    if (!common::softfloat_is_nonzero(a) && !common::softfloat_is_nonzero(b))
+        return ((a & sign) != 0) == maximum ? b : a;
+    return common::softfloat_compare(a, b) == (maximum ? -1 : 1) ? b : a;
+}
+
+} // namespace frontend
 
 /*
  * The integer operation op of the low width bits of value.  False when the

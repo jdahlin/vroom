@@ -669,7 +669,7 @@ class Evaluator
                              CopiedTypes pointed, Optional<uint64_t> bytes);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
-    Evaluated extremum(Expression call, bool maximum, bool numbers);
+    Evaluated extremum(Expression call, VfoldOp op);
     Evaluated nan_of(Expression call);
     /* (builtin-pointers.cpp) */
     Optional<uint64_t> base_alignment(ConstantAddress at);

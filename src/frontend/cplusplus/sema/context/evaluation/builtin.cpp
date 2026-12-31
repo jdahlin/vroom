@@ -210,12 +210,9 @@ Evaluated Evaluator::searched(Expression call, Search search)
     return value(0);
 }
 
-/* [impl.clang]: fmin, fmax and the *_num forms, as llvm's minnum, maxnum,
-   minimumnum and maximumnum: the *_num ones ignore a signaling NaN as any
-   other, the others give it quieted; -0 is below +0 */
-Evaluated Evaluator::extremum(Expression call, bool maximum, bool numbers)
+/* [impl.clang]: fmin, fmax and the *_num forms (fold_float_extremum) */
+Evaluated Evaluator::extremum(Expression call, VfoldOp op)
 {
-    FundamentalType which = call.type().representation();
     std::array<common::UInt128, 2> x = {};
     uint32_t i = 0;
     for (Expression argument : call.arguments()) {
@@ -225,31 +222,9 @@ Evaluated Evaluator::extremum(Expression call, bool maximum, bool numbers)
         x[i++ & 1] = context.binary128_of(held(operand, argument.type()),
                                           argument.type().representation());
     }
-    const common::UInt128 sign = common::UInt128{1} << 127;
-    const common::UInt128 quiet = common::UInt128{1} << 111;
-    bool a_nan = common::softfloat_is_nan(x[0]);
-    bool b_nan = common::softfloat_is_nan(x[1]);
-    common::UInt128 made = x[0];
-    if (!numbers && a_nan && !(x[0] & quiet))
-        made = x[0] | quiet;
-    else if (b_nan && (a_nan || (!numbers && !(x[1] & quiet))))
-        made = x[1] | quiet;
-    else if (a_nan)
-        made = x[1];
-    else if (b_nan)
-        made = x[0];
-    else if (!common::softfloat_is_nonzero(x[0]) &&
-             !common::softfloat_is_nonzero(x[1])) {
-        if (((x[0] & sign) != 0) == maximum)
-            made = x[1];
-    } else {
-        auto less = common::Comparison::Less;
-        if (maximum && common::float_compare(less, x[0], x[1]))
-            made = x[1];
-        if (!maximum && common::float_compare(less, x[1], x[0]))
-            made = x[1];
-    }
-    return valued(context.floating_value(made, which));
+    return valued(
+        context.floating_value(frontend::fold_float_extremum(op, x[0], x[1]),
+                               call.type().representation()));
 }
 
 /* [impl.clang]: __builtin_nanf128, a NaN of the string-literal's payload */
@@ -306,10 +281,9 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     switch (op) {
     case VfoldFmin:
     case VfoldFmax:
-        return extremum(call, op == VfoldFmax, false);
     case VfoldFminimumNum:
     case VfoldFmaximumNum:
-        return extremum(call, op == VfoldFmaximumNum, true);
+        return extremum(call, static_cast<VfoldOp>(op));
     case VfoldFabs:
         return signed_magnitude(call, BuiltinId::Fabs);
     case VfoldCopysign:

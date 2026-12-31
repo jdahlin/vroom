@@ -119,7 +119,7 @@ static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
     }
 }
 
-/* [impl.clang]: ... of its vfold_float_class or vfold_float_compare */
+/* [impl.clang]: ... of its fold_float_class or fold_float_compare */
 static Optional<VfoldOp> float_operation_of(BuiltinId id)
 {
     switch (id) {
@@ -178,10 +178,11 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
         if (!operation)
             return none_value;
         if (operands.size() == 1) {
-            if (!vfold_float_class(*operation, format, floats[0], &result))
+            if (!frontend::fold_float_class(*operation, format, floats[0],
+                                            &result))
                 return none_value;
-        } else if (!vfold_float_compare(*operation, floats[0], floats[1],
-                                        &result)) {
+        } else if (!frontend::fold_float_compare(*operation, floats[0],
+                                                 floats[1], &result)) {
             return none_value;
         }
         /* (__builtin_isinf_sign's -1 in the 64 bits a value is kept in) */

@@ -191,9 +191,9 @@ static bool builtin_float_fold(Context *c, const Node *x, Value *v)
     if (compares) {
         const U128 b = value_float_bits(
             values[1], format, type_is_signed(c, node_at(c, arg[1])->ty));
-        if (!vfold_float_compare(operation, a, b, &result))
+        if (!frontend::fold_float_compare(operation, a, b, &result))
             return false;
-    } else if (!vfold_float_class(operation, format, a, &result)) {
+    } else if (!frontend::fold_float_class(operation, format, a, &result)) {
         return false;
     }
     v->i = result;
@@ -261,20 +261,11 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::ClassifyType:
         v->i = builtin_classify_type(c, node_at(c, arg[0])->ty);
         return true;
-    case BuiltinId::Strlen: {
-        uint32_t s = arg[0];
-
-        while (node_at(c, s)->op == AstNodeKind::Cast)
-            s = node_at(c, s)->a;
-        if (node_at(c, s)->op != AstNodeKind::String)
-            return false;
-        v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
-        v->ice =
-            true; /* clang: an integer constant expression (the kernel's __is_constexpr
-				   picks __builtin_strlen over __fortify_strlen in static initializers);
-				   the library strlen("...") only folds (const.c) */
-        return true;
-    }
+    case BuiltinId::Strlen:
+        /* clang: an integer constant expression (the kernel's __is_constexpr
+           picks __builtin_strlen over __fortify_strlen in static initializers);
+           the library strlen("...") only folds (const.c) */
+        return library_string_fold(c, VfoldStrlen, x, v);
     case BuiltinId::HugeVal:
     case BuiltinId::HugeValf:
     case BuiltinId::Inf:

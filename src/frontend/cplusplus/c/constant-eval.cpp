@@ -188,6 +188,15 @@ common::FloatFormat constant_float_format(Context *c, AstQualifiedType t)
     }
 }
 
+/* v = q, which is rounded to the type t */
+static void constant_float_set(Context *c, Value *v, U128 q, AstQualifiedType t)
+{
+    *v = {};
+    constant_float128_set(v, q);
+    if (!type_is_float128(c, t))
+        v->ld = false, v->q = 0;
+}
+
 /* v, a number of type `from`, converted to the type `to`: rounded once, and a
    NaN quieted ([C23 6.3.1.4], [6.3.1.5]).  False: `to` is no such type. */
 bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
@@ -221,10 +230,7 @@ bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
         if (common::softfloat_is_nan(q))
             q |= static_cast<U128>(1) << 111;
     }
-    *v = {};
-    constant_float128_set(v, q);
-    if (!type_is_float128(c, to))
-        v->ld = false, v->q = 0;
+    constant_float_set(c, v, q, to);
     return true;
 }
 
@@ -893,18 +899,125 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
     }
 }
 
-/* the bytes of a narrow string literal n is (through its conversions) and
-   how many, the terminator included; false: n is something else */
-static bool string_literal_bytes(Context *c, uint32_t n,
-                                 const unsigned char **s, uint32_t *count)
+/* The element, of `size` bytes, `index` elements from the address `at` on: of
+   a string literal, or of a constant array with an initializer.  False: it is
+   not constant, or there is none. */
+static bool constant_element_read(Context *c, const Value &at, size_t size,
+                                  U128 index, uint64_t *element)
 {
-    while (node_at(c, n)->op == AstNodeKind::Cast)
-        n = node_at(c, n)->a;
-    if (node_at(c, n)->op != AstNodeKind::String ||
-        c->strs[node_at(c, n)->a].esz != 1)
+    if (at.kind != ValueKind::Address || at.label || at.sublabel || at.i < 0)
         return false;
-    *s = common::text_bytes(c->strs[node_at(c, n)->a].s);
-    *count = c->strs[node_at(c, n)->a].n;
+    uint32_t literal = at.str, list = 0;
+    U128 count = 0;
+    size_t element_size = 0;
+    if (at.sym) {
+        const Sym *s = &c->syms[at.sym];
+        if (!type_is_array(c, s->ty) || !s->body || value_is_weak(c, &at) ||
+            (s->flags & AstSymbolFlagInvalid))
+            return false;
+        const AstQualifiedType of = type_at(c, s->ty)->base;
+        if (((ast_type_qualifiers(s->ty) | ast_type_qualifiers(of)) &
+             (AstQualifierConst | AstQualifierVolatile)) != AstQualifierConst ||
+            !type_is_integer(c, of))
+            return false;
+        const Node *body = node_at(c, s->body);
+        if (body->op == AstNodeKind::String)
+            literal = body->a + 1;
+        /* (a search reads the list once for each element) */
+        else if (body->op == AstNodeKind::Initializer && body->aux == 1 &&
+                 body->c <= 1024)
+            list = s->body;
+        count = type_array_length(c, s->ty);
+        element_size = type_size(c, of);
+    } else if (literal) {
+        count = c->strs[literal - 1].n;
+        element_size = c->strs[literal - 1].esz;
+    }
+    const U128 offset = static_cast<U128>(at.i);
+    if ((!literal && !list) || size != element_size || offset % size ||
+        offset / size >= count || index >= count - offset / size)
+        return false;
+    *element = 0;
+    index += offset / size;
+    if (literal) {
+        const Cstr &string = c->strs[literal - 1];
+        if (index < string.n) /* little endian */
+            memcpy(element, string.s + static_cast<size_t>(index) * size, size);
+        return true;
+    }
+    const Node *body = node_at(c, list);
+    const uint32_t *range = &c->lists[body->b];
+    for (uint32_t i = 0; i < body->c; i++, range += 3) {
+        if (index < range[0] || index > range[1])
+            continue;
+        Value v{};
+        if (!constant_eval(c, range[2], &v) || v.kind != ValueKind::Integer)
+            return false;
+        *element = static_cast<uint64_t>(v.i);
+        if (size < 8)
+            *element &= (1ULL << (8 * size)) - 1;
+        return true;
+    }
+    return true;
+}
+
+/* strlen, strcmp, strchr, memcmp, memchr and those of wide characters, on
+   constant arrays */
+bool library_string_fold(Context *c, int op, const Node *x, Value *v)
+{
+    const uint32_t *arg = &c->lists[x->b];
+    const bool measures = op == VfoldStrlen || op == VfoldWcslen;
+    const bool searches = op == VfoldStrchr || op == VfoldWcschr ||
+                          op == VfoldMemchr || op == VfoldWmemchr;
+    const bool terminated = op != VfoldMemcmp && op != VfoldMemchr &&
+                            op != VfoldWmemcmp && op != VfoldWmemchr;
+    const bool bounded =
+        !terminated || op == VfoldStrncmp || op == VfoldWcsncmp;
+    Value a{}, b{}, n{};
+
+    if (x->c != 1U + !measures + bounded || !constant_eval(c, arg[0], &a) ||
+        (!measures && !constant_eval(c, arg[1], &b)) ||
+        (bounded &&
+         (!constant_eval(c, arg[2], &n) || n.kind != ValueKind::Integer)))
+        return false;
+    const AstQualifiedType element = type_at(c, node_at(c, arg[0])->ty)->base;
+    const bool wide = op == VfoldWcslen || op == VfoldWmemcmp ||
+                      op == VfoldWmemchr || op == VfoldWcscmp ||
+                      op == VfoldWcsncmp || op == VfoldWcschr;
+    const size_t size = wide && element ? type_size(c, element) : 1;
+    /* (the narrow functions compare unsigned characters) */
+    const uint64_t sign =
+        wide && type_is_signed(c, element) ? 1ULL << (8 * size - 1) : 0;
+    U128 limit = ~static_cast<U128>(0);
+
+    if (!size || size > 4 || (searches && b.kind != ValueKind::Integer))
+        return false;
+    if (bounded)
+        limit = static_cast<U128>(n.i);
+    *v = {.kind = ValueKind::Integer, .ice = !bounded || n.ice};
+    for (U128 i = 0; i < limit; i++) {
+        uint64_t p = 0,
+                 q = static_cast<uint64_t>(b.i) & ((1ULL << (8 * size)) - 1);
+        if (!constant_element_read(c, a, size, i, &p) ||
+            (!measures && !searches &&
+             !constant_element_read(c, b, size, i, &q)))
+            return false; /* reads past an array: not a constant */
+        if (searches && p == q) {
+            *v = a;
+            v->i += static_cast<I128>(i * size);
+            v->ice = false;
+            return true;
+        }
+        if (!measures && !searches && p != q) {
+            v->i = (p ^ sign) < (q ^ sign) ? -1 : 1;
+            return true;
+        }
+        if (terminated && !p) {
+            if (measures)
+                v->i = static_cast<I128>(i);
+            return true;
+        }
+    }
     return true;
 }
 
@@ -941,10 +1054,13 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
     }
     if (l < 2 || l > 40)
         return false;
-    if (l > 10 && !memcmp(nm, "__builtin_", 10)) {
+    const bool builtin = l > 10 && !memcmp(nm, "__builtin_", 10);
+    if (builtin) {
         row = vfold_find(nm,
                          static_cast<size_t>(l)); /* the builtin's own symbol */
     } else {
+        if (!builtin_is_enabled(c->o, nm, static_cast<size_t>(l)))
+            return false;
         memcpy(spelling.data(), "__builtin_", 10);
         memcpy(spelling.data() + 10, nm, static_cast<size_t>(l));
         row = vfold_find(spelling.data(), static_cast<size_t>(l) + 10);
@@ -952,55 +1068,38 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
     if (!vfold_in_language(row, 0))
         return false;
     switch (row->op) {
-    case VfoldStrlen: {
-
-        if (x->c != 1)
+    case VfoldStrlen:
+    case VfoldWcslen:
+        if (!library_string_fold(c, row->op, x, v))
             return false;
-        uint32_t s = arg[0];
-        while (node_at(c, s)->op == AstNodeKind::Cast)
-            s = node_at(c, s)->a;
-        if (node_at(c, s)->op != AstNodeKind::String ||
-            c->strs[node_at(c, s)->a].esz != 1)
-            return false;
-        v->kind = ValueKind::Integer;
-        v->ice = false;
-        v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
+        v->ice = builtin;
         return true;
-    }
     case VfoldStrcmp:
     case VfoldStrncmp:
-    case VfoldMemcmp: {
-        const unsigned char *p = {}, *q = {};
-        uint32_t np = 0, nq = 0;
-        U128 limit = ~static_cast<U128>(0);
-        bool ice = true;
-
-        if (x->c != 2 + (row->op != VfoldStrcmp) ||
-            !string_literal_bytes(c, arg[0], &p, &np) ||
-            !string_literal_bytes(c, arg[1], &q, &nq))
+    case VfoldMemcmp:
+    case VfoldMemchr:
+    case VfoldWmemcmp:
+    case VfoldWmemchr:
+    case VfoldWcscmp:
+    case VfoldWcsncmp:
+    case VfoldStrchr:
+    case VfoldWcschr:
+        return library_string_fold(c, row->op, x, v);
+    case VfoldFmin:
+    case VfoldFmax:
+    case VfoldFminimumNum:
+    case VfoldFmaximumNum: {
+        Value b{};
+        /* (clang folds the builtin, not the library's name) */
+        if (!builtin || x->c != 2 || !constant_eval(c, arg[0], &a) ||
+            !constant_eval(c, arg[1], &b) || a.kind != ValueKind::Float ||
+            b.kind != ValueKind::Float)
             return false;
-        if (row->op != VfoldStrcmp) {
-            if (!constant_eval(c, arg[2], &a) || a.kind != ValueKind::Integer)
-                return false;
-            limit = static_cast<U128>(a.i);
-            ice = a.ice;
-        }
-        v->kind = ValueKind::Integer;
-        v->ice = ice;
-        v->i = 0;
-        for (U128 wide = 0; wide < limit; wide++) {
-            const auto i = static_cast<size_t>(wide);
-            if (wide >= np || wide >= nq)
-                return false; /* reads past an array: not a constant */
-            if (p[i] != q[i]) {
-                v->i = -1;
-                if (p[i] > q[i])
-                    v->i = 1;
-                return true;
-            }
-            if (!p[i] && row->op != VfoldMemcmp)
-                break;
-        }
+        constant_float_set(c, v,
+                           frontend::fold_float_extremum(
+                               row->op, constant_float128_get(&a, true),
+                               constant_float128_get(&b, true)),
+                           x->ty);
         return true;
     }
     case VfoldAbsolute: {
@@ -1443,28 +1542,16 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         if (x->op == AstNodeKind::Index &&
             (constexpr_value(c, n, v) || bit_cast_value(c, n, v)))
             return true;
-        /* "abc"[1], *"abc": an element of a string literal folds (clang) */
-        size_t sz = type_is_integer(c, x->ty) ? type_size(c, x->ty) : 0;
+        /* "abc"[1], *"abc": an element of a string literal or of a
+           constant array folds (clang) */
+        const size_t sz = type_is_integer(c, x->ty) ? type_size(c, x->ty) : 0;
+        uint64_t element = 0;
 
-        if (!sz || !constant_eval_address(c, n, &a) ||
-            a.kind != ValueKind::Address || !a.str || a.sym || a.label ||
-            a.sublabel)
+        if (!sz || sz > 8 || !constant_eval_address(c, n, &a) ||
+            !constant_element_read(c, a, sz, 0, &element))
             return false;
-        const Cstr *st = &c->strs[a.str - 1];
-        if (sz != st->esz || a.i < 0 || a.i % static_cast<I128>(sz) ||
-            a.i / static_cast<I128>(sz) >= st->n)
-            return false;
-        int64_t e = 0;
-        for (size_t k = 0; k < sz; k++) /* little endian */
-            e |= static_cast<int64_t>(
-                     static_cast<uint8_t>(st->s[static_cast<size_t>(a.i) + k]))
-                 << (8 * k);
-        if (type_is_signed(c, x->ty) && sz < 8)
-            e = static_cast<int64_t>(static_cast<uint64_t>(e)
-                                     << (64 - 8 * sz)) >>
-                (64 - 8 * sz);
         v->kind = ValueKind::Integer;
-        v->i = e;
+        v->i = constant_truncate(c, static_cast<I128>(element), x->ty);
         v->ice = false;
         return true;
     }

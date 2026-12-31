@@ -86,8 +86,9 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Style: arrays, macros, `goto`, casts | +10 | 358.1 to 358.5 (32.0 ms, 32.0 ms) | 1,479.8 to 1,479.8 (111 ms, 110 ms) |
 | Style: `replay.cpp`, the arrays of `Context` | +5 | 358.5 to 358.5 (32.1 ms, 32.1 ms) | 1,479.7 to 1,479.8 (110 ms, 110 ms) |
 | Declaration replay removed (off unless `VCC_DR=1`), with its hooks and its coverage counters | -4,480 | 358.6 to 357.8 | 1,479.8 to 1,479.8 |
-| Constant evaluation: the floating-point classes and comparisons (`common::float_class`, `vfold_float_class`, `vfold_float_compare`) | -4 | 357.7 to 357.8 | 1,479.8 to 1,479.8 |
+| Constant evaluation: the floating-point classes and comparisons (`common::float_class`, `frontend::fold_float_class`, `frontend::fold_float_compare`) | -4 | 357.7 to 357.8 | 1,479.8 to 1,479.8 |
 | Constant evaluation: conversions between numbers (`common::float_round`, `common::float_of_integer`; C had two copies of the chain by type) | -71 | 357.8 to 357.7 | 1,479.8 to 1,479.8 |
+| Constant evaluation: minimum and maximum (`frontend::fold_float_extremum`), and one evaluator in C for the string and memory functions, which C++ folded and C mostly refused | +78 | 357.9 to 357.7 (31.9 ms, 32.0 ms; 40.2 MB, 40.2 MB) | 1,479.7 to 1,479.8 (112 ms, 110 ms; 55.2 MB, 55.0 MB) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -101,6 +102,13 @@ C: an integer too large for the other operand's type is an infinity.
 Of the folded conversions (2,170 rows of 16 bytes of values, both targets) C had
 125 rows unlike clang's and now has none: a NaN's payload was lost.
 
+Of 151 constants made with the library's string, memory and minimum functions, C
+now folds each that clang does, but for `__builtin_fmaxf16`.
+
+Memory is what the compiler allocates (`RssAnon` at exit).  The peak resident
+size also counts the pages of the compiler's own file, and differs by 1 MB
+between two copies of one binary.
+
 ## Left
 
 Sizes are the lines of C / C++ on the subject, not what a merge saves.
@@ -108,7 +116,7 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 | What | C / C++ | How |
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
-| Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the C library calls on literals; the floating-point classes, comparisons and conversions are done |
+| Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done; `__builtin_fmaxf16` and its like are not declared in C |
 | Builtin rules | 9,597 / 10,176 | names and signatures already have one generator; memory orders and operand classes as columns of it |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

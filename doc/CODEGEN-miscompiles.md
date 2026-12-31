@@ -103,7 +103,7 @@ Template:
 - **Why nothing caught it**: the builtins' tests had two floating operands.
 - **Fix and test**: the operand is converted first (`common::float_of_integer`).  The test fails without it.
 - **Class**: a constant folded by another rule than the instruction's.
-- **Structure**: as for the entry above: `vfold_float_compare` is one function for both front ends.
+- **Structure**: as for the entry above: `frontend::fold_float_compare` is one function for both front ends.
 
 ### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
 - **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.
