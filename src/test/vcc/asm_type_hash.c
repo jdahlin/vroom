@@ -3,7 +3,7 @@
 /* `.type NAME, #function`: '#' starts no comment on arm64 (libffi's sysv.S writes it) */
 int printf(const char *, ...);
 int seven(void);
-#ifdef __ELF__
+#if defined(__aarch64__) && defined(__ELF__)
 __asm__(".text\n"
         ".globl seven\n"
         ".type seven, #function\n"
