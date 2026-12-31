@@ -176,3 +176,24 @@ Looking for calls to inline is not the 82 ms it seemed: at least 45 ms is inlini
 must do.  Leaving early where there is none gives 6 ms.
 
 No test suite has run on this branch.
+
+## The front end again, one core
+0.93-0.95 s of `-fsyntax-only`, 10.5 G instructions; FTLC's whole `-O0` build has about 2.5 G.  Flat: no function has
+over 2.2 %.  Half is at the end of the unit (`define_used`): the bodies of 52,853 functions, beside 66,968 classes.
+
+| Tried | Result |
+|---|---|
+| the heap in huge pages (kept) | 0.95 to 0.92 s, `-O0` 1.91 to 1.88 s; a small file the same time, 11 MB more |
+| huge pages for each large table too | slower: 0.98 s |
+| v++'s code in huge pages, copied at start | L1 instruction TLB misses 52 M to 0.6 M, no time |
+| a type substituted again with equal arguments, found across substitutions | 125,000 of 618,000 misses, but 12 ms in all |
+| more inlining between files (`-import-instr-limit=300`, `1000`) | 1 % |
+| less of it (20) | 20 % slower |
+
+The processor waits for instructions half the time (FTLC the same: 56 %), for data a fifth.
+So the work is not repeated and not held up by memory management: there is much of it, spread over much code.
+
+Six parts without forks link and pass the 350 tests: `-O0` 1.31 s and 0.26 s to link, `-O2` 1.42 s and 0.06 s.  Five
+parts take 0.6-0.7 s at `-O0`, the one with the table of 350 lambdas 1.30 s.  With forks nothing linked this time: a
+part refuses the address of a static variable of another's function, or definitions are missing.
+The 1.26 s above was not reproduced.
