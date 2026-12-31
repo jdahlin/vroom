@@ -17,6 +17,10 @@
     "ewahboolarray-tests",
     "fast-float-tests",
     "fmt-tests",
+    {
+      "name": "ftlc",
+      "platform": "linux & x64"
+    },
     "fastbase64-tests",
     "fastmod-tests",
     "fastpfor-tests",

@@ -1,0 +1,8 @@
+{
+  "name": "ftlc",
+  "version": "0.5.10",
+  "description": "FTLC, a C and C++ compiler, bootstrapped by v++ to the published binary",
+  "homepage": "https://github.com/rysana-os/ftlc",
+  "license": "MIT",
+  "supports": "linux & x64"
+}
