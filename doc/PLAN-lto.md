@@ -192,6 +192,20 @@ needs `preserve_none` and `musttail`, and gcc; user cycles against v++'s ordinar
 It is no gain with v++, so the port does not use it unless asked: 0.3 to 5% more instructions (`nb` 1920 M, 1853 M in the loop) and
 0.4% more text.  gcc 15 has no `preserve_none` for x86-64.
 
+2026-12-31, the ordinary loop with main merged, `place-blocks`, loop ranges that nest, comparisons that follow from others
+(`thread-branches`); user cycles against v++ before all of these, 24 random orders (standard errors 0.2% for a mean, 0.3 to 0.7% for
+a program):
+
+| | `nb` | `ob` | `cp` | `js` | `co` | `lst` | mean |
+|---|---|---|---|---|---|---|---|
+| v++ now | -5.0% | -1.7% | -1.0% | +0.1% | -1.3% | +0.9% | -1.4% |
+| gcc 15 | -2.6% | -0.3% | -3.4% | -4.0% | -1.4% | -0.2% | -2.0% |
+
+gcc is 0.6% ahead in the mean.  How much of it is main's is not measured.  The dictionary lookup lost 7 of 27 stores to the stack,
+which `js` does not show in cycles: 0.6% fewer instructions and 2.6% fewer stores, still 5% and 11% more than gcc's.  `lst` makes 0.9%
+more branches than before; not looked into.  Left in the lookup: the key is reloaded from the stack each probe, because registers go to values
+that live across the comparison call, which gcc takes to be unlikely.
+
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:
 
