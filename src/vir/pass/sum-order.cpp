@@ -13,6 +13,10 @@
  * in cycles is counted from the block's start, a value from another block or a parameter is there at
  * once.  It stays a chain, no tree of pairs: a loaded term is then the memory operand of its addition.
  *
+ * A loaded term that is added where it is loaded needs no register, and one that waits for the end of the chain does:
+ * the chain has to gain a cycle for each.  (zlib's crc32 has five chains of eight, all loads, side by
+ * side: for one cycle 13 values went to the stack.)
+ *
  * Integers wrap (4.1): any order gives the same bits; `nsw` goes.
  *
  * As the ranks of LLVM's Reassociate with MachineCombiner's depths, and GCC's reassoc.
@@ -245,8 +249,12 @@ bool SumOrder::block_search(const vir::Block &k)
         if (!is_chain(v) || f->scratch[v] & (INSIDE | ADDRESS) ||
             !terms_find(v, first, false, &terms) || terms.count < 3)
             continue;
+        uint32_t held = 0;
+        for (uint32_t i = 0; i < terms.count; i++)
+            held += terms.term[i].value >= first &&
+                    f->insns[terms.term[i].value].op == vir::Op::Load;
         const uint32_t better = chain_make(nullptr, v, &terms);
-        if (better >= depth(v))
+        if (better >= depth(v) || depth(v) - better < held)
             continue;
         f->scratch[v] = better | CHANGED;
         any = true;

@@ -1,0 +1,32 @@
+; FORMAT: diff
+-; PASSES: canon,sum-order
+-; CHANGES: no
+-; the last load is there a cycle before the ones in front of it, and three would wait in registers for that
+vir 1
+target x86_64-linux
+-sig %s = (int, int, int) -> int
++sig %s0 = (int, int, int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = and v1, 255
+  v4:ptr = ptradd v0, v3
+-  v5:i64 = load.8 v4
++  v5:i64 = load.8u v4
+  v6:i64 = xor v5, v2
+  v7:i64 = lshr v1, 8
+  v8:i64 = and v7, 255
+  v9:ptr = ptradd v0, v8
+-  v10:i64 = load.8 v9
++  v10:i64 = load.8u v9
+  v11:i64 = xor v6, v10
+  v12:ptr = ptradd v0, v1
+-  v13:i64 = load.8 v12
++  v13:i64 = load.8u v12
+  v14:i64 = xor v11, v13
+  ret v14
+}
