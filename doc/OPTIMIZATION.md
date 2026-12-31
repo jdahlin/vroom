@@ -357,7 +357,7 @@ up.  An option overrides the level whatever their order.
 | Option | From | What it does |
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
-| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
+| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp); x86-64: a call in a cold block saves the registers that live across it itself where the usual way has no frame |
 | `-finline`, `-finline-functions` | `-O1` | calls of functions of the unit are inlined (`-fno-inline`, `-fno-inline-functions`: only `always_inline` ones; `__NO_INLINE__` is then defined).  As clang, `-f[no-]inline` decides where both are given, whatever their order |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fslp-vectorize` (`-ftree-slp-vectorize`) | `-O2` | straight code in lanes (`slp`) |

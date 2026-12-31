@@ -197,6 +197,8 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                         : vir::BLOCK_NONE;
     if (a->failed)
         return false;
+    if (opt && opt->saves_registers)
+        alloc_saving_calls_choose(a, opt->saves_registers);
     const bool entry_needs_frame = a->save_point == 0;
     if (entry_needs_frame)
         a->save_point = vir::BLOCK_NONE;
@@ -311,6 +313,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     out->callee[1] = a->used_callee[1];
     out->callee_first = ax.cfirst.data();
     out->save_point = a->save_point;
+    out->kept = ax.kept;
     out->statistics.slots = a->spill_count;
     out->statistics.callee = static_cast<uint32_t>(
         std::popcount(a->used_callee[0]) + std::popcount(a->used_callee[1]));

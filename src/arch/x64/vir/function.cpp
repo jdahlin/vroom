@@ -280,6 +280,106 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
     return true;
 }
 
+/* whether the function's last calls may be jumps, and what virbuild_call_is_sibling asks of its result */
+static void x64_vir_tail_calls_note(X64VirContext *context, uint32_t sym)
+{
+    CodegenContext *e = context->context;
+    const vir::Function *f = context->function;
+    const cc::Ctype *ft =
+        ast_type(e->compile_context,
+                 SymbolInfo::of(e->compile_context, sym, false).type);
+    auto *frame_address = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(f->insn_count) + 1, 1));
+
+    if (!frame_address)
+        codegen_fatal_report(e, e->current_location, "out of memory");
+    /* a parameter in memory is an address in the incoming arguments */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Param &&
+            x64_vir_parameter(context, &f->insns[i]).object_size)
+            frame_address[i] = 1;
+    context->ret32 =
+        ast_type_kind(e->compile_context, ft->base) != cc::AstTypeKind::Void &&
+        codegen_type_is_integer(e->compile_context, ft->base) &&
+        codegen_type_size(e->compile_context, ft->base) <= 4;
+    /* (a result in memory: the return still loads its address) */
+    context->tail =
+        !context->ms &&
+        vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret &&
+        em_tail_caller_ok(e, sym) &&
+        !virbuild_tail_call_reason(e, f, frame_address);
+    free(frame_address);
+}
+
+/* jumps[i]: call i will be a jump, which needs no frame (the lowering's own test, before the registers are
+   known).  Whether there is any */
+static bool x64_vir_jumps_find(const X64VirContext *context,
+                               common::vector<uint8_t> &jumps)
+{
+    const vir::Function *f = context->function;
+    bool any = false;
+
+    jumps.assign(size_t{f->insn_count} + 1, 0);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+            const vir::Insn &in = f->insns[i];
+
+            if (in.op != vir::Op::Call || vir::signature_is_ms(f->extra[in.b]))
+                continue;
+            const vir::Insn &callee = f->insns[in.a];
+            const bool jump =
+                (in.flags & vir::VirInsnFlagCallMusttail) ||
+                (!vir::signature_is_variadic(f->extra[in.b]) &&
+                 !(callee.op == vir::Op::Symaddr &&
+                   reference_kind(callee.a) == CodegenReferenceTlsGd) &&
+                 virbuild_call_is_sibling(context->context, f, context->ret32,
+                                          context->tail, b, i));
+            if (!jump || x64::vir_call_has_stack_arguments(f, in))
+                continue;
+            jumps[i] = 1;
+            any = true;
+        }
+    }
+    return any;
+}
+
+/* saves[i]: call i is in a cold block and saves the registers that live across it itself, where the way
+   past it would otherwise make a frame for them: CPython's _PyObject_Malloc, which calls only where a
+   pool is full, pushed and popped three registers each time.  Not one with arguments on the stack, or
+   more results than one register.  Whether there is any */
+static bool x64_vir_cold_calls_find(const vir::Function *f,
+                                    const uint8_t *jumps,
+                                    common::vector<uint8_t> &saves)
+{
+    bool any = false;
+
+    saves.assign(size_t{f->insn_count} + 1, 0);
+    for (const vir::Block &k : common::vspan(f->blocks, f->block_count)) {
+        if (!(k.flags & vir::VirBlockFlagCold))
+            continue;
+        for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+            const vir::Insn &in = f->insns[i];
+
+            if (in.op != vir::Op::Call || in.type == vir::Type::Multi ||
+                (jumps && jumps[i]) ||
+                (in.flags & vir::VirInsnFlagCallMusttail) ||
+                vir::signature_is_ms(f->extra[in.b]) ||
+                f->extra[in.c] + 1 > vir::REGISTER_CONSTRAINT_MAX ||
+                x64::vir_call_has_stack_arguments(f, in))
+                continue;
+            const vir::Insn &callee = f->insns[in.a];
+            if (callee.op == vir::Op::Symaddr &&
+                reference_kind(callee.a) == CodegenReferenceTlsGd)
+                continue;
+            saves[i] = 1;
+            any = true;
+        }
+    }
+    return any;
+}
+
 /* register byte r holds v: false when r is zmm16-zmm31 and v is not 512 bits */
 static bool x64_vir_high_vector_fits(const vir::Function *f, uint32_t r,
                                      uint32_t v)
@@ -700,6 +800,15 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         !x64_vir_context.has_returns_twice &&
         vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret;
     options.shrink_spills = options.shrink;
+    x64_vir_tail_calls_note(&x64_vir_context, sym);
+    if (options.shrink &&
+        x64_vir_jumps_find(&x64_vir_context, context->lowering_jumps))
+        options.no_frame = context->lowering_jumps.data();
+    if (options.shrink && x64_vir_context.vector_size == 16 &&
+        x64_vir_cold_calls_find(f, options.no_frame, context->lowering_saves)) {
+        options.saves_registers = context->lowering_saves.data();
+        x64_vir_context.saves_registers = options.saves_registers;
+    }
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
@@ -916,31 +1025,6 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.rotations = layout + 2 * f->block_count;
     x64_vir_context.chase = layout + 3 * f->block_count;
     x64_vir_context.loops = &context->loops;
-    {
-        const cc::Ctype *ft =
-            ast_type(e->compile_context,
-                     SymbolInfo::of(e->compile_context, sym, false).type);
-        auto *frame_address = static_cast<uint8_t *>(
-            calloc(static_cast<size_t>(f->insn_count) + 1, 1));
-
-        if (!frame_address)
-            codegen_fatal_report(e, e->current_location, "out of memory");
-        /* a parameter in memory is an address in the incoming arguments */
-        for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == vir::Op::Param &&
-                x64_vir_parameter(&x64_vir_context, &f->insns[i]).object_size)
-                frame_address[i] = 1;
-        x64_vir_context.ret32 =
-            ast_type_kind(e->compile_context, ft->base) !=
-                cc::AstTypeKind::Void &&
-            codegen_type_is_integer(e->compile_context, ft->base) &&
-            codegen_type_size(e->compile_context, ft->base) <= 4;
-        /* (a result in memory: the return still loads its address) */
-        x64_vir_context.tail = !ms && !result_in_memory &&
-                               em_tail_caller_ok(e, sym) &&
-                               !virbuild_tail_call_reason(e, f, frame_address);
-        free(frame_address);
-    }
     x64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vx_lowering_target,
         .ctx = &x64_vir_context, .f = f, .o = &context->allocation,

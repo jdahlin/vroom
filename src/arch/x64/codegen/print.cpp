@@ -847,13 +847,17 @@ static bool x64_epilogue_has_rows(const CodegenContext *e, int64_t frame)
    unwind table are kept aside for what follows (`keeps_rows`) */
 static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
                                  const Record *i, uint32_t s, int64_t frame,
-                                 bool cfi, bool keeps_rows, uint64_t wsaves)
+                                 bool cfi, bool keeps_rows, uint64_t wsaves,
+                                 bool framed)
 {
     cc::Unit *c = e->compile_context;
 
+    /* (in front of the save point: the jump alone) */
+    keeps_rows = keeps_rows && framed;
     if (keeps_rows)
         common::vtext_string_append(b, "\t.cfi_remember_state\n");
-    x64_epilogue_restores_append(e, b, s, cfi);
+    if (framed)
+        x64_epilogue_restores_append(e, b, s, cfi);
     if (e->x64_context->winframe) {
         /* Windows: the epilogue the unwinder recognizes, then the jump (as clang) */
         if (!e->x64_context->frame_free)
@@ -864,7 +868,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Buffer *b,
             common::vtext_string_append(b, "(%rip)");
             return;
         }
-    } else
+    } else if (framed)
         x64_epilogue_leave_append(e, b, frame, cfi, true);
     if (i->condition == 2) {
         common::vtext_string_append(b, "\tjmpq\t*");
@@ -1117,11 +1121,23 @@ static bool x64_frame_is_made_later(CodegenContext *e)
         made++;
     if (made == context->record_count)
         return false;
-    bool later = true;
+    bool later = true, saves = false;
     for (uint32_t k = 0; k < made && later; k++) {
         const Record *i = &context->records[k];
         const RecordEffects f = x64_record_effects(e, i);
 
+        /* (a call that saves registers itself, below rsp) */
+        if (i->opcode == X64OpAdjsp) {
+            saves = i->condition == X64AdjustSaves;
+            continue;
+        }
+        if (saves &&
+            (i->opcode == X64OpCall || i->registers[1] == Rsp ||
+             (i->opcode == X64OpCallr && !(kept >> i->registers[1] & 1))))
+            continue;
+        /* (a jump to another function: it has no epilogue there) */
+        if (i->opcode == X64OpTailcall)
+            continue;
         if (i->opcode != X64OpRaw) {
             uint64_t touched = f.used | f.defines;
             /* (an argument on the stack is above the frame, made or not) */
@@ -1139,6 +1155,34 @@ static bool x64_frame_is_made_later(CodegenContext *e)
         if (context->records[k].opcode == X64OpReturn)
             context->records[k].condition = 0;
     return later;
+}
+
+/* X64OpAdjsp: rsp moved, for the arguments of a call or for the registers one saves itself */
+static void x64_stack_adjust_append(CodegenContext *e, common::Buffer *b,
+                                    const Record *i, bool cfi)
+{
+    X64LoweringContext *context = e->x64_context;
+    int64_t bytes = i->immediate;
+
+    /* (a call without a frame, or in one of no calls: only here it is known what aligns rsp) */
+    if (i->condition &&
+        (context->frame_size + 8 + (bytes < 0 ? -bytes : bytes)) % 16)
+        bytes += bytes < 0 || i->condition == X64AdjustSaves ? -8 : 8;
+    if (!bytes)
+        return;
+    common::vtext_string_append(b, bytes < 0 ? "\tsubq\t$" : "\taddq\t$");
+    common::vtext_signed_append(b, bytes < 0 ? -bytes : bytes);
+    common::vtext_string_append(b, ", %rsp");
+    if (!context->stack_pointer_frame)
+        return;
+    context->stack_pointer_delta += bytes;
+    /* (the offset itself, not .cfi_adjust_cfa_offset: that one counts from the last offset
+       written, which .cfi_restore_state does not bring back) */
+    if (cfi)
+        common::buffer_format_append(
+            b, "\n\t.cfi_def_cfa_offset %lld",
+            static_cast<long long>(context->frame_size + 8 -
+                                   context->stack_pointer_delta));
 }
 
 void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
@@ -1346,6 +1390,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         x64_frame_make_append(e, b, frame, a, cfi);
     else
         context->frame_size = 0;
+    bool framed = at_entry; /* (what is printed runs with the frame) */
     if (returns_at_jumps)
         x64_returns_at_jumps(context);
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
@@ -1777,6 +1822,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         case X64OpPrologue:
             if (at_entry)
                 continue;
+            framed = true;
             context->frame_size = frame;
             x64_frame_make_append(e, b, frame, a, cfi);
             continue;
@@ -1793,7 +1839,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_tail_call_append(e, b, i, s, frame, cfi,
                                  epilogue_has_rows &&
                                      x64_frame_goes_on(e, k, end_reached),
-                                 wsaves);
+                                 wsaves, framed);
             break;
         case X64OpCall:
             if (target_is_win64(c) &&
@@ -1838,37 +1884,9 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, "\tpopq\t");
             x64_register_name_append(b, i->registers[0], 8);
             break;
-        case X64OpAdjsp: {
-            const char *selected_10 = nullptr;
-            if (i->immediate < 0) {
-                selected_10 = "\tsubq\t$";
-            } else {
-                selected_10 = "\taddq\t$";
-            }
-            common::vtext_string_append(b, selected_10);
-        }
-            {
-                int64_t selected_11 = 0;
-                if (i->immediate < 0) {
-                    selected_11 = -i->immediate;
-                } else {
-                    selected_11 = i->immediate;
-                }
-                common::vtext_signed_append(b, selected_11);
-                common::vtext_string_append(b, ", %rsp");
-                if (context->stack_pointer_frame) {
-                    context->stack_pointer_delta += i->immediate;
-                    /* (the offset itself, not .cfi_adjust_cfa_offset: that one counts from the
-                       last offset written, which .cfi_restore_state does not bring back) */
-                    if (cfi)
-                        common::buffer_format_append(
-                            b, "\n\t.cfi_def_cfa_offset %lld",
-                            static_cast<long long>(
-                                context->frame_size + 8 -
-                                context->stack_pointer_delta));
-                }
-                break;
-            }
+        case X64OpAdjsp:
+            x64_stack_adjust_append(e, b, i, cfi);
+            break;
         case X64OpCqo: {
             const char *selected_12 = nullptr;
             if (sz == 8) {

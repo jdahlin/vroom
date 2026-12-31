@@ -1603,6 +1603,15 @@ over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax
 A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
 hands on in the same register, as the cast may be no instruction.
 
+15.16 **Calls that save registers themselves** (`AllocOptions::saves_registers`; x86-64, with
+`shrink`).  The target marks the calls around which its lowering can store the live registers below
+the stack pointer and load them back: those in cold blocks, with no argument on the stack and at most
+one result.  Such a call clobbers nothing and needs no frame.  The allocator takes the mark back where
+a frame serves the call anyway: when S is the entry, behind S, and in front of S when no way over
+blocks that are not cold returns without passing S, in which case S moves up to dominate those calls.
+Constants leave their registers in front of the call, to be made again.  `kept` names for each marked
+call the caller-saved registers with a value that lives on; the checker takes the others as clobbered.
+
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
 slot holds (a forward dataflow over locations, meet by intersection, to a

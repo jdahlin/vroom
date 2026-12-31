@@ -136,6 +136,8 @@ struct VirbuildContext {
     /* x86 lowering buffers, reused per codegen_context */
     common::vector<int64_t> lowering_slots, lowering_spills;
     common::vector<uint8_t> lowering_uses;
+    /* x86-64: per instruction, X64VirContext's saves_registers and the calls that are jumps */
+    common::vector<uint8_t> lowering_saves, lowering_jumps;
     common::vector<bool> lowering_edge_written;
     common::vector<uint32_t> lowering_edge_labels, lowering_layout,
         lowering_labels;

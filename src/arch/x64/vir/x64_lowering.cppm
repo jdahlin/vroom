@@ -130,6 +130,8 @@ struct X64VirContext {
     uint32_t fsetcc_value{}, fsetcc_record{}, fsetcc_block{};
     bool carry_is_set{}; /* ... true when it carried (else when it did not) */
     uint8_t *uses{};
+    const uint8_t *
+        saves_registers{}; /* per instruction, or NULL: vir::AllocOptions's */
     const vir::Loops *loops{};
     uint32_t *order{}, *position{}, *rotations{}, *chase{}, block_current{};
     /* shrink-wrapping: the block the prologue stands in front of (vir::BLOCK_NONE: at the entry),

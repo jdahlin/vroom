@@ -1091,6 +1091,44 @@ static bool slot_index_fold(X64VirContext *context, uint32_t b, uint32_t v,
     return true;
 }
 
+/* the registers that live across call v below rsp in front of it (saves), or back behind it: the vector
+   registers first, whose place is aligned.  Where rsp is, only the printer knows */
+static void x64_vir_live_registers_save(X64VirContext *context, uint32_t v,
+                                        bool saves)
+{
+    CodegenContext *e = context->context;
+    const vir::AllocOut *o = context->allocation;
+    const vir::AllocKept *kept = std::lower_bound(
+        o->kept, o->kept + o->kept_count, v,
+        [](const vir::AllocKept &k, uint32_t call) { return k.call < call; });
+    const std::array<uint64_t, 2> live = kept->live;
+    const int64_t bytes =
+        8 * std::popcount(live[0]) + 16 * std::popcount(live[1]);
+    CodegenLvalue at = {.kind = CodegenLvalueRegister, .register_number = Rsp};
+
+    if (saves) {
+        Record *lower = x64_record_emit(e, X64OpAdjsp);
+        lower->immediate = -bytes;
+        lower->condition = X64AdjustSaves;
+    }
+    for (uint32_t c : {1u, 0u}) {
+        const int width = c ? 16 : 8;
+
+        for (uint64_t left = live[c]; left; left &= left - 1) {
+            const uint8_t r = vir::register_make(c, std::countr_zero(left));
+
+            x64_record_emit_memory(e, saves ? X64OpSt : X64OpLd, width,
+                                   x64_vir_register_number(r), &at, false);
+            at.offset += width;
+        }
+    }
+    if (!saves) {
+        Record *raise = x64_record_emit(e, X64OpAdjsp);
+        raise->immediate = bytes;
+        raise->condition = X64AdjustRestores;
+    }
+}
+
 void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                         const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -2345,6 +2383,10 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                      context->tail, b, v);
         if (total && (!musttail || stacked))
             x64_record_emit(e, X64OpAdjsp)->immediate = -total;
+        const bool saves =
+            !sibling && context->saves_registers && context->saves_registers[v];
+        if (saves)
+            x64_vir_live_registers_save(context, v, true);
         X64Arguments stored(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
             X64Argument argument = stored.next();
@@ -2573,8 +2615,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_eh_site_end(context, eh_site);
         if (total)
             x64_record_emit(e, X64OpAdjsp)->immediate = total;
+        if (saves)
+            x64_vir_live_registers_save(context, v, false);
         x64_vir_x87_result_move(context, i->b, false);
-        e->has_calls = true;
+        /* (what has_calls says is that the frame keeps rsp aligned for them) */
+        e->has_calls = e->has_calls || !saves;
         if (i->op == vir::Op::Invoke)
             x64_vir_invoke_finish(context, b, i, res, d);
         return;

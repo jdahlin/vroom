@@ -21,6 +21,7 @@
 #ifndef VCC_VIR_ALLOC_H
 #define VCC_VIR_ALLOC_H
 
+#include <array>
 #include <concepts>
 #include "common/literal.h"
 #include "common/span.h"
@@ -163,6 +164,13 @@ struct AllocEdge {
     uint32_t first, count; /* moves [first, first+n) */
 };
 
+/* the registers around a call that saves them itself (AllocOptions::saves_registers) */
+struct AllocKept {
+    uint32_t call; /* the instruction */
+    std::array<uint64_t, 2>
+        live; /* the caller-saved registers with a value that lives on, per class */
+};
+
 struct AllocStatistics {
     uint32_t spills; /* values given a spill slot */
     uint32_t reloads, remats, moves, swaps, stores; /* edits inside blocks */
@@ -204,6 +212,8 @@ struct AllocOut {
         save_point; /* shrink-wrapping (15.12): the block in front of which the frame is set up; the
 				 * blocks it does not dominate were given no callee-saved register when one
 				 * could be avoided.  vir::BLOCK_NONE: none (the function's entry) */
+    vir::AllocKept *kept; /* the calls that save registers, by instruction */
+    uint32_t kept_count;
     vir::AllocStatistics statistics;
     char error_message[160]; /* why vir_alloc returned false */
 };
@@ -218,6 +228,10 @@ struct AllocOptions {
         shrink_spills; /* with shrink: again when the values are placed, for what only spills and saved registers need */
     const uint8_t *
         no_frame; /* with shrink, per instruction: a call that needs no frame (a sibling call); or NULL */
+    uint8_t *
+        saves_registers; /* with shrink, per instruction: a call around which the lowering can save the
+				 * registers of AllocOut::kept (15.16).  The allocator clears those that a frame made for
+				 * other instructions serves; of the others the target names no clobbers.  Or NULL */
     /* Optional diagnostic observer, never consulted by allocation policy. v=0 is
 	 * the block's selected predecessor; other records describe entry values.
 	 * Slots are reported by the final output, after slot sharing. */

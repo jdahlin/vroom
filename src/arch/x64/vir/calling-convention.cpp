@@ -413,6 +413,8 @@ void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[0] = X64_TEMPORARIES & ~(1u << R10);
         }
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
+        if (target && target->saves_registers && target->saves_registers[v])
+            x->clobbered[0] = x->clobbered[1] = 0;
         if (callms) { /* a Microsoft callee keeps rsi, rdi and xmm6-xmm15 */
             x->clobbered[0] &= ~((1u << Rsi) | (1u << Rdi));
             x->clobbered[1] = ((1u << 6) - 1) | X64_VIR_HIGH_VECTORS;

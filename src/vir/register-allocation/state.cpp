@@ -59,6 +59,7 @@ static void arrays_reserve(AllocArrays &x)
     reserve(x.edge, vir::MAX_EXTRA);
     reserve(x.pm, vir::MAX_EXTRA);
     reserve(x.edit, edits_most);
+    reserve(x.kept, values);
     reserve(x.move, edits_most);
     for (uint32_t **array : {&x.rnext, &x.rlo, &x.rhi, &x.rloop})
         reserve(*array, ranges_most);

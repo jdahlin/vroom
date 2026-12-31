@@ -126,7 +126,7 @@ enum {
     X64OpTail, /* ref: terminal sibling-call marker, emitted after the epilogue */
     X64OpPush,
     X64OpPop,   /* r1 / r0 */
-    X64OpAdjsp, /* rsp += imm */
+    X64OpAdjsp, /* rsp += imm; cond an X64Adjust */
     X64OpCqo,   /* rdx = sign of rax (sz 4: cltd, 8: cqto) */
     X64OpIdiv,
     X64OpDiv,   /* rdx:rax / r1: rax quotient, rdx remainder */
@@ -204,6 +204,10 @@ enum {
     X64OpStxi, /* [r1 + (r3 << sh) + off] = a 24-bit signed immediate (x64_indexed_store_immediate) */
     X64OpCount
 };
+
+/* X64OpAdjsp's condition: the two around a call that saves registers itself, which move rsp 8 more
+   where it is not aligned */
+enum { X64AdjustPlain, X64AdjustSaves, X64AdjustRestores };
 
 enum {
     X64X87Ldt,
