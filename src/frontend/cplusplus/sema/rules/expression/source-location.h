@@ -24,6 +24,8 @@ class SourceLocationRules
     /* [dcl.fct.default]/5: `e`, a default argument or a default member
        initializer, used at `at` in the function being analysed */
     Analysed<Expression> used_at(Expression e, Location at);
+    /* ... at the brace that closes the one at `open` */
+    Analysed<Expression> used_at_closing_brace(Expression e, Location open);
     /* [temp.inst]: a builtin's value of a template's pattern, in the
        function being instantiated; none: `pattern` is no builtin's */
     Analysed<Optional<Expression>> substituted(Expression pattern);
