@@ -55,14 +55,26 @@ void append_decimal(OwnedArray<char> &out, Bits value)
 
 } // namespace
 
-/* a `const` operand's value */
+/* a `const` operand's value: a number, or a symbol and what is added to it */
 void CrateLowering::assembly_constant(Expression &e, OwnedArray<char> &out)
 {
-    const Type *t = TypeTable::known(e.type);
-    if (!t->is(Type::Kind::Integer)) {
+    Type *t = TypeTable::known(e.type);
+    if (t->is(Type::Kind::Definition)) {
+        append_name(function_symbol(t), out);
+        return;
+    }
+    if (t->is(Type::Kind::Closure) && !t->is_coroutine() &&
+        !program.layout_of(t).size) {
+        append_name(pointed_closure_symbol(t), out);
+        return;
+    }
+    const uint64_t size = program.layout_of(t).size;
+    constexpr uint64_t word = 8;
+    if (!t->is(Type::Kind::Integer) &&
+        (!program.is_thin_pointer(*t) || size != word)) {
         program.unit.error(e.at, nullptr,
                            "invalid type for `const` operand: `%s` is no "
-                           "integer",
+                           "integer or thin pointer",
                            Spelled(program.types, e.type).c_str());
         return;
     }
@@ -70,7 +82,23 @@ void CrateLowering::assembly_constant(Expression &e, OwnedArray<char> &out)
     uint64_t at = 0;
     if (!known_data(e, data, at))
         return;
-    const uint64_t size = program.layout_of(e.type).size;
+    for (uint32_t i = 0; i < data.relocation_count; i++) {
+        const cc::RawRelocation &r = data.relocations[i];
+        if (r.offset != at)
+            continue;
+        append_name(r.reference, out);
+        if (r.addend) {
+            Bits distance = static_cast<uint64_t>(r.addend);
+            char sign = '+';
+            if (r.addend < 0) {
+                sign = '-';
+                distance = uint64_t{0} - static_cast<uint64_t>(r.addend);
+            }
+            out.push_back(sign);
+            append_decimal(out, distance);
+        }
+        return;
+    }
     constexpr uint32_t byte = 8;
     Bits value = 0;
     for (uint64_t i = size; i-- > 0;)
@@ -97,6 +125,13 @@ static void append_symbol(OwnedArray<char> &out, const Unit &unit,
     append(out, name);
 }
 
+/* symbol, which nothing but the text may refer to */
+void CrateLowering::append_name(Symbol symbol, OwnedArray<char> &out)
+{
+    object.place(symbol, {}, false, true);
+    append_symbol(out, program.unit, object.name(symbol));
+}
+
 void CrateLowering::assembly_symbol(const Expression &e, OwnedArray<char> &out)
 {
     Symbol symbol = 0;
@@ -105,10 +140,8 @@ void CrateLowering::assembly_symbol(const Expression &e, OwnedArray<char> &out)
         symbol = function_symbol(t);
     else if (e.left->constant)
         symbol = static_symbol(*e.left->constant);
-    if (!symbol)
-        return;
-    object.place(symbol, {}, false, true);
-    append_symbol(out, program.unit, object.name(symbol));
+    if (symbol)
+        append_name(symbol, out);
 }
 
 /* the text, `registers` those of its operands; first_label: the operands'
@@ -516,10 +549,18 @@ Value AssemblyLowering::run(Value into)
         lowering.unit.error(assembly.at, nullptr,
                             "the `naked_asm!` macro can only be used in "
                             "functions marked with `#[unsafe(naked)]`");
-    if (assembly.options & assembly_option::MayUnwind && lowering.unwinds)
-        lowering.unit.unsupported(assembly.at, "`asm!` that may unwind");
     constexpr uint32_t none = AssemblyOperand::none;
     const uint32_t count = assembly.operands.count;
+    /* (the text is not reached) */
+    for (const AssemblyOperand &o : assembly.operands)
+        if (is_in_register(o) && o.input != none &&
+            input_type(o)->is(Type::Kind::Never)) {
+            for (Expression *item : given.items)
+                lowering.evaluate(item);
+            return lowering.anything(call.type, into);
+        }
+    if (assembly.options & assembly_option::MayUnwind && lowering.unwinds)
+        lowering.unit.unsupported(assembly.at, "`asm!` that may unwind");
     if (count > most_operands || !choose()) {
         too_many();
         return lowering.anything(call.type, into);

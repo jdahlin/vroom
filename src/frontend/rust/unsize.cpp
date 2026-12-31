@@ -17,6 +17,14 @@ extern "C++" {
 namespace rust
 {
 
+bool Program::is_thin_pointer(const Type &t)
+{
+    if (t.is(Type::Kind::Function))
+        return true;
+    return (t.is(Type::Kind::Reference) || t.is(Type::Kind::Pointer)) &&
+           !unsized_tail(t.element);
+}
+
 bool Program::only_in_tail(const Type &t, uint32_t i)
 {
     OwnedArray<Type *> arguments;

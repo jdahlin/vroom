@@ -1,0 +1,3 @@
+assembly-wide-pointers.rs:7:32: error: invalid type for `const` operand: `&str` is no integer or thin pointer
+    7 |         asm!("/* {} */", const "wide");
+      |                                ^

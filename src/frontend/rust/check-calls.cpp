@@ -1005,6 +1005,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
+        if (e->assembly)
+            check_assembly_constants(*e);
         /* (f(exit): that it gives nothing is known before what is wanted) */
         if (TypeTable::known(signature.result)->is(Type::Kind::Unknown) &&
             is_given_endless(*e))
@@ -1048,6 +1050,20 @@ Type *Checker::check_call(Expression *e, Type *expected)
                    spelled.c_str());
     }
     return types.unknown();
+}
+
+/* a pointer as a `const` operand is not stable */
+void Checker::check_assembly_constants(const Expression &e)
+{
+    for (const AssemblyOperand &o : e.assembly->operands) {
+        if (o.kind != AssemblyOperand::Kind::Constant)
+            continue;
+        const Expression &value = *e.items[0]->items[o.input];
+        if (value.type && program.is_thin_pointer(*settled(value.type)))
+            unit.require_feature(
+                *environment.module, value.at, "asm_const_ptr",
+                "using pointers in asm `const` operand is experimental");
+    }
 }
 
 /* the method e calls on a receiver, looked for at each type the receiver

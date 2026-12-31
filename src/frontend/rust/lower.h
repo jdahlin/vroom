@@ -221,6 +221,7 @@ class CrateLowering final : public codegen::gen::LaneTables
 
   private:
     void assembly_constant(Expression &e, OwnedArray<char> &out);
+    void append_name(Symbol symbol, OwnedArray<char> &out);
     void assembly_symbol(const Expression &e, OwnedArray<char> &out);
     void write_assembly(const Type &definition);
     /* of the function with definition's own body */

@@ -495,6 +495,7 @@ class Checker
     bool fits_delegated(Type *callee, Type *receiver);
     /* the name of the function whose arguments are checked */
     Location called_at;
+    void check_assembly_constants(const Expression &e);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
 
