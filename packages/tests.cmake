@@ -66,6 +66,8 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       simdcompressionandintersection simdjson simdutf streamvbyte xor-singleheader)
     package_install(${library} ${library}-tests ${pkg_arch}-linux-vcc)
   endforeach()
+  # 350 programs in one file (index-cpp), at -O0 to -O3, checked by their checksums in the install
+  package_install(index-cpp index-cpp-tests ${pkg_arch}-linux-vcc)
   # {fmt} with its C++20 module and the test that imports it
   package_install(fmt fmt-tests ${pkg_arch}-linux-vcc)
   # (39,000 steps, 4.3 hours on six processors)

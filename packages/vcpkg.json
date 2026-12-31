@@ -20,6 +20,7 @@
     "fastbase64-tests",
     "fastmod-tests",
     "fastpfor-tests",
+    "index-cpp-tests",
     "simdcomp-tests",
     "simdcompressionandintersection-tests",
     "simdjson-tests",
