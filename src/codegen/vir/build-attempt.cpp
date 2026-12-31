@@ -419,6 +419,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     e->top_symbol = s;
     e->is_reachable = true;
     e->callee_found = false;
+    e->indirect_calls = 0;
     e->has_calls = false;
     e->current_location = SymbolInfo::of(c, s, false).location;
     e->debug_rows.clear();
@@ -458,6 +459,18 @@ static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s,
     if (done && !e->reduces_functions)
         vir::unwinds_resume(&e->vir_builder->f);
     return done;
+}
+
+/* the calls whose callee is not known by name */
+static uint32_t indirect_calls_count(const vir::Function &f)
+{
+    uint32_t count = 0;
+    for (const vir::Block &block : f.blocks_range())
+        for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
+            if (vir::op_is_call(f.insns[i].op) &&
+                f.insns[f.insns[i].a].op != vir::Op::Symaddr)
+                count++;
+    return count;
 }
 
 static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
@@ -507,6 +520,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
             fprintf(stderr, "vir: %s: inlined %u calls\n", name.data(),
                     inlined);
         }
+        e->indirect_calls = indirect_calls_count(context->f);
     }
     return true;
 }
@@ -686,11 +700,15 @@ static void virbuild_references_note(CodegenContext *e)
     }
 }
 
-/* the calls whose callee a load of a virtual table turned out to be are inlined like the ones
-   that named it from the start */
+/* the calls whose callee turned out to be a known function are inlined like the ones that named it from the
+   start: a load of a virtual table was one, or a function's address went through a parameter of an inlined
+   function, whose slot is a value only now (CPython's releases of a reference take the destructor so) */
 bool virbuild_pass_inline_found(CodegenContext *e)
 {
-    const bool found = e->callee_found;
+    const bool found =
+        e->callee_found ||
+        (e->indirect_calls &&
+         indirect_calls_count(e->vir_builder->f) < e->indirect_calls);
 
     e->callee_found = false;
     if (!found || !e->compile_context->prebuilt_functions)

@@ -177,7 +177,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `overwritten-stores-early` | `-O1` | a store to a slot that the next one overwrites goes, on the joined blocks |
 | `merge-slot-stores` | `-O1` | a private slot filled in pieces and read whole is filled at once; `promote-again` divides the copies of what fills it |
 | `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
-| `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
+| `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table, one passed to an inlined function) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |

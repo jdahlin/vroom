@@ -951,6 +951,9 @@ struct CodegenContext {
     bool
         callee_found; /* a load of read-only data was a function's address: a call of it may be
                           inlined now (the inline-found row) */
+    uint32_t
+        indirect_calls; /* ... or an address in a parameter's slot: the calls of a callee not known by
+                           name when the function's calls had been inlined */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */

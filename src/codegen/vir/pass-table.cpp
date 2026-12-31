@@ -381,7 +381,8 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
               VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
-    /* a virtual call whose table the simplifier found is a call of a known function: inlined, the
+    /* a call whose virtual table the simplifier found, or whose callee an inlined function had as a
+       parameter, is a call of a known function: inlined, the
        table runs again on what it brought (build-attempt.cpp) */
     {.name = "inline-found",
      .run = virbuild_pass_inline_found,
