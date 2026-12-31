@@ -1,0 +1,19 @@
+vtest-expect exit=0
+eq
+true
+eq
+false
+eq
+true
+cmp
+compared
+dropped
+dropped
+false
+eq
+true
+dropped
+dropped
+end
+dropped
+dropped

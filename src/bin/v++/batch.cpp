@@ -26,7 +26,7 @@ struct Batch {
     vroom::Storage storage;
     command::CommandLine line; /* what the commands have in common */
     bool compares = false;
-    Streams streams;
+    driver::Streams streams;
     vroom::Session session{vroom::SessionOptions{.replays_headers = true}};
     List<std::string_view> jobs; /* the lines of the file */
     List<int> statuses;

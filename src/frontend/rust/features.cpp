@@ -131,7 +131,7 @@ Features feature_named(std::string_view name, bool is_arm)
     return found_in(x86_features, x86_closed, name);
 }
 
-void write_features(Features of, common::Owned<common::vector<char>> &out)
+void write_features(Features of, OwnedArray<char> &out)
 {
     for (size_t i = 0; i < x86_features.size(); i++) {
         if (!(of >> i & 1))

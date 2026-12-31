@@ -1255,6 +1255,10 @@ void Parser::check_places(const Attributes &given, uint64_t where)
             unit.lint(Lint::UnusedAttributes, use.at,
                       "`#[%.*s]` attribute cannot be used on %s", length,
                       rule.name.data(), place_names[number]);
+        else if (rule.name == "deprecated" && where == place::TraitImpls)
+            unit.lint(Lint::UselessDeprecated, use.at,
+                      "`#[deprecated]` attribute cannot be used on %s",
+                      place_names[number]);
         else
             refuse(use.at, nullptr,
                    unit.joined(unit.joined("`#[", rule.name,

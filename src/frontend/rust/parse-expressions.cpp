@@ -1513,7 +1513,7 @@ void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     if (at_item()) {
         if (!scope->number)
-            scope->number = ++unit.blocks_numbered;
+            scope->number = unit.block_number(*scope);
         Statement s;
         s.at = current.at;
         bool defines = at_word("macro_rules") && !given.is_left_out;

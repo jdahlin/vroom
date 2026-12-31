@@ -22,6 +22,9 @@ struct SourceText {
     uint32_t base = 0;
     /* which file it is, whatever path led to it; 0: none */
     uint64_t device = 0, file = 0;
+    /* ... and what it was like (library-image.h) */
+    int64_t size = 0;
+    timespec modified{};
     /* where its lines begin, once a place in it was asked for */
     List<uint32_t> lines;
 };
@@ -242,6 +245,8 @@ class Unit
     }
     /* by their bases */
     OwnedArray<SourceText> sources;
+    /* tokens_of's, kept from one text to the next: it grows to the largest */
+    OwnedArray<Token> read_tokens;
     /* the crate's root file among them; before it the library's, then from
        first_source those of the crates --extern names.  0: not read yet */
     uint32_t main_source = 0, first_source = 0;
@@ -273,6 +278,13 @@ class Unit
     bool is_msvc = false;
     /* the library is 1.101's, not 1.49's or the stand-in */
     bool has_newer_library = false;
+    /* StandardLibrary: the object has the library's functions, not a crate's */
+    MadePart made_part = MadePart::Program;
+    /* what the root crate uses of others is checked with it and made in its
+       object; false: it is only named */
+    bool follows_crates = true;
+    /* the crates of --extern that are read from their sources */
+    OwnedArray<Module *> source_crates;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
     VaryingAdts varying;
@@ -311,6 +323,12 @@ class Unit
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
     OwnedArray<UseTree> use_trees;
+    /* how many of them have been collected (collect_items) */
+    struct Named {
+        uint32_t modules = 0, adts = 0, aliases = 0, traits = 0, functions = 0,
+                 constants = 0, imports = 0, impls = 0, refusals = 0;
+    };
+    Named named;
     uint32_t uses = 0; /* how many `use`s were read */
     OwnedArray<NamedInPassing> named_in_passing;
     /* the crate's macros, and the rules of them that a call came to */
@@ -413,11 +431,16 @@ class Unit
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
     void note_crate(Module *scope, Name name);
-    void find_loaded_crates();
+    /* ... and the impls from first_impl on without those of the others */
+    void find_loaded_crates(uint32_t first_impl);
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;
+    /* of a block with items, for their symbols.  The library's follows from its
+       place alone: it is the same whatever is read before it */
+    uint64_t block_number(const Module &block);
     uint32_t blocks_numbered = 0;
+    OwnedSet<uint64_t> library_blocks;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
@@ -469,7 +492,14 @@ class Unit
     {
         return names[name.id].text;
     }
-    bool is_named(Name name, const char *text) const;
+    /* (inline, so that a literal's length is known: an attribute's name is
+       compared with dozens) */
+    [[gnu::always_inline]] bool is_named(Name name, const char *text) const
+    {
+        const NameEntry &entry = names[name.id];
+        return entry.length == strlen(text) &&
+               !memcmp(entry.text, text, entry.length);
+    }
 
     /* text added to the sources: its number.  The bytes are the caller's */
     uint32_t add_source(const char *path, const char *text, size_t length);
@@ -657,7 +687,7 @@ Module *crate_on_demand(Unit &unit, Name name);
 void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
-bool collect_items(Unit &unit);
+void collect_items(Unit &unit);
 /* the functions of each `reuse Trait::*;`, once names are bound
    (parse-delegation.cpp) */
 void expand_delegations(Unit &unit);

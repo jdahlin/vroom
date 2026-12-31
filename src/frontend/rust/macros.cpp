@@ -53,20 +53,6 @@ bool fragment_named(const Unit &unit, Name name, Fragment &found)
     return false;
 }
 
-bool opens(TokenKind kind)
-{
-    return kind == TokenKind::LeftParenthesis ||
-           kind == TokenKind::LeftBracket || kind == TokenKind::LeftBrace ||
-           kind == TokenKind::OpenGroup;
-}
-
-bool closes(TokenKind kind)
-{
-    return kind == TokenKind::RightParenthesis ||
-           kind == TokenKind::RightBracket || kind == TokenKind::RightBrace ||
-           kind == TokenKind::CloseGroup;
-}
-
 Name word_of(Unit &unit, const Token &token)
 {
     if (token.kind == TokenKind::Identifier)

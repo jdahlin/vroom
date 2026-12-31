@@ -638,12 +638,14 @@ state!(llvm_x86_xsave *mut u8, "xsave [{}]"
     llvm_x86_xrstor64 *const u8, "xrstor64 [{}]"
     llvm_x86_xrstors *const u8, "xrstors [{}]"
     llvm_x86_xrstors64 *const u8, "xrstors64 [{}]");
+#[inline]
 unsafe fn llvm_x86_xgetbv(which: u32) -> i64 {
     let (low, high): (u32, u32);
     asm!("xgetbv", in("ecx") which, out("eax") low, out("edx") high,
          options(nomem, nostack, preserves_flags));
     (high as i64) << 32 | low as i64
 }
+#[inline]
 unsafe fn llvm_x86_xsetbv(which: u32, high: u32, low: u32) {
     asm!("xsetbv", in("ecx") which, in("eax") low, in("edx") high,
          options(nostack, preserves_flags));
@@ -930,6 +932,7 @@ strings!(llvm_x86_sse42_pcmpistria128 llvm_x86_sse42_pcmpestria128 "seta {}"
     llvm_x86_sse42_pcmpistris128 llvm_x86_sse42_pcmpestris128 "sets {}"
     llvm_x86_sse42_pcmpistriz128 llvm_x86_sse42_pcmpestriz128 "setz {}");
 #[target_feature(enable = "sse4.2")]
+#[inline]
 unsafe fn llvm_x86_sse42_pcmpistri128<const HOW: i8>(a: i8x16, b: i8x16) -> i32 {
     let made: i32;
     asm!("pcmpistri {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8, out("ecx") made,
@@ -937,6 +940,7 @@ unsafe fn llvm_x86_sse42_pcmpistri128<const HOW: i8>(a: i8x16, b: i8x16) -> i32 
     made
 }
 #[target_feature(enable = "sse4.2")]
+#[inline]
 unsafe fn llvm_x86_sse42_pcmpestri128<const HOW: i8>(a: i8x16, la: i32, b: i8x16, lb: i32) -> i32 {
     let made: i32;
     asm!("pcmpestri {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
@@ -944,6 +948,7 @@ unsafe fn llvm_x86_sse42_pcmpestri128<const HOW: i8>(a: i8x16, la: i32, b: i8x16
     made
 }
 #[target_feature(enable = "sse4.2")]
+#[inline]
 unsafe fn llvm_x86_sse42_pcmpistrm128<const HOW: i8>(a: i8x16, b: i8x16) -> i8x16 {
     let made: i8x16;
     asm!("pcmpistrm {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8, out("xmm0") made,
@@ -951,6 +956,7 @@ unsafe fn llvm_x86_sse42_pcmpistrm128<const HOW: i8>(a: i8x16, b: i8x16) -> i8x1
     made
 }
 #[target_feature(enable = "sse4.2")]
+#[inline]
 unsafe fn llvm_x86_sse42_pcmpestrm128<const HOW: i8>(a: i8x16, la: i32, b: i8x16, lb: i32) -> u8x16 {
     let made: u8x16;
     asm!("pcmpestrm {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
@@ -958,16 +964,19 @@ unsafe fn llvm_x86_sse42_pcmpestrm128<const HOW: i8>(a: i8x16, la: i32, b: i8x16
     made
 }
 
+#[inline]
 unsafe fn llvm_x86_xbegin() -> i32 {
     let mut state: i32 = -1;
     asm!("xbegin 2f", "2:", inout("eax") state, options(nostack));
     state
 }
+#[inline]
 unsafe fn llvm_x86_xtest() -> i32 {
     let is_in: u8;
     asm!("xtest", "setnz {}", out(reg_byte) is_in, options(nomem, nostack));
     is_in as i32
 }
+#[inline]
 unsafe fn llvm_x86_xabort<const CODE: i8>() {
     asm!("xabort {}", const CODE as u8, options(nostack));
 }

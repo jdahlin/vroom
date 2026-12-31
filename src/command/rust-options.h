@@ -11,6 +11,7 @@
 #define VCC_COMMAND_RUST_OPTIONS_H
 
 #include "clang-reading.h"
+#include "rust-values.h"
 #include "text.h"
 
 namespace command::clang
@@ -19,36 +20,6 @@ namespace command::clang
 using vroom::RustExternalKind;
 using vroom::RustLintLevel;
 using vroom::RustOptions;
-
-static constexpr std::array rust_editions = {
-    ValueName{"2015", vroom::RustEdition::Rust2015},
-    ValueName{"2018", vroom::RustEdition::Rust2018},
-    ValueName{"2021", vroom::RustEdition::Rust2021},
-    ValueName{"2024", vroom::RustEdition::Rust2024}};
-
-static constexpr std::array rust_crates = {
-    ValueName{"bin", vroom::RustCrate::Program},
-    ValueName{"lib", vroom::RustCrate::Library},
-    ValueName{"proc-macro", vroom::RustCrate::ProceduralMacros}};
-
-static constexpr std::array rust_panics = {ValueName{"unwind", false},
-                                           ValueName{"abort", true}};
-
-static constexpr std::array rust_debug_formats = {
-    ValueName{"full", vroom::RustDebugFormat::Full},
-    ValueName{"shallow", vroom::RustDebugFormat::Shallow},
-    ValueName{"none", vroom::RustDebugFormat::None}};
-
-static constexpr std::array rust_broken_pipes = {
-    ValueName{"kill", vroom::RustBrokenPipe::Kill},
-    ValueName{"error", vroom::RustBrokenPipe::Error},
-    ValueName{"inherit", vroom::RustBrokenPipe::Inherit}};
-
-/* rustc's words for a choice of two; the option alone is "on" */
-static constexpr std::array switches = {
-    ValueName{"on", true},  ValueName{"off", false}, ValueName{"yes", true},
-    ValueName{"no", false}, ValueName{"true", true}, ValueName{"false", false},
-    ValueName{"y", true},   ValueName{"n", false},   ValueName{"", true}};
 
 template <RustExternalKind Kind>
 static void rust_external(Reading &reading, const Argument &argument)
@@ -182,6 +153,18 @@ static constexpr OptionTable rust_options(
             "Zfmt-debug", "HOW", "What Rust's {:?} writes"),
         one_of<&R::rust, &RustOptions::broken_pipe, rust_broken_pipes>(
             "Zon-broken-pipe", "WHAT", "What a Rust program does at SIGPIPE"),
+        Row::equals("Zlibrary-image",
+                    text<&R::rust, &RustOptions::library_image>, "FILE",
+                    "Keep Rust's library in FILE as it was read, for the next "
+                    "compilation"),
+        Row::equals("Zlibrary-object",
+                    text<&R::rust, &RustOptions::library_object>, "FILE",
+                    "Link with Rust's library in FILE, which -Zbuild-library "
+                    "has made, instead of compiling it"),
+        Row::flag(
+            "Zbuild-library",
+            set<&R::rust, &RustOptions::part, vroom::RustPart::StandardLibrary>,
+            "Compile Rust's library for -Zlibrary-object="),
         Row::equals("Zcrate-attr", append<&R::rust_attributes>, "ATTRIBUTE",
                     "Give a Rust crate #![ATTRIBUTE]"),
     }));

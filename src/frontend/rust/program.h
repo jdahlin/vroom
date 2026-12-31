@@ -648,6 +648,14 @@ class Program
     static bool is_direct(const Expression &e);
     bool is_stated_as(const Expression &e, Type *of, const Environment &in);
     Type *constant_of(Expression &e, Type *of, const Environment &asked);
+    /* what constant_of() has found for one in which no parameter may be: it is
+       the same wherever it is asked for.  Else an impl's header with one would
+       run it for each type that the impl is held against */
+    struct ConstantFound {
+        const Type *of;
+        Type *value;
+    };
+    OwnedMap<const Expression *, ConstantFound> constants_found;
     /* whether what was evaluated names a parameter that is not known */
     bool uses_parameter = false;
     bool is_generic(const Expression &e, const Environment &in,

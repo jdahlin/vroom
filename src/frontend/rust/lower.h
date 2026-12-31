@@ -37,6 +37,8 @@ enum class Form : uint8_t { Nothing, Scalar, Memory };
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
 /* other objects may use the function by its name */
 bool is_exported(const Program &program, const Type &definition);
+/* the object is for programs that use the crate, one of the library's or ours */
+bool is_for_others(const Unit &unit, const Module &of);
 /* the place is not a variable's */
 bool is_temporary(const Owned &place);
 /* what core's type_id knows a type by */
@@ -51,11 +53,14 @@ bool is_llvm_function(const Unit &unit, const Function &f);
 /* the number that these bytes are, the low ones first */
 Bits number_of(const uint8_t *bytes, size_t size);
 
+/* rather than once, with the crate that it is in */
+bool is_made_where_used(const Type &definition);
+
 class CrateLowering final : public codegen::gen::LaneTables
 {
   public:
-    CrateLowering(Program &of, ObjectUnit &to)
-        : program(of), object(to), checker(of)
+    CrateLowering(Program &of, ObjectUnit &to, const LibraryObject &with)
+        : program(of), object(to), library(with), checker(of)
     {
         program.lowering = this;
     }
@@ -204,6 +209,7 @@ class CrateLowering final : public codegen::gen::LaneTables
 
     Program &program;
     ObjectUnit &object;
+    const LibraryObject &library;
     /* what every panic calls, core's or std's */
     std::array<Symbol, 2> panic_symbols{};
     Symbol personality();
@@ -220,6 +226,9 @@ class CrateLowering final : public codegen::gen::LaneTables
     /* of the function with definition's own body */
     static Symbol body_symbol(const Type &definition);
     void ask_for(Type *definition);
+    bool is_only_declared(const Type &definition,
+                          const OwnedArray<char> &name) const;
+    void make_library();
     void note_asker(Type *definition);
     void name_function(Type *definition, OwnedArray<char> &out);
     void scalar_fields(Type *t, uint64_t at,
@@ -307,6 +316,9 @@ class CrateLowering final : public codegen::gen::LaneTables
     OwnedArray<Type *> others_in_constant;
     /* by symbol: of Function::has_other_in_constant */
     OwnedArray<Type *> own_in_constant;
+    /* by symbol: the library's object has it, or null */
+    OwnedArray<Type *> in_library;
+    void find_in_library(Type *definition, Symbol symbol);
     const Type *instance = nullptr; /* the one being made */
     bool is_too_deep = false;       /* the limit of it was reported */
     struct Table {

@@ -193,6 +193,129 @@ call by path a macro defined further down.
 - Symbols are mangled by the v0 scheme, without back references or a crate
   hash.
 
+### The library's image
+
+rustc compiles a program against `core` and `std` that are compiled already; we read
+their 710 files.  `-Zlibrary-image=FILE` (`library-image.h`) keeps what that gives:
+the unit with the library in it, its names bound, is written to FILE from a fixed
+range of addresses (`library-memory.h`), and the next compilation maps it there,
+copy on write.  It is made again for another compiler, for other options that the
+library's text can see (`LibraryImage::find_identity`: a new one of those has to be
+added there) and when one of the files has changed.  A file that is new, where
+`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 500 MB for 1.101's library.
+
+It needs a compiler linked at a fixed address, which is `vrustc` on Linux.  `v++` is not,
+so that its addresses stay random; nor are the sanitizer builds, macOS's and Windows's, or a
+program that has the compiler in it (`vtest`).  One compilation of a process at a time has
+an image.  Elsewhere the option does nothing: the library is read.
+
+### The library's object
+
+`v++ --sysroot=DIR -Zbuild-library -O2 -c empty.rs -o std.o` compiles the library itself,
+whatever the source is (`library-object.h`): 3.0 s and 5 MB for 1.101's, `test` and
+`proc_macro` among it.  With
+`-Zlibrary-object=std.o` a program declares what is in it, and is linked with it and
+`--gc-sections`.  The object has what rustc's has:
+
+- each function that is made once: neither generic nor `#[inline]`, nor with
+  `#[rustc_inherit_overflow_checks]` or a result that is an `impl Trait`.  The program makes the others, with its own checks.
+  The library's functions check what its release does; without the object they check what
+  the program does.
+- the library's statics.  A program has its own copy of one that is constant, as a
+  constant of its may read it, and shares the others.  So the number of a block that has
+  items follows from its place (`Unit::block_number`): `thread_local!` puts its static
+  in one, and both sides have to name it the same.
+
+A symbol in it says by which compiler, options and files it was made; for others it is
+refused with an error.  `-Cpanic=abort` needs an object of its own.  A program with a
+`#[global_allocator]`, a `#[panic_handler]`, an `#[alloc_error_handler]` or its own
+implementation of an `#[eii]` compiles all of the library as before.  What the compiler
+refuses (core's reflection of types, `breakpoint`) is undefined in the object.  A function
+that is run at compile time is made in the program.  The object is read as ELF only.
+
+Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31; by a `v++` that was still
+linked at a fixed address):
+
+| | neither | image | image and object | rustc 1.101 |
+|---|---|---|---|---|
+| `-fsyntax-only` | 508 ms | 254 ms | 20 ms | 23 ms (`--emit=metadata`) |
+| `-O0`, linked | 676 ms | 410 ms | 34 to 43 ms | 43 to 84 ms |
+| `-O2`, linked | 906 ms | 638 ms | 36 to 40 ms | |
+
+ripgrep (52 crates, one compilation) takes 11.8 s at `-O0` with neither and 10.1 s with both, at `-O2`
+13.7 s and 12.5 s: the rest is its own crates.
+
+### cargo
+
+`vrustc` is a rustc for cargo: `RUSTC=vrustc cargo build`, `run`, `check` and `test`
+work, with build scripts and crates of procedural macros, which are programs that it
+compiles and that are run.  It is a program of its own beside `v++`
+(`bin/vrustc/`, `command/rustc.h`).
+
+A program and its crates are one compilation (above), and cargo asks for them one at a
+time.  So the `.rlib` and `.rmeta` of a library are a record of how to compile it
+(`command/crate-record.h`): its root file, edition, `cfg`s, the crates it uses by the files
+of theirs, the linker's words, and the variables that `env!()` has in it.  The command
+for a program reads them, and theirs, and compiles everything.
+
+With `RUSTFLAGS="-Zlibrary-object=FILE"` (above) each crate is compiled once: its `.rlib` is an
+archive of the record and of an object, which has the crate's functions and statics but for
+those that are made where they are used: generic ones, `#[inline]` ones, and those whose result
+is an `impl Trait`, as a closure in one is part of its type.  Of what the crate uses of others
+only the names are in it.  Who uses the crate still reads its source, and declares what the
+object has.
+
+- A symbol in the object says by which compiler, library and options it was made
+  (`library-object.h`).  A crate gets it only when all that it uses have theirs, so a program
+  makes itself what the others have, and a static is in one object.
+- A crate of somebody else's that cannot be compiled whole has no object, and nothing is said
+  of it: the program that uses it says what it cannot do.
+- The library's object has `proc_macro` and `test`, too: each has statics.
+- The metadata is told of when the object is done, so cargo starts a crate that uses it later
+  than with rustc.
+
+And:
+
+- A library of the project is checked when cargo asks for it, so its errors are said there.
+  What it uses of others is only declared there, their functions and Rust's.
+  One that cargo gives `--cap-lints allow`, somebody else's, is only recorded when it is to
+  have no object.
+- Of the environment a record has what cargo sets (`CARGO_PKG_*`, `OUT_DIR`, ...) and the
+  names that the sources write in `env!()` and `option_env!()`; the rest may be secret.
+  A name put together by a macro (`env!(concat!(...))`) is not seen.
+- The variables of the crate that calls it are what a procedural macro reads: the compiler
+  sends them when the caller is another crate (`macro-program.cpp`).
+- The library's sources are found from `--sysroot`, or from cargo's own place in its toolchain, which
+  needs the component `rust-src`.  `-Zno-library` does without.
+- With `RUSTFLAGS="-Zlibrary-image=FILE"` the library is read once and not by each command.
+
+`cargo test` (`--tests --lib`, one job) of 20 of the packages that crates.io counts the most
+downloads of gives what it gives with rustc for 18, `serde_json`, `itertools`, `hashbrown`,
+`indexmap` and `memchr` among them.  Of `base64`'s, which are slow, 217 of 246 were run, with
+the same result; `syn`'s cannot be built with rustc either.  With the library's image and object
+the other 18 give the same, and take 0.7 to 2 times what they take with rustc
+(`autocfg`, 4 times), and not up to 7.
+
+ripgrep 14.1.1, 32 crates, 3 jobs, no optimization, s:
+
+| | without objects | with | rustc |
+| --- | --- | --- | --- |
+| `cargo build` from nothing | 12 | 9.2 | 6.2 |
+| ... after a change to its own crate | 9.3 | 2.9 | 0.4 |
+| `cargo check` from nothing | - | 0.9 | 2.8 |
+
+(rustc's 0.4 s is of its incremental cache: the file was only touched.)
+
+Open:
+- The library's image and object are made by hand, and named by options.
+- What is generic is made again in each crate that uses it, and nothing is kept of a crate that
+  has changed.
+- Warnings are not printed: the front end reports a lint where its level is an error.
+- `dylib`, `cdylib`, `staticlib` and several `--crate-type`s at once are refused.
+- `--emit=llvm-ir` and `asm` check the crate and write nothing, with a warning (build scripts ask so).
+- `#[link(name = "z")]` in a crate links nothing; `-l`, which build scripts print, does.
+- Another target than the host's was not tried.
+
 ## What works
 
 Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
@@ -866,7 +989,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 
 `vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
 exit status, at every level with VIR's verifier on.  `vtest rust-fail`
-(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
+(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`,
+`-Zlibrary-image` and `-Zlibrary-object`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
 there (`newer std`: 1.101's; `newer`: 1.101's or none); CI does not fetch them.  The expected output of every

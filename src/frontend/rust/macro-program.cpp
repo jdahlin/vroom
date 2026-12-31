@@ -6,16 +6,21 @@
  * messages are bytes.
  *
  * All numbers are little-endian.  The program writes a list first: u32 its
- * length, and for each macro a byte, its name and a NUL: `b` for name!(), `a`
+ * length, `e`, the crate's edition and a NUL, and for each macro a byte, its
+ * name and a NUL: `b` for name!(), `a`
  * for #[name], `d` for #[derive(name)], after which each `h` is an attribute
  * that is that derive's.  A call is u32 which macro, u32 a length and the
  * bridge's input; it is answered by a byte, u32 a length and bytes: 0, a
  * request, whose answer is u32 a length and bytes; or 1, what the call became.
+ * In place of a call UINT32_MAX, u32 a length and NAME=VALUE and a NUL each: the
+ * variables of the crate whose calls come next, over those that the program was
+ * started with.  It has no answer.
  */
 module;
 
 #include <array>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string_view>
 
@@ -73,13 +78,30 @@ pub mod serving {
         if to.write_all(&whole).is_err() { std::process::exit(1) }
     }
 
-    fn list(macros: &[Macro], allowed: &[&[&str]]) -> Vec<u8> {
+    /* before: what the last crate's took the place of */
+    fn set_variables(text: &[u8], before: &mut Vec<(String, Option<std::ffi::OsString>)>) {
+        for (name, value) in before.drain(..).rev() {
+            match value {
+                Some(value) => unsafe { std::env::set_var(name, value) },
+                None => unsafe { std::env::remove_var(name) },
+            }
+        }
+        for one in text.split(|c| *c == 0) {
+            let one = String::from_utf8_lossy(one);
+            let Some((name, value)) = one.split_once('=') else { continue };
+            before.push((name.to_string(), std::env::var_os(name)));
+            unsafe { std::env::set_var(name, value) }
+        }
+    }
+
+    fn list(edition: &str, macros: &[Macro], allowed: &[&[&str]]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut add = |kind, name: &str| {
             out.push(kind);
             out.extend_from_slice(name.as_bytes());
             out.push(0);
         };
+        add(b'e', edition);
         for (one, allowed) in macros.iter().zip(allowed) {
             add(one.kind, one.name);
             for name in one.helpers { add(b'h', name) }
@@ -88,7 +110,7 @@ pub mod serving {
         out
     }
 
-    pub fn serve(macros: &[Macro], allowed: &[&[&str]]) {
+    pub fn serve(edition: &str, macros: &[Macro], allowed: &[&[&str]]) {
         /* (what a macro prints is not for the compiler) */
         let (mut from, mut to) = unsafe {
             let ends = (File::from_raw_fd(dup(0)), File::from_raw_fd(dup(1)));
@@ -97,10 +119,15 @@ pub mod serving {
             ends
         };
         /* (macro-server.cpp's greeting, and this program's) */
-        if from.read_exact(&mut [0; 8]).is_err() || to.write_all(b"macros-1").is_err() { return }
-        send(&mut to, None, &list(macros, allowed));
+        if from.read_exact(&mut [0; 8]).is_err() || to.write_all(b"macros-2").is_err() { return }
+        send(&mut to, None, &list(edition, macros, allowed));
+        let mut before = Vec::new();
         while let Some(which) = number(&mut from) {
             let Some(input) = receive(&mut from) else { return };
+            if which == u32::MAX {
+                set_variables(&input, &mut before);
+                continue;
+            }
             let run = macros[which as usize].client.run;
             let mut dispatch = |request: Buffer| {
                 send(&mut to, Some(0), &request);
@@ -128,6 +155,14 @@ static void write(OwnedArray<char> &out, std::string_view text)
         out.push_back(c);
 }
 
+static std::array<char, 4> edition_text(uint32_t edition)
+{
+    std::array<char, 4> text{};
+    for (size_t i = text.size(); i > 0; i--, edition /= 10)
+        text[i - 1] = static_cast<char>('0' + edition % 10);
+    return text;
+}
+
 static void write_name(OwnedArray<char> &out, const Unit &unit, Name name)
 {
     write(out, "\"");
@@ -143,7 +178,10 @@ std::string_view macro_program_source(Unit &unit)
     OwnedArray<char> out;
     write(out, "extern crate proc_macro as library;\n"
                "use self::library::bridge::{client::Client, serving};\n"
-               "pub fn main() { serving::serve(&[\n");
+               "pub fn main() { serving::serve(\"");
+    const std::array<char, 4> edition = edition_text(unit.root->edition);
+    write(out, {edition.data(), edition.size()});
+    write(out, "\", &[\n");
     for (const MacroFunction &m : unit.macro_functions) {
         write(out, "serving::Macro { kind: ");
         write(out, kinds[static_cast<size_t>(m.use)]);

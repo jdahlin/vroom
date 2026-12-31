@@ -12,7 +12,7 @@
 
 #include "batch.h"
 #include "port/resources.h"
-#include "process-line.h"
+#include "../driver/process-line.h"
 #include "program.h"
 
 int main(int count, char **arguments)
@@ -20,8 +20,8 @@ int main(int count, char **arguments)
     /* (a deep expression nests as deep in the compiler) */
     port::stack_limit_raise(16u << 20);
     port::standard_streams_reserve();
-    vxx::ProcessLine process;
-    vxx::process_line_read(count, arguments, process);
+    driver::ProcessLine process;
+    driver::process_line_read(count, arguments, process);
     if (process.words.size() > 2 && process.words[1] == "--batch")
         return vxx::batch_run(process.line);
     return vxx::program_run(process.line, {.process_ends = true});

@@ -4,7 +4,7 @@
 #include <string_view>
 
 #include "port/sync.h"
-#include "process-line.h"
+#include "../driver/process-line.h"
 #include "program.h"
 #include "vroom/kept.h"
 
@@ -16,7 +16,7 @@ namespace
 /* what every command has in common.  Never destroyed: a thread may still be
    compiling when the process ends */
 struct Shared {
-    ProcessLine process;
+    driver::ProcessLine process;
     vroom::Session session{vroom::SessionOptions()};
 };
 Shared *shared = nullptr;
@@ -25,14 +25,14 @@ port::Once shared_once = PORT_ONCE_INIT;
 void shared_make()
 {
     shared = vroom::value_make<Shared>();
-    process_line_read(0, nullptr, shared->process);
+    driver::process_line_read(0, nullptr, shared->process);
 }
 } // namespace
 
 int words_run(int count, const char *const *arguments, const TestPlace &place)
 {
     port::once(&shared_once, shared_make);
-    ProcessLine own; /* its lists alone */
+    driver::ProcessLine own; /* its lists alone */
     for (int i = 0; i < count; i++)
         own.words.push_back(arguments[i]);
     command::CommandLine line = shared->process.line;

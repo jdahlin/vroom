@@ -13,6 +13,8 @@ module;
 #include <string_view>
 #include <utility>
 
+#include "frontend/rust/conditions.h"
+
 module rust;
 
 import :internal;
@@ -903,10 +905,50 @@ void Parser::stability(Attributes &given, bool is_stable)
     skip_attribute_arguments();
 }
 
+/* whether the token at n begins an item or `let`: a `,` is inside of it */
+bool Parser::has_commas(uint32_t n) const
+{
+    if (tokens[n].kind == TokenKind::Pub) {
+        n++;
+        if (tokens[n].kind == TokenKind::LeftParenthesis)
+            n = closing(n) + 1;
+    }
+    for (; n + 1 < tokens.count; n++) {
+        const Token &next = tokens[n + 1];
+        const bool is_named = next.kind == TokenKind::Identifier ||
+                              next.kind == TokenKind::OpenGroup;
+        switch (tokens[n].kind) {
+        case TokenKind::Impl:
+        case TokenKind::Let:
+            return true;
+        case TokenKind::Fn:
+        case TokenKind::Struct:
+        case TokenKind::Enum:
+        case TokenKind::Trait:
+        case TokenKind::Type:
+        case TokenKind::Static:
+            return is_named;
+        case TokenKind::Const:
+            if (is_named)
+                return true;
+            break;
+        case TokenKind::Unsafe:
+        case TokenKind::Async:
+        case TokenKind::Extern:
+        case TokenKind::String:
+            break;
+        default:
+            return unit.is_named(tokens[n].name, "union") && is_named;
+        }
+    }
+    return false;
+}
+
 /* the last token of the item, statement, field or arm that is next: a `;`, a
    `,`, or what closes its braces */
 uint32_t Parser::item_end() const
 {
+    const bool is_whole = has_commas(position);
     const TokenKind first = tokens[position].kind;
     /* (these have a value, which may have braces) */
     const bool has_value =
@@ -917,7 +959,8 @@ uint32_t Parser::item_end() const
         const TokenKind kind = tokens[n].kind;
         if (kind == TokenKind::End || closes(kind))
             return n;
-        if (kind == TokenKind::Semicolon || kind == TokenKind::Comma)
+        if (kind == TokenKind::Semicolon ||
+            (kind == TokenKind::Comma && !is_whole))
             return n;
         is_arm = is_arm || kind == TokenKind::FatArrow;
         if (!opens(kind))
@@ -1215,7 +1258,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "crate_name") && at(TokenKind::Equal)) {
         advance();
         const std::string_view given_name = Unit::string_of(current);
-        if (scope == unit.root && is_crate_name(given_name))
+        /* (--crate-id has said what it is among others) */
+        if (scope == unit.root && !scope->name && is_crate_name(given_name))
             unit.root->name = unit.intern(std::string_view(
                 unit.pool.text(given_name.data(), given_name.size(), "", 0, ""),
                 given_name.size()));
@@ -1586,59 +1630,16 @@ void Parser::inner_attributes(Attributes &given, Around around)
 static bool target_has(const Unit &unit, Name name, std::string_view value,
                        bool in_core)
 {
-    if (unit.is_named(name, "panic"))
-        return (value == "unwind") == unit.unwinds &&
-               (value == "unwind" || value == "abort");
-    if (unit.is_named(name, "fmt_debug")) {
-        static constexpr std::array<std::string_view, 3> names = {
-            "full", "shallow", "none"};
-        return value == names[static_cast<size_t>(unit.debug_format)];
-    }
-    if (unit.is_named(name, "target_endian"))
-        return value == "little";
-    if (unit.is_named(name, "target_pointer_width"))
-        return value == "64";
-    if (unit.is_named(name, "target_has_atomic") ||
-        unit.is_named(name, "target_has_atomic_primitive_alignment") ||
-        unit.is_named(name, "target_has_atomic_load_store"))
-        return value == "8" || value == "16" || value == "32" ||
-               value == "64" || value == "ptr" ||
-               (value == "128" && (unit.target == pp::PpLinuxAarch64 ||
-                                   unit.target == pp::PpDarwin));
-    const std::string_view arch = unit.architecture();
-    std::string_view os = "linux", family = "unix", vendor = "unknown",
-                     env = "gnu";
     /* (1.101's own would use its core::arch and core::simd) */
-    if (unit.is_named(name, "target_feature") && in_core &&
-        unit.has_newer_library)
+    if (in_core && unit.has_newer_library &&
+        unit.is_named(name, "target_feature"))
         return false;
-    if (unit.is_named(name, "target_feature")) {
-        if (arch == "aarch64")
-            return value == "neon";
-        return value == "fxsr" || value == "sse" || value == "sse2" ||
-               value == "x87";
-    }
-    if (unit.is_msvc)
-        env = "msvc";
-    if (unit.target == pp::PpWin64) {
-        os = family = "windows";
-        vendor = "pc";
-    } else if (unit.target == pp::PpDarwin) {
-        os = "macos";
-        vendor = "apple";
-        env = "";
-    }
-    if (unit.is_named(name, "target_arch"))
-        return value == arch;
-    if (unit.is_named(name, "target_os"))
-        return value == os;
-    if (unit.is_named(name, "target_family"))
-        return value == family;
-    if (unit.is_named(name, "target_vendor"))
-        return value == vendor;
-    if (unit.is_named(name, "target_env"))
-        return value == env;
-    return false;
+    return condition_holds(
+        {.target = unit.target,
+         .is_msvc = unit.is_msvc,
+         .unwinds = unit.unwinds,
+         .debug_format = unit.debug_format},
+        {unit.text_of(name), static_cast<size_t>(unit.length_of(name))}, value);
 }
 
 /* by --cfg */
@@ -3602,8 +3603,9 @@ void Parser::use_declaration(Visibility visible)
     expect(TokenKind::Semicolon);
 }
 
-/* `extern crate name as other;` at a crate's root: other in all of it */
-void Parser::name_crate(Name name, Name other)
+/* `extern crate name as other;` at a crate's root, other in all of it.  by: it, or
+   null when it is only looked at */
+void Parser::name_crate(Name name, Name other, Import *by)
 {
     const Definitions *crate = unit.extern_named(scope, name);
     Module *known = nullptr;
@@ -3615,7 +3617,9 @@ void Parser::name_crate(Name name, Name other)
         return;
     if (!scope->crates)
         scope->crates = unit.pool.make<Module>();
-    unit.define(scope->crates, other)->submodule = known;
+    Definitions *made = unit.define(scope->crates, other);
+    made->submodule = known;
+    made->binding(Namespace::Type).by = by;
 }
 
 /* extern crate core as c; */
@@ -3654,7 +3658,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     unit.add(i);
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
-        name_crate(named.name, i->name);
+        name_crate(named.name, i->name, i);
     if (!scope->in_core)
         unit.extern_crates.push_back(
             {.import = i, .has_macros = given.keeps_macros});
@@ -3736,7 +3740,7 @@ void Parser::find_macro_crates()
                 name = identifier();
             if (!given.is_left_out && take(TokenKind::As) && !at_word("_") &&
                 at(TokenKind::Identifier))
-                name_crate(name, current.name);
+                name_crate(name, current.name, nullptr);
             if (!given.is_left_out && given.keeps_macros)
                 macro_crate(given, name, where);
         }
@@ -4980,7 +4984,8 @@ static bool names(const Token &t)
 List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how)
 {
     const uint32_t edition = how.edition;
-    OwnedArray<Token> made;
+    OwnedArray<Token> &made = unit.read_tokens;
+    made.clear();
     tokenize(unit, unit.sources[source], made, how);
     /* reference.keywords.strict.edition2018 */
     if (edition < 2018)

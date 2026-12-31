@@ -533,9 +533,16 @@ rust::CompileOptions rust_options(const CompileJob &job,
                                   const LayerOutputs &outputs, Storage &storage)
 {
     const auto *asked = std::get_if<RustOptions>(&job.source.language);
-    List<char> conditions, attributes, externals, levels, paths;
+    List<char> conditions, attributes, externals, levels, paths, objects;
     for (const std::string_view condition : asked->conditions)
         ended_add(conditions, condition);
+    /* (std's start asks for it) */
+    static constexpr auto broken_pipes = std::to_array<std::string_view>(
+        {"", "__on_broken_pipe=\"kill\"", "__on_broken_pipe=\"error\"",
+         "__on_broken_pipe=\"inherit\""});
+    if (asked->broken_pipe != RustBrokenPipe::Unsaid)
+        ended_add(conditions,
+                  broken_pipes[static_cast<size_t>(asked->broken_pipe)]);
     for (const std::string_view attribute : asked->attributes)
         ended_add(attributes, attribute);
     for (const RustExternal &external : asked->externals) {
@@ -555,9 +562,19 @@ rust::CompileOptions rust_options(const CompileJob &job,
         paths.append_range(option);
         ended_add(paths, remap.value);
     }
+    for (const std::string_view object : asked->crate_objects)
+        ended_add(objects, object);
     const char *sysroot = nullptr;
     if (!asked->sysroot.empty())
         sysroot = storage.text_copy(asked->sysroot).data();
+    const char *library_image = nullptr;
+    if (!asked->library_image.empty())
+        library_image = storage.text_copy(asked->library_image).data();
+    const char *library_object = nullptr;
+    if (!asked->library_object.empty())
+        library_object = storage.text_copy(asked->library_object).data();
+    static_assert(static_cast<int>(RustPart::StandardLibrary) ==
+                  static_cast<int>(rust::MadePart::StandardLibrary));
     static_assert(static_cast<int>(RustDebugFormat::None) ==
                   static_cast<int>(rust::DebugFormat::None));
     return {.path = source_name(job, storage),
@@ -565,12 +582,17 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .text_length = source.size,
             .directory = storage.text_copy(job.place.directory).data(),
             .sysroot = sysroot,
+            .library_image = library_image,
+            .library_object = library_object,
+            .crate_objects = kept_text(storage, objects),
+            .part = static_cast<rust::MadePart>(asked->part),
             .edition = edition_year(asked->edition),
             .configuration = kept_text(storage, conditions),
             .attributes = kept_text(storage, attributes),
             .externals = kept_text(storage, externals),
             .levels = kept_text(storage, levels),
-            .is_library = asked->crate == RustCrate::Library,
+            .is_library = asked->crate == RustCrate::Library ||
+                          asked->part == RustPart::StandardLibrary,
             .is_macros = asked->crate == RustCrate::ProceduralMacros,
             .is_test = asked->tests,
             .panic_aborts = asked->panic_aborts,

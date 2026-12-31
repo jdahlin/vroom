@@ -143,6 +143,16 @@ Symbol CrateLowering::symbol_in_constant(Symbol symbol)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
+    if (symbol < in_library.size() && in_library[symbol]) {
+        /* (one that is this object's own: the run needs its body) */
+        Type *found = in_library[symbol];
+        in_library[symbol] = nullptr;
+        object.define_declared(symbol);
+        note_asker(found);
+        Checker other(program);
+        make(found, other);
+        return;
+    }
     for (Type *&slot : pending_drops) {
         Type *found = slot;
         if (found->drop_symbol != symbol)
@@ -254,7 +264,7 @@ Symbol CrateLowering::keep_block(const vir::RunMemory &memory, uint64_t address,
         kept_blocks.push_back(0);
     if (kept_blocks[place.symbol])
         return kept_blocks[place.symbol];
-    StaticData data;
+    StaticData data = {};
     data.bytes.resize(place.size);
     if (depth > deepest ||
         !memory.copy(memory.run, address, place.size, data.bytes.data()))
@@ -339,7 +349,7 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
                 interned[i - 1].type == to && interned[i - 1].size == size)
                 place.symbol = interned[i - 1].symbol;
         if (!place.symbol) {
-            StaticData data;
+            StaticData data = {};
             data.is_static = out.is_static;
             data.bytes.resize(size);
             if (!memory.copy(memory.run, address, size, data.bytes.data()) ||
@@ -831,7 +841,7 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
 Evaluation CrateLowering::run_scalar(Expression *e, Type *called, Type *t,
                                      Bits &bits)
 {
-    StaticData data;
+    StaticData data = {};
     data.bytes.resize(program.layout_of(t).size);
     const Evaluation done = run(e, called, t, data, 0);
     bits = number_of(data.bytes.data(), data.bytes.size());

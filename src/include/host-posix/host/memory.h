@@ -53,9 +53,13 @@ inline size_t page_size()
     return static_cast<size_t>(sysconf(_SC_PAGESIZE));
 }
 
-/* give the range back: false when the host refuses */
+/* give the range back: false when the host refuses.  A mapping that was not made
+   (null) has none: the addresses from 0 on are the program's own where it is not
+   position-independent, and munmap takes them away */
 inline bool memory_unmap(const void *p, size_t n)
 {
+    if (!p)
+        return true;
     return munmap(const_cast<void *>(p), n) == 0;
 }
 

@@ -386,6 +386,11 @@ inline bool file_map_read(int fd, size_t, const void **p)
     *p = v;
     return true;
 }
+/* (a view of a file copied on write would do: nothing asks for it yet) */
+inline bool file_map_private_at(int, void *, size_t)
+{
+    return false;
+}
 inline void file_unmap_read(const void *p, size_t)
 {
     UnmapViewOfFile(p);

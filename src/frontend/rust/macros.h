@@ -156,8 +156,18 @@ class MatchPool
     Pool matched;
 };
 
-bool opens(TokenKind kind);
-bool closes(TokenKind kind);
+inline bool opens(TokenKind kind)
+{
+    return kind == TokenKind::LeftParenthesis ||
+           kind == TokenKind::LeftBracket || kind == TokenKind::LeftBrace ||
+           kind == TokenKind::OpenGroup;
+}
+inline bool closes(TokenKind kind)
+{
+    return kind == TokenKind::RightParenthesis ||
+           kind == TokenKind::RightBracket || kind == TokenKind::RightBrace ||
+           kind == TokenKind::CloseGroup;
+}
 /* the crate of the macro that $crate is written in */
 Module *crate_of(const Unit &unit, Location at);
 

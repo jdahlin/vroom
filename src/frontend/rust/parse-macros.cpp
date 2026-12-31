@@ -1361,12 +1361,12 @@ bool Parser::run_program(const MacroRules &m, uint32_t end, Location call,
         last.at.at > call.at)
         length = last.at.at + last.length - call.at;
     if (m.use != MacroUse::Attribute)
-        return call_macro(unit, m, {},
+        return call_macro(unit, *scope, m, {},
                           {.items = tokens.items + first, .count = end - first},
                           call, length, made);
     const uint32_t behind = closing(first);
     return call_macro(
-        unit, m,
+        unit, *scope, m,
         {.items = tokens.items + first + 1, .count = behind - first - 1},
         {.items = tokens.items + behind + 1, .count = end - behind - 1}, call,
         length, made);

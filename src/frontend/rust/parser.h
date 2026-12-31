@@ -466,6 +466,7 @@ class Parser
     void check_unsafe_code(const Attributes &given, const Function &f,
                            Location at, bool is_method);
     void keep_levels(const Attributes &given, uint32_t first, uint32_t last);
+    bool has_commas(uint32_t n) const;
     uint32_t item_end() const;
     bool configuration();
     bool is_version_since(std::string_view wanted) const;
@@ -486,7 +487,7 @@ class Parser
     Module *ancestor();
     void module(Visibility visible, const Attributes &given);
     void file_module(Module *m, const Attributes &given);
-    void name_crate(Name name, Name other);
+    void name_crate(Name name, Name other, Import *by);
     void external_crate(Visibility visible, const Attributes &given);
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();

@@ -9,7 +9,7 @@
 #include "port/path.h"
 #include "port/process.h"
 
-namespace vxx
+namespace driver
 {
 
 /* what no --target means */
@@ -103,4 +103,4 @@ void stream_read(int stream, common::Owned<common::vector<char>> &text)
     }
 }
 
-} // namespace vxx
+} // namespace driver

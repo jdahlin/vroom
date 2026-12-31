@@ -20,12 +20,6 @@ namespace rust
 using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
-template <typename T> using OwnedArray = common::Owned<common::vector<T>>;
-template <typename Key, typename Value>
-using OwnedMap = common::Owned<common::unordered_map<Key, Value>>;
-template <typename Key>
-using OwnedSet = common::Owned<common::unordered_set<Key>>;
-
 /* an interned identifier; 0: none */
 struct Name {
     uint32_t id = 0;
@@ -65,10 +59,43 @@ template <class T> struct List {
     }
 };
 
+/* the heap's, and huge pages for a pool that has grown: the library's syntax is
+   hundreds of megabytes, and a fault for each small page of it took a fifth of a
+   short program's compilation */
+class PoolMemory : public NodeMemory
+{
+  public:
+    static size_t next_block(size_t taken, size_t usual)
+    {
+        if (taken < large)
+            return usual;
+        return large;
+    }
+    static void *allocate(size_t bytes)
+    {
+        if (bytes != large || image_region)
+            return NodeMemory::allocate(bytes);
+        void *made = port::memory_map(bytes);
+        if (!made)
+            common::out_of_memory();
+        port::memory_advise_huge(made, bytes);
+        return made;
+    }
+    static void release(void *p, size_t bytes)
+    {
+        if (bytes != large || ImageRegion::has(p))
+            NodeMemory::release(p);
+        else
+            port::memory_unmap(p, bytes);
+    }
+
+  private:
+    static constexpr size_t large = size_t{2} * 1024 * 1024;
+};
+
 /* memory for the nodes, given back all at once */
 struct Pool
-    : public common::Owned<
-          common::BlockArena<size_t{64} * 1024, common::HeapAllocator>> {
+    : public common::Owned<common::BlockArena<size_t{64} * 1024, PoolMemory>> {
     template <class T> T *make()
     {
         return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{};
@@ -234,18 +261,20 @@ struct Token {
     bool is_comment = false;
     bool is_raw = false; /* r#name */
     Spacing spacing = Spacing::OfPlace;
+    /* a literal that is one no more: that is said already */
+    bool is_wrong = false;
+    bool is_too_large = false; /* an integer that has too many bits */
     Location at;
     uint32_t length = 0;
     Name name;   /* an identifier's or lifetime's */
     Name suffix; /* a literal's: u8, f32 */
-    /* a literal that is one no more: that is said already */
-    bool is_wrong = false;
-    bool is_too_large = false; /* an integer that has too many bits */
-    const Literal *literal = &no_literal;
     /* all of a literal or r#name that a program wrote (macro-server.h), which is
        not what is at its place; none: it is */
     Name written;
+    const Literal *literal = &no_literal;
 };
+/* (a program has millions of them) */
+static_assert(sizeof(Token) <= 40);
 
 /* ---- syntax ---- */
 
@@ -367,7 +396,7 @@ struct Module {
     const Block *block = nullptr; /* ... which it is of */
     Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
-    uint32_t number = 0;
+    uint64_t number = 0;
 
     /* the module itself, for a block the one it is written in */
     Module *nearest()
@@ -1453,10 +1482,10 @@ struct Impl {
        generics (TraitRef) */
     Type *type = nullptr;
     List<Type *> trait_arguments;
-    /* what the type and the trait's first argument are, whatever the generics
-       stand for: a type of the form, without its arguments' types.  Null: not
-       known, or it depends on them */
-    std::array<const Type *, 2> forms{};
+    /* what the type and the trait's arguments are, whatever the generics stand
+       for: a type of the form, without its arguments' types (of a tuple `length`
+       says how many).  Null: not known, or it depends on them */
+    List<const Type *> forms;
     bool has_forms = false;
 };
 

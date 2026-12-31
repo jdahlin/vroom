@@ -268,7 +268,14 @@ class Lexer
     void refuse_rest(Location start, const char *code, const char *what);
     bool check_delimiters();
     void punctuation(Token &made);
-    uint32_t wide_space(uint32_t from) const;
+    uint32_t wide_space_at(uint32_t from) const;
+    /* (nearly every byte is ASCII) */
+    uint32_t wide_space(uint32_t from) const
+    {
+        if (static_cast<uint8_t>(text[from]) < 0x80)
+            return 0;
+        return wide_space_at(from);
+    }
 
     Unit &unit;
     const char *text;
@@ -309,10 +316,8 @@ void Lexer::skip_block_comment()
 
 /* how many bytes at `from` are a blank outside ASCII, or a file's byte order
    mark (reference.whitespace); 0: it is none */
-uint32_t Lexer::wide_space(uint32_t from) const
+uint32_t Lexer::wide_space_at(uint32_t from) const
 {
-    if (static_cast<uint8_t>(text[from]) < 0x80)
-        return 0;
     for (const std::string_view space :
          {"\xC2\x85", "\xE2\x80\x8E", "\xE2\x80\x8F", "\xE2\x80\xA8",
           "\xE2\x80\xA9"})

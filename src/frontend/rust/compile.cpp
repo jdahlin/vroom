@@ -397,6 +397,16 @@ static std::string_view next_text(std::string_view &from)
     return text;
 }
 
+std::string_view library_condition(std::string_view words)
+{
+    while (!words.empty()) {
+        const std::string_view one = next_text(words);
+        if (one.starts_with("__on_broken_pipe"))
+            return one;
+    }
+    return {};
+}
+
 static bool read_conditions(Unit &unit, std::string_view words)
 {
     OwnedArray<Condition> found;
@@ -423,7 +433,15 @@ static const char *read_own_option(Unit &unit, std::string_view text,
 {
     constexpr std::string_view prefix = "--remap-path-prefix=",
                                scope = "--remap-path-scope=",
-                               given = "--crate-name=";
+                               given = "--crate-name=", apart = "--crate-id=";
+    if (text.starts_with(apart)) {
+        text.remove_prefix(apart.size());
+        if (!is_crate_name(text))
+            return "that is not a name for a crate";
+        root.name =
+            unit.intern(unit.pool.text(text.data(), text.size(), "", 0, ""));
+        return nullptr;
+    }
     if (text.starts_with(given)) {
         text.remove_prefix(given.size());
         if (!is_crate_name(text))
@@ -701,6 +719,8 @@ static bool read_externals(Unit &unit, const CompileOptions &options,
         const bool is_text = std::string_view(e.path).ends_with(".rs");
         if (!is_text && !start_macros(unit, e.path, e.root))
             return false;
+        if (is_text)
+            unit.source_crates.push_back(e.root);
         if (is_text &&
             (!parse_file(unit, options, e.path, e.root, source) || unit.is_cut))
             return false;
@@ -708,23 +728,20 @@ static bool read_externals(Unit &unit, const CompileOptions &options,
     return true;
 }
 
-/* core and the crate as modules, parsed, and their names bound */
-static bool read_crates(Unit &unit, const CompileOptions &options)
+/* core and what else the library has, parsed.  Of the options only those that
+   LibraryImage::find_identity() has are asked here */
+static bool read_library_crates(Unit &unit, const CompileOptions &options)
 {
     intern_keywords(unit);
     unit.root = unit.pool.make<Module>();
-    unit.root->edition = options.edition;
     unit.root->order = std::numeric_limits<uint32_t>::max();
-    for (std::string_view rest = options.paths; !rest.empty();)
-        if (const char *problem =
-                read_own_option(unit, next_text(rest), *unit.root)) {
-            unit.say("%s", problem);
-            return false;
-        }
-    OwnedArray<External> externals;
-    if (!read_conditions(unit, options.configuration) ||
-        !find_externals(unit, options, externals))
-        return false;
+    if (const std::string_view asked = library_condition(options.configuration);
+        !asked.empty()) {
+        OwnedArray<Condition> found;
+        read_condition(
+            unit, unit.pool.text(asked.data(), asked.size(), "", 0, ""), found);
+        unit.root->conditions = unit.pool.list(found);
+    }
     unit.nestings.push_back(0);
     unit.externs = unit.pool.make<Module>();
     unit.library_externs = unit.pool.make<Module>();
@@ -781,13 +798,28 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);
+    collect_items(unit);
+    return true;
+}
+
+/* the crate, and those it uses, as modules, parsed, and their names bound */
+static bool read_program(Unit &unit, const CompileOptions &options)
+{
+    unit.root->edition = options.edition;
+    for (std::string_view rest = options.paths; !rest.empty();)
+        if (const char *problem =
+                read_own_option(unit, next_text(rest), *unit.root)) {
+            unit.say("%s", problem);
+            return false;
+        }
+    OwnedArray<External> externals;
+    if (!read_conditions(unit, options.configuration) ||
+        !find_externals(unit, options, externals))
+        return false;
     if (unit.is_test) {
         const std::string_view tests = testing_source();
-        parse_crate(
-            unit,
-            unit.add_source(file_of(unit, sources, "library/core/src/<test>"),
-                            tests.data(), tests.size()),
-            unit.library);
+        parse_crate(unit, unit.add_source("<test>", tests.data(), tests.size()),
+                    unit.library);
     }
     if (unit.is_macros)
         if (Module *known = crate_on_demand(unit, unit.intern("proc_macro")))
@@ -818,6 +850,10 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     }
     if (unit.is_cut)
         return false;
+    /* (they have statics: one object has to have them for all crates) */
+    if (options.part == MadePart::StandardLibrary)
+        for (const Vendored &crate : on_demand)
+            static_cast<void>(crate_on_demand(unit, unit.intern(crate.name)));
     if (options.is_macros && !make_macro_program(unit))
         return false;
     const std::string_view of_tests = test_main_source(unit);
@@ -829,29 +865,78 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         if (unit.is_cut)
             return false;
     }
-    const bool is_right = collect_items(unit);
+    collect_items(unit);
     check_ambiguous(unit);
-    return is_right;
+    return true;
+}
+
+/* (a library's image has another compilation's) */
+static void use_options(Unit &unit, const CompileOptions &options,
+                        const cc::Options &code)
+{
+    unit.directory = options.directory;
+    unit.target = code.target;
+    unit.is_msvc = options.is_msvc;
+    unit.is_library = options.is_library;
+    unit.is_macros = options.is_macros;
+    unit.is_test = options.is_test;
+    unit.is_built = code.emit != 0;
+    unit.made_part = options.part;
+    unit.checks.clear();
+    unit.checks.push_back(options.checks);
+    unit.debug_format = options.debug_format;
+    unit.messages = options.messages;
+    unit.errfd = options.errfd;
+}
+
+/* std's own functions call the program's */
+static bool changes_library(const Unit &unit)
+{
+    bool changes =
+        unit.allocator || unit.panic_handler || unit.allocation_handler;
+    for (const Implementation &one : unit.implementations)
+        changes = changes || !unit.is_in_core(one.at);
+    return changes;
+}
+
+/* the library's functions check what its release has */
+static void use_library_checks(Unit &unit)
+{
+    uint32_t release = 0;
+    while (release < unit.checks.size() && !(unit.checks[release] == Checks{}))
+        release++;
+    if (release == unit.checks.size())
+        unit.checks.push_back(Checks{});
+    for (Module *m : unit.modules)
+        if (m->in_core && !m->parent)
+            m->checks = release;
+}
+
+static void define_mark(const Unit &unit, const CompileOptions &options,
+                        ObjectUnit &object)
+{
+    OwnedArray<char> name;
+    const Module *crate = nullptr;
+    if (unit.made_part == MadePart::OneCrate)
+        crate = unit.root;
+    LibraryObject::write_mark(unit, options, crate, name);
+    StaticData byte = {};
+    byte.bytes.push_back(1);
+    object.define_data(name, byte, 1, true, true);
 }
 
 int compile(const CompileOptions &options, pp::Context *p,
             const cc::Options *code)
 {
-    Unit unit;
-    unit.directory = options.directory;
-    unit.target = code->target;
-    unit.is_msvc = options.is_msvc;
-    unit.is_library = options.is_library;
-    unit.is_macros = options.is_macros;
-    unit.is_test = options.is_test;
-    unit.is_built = code->emit != 0;
-    unit.checks.push_back(options.checks);
-    unit.debug_format = options.debug_format;
-    unit.messages = options.messages;
-    unit.errfd = options.errfd;
-    if (!read_levels(unit, options.levels))
+    LibraryImage image(options, code->target);
+    Unit &unit = image.unit();
+    use_options(unit, options, *code);
+    const bool has_library =
+        image.is_loaded() || read_library_crates(unit, options);
+    if (!image.finish(has_library && !unit.errors) ||
+        !read_levels(unit, options.levels))
         return 1;
-    bool is_read = read_crates(unit, options);
+    bool is_read = has_library && read_program(unit, options);
     end_macros(unit);
     /* (-MD: its modules' files; the root is the job's main file) */
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
@@ -862,10 +947,29 @@ int compile(const CompileOptions &options, pp::Context *p,
         unit.report_gates();
         return 1;
     }
+    LibraryObject library;
+    /* (a program that has its own part of the library makes all of it) */
+    if (options.library_object && options.part != MadePart::StandardLibrary &&
+        !changes_library(unit) && !library.open(unit, options))
+        return 1;
+    if (unit.made_part == MadePart::OneCrate) {
+        unit.follows_crates = unit.is_built;
+        for (const Module *crate : unit.source_crates)
+            unit.follows_crates &= library.has_crate(crate);
+    }
+    if (unit.has_newer_library &&
+        (unit.made_part == MadePart::StandardLibrary || library.is_open()))
+        use_library_checks(unit);
     Program program(unit);
     cc::Unit *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
-    bool is_lowered = CrateLowering(program, object).run();
+    bool is_lowered = CrateLowering(program, object, library).run();
+    /* (without it nobody uses the object: it is of a crate that needs one that
+       has none) */
+    if (unit.made_part == MadePart::StandardLibrary ||
+        (unit.made_part == MadePart::OneCrate && unit.is_built &&
+         unit.follows_crates))
+        define_mark(unit, options, object);
     unit.report_gates();
     check_style(unit);
     check_unused_macros(unit);

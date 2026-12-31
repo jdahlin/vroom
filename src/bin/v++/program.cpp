@@ -15,9 +15,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "ld/usage.h"
 #include "port/clock.h"
-#include "port/fd.h"
 #include "port/file.h"
-#include "process-line.h"
 #include "vroom/session.h"
 
 namespace
@@ -26,30 +24,18 @@ namespace
 using vroom::Status;
 
 /* what the command has to say, and where it says it */
-class Console
+class Console : public driver::Output
 {
   public:
     Console(common::VspanRange<const std::string_view> given,
             const command::Presentation &presentation,
-            const vxx::Streams &the_streams)
-        : streams(the_streams), look(presentation), words(given)
+            const driver::Streams &streams)
+        : Output(streams, given.empty() ? std::string_view() : given[0], "vcc",
+                 presentation.color),
+          look(presentation), words(given)
     {
-        std::string_view program_path = given.empty() ? "vcc" : given[0];
-        const size_t slash = program_path.find_last_of("/\\");
-        if (slash != std::string_view::npos)
-            program_path.remove_prefix(slash + 1);
-        surface = {.program = program_path,
-                   .color = look.color == command::ColorChoice::Always ||
-                            (look.color == command::ColorChoice::ByTerminal &&
-                             port::file_is_terminal(streams.error))};
     }
 
-    void say(const vroom::Diagnostics &diagnostics)
-    {
-        common::Buffer text = {};
-        command::clang::messages_print(diagnostics, surface, text);
-        write(streams.error, text);
-    }
     void time_say(double seconds)
     {
         std::array<char, 64> line = {};
@@ -58,7 +44,7 @@ class Console
         common::Buffer text = {};
         common::buffer_append(&text, surface.program);
         common::buffer_append(&text, line.data(), static_cast<size_t>(size));
-        write(streams.error, text);
+        tell(text);
     }
     /* of a source: with how many there were, which no program reads and
        rustc does not say */
@@ -66,82 +52,37 @@ class Console
                  const vroom::CompileJob &job)
     {
         const vroom::LanguageOptions &language = job.source.language;
-        command::clang::MessageOrigin origin = {.directory =
-                                                    job.place.directory,
-                                                .source = job.source.path,
-                                                .words = words};
+        command::MessageOrigin origin = {.directory = job.place.directory,
+                                         .source = job.source.path,
+                                         .words = words};
         origin.cxx_keywords =
             std::holds_alternative<vroom::CxxOptions>(language);
         if (const auto *c = std::get_if<vroom::COptions>(&language))
             origin.c23_keywords = c->standard >= vroom::CStandard::C23;
         common::Buffer text = {};
-        command::clang::diagnostics_print(diagnostics, origin, look, surface,
-                                          text);
+        command::diagnostics_print(diagnostics, origin, look, surface, text);
         if (look.format == command::DiagnosticFormat::Text &&
             !std::holds_alternative<vroom::RustOptions>(language)) {
-            command::clang::Totals totals;
-            command::clang::totals_add(diagnostics, totals);
-            command::clang::totals_print(totals, text);
+            command::Totals totals;
+            command::totals_add(diagnostics, totals);
+            command::totals_print(totals, text);
             if (const std::string_view note = diagnostics.closing_note();
                 !note.empty()) {
                 vroom::Diagnostics last;
                 last.add({.severity = vroom::Severity::Note, .message = note});
-                command::clang::messages_print(last, surface, text);
+                command::messages_print(last, surface, text);
             }
         }
-        write(streams.error, text);
-    }
-    void write(int stream, common::Buffer &text)
-    {
-        write(stream, text.p, text.n);
-        common::buffer_release(&text);
-    }
-    void write(int stream, const void *bytes, size_t size)
-    {
-        if (!size || port::file_write_all(stream, bytes, size))
-            return;
-        if (is_whole && stream != streams.error) {
-            vroom::Storage storage;
-            vroom::Diagnostics failure;
-            failure.add({.severity = vroom::Severity::Error,
-                         .message = storage.text_join(
-                             {"write error: ", strerror(errno)})});
-            say(failure);
-        }
-        is_whole = false;
-    }
-    void answer(common::Buffer &text)
-    {
-        write(streams.output, text);
-    }
-    void answer(const void *bytes, size_t size)
-    {
-        write(streams.output, bytes, size);
-    }
-    void tell(const void *bytes, size_t size)
-    {
-        write(streams.error, bytes, size);
-    }
-    void tell(common::Buffer &text)
-    {
-        write(streams.error, text);
+        tell(text);
     }
     common::VspanRange<const std::string_view> given() const
     {
         return words;
     }
-    /* false: a stream took not all (a full disk, a closed pipe) */
-    bool all_written() const
-    {
-        return is_whole;
-    }
 
   private:
-    vxx::Streams streams;
     const command::Presentation &look;
     common::VspanRange<const std::string_view> words;
-    command::clang::Surface surface;
-    bool is_whole = true;
 };
 
 void compiled(void *context, const vroom::CompileJob &job,
@@ -297,27 +238,8 @@ bool commands_write(const vroom::Plan &plan, std::string_view path,
     return false;
 }
 
-/* "-" is a given file, which this process has on its standard input */
-void standard_input_give(vroom::Invocation &invocation, int stream)
-{
-    for (const vroom::Input &input : invocation.inputs) {
-        const auto *source = std::get_if<vroom::SourceInput>(&input);
-        if (!source || source->path != "-")
-            continue;
-        common::Owned<common::vector<char>> text;
-        vxx::stream_read(stream, text);
-        common::Owned<common::vector<vroom::GivenFile>> given;
-        given.push_back({.path = "-",
-                         .content = invocation.storage.text_copy(
-                             {text.data(), text.size()})});
-        invocation.given_files =
-            invocation.storage.array_copy<vroom::GivenFile>(given);
-        return;
-    }
-}
-
 Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
-                   const vxx::Streams &streams, Console &console)
+                   const driver::Streams &streams, Console &console)
 {
     vroom::Invocation &invocation = *parsed.invocation();
     /* (-working-directory may have changed it) */
@@ -330,7 +252,7 @@ Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
     console.say(absent);
     if (inputs != Status::Ok)
         return inputs;
-    standard_input_give(invocation, streams.input);
+    driver::standard_input_give(invocation, streams.input);
     vxx::DebugBundle bundle; /* (the plan points to its names) */
     vroom::Result<vroom::PreparedCommand> prepared =
         session.prepare(std::move(invocation));
@@ -358,18 +280,6 @@ Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
     return status;
 }
 
-int exit_status(Status status)
-{
-    switch (status) {
-    case Status::Ok:
-        return 0;
-    case Status::InternalError:
-        return 70; /* (EX_SOFTWARE, as clang) */
-    default:
-        return 1;
-    }
-}
-
 } // namespace
 
 namespace vxx
@@ -377,7 +287,7 @@ namespace vxx
 
 int program_run(const command::CommandLine &line, const Runner &runner)
 {
-    const Streams &streams = runner.streams;
+    const driver::Streams &streams = runner.streams;
     vroom::Files files({.directory = line.directory});
     vroom::Diagnostics diagnostics;
     vroom::Storage storage;
@@ -389,7 +299,7 @@ int program_run(const command::CommandLine &line, const Runner &runner)
     if (expanded != Status::Ok) {
         const command::Presentation plain;
         Console(line.words, plain, streams).say(diagnostics);
-        return exit_status(expanded);
+        return driver::exit_status(expanded);
     }
     command::CommandLine whole = line;
     whole.words = words;
@@ -411,7 +321,7 @@ int program_run(const command::CommandLine &line, const Runner &runner)
         console.time_say(port::clock_seconds() - start);
     if (status == Status::Ok && !console.all_written())
         status = Status::SystemFailed;
-    return exit_status(status);
+    return driver::exit_status(status);
 }
 
 } // namespace vxx

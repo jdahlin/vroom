@@ -27,7 +27,7 @@ using codegen::gen::X64LaneOperations;
 uint32_t CrateLowering::constant_words(const uint32_t *words, uint32_t count)
 {
     constexpr uint32_t align = 64, size = sizeof(uint32_t);
-    StaticData data;
+    StaticData data = {};
     data.bytes.resize(uint64_t{count} * size);
     for (uint32_t i = 0; i < count; i++)
         write_bytes(data, uint64_t{i} * size, words[i], size);
@@ -94,7 +94,7 @@ bool FunctionLowering::shuffle_numbers(const SignatureTypes &signature,
     if (!call_made || call_made->items.count != 3 ||
         call_made->items[2]->kind != Expression::Kind::Constant)
         return false;
-    StaticData data;
+    StaticData data = {};
     resize_to_zeros(data, program.layout_of(signature.parameters[2]).size);
     if (!crate.copy_constant(crate.symbol_named(*call_made->items[2]), data, 0))
         return false;

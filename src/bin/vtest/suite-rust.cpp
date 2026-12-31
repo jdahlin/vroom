@@ -24,6 +24,18 @@
  * in files of their own writes src/test/rust/NAME.d.  And two objects that each
  * have the same --extern crate link.
  *
+ * Its case library-image starts the vrustc beside vtest: -Zlibrary-image=FILE makes
+ * the file, uses it and makes it again for other options, and the program is each
+ * time the one that is made without it.
+ *
+ * Its case library-object starts the v++ there, for -Zbuild-library and
+ * -Zlibrary-object=FILE, with programs that are linked with that and run.
+ *
+ * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
+ * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
+ * what it is told of an error; and crates that are compiled once, whose objects a
+ * program is linked with.
+ *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
  * It needs the library of 1.101 (--sysroot=DIR among the --vflags).
@@ -35,6 +47,8 @@
 
 #include "collect.h"
 #include "collector.h"
+#include "port/file.h"
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -145,6 +159,162 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     collector_cases("rust-fail", collector, h, o, out);
 }
 
+/* the program of that name beside this one */
+char *built_compiler(const char *name = "v++")
+{
+    std::array<char, 4096> program{};
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return text_dup(name);
+    const char *slash = strrchr(program.data(), '/');
+    return text_format("%.*s/%s", static_cast<int>(slash - program.data()),
+                       program.data(), name);
+}
+
+/* whether it is an ELF program linked for a fixed address */
+bool is_at_fixed_address(const char *program)
+{
+    constexpr size_t type_at = 16;
+    size_t length = 0;
+    const char *bytes = file_text(program, &length);
+    return bytes && length > type_at &&
+           !memcmp(bytes,
+                   "\x7f"
+                   "ELF",
+                   4) &&
+           bytes[type_at] == 2 /* ET_EXEC */;
+}
+
+/* the v++ that is built, or the program called that, with these words; its exit
+   status, and with `output` what it writes there */
+int run_compiler(const common::vector<const char *> &words, const char *output,
+                 const char *name)
+{
+    common::vector<char *> argv;
+    argv.push_back(built_compiler(name));
+    for (const char *word : words)
+        argv.push_back(text_dup(word));
+    argv.push_back(nullptr);
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(argv[0], argv.data(), ".", fd);
+    port::file_close(fd);
+    return status;
+}
+
+int run_compiler(std::initializer_list<const char *> words, const char *output,
+                 const char *name = "v++")
+{
+    common::vector<const char *> all;
+    for (const char *word : words)
+        all.push_back(word);
+    return run_compiler(all, output, name);
+}
+
+/* SOURCE linked by the vrustc that is built, with BASE.image if `option` is not
+   null; which file the image is then (0: there is none), and in *is_same whether
+   the program is BASE.plain, that without one */
+uint64_t image_compile(const char *base, const char *source, const char *option,
+                       bool *is_same)
+{
+    const char *image = text_format("%s.image", base);
+    const char *plain = text_format("%s.plain", base);
+    const char *made = plain;
+    common::vector<const char *> words;
+    for (const char *word :
+         {"--crate-type=bin", "--edition=2021", "-Zno-library", source})
+        words.push_back(word);
+    if (option) {
+        made = text_format("%s.program", base);
+        words.push_back(option);
+        words.push_back(text_format("-Zlibrary-image=%s", image));
+    }
+    words.push_back("-o");
+    words.push_back(made);
+    unlink(made);
+    *is_same = false;
+    if (run_compiler(words, text_format("%s.output", base), "vrustc"))
+        return 0;
+    size_t length = 0, expected_length = 0;
+    const char *program = file_text(made, &length);
+    const char *expected = file_text(plain, &expected_length);
+    *is_same = program && expected && length == expected_length &&
+               !memcmp(program, expected, length);
+    port::FileStat st{};
+    if (port::path_stat(image, &st))
+        return 0;
+    return st.st_ino;
+}
+
+bool image_verify(const char *base, const char *source, char **detail)
+{
+    const bool is_fixed = is_at_fixed_address(built_compiler("vrustc"));
+    unlink(text_format("%s.image", base));
+    bool is_plain = false;
+    image_compile(base, source, nullptr, &is_plain);
+    bool is_same = false, is_same_again = false, is_same_other = false;
+    /* (the program has no contracts, but the library could) */
+    const uint64_t first =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same);
+    const uint64_t second =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same_again);
+    const uint64_t other =
+        image_compile(base, source, "-Zcontract-checks=yes", &is_same_other);
+    if (!is_plain || !is_same || !is_same_again || !is_same_other)
+        *detail = text_dup("the program differs with -Zlibrary-image");
+    else if (!is_fixed)
+        return true; /* (a compiler that has no images) */
+    else if (!first || first != second)
+        *detail = text_dup("the image is not there, or was made twice");
+    else if (other == first)
+        *detail = text_dup("the image is used with other options");
+    unlink(text_format("%s.image", base));
+    return !*detail;
+}
+
+/* the library's object, and programs that are linked with it: they write what
+   they do without it */
+bool library_verify(const char *base, const char *tests, char **detail)
+{
+    const char *object = text_format("%s.library.o", base);
+    const char *option = text_format("-Zlibrary-object=%s", object);
+    const char *program = text_format("%s.program", base);
+    const char *output = text_format("%s.output", base);
+    const char *source = text_format("%s/library/large.rs", tests);
+    if (run_compiler({"-Zbuild-library", "-O2", "-c", source, "-o", object},
+                     output)) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    for (const char *name :
+         {"library/large", "run/modules", "run/const-functions", "run/closures",
+          "run/constants-with-references"}) {
+        source = text_format("%s/%s.rs", tests, name);
+        if (run_compiler({"-O2", option, source, "-o", program}, output)) {
+            *detail = text_format("%s: %s", name, file_text(output, nullptr));
+            return false;
+        }
+        const std::array<char *, 2> argv = {text_dup(program), nullptr};
+        const int fd = port::file_create(output);
+        const int status = port::process_run_in(program, argv.data(), ".", fd);
+        port::file_close(fd);
+        const char *written = file_text(output, nullptr);
+        const char *expected =
+            file_text(text_format("%s/%s.expect", tests, name), nullptr);
+        if (status || !written || !expected ||
+            strcmp(written, strchr(expected, '\n') + 1) != 0) {
+            *detail = text_format("%s: exit status %d, it writes %s", name,
+                                  status, written);
+            return false;
+        }
+    }
+    /* (this library has the program's checks) */
+    if (!run_compiler({"-O0", option, source, "-o", program}, output) ||
+        !strstr(file_text(output, nullptr), "-Zbuild-library makes it")) {
+        *detail = text_dup("an object of other options is not refused");
+        return false;
+    }
+    return true;
+}
+
 void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust", h.source_root);
@@ -218,7 +388,184 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
          .format = ProbeFormat::Refusal,
          .expectation = text_format("%s/macros/broken-list.stderr", dir)});
 #endif
+    /* (the object is read as ELF, and the programs are run) */
+    if (strstr(h.triple, "linux")) {
+        const char *modules = text_format("%s/run/modules.rs", dir);
+        collector.test("library-image")
+            .source(modules)
+            .probe({.argv = {"v++", "-c", modules, "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .render_argument = modules,
+                    .checks = check_silent,
+                    .verify = image_verify});
+        const char *large = text_format("%s/library/large.rs", dir);
+        collector.test("library-object")
+            .source(large)
+            .probe({.argv = {"v++", "-c", large, "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .render_argument = dir,
+                    .checks = check_silent,
+                    .verify = library_verify});
+    }
     collector_cases("rust-depfile", collector, h, o, out);
+    free(dir);
+}
+
+/* whether the file has the text; if not, *detail says so */
+bool has_text(const char *path, const char *wanted, char **detail)
+{
+    const char *text = file_text(path, nullptr);
+    if (text && strstr(text, wanted))
+        return true;
+    *detail = text_format("%s is without %s: %s", path, wanted, text);
+    return false;
+}
+
+/* cargo's build of a crate, of a program with it, and of one that is wrong */
+bool cargo_verify(const char *base, const char *tests, char **detail)
+{
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const char *output = text_format("%s.output", base);
+    const char *used = text_format("used=%s/libused-1a.rmeta", directory);
+    const char *json = "--error-format=json";
+    const char *look = "--json=diagnostic-rendered-ansi,artifacts";
+    const char *library = "-Zno-library";
+    if (run_compiler({"--crate-name", "used", "--edition=2021",
+                      text_format("%s/used.rs", tests), json, look,
+                      "--crate-type", "lib", "--emit=dep-info,metadata,link",
+                      "-C", "extra-filename=-1a", "--cfg", R"(feature="large")",
+                      "--out-dir", directory, library},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    if (!has_text(output, R"("emit":"metadata")", detail) ||
+        !has_text(output, R"("emit":"link")", detail) ||
+        !has_text(text_format("%s/used-1a.d", directory), "/inner.rs", detail))
+        return false;
+    const char *program = text_format("%s/app-2b", directory);
+    if (run_compiler({"--crate-name", "app", "--edition=2021",
+                      text_format("%s/app.rs", tests), json, look,
+                      "--crate-type", "bin", "--emit=dep-info,link", "-C",
+                      "extra-filename=-2b", "--extern", used, "--out-dir",
+                      directory, library},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    const std::array<char *, 2> argv = {text_dup(program), nullptr};
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(program, argv.data(), ".", fd);
+    port::file_close(fd);
+    if (status || !has_text(output, "large 42\n", detail))
+        return false;
+    if (!run_compiler({"--crate-name", "wrong", "--edition=2021",
+                       text_format("%s/wrong.rs", tests), json, look,
+                       "--crate-type", "lib", "--emit=metadata", "--out-dir",
+                       directory, library},
+                      output, "vrustc")) {
+        *detail = text_dup("a crate with an error is not refused");
+        return false;
+    }
+    return has_text(output, R"("level":"error")", detail) &&
+           has_text(output, R"("code":"E0425")", detail) &&
+           has_text(output, R"("line_start":4)", detail);
+}
+
+/* one crate of linked_verify's; false: *detail has why */
+bool crate_compile(const char *directory, const char *tests, const char *name,
+                   const char *type, const char *emits,
+                   std::initializer_list<const char *> uses, char **detail)
+{
+    const char *output = text_format("%s/linked.output", directory);
+    const char *object =
+        text_format("-Zlibrary-object=%s/library.o", directory);
+    common::vector<const char *> words;
+    for (const char *word :
+         {"--crate-name", name, "--edition=2021", "--crate-type", type,
+          "--out-dir", directory, "-Zno-library", object, emits,
+          static_cast<const char *>(text_format("%s/%s.rs", tests, name))})
+        words.push_back(word);
+    for (const char *use : uses) {
+        words.push_back("--extern");
+        words.push_back(use);
+    }
+    if (!run_compiler(words, output, "vrustc"))
+        return true;
+    *detail = file_text(output, nullptr);
+    return false;
+}
+
+/* a crate's object is used by another crate and by the program with both */
+bool linked_verify(const char *base, const char *tests, char **detail)
+{
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const char *output = text_format("%s/linked.output", directory);
+    const char *both = "--emit=metadata,link";
+    if (run_compiler({"-Zno-library", "-Zbuild-library",
+                      text_format("%s/used.rs", tests), "-o",
+                      text_format("%s/library.o", directory)},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    /* (cargo names the .rmeta to libraries and the .rlib to programs) */
+    if (!crate_compile(directory, tests, "shared", "lib", both, {}, detail) ||
+        !crate_compile(directory, tests, "between", "lib", both,
+                       {text_format("shared=%s/libshared.rmeta", directory)},
+                       detail) ||
+        !crate_compile(directory, tests, "linked", "bin", "--emit=link",
+                       {text_format("shared=%s/libshared.rlib", directory),
+                        text_format("between=%s/libbetween.rlib", directory)},
+                       detail))
+        return false;
+    /* (it has a mark only when shared's object was used) */
+    constexpr std::string_view mark = "__rust_crate_between_";
+    size_t size = 0;
+    const char *archive =
+        file_text(text_format("%s/libbetween.rlib", directory), &size);
+    if (!archive || !std::string_view(archive, size).contains(mark)) {
+        *detail = text_dup("the crate between has no object that is used");
+        return false;
+    }
+    const char *program = text_format("%s/linked", directory);
+    const std::array<char *, 2> argv = {text_dup(program), nullptr};
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(program, argv.data(), ".", fd);
+    port::file_close(fd);
+    return !status && has_text(output, "1 12 7 20\nthing\n", detail);
+}
+
+void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/rust/cargo", h.source_root);
+    const char *used = text_format("%s/used.rs", dir);
+    Collector collector;
+    /* (the program is run) */
+    if (strstr(h.triple, "linux")) {
+        collector.test("crate-and-program")
+            .source(used)
+            .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib", used},
+                    .expectation = "",
+                    .render_argument = dir,
+                    .checks = check_silent,
+                    .verify = cargo_verify});
+        const char *shared = text_format("%s/shared.rs", dir);
+        collector.test("linked-crates")
+            .source(shared)
+            .probe(
+                {.argv = {"v++", "-fsyntax-only", "--crate-type=lib", shared},
+                 .expectation = "",
+                 .render_argument = dir,
+                 .checks = check_silent,
+                 .verify = linked_verify});
+    } else
+        collector.drop(text_dup("crate-and-program: links for Linux"));
+    collector_cases("rust-cargo", collector, h, o, out);
     free(dir);
 }
 
@@ -277,6 +624,14 @@ Suite depfile_suite = {.name = "rust-depfile",
                        .collect = collect_rust_depfile,
                        .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
+
+Suite cargo_suite = {.name = "rust-cargo",
+                     .covers = "src/bin/vrustc src/command src/test/rust/cargo",
+                     .about = "crates compiled as cargo has them compiled, by "
+                              "vrustc (src/test/rust/cargo)",
+                     .collect = collect_rust_cargo,
+                     .snapshot = true};
+SuiteRegistration cargo_registration(&cargo_suite);
 
 Suite macros_suite = {.name = "rust-macros",
                       .covers = "src/frontend/rust src/test/rust/macros",

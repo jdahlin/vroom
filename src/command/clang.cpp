@@ -16,6 +16,7 @@
 #include "clang-options.h"
 #include "clang-reading.h"
 #include "clang-unseen.h"
+#include "help-table.h"
 #include "rust-options.h"
 #include "target-triple.h"
 #include "text.h"
@@ -650,32 +651,6 @@ static void finish(Reading &reading, std::string_view triple,
     unknown_warnings_warn(reading);
     ignored_options_warn(reading);
     unimplemented_warn(reading);
-}
-
-template <size_t N>
-static void help_table_print(const OptionTable<Reading, N> &table,
-                             common::Buffer &text)
-{
-    constexpr size_t column = 30;
-    for (const Option<Reading> &option : table.all()) {
-        if (option.help.empty())
-            continue;
-        const size_t start = text.n;
-        common::buffer_append(&text, "  ");
-        common::buffer_append(&text, option.dashes == Dashes::One ? "" : "-");
-        common::buffer_append(&text, table.prefix());
-        common::buffer_append(&text, option.name);
-        common::buffer_append(&text, form_separator(option.form));
-        common::buffer_append(&text, option.value);
-        while (text.n < start + column)
-            common::buffer_append(&text, " ");
-        common::buffer_append(&text, option.help);
-        for (size_t i = 0; i < option.choices.count; i++) {
-            common::buffer_append(&text, i ? ", " : ": ");
-            common::buffer_append(&text, option.choices.names[i]);
-        }
-        common::buffer_append(&text, "\n");
-    }
 }
 
 void help_print(common::Buffer &text, bool with_developer_options)

@@ -879,7 +879,9 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
     }
     /* (what == is given it borrows) */
     Value left, right;
-    if (program.unsized_tail(t)) {
+    /* (what has no size may have a destructor all the same) */
+    if (program.unsized_tail(t) ||
+        (form_of(t) != Form::Memory && program.needs_drop(t))) {
         t = types.reference(t, false);
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});

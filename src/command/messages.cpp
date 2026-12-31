@@ -1,5 +1,5 @@
 /*
- * clang-diagnostics.cpp: messages for people, editors and programs.
+ * messages.cpp: messages for people, editors and programs.
  *
  *   In file included from a.c:1:
  *   a.h:3:9: warning: unused variable 'x' [-Wunused-variable]
@@ -16,15 +16,16 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "command/clang.h"
+#include "command/messages.h"
 #include "common/region.h"
 #include "common/vector.h"
 #include "diag/diag.h"
 #include "frontend/lex/lex.h"
 #include "port/memory.h"
+#include "port/path.h"
 #include "vroom/kept.h"
 
-namespace command::clang
+namespace command
 {
 
 using vroom::Diagnostic;
@@ -578,8 +579,18 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
                        const Presentation &presentation, const Surface &surface,
                        common::Buffer &text)
 {
+    diagnostics_print(diagnostics, diagnostics.all(), origin, presentation,
+                      surface, text);
+}
+
+void diagnostics_print(const vroom::Diagnostics &diagnostics,
+                       common::VspanRange<const Diagnostic> shown,
+                       const MessageOrigin &origin,
+                       const Presentation &presentation, const Surface &surface,
+                       common::Buffer &text)
+{
     const bool is_text = presentation.format == DiagnosticFormat::Text;
-    if (diagnostics.all().empty() && presentation.sarif_path.empty() &&
+    if (shown.empty() && presentation.sarif_path.empty() &&
         presentation.html_path.empty() &&
         presentation.format != DiagnosticFormat::Sarif)
         return;
@@ -628,7 +639,7 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
     diag::Engine engine{};
     diag::engine_open(&engine, &options, &Texts::map, &texts, &memory);
     Printer printer = {.text = text, .surface = surface};
-    for (const Diagnostic &diagnostic : diagnostics.all()) {
+    for (const Diagnostic &diagnostic : shown) {
         if (is_text && diagnostic.location.path.empty() &&
             !diagnostic.is_of_source) {
             diag::pending_text_flush(&engine);
@@ -672,4 +683,4 @@ void totals_print(const Totals &totals, common::Buffer &text)
         printer.add({" generated.\n"});
 }
 
-} // namespace command::clang
+} // namespace command

@@ -55,13 +55,6 @@ Name Unit::intern(const char *text)
     return intern(text, static_cast<uint32_t>(strlen(text)));
 }
 
-bool Unit::is_named(Name name, const char *text) const
-{
-    const NameEntry &entry = names[name.id];
-    return entry.length == strlen(text) &&
-           !memcmp(entry.text, text, entry.length);
-}
-
 /* ---- source texts ---- */
 
 /* the last that the path begins with, by whole names */
@@ -187,6 +180,8 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
     if (!port::path_stat(joined.data(), &st)) {
         sources[source].device = st.st_dev;
         sources[source].file = st.st_ino;
+        sources[source].size = st.st_size;
+        sources[source].modified = st.st_mtim;
     }
     return true;
 }
@@ -432,6 +427,36 @@ void Unit::error(Location at, const char *code, const char *format, ...)
 void Unit::unsupported(Location at, const char *what)
 {
     error(at, nullptr, "%s is not supported yet", what);
+}
+
+uint64_t Unit::block_number(const Module &block)
+{
+    /* (the crate's name is that of another compilation: a part of one) */
+    if (!block.in_core && !block.root()->name)
+        return ++blocks_numbered;
+    uint64_t number = 0;
+    Location at = block.at;
+    while (true) {
+        const SourceText *of = nullptr;
+        for (const SourceText &source : sources)
+            if (at.at >= source.base && at.at - source.base <= source.length)
+                of = &source;
+        uint32_t base = 0;
+        if (of) {
+            base = of->base;
+            const std::string_view path = of->path;
+            number = common::hash_combine(
+                number, common::digest_xxh3(path.data(), path.size()));
+        }
+        number = common::hash_combine(number, at.at - base);
+        if (!at.expansion)
+            break;
+        at = expansions[at.expansion].call;
+    }
+    /* (a macro may write one of its arguments twice) */
+    while (!number || !library_blocks.insert(number).second)
+        number++;
+    return number;
 }
 
 } // namespace rust

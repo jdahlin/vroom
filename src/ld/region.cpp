@@ -70,7 +70,9 @@ static bool is_given(const void *p)
 
 void region_unmap(const void *p, size_t n)
 {
-    if (ld::is_given(p))
+    /* (the output's image is null once it is written.  The addresses from 0 on
+       are the program's own, where it is not position-independent) */
+    if (!p || ld::is_given(p))
         return;
     {
         VLOCK(ld::region_arenas_lock);

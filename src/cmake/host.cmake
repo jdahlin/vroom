@@ -11,7 +11,7 @@ if(CMAKE_HOST_WIN32)
   set(host_libs kernel32 user32 psapi ws2_32)
   set(host_cpu_default "")
 elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-  # no clang's headers: vroom's own, laid out as an installed vroom has them (bin/v++/process-line.cpp)
+  # no clang's headers: vroom's own, laid out as an installed vroom has them (bin/driver/process-line.cpp)
   file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/resource")
   file(CREATE_LINK "${SRC}/headers" "${CMAKE_BINARY_DIR}/resource/headers" SYMBOLIC)
   set(host_defs -D_DARWIN_C_SOURCE "-DVCC_RESDIR=\"${CMAKE_BINARY_DIR}/resource/include\"")
@@ -46,7 +46,7 @@ else()
   get_filename_component(compiler_real "${CMAKE_C_COMPILER}" REALPATH)
   get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
   get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
-  # laid out as an installed vroom has them (bin/v++/process-line.cpp): that compiler's headers in include/, vroom's
+  # laid out as an installed vroom has them (bin/driver/process-line.cpp): that compiler's headers in include/, vroom's
   # own in headers/, which arm64 searches first
   file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/resource")
   file(CREATE_LINK "${SRC}/headers" "${CMAKE_BINARY_DIR}/resource/headers" SYMBOLIC)

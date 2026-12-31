@@ -702,7 +702,7 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run,
        changed is not a constant, except in one) */
     if (!layout.size || (!is_run && !is_shareable(e)))
         return 0;
-    StaticData data;
+    StaticData data = {};
     data.is_run = is_run || is_promotable(e);
     data.may_fail = !is_run;
     data.is_static = is_changed;
@@ -722,7 +722,7 @@ Symbol CrateLowering::evaluated(Expression &e, Type *t)
         program.unit.hushed++;
         return 0;
     }
-    StaticData data;
+    StaticData data = {};
     data.is_run = true;
     resize_to_zeros(data, layout.size);
     const uint32_t errors = program.unit.failures();
@@ -842,7 +842,7 @@ Symbol CrateLowering::associated_symbol(Type *own, Type *t)
         return 0;
     }
     const Layout &layout = program.layout_of(t);
-    StaticData data;
+    StaticData data = {};
     resize_to_zeros(data, layout.size);
     own->value = Type::Value::Running;
     run_associated(own, t, data);
@@ -868,7 +868,7 @@ Symbol CrateLowering::static_symbol(Constant &c)
         mangle_static(program, c, name);
     if (c.is_weak) {
         /* (the static is ours: the address of what has its name) */
-        StaticData weak;
+        StaticData weak = {};
         resize_to_zeros(weak, layout.size);
         weak.addresses.push_back(
             {.offset = 0,
@@ -890,12 +890,25 @@ Symbol CrateLowering::static_symbol(Constant &c)
     }
     const bool is_constant =
         !c.is_mutable && !c.placement.is_thread && !program.has_cell(c.type);
-    StaticData data;
+    StaticData data = {};
     data.is_run = true;
     data.is_static = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
+    /* (a constant's data may be asked for: the program has its own) */
+    const bool is_ours = c.module->is_compiled(program.unit.root);
+    if (!is_constant && !is_ours && library.has(name)) {
+        c.symbol = object.declare_data(name, layout.size, align);
+        if (c.placement.is_thread)
+            object.make_thread(c.symbol);
+        return c.symbol;
+    }
+    /* (two of it would be two values) */
+    if (!is_constant && library.has_crate(c.module->root()))
+        program.unit.unsupported(c.at,
+                                 "a static that its crate's object is without");
     const bool is_global =
         c.link_name || c.placement.is_weak ||
+        is_for_others(program.unit, *c.module) ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), align, is_global,

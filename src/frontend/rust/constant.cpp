@@ -933,6 +933,10 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         unit.hushed++;
         return types.unknown();
     }
+    if (const auto found = constants_found.find(&e);
+        found != constants_found.end() && found->second.of == of)
+        return found->second.value;
+    const Type *const wanted_type = of;
     const Expression *named = &e;
     uint32_t braces = 0;
     while (named->kind == Expression::Kind::Block &&
@@ -1052,8 +1056,12 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         return types.unknown();
     }
     switch (done) {
-    case Evaluation::Done:
-        return types.constant(of, value);
+    case Evaluation::Done: {
+        Type *result = types.constant(of, value);
+        if (sees_none && named->kind != Expression::Kind::Integer)
+            constants_found[&e] = {.of = wanted_type, .value = result};
+        return result;
+    }
     case Evaluation::NotConstant:
         unit.unsupported(e.at, "this expression as a type's constant");
         break;

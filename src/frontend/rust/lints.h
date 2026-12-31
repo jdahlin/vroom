@@ -56,6 +56,7 @@ enum class Lint : uint8_t {
     KeywordIdents2024,
     AbsolutePaths,
     UnusedExternCrates,
+    UselessDeprecated,
     RenamedLints,
     UnknownLints,
     LetUnderscoreLock,

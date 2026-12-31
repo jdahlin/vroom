@@ -2,14 +2,23 @@
 # ---- the tools (make vcc) ----
 # vcc and v++: clang's and clang++'s command line on the library (vroom/).  One program: its name says which.
 # What runs one command is vtest's too
-vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/process-line.cpp
-  bin/v++/debug-bundle.cpp)
+vcc_objects(driver SOURCES bin/driver/process-line.cpp bin/driver/output.cpp)
+vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/debug-bundle.cpp)
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
 vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
+# vrustc: rustc's command line on the library
+vcc_objects(vrustc_main SOURCES bin/vrustc/vrustc.cpp)
+set(vrustc_ld ${vxx_ld})
+# at a fixed address: Rust's library is mapped as an earlier process left it, with
+# pointers into the compiler's own data (frontend/rust/library-image.h)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vrustc_ld -no-pie)
+endif()
+vcc_tool(vrustc HOST_LIBS OBJECTS vrustc_main driver ${VROOM_OBJ} LINK_FLAGS ${vrustc_ld})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/binary-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
@@ -77,7 +86,7 @@ vcc_objects(vtest_main SOURCES ${vtest_files})
 # which their declarations go by, so that vbuild --share-headers can share)
 target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files vxx_in_process vxx_program ${VROOM_OBJ}
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files vxx_in_process vxx_program driver ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
 else()
@@ -150,16 +159,16 @@ vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main 
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # command-lines-test: v++ on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
-vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main vxx_in_process vxx_program ${VROOM_OBJ}
+vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main vxx_in_process vxx_program driver ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # windows-arm64-image-test: an arm64 Windows program linked by vlink, followed through its image
 vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
-vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main vxx_in_process vxx_program ${VROOM_OBJ}
+vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main vxx_in_process vxx_program driver ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # link-time-test: programs of -flto's objects, linked by vlink and by the library, and run
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   vcc_objects(link_time_test_main SOURCES test/driver/link-time-test.cpp)
-  vcc_tool(link-time-test HOST_LIBS OBJECTS link_time_test_main vxx_in_process vxx_program ${VROOM_OBJ}
+  vcc_tool(link-time-test HOST_LIBS OBJECTS link_time_test_main vxx_in_process vxx_program driver ${VROOM_OBJ}
     LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
   set(link_time_test_dep link-time-test)
 endif()
@@ -196,6 +205,10 @@ vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main ${VROOM_OB
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
 vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main ${VROOM_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# rustc-command-test: the same for rustc's, and the records of crates
+vcc_objects(rustc_command_test_main SOURCES test/command/rustc-command-test.cpp)
+vcc_tool(rustc-command-test HOST_LIBS OBJECTS rustc_command_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
