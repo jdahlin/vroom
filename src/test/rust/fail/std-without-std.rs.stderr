@@ -1,0 +1,6 @@
+std-without-std.rs:3:9: error: unresolved import `std` [E0432]
+    3 | pub use std::mem;
+      |         ^
+std-without-std.rs:6:5: error: failed to resolve: use of undeclared type or module `std` [E0433]
+    6 |     std::mem::size_of::<u8>() + core::mem::size_of::<u8>()
+      |     ^

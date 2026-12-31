@@ -905,10 +905,50 @@ void Parser::stability(Attributes &given, bool is_stable)
     skip_attribute_arguments();
 }
 
+/* whether the token at n begins an item or `let`: a `,` is inside of it */
+bool Parser::has_commas(uint32_t n) const
+{
+    if (tokens[n].kind == TokenKind::Pub) {
+        n++;
+        if (tokens[n].kind == TokenKind::LeftParenthesis)
+            n = closing(n) + 1;
+    }
+    for (; n + 1 < tokens.count; n++) {
+        const Token &next = tokens[n + 1];
+        const bool is_named = next.kind == TokenKind::Identifier ||
+                              next.kind == TokenKind::OpenGroup;
+        switch (tokens[n].kind) {
+        case TokenKind::Impl:
+        case TokenKind::Let:
+            return true;
+        case TokenKind::Fn:
+        case TokenKind::Struct:
+        case TokenKind::Enum:
+        case TokenKind::Trait:
+        case TokenKind::Type:
+        case TokenKind::Static:
+            return is_named;
+        case TokenKind::Const:
+            if (is_named)
+                return true;
+            break;
+        case TokenKind::Unsafe:
+        case TokenKind::Async:
+        case TokenKind::Extern:
+        case TokenKind::String:
+            break;
+        default:
+            return unit.is_named(tokens[n].name, "union") && is_named;
+        }
+    }
+    return false;
+}
+
 /* the last token of the item, statement, field or arm that is next: a `;`, a
    `,`, or what closes its braces */
 uint32_t Parser::item_end() const
 {
+    const bool is_whole = has_commas(position);
     const TokenKind first = tokens[position].kind;
     /* (these have a value, which may have braces) */
     const bool has_value =
@@ -919,7 +959,8 @@ uint32_t Parser::item_end() const
         const TokenKind kind = tokens[n].kind;
         if (kind == TokenKind::End || closes(kind))
             return n;
-        if (kind == TokenKind::Semicolon || kind == TokenKind::Comma)
+        if (kind == TokenKind::Semicolon ||
+            (kind == TokenKind::Comma && !is_whole))
             return n;
         is_arm = is_arm || kind == TokenKind::FatArrow;
         if (!opens(kind))
@@ -3561,8 +3602,9 @@ void Parser::use_declaration(Visibility visible)
     expect(TokenKind::Semicolon);
 }
 
-/* `extern crate name as other;` at a crate's root: other in all of it */
-void Parser::name_crate(Name name, Name other)
+/* `extern crate name as other;` at a crate's root, other in all of it.  by: it, or
+   null when it is only looked at */
+void Parser::name_crate(Name name, Name other, Import *by)
 {
     const Definitions *crate = unit.extern_named(scope, name);
     Module *known = nullptr;
@@ -3574,7 +3616,9 @@ void Parser::name_crate(Name name, Name other)
         return;
     if (!scope->crates)
         scope->crates = unit.pool.make<Module>();
-    unit.define(scope->crates, other)->submodule = known;
+    Definitions *made = unit.define(scope->crates, other);
+    made->submodule = known;
+    made->binding(Namespace::Type).by = by;
 }
 
 /* extern crate core as c; */
@@ -3613,7 +3657,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
     unit.add(i);
     expect(TokenKind::Semicolon);
     if (!scope->parent && i->name)
-        name_crate(named.name, i->name);
+        name_crate(named.name, i->name, i);
     if (!scope->in_core)
         unit.extern_crates.push_back(
             {.import = i, .has_macros = given.keeps_macros});
@@ -3695,7 +3739,7 @@ void Parser::find_macro_crates()
                 name = identifier();
             if (!given.is_left_out && take(TokenKind::As) && !at_word("_") &&
                 at(TokenKind::Identifier))
-                name_crate(name, current.name);
+                name_crate(name, current.name, nullptr);
             if (!given.is_left_out && given.keeps_macros)
                 macro_crate(given, name, where);
         }

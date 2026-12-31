@@ -177,6 +177,10 @@ const Definitions *Unit::crate_named(const Module *scope, Name name) const
     if (top->crates)
         if (const Definitions *d = definitions(top->crates, name))
             return d;
+    /* (reference.names.preludes.extern.no_std: there, `extern crate` alone
+       names it) */
+    if (top->has_no_standard && !scope->in_core && is_named(name, "std"))
+        return nullptr;
     return extern_named(scope, name);
 }
 

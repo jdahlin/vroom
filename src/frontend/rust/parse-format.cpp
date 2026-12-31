@@ -215,7 +215,9 @@ void FormatParser::flags(FormatPiece &piece)
     uint32_t length = 0;
     const uint32_t first = character(0, length);
     char align = peek(length);
-    if (first && (align == '<' || align == '^' || align == '>')) {
+    /* (NUL is a character as others are) */
+    if (at < string.literal->text.count &&
+        (align == '<' || align == '^' || align == '>')) {
         piece.fill = first;
         at += length + 1;
     } else {

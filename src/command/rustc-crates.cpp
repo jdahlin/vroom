@@ -234,6 +234,10 @@ static void link_finish(Command &command,
             gnu_linker::word_read(linker, word);
     for (const std::string_view word : words)
         gnu_linker::word_read(linker, word);
+    /* (Rust's own crate libc asks for it) */
+    if (target.system == vroom::System::Linux)
+        for (const std::string_view word : {"--as-needed", "-lm"})
+            gnu_linker::word_read(linker, word);
     invocation.link.output = command.outputs.program;
     if (!linker.kind && target.system == vroom::System::Linux) {
         linker.kind = vroom::LinkOutput::PositionIndependentExecutable;
@@ -253,6 +257,17 @@ Status crates_find(Command &command, vroom::Files &files,
     vroom::Storage &storage = invocation.storage;
     if (!command.is_compiled())
         return Status::Ok;
+    /* (rustup's component is a directory of the toolchain's) */
+    const std::string_view sysroot = command.library.sysroot;
+    if (!files.exists(storage.text_join(
+            {sysroot, "/lib/rustlib/src/rust/library/core/src/lib.rs"})))
+        return vroom::refuse(
+            diagnostics, Status::Failed, "library",
+            {"can't find crate for `std`: the sources of Rust's library are "
+             "not in `",
+             sysroot,
+             "/lib/rustlib/src/rust` (`rustup component add rust-src` "
+             "puts them in a toolchain, which --sysroot=DIR names)"});
     Finder finder(invocation.directory, storage, files, diagnostics);
     finder.program_add(command.crate);
     if (finder.status != Status::Ok)
