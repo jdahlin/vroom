@@ -32,7 +32,8 @@
  * allocator ends in `if (ptr != NULL) return ptr;`, behind the way that took ptr off a list and one that did not.
  *
  * What an earlier comparison of a number with a constant says of another one is known too: x >= 0 is not -4.  CPython's
- * dictionary lookup hands a found index to such a test, and the next one asks whether it is negative.
+ * dictionary lookup hands a found index to such a test, and the next one asks whether it is negative.  Not where the way is one
+ * half of an interval test and another way in stays open (way_is_half).
  *
  * m is not the header of a loop: a way into the loop past the header makes two entries of it.
  */
@@ -290,8 +291,6 @@ Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c,
         if (f->blocks[b].predecessor_count == 1)
             known =
                 side_known(f, f->extra[f->blocks[b].predecessor_first], b, c);
-    if (known == Known::No)
-        known = way_implies(f, p, m, c);
     if (known == Known::No && accesses &&
         f->insns[c.value].type == vir::Type::Ptr && way_accesses(f, p, c.value))
         known = c.inverted ? Known::False : Known::True;
@@ -316,6 +315,31 @@ bool way_is_choice(const vir::Function *f, uint32_t p, uint32_t m)
     const vir::Insn &out = f->insns[vir::block_terminator(f, other)];
     return other == m || (f->blocks[other].insn_count == 1 &&
                           out.op == vir::Op::Br && out.a == m);
+}
+
+/* the way from p into m is one half of an interval test, whose other half goes to m too (`lo <= x && x <= hi`, else m):
+   condition-merge makes one comparison of the two when both still go to one place */
+bool way_is_half(const vir::Function *f, uint32_t p, uint32_t m)
+{
+    const vir::Block &k = f->blocks[m];
+    const vir::Insn &from = f->insns[vir::block_terminator(f, p)];
+
+    if (from.op != vir::Op::Brif)
+        return false;
+    const uint32_t value = comparison_of(f, condition_of(f, from.a)).value;
+    for (uint32_t i = 0; value && i < k.predecessor_count; i++) {
+        const uint32_t q = f->extra[k.predecessor_first + i];
+        const vir::Insn &out = f->insns[vir::block_terminator(f, q)];
+
+        if (q == p || out.op != vir::Op::Brif ||
+            comparison_of(f, condition_of(f, out.a)).value != value)
+            continue;
+        /* (the later one of the two only tests) */
+        if (((out.b == p || out.c == p) && f->blocks[p].insn_count <= 2) ||
+            ((from.b == q || from.c == q) && f->blocks[q].insn_count <= 2))
+            return true;
+    }
+    return false;
 }
 
 /* the ways in that take the copy can: copy_make gives a br or a brif its new target, and nothing
@@ -440,6 +464,8 @@ bool thread_find(vir::Function *f, uint32_t m, bool accesses, Thread *way)
         return false;
     const Condition c = condition_of(f, f->insns[t].a);
 
+    std::array<bool, THREAD_WAYS_MAX> implied = {};
+
     *way = Thread{.block = m, .ways = k.predecessor_count};
     for (uint32_t i = 0; i < way->ways; i++) {
         const uint32_t p = f->extra[k.predecessor_first + i];
@@ -447,11 +473,17 @@ bool thread_find(vir::Function *f, uint32_t m, bool accesses, Thread *way)
         if (vir::block_dominates(f, m, p))
             return false;
         way->known[i] = way_known(f, p, m, c, accesses);
+        if (way->known[i] == Known::No) {
+            way->known[i] = way_implies(f, p, m, c);
+            implied[i] = way->known[i] != Known::No;
+        }
         way->count[static_cast<size_t>(way->known[i])]++;
     }
     for (uint32_t i = 0; i < way->ways && way->of(Known::No); i++) {
+        const uint32_t p = f->extra[k.predecessor_first + i];
+
         if (way->known[i] == Known::No ||
-            !way_is_choice(f, f->extra[k.predecessor_first + i], m))
+            (!way_is_choice(f, p, m) && !(implied[i] && way_is_half(f, p, m))))
             continue;
         way->count[static_cast<size_t>(way->known[i])]--;
         way->count[static_cast<size_t>(Known::No)]++;
