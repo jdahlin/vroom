@@ -35,4 +35,17 @@ and has the library trait shortcuts below.  Linking the parts takes another 0.06
   resolution's winners could save by skipping them; it was not written.
 - A bump allocator and huge pages: at most 3 %, not worth it.
 
+## Where one thread's time goes
+| Up to | seconds |
+|---|---|
+| the front end (`-fsyntax-only`) | 0.94 |
+| an object at `-O0` | 2.34 |
+| at `-O1` | 3.71 |
+| at `-O2` | 3.83 |
+
+So the front end is a quarter of `-O2`.  Without it the rest, 2.9 s, is still twice
+FTLC's 1.38 s for everything.  With six code generation threads it is half: 0.94 of
+1.95 s.  Neither profile has a hot spot: no function has over 2.6 % of the front end,
+and `canon_dominated`, the largest at `-O2`, has 5.4 % of that.
+
 No test suite has run on this branch.
