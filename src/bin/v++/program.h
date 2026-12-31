@@ -10,20 +10,16 @@
 #ifndef VCC_BIN_VXX_PROGRAM_H
 #define VCC_BIN_VXX_PROGRAM_H
 
+#include "../driver/output.h"
 #include "command/command.h"
 #include "vroom/session.h"
 
 namespace vxx
 {
 
-/* descriptors, open for as long as the command runs */
-struct Streams {
-    int input = 0, output = 1, error = 2;
-};
-
 /* what a command is run by */
 struct Runner {
-    Streams streams;
+    driver::Streams streams;
     /* a session for many commands; null: one that ends with this command */
     vroom::Session *shared = nullptr;
     /* nothing of this process comes after the command: what its files took is

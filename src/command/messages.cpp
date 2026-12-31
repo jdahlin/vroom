@@ -1,5 +1,5 @@
 /*
- * clang-diagnostics.cpp: messages for people, editors and programs.
+ * messages.cpp: messages for people, editors and programs.
  *
  *   In file included from a.c:1:
  *   a.h:3:9: warning: unused variable 'x' [-Wunused-variable]
@@ -16,15 +16,16 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "command/clang.h"
+#include "command/messages.h"
 #include "common/region.h"
 #include "common/vector.h"
 #include "diag/diag.h"
 #include "frontend/lex/lex.h"
 #include "port/memory.h"
+#include "port/path.h"
 #include "vroom/kept.h"
 
-namespace command::clang
+namespace command
 {
 
 using vroom::Diagnostic;
@@ -672,4 +673,4 @@ void totals_print(const Totals &totals, common::Buffer &text)
         printer.add({" generated.\n"});
 }
 
-} // namespace command::clang
+} // namespace command

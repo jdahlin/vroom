@@ -1451,7 +1451,7 @@ void prints(const vroom::Diagnostic &diagnostic,
         diagnostics.source_add(source);
     diagnostics.add(diagnostic);
     common::Buffer text = {};
-    command::clang::diagnostics_print(diagnostics, {}, look,
+    command::diagnostics_print(diagnostics, {}, look,
                                       {.program = "v"}, text);
     const std::string_view made = {text.p, text.n};
     if (made != expected) {
@@ -1530,10 +1530,10 @@ void messages_are_printed()
     two.add({.severity = vroom::Severity::Warning, .message = "w"});
     two.add({.severity = vroom::Severity::Error, .message = "e"});
     two.add({.severity = vroom::Severity::Error, .message = "e"});
-    command::clang::Totals totals;
-    command::clang::totals_add(two, totals);
+    command::Totals totals;
+    command::totals_add(two, totals);
     common::Buffer text = {};
-    command::clang::totals_print(totals, text);
+    command::totals_print(totals, text);
     check(std::string_view(text.p, text.n) ==
               "1 warning and 2 errors generated.\n",
           "how many there were");

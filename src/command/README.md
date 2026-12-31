@@ -35,7 +35,7 @@ graph and parses the commands in it with these.
 | `clang-reading.h` | what the rows write to |
 | `clang.cpp` | the loop over the words, and what depends on several of them |
 | `clang-answers.cpp` | `-print-search-dirs` and what `-v` says of the toolchain |
-| `clang-diagnostics.cpp` | messages as clang prints them |
+| `messages.cpp` | messages as clang prints them, for every front end (`command/messages.h`) |
 | `response-file.cpp` | the words in an `@FILE` |
 | `clang-sources.cpp` | the inputs: their languages and the names of their outputs |
 | `clang-warnings.cpp` | what a command asks for in vain |

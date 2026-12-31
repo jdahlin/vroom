@@ -10,6 +10,7 @@
 #define VCC_COMMAND_CLANG_H
 
 #include "command/command.h"
+#include "command/messages.h"
 #include "common/buffer.h"
 #include "vroom/plan.h"
 #include "vroom/toolchain.h"
@@ -24,40 +25,6 @@ namespace command::clang
 /* --help: the options, from the tables that parse them; --help-hidden: also
    those for vroom's own developers */
 void help_print(common::Buffer &text, bool with_developer_options = false);
-
-/* what the messages are written on, as the program found it */
-struct Surface {
-    std::string_view program = "clang"; /* what a message of no file is from */
-    bool color = false;
-};
-
-/* of whom the messages are: a source's compile */
-struct MessageOrigin {
-    std::string_view directory; /* of the files that are written */
-    std::string_view source;    /* as the command names it */
-    common::VspanRange<const std::string_view> words; /* the command's */
-    bool cxx_keywords = false;                        /* to color */
-    bool c23_keywords = false;
-};
-
-/* A command's own messages, and those of its link, added to `text` as clang
-   writes them: a line each, with the program's name where there is no place */
-void messages_print(const vroom::Diagnostics &diagnostics,
-                    const Surface &surface, common::Buffer &text);
-
-/* A compile's, in the format and style that `presentation` has.  Writes the
-   files that it asks for, and with fixes_applied changes the sources */
-void diagnostics_print(const vroom::Diagnostics &diagnostics,
-                       const MessageOrigin &origin,
-                       const Presentation &presentation, const Surface &surface,
-                       common::Buffer &text);
-
-/* "1 warning and 2 errors generated.", which clang says of each source */
-struct Totals {
-    uint32_t warnings = 0, errors = 0;
-};
-void totals_add(const vroom::Diagnostics &diagnostics, Totals &totals);
-void totals_print(const Totals &totals, common::Buffer &text);
 
 /* --version, and the first lines of -v.  CMake and Meson look for "clang
    version" in it */
