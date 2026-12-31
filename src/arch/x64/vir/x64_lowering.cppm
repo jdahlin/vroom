@@ -354,7 +354,7 @@ bool x64_vir_value_is_sign_extended(X64VirContext *context21, uint32_t v);
 void x64_vir_words_note(X64VirContext *context, const vir::Insn &in);
 void x64_vir_memory_block_lower(X64VirContext *context22,
                                       const vir::Insn *i, int dst, int src);
-bool x64_vir_flags_are_of_result(X64VirContext *context23, uint32_t value,
+bool x64_vir_flags_are_of_result(X64VirContext *context23, uint32_t b, uint32_t value,
                                        int reg, int size, int64_t constant,
                                        uint8_t *condition);
 uint8_t x64_vir_condition_lower(X64VirContext *context24, uint32_t b,

@@ -1528,11 +1528,16 @@ void x64_vir_memory_block_lower(X64VirContext *context, const vir::Insn *i,
     }
 }
 
-/* the `and` just emitted made `value`, which nothing reads but a condition: a test, which writes no register and
-   needs no copy of an operand that lives on */
-static void and_made_test(X64VirContext *context, uint32_t value, Record *made)
+/* the `and` just emitted made `value`, which nothing reads but a condition in block b: a test, which writes no
+   register and needs no copy of an operand that lives on.  Only for a value of b's own: b may be a loop that is
+   lowered right behind the `and`, and its next round reads the register again */
+static void and_made_test(X64VirContext *context, uint32_t b, uint32_t value,
+                          Record *made)
 {
-    if (context->uses[value] != 1 ||
+    const vir::Block &block = context->function->blocks[b];
+
+    if (value < block.first || value >= block.first + block.insn_count ||
+        context->uses[value] != 1 ||
         context->allocation->slot[value] != vir::BLOCK_NONE)
         return;
     made->registers[0] = X64RegisterNone;
@@ -1557,9 +1562,9 @@ static void and_made_test(X64VirContext *context, uint32_t value, Record *made)
  *     alone (the overflow flag is the addition's), or any signed one when it cannot overflow;
  *   - a step of -1, compared with -1: the borrow, or the missing carry, of a counter that was 0.
  */
-bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
-                                 int reg, int size, int64_t constant,
-                                 uint8_t *condition)
+bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t b,
+                                 uint32_t value, int reg, int size,
+                                 int64_t constant, uint8_t *condition)
 {
     const CodegenContext *e = context->context;
 
@@ -1584,7 +1589,7 @@ bool x64_vir_flags_are_of_result(X64VirContext *context, uint32_t value,
     case X64OpAndi:
         if (constant)
             return false;
-        and_made_test(context, value, last);
+        and_made_test(context, b, value, last);
         return true;
     case X64OpAndn:
     case X64OpOr:
@@ -1724,8 +1729,8 @@ uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b, uint32_t v,
     } else {
         int size = x64_vir_type_size(context->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_result(context, value, reg, size, 0,
-                                                  &cc))
+        if (!codegen::x64_vir_flags_are_of_result(context, b, value, reg, size,
+                                                  0, &cc))
             x64_record_emit_three_registers(e, X64OpTest, size, X64RegisterNone,
                                             reg, reg);
     }

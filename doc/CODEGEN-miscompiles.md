@@ -3193,3 +3193,20 @@ Template:
 - **Fix and test**: `PassingRules::vector`, and `Lowering::argument_object`, which aligns the copy.  The test fails without it.
 - **Class**: a calling convention checked only against itself.
 - **Structure**: a run test that links halves of two compilers' making, with the other's object checked in (open).
+
+### 2026-12-31 A mask made in front of a loop is a `test` in the loop's first round only
+- **Symptom**: `vtest asm-random`'s seeds 19006582 and 20014754 (#2218) end with a wrong
+  value on x86-64 at `-O1` to `-O3`, right at `-O0`: a loop's branch goes the wrong way from
+  the second round on.
+- **Reduced**: `for (...) { sum ^= f; asm goto(...); odd: for (k...) if (sum & BIT) ...; }`
+- **Root cause**: an `and` that only a condition reads is made a `test`, which writes no
+  register.  "Only one reader" was counted in the source; the `and` was in the block in front of
+  the loop and its reader in the loop, which reads the register each round.  The last record is
+  the `and` when block layout puts a copy of both blocks behind a jump, with no label between.
+- **Why nothing caught it**: VIR is right all the way (`-fvir-check`, `vir-equiv`); the fold is two
+  days old and its shape tests have the `and` and the branch in one block.
+- **Fix and test**: `and_made_test` takes a value of the branch's own block only;
+  `src/test/vcc/and_test_read_in_loop.c`, seen to fail at `-O1` to `-O3` without it.
+- **Class**: A: that a register is read again in a loop is only in the block order.
+- **Structure**: a fold that leaves a value unwritten asks the allocator whether the register is
+  read after this record, as arm64's folds on records do, not how many readers the value has.
