@@ -1,6 +1,7 @@
 /* library-object.cpp - what the library's object defines: library-object.h. */
 module;
 
+#include <algorithm>
 #include <array>
 #include <errno.h>
 #include <optional>
