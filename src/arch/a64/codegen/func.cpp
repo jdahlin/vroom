@@ -449,12 +449,12 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
             continue;
         }
         if (t.condition == 4) {
-            uint32_t j = k + 1;
+            /* (what follows it is read where it now is: its old place may be written over) */
+            uint32_t j = w;
 
-            while (j < e->record_count && e->records[j].opcode == A64OpLabel)
+            while (j < n && e->records[j].opcode == A64OpLabel)
                 j++;
-            if (j ==
-                e->record_count) /* the last record: falls into the shared epilogue */
+            if (j == n) /* the last record: falls into the shared epilogue */
                 continue;
             if (!dup) {
                 e->records[--w] =

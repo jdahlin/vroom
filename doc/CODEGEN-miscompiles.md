@@ -3223,3 +3223,16 @@ Template:
 - **Class**: A: that a register is read again in a loop is only in the block order.
 - **Structure**: a fold that leaves a value unwritten asks the allocator whether the register is
   read after this record, as arm64's folds on records do, not how many readers the value has.
+
+### 2026-12-31 arm64 leaves out a return that many landing pads follow
+- **Symptom**: a function's return is missing at `-O1` to `-O3` and control runs on into its cleanup's `_Unwind_Resume`, which
+  crashes on what is no exception.  Boost.Atomic's `atomic_ref_api` tests, arm64 only.
+- **Reduced**: `src/test/cxx/run/return-before-many-landing-pads.cpp`: ten scopes, each with its landing pad, whose shared
+  cleanup only resumes, so that ten labels stand between the return and the function's last few records.
+- **Root cause**: `a64_tail_expand` writes the records anew from the end, in place.  Whether a return is the last record was read at
+  the records' old places, where the ones already moved had been written: labels up to the old end, so the return was taken
+  for the last one, which falls into the shared epilogue.
+- **Why nothing caught it**: VIR is right, and the verifiers end there; it takes seven labels in a row behind the return.
+- **Fix and test**: the scan reads the moved records.  The test fails at `-O1` to `-O3` without it.
+- **Class**: a rewrite in place that reads what it has overwritten.
+- **Structure**: a rewrite of the records writes to a list of its own, and the old one stays readable.
