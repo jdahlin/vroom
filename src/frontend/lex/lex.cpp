@@ -2894,6 +2894,8 @@ const lex::File *file_digit_separators_join(const lex::File *f,
     nf->path = f->path;
     nf->dev = f->dev;
     nf->ino = f->ino;
+    /* (its bytes are the file's own, which may be given back and read again) */
+    nf->modified = f->modified;
     /* the tokens of the copy, over the file's own bytes: the offsets are the
        same, and every spelling keeps its separators */
     lex::identifier_characters = allowed;
