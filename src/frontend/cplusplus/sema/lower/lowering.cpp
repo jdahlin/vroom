@@ -357,6 +357,8 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_initializer = 0;
     uint32_t next_thread = 0;
     uint32_t next_local = 0;
+    const char *const fewest = getenv("HACK_MIN");
+    const uint32_t hack_fewest = fewest ? static_cast<uint32_t>(atoi(fewest)) : 32;
     Lowering *workers[hack_most] = {};
     hack_threaded = hack_width > 1;
     if (hack_width > 0)
@@ -370,7 +372,7 @@ void Lowering::translation_unit(const char *main_path)
     }
     /* (each a copy: a body may append to its list) */
     for (;;) {
-        if (hack_threaded && inline_used.size() - next > 32) {
+        if (hack_threaded && inline_used.size() - next > hack_fewest) {
             hack_round(next, workers);
             continue;
         }

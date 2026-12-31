@@ -3,6 +3,7 @@
  */
 module;
 
+#include <atomic>
 #include <algorithm>
 #include <ranges>
 #include <stdint.h>
@@ -1941,7 +1942,14 @@ bool Variable::is_directly_initialized() const
 
 ConstantState Variable::constant_state() const
 {
-    return record().constant;
+    ConstantState state = record().constant;
+    if (state == ConstantState::Evaluating && hack_threaded) {
+        /* HACK: a cycle to the thread that evaluates it alone; others wait */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = record().constant;
+    }
+    return state;
 }
 
 uint64_t Variable::constant_value() const

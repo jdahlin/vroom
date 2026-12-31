@@ -31,6 +31,7 @@ bytes for any number of threads.
 1. **Lowering on threads.**  Shared today: the symbol table and the work lists of `Lowering`, the back end's symbols,
    types and constants made while lowering, closure numbers.  First number closures and give symbols in one order, then
    one `Lowering` a thread, its new symbols merged in declaration order.  Bound: 1.80 to 1.16 s.
+   *Prototype done* (`HACK_THREADS=N`, with the back end's own `-fvcc-threads=N`): see "Lowering on threads" below.
 2. **Lowering feeds code generation.**  At `-O0` a function is generated as soon as it is lowered, no phase between.
 3. **Instantiated bodies on threads.**  The hard one: declarations, types, specializations and the syntax are appended to
    from everywhere.  Needs tables whose records never move, interning that is safe to share, and one owner for each
@@ -41,6 +42,43 @@ bytes for any number of threads.
 
 Not a step: processes.  They need internal functions to have global names, which can clash with another unit's, and they do
 work twice.
+
+## Lowering on threads: what the prototype does
+- One `Lowering` is the registry: it alone makes symbols, tables and the lists of what is left to do.  A worker has a
+  `Lowering` of its own for the function it is at, and asks the registry under one lock.
+- Append-only, published by an atomic store, read without a lock: the symbols of functions, the queue of functions to
+  lower, each worker's log of finished bodies.  Interned types and kept constants have a second, small lock, and each
+  worker its own note of the types it has seen.  Names are mangled outside the lock.
+- What a worker cannot do (static locals, diagnostics) it gives up, and the registry lowers that function afterwards:
+  50 of 45,384 in index-cpp.
+- The order: one walk over the finished bodies from the symbols made before the threads ranks symbols and strings.  The
+  output, the order functions are reduced in and the numbered names (`.L.str.N`, `.LCPIn_k`) go by rank.
+
+index-cpp, best of six on a shared machine, cores 2-7:
+
+| lowering + code generation threads | `-O0` | CPU |
+|---|---|---|
+| 1 + 1 | 1.83 s | 1.82 s |
+| 2 + 1 | 1.72 s | 1.87 s |
+| 4 + 1 | 1.66 s | 1.92 s |
+| 6 + 1 | 1.64 s | 1.96 s |
+| 1 + 6 | 1.53 s | 1.90 s |
+| 6 + 6 | **1.35 s** | 2.06 s |
+
+`-O2`: 3.13 s to **1.55 s** (6 + 6), the program as fast as before (the process split made it slower).  Lowering itself: about
+310 ms on one thread, 66 ms on six, 5-7 ms of it waiting for the lock.  1.35 s is short of the 1.16 s bound: about
+0.9 s before lowering and 0.17 s after code generation (the object) are on one core.
+
+Same bytes from 1 to 6 threads: index-cpp at `-O0` (50 of 50 runs on six) and `-O2` (15 of 15), its 350 tests pass.  Of
+the 4,809 tests of `test/cxx/run`, on 1 and on 4 threads: 70 are refused by both, 4,731 give the same bytes, 8 differ and
+exit with 0 either way.  Those 8 are not yet explained one by one; the likely cause is that whether a constant variable
+is folded depends on what was lowered before it.  **To solve before this is real code**: such an answer must not depend
+on the order.
+
+Found on the way: `block_bytes` (where a block's stack slots are proposed) is not reset for each function, so a frame
+depends on the function lowered before it.  `main` has it too.
+
+Not done: ThreadSanitizer, `-g`, Windows, wasm, and precompiled headers with it.
 
 ## Risks
 - A data race is a miscompile that comes and goes: every step runs under TSan in CI.

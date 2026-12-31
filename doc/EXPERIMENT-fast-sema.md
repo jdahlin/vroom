@@ -228,3 +228,5 @@ In lowering: mangling 3.0 %, constant evaluation 1.4 %, value numbering 0.9 %, `
 The passes are left in: each gives 0.01-0.03 s, within the noise, and two are marked required.  (address-sink and the
 rest were measured on a busy machine and say nothing.)  The 350 tests pass with each.
 The split over processes, `HACK_LOWER=N` and `Ne`: `PLAN-parallel-pipeline.md`.
+Lowering on real threads, `HACK_THREADS=N`: 1.35 s with six threads for it and for code generation, same bytes from any
+number (the same plan).

@@ -428,6 +428,8 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
 void Lowering::terminating_body()
 {
     terminating_defined = true;
+    if (!exception_symbols)
+        exception_symbols = back_end.exception_symbols();
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     vir::Function built{};
