@@ -71,6 +71,19 @@ Template:
 
 ## Entries
 
+### 2026-12-31 Rust: a constant named as an argument has the value of another one
+- **Symptom**: with `const A: usize = 3; const B: usize = 5;` a `Size<B>` is a `Size<3>`, at every level: a wrong number, or
+  valid code refused with "expected `Me<4>`, found `Me<N>`".
+- **Reduced**: `src/test/rust/run/constants-as-arguments.rs`; found by rustc's own `consts/unnormalized-param-env.rs`.
+- **Root cause**: `Size<B>` is parsed as a type, and `constant_from` made an expression of its path in a local variable.
+  `constants_found`, which came the same day, keeps a constant's value by its expression's address: the next local variable
+  was at the same one, and got the value of the first.
+- **Why nothing caught it**: the front end is wrong before there is VIR; no test had two such constants of one type, and
+  `{ B }` and `B * 1` are expressions of the tree.
+- **Fix and test**: `Program::value_named` makes one expression in the pool for each path.  The test fails without it.
+- **Class**: a table by address, asked for what does not live as long as the table.
+- **Structure**: only what is in the unit's pool is a key; a node of the tree is never a local variable that others keep.
+
 ### 2026-12-31 A template's static data member is gone from the program, its initializer kept
 - **Symptom**: two units initialize `Facet<int>::id`, whose constructor is empty; the first does not use it otherwise.  The
   program crashed on x86-64 when the other unit used it; on arm64 it did not link.  `-O1` and up, ELF.

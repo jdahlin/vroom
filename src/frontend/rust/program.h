@@ -656,6 +656,8 @@ class Program
         Type *value;
     };
     OwnedMap<const Expression *, ConstantFound> constants_found;
+    OwnedMap<const Path *, Expression *> values_named;
+    Expression &value_named(const TypeSyntax &syntax);
     /* whether what was evaluated names a parameter that is not known */
     bool uses_parameter = false;
     bool is_generic(const Expression &e, const Environment &in,
