@@ -312,6 +312,8 @@ struct CodegenChunk {
     const uint32_t *
         log; /* the item's log (ecx.rlog): what a later round needs to reuse it */
     uint32_t log_count;
+    uint32_t hack_next; /* the same item's next chunk + 1 */
+    bool hack_committed;
 };
 
 /*
@@ -609,6 +611,14 @@ struct CodegenUnit {
     port::Cond queue_condition;
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
+    /* HACK: the object written while functions are generated.  Functions wait
+       on a stack, data and strings in the queue; an item that is done has its
+       first chunk + 1, or UINT32_MAX for none */
+    bool hack_pipeline;
+    uint32_t *hack_stack, hack_stack_count;
+    std::atomic<uint32_t> *hack_symbol_done, *hack_string_done;
+    uint32_t hack_wanted; /* the item the writer waits for + 1 */
+    bool hack_wants;
     int busy_count, thread_count, done;
     /* a slot left through the job's exit: the others stop */
     std::atomic<bool> failed;
@@ -934,7 +944,9 @@ struct CodegenContext {
         jump_tables;     /* table label, first entry in jtl, entries */
     uint32_t *round_log; /* this round's item logs: (RL_*, value) pairs */
     size_t round_log_count,
-        round_log_item_start; /* ... and where the current item's starts */
+        round_log_item_start;
+    uint32_t hack_first_chunk, hack_last_chunk; /* + 1, of the item at hand */
+    common::vector<uint32_t> hack_pending; /* ... and where the current item's starts */
     jmp_buf bail_jump;
     struct WalkState
         *walk_state; /* X86: the walker's state (codegen/walk/walk.cppm) */
