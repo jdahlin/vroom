@@ -117,6 +117,21 @@ than that (from 1.5% more in `lst` to 11% fewer in `co`).  The way for an object
 has it; what gcc still does better is moving fewer registers and jumping less over short tests.  The 37 programs after that change:
 1.033, gcc 0.950, on a loaded machine: no difference that this measurement can show.
 
+Then the functions around the loop, where most of what was left to gcc is: a call that rarely runs saves its registers itself
+(`_PyObject_Malloc` and `_PyObject_Free` push nothing on their usual way), a jump to another function needs no frame, a pointer that one
+way read through is not tested on it, and bit-fields set one after another are one store (`PyUnicode_New`).  Instructions of the same six
+programs, against gcc: 1.3% more (3.1% before); against clang: 0.6% more (2.4% before).
+
+| | `js` | `nb` | `ob` | `co` | `cp` | `lst` |
+|---|---|---|---|---|---|---|
+| v++ before | 1528 M | 1883 M | 2173 M | 1469 M | 1689 M | 2853 M |
+| v++ | 1492 M | 1878 M | 2123 M | 1427 M | 1663 M | 2811 M |
+| clang 23 | 1460 M | 1856 M | 2150 M | 1432 M | 1613 M | 2851 M |
+| gcc 15 | 1411 M | 1808 M | 2176 M | 1429 M | 1624 M | 2847 M |
+
+Cycles moved less: 1% fewer over the 8 layouts, where clang takes 1% and gcc 5% fewer than v++ now does.  The 37 programs are not measured again.
+Left in `js`: `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
+
 #### Stockfish 2026-12-29
 
 x86-64, its own options (`-O3 -msse4.1 -mpopcnt`), `bench 16 1 10`, 359,960 nodes in all; the least user cycles of 5

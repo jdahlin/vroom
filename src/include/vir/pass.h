@@ -342,6 +342,7 @@ const vir::RoundingFunction *rounding_call(const vir::Function *f,
                                            const vir::PassContext *ctx,
                                            const vir::Insn &call);
 bool const_calls_run(vir::Function *f, vir::PassContext *ctx);
+bool field_masks_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);

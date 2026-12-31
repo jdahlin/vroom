@@ -666,6 +666,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("overwritten-stores", 18)},
+    /* bit-fields put into a word one after another, now that it is stored once */
+    {.name = "field-masks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("field-masks", 11)},
     /* a sum of products by one constant is the product of the sum (vir/pass/factor-sums.cpp),
        then the simplifier on what that leaves */
     {.name = "factor-sums",
