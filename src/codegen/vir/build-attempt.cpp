@@ -1203,8 +1203,113 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
     return built;
 }
 
+/* HACK: at -O0, a function whose VIR is one compiled before but for its symbols takes that one's items */
+static HackPhase h_shape{"shape_key"}, h_replay{"shape_replay"}, h_shape_save{"shape_save"};
+static struct HackShapes {
+    static constexpr uint32_t Size = 1 << 17;
+    struct Entry { uint64_t a, b; const HackChunk *chunk; };
+    Entry table[Size];
+    std::atomic<int> lock{0};
+    void take() { while (lock.exchange(1, std::memory_order_acquire)) while (lock.load(std::memory_order_relaxed)) __builtin_ia32_pause(); }
+    void give() { lock.store(0, std::memory_order_release); }
+    Entry &at(const HackKey &key)
+    {
+        uint32_t i = key.b & (Size - 1);
+        while (table[i].a && !(table[i].a == key.a && table[i].b == key.b)) i = (i + 1) & (Size - 1);
+        return table[i];
+    }
+#ifdef HACK_TIMED
+    unsigned long long asked = 0, hits = 0, late = 0;
+    ~HackShapes() { fprintf(stderr, "PHASE shapes-hit:%llu/asked:%llu/late-references:%llu 0 0\n", hits, asked, late); }
+#endif
+} hack_shapes;
+static const char *const hack_no_shapes = getenv("HACK_NO_SHAPES");
+
+static bool hack_shape_renamed(cc::Unit *c, uint32_t reference)
+{
+    if (reference_kind(reference) != CodegenReferenceSymbol)
+        return false;
+    const SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
+    const port::Vident *id = &port::intern_ents[y.name_id];
+    if (id->len <= 3 || id->s[0] != '_' || id->s[1] != 'Z')
+        return false;
+    return y.kind == cc::AstSymbolKind::Function || (id->s[2] == 'T' && (id->s[3] == 'V' || id->s[3] == 'I' || id->s[3] == 'S'));
+}
+
+/* what emitting named after the key was taken was named before it too */
+static bool hack_names_known(const CodegenContext *e)
+{
+    for (size_t i = e->hack_log; i < e->round_log_count; i += 2) {
+        const uint32_t what = e->round_log[i + 1];
+        if (e->round_log[i] != CodegenLogReference) return false;
+        if (reference_kind(what) != CodegenReferenceSymbol && reference_kind(what) != CodegenReferenceString) continue;
+        bool known = false;
+        for (size_t k = e->round_log_item_start; k < e->hack_log && !known; k += 2)
+            known = e->round_log[k] == CodegenLogReference && e->round_log[k + 1] == what;
+        if (!known) return false;
+    }
+    return true;
+}
+
+static bool hack_shape_key(CodegenContext *e, uint32_t s, HackKey &key)
+{
+    HackIn in_phase{h_shape};
+    cc::Unit *c = e->compile_context;
+    const vir::Function *f = &e->vir_builder->f;
+    const auto *o = e->unit->options;
+    if (hack_no_shapes || o->opt || c->o->debug || !target_is_x64(c) || target_is_windows(c) || o->sprot || o->pfe_n || o->pfe_m ||
+        c->frame_sizes || f->personality || f->insn_count > 4000 || !codegen_context_is_direct(e))
+        return false;
+    e->hack_name_count = 0;
+    const auto attributes = [&](uint32_t symbol) {
+        const Attrs *a = codegen_symbol_attributes(c, symbol);
+        if (a->constructor || a->destructor || a->interrupt || a->x86_target || a->dll || a->ifunc) return false;
+        key.add(static_cast<uint64_t>(a->flags) << 32 | a->visibility);
+        key.add(static_cast<uint64_t>(a->preserve) << 32 | static_cast<uint64_t>(a->fnabi) << 16 | static_cast<uint64_t>(a->noreturn) << 8 | a->pure);
+        return true;
+    };
+    const auto name = [&](uint32_t reference) {
+        if (!hack_shape_renamed(c, reference)) { key.add(uint64_t{1} << 40 | reference); return true; }
+        uint32_t k = 0;
+        while (k < e->hack_name_count && e->hack_names[k] != reference) k++;
+        key.add(uint64_t{2} << 40 | k);
+        if (k < e->hack_name_count) return true;
+        if (k == 256) return false;
+        e->hack_names[e->hack_name_count++] = reference;
+        const SymbolInfo y = SymbolInfo::of(c, reference, false);
+        key.add(static_cast<uint64_t>(y.flags) << 24 | static_cast<uint64_t>(y.storage) << 16 | static_cast<uint64_t>(y.kind) << 8 | static_cast<uint64_t>(y.local) << 1 | static_cast<uint64_t>(codegen_symbol_needs_got(c, reference)));
+        return attributes(reference);
+    };
+    if (!hack_shape_renamed(c, s) || !name(s))
+        return false;
+    key.add(f->flags); key.add(f->signature); key.add(f->insn_count); key.add(f->constant_count);
+    key.add(f->block_count); key.add(f->extra_count); key.add(f->slot_count);
+    for (uint32_t i = 0; i < f->insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        if (in.op == vir::Op::Data || in.op == vir::Op::Landingpad || in.op == vir::Op::Asm || in.op == vir::Op::Switch)
+            return false;
+        uint32_t a = in.a;
+        if (in.op == vir::Op::Symaddr) { if (!name(a)) return false; a = 0; }
+        key.add(static_cast<uint64_t>(in.op) | static_cast<uint64_t>(in.type) << 16 | static_cast<uint64_t>(in.flags) << 32);
+        key.add(static_cast<uint64_t>(a) << 32 | in.b);
+        key.add(in.c);
+    }
+    for (const vir::Block &k : f->blocks_range()) {
+        key.add(static_cast<uint64_t>(k.first) << 32 | k.insn_count);
+        key.add(static_cast<uint64_t>(k.parameter_count) << 16 | k.flags);
+    }
+    for (uint32_t i = 0; i < f->slot_count; i++) {
+        key.add(f->slot[i].size);
+        key.add(static_cast<uint64_t>(f->slot[i].align) << 32 | f->slot[i].flags);
+        key.add(static_cast<uint64_t>(f->slot[i].hint));
+    }
+    for (uint32_t i = 0; i < f->extra_count; i++) key.add(f->extra[i]);
+    key.a |= 1;
+    return true;
+}
+
 static HackPhase h_pre{"load+inline+passes"};
-static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
+static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s, HackKey *key = nullptr, bool *keyed = nullptr)
 {
     HackIn hack_in{h_pre};
     /* (C's function that failed is walked again, with most of its locals in their slots) */
@@ -1226,6 +1331,18 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
        here, as to the walker's, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return true;
+    e->hack_replay = nullptr;
+    if (keyed) *keyed = hack_shape_key(e, s, *key);
+    if (keyed && *keyed) {
+        hack_shapes.take();
+        e->hack_replay = hack_shapes.at(*key).chunk;
+#ifdef HACK_TIMED
+        hack_shapes.asked++; hack_shapes.hits += e->hack_replay != nullptr;
+#endif
+        hack_shapes.give();
+        if (e->hack_replay) return true;
+    }
+    e->hack_log = e->round_log_count; /* (what is named later is not in the key) */
     const uint32_t cost = e->compile_context->prebuilt_functions->optimized_cost(s);
     e->hack_reduced = !made && cost < UINT32_MAX - 1 && e->unit->options->opt >= 2;
 #ifdef HACK_TIMED
@@ -1281,6 +1398,8 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     if (s < HackUse::Span) hack_use.used[s] = 1;
     HackIn hack_in{h_try};
+    HackKey hack_key;
+    bool hack_keyed = false;
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
     bool timed =
@@ -1307,13 +1426,21 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
 
         virbuild_eh_function_begin(e);
-        if (!codegen::virbuild_prebuilt_function(e, s)) {
+        e->hack_replay = nullptr;
+        if (!codegen::virbuild_prebuilt_function(e, s, &hack_key, &hack_keyed)) {
             if (codegen::virbuild_walk_allowed(e, s))
                 virbuild_walk_function_emit(e, s);
         }
         e->volatile_untag_depth = novtag;
         e->copy_reads_volatile = false;
         e->copy_writes_volatile = false;
+    }
+    if (e->hack_replay) {
+        HackIn in{h_replay};
+        x64_hack_chunk_replay(e, s, e->hack_replay);
+        e->hack_replay = nullptr;
+        e->vir_try = false;
+        return true;
     }
     if (timed)
         virbuild_pass_note(
@@ -1397,7 +1524,21 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             context->failure_detail[0] = 0;
             if (timed)
                 t0 = port::performance_now();
+            const size_t hack_start = (e->out.n + 7) & ~static_cast<size_t>(7);
             const bool ok = virbuild_function_lower(e, s, &why);
+            if (ok && hack_keyed) {
+                HackIn in{h_shape_save};
+                if (!hack_names_known(e)) {
+#ifdef HACK_TIMED
+                    hack_shapes.late++;
+#endif
+                } else if (const HackChunk *made = x64_hack_chunk_save(e, s, hack_start)) {
+                    hack_shapes.take();
+                    HackShapes::Entry &at = hack_shapes.at(hack_key);
+                    if (!at.a) at = {hack_key.a, hack_key.b, made};
+                    hack_shapes.give();
+                }
+            }
             if (timed)
                 virbuild_pass_note(
                     e->unit, virbuild_pass_row_lower(npass),

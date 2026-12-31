@@ -7,6 +7,9 @@ module;
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <atomic>
+#include <stdlib.h>
 #include "common/literal.h"
 
 module codegen;
@@ -483,6 +486,138 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     codegen_item_close(e, text);
     e->unit->function_total++;
     function_data_emit(e);
+    codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
+}
+
+/* HACK: a function's items after its header, kept for another that is the same but for its symbols.
+   `piece`s of text: as they are, symbol k's name, or the function's number */
+struct HackPiece { uint32_t kind, at, n; }; /* 0: bytes [at, at + n); 1: name `at`; 2: the number; 3: an item of kind `at`; 4: its end; 5: records [at, n) */
+struct HackPatch { uint32_t record, name; };
+struct HackChunk {
+    common::vector<char> bytes;
+    common::vector<HackPiece> pieces;
+    common::vector<HackPatch> patches;
+};
+static std::atomic<uint32_t> hack_refused[8];
+#ifdef HACK_TIMED
+static struct HackRefusals { ~HackRefusals() { for (int i = 0; i < 8; i++) fprintf(stderr, "PHASE replay-refused-%d 0 %u\n", i, hack_refused[i].load()); } } hack_refusals;
+#endif
+static uint32_t hack_name_find(const CodegenContext *e, uint32_t reference)
+{
+    for (uint32_t k = 0; k < e->hack_name_count; k++)
+        if (e->hack_names[k] == reference) return k;
+    return UINT32_MAX;
+}
+static bool hack_word(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '$'; }
+
+static bool hack_text_split(CodegenContext *e, uint32_t s, const char *q, size_t n, HackChunk *made, common::Buffer *names, const uint32_t *ends)
+{
+    const auto literal = [&](size_t from, size_t to) {
+        if (to == from) return;
+        made->pieces.push_back({0, static_cast<uint32_t>(made->bytes.size()), static_cast<uint32_t>(to - from)});
+        for (size_t i = from; i < to; i++) made->bytes.push_back(q[i]);
+    };
+    size_t kept = 0;
+    bool first = true; /* (the line's directive or mnemonic, or a label) */
+    for (size_t i = 0; i < n;) {
+        const char c = q[i];
+        if (c == '\n') { first = true; i++; continue; }
+        if (c == '#') { while (i < n && q[i] != '\n') i++; continue; }
+        const bool quoted = c == '"'; /* (a name with a $, quotes and all) */
+        if (!quoted && !hack_word(c)) { i++; continue; }
+        size_t j = i + quoted;
+        while (j < n && (quoted ? q[j] != '"' : hack_word(q[j]))) j++;
+        j += quoted;
+        if (j > n) return hack_refused[0]++, false;
+        const bool label = first && i > 0 ? q[i - 1] == '\n' : first;
+        const bool own = q[i] == '.' && q[i + 1] == 'L';
+        const bool plain = (first && !label) || (i && (q[i - 1] == '%' || q[i - 1] == '@')) || (c >= '0' && c <= '9') || (c == '$' && !own);
+        first = false;
+        if (own) {
+            size_t d = i + 2;
+            while (d < j && !(q[d] >= '0' && q[d] <= '9')) d++;
+            size_t z = d; uint64_t v = 0;
+            while (z < j && q[z] >= '0' && q[z] <= '9') v = v * 10 + static_cast<uint64_t>(q[z++] - '0');
+            if (d == z || v != s) return hack_refused[1]++, false;
+            literal(kept, d); made->pieces.push_back({2, 0, 0}); kept = z;
+        } else if (!plain) {
+            uint32_t k = 0;
+            for (; k < e->hack_name_count; k++) {
+                const uint32_t from = k ? ends[k - 1] : 0;
+                if (ends[k] - from == j - i && !memcmp(names->p + from, q + i, j - i)) break;
+            }
+            if (k == e->hack_name_count) return hack_refused[2]++, false;
+            literal(kept, i); made->pieces.push_back({1, k, 0}); kept = j;
+        }
+        i = j;
+    }
+    literal(kept, n);
+    return true;
+}
+
+const HackChunk *x64_hack_chunk_save(CodegenContext *e, uint32_t s, size_t start)
+{
+    common::Buffer names = {.p = nullptr};
+    std::array<uint32_t, 256> ends;
+    for (uint32_t k = 0; k < e->hack_name_count; k++) {
+        codegen_symbol_name_append(e->compile_context, &names, e->hack_names[k]);
+        ends[k] = static_cast<uint32_t>(names.n);
+    }
+    auto *made = static_cast<HackChunk *>(calloc(1, sizeof(HackChunk))); /* (all zero is empty) */
+    bool ok = true, body = false;
+    for (size_t at = start; ok && at < e->out.n;) {
+        const auto *it = reinterpret_cast<const CodegenItem *>(e->out.p + at);
+        const char *q = reinterpret_cast<const char *>(it + 1);
+        at += sizeof *it + ((it->length + 7) & ~7u);
+        if (!body) { body = it->kind == CodegenItemSymbolHeader; continue; }
+        made->pieces.push_back({3, it->kind, 0});
+        if (it->kind == CodegenItemText)
+            ok = hack_text_split(e, s, q, it->length, made, &names, ends.data());
+        else if (it->kind == CodegenItemX64) {
+            const auto *r = reinterpret_cast<const Record *>(q + 8);
+            const uint32_t count = static_cast<uint32_t>((it->length - 8) / sizeof *r), first = made->patches.size();
+            made->pieces.push_back({0, static_cast<uint32_t>(made->bytes.size()), it->length});
+            for (uint32_t i = 0; i < it->length; i++) made->bytes.push_back(q[i]);
+            for (uint32_t i = 0; i < count && ok; i++) {
+                if (r[i].opcode != X64OpCall && !(r[i].registers[1] == Rip && reference_kind(r[i].reference) == CodegenReferenceSymbol)) continue;
+                if (reference_kind(r[i].reference) != CodegenReferenceSymbol) continue;
+                const uint32_t k = hack_name_find(e, r[i].reference);
+                if (k != UINT32_MAX) made->patches.push_back({i, k});
+            }
+            made->pieces.push_back({5, first, static_cast<uint32_t>(made->patches.size())});
+        } else
+            ok = (hack_refused[3]++, false);
+        made->pieces.push_back({4, 0, 0});
+    }
+    free(names.p);
+    if (ok && body) return made;
+    made->bytes.release(); made->pieces.release(); made->patches.release(); free(made);
+    return nullptr;
+}
+
+void x64_hack_chunk_replay(CodegenContext *e, uint32_t s, const HackChunk *was)
+{
+    common::Buffer *b = &e->out;
+    b->n = (b->n + 7) & ~static_cast<size_t>(7);
+    const size_t start = b->n;
+    codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
+    size_t item = 0;
+    for (const HackPiece &p : was->pieces) {
+        switch (p.kind) {
+        case 0: memcpy(codegen_item_room_need(e, p.n), &was->bytes[p.at], p.n); break;
+        case 1: codegen_symbol_name_append(e->compile_context, b, e->hack_names[p.at]); break;
+        case 2: common::vtext_unsigned_append(b, s); break;
+        case 3: item = codegen_item_open(e, p.at); break;
+        case 4: codegen_item_close(e, item); break;
+        default: {
+            char *q = b->p + item + sizeof(CodegenItem);
+            *reinterpret_cast<uint32_t *>(q) = s;
+            auto *r = reinterpret_cast<Record *>(q + 8);
+            for (uint32_t i = p.at; i < p.n; i++) r[was->patches[i].record].reference = e->hack_names[was->patches[i].name];
+        }
+        }
+    }
+    e->unit->function_total++;
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 

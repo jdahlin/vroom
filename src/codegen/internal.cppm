@@ -945,6 +945,10 @@ struct CodegenContext {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    const struct HackChunk *hack_replay; /* HACK: the same function but for its symbols, as items */
+    uint32_t hack_names[256];
+    uint32_t hack_name_count;
+    size_t hack_log;
     bool hack_reduced; /* HACK: the function is as its reduction left it */
     bool measures_inline_cost;      /* virbuild_inline_cost_measure */
     bool reduces_functions;         /* virbuild_functions_reduce */
@@ -1955,6 +1959,9 @@ void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const uint32_t *labels);
 /* func.c */
 void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
+/* HACK: arch/x64/codegen/lower.cpp */
+const HackChunk *x64_hack_chunk_save(CodegenContext *e, uint32_t s, size_t start);
+void x64_hack_chunk_replay(CodegenContext *e, uint32_t s, const HackChunk *was);
 void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align);
