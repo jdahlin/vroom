@@ -338,6 +338,8 @@ class TemplateRules
        no definition is an error; before it, the definitions that can be
        made are */
     void define_used(bool at_end = true);
+    void hack_define_used();
+    void hack_define(uint32_t at);
     /* -fno-check-uninstantiated-templates: the body of `pattern` that
        waited, analysed now; and those `used` is instantiated from */
     void analyse_waiting(Function pattern);
@@ -496,6 +498,7 @@ class TemplateRules
         return complete(type);
     }
     Checked complete(Class c);
+    Checked hack_complete(Class c);
     /* [over.match.class.deduct]/1 (class-deduction.cpp): whether the
        constructor that `guide` is of, and its obligations, hold with
        `arguments`; `given`, the arguments that are no defaults */
@@ -817,6 +820,13 @@ class TemplateRules
     non_dependent_convert(Template of, CheckedSpan<const Expression> arguments,
                           bool user_defined);
     Analysed<bool> may_convert_by_user(Type from, Type to);
+    /* deduced_specialization for a call, found again when the same was
+       deduced before (Context::deduced_calls) */
+    Analysed<Optional<Function>>
+    called_specialization(Template of, const ScratchFrame<Deduced> &deduced,
+                          CheckedSpan<const Expression> called_with);
+    Optional<Context::DeducedCall>
+    deduced_call(Template of, const ScratchFrame<Deduced> &deduced);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration (`called_with`: a call's
        arguments) */
@@ -863,7 +873,8 @@ class TemplateRules
                                     DataMember pattern);
     Checked instantiate_using(Substitution &substitution, Class made,
                               Declaration member);
-    Checked instantiate_static_assert(Substitution &substitution,
+    Optional<Class> hack_junction(Class made, Location where);
+    Checked instantiate_static_assert(Substitution &substitution, Class made,
                                       Declaration member);
     Checked instantiate_static_member(Substitution &substitution,
                                       Variable pattern);

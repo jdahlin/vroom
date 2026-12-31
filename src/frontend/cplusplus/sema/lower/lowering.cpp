@@ -3,7 +3,9 @@
  */
 module;
 
+#include "common/hack-phase.h"
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <bit>
 #include <ranges>
@@ -13,7 +15,11 @@ module;
 #include <string_view>
 #include <utility>
 #include "common/fail.h"
+#include "port/task.h"
+#include "port/sync.h"
+#include <time.h>
 
+#include <unistd.h>
 module cplusplus;
 
 import :internal;
@@ -22,6 +28,7 @@ import :lower;
 import :context;
 
 extern "C++" {
+extern int hack_child;
 
 namespace cplusplus::sema
 {
@@ -130,6 +137,8 @@ static bool is_kept(const SymbolAttributes &asked)
    ([basic.def.odr]/10: none is required of one not odr-used) */
 static bool defined_where_used(Function f)
 {
+    if (hack_split(f.index().hashed()))
+        return false;
     return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
            has_local_symbol(f);
 }
@@ -186,11 +195,126 @@ bool Lowering::made_where_used(Function f)
     return defined_where_used(f) || instantiated;
 }
 
+extern constinit thread_local uint32_t hack_job;
+void hack_bodies_drop(uint32_t job);
+static double hack_now()
+{
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6;
+}
+extern double hack_waited[hack_most];
+void Lowering::hack_round(uint32_t &next, Lowering **workers)
+{
+    struct Round {
+        Lowering &main;
+        std::atomic<uint32_t> next;
+        Lowering **workers;
+        OwnedArray<uint32_t> again;
+        std::atomic<uint32_t> active = 0;
+        double busy[hack_most] = {};
+    } round{*this, next, workers, {}, 0, {}};
+    if (port::task_budget() < hack_width)
+        port::task_budget_set(hack_width);
+    const uint32_t first = next;
+    hack_ready = inline_used.size();
+    const double start = hack_now();
+    port::task_parallel_for(static_cast<size_t>(hack_width), hack_width, [](void *arg, size_t i) {
+        Round &r = *static_cast<Round *>(arg);
+        hack_me = static_cast<int>(i) + 1;
+        if (!r.workers[i]) {
+            r.workers[i] = new (common::OwnedPlacement{}, CountedHeap::allocate_zeroed(sizeof(Lowering))) Lowering(r.main.context, r.main.back_end);
+            r.workers[i]->registry = &r.main;
+            r.workers[i]->symbols.resize_zeroed(r.main.context.next_declaration());
+        }
+        Lowering &mine = *r.workers[i];
+        for (;;) {
+            /* (who is at work first: it may append until it is done) */
+            const uint32_t working = r.active.load();
+            uint32_t at = r.next.load();
+            if (at >= std::atomic_ref(r.main.hack_ready).load(std::memory_order_acquire)) {
+                if (!working)
+                    break;
+                port::thread_yield();
+                continue;
+            }
+            r.active++;
+            if (!r.next.compare_exchange_strong(at, at + 1)) {
+                r.active--;
+                continue;
+            }
+            hack_job = at;
+            Function f = r.main.inline_used[at];
+            const double from = hack_now();
+            hack_refused = false;
+            mine.function(f);
+            r.busy[i] += hack_now() - from;
+            if (hack_refused) {
+                hack_bodies_drop(hack_job);
+                HackLock hack;
+                r.again.append(hack_job);
+            }
+            r.active--;
+        }
+        hack_me = 0;
+    }, &round, 0);
+    next = round.next.load();
+    const double met = hack_now();
+    back_end.hack_merge();
+    std::ranges::sort(round.again.data(), round.again.data() + round.again.size());
+    const double merged = hack_now();
+    for (uint32_t job : round.again) {
+        Function f = inline_used[job];
+        function(f);
+    }
+    if (getenv("HACK_ROUNDS")) {
+        fprintf(stderr, "round %u jobs, %u again: threads %.1f merge %.1f again %.1f ms; busy(waited)", next - first, round.again.size(), met - start, merged - met, hack_now() - merged);
+        for (int i = 0; i < hack_width; i++)
+            fprintf(stderr, " %.0f(%.0f)", round.busy[i], hack_waited[i + 1]);
+        fprintf(stderr, "\n");
+    }
+}
+
+static HackPhase h_lowering{"sema-lowering"};
 void Lowering::translation_unit(const char *main_path)
 {
+    HackIn hack_in{h_lowering};
     context.main_path = main_path;
+    if (hack_width > 0) {
+        hack_number_closures(context);
+        context.hack_reserve();
+    }
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
+    /* HACK: from here on several processes, each with its share of the functions */
+    if (hack_lowerers > 1 && !hack_forked) {
+        hack_number_closures(context);
+        int me = 0;
+        for (int j = 1; j < hack_lowerers && !me; j++)
+            if (fork() == 0)
+                me = j;
+        hack_child = me;
+        hack_part = me;
+        hack_parts = hack_lowerers;
+        const uint32_t end = context.next_declaration().hashed();
+        uint32_t turn = 0;
+        const auto ours = [&] { return static_cast<int>(turn++ % static_cast<uint32_t>(hack_lowerers)) == me; };
+        for (uint32_t i = 1; i < end; i++)
+            if (hack_split(i))
+                hack_mark(i, !ours());
+        for (const Context::UsedInstantiation &used : context.used_instantiations) {
+            Declaration d = context.declaration(used.function);
+            auto f = d.as_function();
+            if (!f || !f->body() || f->explicitly() != Explicitly::No || f->is_deleted() || f->is_templated() || hack_split(d.index().hashed()) ||
+                f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()) || inlined_alone(*f) ||
+                asked_of(*f).always_inline || ((f->is_constructor() || f->name().is_destructor()) && f->object_class()->has_virtual_bases()))
+                continue;
+            const bool mine = ours();
+            hack_mark(d.index().hashed(), !mine);
+            if (mine)
+                context.hack_forced.append(d.index());
+        }
+    }
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
@@ -216,6 +340,9 @@ void Lowering::translation_unit(const char *main_path)
         back_end.file_assembly({characters.data(), characters.size()});
     }
     scope(context.global_scope());
+    for (DeclarationIndex d : context.hack_forced)
+        if (auto f = context.declaration(d).as_function(); f && f->body())
+            (void)function_symbol(*f);
     explicit_specializations();
     kept_instantiations();
     /* (a function lowered may use another inline one: the list grows as
@@ -230,8 +357,25 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_initializer = 0;
     uint32_t next_thread = 0;
     uint32_t next_local = 0;
+    const char *const fewest = getenv("HACK_MIN");
+    const uint32_t hack_fewest = fewest ? static_cast<uint32_t>(atoi(fewest)) : 32;
+    Lowering *workers[hack_most] = {};
+    hack_threaded = hack_width > 1;
+    if (hack_width > 0)
+        back_end.hack_begin();
+    if (hack_threaded) {
+        inline_used.reserve(inline_used.size() + (1u << 20));
+        published.resize_zeroed(context.next_declaration().hashed() + 1);
+        for (uint32_t i = 1; (i = context.hack_skip(i)) < context.next_declaration().hashed(); i++)
+            if (auto made = symbols[DeclarationIndex::numbered(i)])
+                published[i] = made->reference() + 1;
+    }
     /* (each a copy: a body may append to its list) */
     for (;;) {
+        if (hack_threaded && inline_used.size() - next > hack_fewest) {
+            hack_round(next, workers);
+            continue;
+        }
         if (next < inline_used.size()) {
             function(inline_used[next++]);
         } else if (next_destructor < destructor_bodies.size()) {
@@ -263,6 +407,17 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_initializer < dynamic_initializers.size()) {
             /* (an initializer may be the first use of a function, and that
                of another variable initialized dynamically) */
+            if (hack_width > 0)
+                std::sort(dynamic_initializers.begin() + next_initializer, dynamic_initializers.end(),
+                          [&](const DynamicInitializer &x, const DynamicInitializer &y) {
+                              if (x.lowered != y.lowered)
+                                  return x.lowered;
+                              if (context.precedes(x.of.definition_where(), y.of.definition_where()))
+                                  return true;
+                              if (context.precedes(y.of.definition_where(), x.of.definition_where()))
+                                  return false;
+                              return back_end.hack_name(x.object) < back_end.hack_name(y.object);
+                          });
             if (!dynamic_initializers[next_initializer].lowered)
                 dynamic_initializer(next_initializer);
             next_initializer++;
@@ -272,9 +427,29 @@ void Lowering::translation_unit(const char *main_path)
             break;
         }
     }
+    hack_threaded = false;
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+    if (hack_width > 0)
+        back_end.hack_order();
+#ifdef HACK_TIMED
+    unsigned long long used = 0, unused = 0, n = 0, u = 0;
+    for (uint32_t i = 1; i < context.next_declaration().hashed() && i < (1u << 22); i++) {
+        if (!hack_body_time[i])
+            continue;
+        const DeclarationIndex at = DeclarationIndex::numbered(i);
+        if (symbols[at]) { used += hack_body_time[i]; n++; }
+        else {
+            unused += hack_body_time[i]; u++;
+            size_t k = 1; const char *y = "?";
+            Declaration d = context.declaration(at);
+            if (!(d.name() == Name{0})) y = context.spelling(d.name(), &k);
+            fprintf(stderr, "UNUSED %u %.*s\n", hack_body_time[i], static_cast<int>(k), y);
+        }
+    }
+    fprintf(stderr, "PHASE bodies-lowered %llu %llu\nPHASE bodies-never-lowered %llu %llu\n", used * 100, n, unused * 100, u);
+#endif
 }
 
 /* the implicit instantiations that are emitted though nothing here uses them:
@@ -364,6 +539,10 @@ void Lowering::explicit_variables(Optional<Location> at)
    weak, in each unit that uses it ([abi:vague]) */
 Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->implicit_member(c, destructor, complete);
+    }
     /* (Microsoft's ABI has one constructor for both) */
     if (!c.has_virtual_bases() || (context.microsoft_layout() && !destructor))
         complete = false;
@@ -473,6 +652,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
+    block_bytes = 0;
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */
@@ -595,10 +775,17 @@ void Lowering::namespace_function(Function f)
     if (instantiated || inlined_alone(f))
         return;
     if (!defined_where_used(f)) {
-        if (context.is_other_units(f))
+        if (hack_foreign(f.index().hashed()) && f.body())
+            number_closures(f);
+        if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);
-        function(f);
+        if (hack_width > 0 && (asked_of(f).before_main || asked_of(f).after_main))
+            function_symbol(f); /* (numbered in the order they are written) */
+        if (hack_width > 0)
+            inline_used.append(f);
+        else
+            function(f);
         return;
     }
     if (f.body() && is_kept(asked_of(f)))
@@ -845,7 +1032,7 @@ void Lowering::function(Function f, Optional<Symbol> as,
     if (!body)
         return;
     if (context.body_waits(f))
-        VBUG("an imported function is used, its body not analysed");
+        return; /* HACK: another part has it */
     /* [expr.const]/13: an immediate function is only evaluated, never
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
@@ -3029,8 +3216,24 @@ void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+/* HACK: whether asked_of finds any, before it copies a record for each level */
+static bool anything_asked(Declaration entity)
+{
+    if (entity.kept_attributes())
+        return true;
+    if (auto pattern = entity.instantiated_from(); pattern && anything_asked(*pattern))
+        return true;
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                return anything_asked(*pattern);
+    return false;
+}
+
 SymbolAttributes Lowering::asked_of(Declaration entity) const
 {
+    if (!anything_asked(entity))
+        return {};
     SymbolAttributes asked;
     if (auto pattern = entity.instantiated_from())
         asked = asked_of(*pattern);
@@ -3040,7 +3243,8 @@ SymbolAttributes Lowering::asked_of(Declaration entity) const
         if (auto made = f->specialization())
             if (auto pattern = made->of().pattern())
                 asked.merge(asked_of(*pattern));
-    asked.merge(entity.symbol_attributes());
+    if (auto kept = entity.kept_attributes())
+        asked.merge(*kept);
     return asked;
 }
 
@@ -3285,6 +3489,24 @@ void Lowering::refuse_condition_alone(Function f, const OwnedBuffer &name)
 
 Symbol Lowering::function_symbol(Function f)
 {
+    if (registry) {
+        /* (append-only: what is published is read without the lock) */
+        const uint32_t told = std::atomic_ref(registry->published[f.index().hashed()]).load(std::memory_order_acquire);
+        if (told)
+            return *registry->symbols[f.index()];
+        if (!f.builtin_descriptor() && !context.microsoft_layout()) {
+            OwnedBuffer name;
+            SymbolName mangler(context, name.get());
+            mangler.symbol(f);
+            const bool local = unit_local(f, mangler);
+            HackLock hack;
+            if (auto made = registry->symbols[f.index()])
+                return *made;
+            return registry->function_symbol(f, name, local);
+        }
+        HackLock hack;
+        return registry->function_symbol(f);
+    }
     if (auto made = symbols[f.index()])
         return *made;
     /* a builtin of the C library's is a call of its function */
@@ -3306,19 +3528,28 @@ Symbol Lowering::function_symbol(Function f)
     mangler.symbol(f);
     if (context.microsoft_layout())
         refuse_condition_alone(f, name);
+    return function_symbol(f, name, unit_local(f, mangler));
+}
+
+Symbol Lowering::function_symbol(Function f, const OwnedBuffer &name, bool local)
+{
     bool emitted = false;
-    Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
+    Symbol made = variant_symbol(f, local, name, emitted);
     back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
     bool copied = (inlined_alone(f) && f.body() && asked_of(f).always_inline) ||
                   inlined_from_elsewhere(f);
-    if (copied || (emitted && made_where_used(f)))
-        inline_used.append(f);
     symbols[f.index()] = made;
     symbol_attributes(f, made);
     if (!emitted)
         note_signature(f, made);
+    if (copied || (emitted && made_where_used(f)))
+        inline_used.append(f);
+    if (hack_threaded) {
+        std::atomic_ref(published[f.index().hashed()]).store(made.reference() + 1, std::memory_order_release);
+        std::atomic_ref(hack_ready).store(inline_used.size(), std::memory_order_release);
+    }
     return made;
 }
 
@@ -3375,6 +3606,12 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
     /* ([ext:gnu_attributes]: an always_inline one is made where it is used
        too, [temp.explicit]/12: an inline function's instantiation is not
        suppressed, and no unit need define it) */
+    if (f && hack_split(f->index().hashed())) {
+        emitted = !hack_foreign(f->index().hashed());
+        if (!emitted)
+            return back_end.declared_function(name.data(), name.size());
+        return back_end.defined_function(name.data(), name.size(), false);
+    }
     emitted =
         !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
                (made_where_used(*f) || !context.is_other_units(*f)) &&
@@ -3422,6 +3659,10 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* the C1 symbol of `f`, made once: a call's and the definition's */
 Symbol Lowering::complete_constructor(Function f)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->complete_constructor(f);
+    }
     for (const CompleteStructor &made : complete_structors)
         if (made.function == f)
             return made.symbol;

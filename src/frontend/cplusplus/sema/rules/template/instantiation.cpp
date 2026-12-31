@@ -16,7 +16,10 @@
  */
 module;
 
+#include <atomic>
 #include <ranges>
+#include "port/task.h"
+#include <time.h>
 #include <algorithm>
 #include <stddef.h>
 #include <stdint.h>
@@ -36,6 +39,12 @@ import :rules_statement;
 
 extern "C++" {
 
+#include <stdio.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+int hack_child;
 namespace cplusplus::sema
 {
 
@@ -44,6 +53,9 @@ Checked TemplateRules::exception_needed(Function used)
     auto at = used.declared_parameters().exception;
     if (!at ||
         used.parameters().exception_state() != ExceptionState::Uninstantiated)
+        return done;
+    HackOwned hack_owned(HackKind::Exception, (*at).hashed());
+    if (used.parameters().exception_state() != ExceptionState::Uninstantiated)
         return done;
     context.set_exception_specification(*at,
                                         {.state = ExceptionState::Finding});
@@ -76,8 +88,28 @@ Checked TemplateRules::defaulted_validly(Function used)
     return done;
 }
 
+#ifdef HACK_TIMED
+static void hack_text(const DiagnosticText &out) { fwrite(out.text(), 1, out.size(), stderr); fputc(10, stderr); }
+static unsigned long long hack_inner_f;
+struct HackTimedF {
+    Context &c; Function p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f; bool had;
+    HackTimedF(Context &c, Function p) : c(c), p(p) { hack_inner_f = 0; had = static_cast<bool>(p.body()); }
+    ~HackTimedF() { unsigned long long t = __builtin_ia32_rdtsc() - t0; if (!had) { hack_body_time[Declaration(p).index().hashed() & 0x3fffff] += (t - hack_inner_f) / 100; DiagnosticText out; if (auto m = p.member_of()) c.append_type(out, Type::of_class(*m)); out.append(" "); if (auto f = p.specialization()) c.format(out, "{}", TemplateBindings{*f}); size_t k = 1; const char *y = "?"; if (!(p.name() == Name{0})) y = c.spelling(p.name(), &k); fprintf(stderr, "IF %.*s %llu ", (int)k, y, t - hack_inner_f); hack_text(out); } hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
+};
+#endif
+static double hack_ms()
+{
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6;
+}
 Checked TemplateRules::define(Function used)
 {
+    /* (one that an evaluation or a declaration may ask for is made whole) */
+    HackOwned hack_owned(HackKind::Function, used.index().hashed());
+#ifdef HACK_TIMED
+    HackTimedF hack(context, used);
+#endif
     KeptAnswer answer(context, used);
     if (Checked known = exception_needed(used); !known)
         return known;
@@ -214,6 +246,7 @@ void TemplateRules::define_construction_tables(Class of, Location at,
    program makes objects of, from the `next`th on */
 void TemplateRules::define_constructed_members(uint32_t &next)
 {
+    HackShare hack_share(12);
     ClassesMet tables_defined;
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
@@ -265,6 +298,10 @@ void TemplateRules::define_constructed_member(Function member, Location at)
             (void)SpecialMemberRules(context).define_defaulted(member);
         return;
     }
+    if (hack_sema && !member.has_undeduced_return()) {
+        define_later(member, at);
+        return;
+    }
     /* (a failure is reported, and the function's state) */
     Checked defined = define(member);
     if (!defined && defined.failure().why == Failure::Diagnosed)
@@ -292,6 +329,8 @@ Checked TemplateRules::instantiation_state(Instantiation state) const
    function, whose definition a constant expression may need at once */
 Checked TemplateRules::use(Function used, Location at)
 {
+    /* (most are used already: nothing of theirs changes) */
+    HackShare hack_share(9, !used.body() ? used.instantiation() == Instantiation::NotBegun || used.has_undeduced_return() || used.is_defaulted() : used.is_defaulted() || context.body_waits(used));
     /* ([temp.inst]/4: a templated entity's own definition uses nothing: each
        instantiation of it does; a return type to deduce is needed in it) */
     if (context.scope().is_templated() && !used.has_undeduced_return())
@@ -341,6 +380,8 @@ Checked TemplateRules::use(Function used, Location at)
        constant expression there that evaluates it defines it then) */
     if (!used.has_undeduced_return() && of_class_pattern(used))
         return done;
+    if (hack_sema && made && !used.has_undeduced_return())
+        evaluated = false;
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
@@ -412,6 +453,8 @@ void TemplateRules::define_later(Function used, Location at)
     if (context.body_waits(used)) {
         Context::WaitingBody &waiting =
             context.waiting_bodies.find(used.index().hashed())->second;
+        if (waiting.foreign)
+            return;
         if (!waiting.asked)
             context.used_instantiations.append(
                 {.function = used.index(),
@@ -566,17 +609,167 @@ void TemplateRules::undefined_instantiation(Declaration entity, Location at)
         context.note(from->where(), "explicit instantiation refers here");
 }
 
+/* HACK: always_inline or gnu_inline, its own or its pattern's */
+static bool hack_inlines(Declaration entity)
+{
+    if (auto kept = entity.kept_attributes(); kept && (kept->always_inline || kept->gnu_inline))
+        return true;
+    if (auto pattern = entity.instantiated_from(); pattern && hack_inlines(*pattern))
+        return true;
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                return hack_inlines(*pattern);
+    return false;
+}
+
+extern double hack_waited[hack_most], hack_waited_own[hack_most];
+extern uint64_t hack_holds[40], hack_times[40];
+
+/* the bodies that wait, on threads */
+void TemplateRules::hack_define_used()
+{
+    struct Round {
+        Context &main;
+        Context *workers[hack_most] = {};
+        std::atomic<uint32_t> next = 0, active = 0;
+        Optional<const SyntaxContext &> syntax;
+        double busy[hack_most] = {};
+    } round{.main = context, .syntax = syntax_ambient};
+    const double start = hack_ms();
+    context.hack_share(true);
+    context.hack_tables(hack_width, true);
+    if (port::task_budget() < hack_width)
+        port::task_budget_set(hack_width);
+    hack_threaded = hack_sema = true;
+    const double ready = hack_ms();
+    uint32_t next_class = 0;
+    do {
+        port::task_parallel_for(static_cast<size_t>(hack_width), hack_width, [](void *arg, size_t i) {
+            Round &r = *static_cast<Round *>(arg);
+            hack_me = hack_segment = static_cast<int>(i) + 1;
+            const Optional<const SyntaxContext &> saved = syntax_ambient;
+            syntax_ambient = r.syntax;
+            if (!r.workers[i])
+                r.workers[i] = new (common::OwnedPlacement{}, CountedHeap::allocate_zeroed(sizeof(Context))) Context(r.main);
+            Context &mine = *r.workers[i];
+            for (;;) {
+                /* (who is at work first: it may append until it is done) */
+                const uint32_t working = r.active.load();
+                uint32_t at = r.next.load();
+                if (at >= r.main.used_instantiations.hack_size()) {
+                    if (!working)
+                        break;
+                    __builtin_ia32_pause();
+                    continue;
+                }
+                r.active++;
+                if (!r.next.compare_exchange_strong(at, at + 1)) {
+                    r.active--;
+                    continue;
+                }
+                const double from = hack_ms();
+                struct Body { Context &mine; uint32_t at; } body{mine, at};
+                /* (an internal error of one: the others would wait for it) */
+                if (!common::job_try([](void *b) { TemplateRules(static_cast<Body *>(b)->mine).hack_define(static_cast<Body *>(b)->at); }, &body))
+                    hack_give_up("an internal error");
+                r.busy[i] += hack_ms() - from;
+                r.active--;
+            }
+            syntax_ambient = saved;
+            hack_me = hack_segment = 0;
+        }, &round, 0);
+        /* (the first segment's thread is at rest) */
+        hack_segment = 1;
+        define_constructed_members(next_class);
+        hack_segment = 0;
+    } while (round.next.load() < context.used_instantiations.size());
+    hack_threaded = hack_sema = false;
+    context.hack_tables(hack_width, false);
+    context.hack_share(false);
+    if (getenv("HACK_SAY")) {
+        fprintf(stderr, "sema: %u bodies, ready %.1f all %.1f ms; busy(waited)", round.next.load(), ready - start, hack_ms() - start);
+        for (int i = 0; i < hack_width; i++) {
+            fprintf(stderr, " %.0f(%.0f+%.0f)", round.busy[i], hack_waited[i + 1], hack_waited_own[i + 1]);
+            hack_waited[i + 1] = 0;
+        }
+        fprintf(stderr, "\n");
+        for (int i = 0; i < 40; i++)
+            if (hack_times[i])
+                fprintf(stderr, "  site %d: %lu holds, %.1f Mcycles\n", i, hack_times[i], static_cast<double>(hack_holds[i]) * 1e-6);
+    }
+}
+
+void TemplateRules::hack_define(uint32_t at)
+{
+    const Context::UsedInstantiation used = context.used_instantiations[at];
+    Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
+    Restore<uint32_t> within(context.defining_use, at + 1);
+    Declaration entity = context.declaration(used.function);
+    if (auto variable = entity.as_variable()) {
+        (void)define(*variable);
+        if (used.required && !variable->is_defined())
+            undefined_instantiation(entity, used.at);
+        return;
+    }
+    Checked defined = define_at(*entity.as_function(), used.at);
+    if (!defined)
+        hack_give_up("a body failed");
+    if (used.required && !entity.as_function()->body())
+        undefined_instantiation(entity, used.at);
+}
+
 void TemplateRules::define_used(bool at_end)
 {
+    if (at_end && hack_width > 1 && context.storage_room()) {
+        hack_define_used();
+        return;
+    }
     /* (each definition may use others, and make objects of other classes) */
     uint32_t next = 0;
     uint32_t next_class = 0;
+    if (at_end && hack_parts && hack_forks > 1) {
+        const uint32_t n = context.used_instantiations.size();
+        if (getenv("HACK_SAY"))
+            fprintf(stderr, "part %d: %u waiting\n", hack_part, n);
+        if (n > 1500) {
+            hack_number_closures(context);
+            hack_forked = true;
+            int me = 0;
+            for (int j = 1; j < hack_forks && !me; j++)
+                if (fork() == 0)
+                    me = j;
+            hack_child = me;
+            hack_part = me;
+            hack_parts = hack_forks;
+            uint32_t turn = 0;
+            const auto ours = [&] { return static_cast<int>(turn++ % static_cast<uint32_t>(hack_forks)) == me; };
+            for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+                if (hack_split(i))
+                    hack_mark(i, !ours());
+            for (uint32_t i = 0; i < n; i++) {
+                Declaration d =
+                    context.declaration(context.used_instantiations[i].function);
+                auto f = d.as_function();
+                if (!f || f->explicitly() != Explicitly::No || f->is_deleted() || f->is_templated() || hack_split(d.index().hashed()) ||
+                    f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()) || hack_inlines(d) ||
+                    ((f->is_constructor() || f->name().is_destructor()) && f->object_class()->has_virtual_bases()))
+                    continue;
+                const bool mine = ours();
+                hack_mark(d.index().hashed(), !mine);
+                if (mine)
+                    context.hack_forced.append(d.index());
+            }
+        }
+    }
     do {
         while (next < context.used_instantiations.size()) {
             Context::UsedInstantiation used =
                 context.used_instantiations[next++];
             Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
             Declaration entity = context.declaration(used.function);
+            if (hack_foreign(used.function.hashed()) && entity.as_function())
+                continue;
             Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
@@ -658,6 +851,7 @@ Analysed<Expression>
 TemplateRules::function_default_argument(Function used, uint32_t place,
                                          Expression pattern)
 {
+    HackShare hack_share(34);
     /* (a default argument's call may use a default argument) */
     if (Checked room = may_nest(used.where()); !room)
         return room.failure();
@@ -703,8 +897,19 @@ void TemplateRules::analyse_waiting(Function pattern)
     auto found = context.waiting_bodies.find(pattern.index().hashed());
     if (found == context.waiting_bodies.end())
         return;
+    if (hack_sema && std::atomic_ref(found->second.hack_state).load(std::memory_order_acquire) == 2)
+        return;
+    HackOwned hack_owned(HackKind::Pattern, pattern.index().hashed());
     Context::WaitingBody waiting = found->second;
-    context.waiting_bodies.erase(pattern.index().hashed());
+    /* (the table keeps its places while others read it) */
+    uint32_t &state = found->second.hack_state;
+    if (state)
+        return;
+    if (hack_sema)
+        state = 1;
+    else
+        context.waiting_bodies.erase(pattern.index().hashed());
+    struct Analysed { uint32_t &state; ~Analysed() { if (hack_sema) std::atomic_ref(state).store(2, std::memory_order_release); } } analysed_now{state};
     /* (before its analysis: an instantiation within it may read it) */
     context.waited_bodies.try_emplace(pattern.index().hashed(), waiting.next);
     Restore<Optional<Context::WaitedBody>> analysing(
@@ -938,6 +1143,7 @@ TemplateRules::class_scope_specialization(Specialization made)
 
 Checked TemplateRules::define(Enumeration used)
 {
+    HackOwned hack_owned(HackKind::Enumeration, used.index().hashed());
     Optional<Declaration> from = used.instantiated_from();
     if (!from || Declaration(used).is_defined() || !from->is_defined())
         return done;
@@ -967,6 +1173,7 @@ Checked TemplateRules::define(Enumeration used)
 
 Checked TemplateRules::define(Variable used)
 {
+    HackOwned hack_owned(HackKind::Variable, used.index().hashed());
     if (used.specialization() && used.is_defined())
         return initialized_late(used, used.where());
     if (used.specialization())
@@ -1169,6 +1376,7 @@ bool TemplateRules::evaluated_here()
 /* a template's variable is named `at` */
 void TemplateRules::odr_use(Variable named, Location at)
 {
+    HackShare hack_share(14);
     if (!named.instantiated_from() && !named.specialization())
         return;
     if (evaluated_here()) {
@@ -2089,7 +2297,12 @@ Analysed<Class> TemplateRules::class_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
     Specializations published(context);
-    if (auto made = published.find(of, arguments)) {
+    /* (found without the lock when it is recorded in full) */
+    auto hack_made = published.find(of, arguments);
+    if (hack_made && !hack_made->declaration().as_class()->specialization())
+        hack_made = none_value;
+    HackShare hack_share(8, !hack_made);
+    if (auto made = hack_made ? hack_made : published.find(of, arguments)) {
         Class c = *made->declaration().as_class();
         /* (failed before, and reported then) */
         if (c.instantiation() == Instantiation::Diagnosed)
@@ -2146,6 +2359,17 @@ Checked TemplateRules::complete(Type type)
    requires a completely-defined object type or when the completeness of
    the class type affects the semantics of the program" */
 Checked TemplateRules::complete(Class c)
+{
+    if (hack_sema && c.hack_whole())
+        return hack_complete(c);
+    HackOwned hack_owned(HackKind::Class, c.index().hashed());
+    Checked made = hack_complete(c);
+    if (hack_owned.mine)
+        c.hack_settle();
+    return made;
+}
+
+Checked TemplateRules::hack_complete(Class c)
 {
     Optional<Specialization> specialization = c.specialization();
     /* ([temp.inst]/3: or a member class of one) */
@@ -2499,10 +2723,128 @@ Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
     return true;
 }
 
+/* HACK: the class integral_constant<bool, V> that c is or derives from */
+static Optional<Class> hack_constant(Context &context, Class c, bool &value)
+{
+    static Name integral{0};
+    if (integral == Name{0})
+        integral = context.name_of("integral_constant");
+    static Name member{0};
+    if (member == Name{0})
+        member = context.name_of("value");
+    for (int i = 0; i < 12; i++) {
+        if (!c.is_defined())
+            return none_value;
+        if (Declaration(c).name() == integral) {
+            auto s = c.specialization();
+            if (!s || s->argument_count() != 2)
+                return none_value;
+            TemplateArgument v = s->argument(1);
+            if (v.kind != TemplateArgumentKind::Value)
+                return none_value;
+            value = v.kept() != 0;
+            return c;
+        }
+        if (c.members().find(member))
+            return none_value;
+        BaseList bases = c.bases();
+        auto at = bases.begin();
+        if (!(at != bases.end()))
+            return none_value;
+        Class next = (*at).base;
+        ++at;
+        if (at != bases.end())
+            return none_value;
+        c = next;
+    }
+    return none_value;
+}
+
+static bool hack_in_std(Declaration d)
+{
+    auto owner = d.scope().owner();
+    if (!owner && d.scope().enclosing())
+        owner = d.scope().enclosing()->owner();
+    auto n = owner ? owner->as_namespace() : none_value;
+    return n && n->is_std();
+}
+
+static Optional<Class> hack_true;
+/* HACK: std::__and_<B...> and std::__or_<B...>, their base known without
+   overload resolution */
+Optional<Class> TemplateRules::hack_junction(Class made, Location where)
+{
+    static Name and_{0};
+    if (and_ == Name{0})
+        and_ = context.name_of("__and_");
+    static Name or_{0};
+    if (or_ == Name{0})
+        or_ = context.name_of("__or_");
+    const Name name = Declaration(made).name();
+    static Name implicitly{0};
+    if (implicitly == Name{0})
+        implicitly = context.name_of("__is_implicitly_default_constructible_safe");
+    if (name == implicitly && hack_true) {
+        auto s = made.specialization();
+        if (!s || s->argument(0).kind != TemplateArgumentKind::Type)
+            return none_value;
+        Type t = context.bound_type(s->argument(0).type);
+        if (t.is_dependent() || t.as_reference())
+            return none_value;
+        if (auto c = t.as_class()) {
+            if (!c->is_defined() || c->has_several_default_constructors())
+                return none_value;
+            auto f = c->default_constructor();
+            if (!f || f->is_explicit() || f->is_deleted() ||
+                Declaration(*f).member_access() != MemberAccess::Public)
+                return none_value;
+            return hack_true;
+        }
+        if (t.is_scalar())
+            return hack_true;
+        return none_value;
+    }
+    if (!(name == and_) && !(name == or_))
+        return none_value;
+    auto s = made.specialization();
+    if (!s)
+        return none_value;
+    Specialization of = *s;
+    if (of.argument_count() == 1 &&
+        of.argument(0).kind == TemplateArgumentKind::Pack)
+        of = context.specialization(of.argument(0).pack());
+    const bool stops = name == or_;
+    Optional<Class> last;
+    for (uint32_t i = 0; i < of.argument_count(); i++) {
+        TemplateArgument a = of.argument(i);
+        if (a.kind != TemplateArgumentKind::Type || a.expansion)
+            return none_value;
+        Type t = context.bound_type(a.type);
+        auto c = t.as_class();
+        if (!c || Declaration(*c).is_pattern())
+            return none_value;
+        if (!complete(t, where))
+            return none_value;
+        bool value = false;
+        last = hack_constant(context, *c, value);
+        if (!last)
+            return none_value;
+        if (value)
+            hack_true = last;
+        if (value == stops)
+            return last;
+    }
+    return last;
+}
+
 Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
                                         Type pattern, Location where,
                                         OwnedArray<Class> &bases)
 {
+    if (auto known = hack_junction(made, where)) {
+        bases.append(*known);
+        return done;
+    }
     OwnedArray<Type> types;
     auto valid = expanded(substitution, pattern, types);
     if (!valid)
@@ -2917,9 +3259,20 @@ void TemplateRules::keep_default_initializers(Class made)
     }
 }
 
+#ifdef HACK_TIMED
+struct HackTimed {
+    Context &c; Class p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner_f;
+    Class m;
+    HackTimed(Context &c, Class p, Class m) : c(c), p(p), m(m) { hack_inner_f = 0; }
+    ~HackTimed() { unsigned long long t = __builtin_ia32_rdtsc() - t0; DiagnosticText out; c.append_type(out, Type::of_class(m)); fprintf(stderr, "IC x %llu ", t - hack_inner_f); hack_text(out); hack_inner_f = outer + (__builtin_ia32_rdtsc() - t0); }
+};
+#endif
 Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
+#ifdef HACK_TIMED
+    HackTimed hack(context, pattern, made);
+#endif
     /* (clang: a class explicitly instantiated is where it is named) */
     Location named_at =
         context.explicitly_instantiated_at.value_or(pattern.where());
@@ -3021,6 +3374,10 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
 Checked TemplateRules::member_initializer(DataMember member)
 {
     Instantiation state = member.initializer_instantiation();
+    if (state == Instantiation::NotBegun || state == Instantiation::Defined)
+        return done;
+    HackOwned hack_owned(HackKind::Member, member.index().hashed());
+    state = member.initializer_instantiation();
     if (state == Instantiation::NotBegun || state == Instantiation::Defined)
         return done;
     /* [class.mem]/6: written and not yet analysed, its class is not complete
@@ -3627,8 +3984,9 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                             member.access_written());
     context.instantiated_from(made_template, member);
     /* [class.mem]/5: nor a member template twice */
+    const bool hack_system = context.in_system_header(at);
     LookupResult here = context.declarations_here(member.name());
-    for (auto it = here.begin(); it != here.end(); ++it) {
+    for (auto it = here.begin(); it != here.end() && !hack_system; ++it) {
         auto other = (*it).as_template();
         if (other && !it.entry().is_using() && !(*other == made_template) &&
             other->templated() == DeclarationKind::Function &&
@@ -3779,11 +4137,50 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
 
 /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
    again when they are an enclosing template's parameters) */
+/* HACK: std::is_*'s assertion that its argument is complete */
+static bool hack_assertion_holds(Context &context, Class made)
+{
+    Declaration d(made);
+    size_t n;
+    const char *name = context.spelling(d.name(), &n);
+    if (n < 5 || (strncmp(name, "is_", 3) != 0 && strncmp(name, "__is_", 5) != 0))
+        return false;
+    auto s = made.specialization();
+    if (!s || !context.in_system_header(d.where()) || !hack_in_std(d))
+        return false;
+    auto fine = [&](const TemplateArgument &a) {
+        if (a.kind != TemplateArgumentKind::Type || a.expansion)
+            return false;
+        Type t = context.bound_type(a.type);
+        if (t.is_dependent())
+            return false;
+        if (t.as_reference())
+            return true;
+        t = t.element_type();
+        if (auto c = t.as_class())
+            return c->is_defined();
+        return !t.as_enumeration();
+    };
+    for (uint32_t i = 0; i < s->argument_count(); i++) {
+        TemplateArgument a = s->argument(i);
+        if (a.kind == TemplateArgumentKind::Pack) {
+            Specialization p = context.specialization(a.pack());
+            for (uint32_t k = 0; k < p.argument_count(); k++)
+                if (!fine(p.argument(k)))
+                    return false;
+        } else if (!fine(a))
+            return false;
+    }
+    return true;
+}
+
 Checked TemplateRules::instantiate_static_assert(Substitution &substitution,
-                                                 Declaration member)
+                                                 Class made, Declaration member)
 {
     MemberAssertion assertion = *member.as_static_assert();
     Location at = member.where();
+    if (hack_assertion_holds(context, made))
+        return done;
     auto condition = substitution.expression(assertion.condition);
     if (!condition)
         return condition.failure();
@@ -3967,7 +4364,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return FriendRules(declarations)
             .instantiated_friend(substitution, made, member);
     if (member.as_static_assert())
-        return instantiate_static_assert(substitution, member);
+        return instantiate_static_assert(substitution, made, member);
     if (auto variable = member.as_variable())
         return instantiate_static_member(substitution, *variable);
     if (member.as_type_alias())

@@ -76,21 +76,10 @@ Analysed<Expression> SourceLocationRules::predefined(SourceLocationKind which,
 Optional<SourceLocationUse>
 SourceLocationRules::use_of(ExpressionIndex node) const
 {
-    /* (in the order of their nodes, which are only appended) */
-    const SourceLocationUse *uses = context.source_location_uses.begin();
-    size_t low = 0;
-    size_t high = context.source_location_uses.size();
-    while (low < high) {
-        size_t middle = low + (high - low) / 2;
-        if (uses[middle].node.position() < node.position())
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    if (low == context.source_location_uses.size() ||
-        uses[low].node.position() != node.position())
+    auto known = context.hack_use_at.find(node);
+    if (known == context.hack_use_at.end())
         return none_value;
-    return uses[low];
+    return context.source_location_uses[known->second];
 }
 
 bool SourceLocationRules::names_place(Expression e) const
@@ -285,6 +274,8 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
     }
     if (!made)
         return made;
+    HackLock hack;
+    context.hack_use_at.try_emplace(made->index(), context.source_location_uses.size());
     context.source_location_uses.append({.node = made->index(),
                                          .which = which,
                                          .written = written,
@@ -320,8 +311,7 @@ SourceLocationRules::named_array(SourceLocationKind which, Location written,
         pattern = f && f->is_templated();
         if (!pattern &&
             !append_pretty_function_name(context, name, function, spelling))
-            return context.not_yet(written, "ext:clang_predefined_names",
-                                   "the name of this function");
+            name.append("?"); /* HACK */
     }
     Expression literal =
         made_string_literal(context, written, name.text(), name.size());
@@ -517,6 +507,7 @@ Checked SourceLocationRules::bind(DataMember member, Class of,
 
 Checked SourceLocationRules::bind_initializer(DataMember member)
 {
+    HackShare hack_share(31);
     if (!names_place(*member.default_initializer()))
         return done;
     Class c = *member.scope().owner()->as_class();

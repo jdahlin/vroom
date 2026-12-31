@@ -23,44 +23,44 @@ class DeclarationDetail
   public:
     static DeclarationDetail function(FunctionRecordIndex i)
     {
-        return {DeclarationKind::Function, i.position()};
+        return {DeclarationKind::Function, i.number};
     }
     static DeclarationDetail variable(VariableRecordIndex i)
     {
-        return {DeclarationKind::Variable, i.position()};
+        return {DeclarationKind::Variable, i.number};
     }
     static DeclarationDetail data_member(VariableRecordIndex i)
     {
-        return {DeclarationKind::DataMember, i.position()};
+        return {DeclarationKind::DataMember, i.number};
     }
     static DeclarationDetail type_alias(VariableRecordIndex i)
     {
-        return {DeclarationKind::TypeAlias, i.position()};
+        return {DeclarationKind::TypeAlias, i.number};
     }
     // NOLINTNEXTLINE(readability-identifier-naming): `namespace` is a keyword
     static DeclarationDetail namespace_(NamespaceRecordIndex i)
     {
-        return {DeclarationKind::Namespace, i.position()};
+        return {DeclarationKind::Namespace, i.number};
     }
     static DeclarationDetail class_type(ClassRecordIndex i)
     {
-        return {DeclarationKind::Class, i.position()};
+        return {DeclarationKind::Class, i.number};
     }
     static DeclarationDetail enumeration(EnumerationRecordIndex i)
     {
-        return {DeclarationKind::Enumeration, i.position()};
+        return {DeclarationKind::Enumeration, i.number};
     }
     static DeclarationDetail property(PropertyRecordIndex i)
     {
-        return {DeclarationKind::Property, i.position()};
+        return {DeclarationKind::Property, i.number};
     }
     static DeclarationDetail enumerator(EnumeratorRecordIndex i)
     {
-        return {DeclarationKind::Enumerator, i.position()};
+        return {DeclarationKind::Enumerator, i.number};
     }
     static DeclarationDetail using_target(DeclarationIndex i)
     {
-        return {DeclarationKind::Using, i.position()};
+        return {DeclarationKind::Using, i.number};
     }
     static DeclarationDetail unresolved_using()
     {
@@ -68,24 +68,24 @@ class DeclarationDetail
     }
     static DeclarationDetail static_assertion(VariableRecordIndex i)
     {
-        return {DeclarationKind::StaticAssert, i.position()};
+        return {DeclarationKind::StaticAssert, i.number};
     }
     static DeclarationDetail base_using(VariableRecordIndex i)
     {
-        return {DeclarationKind::BaseUsing, i.position()};
+        return {DeclarationKind::BaseUsing, i.number};
     }
     static DeclarationDetail friend_declaration(DependentFriendIndex i)
     {
-        return {DeclarationKind::Friend, i.position()};
+        return {DeclarationKind::Friend, i.number};
     }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
-        return {DeclarationKind::Template, i.position()};
+        return {DeclarationKind::Template, i.number};
     }
     static DeclarationDetail template_parameter(TemplateParameterIndex i)
     {
-        return {DeclarationKind::TemplateParameter, i.position()};
+        return {DeclarationKind::TemplateParameter, i.number};
     }
 
     DeclarationKind kind() const
@@ -95,7 +95,7 @@ class DeclarationDetail
     FunctionRecordIndex function_record() const
     {
         expect(kind_ == DeclarationKind::Function);
-        return FunctionRecordIndex::at(position);
+        return FunctionRecordIndex::numbered(number);
     }
     /* a variable's, a data member's, a type alias's or a kept
        static_assert's (its condition the initializer, its syntax node the
@@ -107,65 +107,72 @@ class DeclarationDetail
                kind_ == DeclarationKind::StaticAssert ||
                kind_ == DeclarationKind::BaseUsing ||
                kind_ == DeclarationKind::TypeAlias);
-        return VariableRecordIndex::at(position);
+        return VariableRecordIndex::numbered(number);
     }
     DependentFriendIndex dependent_friend_record() const
     {
         expect(kind_ == DeclarationKind::Friend);
-        return DependentFriendIndex::at(position);
+        return DependentFriendIndex::numbered(number);
     }
     NamespaceRecordIndex namespace_record() const
     {
         expect(kind_ == DeclarationKind::Namespace);
-        return NamespaceRecordIndex::at(position);
+        return NamespaceRecordIndex::numbered(number);
     }
     ClassRecordIndex class_record() const
     {
         expect(kind_ == DeclarationKind::Class);
-        return ClassRecordIndex::at(position);
+        return ClassRecordIndex::numbered(number);
     }
     PropertyRecordIndex property_record() const
     {
         expect(kind_ == DeclarationKind::Property);
-        return PropertyRecordIndex::at(position);
+        return PropertyRecordIndex::numbered(number);
     }
     EnumerationRecordIndex enumeration_record() const
     {
         expect(kind_ == DeclarationKind::Enumeration);
-        return EnumerationRecordIndex::at(position);
+        return EnumerationRecordIndex::numbered(number);
     }
     EnumeratorRecordIndex enumerator_record() const
     {
         expect(kind_ == DeclarationKind::Enumerator);
-        return EnumeratorRecordIndex::at(position);
+        return EnumeratorRecordIndex::numbered(number);
     }
     DeclarationIndex using_target() const
     {
         expect(kind_ == DeclarationKind::Using);
-        return DeclarationIndex::at(position);
+        return DeclarationIndex::numbered(number);
     }
     TemplateRecordIndex template_record() const
     {
         expect(kind_ == DeclarationKind::Template);
-        return TemplateRecordIndex::at(position);
+        return TemplateRecordIndex::numbered(number);
     }
     TemplateParameterIndex template_parameter_record() const
     {
         expect(kind_ == DeclarationKind::TemplateParameter);
-        return TemplateParameterIndex::at(position);
+        return TemplateParameterIndex::numbered(number);
     }
 
   private:
-    DeclarationDetail(DeclarationKind kind, uint32_t position)
-        : position(position), kind_(kind)
+    DeclarationDetail(DeclarationKind kind, uint32_t number)
+        : number(number), kind_(kind)
     {
+    }
+    [[noreturn, gnu::cold, gnu::noinline]] static void wrong_kind()
+    {
+        VBUG("a declaration's record read as another kind's");
     }
     static void expect(bool right_kind)
     {
+#ifndef HACK_NO_CHECKS
         if (!right_kind) [[unlikely]]
-            VBUG("a declaration's record read as another kind's");
+            wrong_kind();
+#endif
     }
-    uint32_t position;
+    /* (the index's, checked where the record is read) */
+    uint32_t number;
     DeclarationKind kind_;
 };
 

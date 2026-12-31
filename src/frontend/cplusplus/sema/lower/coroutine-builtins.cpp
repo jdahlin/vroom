@@ -28,6 +28,10 @@ using codegen::gen::Value;
    both call a function that does nothing */
 Symbol Lowering::noop_coroutine(Location at)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->noop_coroutine(at);
+    }
     if (noop)
         return noop->frame;
     static constexpr const char *function_name = "__NoopCoro_ResumeDestroy";

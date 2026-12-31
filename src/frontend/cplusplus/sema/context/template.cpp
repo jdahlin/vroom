@@ -59,6 +59,7 @@ void Template::define_by(Context &context, Template friend_) const
 
 void Template::specialize_by(Context &context, Template head) const
 {
+    HackTypeLock hack;
     context.storage.specialized_heads.append(
         {.of = index(), .head = head.index()});
 }

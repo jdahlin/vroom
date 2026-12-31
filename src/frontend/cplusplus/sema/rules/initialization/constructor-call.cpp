@@ -747,6 +747,7 @@ static Location implicit_constructor_at(Class c)
 
 Checked InitializationRules::define_default_constructor(Class c, Location at)
 {
+    HackShare hack_share(19);
     if (!context.mark_default_constructed(c))
         return done;
     /* (once, for the first use of all: also one in a default member

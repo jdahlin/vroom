@@ -115,6 +115,7 @@ TemplateRules::concept_satisfied(Template concept_,
 
 Analysed<bool> TemplateRules::satisfies(Function f, Location at)
 {
+    HackShare hack_share(35);
     if (auto known = f.satisfied();
         known && *known != Satisfaction::UnsatisfiedByAssignment) {
         if (context.watch())
@@ -398,6 +399,7 @@ Analysed<Satisfaction> TemplateRules::constraint_satisfied(
     CheckedSpan<const TemplateArgument> arguments, Location at,
     Optional<Template> within)
 {
+    HackShare hack_share(15);
     Specializations published(context);
     /* (the same arguments answer each enclosing specialization's: not
        remembered) */

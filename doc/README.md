@@ -42,8 +42,10 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 - [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md): One front end for C and C++
 - [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
 - [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md): Sharing header work between C++ files: every attempt, and the next one
+- [RESEARCH-ftlc-gap.md](RESEARCH-ftlc-gap.md): the gap to FTLC, what helps large projects, what is sound
 - [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema (steps HS0-HS6)
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
+- [PLAN-std-image.md](PLAN-std-image.md): Analysed headers saved and mapped again, for any headers (proposal)
 - [PLAN-modules.md](PLAN-modules.md): C++20 modules: in v++, then for vcc's own components (steps MO1-MO9)
 
 ## Rust front end

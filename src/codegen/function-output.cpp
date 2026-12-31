@@ -11,6 +11,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -37,7 +38,16 @@ void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
     unit->chunks[unit->chunk_count++] = VCC_LITERAL(
         CodegenChunk, key, e->out.p + start, e->out.n - start,
         e->round_log + e->round_log_item_start,
-        (uint32_t)((e->round_log_count - e->round_log_item_start) / 2));
+        (uint32_t)((e->round_log_count - e->round_log_item_start) / 2), 0,
+        false);
+    if (unit->hack_pipeline) {
+        const uint32_t made = unit->chunk_count;
+        if (e->hack_last_chunk)
+            unit->chunks[e->hack_last_chunk - 1].hack_next = made;
+        else
+            e->hack_first_chunk = made;
+        e->hack_last_chunk = made;
+    }
     port::mutex_unlock(&unit->chunk_mutex);
 }
 

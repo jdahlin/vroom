@@ -145,7 +145,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
                 "table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",
                 storage.compound_types.size(), room, size_t{4}, growths);
     }
-    scratch_line(fd, scratch);
+    scratch_line(fd, scratch.of[0]);
 }
 
 } // namespace cplusplus::sema

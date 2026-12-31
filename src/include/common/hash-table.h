@@ -118,6 +118,7 @@ inline StringKey string_key(const char *text, uint32_t length)
  * hash (`hashed()`).  A slot is taken when its generation is the table's, so
  * a new generation empties the table; a Slot without one ignores it.
  */
+[[noreturn]] void hack_table_full();
 template <typename Slot, typename Allocator> class ProbeTable
 {
     static_assert(std::is_trivially_copyable_v<Slot>);
@@ -130,6 +131,22 @@ template <typename Slot, typename Allocator> class ProbeTable
     explicit ProbeTable(Allocator from) : memory(from)
     {
     }
+    /* HACK: threads insert under a lock of the table's own and others read
+       meanwhile: an entry is whole before it is taken, and nothing moves */
+    void hack_share(bool on) { hack_shared = on; }
+    struct HackHold {
+        ProbeTable *of;
+        explicit HackHold(ProbeTable *t) : of(t->hack_shared ? t : nullptr)
+        {
+            if (of)
+                while (std::atomic_ref(of->hack_word).exchange(1, std::memory_order_acquire))
+                    while (std::atomic_ref(of->hack_word).load(std::memory_order_relaxed))
+                        __builtin_ia32_pause();
+        }
+        ~HackHold() { if (of) std::atomic_ref(of->hack_word).store(0, std::memory_order_release); }
+        HackHold(const HackHold &) = delete;
+        HackHold &operator=(const HackHold &) = delete;
+    };
     uint32_t size() const
     {
         return used;
@@ -222,6 +239,8 @@ template <typename Slot, typename Allocator> class ProbeTable
             if (slot->taken(generation) || has_room())
                 return slot;
         }
+        if (hack_shared)
+            hack_table_full();
         rehash(uint64_t{slot_count} * 2);
         return probe(hash, [](const Slot &) { return false; });
     }
@@ -250,6 +269,8 @@ template <typename Slot, typename Allocator> class ProbeTable
     uint32_t allocated = 0;  /* at least slot_count */
     uint32_t used = 0;
     uint32_t generation = 0;
+    alignas(4) uint32_t hack_word = 0;
+    bool hack_shared = false;
 
   private:
     bool has_room() const
@@ -503,7 +524,7 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
         Slot *slot;
         bool added;
     };
-    MadeSlot slot_made(const Key &key)
+    template <typename Fill> MadeSlot slot_made(const Key &key, Fill fill)
     {
         Key kept = key; /* (it may be in this table, which moves) */
         Slot *slot = this->place(Hasher()(kept), [&](const Slot &s) {
@@ -512,6 +533,8 @@ class KeyedTable : public ProbeTable<Slot, Allocator>
         if (slot->taken(this->generation))
             return {slot, false};
         slot->first = kept;
+        fill(*slot);
+        std::atomic_signal_fence(std::memory_order_release);
         slot->take(this->generation);
         this->used++;
         return {slot, true};
@@ -543,16 +566,16 @@ struct unordered_map : public KeyedTable<MapSlot<Key, Value, Hasher>, Key,
                                           const Value &value = Value())
     {
         Value kept = value; /* (it may be in this table, which moves) */
-        auto [slot, added] = this->slot_made(key);
-        if (added)
-            slot->second = kept;
+        typename Base::HackHold hold(this);
+        auto [slot, added] = this->slot_made(key, [&](value_type &made) { made.second = kept; });
         return {this->iterator_at(slot), added};
     }
     std::pair<iterator, bool> insert_or_assign(const Key &key,
                                                const Value &value)
     {
         Value kept = value;
-        auto [slot, added] = this->slot_made(key);
+        typename Base::HackHold hold(this);
+        auto [slot, added] = this->slot_made(key, [&](value_type &made) { made.second = kept; });
         slot->second = kept;
         return {this->iterator_at(slot), added};
     }
@@ -576,7 +599,8 @@ struct unordered_set : public KeyedTable<SetSlot<Key, Hasher>, Key, Hasher,
     /* the key's entry; whether it was not there before */
     std::pair<iterator, bool> insert(const Key &key)
     {
-        auto [slot, added] = this->slot_made(key);
+        typename Base::HackHold hold(this);
+        auto [slot, added] = this->slot_made(key, [](auto &) {});
         return {this->iterator_at(slot), added};
     }
 };
@@ -598,6 +622,7 @@ struct IndexSlot {
     void set(uint32_t hash_, uint32_t index, uint32_t)
     {
         hash = hash_;
+        std::atomic_signal_fence(std::memory_order_release);
         next = index + 1;
     }
     bool taken(uint32_t) const
@@ -677,6 +702,7 @@ class BasicHashIndex : public ProbeTable<Slot, Allocator>
     template <typename Same>
     IndexResult try_emplace(uint32_t hash, uint32_t index, Same same)
     {
+        typename Base::HackHold hold(this);
         Slot *slot = this->place(hash, matching(hash, same));
         if (slot->taken(this->generation))
             return {.index = slot->index(), .added = false};

@@ -1083,7 +1083,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
             if (context.vla.collecting)
                 context.vla.written.append(made);
             else
-                context.vla.refused.append(value->index());
+                context.vla_refused.append(value->index());
         }
         return made;
     }

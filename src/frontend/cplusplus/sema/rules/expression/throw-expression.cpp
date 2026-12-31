@@ -135,6 +135,7 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
    std::exception_ptr.  A class it cannot copy may be thrown all the same */
 void ExpressionRules::copied_by_library(Class c, Location at)
 {
+    HackShare hack_share(33);
     if (!context.microsoft_layout() || context.in_template() ||
         context.exception_copy(c))
         return;

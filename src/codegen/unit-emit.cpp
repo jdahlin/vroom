@@ -16,6 +16,8 @@
  */
 module;
 
+#include "common/hack-rank.h"
+#include "common/hack-phase.h"
 #include "port/jump.h"
 #include <algorithm>
 #include <array>
@@ -125,8 +127,14 @@ VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
 
 /* ---------------- the work queue and threads ---------------- */
 
+/* the context whose item this thread is at, when the object is written along */
+static thread_local CodegenContext *hack_at_work;
 void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
 {
+    if (hack_at_work && hack_at_work->unit == unit) {
+        hack_at_work->hack_pending.push_back(item);
+        return;
+    }
     VLOCK(unit->queue_mutex);
     unit->queue[unit->queue_tail++] = item;
     port::cond_signal(&unit->queue_condition);
@@ -308,6 +316,82 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
     }
 }
 
+static bool hack_is_function(const CodegenUnit *unit, uint32_t it)
+{
+    return !(it & 0x80000000u) &&
+           SymbolInfo::of(unit->compile_context, it, false).kind ==
+               cc::AstSymbolKind::Function;
+}
+
+static std::atomic<uint32_t> &hack_done(CodegenUnit *unit, uint32_t it)
+{
+    return it & 0x80000000u ? unit->hack_string_done[it & 0x7fffffffu]
+                            : unit->hack_symbol_done[it];
+}
+
+/* takes the next item: the function met last, else data and strings in turn
+   (the queue's lock is held) */
+static bool hack_item_take(CodegenUnit *unit, uint32_t *it)
+{
+    if (unit->hack_stack_count)
+        *it = unit->hack_stack[--unit->hack_stack_count];
+    else if (unit->queue_head != unit->queue_tail)
+        *it = unit->queue[unit->queue_head++];
+    else
+        return false;
+    unit->busy_count++;
+    return true;
+}
+
+/* generates it; called and left with the queue's lock held */
+static void hack_item_run(CodegenContext *e, uint32_t it)
+{
+    CodegenUnit *unit = e->unit;
+    port::mutex_unlock(&unit->queue_mutex);
+    e->hack_first_chunk = e->hack_last_chunk = 0;
+    hack_at_work = e;
+    codegen_work_item_run(e, it);
+    hack_at_work = nullptr;
+    hack_done(unit, it).store(e->hack_first_chunk ? e->hack_first_chunk
+                                                  : UINT32_MAX,
+                              std::memory_order_release);
+    port::mutex_lock(&unit->queue_mutex);
+    const auto count = static_cast<uint32_t>(e->hack_pending.size());
+    for (uint32_t i = 0; i < count; i++)
+        if (!hack_is_function(unit, e->hack_pending[i]))
+            unit->queue[unit->queue_tail++] = e->hack_pending[i];
+    /* (its first on top: the writer goes depth first) */
+    for (uint32_t i = count; i-- > 0;)
+        if (hack_is_function(unit, e->hack_pending[i]))
+            unit->hack_stack[unit->hack_stack_count++] = e->hack_pending[i];
+    e->hack_pending.clear();
+    unit->busy_count--;
+    if (count || (unit->hack_wants && unit->hack_wanted == it) ||
+        (!unit->busy_count && !unit->hack_stack_count &&
+         unit->queue_head == unit->queue_tail))
+        port::cond_broadcast(&unit->queue_condition);
+}
+
+static void hack_items_run(void *arg)
+{
+    auto *e = static_cast<CodegenContext *>(arg);
+    CodegenUnit *unit = e->unit;
+    port::mutex_lock(&unit->queue_mutex);
+    for (;;) {
+        uint32_t it = 0;
+        if (unit->failed)
+            break;
+        if (hack_item_take(unit, &it))
+            hack_item_run(e, it);
+        else if (unit->busy_count)
+            port::cond_wait(&unit->queue_condition, &unit->queue_mutex);
+        else
+            break;
+    }
+    port::cond_broadcast(&unit->queue_condition);
+    port::mutex_unlock(&unit->queue_mutex);
+}
+
 static void codegen_items_run(void *arg)
 {
     auto *e = static_cast<CodegenContext *>(arg);
@@ -401,6 +485,69 @@ static void codegen_measure_slot_run(void *arg, size_t i)
                                .context = &measures->contexts[i]};
 
     codegen_slot_run(slot.context->unit, codegen_measures_run, &slot);
+}
+
+/* one step of the functions reduced (virbuild_reductions_order), by the
+   contexts' threads, each taking the next one */
+struct CodegenReductions {
+    CodegenContext *contexts;
+    const uint32_t *symbols;
+    ReducedFunction *made;
+    uint32_t count;
+    std::atomic<uint32_t> next;
+};
+
+struct CodegenReductionSlot {
+    CodegenReductions *step;
+    CodegenContext *context;
+};
+
+static void codegen_reductions_run(void *arg)
+{
+    auto *slot = static_cast<CodegenReductionSlot *>(arg);
+    CodegenReductions *step = slot->step;
+
+    for (uint32_t i = 0; (i = step->next.fetch_add(
+                              1, std::memory_order_relaxed)) < step->count;)
+        codegen::virbuild_function_reduce(slot->context, step->symbols[i],
+                                          &step->made[i]);
+}
+
+static void codegen_reduction_slot_run(void *arg, size_t i)
+{
+    auto *step = static_cast<CodegenReductions *>(arg);
+    CodegenReductionSlot slot = {.step = step, .context = &step->contexts[i]};
+
+    codegen_slot_run(slot.context->unit, codegen_reductions_run, &slot);
+}
+
+static HackPhase h_reduce{"reduce"};
+static void codegen_functions_reduce(cc::Unit *c, CodegenContext *contexts,
+                                     int threads, bool all)
+{
+    HackIn hack_in{h_reduce};
+    common::Owned<common::vector<uint32_t>> order, ends;
+    codegen::virbuild_reductions_order(&contexts[0], all, &order, &ends);
+    uint32_t first = 0;
+    for (const uint32_t end : ends) {
+        const uint32_t count = end - first;
+        common::AutoFree made = static_cast<ReducedFunction *>(
+            calloc(size_t{count} + 1, sizeof(ReducedFunction)));
+        if (!made)
+            common::out_of_memory();
+        CodegenReductions step = {.contexts = contexts,
+                                  .symbols = &order[first],
+                                  .made = made,
+                                  .count = count,
+                                  .next = 0};
+        const int width = static_cast<int>(
+            std::min(count, static_cast<uint32_t>(threads)));
+        port::task_parallel_for(static_cast<size_t>(width), width,
+                                codegen_reduction_slot_run, &step, 0);
+        for (uint32_t i = 0; i < count; i++)
+            codegen::virbuild_reduced_keep(c, &made[i]);
+        first = end;
+    }
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something
@@ -556,6 +703,13 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
     return false;
 }
 
+bool hack_symbol_runs_at_start(cc::Unit *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    return a->constructor || a->destructor;
+}
+bool hack_symbol_is_root(cc::Unit *c, uint32_t s) { return codegen_symbol_is_root(c, s); }
+
 VFORMAT(2, 3)
 void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
@@ -581,6 +735,183 @@ void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 
 /* the object backend: header text, chunks (items), tail text */
 static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
+
+/* HACK: the thread that writes the object in its final order while the others
+   generate, and generates too when what comes next is not there yet.  The
+   order: each root with what it pulls in, depth first; then data and strings
+   as met, each with the functions it names */
+static uint32_t hack_left_over; /* chunks only the end found */
+struct HackWriter {
+    CodegenContext *context;
+    std::atomic<uint32_t> generators = 0;
+    const cc::Options *options;
+    const char *header;
+    size_t header_length;
+    CodegenCommitContext commit;
+    port::JobRegion *regions;
+    size_t cache_bytes;
+    common::vector<uint8_t> seen, string_seen;
+    common::vector<uint32_t> roots, later, path;
+    bool ran = false;
+    bool bad = false;
+};
+static void hack_commit_begin(HackWriter *w);
+static int hack_commit_end(HackWriter *w, const char *tail, size_t length);
+
+/* the first chunk + 1 of an item, 0: none, or the unit failed */
+static uint32_t hack_wait(HackWriter *w, uint32_t it)
+{
+    CodegenContext *e = w->context;
+    CodegenUnit *unit = e->unit;
+    uint32_t first = hack_done(unit, it).load(std::memory_order_acquire);
+    if (!first) {
+        port::mutex_lock(&unit->queue_mutex);
+        for (;;) {
+            first = hack_done(unit, it).load(std::memory_order_acquire);
+            uint32_t other = 0;
+            if (first || unit->failed)
+                break;
+            if (hack_item_take(unit, &other)) {
+                hack_item_run(e, other);
+                continue;
+            }
+            if (!unit->busy_count)
+                break; /* (claimed, and never queued) */
+            unit->hack_wants = true;
+            unit->hack_wanted = it;
+            port::cond_wait(&unit->queue_condition, &unit->queue_mutex);
+            unit->hack_wants = false;
+        }
+        port::mutex_unlock(&unit->queue_mutex);
+    }
+    return first == UINT32_MAX ? 0 : first;
+}
+
+/* writes an item's chunks; the last one, which has the whole log */
+static const CodegenChunk *hack_write(HackWriter *w, uint32_t it)
+{
+    CodegenUnit *unit = w->context->unit;
+    CodegenChunk *last = nullptr;
+    for (uint32_t i = hack_wait(w, it); i; i = last->hack_next) {
+        last = &unit->chunks[i - 1];
+        last->hack_committed = true;
+        if (!w->bad && codegen_commit_chunk(&w->commit, last->text, last->length))
+            w->bad = true;
+    }
+    return last;
+}
+
+/* what an item names: the next function to go into, or 0 with the rest kept */
+static uint32_t hack_met(HackWriter *w, uint32_t tag, uint32_t reference)
+{
+    CodegenUnit *unit = w->context->unit;
+    cc::Unit *c = unit->compile_context;
+    if (tag != CodegenLogReference)
+        return 0;
+    const uint32_t i = reference_index(reference);
+    if (reference_kind(reference) == CodegenReferenceString) {
+        if (!w->string_seen[i]) {
+            w->string_seen[i] = 1;
+            w->later.push_back(0x80000000u | i);
+        }
+        return 0;
+    }
+    if (reference_kind(reference) != CodegenReferenceSymbol)
+        return 0;
+    const uint32_t s = codegen_symbol_canonical(c, i);
+    if (w->seen[s] || !unit->claimed[s])
+        return 0;
+    w->seen[s] = 1;
+    if (hack_is_function(unit, s))
+        return s;
+    w->later.push_back(s);
+    return 0;
+}
+
+static void hack_owned_met(HackWriter *w, uint32_t s)
+{
+    CodegenUnit *unit = w->context->unit;
+    for (uint32_t o = unit->owned_head[s]; o && o != UINT32_MAX;
+         o = unit->owned_next[o])
+        if (!w->seen[o] && unit->claimed[o]) {
+            w->seen[o] = 1;
+            w->later.push_back(o);
+        }
+}
+
+static void hack_write_from(HackWriter *w, uint32_t from)
+{
+    CodegenUnit *unit = w->context->unit;
+    /* (chunk + 1, next log entry) pairs */
+    const auto enter = [&](uint32_t it) {
+        const CodegenChunk *chunk = hack_write(w, it);
+        if (!(it & 0x80000000u))
+            hack_owned_met(w, it);
+        if (chunk) {
+            w->path.push_back(static_cast<uint32_t>(chunk - unit->chunks));
+            w->path.push_back(0);
+        }
+    };
+    enter(from);
+    while (w->path.size() && !unit->failed) {
+        const size_t top = w->path.size() - 2;
+        const CodegenChunk &chunk = unit->chunks[w->path[top]];
+        uint32_t next = 0;
+        while (w->path[top + 1] < chunk.log_count && !next) {
+            const uint32_t at = w->path[top + 1]++;
+            next = hack_met(w, chunk.log[2 * at], chunk.log[2 * at + 1]);
+        }
+        if (next) {
+            enter(next);
+        } else {
+            w->path.pop_back();
+            w->path.pop_back();
+        }
+    }
+}
+
+static void hack_writer_run(void *arg)
+{
+    auto *w = static_cast<HackWriter *>(arg);
+    CodegenUnit *unit = w->context->unit;
+    w->ran = true;
+    for (size_t i = 0; i < w->roots.size() && !unit->failed; i++)
+        hack_write_from(w, w->roots[i]);
+    for (size_t i = 0; i < w->later.size() && !unit->failed; i++)
+        hack_write_from(w, w->later[i]);
+    hack_items_run(w->context);
+}
+
+struct HackPipeline {
+    CodegenContext *contexts;
+    HackWriter *writer;
+    uint32_t count;
+};
+static thread_local HackWriter *hack_writer_here;
+static void hack_pipeline_slot(void *arg, size_t)
+{
+    auto *p = static_cast<HackPipeline *>(arg);
+    if (hack_writer_here == p->writer) {
+        if (!p->writer->ran)
+            codegen_slot_run(p->contexts->unit, hack_writer_run, p->writer);
+        return;
+    }
+    /* (context 0 is the writer's) */
+    const uint32_t i = 1 + p->writer->generators.fetch_add(1);
+    if (i < p->count)
+        codegen_slot_run(p->contexts->unit, hack_items_run, &p->contexts[i]);
+}
+
+static void hack_pipeline_run(HackWriter *w, CodegenContext *contexts, int threads)
+{
+    HackPipeline p = {.contexts = contexts, .writer = w, .count = static_cast<uint32_t>(threads)};
+    hack_writer_here = w;
+    hack_commit_begin(w);
+    port::task_parallel_for(static_cast<size_t>(threads), threads, hack_pipeline_slot, &p, 0);
+    if (!w->ran)
+        hack_pipeline_slot(&p, 0);
+    hack_writer_here = nullptr;
+}
 
 static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
                                  const char *hp, size_t hn, const char *tp,
@@ -652,6 +983,101 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
     port::job_region_release(&rr[2], need * sizeof(uint32_t));
     port::job_region_pool_give(&codegen_commit_pool, rr);
     if (r || context.object->has_err || as::is_failed(context.assembler)) {
+        codegen_assembler_error_report(c, "assembler: %s",
+                                       as::is_failed(context.assembler)
+                                           ? as::message_get(context.assembler)
+                                           : context.object->err);
+        return -1;
+    }
+    return 0;
+}
+
+static thread_local uint32_t hack_serial;
+static void hack_commit_begin(HackWriter *w)
+{
+    cc::Unit *c = w->context->unit->compile_context;
+    const cc::Options *o = w->options;
+    /* per function, written before read: reserved once per thread */
+    static thread_local uint32_t *wb, *lsym, *lser;
+    static thread_local CodegenCommitLabel *lab;
+    static thread_local CodegenCommitPendingBranch *pend;
+    static thread_local CodegenCommitPatch *pt;
+    size_t need = static_cast<size_t>(codegen_symbol_count(c)) + c->nstr +
+                  codegen_label_count(c) + 192;
+    CodegenCommitContext &context = w->commit;
+    context = {.compile_context = c, .assembler = o->as, .object = o->obj};
+    port::JobRegion *rr = port::job_region_pool_take(&codegen_commit_pool);
+    uint32_t *cache = nullptr;
+
+    context.label_word_offsets = static_cast<uint32_t *>(
+        port::job_region_acquire(&rr[0], label_capacity * sizeof(uint32_t),
+                                 "emit.loff")); /* labels of one function */
+    port::vtext_region_init(&context.name_buffer, &rr[1], 1 << 20, "emit.nb");
+    cache = static_cast<uint32_t *>(port::job_region_acquire(
+        &rr[2], need * sizeof(uint32_t), "emit.rcache"));
+    context.symbol_cache = cache;
+    context.string_cache = cache + codegen_symbol_count(c) + 64;
+    context.label_cache = context.string_cache + c->nstr + 64;
+    if (!wb) {
+        /* (a word more than six per record, one fixup, one branch) */
+        constexpr size_t records = record_capacity;
+        constexpr size_t labels = label_capacity;
+        wb = static_cast<uint32_t *>(
+            codegen_memory_reserve(8 * records * sizeof *wb));
+        lsym = static_cast<uint32_t *>(
+            codegen_memory_reserve(labels * sizeof *lsym));
+        lser = static_cast<uint32_t *>(
+            codegen_memory_reserve(labels * sizeof *lser));
+        lab = static_cast<CodegenCommitLabel *>(
+            codegen_memory_reserve(labels * sizeof *lab));
+        pend = static_cast<CodegenCommitPendingBranch *>(
+            codegen_memory_reserve(records * sizeof *pend));
+        pt = static_cast<CodegenCommitPatch *>(
+            codegen_memory_reserve(records * sizeof *pt));
+    }
+    context.word_buffer = wb;
+    context.label_symbols = lsym;
+    context.label_serials = lser;
+    context.labels = lab;
+    context.pending = pend;
+    context.serial = hack_serial;
+    context.patches = pt;
+    codegen_object_target_set(c, context.object);
+    as::dwarf_version_set(context.assembler, o->dbg_version);
+    as::debug_directory_set(
+        context.assembler,
+        nullptr); /* (the line table is the printer's .loc rows) */
+    as::as_begin(context.assembler, context.object, "<vcc>");
+    w->regions = rr;
+    w->cache_bytes = need * sizeof(uint32_t);
+    if (as::snippet_assemble(context.assembler, w->header, w->header_length))
+        w->bad = true;
+}
+
+static int hack_commit_end(HackWriter *w, const char *tail, size_t length)
+{
+    CodegenUnit *unit = w->context->unit;
+    cc::Unit *c = unit->compile_context;
+    CodegenCommitContext &context = w->commit;
+    port::JobRegion *rr = w->regions;
+    /* what the walk did not come by */
+    if (!unit->errors)
+        for (uint32_t i = 0; !w->bad && i < unit->chunk_count; i++)
+            if (!unit->chunks[i].hack_committed) {
+                w->bad = codegen_commit_chunk(&context, unit->chunks[i].text,
+                                              unit->chunks[i].length) != 0;
+                hack_left_over++;
+            }
+    hack_serial = context.serial;
+    if (!w->bad && !unit->errors &&
+        (as::snippet_assemble(context.assembler, tail, length) ||
+         as::as_end(context.assembler)))
+        w->bad = true;
+    port::job_region_release(&rr[0], VJOB_REGION_SCRATCH);
+    port::job_region_release(&rr[1], VJOB_REGION_SCRATCH);
+    port::job_region_release(&rr[2], w->cache_bytes);
+    port::job_region_pool_give(&codegen_commit_pool, rr);
+    if (!unit->errors && (w->bad || context.object->has_err || as::is_failed(context.assembler))) {
         codegen_assembler_error_report(c, "assembler: %s",
                                        as::is_failed(context.assembler)
                                            ? as::message_get(context.assembler)
@@ -905,7 +1331,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             unit.float_facts[s] = CodegenFloatFactBad;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
-    unit.once = codegen_function_once_flags(c);
+    if (!hack_symbols_ranked || o->opt >= 1)
+        unit.once = codegen_function_once_flags(c);
     if (o->opt >= 1)
         unit.unwritten_statics = codegen_unwritten_statics(c);
     if (unit.once)
@@ -994,8 +1421,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
         o->opt >= 1 && o->optimize.inlining) {
         /* (C++'s small functions gain from the passes a second time) */
-        codegen::virbuild_functions_reduce(&ctx[0],
-                                           only_reduces || c->from_ast_builder);
+        codegen_functions_reduce(c, ctx, nthr,
+                                 only_reduces || c->from_ast_builder);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
         unit.once =
@@ -1014,27 +1441,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_measure_slot_run, &measures, 0);
     }
-    if (!only_reduces)
-        port::task_parallel_for(static_cast<size_t>(nthr), nthr,
-                                codegen_drain_slot_run, ctx, 0);
-    t2 = port::clock_seconds();
-    if (unit.inline_sizes)
-        port::job_region_release(
-            &er[18],
-            VJOB_REGION_SCRATCH); /* (the calls are written before they are read) */
-    codegen_inline_sizes_free(&unit);
-    free(unit.function_flags);
-    free(unit.once);
-    unit.once = nullptr;
-    free(unit.unwritten_statics);
-    unit.unwritten_statics = nullptr;
-    /* stitch */
-    std::sort(unit.chunks, unit.chunks + unit.chunk_count,
-              [](const CodegenChunk &x, const CodegenChunk &y) {
-                  return x.key < y.key;
-              });
-    codegen_frame_sizes_round(&unit, c);
-    codegen::function_chunks_order(&unit, c);
+    const bool dbg = o->debug && !only_reduces;
+    const auto header_make = [&] {
     port::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                             "emit.hdr");
     if (target_is_x64(c) && (o->xcf & 1))
@@ -1052,7 +1460,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                     "\t.globaltype\t__stack_pointer, i64\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    const bool dbg = o->debug && !only_reduces;
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
@@ -1107,6 +1514,83 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, "\n\t.text\n");
     }
+    };
+    HackWriter writer;
+    if (hack_symbols_ranked && !only_reduces && write_out && o->emit == 2 &&
+        !unit.object_text && !dbg && target_is_x64(c) && !target_is_windows(c) &&
+        !target_is_darwin(c)) {
+        const uint32_t symbols = codegen_symbol_count(c);
+        unit.hack_pipeline = true;
+        unit.hack_stack = static_cast<uint32_t *>(malloc((symbols + 64) * sizeof(uint32_t)));
+        unit.hack_symbol_done = static_cast<std::atomic<uint32_t> *>(calloc(symbols + 64, sizeof(uint32_t)));
+        unit.hack_string_done = static_cast<std::atomic<uint32_t> *>(calloc(c->nstr + 64, sizeof(uint32_t)));
+        writer.seen.resize(symbols + 64);
+        memset(writer.seen.data(), 0, symbols + 64);
+        writer.string_seen.resize(c->nstr + 64);
+        memset(writer.string_seen.data(), 0, c->nstr + 64);
+        /* what is there now: functions on the stack, data in the queue */
+        std::sort(unit.queue, unit.queue + unit.queue_tail, [](uint32_t x, uint32_t y) {
+            return hack_rank_symbol(x) < hack_rank_symbol(y);
+        });
+        uint32_t data = 0;
+        common::vector<uint32_t> places;
+        for (uint32_t i = 0; i < unit.queue_tail; i++) {
+            const uint32_t it = unit.queue[i];
+            writer.seen[it] = 1;
+            if (hack_is_function(&unit, it)) {
+                writer.roots.push_back(it);
+                if (codegen_symbol_attributes(c, it)->start_order)
+                    places.push_back(static_cast<uint32_t>(writer.roots.size() - 1));
+            } else {
+                writer.later.push_back(it);
+                unit.queue[data++] = it;
+            }
+        }
+        unit.queue_tail = data;
+        /* (the constructors with an order of their own, in each other's places) */
+        common::vector<uint32_t> constructors;
+        for (uint32_t at : places)
+            constructors.push_back(writer.roots[at]);
+        std::sort(constructors.begin(), constructors.end(), [&](uint32_t x, uint32_t y) {
+            return codegen_symbol_attributes(c, x)->start_order < codegen_symbol_attributes(c, y)->start_order;
+        });
+        for (uint32_t i = 0; i < places.size(); i++)
+            writer.roots[places[i]] = constructors[i];
+        for (size_t i = writer.roots.size(); i-- > 0;)
+            unit.hack_stack[unit.hack_stack_count++] = writer.roots[i];
+        constructors.release();
+        places.release();
+        header_make();
+        writer.context = &ctx[0];
+        writer.options = o;
+        writer.header = hdr.p;
+        writer.header_length = hdr.n;
+        hack_pipeline_run(&writer, ctx, nthr);
+    } else if (!only_reduces)
+        port::task_parallel_for(static_cast<size_t>(nthr), nthr,
+                                codegen_drain_slot_run, ctx, 0);
+    t2 = port::clock_seconds();
+    if (unit.inline_sizes)
+        port::job_region_release(
+            &er[18],
+            VJOB_REGION_SCRATCH); /* (the calls are written before they are read) */
+    codegen_inline_sizes_free(&unit);
+    free(unit.function_flags);
+    free(unit.once);
+    unit.once = nullptr;
+    free(unit.unwritten_statics);
+    unit.unwritten_statics = nullptr;
+    /* stitch */
+    if (!unit.hack_pipeline)
+    std::sort(unit.chunks, unit.chunks + unit.chunk_count,
+              [](const CodegenChunk &x, const CodegenChunk &y) {
+                  return hack_rank_key(x.key) < hack_rank_key(y.key);
+              });
+    codegen_frame_sizes_round(&unit, c);
+    if (!unit.hack_pipeline)
+        codegen::function_chunks_order(&unit, c);
+    if (!unit.hack_pipeline)
+        header_make();
     {
         common::Buffer tail = {};
         auto *iov = static_cast<port::FileChunk *>(
@@ -1128,7 +1612,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             for (const auto &context : common::vspan(ctx, nthr))
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
                     w[nw++] = context.weak_references[j];
-            std::sort(w, w + nw, [](uint32_t x, uint32_t y) { return x < y; });
+            std::sort(w, w + nw, [](uint32_t x, uint32_t y) { return hack_rank_symbol(x) < hack_rank_symbol(y); });
             for (auto entry : common::vspan(w, nw)) {
                 SymbolInfo weak = SymbolInfo::of(c, entry, false);
                 if (!unit.claimed[entry] && weak.name &&
@@ -1307,6 +1791,11 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     codegen_assembler_error_report(c, "assembler: %s", msg);
                     unit.errors++;
                 }
+            } else if (unit.hack_pipeline) {
+                if (hack_commit_end(&writer, tail.p, tail.n))
+                    unit.errors++;
+                if (getenv("HACK_ROUNDS"))
+                    fprintf(stderr, "written at the end: %u of %u chunks\n", hack_left_over, unit.chunk_count);
             } else if (codegen_chunks_commit(c, o, hdr.p, hdr.n, tail.p, tail.n,
                                              unit.chunks_range())) {
                 /* object: the items replayed into the TU's assembler and ElfObj */
@@ -1365,6 +1854,18 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             virbuild_statistics_print(&unit);
         port::job_region_release(&er[13], tail.n);
     }
+    if (unit.hack_pipeline) {
+        free(unit.hack_stack);
+        free(static_cast<void *>(unit.hack_symbol_done));
+        free(static_cast<void *>(unit.hack_string_done));
+        writer.seen.release();
+        writer.string_seen.release();
+        writer.roots.release();
+        writer.later.release();
+        writer.path.release();
+    }
+    for (int i = 0; i < nthr; i++)
+        ctx[i].hack_pending.release();
     if (unit.record_statistics)
         rp_print(&unit);
     port::job_region_release(&er[12], hdr.n);

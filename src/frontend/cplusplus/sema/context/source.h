@@ -58,6 +58,10 @@ class SourceReader
     explicit SourceReader(TokenStream &tokens) : tokens(tokens)
     {
     }
+    /* HACK: a worker's */
+    SourceReader(const SourceReader &first, int) : tokens(first.tokens), severities(first.severities), big_integers(first.big_integers)
+    {
+    }
     /* [module.import]: the module units whose tokens are among the unit's */
     const ModuleImports &module_imports() const
     {
@@ -544,7 +548,10 @@ class SourceReader
     bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
     /* (what the values asked for are is not changed by keeping them) */
-    mutable BigIntegers big_integers;
+  public:
+    mutable BigIntegers big_integers_own;
+    BigIntegers &big_integers = big_integers_own;
+  private:
     OperationValue big_binary(BinaryOperator op, ConstantValue left,
                               FundamentalType left_type, ConstantValue right,
                               FundamentalType right_type) const;

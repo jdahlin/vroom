@@ -940,6 +940,14 @@ void ast_builder_symbol_define_as(Unit *unit, uint32_t s, uint32_t like)
     unit->syms[s].flags |= AstSymbolFlagDefined;
 }
 
+HackUnit ast_builder_hack(Unit *unit)
+{
+    return {static_cast<uint32_t>(unit->nsym), static_cast<uint32_t>(unit->nstr), static_cast<uint32_t>(unit->ntoplevel), &unit->toplevel[0]};
+}
+bool ast_builder_hack_variable(const Unit *unit, uint32_t s)
+{
+    return unit->syms[s].kind == AstSymbolKind::Variable;
+}
 void ast_builder_toplevel(Unit *unit, uint32_t s)
 {
     unit->toplevel[unit->ntoplevel++] = s;

@@ -3,6 +3,7 @@
  */
 module;
 
+#include <atomic>
 #include <algorithm>
 #include <ranges>
 #include <stdint.h>
@@ -1277,6 +1278,13 @@ Location Declaration::where() const
     return home->declarations[slot].where;
 }
 
+bool Declaration::hack_before(Declaration entity) const
+{
+    if (!home->declarations.hack_apart(slot, entity.index()))
+        return slot.precedes(entity.index());
+    return as_class()->members().encloses(entity.scope());
+}
+
 bool Declaration::is_defined() const
 {
     const Storage::DeclarationRecord &record = home->declarations[slot];
@@ -1286,6 +1294,13 @@ bool Declaration::is_defined() const
     if ((home->watch || home->found_undefined) && !record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_undefined_asked();
+    if (hack_sema && record.detail.kind() == DeclarationKind::Class) {
+        /* (one that another thread is completing is whole when that is done) */
+        const ClassRecordIndex c = record.detail.class_record();
+        const Instantiation state = home->classes[c].instantiation;
+        if (state != Instantiation::NotBegun && state != Instantiation::Used && !hack_settled[c.hashed() - 1])
+            (void)hack_wait(hack_key(HackKind::Class, slot.hashed()));
+    }
     return record.defined;
 }
 
@@ -1456,7 +1471,10 @@ ExceptionState ParameterList::exception_state() const
 {
     if (!list.exception)
         return ExceptionState::Known;
-    return home->exception_specifications[*list.exception].state;
+    ExceptionState state = home->exception_specifications[*list.exception].state;
+    if (hack_sema && state == ExceptionState::Finding && hack_wait(hack_key(HackKind::Exception, (*list.exception).hashed())))
+        state = home->exception_specifications[*list.exception].state;
+    return state;
 }
 
 bool ParameterList::non_throwing() const
@@ -1941,7 +1959,14 @@ bool Variable::is_directly_initialized() const
 
 ConstantState Variable::constant_state() const
 {
-    return record().constant;
+    ConstantState state = record().constant;
+    if (state == ConstantState::Evaluating && hack_threaded) {
+        /* HACK: a cycle to the thread that evaluates it alone; others wait */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = record().constant;
+    }
+    return state;
 }
 
 uint64_t Variable::constant_value() const
@@ -3019,7 +3044,10 @@ bool Variable::is_initialized_outside() const
 
 Instantiation Variable::instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Variable, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
+    return state;
 }
 
 Explicitly Variable::explicitly() const
@@ -3048,9 +3076,25 @@ Explicitly Function::explicitly() const
         .explicitly;
 }
 
+void Class::hack_settle() const
+{
+    const ClassRecordIndex c = home->declarations[index()].detail.class_record();
+    const Instantiation state = home->classes[c].instantiation;
+    if (state != Instantiation::NotBegun && state != Instantiation::Used && state != Instantiation::Defining)
+        std::atomic_ref(hack_settled[c.hashed() - 1]).store(1, std::memory_order_release);
+}
+
+bool Class::hack_whole() const
+{
+    return hack_settled[home->declarations[index()].detail.class_record().hashed() - 1];
+}
+
 Instantiation Class::instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Class, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
+    return state;
 }
 
 Explicitly Class::explicitly() const
@@ -4167,7 +4211,10 @@ bool DataMember::has_default_initializer() const
 
 Instantiation DataMember::initializer_instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Member, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(record().instantiation)).load(std::memory_order_acquire);
+    return state;
 }
 
 Type DataMember::type() const
@@ -5393,7 +5440,10 @@ Optional<Enumerator> Declaration::as_enumerator() const
 
 Instantiation Enumeration::instantiation() const
 {
-    return enumeration_record(*home, slot).instantiation;
+    Instantiation state = enumeration_record(*home, slot).instantiation;
+    if (hack_sema && state == Instantiation::Defining && hack_wait(hack_key(HackKind::Enumeration, slot.hashed())))
+        state = std::atomic_ref(const_cast<Instantiation &>(enumeration_record(*home, slot).instantiation)).load(std::memory_order_acquire);
+    return state;
 }
 
 bool Enumeration::is_scoped() const

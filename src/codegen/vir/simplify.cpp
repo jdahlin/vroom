@@ -179,7 +179,7 @@ static constexpr auto reading_library_functions = std::to_array<const char *>(
 
 /* the call's flag for a callee that only reads memory, or not even that, and returns: said by its
    attributes, or known of the C library's; 0 otherwise */
-static uint16_t virbuild_call_purity(const CodegenContext *e,
+uint16_t virbuild_call_purity(const CodegenContext *e,
                                      const vir::Insn *callee)
 {
     const cc::Unit *c = e->compile_context;

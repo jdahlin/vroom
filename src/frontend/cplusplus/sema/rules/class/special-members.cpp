@@ -217,6 +217,7 @@ void SpecialMemberRules::deleted_subobject_destructor(Class inner)
    finds, whoever asks (it is kept): its access is the caller's to check */
 Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
 {
+    HackShare hack_share(20);
     if (!c.has_several_default_constructors()) {
         auto declared = c.default_constructor();
         if (declared && !declared->is_deleted())
@@ -273,6 +274,7 @@ Function SpecialMemberRules::named_default_constructor(Class c)
 
 bool SpecialMemberRules::default_constructible(Class c)
 {
+    HackShare hack_share(21);
     /* [expr.prim.lambda.closure]/13: a closure type "has no default
        constructor if the lambda-expression has a lambda-capture" */
     if (c.is_closure() && c.closure()->has_lambda_capture())

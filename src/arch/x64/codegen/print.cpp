@@ -1,6 +1,8 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64.cppm) */
 module;
 
+#include "common/hack-rank.h"
+#include "common/hack-phase.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -244,7 +246,7 @@ static void x64_float_constant_append(const CodegenContext *e,
                                       common::Buffer *b, uint32_t entry)
 {
     common::vtext_string_append(b, ".LCPI");
-    common::vtext_unsigned_append(b, e->walk_state->function_symbol);
+    common::vtext_unsigned_append(b, hack_rank_symbol(e->walk_state->function_symbol));
     common::vtext_char_append(b, '_');
     common::vtext_unsigned_append(b, entry);
     common::vtext_string_append(b, "(%rip)");
@@ -1140,8 +1142,10 @@ static bool x64_frame_is_made_later(CodegenContext *e)
     return later;
 }
 
+static HackPhase h_print{"x64_print"};
 void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
+    HackIn hack_in{h_print};
     cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
@@ -2568,7 +2572,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             "\t.pushsection\t.rodata.cst8,\"aM\",@progbits,8\n\t.p2align\t3\n");
         for (uint32_t k = 0; k < context->float_pool_count; k++)
             common::buffer_format_append(
-                b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", s, k,
+                b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", hack_rank_symbol(s), k,
                 static_cast<unsigned long long>(context->float_pool[k]));
         common::vtext_string_append(b, "\t.popsection\n");
     }
@@ -2580,7 +2584,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             b,
             "\t.pushsection\t.rodata.cst%u,\"aM\",@progbits,%u\n"
             "\t.p2align\t%d\n.LCPV%u_%u:\n",
-            constant.bytes, constant.bytes, std::countr_zero(constant.bytes), s,
+            constant.bytes, constant.bytes, std::countr_zero(constant.bytes), hack_rank_symbol(s),
             k);
         for (uint32_t w = 0; w < constant.bytes / 4; w++)
             common::buffer_format_append(b, "\t.long\t0x%x\n",

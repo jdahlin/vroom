@@ -188,11 +188,13 @@ Optional<Function> Context::closure_function() const
 
 Optional<Class> Context::closure_in(Class instance, Closure pattern) const
 {
-    for (const ClosureRecord &record : storage.closures)
-        if (record.pattern == pattern.index() &&
+    Optional<Class> found;
+    storage.closures.hack_each([&](const ClosureRecord &record) {
+        if (!found && record.pattern == pattern.index() &&
             record.context == instance.index())
-            return Class(storage, record.type);
-    return none_value;
+            found = Class(storage, record.type);
+    });
+    return found;
 }
 
 Expression Context::keep_written_values(Expression id, uint32_t first)
@@ -261,9 +263,10 @@ ClosureIndex Context::next_closure() const
 Optional<ClosureIndex> Context::last_closure_in(Class c) const
 {
     Optional<ClosureIndex> last;
-    for (const ClosureRecord &record : storage.closures)
+    storage.closures.hack_each([&](const ClosureRecord &record) {
         if (record.context == c.index())
             last = Class(storage, record.type).closure()->index();
+    });
     if (last)
         return last;
     if (auto pattern = c.instantiation_pattern())

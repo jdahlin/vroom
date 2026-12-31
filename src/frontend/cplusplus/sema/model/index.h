@@ -81,6 +81,19 @@ template <typename Tag> class Index
         check_element(number != 0);
         return number - 1;
     }
+    /* position(), of none the last number there is, which is past the end of
+       every table: one check of a table's says both */
+    constexpr uint32_t row() const
+    {
+        return number - 1;
+    }
+  public: /* HACK */
+    static constexpr Index numbered(uint32_t number)
+    {
+        Index made;
+        made.number = number;
+        return made;
+    }
     /* the position plus one: 0 is none, so an Optional needs no flag */
     uint32_t number = 0;
 };

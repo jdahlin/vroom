@@ -62,6 +62,10 @@ static bool names_incomplete_class(Type type)
 
 Symbol Lowering::type_info(Type type)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->type_info(type);
+    }
     type = context.unqualified(type);
     auto c = type.as_class();
     if (c && context.microsoft_layout()) {

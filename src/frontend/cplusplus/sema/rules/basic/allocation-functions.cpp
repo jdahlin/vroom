@@ -400,6 +400,7 @@ Analysed<DestructorDeallocation> AllocationRules::for_destructor(Class c,
    expression's) */
 void AllocationRules::array_for_destructor(Class c, Location at)
 {
+    HackShare hack_share(27);
     if (!context.microsoft_layout())
         return;
     Diagnostics::Trap trap(context);
@@ -427,6 +428,7 @@ void AllocationRules::array_for_destructor(Class c, Location at)
 
 Checked AllocationRules::destructor_deallocation(Class c, Location at)
 {
+    HackShare hack_share(28);
     if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
         return done;
     auto chosen = for_destructor(c, at);
@@ -458,6 +460,7 @@ Checked AllocationRules::destructor_deallocation(Class c, Location at)
 
 void AllocationRules::defaulted_destructor_deallocation(Class c)
 {
+    HackShare hack_share(29);
     if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
         return;
     Diagnostics::Trap trap(context);
@@ -475,6 +478,7 @@ void AllocationRules::defaulted_destructor_deallocation(Class c)
 
 void AllocationRules::declared_destructor_deallocation(Class c)
 {
+    HackShare hack_share(30);
     if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
         return;
     Diagnostics::Trap trap(context);

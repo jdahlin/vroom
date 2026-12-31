@@ -107,6 +107,10 @@ void Lowering::instrument(Symbol self, FunctionBuilder &b)
 
 Symbol Lowering::runtime_function(const char *name)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->runtime_function(name);
+    }
     for (const RuntimeSymbol &made : runtime_symbols)
         if (!strcmp(made.name, name))
             return made.symbol;
@@ -397,6 +401,15 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
             cleaning_up = false;
             return;
         }
+        if (registry && !terminating) {
+            HackLock hack;
+            if (!registry->terminating) {
+                registry->terminating = back_end.inline_function("__clang_call_terminate", 22);
+                registry->terminating_at = at;
+                back_end.visibility(*registry->terminating, "hidden");
+            }
+            terminating = registry->terminating;
+        }
         if (!terminating) {
             static constexpr const char *name = "__clang_call_terminate";
             terminating = back_end.inline_function(name, strlen(name));
@@ -415,6 +428,8 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
 void Lowering::terminating_body()
 {
     terminating_defined = true;
+    if (!exception_symbols)
+        exception_symbols = back_end.exception_symbols();
     codegen::gen::Signature signature;
     signature.parameter(Scalar::Ptr);
     vir::Function built{};

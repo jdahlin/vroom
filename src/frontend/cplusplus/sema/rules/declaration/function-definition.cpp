@@ -13,6 +13,7 @@
 module;
 
 #include <stdint.h>
+#include <stdlib.h>
 
 module cplusplus;
 
@@ -911,6 +912,21 @@ bool FunctionDefinitionRules::waits_for_importer(Function defined) const
    function (a function template, a member of a class template) is analysed
    for its first specialization that needs it (TemplateRules::
    analyse_waiting), unless -fcheck-uninstantiated-templates */
+/* HACK: an ordinary function's body, for the threads at the end of the unit:
+   nothing before asks for it */
+static bool hack_later(Context &context, Function defined)
+{
+    static int wanted = -1;
+    if (wanted < 0) {
+        const char *late = getenv("HACK_LATE");
+        wanted = context.storage_room() && (late ? *late != '0' : hack_width > 1);
+    }
+    return wanted && !context.hack_first && !hack_sema &&
+           !defined.is_templated() && !defined.specialization() && !defined.instantiated_from() &&
+           !defined.has_undeduced_return() && defined.constexpr_kind() == ConstexprKind::None &&
+           !defined.symbol_attributes().used && !context.hack_c_language();
+}
+
 bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
                                     Function defined) const
 {
@@ -918,7 +934,11 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         return false;
     if (written.defaulted() || written.deleted() || written.unparsed())
         return false;
-    if (!defined.is_templated() && !waits_for_importer(defined))
+    if (!defined.is_templated() && !waits_for_importer(defined) && !hack_later(context, defined) &&
+        !(context.parts && !defined.has_undeduced_return() &&
+          !defined.symbol_attributes().used &&
+          ((defined.is_inline() && context.in_system_header(context.location(written))) ||
+           hack_foreign(defined.index().hashed()))))
         return false;
     return outside_functions(defined.scope()) &&
            outside_functions(context.scope());
@@ -934,6 +954,18 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         where = *at;
     else if (defined)
         where = defined->where();
+    if (defined && context.parts && !context.waiting_body &&
+        !written.defaulted() && !written.deleted() && !written.unparsed() &&
+        !defined->is_templated() && !defined->specialization() &&
+        !defined->instantiated_from() && !defined->has_undeduced_return() &&
+        !defined->symbol_attributes().used &&
+        defined->constexpr_kind() == ConstexprKind::None &&
+        outside_functions(defined->scope()) &&
+        outside_functions(context.scope()) &&
+        !(defined->is_inline() &&
+          context.in_system_header(context.location(written))))
+        hack_mark(defined->index().hashed(),
+                  !context.ours(context.location(written).token_number()));
     if (defined && waits(written, *defined)) {
         context.waiting_bodies.try_emplace(
             defined->index().hashed(),
@@ -944,13 +976,14 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .around = context.scope(),
                                  .at = where,
                                  .next = context.next_declaration(),
-                                 .imported = !defined->is_templated()});
+                                 .imported = !defined->is_templated(),
+                                 .foreign = hack_foreign(defined->index().hashed())});
         /* (where the body is: its declaration may be another unit's) */
         Statement placeholder(new (context) CompoundNode(
             context.location(written),
             ScratchFrame<Statement>(context.scratch)));
         Function(*defined).await_body(context, placeholder);
-        if (context.used_undefined_yet.contains(defined->index()))
+        if (hack_later(context, *defined) || context.used_undefined_yet.contains(defined->index()))
             TemplateRules(context).define_later(*defined, where);
         return placeholder;
     }

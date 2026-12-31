@@ -1348,7 +1348,7 @@ static void *array_duplicate(const void *p, size_t n)
     return q;
 }
 
-static void function_copy(vir::Function *d, const vir::Function *f)
+void function_copy(vir::Function *d, const vir::Function *f)
 {
     *d = *f;
     d->insns = static_cast<vir::Insn *>(vir::array_duplicate(
@@ -1380,6 +1380,12 @@ void function_store(vir::Unit *u, uint32_t i, const vir::Function *f)
 
     vir::function_copy_free(*d);
     vir::function_copy(d, f);
+}
+
+void function_put(vir::Unit *u, uint32_t i, const vir::Function &d)
+{
+    vir::function_copy_free(u->functions[i]);
+    u->functions[i] = d;
 }
 
 void function_load(vir::Function *f, const vir::Unit *u, uint32_t i)

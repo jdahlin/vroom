@@ -6,6 +6,7 @@
  */
 module;
 
+#include "common/hack-phase.h"
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -401,6 +402,7 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
 }
 } // namespace
 
+static HackPhase h_alloc{"alloc"};
 bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
@@ -645,7 +647,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         dopt = nullptr;
     }
     bool allocated =
-             vir::alloc(f, &context->loops, &regs, dopt, &context->allocation),
+             [&] { HackIn in{h_alloc}; return vir::alloc(f, &context->loops, &regs, dopt, &context->allocation); }(),
          scratch = false;
     if (allocated && r10)
         for (const auto &move : common::vspan(context->allocation.move,
@@ -664,7 +666,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         regs.alloc[0] &= ~(UINT64_C(1) << R10);
         entries.n = 0;
         allocated =
-            vir::alloc(f, &context->loops, &regs, dopt, &context->allocation);
+            [&] { HackIn in{h_alloc}; return vir::alloc(f, &context->loops, &regs, dopt, &context->allocation); }();
     }
     if (allocated && e->unit->options->opt)
         vir::dying_reloads_mark(f, &context->allocation);

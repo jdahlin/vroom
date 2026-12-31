@@ -398,6 +398,7 @@ void BigInteger::append_decimal(OwnedBuffer &out) const
 
 uint32_t BigIntegers::intern(const BigInteger &value)
 {
+    HackTypeLock hack;
     CheckedSpan<const uint32_t> given = value.limbs();
     uint64_t hash = given.size();
     for (uint32_t limb : given)

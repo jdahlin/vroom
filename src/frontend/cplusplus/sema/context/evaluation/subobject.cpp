@@ -80,7 +80,7 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
     memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
     auto low = static_cast<uint64_t>(raw);
     if (holds_address(context, type))
-        return ConstantValue::of(context.constants.address_held(low));
+        return ConstantValue::of(context.constant_memory().address_held(low));
     if (is_half_format(which))
         return ConstantValue::of(
             context.half_kept(static_cast<uint16_t>(low), which));

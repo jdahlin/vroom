@@ -5,6 +5,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include <setjmp.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -91,6 +92,8 @@ cc::Unit *codegen_built_unit_reread(cc::Unit *c)
 
 void codegen_built_unit_close(cc::Unit *c)
 {
+    if (hack_symbols_ranked) /* HACK: the process ends here */
+        return;
     gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
     cc::ast_builder_close(c);
 }

@@ -66,6 +66,10 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       simdcompressionandintersection simdjson simdutf streamvbyte xor-singleheader)
     package_install(${library} ${library}-tests ${pkg_arch}-linux-vcc)
   endforeach()
+  # FTLC, bootstrapped by v++: the compiler that comes out is the published one to the byte
+  if(pkg_arch STREQUAL "x64")
+    package_install(ftlc ftlc ${pkg_arch}-linux-vcc)
+  endif()
   # {fmt} with its C++20 module and the test that imports it
   package_install(fmt fmt-tests ${pkg_arch}-linux-vcc)
   # (39,000 steps, 4.3 hours on six processors)

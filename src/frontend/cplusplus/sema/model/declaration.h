@@ -638,6 +638,8 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Declaration> local_type() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
+    /* HACK: `entity` declared after this closure type, in its body */
+    bool hack_before(Declaration entity) const;
     /* [basic.link]/2.2: of a function or variable, "the entity it denotes
        can be referred to by names from other scopes in the same
        translation unit" alone */

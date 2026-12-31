@@ -91,6 +91,7 @@ class BigIntegers
         (void)intern(BigInteger::of(1, false));
     }
     uint32_t intern(const BigInteger &value);
+    void hack_reserve() { limbs.reserve(1u << 18); starts.reserve(1u << 16); slots.reserve(1u << 16); slots.hack_share(true); }
     BigInteger operator[](uint64_t i) const
     {
         return BigInteger::of_limbs(limbs_of(static_cast<uint32_t>(i)), true);

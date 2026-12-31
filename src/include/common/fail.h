@@ -107,11 +107,15 @@ VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
 #else
 #define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
 #endif
+#ifdef HACK_NO_CHECKS
+#define VCHECK(condition) (void)sizeof(!(condition))
+#else
 #define VCHECK(condition)                                                      \
     do {                                                                       \
         if (!(condition)) [[unlikely]]                                         \
             VBUG("check failed: " #condition);                                 \
     } while (0)
+#endif
 
 } // namespace common
 #endif

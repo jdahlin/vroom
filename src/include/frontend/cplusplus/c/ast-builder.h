@@ -458,6 +458,10 @@ inline void ast_builder_symbol_raw_data(Unit *unit, uint32_t s,
    names; false: they are not known here (a variable of zeros, an external
    one) */
 bool ast_builder_data(const Unit *unit, uint32_t r, RawData *out);
+/* HACK */
+struct HackUnit { uint32_t symbols, strings, toplevel_count; uint32_t *toplevel; };
+HackUnit ast_builder_hack(Unit *unit);
+bool ast_builder_hack_variable(const Unit *unit, uint32_t s);
 std::string_view ast_builder_symbol_name(const Unit *unit, uint32_t s);
 
 /* the same string with no node: the code generator's number of the string

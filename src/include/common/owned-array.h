@@ -47,8 +47,12 @@ inline size_t table_slot(size_t i)
 
 inline constexpr void check_element(bool there)
 {
+#ifdef HACK_NO_CHECKS
+    (void)there;
+#else
     if (!there) [[unlikely]]
         element_out_of_range();
+#endif
 }
 
 /* A run of count elements that belong to someone else.  A subscript is
@@ -358,6 +362,8 @@ class OwnedArray
         count = static_cast<uint32_t>(n);
         poison_room();
     }
+    uint32_t hack_size() const { return std::atomic_ref(const_cast<uint32_t &>(count)).load(std::memory_order_acquire); }
+    void hack_extend(size_t n) { count = static_cast<uint32_t>(n); }
     /* the first n elements kept (n at most size()) */
     void truncate(size_t n)
     {

@@ -130,9 +130,18 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     return at;
 }
 
+/* HACK: a static variable of a function that one of several processes has */
+static bool local_of_split(Variable local)
+{
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function())
+            return hack_split(f->index().hashed());
+    return false;
+}
+
 static ObjectLinkage name_linkage(const Context &context, Variable v)
 {
-    if (has_local_symbol(v))
+    if (has_local_symbol(v) && !(hack_lowerers > 1 && v.scope().is_block() && local_of_split(v)) && !(hack_parts && !v.scope().is_block() && !v.specialization() && !v.instantiated_from()))
         return ObjectLinkage::Internal;
     /* [temp.explicit]/2 */
     if (v.explicitly() == Explicitly::Instantiated)
@@ -231,7 +240,9 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (!used && has_local_symbol(v) && !outside) {
+    if (defined_elsewhere(v))
+        return;
+    if (!used && has_local_symbol(v) && !outside && !hack_parts) {
         if (constant_object(v))
             return;
         if (initialized_without_effects(v)) {
@@ -296,6 +307,12 @@ bool Lowering::initialized_with_effects(Variable v)
    implicit instantiation's */
 bool Lowering::defined_elsewhere(Variable v)
 {
+    if (hack_parts) {
+        if (hack_part == 0 || v.scope().is_block() || v.specialization() || v.instantiated_from())
+            return false;
+        ObjectLinkage l = object_linkage(v);
+        return l == ObjectLinkage::External || l == ObjectLinkage::ExternalThread;
+    }
     if (!context.is_other_units(v) || has_local_symbol(v))
         return false;
     ObjectLinkage linkage = object_linkage(v);
@@ -951,6 +968,10 @@ void Lowering::guard_acquire(Value guard, BlockLabel mine, BlockLabel made,
    destructor's registration and __cxa_guard_release */
 void Lowering::static_local(Variable v, FunctionBuilder &b)
 {
+    if (registry) {
+        hack_refused = failed = true;
+        return;
+    }
     if (!context.layout(v.type())) {
         refuse(v.where(), "stmt.dcl", "lowering a static local of this type");
         return;
@@ -963,7 +984,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     /* ([abi:vague]: an inline function's or a specialization's is one
        object in the program, unless its name is this unit's alone) */
     bool shared = lowered && !unit_local(*lowered, mangler) &&
-                  (made_where_used(*lowered) ||
+                  (made_where_used(*lowered) || (hack_lowerers > 1 && hack_split(lowered->index().hashed())) ||
                    lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;
     if (shared)
@@ -993,7 +1014,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         bool named = false;
         for (Variable other : named_locals)
             named = named || other == v;
-        if (!shared || named)
+        if (!shared || named || (hack_lowerers > 1 && hack_split(lowered->index().hashed())))
             back_end.keep(*symbols[v.index()]);
         /* ([impl.clang]: without optimization one nothing reads is there
            when its function is) */
@@ -1075,10 +1096,19 @@ void Lowering::define_enclosing(Variable local)
         }
 }
 
+/* HACK: the function that has it is another process's, and so is it */
+static bool local_of_foreign(Variable local)
+{
+    for (Optional<Scope> s = local.scope(); s; s = s->enclosing())
+        if (auto f = s->function(); f && hack_foreign(f->index().hashed()))
+            return true;
+    return false;
+}
+
 void Lowering::every_named_local_defined()
 {
     for (Variable v : named_locals)
-        if (!symbols[v.index()]) {
+        if (!symbols[v.index()] && !local_of_foreign(v)) {
             context.not_yet(v.where(), "temp.arg.nontype",
                             "the address of a static variable of a function "
                             "this unit does not define");
@@ -1092,6 +1122,14 @@ void Lowering::every_named_local_defined()
    constexpr variable's, or one defined later; none for another variable */
 Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
+    if (registry) {
+        if (auto made = symbols[v.index()])
+            return made;
+        HackLock hack;
+        auto made = registry->variable_symbol(v);
+        symbols[v.index()] = made;
+        return made;
+    }
     if (auto made = symbols[v.index()])
         return made;
     if (v.storage_duration() != StorageDuration::Static)

@@ -312,6 +312,8 @@ struct CodegenChunk {
     const uint32_t *
         log; /* the item's log (ecx.rlog): what a later round needs to reuse it */
     uint32_t log_count;
+    uint32_t hack_next; /* the same item's next chunk + 1 */
+    bool hack_committed;
 };
 
 /*
@@ -609,6 +611,14 @@ struct CodegenUnit {
     port::Cond queue_condition;
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
+    /* HACK: the object written while functions are generated.  Functions wait
+       on a stack, data and strings in the queue; an item that is done has its
+       first chunk + 1, or UINT32_MAX for none */
+    bool hack_pipeline;
+    uint32_t *hack_stack, hack_stack_count;
+    std::atomic<uint32_t> *hack_symbol_done, *hack_string_done;
+    uint32_t hack_wanted; /* the item the writer waits for + 1 */
+    bool hack_wants;
     int busy_count, thread_count, done;
     /* a slot left through the job's exit: the others stop */
     std::atomic<bool> failed;
@@ -934,7 +944,9 @@ struct CodegenContext {
         jump_tables;     /* table label, first entry in jtl, entries */
     uint32_t *round_log; /* this round's item logs: (RL_*, value) pairs */
     size_t round_log_count,
-        round_log_item_start; /* ... and where the current item's starts */
+        round_log_item_start;
+    uint32_t hack_first_chunk, hack_last_chunk; /* + 1, of the item at hand */
+    common::vector<uint32_t> hack_pending; /* ... and where the current item's starts */
     jmp_buf bail_jump;
     struct WalkState
         *walk_state; /* X86: the walker's state (codegen/walk/walk.cppm) */
@@ -945,6 +957,11 @@ struct CodegenContext {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    const struct HackChunk *hack_replay; /* HACK: the same function but for its symbols, as items */
+    uint32_t hack_names[256];
+    uint32_t hack_name_count;
+    size_t hack_log;
+    bool hack_reduced; /* HACK: the function is as its reduction left it */
     bool measures_inline_cost;      /* virbuild_inline_cost_measure */
     bool reduces_functions;         /* virbuild_functions_reduce */
     bool saves_functions;           /* virbuild_function_save */
@@ -1103,7 +1120,8 @@ enum {
     CodegenItemSymbolHeader,
     CodegenItemFunctionEnd,
     CodegenItemObjectSize,
-    CodegenItemX64
+    CodegenItemX64,
+    CodegenItemHackShape
 };
 struct CodegenItem {
     uint32_t kind, length;
@@ -1847,6 +1865,9 @@ void codegen_debug_function_begin(CodegenContext *e);
 void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
 /* the context's -g state kept with the function's VIR, and the context's again; false: none was kept */
 void debug_function_save(CodegenContext *e, uint32_t function);
+/* what debug_function_save keeps; empty without -g */
+void debug_function_words(const CodegenContext *e,
+                          common::vector<uint32_t> &words);
 bool debug_function_load(CodegenContext *e, uint32_t function);
 /* the source places of a call inlined on VIR (debug-saved.cpp) */
 class DebugCopy final : public vir::CopyLocations
@@ -1958,6 +1979,17 @@ void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const uint32_t *labels);
 /* func.c */
 void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
+/* HACK: the item after a header: which shape the rest of the chunk is, and its symbols */
+struct HackShapeItem {
+    const struct HackShapeState *state;
+    uint32_t count, own;
+}; /* count references follow */
+struct HackShapeState { mutable const as::HackAssembled *made; mutable bool asked; };
+void hack_shape_item_append(CodegenContext *e, uint32_t s, const HackShapeState *state);
+const HackShapeState *hack_chunk_state(const HackChunk *chunk);
+/* HACK: arch/x64/codegen/lower.cpp */
+const HackChunk *x64_hack_chunk_save(CodegenContext *e, uint32_t s, size_t start);
+void x64_hack_chunk_replay(CodegenContext *e, uint32_t s, const HackChunk *was);
 void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align);
@@ -2023,8 +2055,26 @@ void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 void virbuild_circles_find(const cc::Unit *c,
                                  common::vector<uint8_t> *circles);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
-/* all: also those of which this unit makes no copy (they are for other units) */
-void virbuild_functions_reduce(CodegenContext *e, bool all);
+/* a function that virbuild_function_reduce made */
+struct ReducedFunction {
+    vir::Function function; /* vir::function_copy's */
+    common::vector<uint32_t> debug_words;
+    uint32_t symbol, cost;
+    bool is_reduced; /* else it stays as it was */
+};
+/* before any function is compiled: each function a front end built is
+   optimized with what it calls inlined, those it calls first.  The functions
+   to reduce, in steps: step i's end at ends[i] in `order`, and a step's are
+   reduced from what the steps before it left, so by any number of threads and
+   in any order; virbuild_reduced_keep puts them in their places, on one
+   thread, when all of the step are made.  `all`: also those that no function
+   of the unit may have a copy of */
+void virbuild_reductions_order(const CodegenContext *e, bool all,
+                               common::vector<uint32_t> *order,
+                               common::vector<uint32_t> *ends);
+void virbuild_function_reduce(CodegenContext *e, uint32_t s,
+                              ReducedFunction *made);
+void virbuild_reduced_keep(cc::Unit *c, ReducedFunction *made);
 /* C's function s walked to VIR and kept in c->prebuilt_functions, as another front end's are, so that its calls are
    inlined there; one that cannot be is walked when it is compiled */
 bool virbuild_function_save(CodegenContext *e, uint32_t s);

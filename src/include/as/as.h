@@ -79,6 +79,18 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn);
 /* statements run (after macro/loop expansion) and their bytes, cumulative */
 void statistics_get(const as::Context *a, uint64_t *stmts, uint64_t *bytes);
 
+/* HACK: what one function added to the object, kept for others that differ in their symbols alone */
+struct HackAssembled;
+struct HackAssembling {
+    uint32_t fragment, items, fixups, frames, instructions, align;
+    uint64_t at;
+};
+HackAssembling hack_assembling_begin(as::Context *a);
+/* `names`: the symbols that differ; `own` is the function.  NULL: it is not kept */
+const HackAssembled *hack_assembling_end(as::Context *a, const HackAssembling &was, uint32_t own,
+                                         const uint32_t *names, uint32_t count);
+int hack_assembled_add(as::Context *a, const HackAssembled *was, uint32_t own, const uint32_t *names);
+
 extern int trace_level;
 
 } // namespace as

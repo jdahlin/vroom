@@ -37,12 +37,20 @@ class TypeInterner
     CompoundTypeIndex intern(CompoundTypeRecord record)
     {
         record.dependent = depends(record);
+        const auto hashed = hash(record);
+        /* (records are append-only: a thread's own note of one needs no lock) */
+        Noted *const noted = hack_me ? &notes()[static_cast<uint32_t>(hashed) % notes_size] : nullptr;
+        if (noted && noted->at && noted->record == record)
+            return CompoundTypeIndex::at(noted->at - 1);
+        HackTypeLock hack;
         auto [at, added] =
-            slots.try_emplace(hash(record), records.size(), [&](uint32_t i) {
+            slots.try_emplace(hashed, records.size(), [&](uint32_t i) {
                 return records[CompoundTypeIndex::at(i)] == record;
             });
         if (added)
             records.append(record);
+        if (noted)
+            *noted = {.record = record, .at = at + 1};
         return CompoundTypeIndex::at(at);
     }
     const CompoundTypeRecord &operator[](CompoundTypeIndex type) const
@@ -50,8 +58,14 @@ class TypeInterner
         return records[type];
     }
     /* a WideArray's `bound`: the place of its N (few programs have one) */
+    void hack_reserve()
+    {
+        records.hack_reserve(records.size() + (1u << 20));
+        wide_bounds.reserve(4096);
+    }
     uint32_t wide_bound(uint64_t n)
     {
+        HackTypeLock hack;
         uint32_t at = 0;
         while (at < wide_bounds.size() && wide_bounds[at] != n)
             at++;
@@ -125,6 +139,19 @@ class TypeInterner
     }
 
   private:
+    struct Noted {
+        CompoundTypeRecord record;
+        uint32_t at = 0;
+    };
+    static constexpr uint32_t notes_size = 8192;
+    std::array<OwnedArray<Noted>, hack_most> noted_by;
+    Noted *notes()
+    {
+        OwnedArray<Noted> &mine = noted_by[static_cast<uint32_t>(hack_me)];
+        if (mine.empty())
+            mine.resize_zeroed(notes_size);
+        return mine.data();
+    }
     OwnedArray<DeclarationIndex> dependent_enumerations;
     /* [temp.dep.type]/7: a template parameter is dependent, and a type
        made from a dependent type is (its element, a function type's

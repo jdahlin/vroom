@@ -38,6 +38,12 @@ Failed Diagnostics::not_yet(SyntaxElement at, const char *subclause,
 Failed Diagnostics::not_yet(Location at, const char *subclause,
                             const char *what)
 {
+    if (hack_me) {
+        hack_refused = true;
+        if (hack_sema)
+            hack_give_up(what);
+        return {Failure::Diagnosed};
+    }
     notes_dropped = false;
     DiagnosticText message;
     format(message, "vcc does not analyse {} yet [{}]", what, subclause);
@@ -67,6 +73,12 @@ void Diagnostics::trap(Location at, const char *message)
 Failed Diagnostics::ill_formed(Location at, const char *rule,
                                const char *message)
 {
+    if (hack_me && !(hack_sema && trapping)) {
+        hack_refused = true;
+        if (hack_sema)
+            hack_give_up(message);
+        return {Failure::Diagnosed};
+    }
     if (trapping) {
         trap(at, message);
         return {Failure::Diagnosed};
@@ -159,12 +171,18 @@ bool Diagnostics::shows_warning(Location at, const char *group) const
 void Diagnostics::warn(Location at, const DiagnosticNature &d,
                        const char *message)
 {
+    if (hack_me && !hack_sema) {
+        hack_refused = true;
+        return;
+    }
     if (trapping)
         return;
     DiagnosticSeverity severity = DiagnosticSeverity::Ignored;
     if (shows_warning(at, d.group))
         severity = this->severity(d, at);
     notes_dropped = severity == DiagnosticSeverity::Ignored;
+    if (!notes_dropped && hack_me)
+        hack_give_up(message);
     if (notes_dropped)
         return;
     bool error = severity >= DiagnosticSeverity::Error;

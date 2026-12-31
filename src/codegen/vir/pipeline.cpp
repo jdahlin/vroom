@@ -4,6 +4,8 @@ module;
 #include <algorithm>
 #include <stdint.h>
 
+#include <stdlib.h>
+#include <string.h>
 module codegen;
 
 import :internal;
@@ -205,6 +207,7 @@ static void virbuild_data_place(CodegenContext *e)
 
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
+static const char *const hack_skip = getenv("HACK_SKIP");
 bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
                             uint32_t end_row)
 {
@@ -227,6 +230,8 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     /* (LLVM's inliner stops at as many rounds of calls that became direct) */
     constexpr uint32_t RESTART_MAX = 4;
     uint32_t restarts = 0;
+    uint32_t hack_until =
+        e->hack_reduced ? virbuild_pass_row("if-conversion") : 0;
 
     for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
@@ -244,7 +249,12 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
         if (e->unit->options->opt >= 2 && (p->flags & VirbuildPassFlagBelowO2))
             continue;
         /* (with BelowO2: -O1 alone; a required row too is for what -O1 leaves it) */
+        if (hack_skip && e->unit->options->opt == 0 && strstr(hack_skip, p->name)) /* HACK */
+            continue;
         if (e->unit->options->opt == 0 && (p->flags & VirbuildPassFlagFromO1))
+            continue;
+        if (hack_until && i <= hack_until &&
+            !(p->flags & (VirbuildPassFlagOwnForm | VirbuildPassFlagsTarget)))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
@@ -263,6 +273,8 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
+        if (changed) /* (what the reduction did not see: the rest is of use again) */
+            hack_until = 0;
         if (changed && (p->flags & VirbuildPassFlagRestart) &&
             restarts < RESTART_MAX) {
             restarts++;

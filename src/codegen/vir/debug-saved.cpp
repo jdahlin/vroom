@@ -62,9 +62,17 @@ DebugInlineLocation location_at(const uint32_t *state, uint32_t k)
 
 void debug_function_save(CodegenContext *e, uint32_t function)
 {
+    common::Owned<common::vector<uint32_t>> words;
+    debug_function_words(e, words);
+    if (!words.empty())
+        e->compile_context->prebuilt_functions->debug_state_set(function, words);
+}
+
+void debug_function_words(const CodegenContext *e,
+                          common::vector<uint32_t> &words)
+{
     if (!e->unit->options->debug)
         return;
-    common::Owned<common::vector<uint32_t>> words;
     for (const uint32_t count :
          {e->debug_inlines.size(), e->debug_inline_locations.size(),
           e->debug_locals.size(), e->debug_scopes.size(),
@@ -90,7 +98,6 @@ void debug_function_save(CodegenContext *e, uint32_t function)
             {x.parent, static_cast<uint32_t>(x.has_objects), x.locals}));
     for (const CodegenDebugPosition &x : e->debug_positions)
         words.append_range(std::to_array({x.scope, x.location}));
-    e->compile_context->prebuilt_functions->debug_state_set(function, words);
 }
 
 bool debug_function_load(CodegenContext *e, uint32_t function)

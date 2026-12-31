@@ -23,6 +23,7 @@
 
 #if defined(__GLIBC__)
 #include <malloc.h>
+#include <sys/mman.h>
 
 /* glibc raises its mmap threshold as blocks are freed, up to 32 MB, so a
    growing table below that is moved by realloc within the heap and the
@@ -38,6 +39,16 @@ static common::AtStartup vaddress_malloc_threshold_startup{
 static void vaddress_malloc_threshold()
 {
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+    /* HACK: the heap is one range from the start, in huge pages past its first MiBs */
+    const char *const knob = getenv("HACK_HEAP"); /* MiB of small pages first, -1: off */
+    const long first = knob ? atol(knob) : 8;
+    if (first < 0) return;
+    constexpr size_t whole = size_t{2} << 30, huge = size_t{2} << 20;
+    mallopt(M_TOP_PAD, static_cast<int>(whole - 1));
+    void *p = malloc(64);
+    const auto at = (reinterpret_cast<uintptr_t>(p) + (static_cast<size_t>(first) << 20) + huge - 1) & ~(huge - 1);
+    free(p);
+    madvise(reinterpret_cast<void *>(at), whole - (size_t{16} << 20) - (static_cast<size_t>(first) << 20), MADV_HUGEPAGE);
 }
 } // namespace port
 #endif
@@ -79,8 +90,12 @@ namespace port
 /* Huge pages past the start of a large reservation: one fault for 2 MiB, not
    512 (a 7 MB C file: 4.9 s of CPU without, 4.0 s with).  Not in the first
    8 MiB, which is all that most of them use of it */
+extern void *(*hack_reserve)(size_t);
+void *(*hack_reserve)(size_t);
 static void *vaddress_map_whole(size_t n)
 {
+    if (hack_reserve)
+        return hack_reserve(n);
     void *p = port::memory_map_lazy(n);
 #if defined(__linux__)
     constexpr size_t small = size_t{8} << 20;
