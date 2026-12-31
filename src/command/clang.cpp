@@ -170,6 +170,20 @@ static void prefixed_directories_add(Reading &reading)
     reading.directories = std::move(all);
 }
 
+/* -iwithsysroot's, for which the last word on the sysroot counts.  Only cc1 of
+   clang has the option: it comes through -Xclang, whose words clang puts
+   behind its own, so these are behind -isystem's */
+static void sysroot_directories_add(Reading &reading)
+{
+    const std::string_view sysroot = reading.toolchain().sysroot;
+    for (const std::string_view path : reading.sysroot_directories)
+        reading.directories.push_back(
+            {.kind = vroom::IncludeKind::System,
+             .path = path.starts_with('/')
+                         ? reading.invocation.storage.text_join({sysroot, path})
+                         : path});
+}
+
 /* ---- the environment ---- */
 
 /* directories for #include, behind the command's own of the same kind */
@@ -645,6 +659,7 @@ ParsedCommand parse(const CommandLine &line)
             query->is_told = is_told;
     } else {
         prefixed_directories_add(reading);
+        sysroot_directories_add(reading);
         environment_read(reading, line);
         finish(reading, triple, given);
     }

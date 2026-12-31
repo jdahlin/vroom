@@ -169,6 +169,7 @@ struct Reading : CommandReading {
     /* -iwithprefix, -iwithprefixbefore: DIR behind the -iprefix so far */
     std::string_view include_prefix;
     List<vroom::IncludeDirectory> prefixed_directories;
+    List<std::string_view> sysroot_directories;     /* -iwithsysroot */
     List<std::string_view> cxx_library_directories; /* -stdlib++-isystem */
     List<std::string_view> embed_directories;
     List<std::string_view> prefixes; /* -B */

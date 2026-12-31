@@ -14,6 +14,7 @@ Use `-isystem` for headers that aren't yours. `v++` gives no warnings for what's
 | `-I DIR` | all headers | before the system |
 | `-isystem DIR` | all headers | after `-I`, before the system |
 | `-cxx-isystem DIR` | all headers, in C++ files | with `-isystem` |
+| `-iwithsysroot DIR` | all headers | as `-isystem`, for `DIR` below the [sysroot](sysroot.md) |
 | `-idirafter DIR` | all headers | after the system |
 
 A header in quotation marks is first looked for next to the file that includes it, without any option.

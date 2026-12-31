@@ -799,6 +799,25 @@ void generated()
             "invalid value '65537' in '-falign-functions=65537'");
 }
 
+void sysroot_directories()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.cc", "-Xclang", "-iwithsysroot/include/compat",
+               "-iwithsysroot", "/b", "-iwithsysrootc", "-isystem", "s",
+               "--sysroot=/no", "--sysroot=/sys"});
+    check(parsed.invocation() != nullptr, "-iwithsysroot");
+    if (!parsed.invocation())
+        return;
+    static constexpr std::array<std::string_view, 4> expected = {
+        "s", "/sys/include/compat", "/sys/b", "c"};
+    const auto &directories = parsed.invocation()->preprocessor.directories;
+    check(directories.size() == expected.size(), "-iwithsysroot's directories");
+    for (size_t i = 0; i < expected.size() && i < directories.size(); i++)
+        check(directories[i].path == expected[i] &&
+                  directories[i].kind == vroom::IncludeKind::System,
+              expected[i].data());
+}
+
 /* the release in a target, as clang reads it */
 void macos_versions()
 {
@@ -1438,6 +1457,7 @@ int main()
     language_options();
     rust();
     generated();
+    sysroot_directories();
     macos_versions();
     header_directories();
     preprocessing();
