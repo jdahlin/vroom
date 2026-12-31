@@ -33,6 +33,9 @@ struct StableRange {
     uint32_t expansion = 0;
     uint32_t from = 0, to = 0;
     Stability is;
+    /* 1 + the index of the range before this one, in their order, that may have
+       a place this one has not: those between end before it does.  0: none */
+    uint32_t around = 0;
 };
 
 } // namespace rust

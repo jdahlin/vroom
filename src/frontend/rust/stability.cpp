@@ -31,6 +31,13 @@ const Stability *Unit::stability_at(Location at)
     if (sorted_stable_ranges != stable_ranges.size()) {
         std::sort(stable_ranges.begin(), stable_ranges.end(), begins_before);
         sorted_stable_ranges = stable_ranges.size();
+        for (uint32_t n = 0; n < stable_ranges.size(); n++) {
+            StableRange &r = stable_ranges[n];
+            r.around = n;
+            while (r.around && stable_ranges[r.around - 1].to <= r.to &&
+                   stable_ranges[r.around - 1].expansion == r.expansion)
+                r.around = stable_ranges[r.around - 1].around;
+        }
     }
     for (;;) {
         size_t low = 0, high = stable_ranges.size();
@@ -43,13 +50,11 @@ const Stability *Unit::stability_at(Location at)
             else
                 high = middle;
         }
-        bool is_innermost = true;
-        for (; low && stable_ranges[low - 1].expansion == at.expansion; low--) {
+        while (low && stable_ranges[low - 1].expansion == at.expansion) {
             const StableRange &r = stable_ranges[low - 1];
-            /* (only that it is unstable is what is in it, too) */
-            if (r.to >= at.at && (is_innermost || r.is.feature))
+            if (r.to >= at.at)
                 return &r.is;
-            is_innermost = is_innermost && r.to < at.at;
+            low = r.around;
         }
         if (!at.expansion)
             return nullptr;
@@ -106,7 +111,9 @@ const DeprecatedRange *Unit::deprecated_at(Location at) const
 
 void Unit::check_deprecated(Location use, Location at)
 {
+    /* (nothing is said of a use in another crate) */
     if (deprecated_ranges.empty() || !has_levels || quiet ||
+        highest_level < LintLevel::Deny || is_of_library(use) ||
         level_of(Lint::Deprecated, use) < LintLevel::Deny)
         return;
     const DeprecatedRange *by = deprecated_at(at);
