@@ -1,4 +1,4 @@
-# known-failures.txt's rows for arm64 alone.
+# known-failures.txt's rows for arm64 alone (issue 2281).
 
 # clang 23 fails them too: they expect of long double x86's 80 bits, and arm64 Linux has 128
 libs/geometry/test/algorithms/detail/algorithms_approximately_equals
@@ -15,3 +15,6 @@ libs/geometry/test/formulas/formulas_inverse_karney
 libs/pfr/test/core/for_each_field_classic
 libs/pfr/test/core/for_each_field_lh
 libs/pfr/test/core/read_write_non_literal_lh
+# clang 23 fails them too: 8 for an offset of 4, and digits that x86's long double rounds away
+libs/pfr/test/core/offset_based_getter
+libs/spirit/test/karma/karma_regression_real_policy_precision
