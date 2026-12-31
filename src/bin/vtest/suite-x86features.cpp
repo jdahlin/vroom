@@ -1,5 +1,6 @@
 /*
- * x86 CPU and feature macros: `v++ -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
+ * The CPU and feature macros of x86-64 (x86features) and arm64 (a64features, the same with its own fixture,
+ * src/test/a64features): `v++ -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
  * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are baseline.txt;
  * taken once from clang, build-identity macros left out).  Covers every CPU name, ordered enable/disable pairs on four
  * CPUs and every command-line feature on and off in both orders.  The cases run on the pool's threads in one process: the
@@ -28,6 +29,8 @@ struct Case {
 /* the fixture: the baseline and the table of flag sets with their deltas, read from src/test/x86features */
 struct Context {
     char *root = nullptr;
+    const char *name = nullptr;      /* the suite's, and its directory's */
+    const char *target = nullptr;    /* --target= */
     common::vector<char *> baseline; /* "K V" */
     common::vector<Case> table;
 };
@@ -63,10 +66,10 @@ void load(Context *c)
 {
     size_t n = 0;
     char *text = file_text(
-        text_format("%s/src/test/x86features/baseline.txt", c->root), &n);
+        text_format("%s/src/test/%s/baseline.txt", c->root, c->name), &n);
     split_lines(text, &c->baseline);
     text = file_text(
-        text_format("%s/src/test/x86features/expected.txt", c->root), &n);
+        text_format("%s/src/test/%s/expected.txt", c->root, c->name), &n);
     common::vector<char *> lines;
     split_lines(text, &lines);
     for (int i = 0; i < std::ssize(lines); i++) {
@@ -107,7 +110,7 @@ char *judge(void *, const Instance &instance)
     }
     /* v++'s */
     common::vector<char *> a;
-    a.push_back(text_dup("--target=x86_64-unknown-linux-gnu"));
+    a.push_back(text_format("--target=%s", c->target));
     char *flags = text_dup(k.flags);
     while (char *f = strsep(&flags, " "))
         a.push_back(text_dup(f));
@@ -155,15 +158,24 @@ char *judge(void *, const Instance &instance)
     return why;
 }
 
+/* (set before the suite's cases run) */
+const char *suite_name = nullptr;
+const char *suite_target = nullptr;
+
 const char *workspace_up(FixtureFrame &, Context &c)
 {
     c.root = text_dup(suite_host.source_root);
+    c.name = suite_name;
+    c.target = suite_target;
     load(&c);
     return nullptr;
 }
 
-int run_suite(const Host &h, const Options &o)
+int suite_run(const char *name, const char *target, const Host &h,
+              const Options &o)
 {
+    suite_name = name;
+    suite_target = target;
     suite_host = h;
     Collector collector;
     workspace = collector.fixtures().add<Context, workspace_up>("workspace",
@@ -171,18 +183,36 @@ int run_suite(const Host &h, const Options &o)
     Context
         names; /* (the names of the cases are the table's rows: read here, and again by the fixture) */
     names.root = text_dup(h.source_root);
+    names.name = name;
     load(&names);
     for (int i = 0; i < std::ssize(names.table); i++)
         collector.test(names.table[i].flags).uses({workspace});
-    return collector_run("x86features", collector, judge, nullptr, o, false);
+    return collector_run(name, collector, judge, nullptr, o, false);
+}
+
+int x86_run(const Host &h, const Options &o)
+{
+    return suite_run("x86features", "x86_64-unknown-linux-gnu", h, o);
+}
+
+int a64_run(const Host &h, const Options &o)
+{
+    return suite_run("a64features", "aarch64-unknown-linux-gnu", h, o);
 }
 
 Suite features_suite = {
     .name = "x86features",
     .covers = "src/arch/x64 src/test/x86features",
     .about = "x86 -march and -m options: the predefined macros against clang's",
-    .run = run_suite};
+    .run = x86_run};
 SuiteRegistration features_registration(&features_suite);
+
+Suite a64_features_suite = {
+    .name = "a64features",
+    .covers = "src/include/arch/a64/features.h src/test/a64features",
+    .about = "arm64's -march and -mcpu: the predefined macros against clang's",
+    .run = a64_run};
+SuiteRegistration a64_features_registration(&a64_features_suite);
 
 } // namespace
 

@@ -187,6 +187,9 @@ struct Reading : CommandReading {
     std::string_view triple;              /* --target; empty: the default */
     std::string_view architecture_word;   /* -arch */
     std::string_view system_version_word; /* -mmacos-version-min=... */
+    /* -march=, -mcpu= and -mtune=, where the command has them */
+    std::optional<std::string_view> architecture_name, processor_name,
+        tuning_name;
     List<std::string_view> feature_words; /* cpu_features' options */
     UnimplementedOptions unimplemented;
     List<std::string_view> ignored_optimizations;

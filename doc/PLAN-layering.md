@@ -66,7 +66,7 @@ two differ.
 
 | Module | Files | Uses, besides facts, common and port |
 |---|---|---|
-| `facts` | `arch/a64/reloc.h`, `include/arch/x64/` | nothing at all |
+| `facts` | `arch/a64/reloc.h`, `arch/a64/features.h`, `include/arch/x64/` | nothing at all |
 | `common` | `common/`, `coff-format.h`, `host/attributes.h`, `int128.h`, `overflow.h` | (facts only) |
 | `port` | `port/`, the rest of `include/host-*` | (facts and common) |
 | `vir` | `vir/` | |
@@ -74,7 +74,7 @@ two differ.
 | `obj` | `obj/`, `arch/*/obj/`, the writers in `platform/` | |
 | `frontend-tables` | `include/frontend/*` but `ast.h`; `include/frontend/itanium/` | |
 | `ld` | `ld/`, `arch/*/ld/`, `macho-linker.cpp`, `pe-*` | |
-| `a64-encoder` | `include/arch/a64/` but `reloc.h` | obj |
+| `a64-encoder` | `include/arch/a64/` but `reloc.h` and `features.h` | obj |
 | `diag` | `diag/` | lex |
 | `pp` | `frontend/pp/` | lex, frontend-tables, diag |
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |

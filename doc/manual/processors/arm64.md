@@ -6,7 +6,7 @@ The code works, but isn't as well tuned as on x86-64. Several [optimization pass
 
 ## Choose a processor
 
-`-march` and `-mcpu` change only one thing at the moment: whether `v++` uses the atomic instructions that came with Armv8.1. Without them, an atomic addition is a loop of several instructions. With them, it's one:
+`-march` and `-mcpu` decide two things: whether `v++` uses the atomic instructions that came with Armv8.1, and which [macros](#intrinsics) tell a program what the processor has. Without the atomic instructions, an atomic addition is a loop of several instructions. With them, it's one:
 
 ```sh
 v++ -O2 -march=armv8.1-a counter.cpp -o counter
@@ -21,9 +21,9 @@ v++ -O2 -march=armv8.1-a counter.cpp -o counter
 
 On macOS, they're always on, because every Mac with an Arm processor has them.
 
-Be careful with spelling. `v++` doesn't check the names, so `-mcpu=neoverse-nl` gives no message. A name that it doesn't know counts as a newer processor. The program then stops with `Illegal instruction` on one without these atomic instructions.
+The names are clang's. Any other name is an error, such as `unsupported argument 'neoverse-nl' to option '-mcpu='`. That includes a few that only GCC knows, such as `-mcpu=xgene1`.
 
-`-mtune` is accepted and has no effect.
+`-mtune` takes the same processor names and has no effect.
 
 ## Intrinsics
 
@@ -35,10 +35,9 @@ Be careful with spelling. `v++` doesn't check the names, so `-mcpu=neoverse-nl` 
 float32x4_t add(float32x4_t a, float32x4_t b) { return vaddq_f32(a, b); }
 ```
 
-Two things differ from clang:
+Macros such as `__ARM_FEATURE_DOTPROD` follow `-march` and `-mcpu`, so a library that looks for them chooses its faster code. The macros for SVE and SME are never defined, not even with `+sve`.
 
-- You can call the functions for newer instructions without an option. `vdotq_s32` compiles without `+dotprod`, and it's up to you to check that the processor has it.
-- Macros such as `__ARM_FEATURE_DOTPROD` aren't defined, whatever `-march` you give. A library that looks for them chooses its slower code.
+Unlike in clang, you can call the functions for newer instructions without an option. `vdotq_s32` compiles without `+dotprod`, and it's up to you to check that the processor has it.
 
 `__builtin_cpu_supports` is only for x86-64. On Linux, ask the system instead:
 

@@ -27,6 +27,7 @@ frontend/ codegen/ as/ ld/
 | `executor.h` | many compiles of a session at once | knows no graph or priority | written |
 | `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis | written |
 | `kept.h` | a list of values that own something | add and look | written |
+| `host-processor.h` | the machine's own processor, for a front end's "native" | a target never follows from it by itself | written |
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
 | `serialize.h` | the keys of a job and a toolchain | the request, not its files' contents | written |

@@ -480,6 +480,8 @@ class SourceReader
     bool unnamed_bit_fields_align() const;
     bool is_x86_64() const;
     bool is_wasm() const;
+    /* [ext:clang_musttail]: the target can jump to a function */
+    bool has_tail_calls() const;
     bool is_arm64() const;
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;

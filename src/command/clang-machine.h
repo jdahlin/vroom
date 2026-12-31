@@ -22,13 +22,17 @@ using vroom::CodegenSettings;
 using vroom::StackGuard;
 using vroom::Target;
 
+/* (-march= and -mcpu=: the names of one are not all the other's) */
+template <std::optional<std::string_view> Reading::*Name>
 static void cpu(Reading &reading, const Argument &argument)
 {
+    reading.*Name = argument.value;
     reading.toolchain().target.cpu = argument.value;
 }
 
 static void tuning(Reading &reading, const Argument &argument)
 {
+    reading.tuning_name = argument.value;
     reading.toolchain().target.tuning = argument.value;
 }
 
@@ -178,8 +182,9 @@ static void llvm_option(Reading &reading, const Argument &argument)
 static constexpr OptionTable machine(
     "-m",
     std::to_array<Option<Reading>>({
-        Row::equals_or_empty("arch", cpu, "CPU", "Use what CPU has"),
-        Row::equals_or_empty("cpu", cpu),
+        Row::equals_or_empty("arch", cpu<&R::architecture_name>, "CPU",
+                             "Use what CPU has"),
+        Row::equals_or_empty("cpu", cpu<&R::processor_name>),
         Row::equals_or_empty("tune", tuning, "CPU", "Schedule for CPU"),
         Row::flag("64", nullptr), /* there is no other */
         Row::equals("macos-version-min", system_version, "VERSION",

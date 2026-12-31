@@ -1,8 +1,9 @@
 # headers: compiler headers
 
-vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` and `<stdatomic.h>`, installed for compiled programs (`VCC_INCDIR`). `vtest --gen intrinsics` writes `arm_neon.h` and `arm_acle.h` from `arm-intrinsics.txt`, and `x86/` from `x86-intrinsics.txt`; each table says its format.  A new intrinsic is a row there and `vtest --gen intrinsics`; `vtest arm-headers` and `vtest x86-headers` call each one.
+vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_fp16.h>`, `<arm_bf16.h>`, `<arm_sve.h>`, `<arm_sme.h>` and `<stdatomic.h>`, installed for compiled programs (`VCC_INCDIR`). `vtest --gen intrinsics` writes `arm_neon.h` and `arm_acle.h` from `arm-intrinsics.txt`, and `x86/` from `x86-intrinsics.txt`; each table says its format.  A new intrinsic is a row there and `vtest --gen intrinsics`; `vtest arm-headers` and `vtest x86-headers` call each one.
 
 - arm64: Advanced SIMD to Armv8.7 (half precision, bfloat16, dot products, matrix multiplication, complex numbers, SHA-3, SM3, SM4) and ACLE.  Missing: 8-bit floating point, `vluti`, `vldap1`/`vstl1`, `famin`/`famax`, and all of a big-endian arm64.  Most are one instruction in an asm statement, which the optimizer moves and shares but does not look into.
+- arm64's macros: `__ARM_FEATURE_*` says what `-march=` and `-mcpu=` allow *and* these headers or the assembler have (`a64_macros`, `src/vroom/predefined-macros.cpp`).  SVE and SME are never claimed: `<arm_sve.h>` and `<arm_sme.h>` are a small part, and a program that sees the macro would take code that does not compile.  The same holds for RNG, MOPS, LS64, memory tagging, GCS, CSSC and what came from Armv9.5 on; whoever adds the functions adds the row.
 - `x86/`: SSE to AVX2, FMA and BMI; AVX-512 and MMX's `__m64` intrinsics are missing.  `cpuid.h` and `mm_malloc.h` are written by hand.
 
 `freestanding/` and `x86/` serve Windows x64, and `freestanding/` macOS, in place of clang's resource directory.

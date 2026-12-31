@@ -16,10 +16,10 @@ Without it, you get code for any x86-64 or arm64 processor. The `x86-64-v` level
 
 You can also name a processor, such as `znver5` or `skylake`. [x86-64](../processors/x86-64.md) lists the names, and says which instructions `v++` then uses.
 
-On arm64, the option only decides whether `v++` uses the newer atomic instructions. [arm64](../processors/arm64.md) has the details. For WebAssembly, `-mcpu` chooses [a set of features](../processors/webassembly.md).
+On arm64, the option decides whether `v++` uses the newer atomic instructions, and which macros tell a program what the processor has. [arm64](../processors/arm64.md) has the details. For WebAssembly, `-mcpu` chooses [a set of features](../processors/webassembly.md).
 
 A program that uses an instruction the processor lacks stops with `Illegal instruction`.
 
 ## `-march=native`
 
-`native` would mean the processor you're compiling on. It isn't implemented, and you get `unknown processor: 'native'`. Name the processor instead, such as `znver5`.
+`native` means the processor you're compiling on, with everything it has. It's for programs that you run on the same machine. [`-mtune=native`](mtune.md) tunes for that processor, and the program still runs elsewhere.

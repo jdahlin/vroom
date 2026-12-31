@@ -431,6 +431,71 @@ static void general_registers_drop(Reading &reading)
     reading.feature_words = std::move(words);
 }
 
+/* "native" becomes the host's processor, whose features come before the
+   command's own.  It stays where the target is another machine's */
+static void native_resolve(Reading &reading, const CommandLine &line)
+{
+    vroom::Target &target = reading.toolchain().target;
+    const bool is_cpu = target.cpu == "native";
+    const bool is_tuning = target.tuning == "native";
+    if ((!is_cpu && !is_tuning) || !line.host_processor)
+        return;
+    const vroom::HostProcessor host =
+        line.host_processor(reading.invocation.storage);
+    if (host.cpu.empty() || host.architecture != target.architecture)
+        return;
+    if (is_tuning)
+        target.tuning = host.tuning;
+    if (!is_cpu)
+        return;
+    target.cpu = host.cpu;
+    List<std::string_view> all, words;
+    all.append_range(host.features);
+    for (uint32_t i = 0; i < host.features.size(); i++)
+        words.push_back("-march=native");
+    all.append_range(reading.cpu_features);
+    words.append_range(reading.feature_words);
+    reading.cpu_features = std::move(all);
+    reading.feature_words = std::move(words);
+}
+
+/* arm64's names, as clang checks them, before the first use of one: a typo
+   would be code for another processor.  What -march= says is what the
+   processor has, also beside -mcpu= (clang) */
+static void a64_names_check(Reading &reading)
+{
+    struct Given {
+        std::optional<std::string_view> name;
+        vroom::ProcessorName kind;
+        std::string_view option;
+    };
+    const auto all = std::to_array<Given>({
+        {.name = reading.architecture_name,
+         .kind = vroom::ProcessorName::Architecture,
+         .option = "-march="},
+        {.name = reading.processor_name,
+         .kind = vroom::ProcessorName::Processor,
+         .option = "-mcpu="},
+        {.name = reading.tuning_name,
+         .kind = vroom::ProcessorName::Tuning,
+         .option = "-mtune="},
+    });
+    const bool native_known = reading.toolchain().target.cpu != "native" &&
+                              reading.toolchain().target.tuning != "native";
+    if (reading.architecture_name && *reading.architecture_name != "native")
+        reading.toolchain().target.cpu = *reading.architecture_name;
+    for (const Given &given : all) {
+        if (!given.name || (native_known && *given.name == "native"))
+            continue;
+        if (const auto unknown =
+                vroom::a64_name_unknown(given.kind, *given.name))
+            reading.report(Severity::Error,
+                           "err_drv_unsupported_option_argument",
+                           {"unsupported argument '", *unknown, "' to option '",
+                            given.option, "'"});
+    }
+}
+
 using MacosVersion = std::array<uint32_t, 3>;
 
 static MacosVersion macos_version_read(std::string_view text)
@@ -529,6 +594,9 @@ static std::string_view toolchain_finish(Reading &reading,
         reading.settings().general_registers_only = false; /* (features) */
     else
         general_registers_drop(reading);
+    native_resolve(reading, line);
+    if (toolchain.target.architecture == vroom::Architecture::A64)
+        a64_names_check(reading);
     toolchain.target.triple = triple;
     toolchain.target.features =
         storage.array_copy<std::string_view>(reading.cpu_features);

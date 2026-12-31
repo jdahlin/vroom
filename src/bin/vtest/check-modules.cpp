@@ -196,6 +196,7 @@ struct Place {
 constexpr auto places = std::to_array<Place>({
     /* constants of formats and processors, which use nothing of ours */
     {.start = "src/include/arch/a64/reloc.h", .module = Module::Facts},
+    {.start = "src/include/arch/a64/features.h", .module = Module::Facts},
     {.start = "src/include/arch/x64/", .module = Module::Facts},
     {.start = "src/include/arch/wasm/features.h", .module = Module::Facts},
     {.start = "src/include/arch/wasm/vector-operators.h",
