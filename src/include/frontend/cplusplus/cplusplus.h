@@ -210,6 +210,11 @@ struct ImplementationDefinedBehavior {
     bool wasm = false;
     /* WebAssembly's tail-call feature: without it clang::musttail is unknown */
     bool wasm_tail_calls = false;
+    /* [ext:gnu_float128] */
+    bool has_float128() const
+    {
+        return long_double_fraction_bits == 63 || wasm;
+    }
     /* its features by the command line (-maes, -march), none elsewhere */
     Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point

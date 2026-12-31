@@ -1182,8 +1182,14 @@ class ExpressionRules
                                     const ScratchFrame<Expression> &arguments,
                                     ScratchFrame<Expression> &values);
     Analysed<Expression>
-    lane_builtin(const BuiltinDescriptor &builtin, Location place,
-                 VectorOperator op, const ScratchFrame<Expression> &arguments);
+    lane_builtin(Location place, VectorOperator op,
+                 const ScratchFrame<Expression> &arguments);
+    /* [impl.clang]: the arguments of a call of the functions `found`, when
+       they are a lane builtin's (parser/builtin-definitions.cpp) */
+    Checked lane_call(Location place, Name name, const LookupResult &found,
+                      const ScratchFrame<Expression> &arguments,
+                      const ScratchFrame<SyntaxElement> &written,
+                      Location closing);
     Analysed<Expression>
     shuffle_builtin(Location place, const ScratchFrame<Expression> &arguments);
     Analysed<Expression>

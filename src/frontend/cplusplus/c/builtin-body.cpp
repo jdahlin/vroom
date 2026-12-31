@@ -575,51 +575,6 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
 
 namespace cc
 {
-/* a lane's text (frontend/lane-builtins.h) with its operands in it */
-struct LaneText {
-    const char *unsigned_type; /* of an integer lane */
-    const char *suffix;        /* of a floating-point lane's functions */
-    unsigned bits;
-    bool second;
-};
-
-static void lane_append(common::Buffer *out, const char *lane,
-                        const LaneText &of, std::string_view a,
-                        std::string_view b, std::string_view index)
-{
-    for (; *lane; lane++) {
-        if (*lane != '$') {
-            common::buffer_append(out, lane, 1);
-            continue;
-        }
-        char letter = *++lane;
-        if (letter == 'z')
-            letter = of.second ? 'b' : 'n';
-        switch (letter) {
-        case 'a':
-            common::print(out, a, index);
-            break;
-        case 'b':
-            common::print(out, b, index);
-            break;
-        case 'c':
-            common::print(out, "__c", index);
-            break;
-        case 'u':
-            common::print(out, of.unsigned_type);
-            break;
-        case 'n':
-            common::print(out, of.bits);
-            break;
-        case 'f':
-            common::print(out, of.suffix);
-            break;
-        default:
-            VBUG("no such operand of a lane");
-        }
-    }
-}
-
 /* A type-generic vector builtin with no instruction of its own in the code
    generator: a scalar operation per lane, as LLVM expands them.  args[0] is a
    vector or, but for a reduction, a scalar; 0: a lane of this type has none */
@@ -632,6 +587,8 @@ uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
     static constexpr std::array<const char *, 9> unsigned_types = {
         "", "unsigned char",     "unsigned short", "", "unsigned int", "", "",
         "", "unsigned long long"};
+    static constexpr std::array<const char *, 9> widths = {
+        "", "8", "16", "", "32", "", "", "", "64"};
     AstQualifiedType element = ast_type_unqualified(node_at(c, args[0])->ty);
     uint64_t lanes = 0;
     if (type_is_vector(c, element)) {
@@ -643,20 +600,19 @@ uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
     const bool integer = row.operand == frontend::LaneOperand::Integer;
     const AstTypeKind kind = type_kind(c, element);
     const std::string_view name = row.name;
-    LaneText of = {.unsigned_type = "",
-                   .suffix = "",
-                   .bits = static_cast<unsigned>(8 * bytes),
-                   .second = args.size() > 1};
+    frontend::LaneText of = {.unsigned_type = "",
+                             .suffix = "",
+                             .bits = "",
+                             .second = args.size() > 1};
     if (lanes > 64 || args.size() > names.size())
         return 0;
     if (integer) {
         if (bytes > 8 || !unsigned_types[bytes][0])
             return 0;
         of.unsigned_type = unsigned_types[bytes];
-    } else if (kind == AstTypeKind::Float) {
+        of.bits = widths[bytes];
+    } else if (kind == AstTypeKind::Float || kind == AstTypeKind::Float16) {
         of.suffix = "f";
-    } else if (kind == AstTypeKind::Float16) {
-        of.suffix = "f16";
     } else if (kind == AstTypeKind::Float128) {
         of.suffix = "f128";
     } else if (kind == AstTypeKind::LongDouble) {
@@ -681,7 +637,7 @@ uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
         for (uint64_t i = 1; i < lanes; i++) {
             common::print(text.get(), "{ __typeof__(__r) __n = __a[", i,
                           "]; __r = ");
-            lane_append(text.get(), lane, of, "__r", "__n", "");
+            frontend::lane_append(text.get(), lane, of, "__r", "__n", "");
             common::print(text.get(), "; } ");
         }
         common::print(text.get(), "__r; })");
@@ -689,7 +645,7 @@ uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
         common::print(text.get(), "(__typeof__(__a[0]))(",
                       of.second ? "__b" : row.none);
         for (uint64_t i = 0; i < lanes; i++) {
-            lane_append(text.get(), lane, of, "", "", "");
+            frontend::lane_append(text.get(), lane, of, "", "", "");
             common::print(text.get(), "__a[", i, "]");
         }
         common::print(text.get(), ")");
@@ -700,13 +656,13 @@ uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
             common::print(index.get(), "[", i, "]");
             if (i)
                 common::print(text.get(), ",");
-            lane_append(text.get(), lane, of, "__a", "__b",
-                        {index.data(), index.size()});
+            frontend::lane_append(text.get(), lane, of, "__a", "__b",
+                                  {index.data(), index.size()});
         }
         common::print(text.get(), "})");
     } else {
         common::print(text.get(), "(__typeof__(__a))(");
-        lane_append(text.get(), lane, of, "__a", "__b", "");
+        frontend::lane_append(text.get(), lane, of, "__a", "__b", "");
         common::print(text.get(), ")");
     }
     std::array<BodyArgument, 3> bound = {};

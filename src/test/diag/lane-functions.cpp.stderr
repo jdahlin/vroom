@@ -1,0 +1,35 @@
+lane-functions.cpp:8:11: error: 1st argument must be a scalar or vector of floating-point types (was 'int') [ext:clang_builtin_functions]
+    8 |     (void)__builtin_elementwise_sin(n);
+      |           ^
+lane-functions.cpp:9:11: error: 1st argument must be a scalar or vector of floating-point types (was 'int __attribute__((ext_vector_type(4)))') [ext:clang_builtin_functions]
+    9 |     (void)__builtin_elementwise_sin(i);
+      |           ^
+lane-functions.cpp:10:11: error: arguments are of different types ('float' vs 'double') [ext:clang_builtin_functions]
+   10 |     (void)__builtin_elementwise_pow(x, d);
+      |           ^
+lane-functions.cpp:11:11: error: arguments are of different types ('float __attribute__((ext_vector_type(4)))' vs 'float') [ext:clang_builtin_functions]
+   11 |     (void)__builtin_elementwise_pow(v, x);
+      |           ^
+lane-functions.cpp:12:38: error: too few arguments to function call, expected 2, have 1 [expr.call]
+   12 |     (void)__builtin_elementwise_pow(x);
+      |                                      ^
+lane-functions.cpp:13:40: error: too many arguments to function call, expected 1, have 2 [expr.call]
+   13 |     (void)__builtin_elementwise_sin(x, x);
+      |                                        ^
+lane-functions.cpp:14:11: error: 2nd argument must be a scalar or vector of integer types (was 'double') [ext:clang_builtin_functions]
+   14 |     (void)__builtin_elementwise_ldexp(x, d);
+      |           ^
+lane-functions.cpp:15:11: error: 1st argument must be a scalar or vector of integer types (was 'float') [ext:clang_builtin_functions]
+   15 |     (void)__builtin_elementwise_pdep(x, x);
+      |           ^
+lane-functions.cpp:16:11: error: 1st argument must be a vector of floating-point types (was 'float') [ext:clang_builtin_functions]
+   16 |     (void)__builtin_reduce_maximum(x);
+      |           ^
+lane-functions.cpp:20:11: error: 1st argument must be a scalar or vector of floating-point types (was 'int') [ext:clang_builtin_functions]
+   20 |     (void)__builtin_elementwise_sin(t);
+      |           ^
+  ...
+   25 |     g(1);
+      |     - in instantiation of function template specialization 'g<int>' requested here
+lane-functions.cpp:25:5: note: in instantiation of function template specialization 'g<int>' requested here
+10 errors generated.

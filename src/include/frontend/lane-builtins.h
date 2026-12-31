@@ -2,12 +2,16 @@
  * lane-builtins.h: clang's type-generic builtins of a vector's lanes
  * (__builtin_elementwise_pow, __builtin_reduce_maximum) and of a scalar as
  * one lane: how many arguments, of what, and what a lane of the result is.
+ * C has a call's lanes written out where it stands (c/builtin-body.cpp), C++
+ * functions of a lane and of a vector (parser/builtin-definitions.cpp).
  */
 #pragma once
 
 #include <array>
 #include <stdint.h>
 #include <string_view>
+#include "common/buffer.h"
+#include "common/print.h"
 
 namespace frontend
 {
@@ -32,7 +36,15 @@ struct LaneBuiltin {
     LaneForm form;
     const char *lane;
     const char *none = "";
+    bool direct = false; /* C++ has it another way: as instructions, and the
+                            integers' in constant expressions */
 };
+
+constexpr LaneBuiltin direct(LaneBuiltin row)
+{
+    row.direct = true;
+    return row;
+}
 
 /* the C library's function of the same name */
 constexpr LaneBuiltin lane_function(const char *name, uint8_t arguments,
@@ -88,10 +100,9 @@ inline constexpr auto lane_builtins = std::to_array<LaneBuiltin>({
     lane_function("__builtin_elementwise_exp10", 1, "__builtin_exp10$f($a)"),
     lane_function("__builtin_elementwise_exp2", 1, "__builtin_exp2$f($a)"),
     lane_function("__builtin_elementwise_floor", 1, "__builtin_floor$f($a)"),
-    lane_function("__builtin_elementwise_fma", 3,
-                  "__builtin_fma$f($a, $b, $c)"),
+    direct(lane_function("__builtin_elementwise_fma", 3,
+                         "__builtin_fma$f($a, $b, $c)")),
     lane_function("__builtin_elementwise_fmod", 2, "__builtin_fmod$f($a, $b)"),
-    /* (the second argument's lanes are integers) */
     lane_function("__builtin_elementwise_ldexp", 2,
                   "__builtin_ldexp$f($a, $b)"),
     lane_function("__builtin_elementwise_log", 1, "__builtin_log$f($a)"),
@@ -114,26 +125,29 @@ inline constexpr auto lane_builtins = std::to_array<LaneBuiltin>({
                   "__builtin_roundeven$f($a)"),
     lane_function("__builtin_elementwise_sin", 1, "__builtin_sin$f($a)"),
     lane_function("__builtin_elementwise_sinh", 1, "__builtin_sinh$f($a)"),
-    lane_function("__builtin_elementwise_sqrt", 1, "__builtin_sqrt$f($a)"),
+    direct(
+        lane_function("__builtin_elementwise_sqrt", 1, "__builtin_sqrt$f($a)")),
     lane_function("__builtin_elementwise_tan", 1, "__builtin_tan$f($a)"),
     lane_function("__builtin_elementwise_tanh", 1, "__builtin_tanh$f($a)"),
     lane_function("__builtin_elementwise_trunc", 1, "__builtin_trunc$f($a)"),
-    lane_bits("__builtin_elementwise_bitreverse", 1, 1,
-              "__builtin_bitreverse$n(($u)$a)"),
+    direct(lane_bits("__builtin_elementwise_bitreverse", 1, 1,
+                     "__builtin_bitreverse$n(($u)$a)")),
     lane_bits("__builtin_elementwise_clmul", 2, 2,
               "({ $u __x = ($u)$a, __y = ($u)$b, __r = 0; for (int __i = 0; "
               "__i < $n; __i++) if (__y >> __i & 1) __r ^= ($u)(__x << __i); "
               "__r; })"),
-    lane_bits("__builtin_elementwise_clzg", 1, 2,
-              "($u)$a ? __builtin_clzll(($u)$a) - (64 - $n) : $z"),
-    lane_bits("__builtin_elementwise_ctzg", 1, 2,
-              "($u)$a ? __builtin_ctzll(($u)$a) : $z"),
-    lane_bits("__builtin_elementwise_fshl", 3, 3,
-              "($u)$c % $n ? ($u)(($u)$a << ($u)$c % $n | ($u)$b >> ($n - "
-              "($u)$c % $n)) : $a"),
-    lane_bits("__builtin_elementwise_fshr", 3, 3,
-              "($u)$c % $n ? ($u)(($u)$b >> ($u)$c % $n | ($u)$a << ($n - "
-              "($u)$c % $n)) : $b"),
+    direct(lane_bits("__builtin_elementwise_clzg", 1, 2,
+                     "($u)$a ? __builtin_clzll(($u)$a) - (64 - $n) : $z")),
+    direct(lane_bits("__builtin_elementwise_ctzg", 1, 2,
+                     "($u)$a ? __builtin_ctzll(($u)$a) : $z")),
+    direct(
+        lane_bits("__builtin_elementwise_fshl", 3, 3,
+                  "($u)$c % $n ? ($u)(($u)$a << ($u)$c % $n | ($u)$b >> ($n - "
+                  "($u)$c % $n)) : $a")),
+    direct(
+        lane_bits("__builtin_elementwise_fshr", 3, 3,
+                  "($u)$c % $n ? ($u)(($u)$b >> ($u)$c % $n | ($u)$a << ($n - "
+                  "($u)$c % $n)) : $b")),
     lane_bits("__builtin_elementwise_pdep", 2, 2,
               "({ $u __x = ($u)$a, __m = ($u)$b, __r = 0; for (; __m; __m &= "
               "($u)(__m - 1), __x >>= 1) if (__x & 1) __r |= __m & -__m; __r; "
@@ -142,8 +156,8 @@ inline constexpr auto lane_builtins = std::to_array<LaneBuiltin>({
               "({ $u __x = ($u)$a, __m = ($u)$b, __r = 0, __k = 1; for (; __m; "
               "__m &= ($u)(__m - 1), __k = ($u)(__k << 1)) if (__x & (__m & "
               "-__m)) __r |= __k; __r; })"),
-    lane_bits("__builtin_elementwise_popcount", 1, 1,
-              "__builtin_popcountll(($u)$a)"),
+    direct(lane_bits("__builtin_elementwise_popcount", 1, 1,
+                     "__builtin_popcountll(($u)$a)")),
     {.name = "__builtin_reduce_assoc_fadd",
      .operand = LaneOperand::Floating,
      .least = 1,
@@ -175,8 +189,59 @@ inline constexpr auto lane_builtins = std::to_array<LaneBuiltin>({
      .most = 1,
      .form = LaneForm::Sum,
      .lane = " * ($u)",
-     .none = "1ull"},
+     .none = "1ull",
+     .direct = true},
 });
+
+/* what a lane's text is made with, and its operands' spellings before and
+   after `index` */
+struct LaneText {
+    const char *unsigned_type; /* of an integer lane */
+    const char *suffix;        /* of a floating-point lane's functions, a
+                                  _Float16's being float's */
+    std::string_view bits;
+    bool second = false;
+};
+
+inline void lane_append(common::Buffer *out, const char *lane,
+                        const LaneText &of, std::string_view a,
+                        std::string_view b, std::string_view index)
+{
+    for (; *lane; lane++) {
+        if (*lane != '$') {
+            common::buffer_append(out, lane, 1);
+            continue;
+        }
+        char letter = *++lane;
+        if (letter == 'z')
+            letter = of.second ? 'b' : 'n';
+        switch (letter) {
+        case 'a':
+            common::print(out, a, index);
+            break;
+        case 'b':
+            common::print(out, b, index);
+            break;
+        case 'c':
+            common::print(out, "__c", index);
+            break;
+        case 'u':
+            common::print(out, of.unsigned_type);
+            break;
+        case 'n':
+            common::print(out, of.bits);
+            break;
+        case 'f':
+            common::print(out, of.suffix);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+/* (its second argument's lanes are integers) */
+inline constexpr std::string_view lane_scale = "__builtin_elementwise_ldexp";
 
 constexpr const LaneBuiltin *lane_builtin(std::string_view name)
 {

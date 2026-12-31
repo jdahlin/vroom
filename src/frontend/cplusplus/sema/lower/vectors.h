@@ -169,7 +169,6 @@ class VectorLowering
                                  const Operands &from);
     /* one lane of an elementwise builtin; none, refused, of one there is no
        code for */
-    Value math_call(VectorOperator op, Scalar s, Value x, Value y);
     Optional<Value> elementwise(Expression e, Scalar s, Value x, Value y,
                                 Value z, uint32_t count);
     Value saturated(Expression e, Scalar s, Value x, Value y);

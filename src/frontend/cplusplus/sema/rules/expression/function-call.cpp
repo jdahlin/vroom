@@ -1132,6 +1132,12 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
     bool dependent_arguments = waits_for_instantiation(found, call.arguments);
     if (found.empty() && builtin_waits(name, call.arguments))
         dependent_arguments = true;
+    if (!dependent_arguments)
+        if (Checked checked = lane_call(
+                context.location(call.name), name, found, call.arguments,
+                call.items, context.last_location(call.written.node));
+            !checked)
+            return checked.failure();
     /* [impl.clang]: a builtin, which no declaration names */
     if (found.empty() && !dependent_arguments && call.name.is_identifier()) {
         auto builtin = builtin_call(call.name, context.location(call.name),

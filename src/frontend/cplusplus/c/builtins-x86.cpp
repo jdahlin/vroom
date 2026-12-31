@@ -290,7 +290,7 @@ static bool lane_arguments_check(Context *c, const frontend::LaneBuiltin &row,
         AstQualifiedType element = t;
         if (type_is_vector(c, t))
             element = type_at(c, t)->base;
-        const bool ldexp = i == 1 && name == "__builtin_elementwise_ldexp";
+        const bool ldexp = i == 1 && name == frontend::lane_scale;
         const bool integer =
             ldexp || row.operand == frontend::LaneOperand::Integer;
         const bool shaped = !reduces || i || type_is_vector(c, t);

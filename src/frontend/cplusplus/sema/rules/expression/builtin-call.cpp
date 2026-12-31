@@ -705,7 +705,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
     if (auto op = builtin_vector_operator(builtin->id)) {
-        auto made = lane_builtin(*builtin, place, *op, arguments);
+        auto made = lane_builtin(place, *op, arguments);
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);

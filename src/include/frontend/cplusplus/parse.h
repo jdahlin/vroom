@@ -27,6 +27,7 @@
 #include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/syntax-kinds.h"
 #include "frontend/builtin-bodies.h"
+#include "frontend/lane-builtins.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <initializer_list>
@@ -219,7 +220,9 @@ class TokenStream
     StableArray<Token, TokenIndex> tokens;
     TokenIndex builtins_first;
     TokenIndex builtins_end;
-    std::array<bool, frontend::body_bindings.size()> builtins_given = {};
+    std::array<bool,
+               frontend::body_bindings.size() + frontend::lane_builtins.size()>
+        builtins_given = {};
     /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
     OwnedArray<TokenIndex> system_spelled;

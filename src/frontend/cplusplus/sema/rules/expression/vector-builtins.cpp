@@ -53,68 +53,6 @@ Optional<VectorOperator> ExpressionRules::builtin_vector_operator(BuiltinId id)
         return VectorOperator::LeadingZeros;
     case BuiltinId::ElementwiseCtzg:
         return VectorOperator::TrailingZeros;
-    case BuiltinId::ElementwiseFloor:
-        return VectorOperator::Floor;
-    case BuiltinId::ElementwiseCeil:
-        return VectorOperator::Ceiling;
-    case BuiltinId::ElementwiseTrunc:
-        return VectorOperator::Truncate;
-    case BuiltinId::ElementwiseRint:
-        return VectorOperator::RoundToInteger;
-    case BuiltinId::ElementwiseNearbyInt:
-        return VectorOperator::NearbyInteger;
-    case BuiltinId::ElementwiseRound:
-        return VectorOperator::Round;
-    case BuiltinId::ElementwiseRoundEven:
-        return VectorOperator::RoundEven;
-    case BuiltinId::ElementwiseSin:
-        return VectorOperator::Sine;
-    case BuiltinId::ElementwiseCos:
-        return VectorOperator::Cosine;
-    case BuiltinId::ElementwiseTan:
-        return VectorOperator::Tangent;
-    case BuiltinId::ElementwiseASin:
-        return VectorOperator::ArcSine;
-    case BuiltinId::ElementwiseACos:
-        return VectorOperator::ArcCosine;
-    case BuiltinId::ElementwiseATan:
-        return VectorOperator::ArcTangent;
-    case BuiltinId::ElementwiseSinh:
-        return VectorOperator::HyperbolicSine;
-    case BuiltinId::ElementwiseCosh:
-        return VectorOperator::HyperbolicCosine;
-    case BuiltinId::ElementwiseTanh:
-        return VectorOperator::HyperbolicTangent;
-    case BuiltinId::ElementwiseExp:
-        return VectorOperator::Exponential;
-    case BuiltinId::ElementwiseExp2:
-        return VectorOperator::ExponentialBase2;
-    case BuiltinId::ElementwiseExp10:
-        return VectorOperator::ExponentialBase10;
-    case BuiltinId::ElementwiseLog:
-        return VectorOperator::Logarithm;
-    case BuiltinId::ElementwiseLog2:
-        return VectorOperator::LogarithmBase2;
-    case BuiltinId::ElementwiseLog10:
-        return VectorOperator::LogarithmBase10;
-    case BuiltinId::ElementwisePow:
-        return VectorOperator::Power;
-    case BuiltinId::ElementwiseATan2:
-        return VectorOperator::ArcTangentOfQuotient;
-    case BuiltinId::ElementwiseFmod:
-        return VectorOperator::Remainder;
-    case BuiltinId::ElementwiseCopysign:
-        return VectorOperator::CopySign;
-    case BuiltinId::ElementwiseMaxNum:
-        return VectorOperator::MaximumNumber;
-    case BuiltinId::ElementwiseMinNum:
-        return VectorOperator::MinimumNumber;
-    case BuiltinId::ElementwiseMaximum:
-        return VectorOperator::IeeeMaximum;
-    case BuiltinId::ElementwiseMinimum:
-        return VectorOperator::IeeeMinimum;
-    case BuiltinId::ElementwiseCanonicalize:
-        return VectorOperator::Canonicalize;
     case BuiltinId::ReduceAdd:
         return VectorOperator::ReduceAdd;
     case BuiltinId::ReduceMul:
@@ -147,8 +85,6 @@ struct OperandRule {
 
 OperandRule operand_rule(VectorOperator op)
 {
-    if (op >= VectorOperator::Floor)
-        return {.lanes = LaneClass::Floating};
     switch (op) {
     case VectorOperator::Minimum:
     case VectorOperator::Maximum:
@@ -183,6 +119,8 @@ const char *wanted_lanes(OperandRule rule)
 {
     if (rule.reduces && rule.lanes == LaneClass::Any)
         return "a vector type";
+    if (rule.reduces && rule.lanes == LaneClass::Floating)
+        return "a vector of floating-point types";
     if (rule.reduces)
         return "a vector of integer types";
     switch (rule.lanes) {
@@ -238,14 +176,12 @@ Checked ExpressionRules::vector_builtin_operands(
     return done;
 }
 
-Analysed<Expression>
-ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
-                              VectorOperator op,
-                              const ScratchFrame<Expression> &arguments)
+/* ... and that type, which `rule` takes; of the first `alike` operands */
+static Analysed<Type> lane_type(Context &context, Location place,
+                                OperandRule rule,
+                                const ScratchFrame<Expression> &values,
+                                uint32_t alike)
 {
-    ScratchFrame<Expression> values(context.scratch);
-    if (Checked made = vector_builtin_operands(place, arguments, values); !made)
-        return made.failure();
     Type type = context.unqualified(values[0].type());
     Type element = type;
     auto vector = type.as_vector();
@@ -255,7 +191,6 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
     if (element.is_enumeration())
         return context.not_yet(place, "ext:clang_builtin_functions",
                                "a vector builtin of an enumeration's value");
-    OperandRule rule = operand_rule(op);
     /* (a scalar bool has no lesser: clang) */
     bool wrong =
         !takes(context, rule.lanes, element) || (rule.reduces && !vector) ||
@@ -265,12 +200,103 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
         return context.ill_formed(place, "ext:clang_builtin_functions",
                                   "1st argument must be {} (was '{}')",
                                   wanted_lanes(rule), values[0].type());
-    for (Expression value : values)
-        if (!(context.unqualified(value.type()) == type))
+    for (uint32_t i = 1; i < alike; i++)
+        if (!(context.unqualified(values[i].type()) == type))
             return context.ill_formed(
                 place, "ext:clang_builtin_functions",
                 "arguments are of different types ('{}' vs '{}')",
-                values[0].type(), value.type());
+                values[0].type(), values[i].type());
+    return type;
+}
+
+/* the definitions have a function of this type of a lane */
+static bool has_lane_function(FundamentalType type)
+{
+    switch (type) {
+    case FundamentalType::Bool:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+    case FundamentalType::BitPreciseInt:
+    case FundamentalType::UnsignedBitPreciseInt:
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+    case FundamentalType::Bfloat16:
+    case FundamentalType::Fp16:
+        return false;
+    default:
+        return true;
+    }
+}
+
+Checked ExpressionRules::lane_call(Location place, Name name,
+                                   const LookupResult &found,
+                                   const ScratchFrame<Expression> &arguments,
+                                   const ScratchFrame<SyntaxElement> &written,
+                                   Location closing)
+{
+    if (!context.has_builtins() || found.empty() ||
+        !context.module_units().is_builtin(found.first()->index()))
+        return done;
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    const auto *row = frontend::lane_builtin({spelled, length});
+    if (!row)
+        return done;
+    const BuiltinDescriptor builtin{
+        .spelling = row->name, .least = row->least, .most = row->most};
+    if (!builtin.takes(arguments.size()))
+        return wrong_argument_count(builtin, arguments.size(), written,
+                                    closing);
+    ScratchFrame<Expression> values(context.scratch);
+    if (Checked made = vector_builtin_operands(place, arguments, values); !made)
+        return made;
+    OperandRule rule{.reduces = row->form != frontend::LaneForm::Each};
+    if (row->operand == frontend::LaneOperand::Floating)
+        rule.lanes = LaneClass::Floating;
+    const bool scales = row->name == frontend::lane_scale;
+    uint32_t alike = values.size();
+    if (scales || rule.reduces)
+        alike = 1;
+    auto type = lane_type(context, place, rule, values, alike);
+    if (!type)
+        return type.failure();
+    Type element = *type;
+    if (auto vector = type->as_vector())
+        element = vector->element();
+    if (!has_lane_function(element.fundamental_type()))
+        return context.not_yet(place, "ext:clang_builtin_functions",
+                               "this builtin of such lanes");
+    if (!scales)
+        return done;
+    Type by = context.unqualified(values[1].type());
+    if (auto vector = by.as_vector())
+        by = vector->element();
+    if (!by.is_integral())
+        return context.ill_formed(place, "ext:clang_builtin_functions",
+                                  "2nd argument must be a scalar or vector of "
+                                  "integer types (was '{}')",
+                                  values[1].type());
+    return done;
+}
+
+Analysed<Expression>
+ExpressionRules::lane_builtin(Location place, VectorOperator op,
+                              const ScratchFrame<Expression> &arguments)
+{
+    ScratchFrame<Expression> values(context.scratch);
+    if (Checked made = vector_builtin_operands(place, arguments, values); !made)
+        return made.failure();
+    const OperandRule rule = operand_rule(op);
+    auto lanes = lane_type(context, place, rule, values, values.size());
+    if (!lanes)
+        return lanes.failure();
+    const Type type = *lanes;
+    Type element = type;
+    auto vector = type.as_vector();
+    if (vector)
+        element = vector->element();
     /* (of half lanes the back end has code for the operations clang's
        headers use) */
     if (is_half_format(element.representation()) &&

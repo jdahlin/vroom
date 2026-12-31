@@ -1,11 +1,12 @@
 /*
  * builtin-definitions.cpp: [impl.clang] the builtins that both languages have
- * as text (frontend/builtin-bodies.h), as functions a translation unit
+ * as text (frontend/builtin-bodies.h, lane-builtins.h), as functions a translation unit
  * declares.  A unit that names one is given its function behind its last
  * token, and the analysis reads that first (analyse_module_unit).
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string_view>
@@ -49,6 +50,142 @@ static void define(const frontend::BodyBinding &row, const char *body,
     common::print(out, "return ", body, ";\n}\n");
 }
 
+/* a type of a lane, and what its text has of it */
+struct LaneType {
+    const char *spelling;
+    const char *part; /* the integer's unsigned type or the suffix */
+};
+static constexpr auto lane_integers = std::to_array<LaneType>({
+    {.spelling = "char", .part = "unsigned char"},
+    {.spelling = "signed char", .part = "unsigned char"},
+    {.spelling = "unsigned char", .part = "unsigned char"},
+    {.spelling = "short", .part = "unsigned short"},
+    {.spelling = "unsigned short", .part = "unsigned short"},
+    {.spelling = "int", .part = "unsigned"},
+    {.spelling = "unsigned", .part = "unsigned"},
+    {.spelling = "long", .part = "unsigned long"},
+    {.spelling = "unsigned long", .part = "unsigned long"},
+    {.spelling = "long long", .part = "unsigned long long"},
+    {.spelling = "unsigned long long", .part = "unsigned long long"},
+});
+static constexpr auto lane_floats = std::to_array<LaneType>({
+    {.spelling = "float", .part = "f"},
+    {.spelling = "double", .part = ""},
+    {.spelling = "long double", .part = "l"},
+    {.spelling = "_Float16", .part = "f"},
+    {.spelling = "__float128", .part = "f128"},
+});
+
+/* the head of a lane builtin's function up to its body: of `second` a type
+   of its own for the second parameter, if it has one */
+static void lane_function(const frontend::LaneBuiltin &row,
+                          const char *specifier, const char *returns,
+                          const char *type, const char *second,
+                          common::Buffer *out)
+{
+    common::print(out, specifier,
+                  "static __inline__ __attribute__((__always_inline__, "
+                  "__nothrow__)) ",
+                  returns, " ", row.name, "(", type, " __a");
+    if (row.most > 1)
+        common::print(out, ", ", second, " __b");
+    if (row.most > 1 && row.most != row.least)
+        common::print(out, " = ", row.none);
+    common::print(out, ")\n{\n");
+}
+
+/* a function of each type of a lane, and of a vector one that calls it for
+   each; of a reduction only the vector's */
+static void define(const frontend::LaneBuiltin &row,
+                   const ImplementationDefinedBehavior &behavior,
+                   common::Buffer *out)
+{
+    using Form = frontend::LaneForm;
+    const bool integer = row.operand == frontend::LaneOperand::Integer;
+    /* [dcl.constexpr]/3: with loops since C++14 */
+    const char *specifier = "";
+    if (integer && behavior.edition >= StandardEdition::Cplusplus14)
+        specifier = "constexpr ";
+    if (row.form != Form::Each) {
+        common::print(out, "template <class __V>\n");
+        constexpr const char *lane = "__typeof__((*(__V *)0)[0])";
+        lane_function(row, specifier, lane, "__V", lane, out);
+        if (row.form == Form::Smallest)
+            common::print(out, "__typeof__(__a[0]) __b, __r = __a[0];\n"
+                               "for (int __i = 1; ");
+        else
+            common::print(out, "__typeof__(__a[0]) __r = __b;\n"
+                               "for (int __i = 0; ");
+        common::print(out, "__i < (int)__builtin_vectorelements(__V); __i++)");
+        if (row.form == Form::Smallest)
+            common::print(out, " {\n__b = __a[__i];\n__r = ");
+        else
+            common::print(out, " {\n__r = __r");
+        frontend::lane_append(out, row.lane, {}, "__r", "__b", "");
+        if (row.form == Form::Sum)
+            common::print(out, "__a[__i]");
+        common::print(out, ";\n}\nreturn __r;\n}\n");
+        return;
+    }
+    CheckedSpan<const LaneType> types{lane_floats.data(), lane_floats.size()};
+    if (integer)
+        types = {lane_integers.data(), lane_integers.size()};
+    const bool scales = row.name == frontend::lane_scale;
+    for (const LaneType &type : types) {
+        const std::string_view spelling = type.spelling;
+        if ((spelling == "_Float16" && behavior.wasm) ||
+            (spelling == "__float128" && !behavior.has_float128()))
+            continue;
+        const char *second = type.spelling;
+        if (scales)
+            second = "int";
+        lane_function(row, specifier, type.spelling, type.spelling, second,
+                      out);
+        common::print(out, "return (", type.spelling, ")(");
+        frontend::lane_append(out, row.lane,
+                              {.unsigned_type = type.part,
+                               .suffix = type.part,
+                               .bits = "(int)(sizeof(__a) * 8)"},
+                              "__a", "__b", "");
+        common::print(out, ");\n}\n");
+    }
+    const char *second = "__V";
+    common::print(out, "template <class __V");
+    if (scales) {
+        common::print(out, ", class __W");
+        second = "__W";
+    }
+    common::print(out, ">\n");
+    lane_function(row, specifier, "__V", "__V", second, out);
+    common::print(out,
+                  "__V __r = __V();\n"
+                  "for (int __i = 0; "
+                  "__i < (int)__builtin_vectorelements(__V); __i++)\n"
+                  "__r[__i] = ",
+                  row.name, "(__a[__i]");
+    if (row.most > 1)
+        common::print(out, ", __b[__i]");
+    common::print(out, ");\nreturn __r;\n}\n");
+}
+
+/* the builtins of both tables, those of lanes behind the others */
+static constexpr size_t bodies = frontend::body_bindings.size();
+
+static const char *function_name(size_t builtin)
+{
+    if (builtin < bodies)
+        return frontend::body_bindings[builtin].spelling;
+    return frontend::lane_builtins[builtin - bodies].name;
+}
+
+static bool is_defined(size_t builtin,
+                       const ImplementationDefinedBehavior &behavior)
+{
+    if (builtin < bodies)
+        return body_of(frontend::body_bindings[builtin], behavior).has_value();
+    return !frontend::lane_builtins[builtin - bodies].direct;
+}
+
 bool TokenStream::enter_builtins(TokenIndex at)
 {
     /* (an imported unit's end, not the source's) */
@@ -61,9 +198,8 @@ bool TokenStream::enter_builtins(TokenIndex at)
     };
     OwnedArray<Named> spelled;
     for (size_t k = 0; k < builtins_given.size(); k++) {
-        const frontend::BodyBinding &row = frontend::body_bindings[k];
-        const std::string_view name = row.spelling;
-        if (builtins_given[k] || !body_of(row, files.behavior) ||
+        const std::string_view name = function_name(k);
+        if (builtins_given[k] || !is_defined(k, files.behavior) ||
             !port::intern_find(name.data(), name.size(),
                                port::intern_hash(name.data(), name.size())))
             continue;
@@ -84,9 +220,15 @@ bool TokenStream::enter_builtins(TokenIndex at)
     }
     OwnedBuffer text;
     for (const Named &asked : spelled) {
+        if (!builtins_given[asked.row])
+            continue;
+        if (asked.row >= bodies) {
+            define(frontend::lane_builtins[asked.row - bodies], files.behavior,
+                   text.get());
+            continue;
+        }
         const frontend::BodyBinding &row = frontend::body_bindings[asked.row];
-        if (builtins_given[asked.row])
-            define(row, *body_of(row, files.behavior), text.get());
+        define(row, *body_of(row, files.behavior), text.get());
     }
     if (!text.size())
         return false;
