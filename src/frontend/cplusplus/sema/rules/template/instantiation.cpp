@@ -38,6 +38,10 @@ extern "C++" {
 
 #include <stdio.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+int hack_child;
 namespace cplusplus::sema
 {
 
@@ -586,12 +590,42 @@ void TemplateRules::define_used(bool at_end)
     /* (each definition may use others, and make objects of other classes) */
     uint32_t next = 0;
     uint32_t next_class = 0;
+    if (at_end && hack_parts && hack_forks > 1) {
+        const uint32_t n = context.used_instantiations.size();
+        if (getenv("HACK_SAY"))
+            fprintf(stderr, "part %d: %u waiting\n", hack_part, n);
+        if (n > 1500) {
+            int me = 0;
+            for (int j = 1; j < hack_forks && !me; j++)
+                if (fork() == 0)
+                    me = j;
+            hack_child = me;
+            if (me) {
+                hack_disown(context.next_declaration().hashed());
+                hack_part = 1000;
+            }
+            for (uint32_t i = 0; i < n; i++) {
+                Declaration d =
+                    context.declaration(context.used_instantiations[i].function);
+                auto f = d.as_function();
+                if (!f || f->explicitly() != Explicitly::No || f->body() || f->is_deleted() || hack_split(d.index().hashed()) ||
+                    f->constexpr_kind() == ConstexprKind::Consteval || !(f->specialization() || f->instantiated_from()))
+                    continue;
+                const bool ours = static_cast<int>(i / 4 % static_cast<uint32_t>(hack_forks)) == me;
+                hack_mark(d.index().hashed(), !ours);
+                if (ours)
+                    context.hack_forced.append(d.index());
+            }
+        }
+    }
     do {
         while (next < context.used_instantiations.size()) {
             Context::UsedInstantiation used =
                 context.used_instantiations[next++];
             Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
             Declaration entity = context.declaration(used.function);
+            if (hack_foreign(used.function.hashed()) && entity.as_function())
+                continue;
             Restore<uint32_t> within(context.defining_use, next);
             if (auto variable = entity.as_variable()) {
                 (void)define(*variable);

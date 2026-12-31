@@ -18,7 +18,8 @@
 namespace cplusplus::sema
 {
 /* HACK: the unit in parts */
-extern int hack_parts, hack_part;
+extern int hack_parts, hack_part, hack_forks;
+void hack_disown(uint32_t end);
 bool hack_split(uint32_t declaration);
 bool hack_foreign(uint32_t declaration);
 void hack_mark(uint32_t declaration, bool foreign);
@@ -2653,6 +2654,7 @@ class Context : public Diagnostics
     unordered_map<uint32_t, WaitingBody> waiting_bodies;
     /* HACK: the unit in parts: this one, how many, tokens in a chunk */
     int part = 0, parts = 0, chunk = 20000;
+    OwnedArray<DeclarationIndex> hack_forced;
     bool ours(uint32_t token) const { return static_cast<int>(token / static_cast<uint32_t>(chunk) % static_cast<uint32_t>(parts)) == part; }
     /* what is analysed now, several files may go on from
        (Analysis::leading_declarations) */

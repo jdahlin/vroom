@@ -15,7 +15,19 @@
 #include "../driver/process-line.h"
 #include "program.h"
 
-int main(int count, char **arguments)
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+static int hack_main(int count, char **arguments);
+int main(int c, char **a)
+{
+    int r = hack_main(c, a);
+    fflush(stderr);
+    while (wait(nullptr) > 0)
+        ;
+    return r;
+}
+static int hack_main(int count, char **arguments)
 {
     /* (a deep expression nests as deep in the compiler) */
     port::stack_limit_raise(16u << 20);

@@ -218,6 +218,9 @@ void Lowering::translation_unit(const char *main_path)
         back_end.file_assembly({characters.data(), characters.size()});
     }
     scope(context.global_scope());
+    for (DeclarationIndex d : context.hack_forced)
+        if (auto f = context.declaration(d).as_function(); f && f->body())
+            (void)function_symbol(*f);
     explicit_specializations();
     kept_instantiations();
     /* (a function lowered may use another inline one: the list grows as
@@ -597,6 +600,8 @@ void Lowering::namespace_function(Function f)
     if (instantiated || inlined_alone(f))
         return;
     if (!defined_where_used(f)) {
+        if (hack_foreign(f.index().hashed()) && f.body())
+            number_closures(f);
         if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);

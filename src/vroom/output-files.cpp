@@ -12,6 +12,7 @@
 #include "port/file.h"
 #include "vroom/storage.h"
 
+extern int hack_child __attribute__((weak));
 namespace vroom
 {
 
@@ -50,6 +51,11 @@ static Pending pending_make(std::string_view directory, const OutputFile &file,
     static std::atomic<unsigned> sequence;
     Pending pending = {.file = &file};
     pending.path = path_in(directory, file.path, storage);
+    if (&hack_child && hack_child) {
+        char suffix[16];
+        snprintf(suffix, sizeof suffix, ".%d.o", hack_child);
+        pending.path = storage.text_join({pending.path, std::string_view(suffix)}).data();
+    }
     port::FileStat found{};
     if (!port::path_stat(pending.path, &found) &&
         !port::mode_is_regular(found.st_mode))
