@@ -125,5 +125,7 @@ An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the
 - CI: a fast test that needs only the checkout goes in `src/ci-tests.cmake`; a new job for pull
   requests goes in the `needs` of `required` (`.github/workflows/premerge.yml`).  Look at
   `postmerge.yml` and `macos.yml` after landing, and fix forward.
+- **Only the owner decides what is merged.**  Get the pull request ready and stop there: no
+  merge and no auto-merge without the owner's yes.
 - Every pull request's base is main, also one on top of another's branch (say "on top of #N");
   another base only when the user asks for it.
