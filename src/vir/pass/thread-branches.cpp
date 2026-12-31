@@ -31,12 +31,16 @@
  * A way knows a pointer too that it read or wrote through: it is not null (as null-checks has it).  CPython's
  * allocator ends in `if (ptr != NULL) return ptr;`, behind the way that took ptr off a list and one that did not.
  *
+ * What an earlier comparison of a number with a constant says of another one is known too: x >= 0 is not -4.  CPython's
+ * dictionary lookup hands a found index to such a test, and the next one asks whether it is negative.
+ *
  * m is not the header of a loop: a way into the loop past the header makes two entries of it.
  */
 #include "../vir-internal.h"
 #include "accessed-pointers.h"
 #include "block-copy.h"
 #include "condition-chain.h"
+#include "interval.h"
 #include "jump-past-tests.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -177,6 +181,89 @@ bool way_accesses(const vir::Function *f, uint32_t p, uint32_t v)
     return false;
 }
 
+/* an integer compared with a constant; value 0: something else */
+struct Comparison {
+    uint32_t value = 0;
+    vir::IntCondition code = vir::IntCondition::Ne;
+    int64_t constant = 0;
+
+    Interval holds_for(uint64_t mask) const
+    {
+        return interval_of(code, static_cast<uint64_t>(constant) & mask, mask);
+    }
+    Interval fails_for(uint64_t mask) const
+    {
+        return interval_of(vir::int_condition_inverted(code),
+                           static_cast<uint64_t>(constant) & mask, mask);
+    }
+};
+
+Comparison comparison_of(const vir::Function *f, const Condition &c)
+{
+    const vir::Insn &in = f->insns[c.value];
+    Comparison compared{.value = c.value};
+
+    if (in.op == vir::Op::Icmp) {
+        if (!vir::alias::signed_constant(f, in.b, &compared.constant))
+            return {};
+        compared.value = in.a;
+        compared.code = vir::int_condition(&in);
+    }
+    const vir::Type type = f->insns[compared.value].type;
+    if (type != vir::Type::I32 && type != vir::Type::I64)
+        return {};
+    if (c.inverted)
+        compared.code = vir::int_condition_inverted(compared.code);
+    return compared;
+}
+
+/* what going from block `from` to its successor `to` says of a comparison of the same number */
+Known side_implies(const vir::Function *f, uint32_t from, uint32_t to,
+                   const Comparison &asked)
+{
+    const vir::Insn &out = f->insns[vir::block_terminator(f, from)];
+
+    if (out.op != vir::Op::Brif || out.b == out.c)
+        return Known::No;
+    const Comparison tested = comparison_of(f, condition_of(f, out.a));
+    if (tested.value != asked.value)
+        return Known::No;
+    const uint64_t mask =
+        ~uint64_t{0} >> (64 - 8 * vir::type_size(f->insns[asked.value].type));
+    const Interval numbers =
+        out.b == to ? tested.holds_for(mask) : tested.fails_for(mask);
+    if (interval_is_within(numbers, asked.holds_for(mask), mask))
+        return Known::True;
+    if (interval_is_within(numbers, asked.fails_for(mask), mask))
+        return Known::False;
+    return Known::No;
+}
+
+/* what the way from p into m knows of c by comparisons of the number that c compares */
+Known way_implies(const vir::Function *f, uint32_t p, uint32_t m,
+                  const Condition &c)
+{
+    const vir::Block &k = f->blocks[m];
+    Comparison asked = comparison_of(f, c);
+
+    if (asked.value >= k.first && asked.value < k.first + k.parameter_count) {
+        const vir::Insn &from = f->insns[vir::block_terminator(f, p)];
+
+        if (from.op != vir::Op::Br)
+            return Known::No;
+        asked.value = f->extra[from.c + asked.value - k.first];
+    }
+    if (!asked.value || asked.value < f->constant_count)
+        return Known::No;
+    Known known = side_implies(f, p, m, asked);
+    for (uint32_t b = p, n = 0; known == Known::No && b && n < THREAD_ABOVE_MAX;
+         b = f->blocks[b].immediate_dominator, n++)
+        if (f->blocks[b].predecessor_count == 1)
+            known = side_implies(f, f->extra[f->blocks[b].predecessor_first], b,
+                                 asked);
+    return known;
+}
+
 /* what the way from p into m knows of c, m's condition; `accesses`: also by the pointers it accessed */
 Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c,
                 bool accesses)
@@ -203,6 +290,8 @@ Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c,
         if (f->blocks[b].predecessor_count == 1)
             known =
                 side_known(f, f->extra[f->blocks[b].predecessor_first], b, c);
+    if (known == Known::No)
+        known = way_implies(f, p, m, c);
     if (known == Known::No && accesses &&
         f->insns[c.value].type == vir::Type::Ptr && way_accesses(f, p, c.value))
         known = c.inverted ? Known::False : Known::True;

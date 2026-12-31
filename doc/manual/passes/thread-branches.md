@@ -65,6 +65,8 @@ b3:
 
 ## Notes
 
+An earlier comparison also answers a different one of the same number with a constant. Behind `if (i >= 0)` a test `i != -4` is always true, and behind `if (a < 5)` so is `a < 9`.
+
 The pass copies up to 8 instructions that stand in front of the skipped test.
 
 ## When it runs
