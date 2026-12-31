@@ -89,27 +89,30 @@ function reached only through a taken one has to be smaller at each step.  A `st
 name of its own (`NAME.vroom.N.HASH`).  Units compiled with different options (but for `-I`, `-D`, `-W` and the like)
 take nothing from each other, nor does a unit take a function with `asm`, a label's address or variable arguments.
 
-#### CPython 2026-12-30
+#### CPython 2026-12-31
 
 3.14.11 through its port on x86-64, `-O3` as its configure chooses, no profile (`--enable-optimizations` is off), LTO by
 `--with-lto` (clang's is ThinLTO).  Speed: the time of 37 programs of pyperformance that need no other package, the best of 9
 values of 3 processes each on one idle core, as the geometric mean of the ratios to clang without LTO: smaller is faster.
-One program moves by up to 15% with where its code lies; two runs of the mean were within 0.2%.  Build: wall time of the
-port's install without its tests, configure among it, at `-j 6`, measured once.  gcc's rows are from a run earlier that
-day, against the same clang build.
+One program moves by up to 15% with where its code lies (a few by more), and the mean by 1 to 2% with the build: on 2026-12-30, against
+another build of clang's, v++ had 1.043 and 1.002, clang's `-flto` 0.988 and gcc 0.950.  Build: wall time of the port's install
+without its tests, configure among it, at `-j 6`, measured once on 2026-12-30, as was gcc's `-flto` row (against that day's clang).
 
 | | time of the programs | `.text` and read-only data | build |
 |---|---|---|---|
-| v++ | 1.043 | 5.23 MB | 24 s |
-| v++ `-flto` | 1.002 | 6.48 MB | 30 s |
+| v++ | 1.041 | 5.22 MB | 24 s |
+| v++ `-flto` | 1.015 | 6.34 MB | 30 s |
 | clang 23 | 1.000 | 4.87 MB | 39 s |
-| clang `-flto=thin` | 0.988 | 5.44 MB | 91 s |
-| gcc 15 | 0.950 | 5.56 MB | 42 s |
+| clang `-flto=thin` | 1.002 | 5.44 MB | 91 s |
+| gcc 15 | 0.964 | 5.56 MB | 42 s |
 | gcc `-flto` | 1.005 | 5.91 MB | 82 s |
 
-`make test` passes in the port's install (49,011 tests).  Link-time optimization gives v++ 4%, more than clang's 1.2%, for 24% more
-text to clang's 12%.  Furthest behind clang without it: `scimark_sparse_mat_mult` (1.22), `scimark_fft` (1.18),
-`xml_etree_generate` and `xml_etree_process` (1.14); ahead: `regex_effbot` (0.78), `generators` (0.92), `nbody` (0.93).
+`make test` passes in the port's install (49,011 tests, 2026-12-30).  Link-time optimization gives v++ 2.5% for 21% more text; clang
+nothing that is above the noise for 12%.  Furthest behind clang without it: `telco` (1.27), `unpack_sequence` (1.22),
+`scimark_sparse_mat_mult` (1.16), `scimark_fft` (1.15); ahead: `regex_effbot` (0.78), `nbody` (0.89), `xml_etree_generate` (0.91).
+
+The interpreter's loop by itself, user cycles of six small programs, the mean of 8 code layouts each: gcc is 2 to 13% ahead of v++.
+Its loop takes 17% fewer jumps in `nbody`: it puts the unlikely way of short tests (a count that reached zero) out of line.
 
 #### Stockfish 2026-12-29
 
@@ -172,6 +175,11 @@ and linked through its vcpkg port with each compiler too.
 | gcc `-flto` | 44 KB | 481 KB | 1.76, 1.22 | 1.75, 1.16 | 0.95, 0.21 | 10.2 |
 
 No compiler makes zlib faster at link time; all three drop what the program does not call (v++'s text was 74 KB before L6).
+
+2026-12-31: `slide_hash` is vectorized where it is inlined, too.  `minigzip` at `-O2` on a file of 24 MB, G instructions and the least G
+cycles of 5 runs: `-1` 1.55, 0.75 (before 1.98, 0.82; clang 1.36, 0.72; gcc 1.76, 0.78), `-6` 5.26, 2.56 (before 5.68, 2.60; clang
+3.78, 2.49; gcc 4.19, 2.55).  The instructions left are `longest_match`'s: its walk along a hash chain reloads three values from the
+stack that clang has in registers, for 1% of its cycles.
 What is left:
 
 - **Size of the objects** ([#1844](https://github.com/jdahlin/vroom/issues/1844)): 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
