@@ -168,23 +168,37 @@ static void prefixed_directories_add(Reading &reading)
 
 /* ---- the environment ---- */
 
+/* directories for #include, behind the command's own of the same kind */
+struct IncludeVariable {
+    std::string_view name;
+    vroom::IncludeKind kind;
+};
+static constexpr auto include_variables = std::to_array<IncludeVariable>(
+    {{.name = "CPATH", .kind = vroom::IncludeKind::User},
+     {.name = "C_INCLUDE_PATH", .kind = vroom::IncludeKind::SystemPlainC},
+     {.name = "CPLUS_INCLUDE_PATH", .kind = vroom::IncludeKind::SystemCxx}});
+
 static void environment_read(Reading &reading, const CommandLine &line)
 {
     for (const EnvironmentVariable &variable : line.environment) {
-        if (variable.name != "CPATH" || variable.value.empty())
+        const IncludeVariable *includes = nullptr;
+        for (const IncludeVariable &known : include_variables)
+            if (known.name == variable.name)
+                includes = &known;
+        if (!includes || variable.value.empty())
             continue;
-        /* as -I, behind the command's own; an empty part is "." */
+        /* (an empty part is ".") */
         std::string_view rest =
             reading.invocation.storage.text_copy(variable.value);
         const bool ends_empty = rest.ends_with(':');
         while (!rest.empty()) {
             const std::string_view part = text_cut(rest, ':');
-            reading.directories.push_back({.kind = vroom::IncludeKind::User,
-                                           .path = part.empty() ? "." : part});
+            reading.directories.push_back(
+                {.kind = includes->kind, .path = part.empty() ? "." : part});
         }
         if (ends_empty)
             reading.directories.push_back(
-                {.kind = vroom::IncludeKind::User, .path = "."});
+                {.kind = includes->kind, .path = "."});
     }
 }
 

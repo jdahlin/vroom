@@ -3010,8 +3010,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_value_immediate(context->function, i->b, &k);
             const int size = compare_size(context->function, *i);
 
-            if (!codegen::x64_vir_flags_are_of_result(context, i->a, a, size, k,
-                                                      &selected_condition))
+            if (!codegen::x64_vir_flags_are_of_result(context, b, i->a, a, size,
+                                                      k, &selected_condition))
                 x64_vir_constant_compare_emit(context, a, size,
                                               static_cast<uint64_t>(k));
         } else

@@ -202,6 +202,8 @@ static constexpr OptionTable machine(
         /* (atomics are inline instructions, and a leaf function has no frame) */
         Row::toggle("outline-atomics", nullptr),
         Row::toggle("omit-leaf-frame-pointer", nullptr),
+        /* (no pass moves repeated code into functions of its own) */
+        Row::flag("no-outline", nullptr),
         /* (branches are not padded: an old processor's defect) */
         Row::flag("branches-within-32B-boundaries", nullptr),
         Row::flag("relax-all", nullptr),

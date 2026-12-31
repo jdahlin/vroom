@@ -224,6 +224,10 @@ static void assembler_words(Reading &reading, const Argument &argument)
             reading.assembler.executable_stack = true;
         else if (word == "--fatal-warnings")
             reading.assembler.warnings_refused = true;
+        else if (word == "--crel" || word == "--allow-experimental-crel")
+            continue; /* smaller relocations; every linker takes the others */
+        else if (word == "-fdebug-compilation-dir" && !rest.empty())
+            reading.debug().directory = text_cut(rest, ',');
         else
             reading.report(
                 Severity::Error, "err_drv_unsupported_option_argument",
@@ -783,6 +787,9 @@ static constexpr OptionTable options(
                   set<&R::debug, &DebugOptions::level, vroom::DebugInfo::None>),
         Row::joined("gdwarf-", dwarf_version, "VERSION",
                     "... of DWARF 2, 3, 4 or 5"),
+        /* (names are whole, which every debugger reads) */
+        Row::flag("gsimple-template-names", nullptr),
+        Row::flag("gno-simple-template-names", nullptr),
         Row::equals_or_alone("gsplit-dwarf",
                              not_implemented<Unimplemented::SplitDwarf>),
         Row::flag("gno-split-dwarf", split_dwarf_off),

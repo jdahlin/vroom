@@ -66,7 +66,7 @@ set(ENV{LIBRARY_PATH} "${system}/lib")
 
 vcpkg_execute_required_process(
     COMMAND "${SOURCE_PATH}/autogen.sh" "--srcdir=${SOURCE_PATH}"
-        "CC=${vcc_bin}/v++" "CXX=${vcc_bin}/v++" "CPPFLAGS=-isystem ${system}/include" "LDFLAGS=-L${system}/lib"
+        "CC=${vcc_bin}/vcc" "CXX=${vcc_bin}/v++" "CPPFLAGS=-isystem ${system}/include" "LDFLAGS=-L${system}/lib"
         --enable-option-checking=fatal --with-parallelism=${VCPKG_CONCURRENCY}
         "--with-external-tar=${DOWNLOADS}/libreoffice" --enable-fetch-external
         --without-java --without-help --without-doxygen --without-myspell-dicts --without-junit

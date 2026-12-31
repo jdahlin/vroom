@@ -84,6 +84,9 @@ jobs:
           chmod +x work/vcpkg/vcpkg
           cd src && cmake --preset vcc ${{ matrix.flags }} && cmake --build --preset vcc
           ../build/linux/src/vtest --tests --preset packages -N
+      # (the headers v++ reads from a build tree are links to the checkout and to the image's clang, which the jobs
+      # that take these files have at the same places; an artifact would hold copies)
+      - run: tar -C build/cmake/vcc -cf build/linux/src/resource.tar resource
       - uses: actions/upload-artifact@v7
         with:
           name: vcc-build-${{ matrix.arch }}
@@ -179,9 +182,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
       # before configuring: the tests that read them are dropped without them
-      - run: sh src/scripts/fetch-testsuites.sh llvm gcc spec
+      - run: sh src/scripts/fetch-testsuites.sh llvm gcc
       # (built here and not taken from `build`, which configured without the suites; its objects are not the release's)
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      # (on its own and after the build: vtest writes the tests from the standard's examples; then the list has them)
+      - run: sh src/scripts/fetch-testsuites.sh spec && cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: every program at every level and code model, and every suite
         run: build/linux/src/vtest --tests --preset nightly
       - name: the generic tests
@@ -248,6 +253,7 @@ jobs:
         with:
           name: vcc-build-amd64
           path: build/linux/src
+      - run: mkdir -p build/cmake/vcc && tar -C build/cmake/vcc -xf build/linux/src/resource.tar
       - run: chmod +x build/linux/src/* && build/linux/src/vtest --tests --preset nightly-wasm
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -348,6 +354,7 @@ jobs:
         with:
           name: vcc-build-${{ matrix.arch }}
           path: build/linux/src
+      - run: mkdir -p build/cmake/vcc && tar -C build/cmake/vcc -xf build/linux/src/resource.tar
       - run: chmod +x build/linux/src/*
       - name: random programs
         shell: bash
@@ -425,13 +432,14 @@ jobs:
           # (fonts-liberation: Skia's tests draw text and need a font with an italic; libarchive-zip-perl: LibreOffice's
           # configure; libxkbcommon-dev: WebKit WPE, vcpkg's port of it is empty on Linux)
           apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
-            fonts-liberation gettext gperf libarchive-zip-perl \
+            fonts-liberation gettext gperf libarchive-zip-perl patch \
             libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
             tzdata unzip xsltproc zip
       - uses: actions/download-artifact@v8
         with:
           name: vcc-build-${{ matrix.arch }}
           path: build/linux/src
+      - run: mkdir -p build/cmake/vcc && tar -C build/cmake/vcc -xf build/linux/src/resource.tar
       - name: vcpkg at the registry commit packages/vcpkg.json pins
         run: |
           git config --global --add safe.directory '*'

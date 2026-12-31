@@ -234,7 +234,7 @@ ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && 
 # vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and
 # vlink linking a program (not run: the image is glibc's)
-ci_test(musl vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show x86_64-alpine-linux-musl clang x.c]=])
+ci_test(musl vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show "$(uname -m)-alpine-linux-musl" clang x.c]=])
 ci_test(musl task-test "" [=["$BUILD/task-test"]=])
 ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && trap "rm -rf \"$D\"" EXIT && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/vcc" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])

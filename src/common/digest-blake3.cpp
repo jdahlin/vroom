@@ -243,12 +243,12 @@ void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen)
 {
     const auto *in = static_cast<const uint8_t *>(data);
     uint32_t o[16];
-    size_t nch = len ? (len + 1023) / 1024 : 1;
-    if (nch == 1) {
+    if (len <= 1024) {
         b3chunk(in, len, 0, 1, o);
         memcpy(out, o, outlen > 32 ? 32 : outlen);
         return;
     }
+    const size_t nch = (len - 1) / 1024 + 1;
     uint32_t sbuf[1024][8],
         (*cv)[8] =
             nch <= 1024 ? sbuf : (uint32_t (*)[8])malloc(nch * sizeof(*cv));

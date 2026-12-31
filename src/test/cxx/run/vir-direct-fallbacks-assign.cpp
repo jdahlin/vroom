@@ -20,7 +20,12 @@ int right()
 }
 void assign() { left() = right(); }
 
-struct alignas(65536) Wide {
+#ifdef _WIN32
+constexpr int alignment = 4096; // (the most that link.exe gives a section)
+#else
+constexpr int alignment = 65536;
+#endif
+struct alignas(alignment) Wide {
     int v;
 };
 int take(Wide w) { return w.v; }

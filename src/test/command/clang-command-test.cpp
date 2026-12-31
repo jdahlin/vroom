@@ -387,6 +387,13 @@ void not_implemented()
           Words{"-c", "a.c", "-mno-outline-atomics", "-faddrsig",
                 "-fsanitize-recover=all", "-momit-leaf-frame-pointer"},
           Words{"-c", "a.c", "-gz=none", "-fno-split-stack"},
+          Words{"-c", "a.cc", "-fno-ident", "-fno-unique-section-names",
+                "-fdiagnostics-show-inlining-chain",
+                "-fcomplete-member-pointers", "-fmodule-name=//a:b",
+                "-gsimple-template-names", "-Wa,--crel,--allow-experimental-crel",
+                "-Wa,-fdebug-compilation-dir,.",
+                "-fsanitize-ignore-for-ubsan-feature=return"},
+          Words{"--target=aarch64-linux-gnu", "-c", "a.c", "-mno-outline"},
           Words{windows, "-c", "a.c", "--start-no-unused-arguments", "-flto", "-gz",
                 "-fgcse", "--param", "x=1", "--end-no-unused-arguments"},
           Words{windows, "-c", "a.c", "--start-no-unused-arguments", "-flto"},
@@ -1075,6 +1082,21 @@ void surroundings()
                   "first" &&
               searched.invocation()->preprocessor.directories[2].path == ".",
           "CPATH is behind -I");
+    struct Variable {
+        std::string_view name;
+        vroom::IncludeKind kind;
+    };
+    for (const Variable &variable :
+         {Variable{"C_INCLUDE_PATH", vroom::IncludeKind::SystemPlainC},
+          Variable{"CPLUS_INCLUDE_PATH", vroom::IncludeKind::SystemCxx}}) {
+        const command::ParsedCommand one = parse(
+            {"-c", "a.c"}, "clang", {.name = variable.name, .value = "x:y"});
+        const auto *given = one.invocation();
+        check(given && given->preprocessor.directories.size() == 2 &&
+                  given->preprocessor.directories[1].path == "y" &&
+                  given->preprocessor.directories[1].kind == variable.kind,
+              "C_INCLUDE_PATH and CPLUS_INCLUDE_PATH");
+    }
 
     const command::ParsedCommand windows =
         parse({"--target=x86_64-pc-windows-msvc", "a.c"});

@@ -127,7 +127,7 @@ int directive_type(as::Context *a, const char *p, const char *e)
     p = as::whitespace_skip(p, e);
     if (p < e && *p == ',')
         p = as::whitespace_skip(p + 1, e);
-    if (p < e && (*p == '%' || *p == '@'))
+    if (p < e && (*p == '%' || *p == '@' || *p == '#'))
         p++;
     const char *s = p;
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))

@@ -51,6 +51,10 @@ static void search_path_make(const CompileJob &job, Storage &storage,
     static constexpr auto order = std::to_array<IncludeKind>(
         {IncludeKind::Quote, IncludeKind::User, IncludeKind::System,
          IncludeKind::SystemLast});
+    const IncludeKind of_language =
+        std::holds_alternative<CxxOptions>(job.source.language)
+            ? IncludeKind::SystemCxx
+            : IncludeKind::SystemPlainC;
     List<IncludeDirectory> all;
     for (const IncludeKind kind : order) {
         if (kind == IncludeKind::SystemLast)
@@ -62,11 +66,10 @@ static void search_path_make(const CompileJob &job, Storage &storage,
             if (directory.kind == kind || is_system_c)
                 all.push_back(directory);
         }
-        if (kind != IncludeKind::System ||
-            !std::holds_alternative<CxxOptions>(job.source.language))
+        if (kind != IncludeKind::System)
             continue;
         for (const IncludeDirectory &directory : job.preprocessor.directories)
-            if (directory.kind == IncludeKind::SystemCxx)
+            if (directory.kind == of_language)
                 all.push_back(directory);
     }
     for (const IncludeKind kind :
