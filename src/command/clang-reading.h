@@ -182,6 +182,7 @@ struct Reading : CommandReading {
     std::string_view language_word;
     bool input_unnamed = false; /* "-", and no -x says of what language */
     List<std::string_view> cpu_features;
+    List<std::string_view> target_features; /* -target-feature */
 
     /* words that a message may have to name */
     std::string_view triple;              /* --target; empty: the default */

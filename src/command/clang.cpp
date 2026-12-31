@@ -258,6 +258,8 @@ static void unused_options_find(Reading &reading, const Given &given)
                  options.all()[static_cast<size_t>(id)].name}));
 }
 
+static constexpr std::string_view target_feature_word = "-target-feature ";
+
 /* what only one processor has, asked of another: said in the options' names */
 static void machine_check(Reading &reading, std::string_view triple)
 {
@@ -270,9 +272,13 @@ static void machine_check(Reading &reading, std::string_view triple)
         reading.unimplemented
             .words[static_cast<size_t>(Unimplemented::BranchProtectionA64)];
     std::string_view wrong;
-    if (unsupported.has(ProcessorChoice::CpuFeatures)) {
+    /* (arm64's features have no -m options: -maes is x86-64's) */
+    if (unsupported.has(ProcessorChoice::CpuFeatures) ||
+        (is_a64 && !reading.cpu_features.empty())) {
         for (uint32_t i = 0; i < reading.cpu_features.size(); i++)
-            if (!vroom::processor_feature_known(
+            if ((is_a64 &&
+                 !reading.feature_words[i].starts_with(target_feature_word)) ||
+                !vroom::processor_feature_known(
                     reading.toolchain().target.architecture,
                     text_after(reading.cpu_features[i], 1)))
                 wrong = reading.feature_words[i];
@@ -595,6 +601,11 @@ static std::string_view toolchain_finish(Reading &reading,
     else
         general_registers_drop(reading);
     native_resolve(reading, line);
+    for (const std::string_view feature : reading.target_features) {
+        reading.cpu_features.push_back(feature);
+        reading.feature_words.push_back(
+            storage.text_join({target_feature_word, feature}));
+    }
     if (toolchain.target.architecture == vroom::Architecture::A64)
         a64_names_check(reading);
     toolchain.target.triple = triple;

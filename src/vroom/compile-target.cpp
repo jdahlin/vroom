@@ -238,6 +238,15 @@ static const a64::Extension *a64_extension_find(std::string_view given)
     return nullptr;
 }
 
+/* `name`: as -target-feature has it, "mte" for "memtag" */
+static const a64::Extension *a64_feature_find(std::string_view name)
+{
+    for (const a64::Extension &one : a64::extensions)
+        if (name == (one.feature.empty() ? one.name : one.feature))
+            return &one;
+    return nullptr;
+}
+
 /* What follows from an extension depends on the architecture in two places,
    and on the others there are in one (LLVM's AArch64TargetParser) */
 static void a64_extension_apply(A64Choice &choice, const a64::Extension &one,
@@ -322,6 +331,15 @@ static Status a64_find(CompileTarget &found, bool general_registers_only,
                       {"unknown processor", ": '", *choice.unknown, "'"});
     if (general_registers_only)
         a64_extension_apply(choice, *a64_extension_find("fp"), false);
+    for (const std::string_view word : found.target.features) {
+        std::string_view name = word;
+        name.remove_prefix(!name.empty());
+        const a64::Extension *extension = a64_feature_find(name);
+        if (!extension)
+            return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                          {"unknown processor feature", ": '", word, "'"});
+        a64_extension_apply(choice, *extension, word.starts_with('+'));
+    }
     /* (every Mac has them, whatever the command says) */
     if (found.is_darwin())
         choice.features |= a64::FeatureAtomics;
@@ -382,7 +400,7 @@ bool processor_feature_known(Architecture architecture, std::string_view name)
     case Architecture::Wasm64:
         return wasm_feature_of(name) != nullptr;
     case Architecture::A64:
-        break;
+        return a64_feature_find(name) != nullptr;
     }
     return false;
 }

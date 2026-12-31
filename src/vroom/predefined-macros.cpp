@@ -506,6 +506,7 @@ static constexpr auto a64_macros = std::to_array<A64Macro>({
     {.name = "__ARM_FEATURE_FRINT", .needs = a64::FeatureFrint},
     {.name = "__ARM_FEATURE_JCVT", .needs = a64::FeatureJscvt},
     {.name = "__ARM_FEATURE_MATMUL_INT8", .needs = a64::FeatureI8mm},
+    {.name = "__ARM_FEATURE_MEMORY_TAGGING", .needs = a64::FeatureMemtag},
     {.name = "__ARM_FEATURE_PAUTH", .needs = a64::FeaturePauth},
     {.name = "__ARM_FEATURE_QRDMX", .needs = a64::FeatureRdm},
     {.name = "__ARM_FEATURE_RCPC", .needs = a64::FeatureRcpc},

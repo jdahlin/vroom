@@ -126,6 +126,16 @@ static void processor_feature(Reading &reading, const Argument &argument)
     reading.feature_words.push_back(argument.word);
 }
 
+/* cc1's option: LLVM's name of a feature, behind all that the driver's options
+   say, wherever it stands */
+static void target_feature(Reading &reading, const Argument &argument)
+{
+    if (argument.value.starts_with('+') || argument.value.starts_with('-'))
+        reading.target_features.push_back(argument.value);
+    else
+        reading.value_refuse(argument);
+}
+
 /* on x86-64 it stands for features, and a later word may turn one on again */
 static constexpr std::string_view general_registers_word =
     "-mgeneral-regs-only";
