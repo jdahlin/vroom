@@ -511,25 +511,29 @@ bool Unit::is_changed_before(const LintRange &r) const
 /* `allow` and the like, where something around it says `forbid` */
 void Unit::check_forbidden()
 {
+    OwnedArray<const LintRange *> forbids;
+    for (const LintRange &r : lint_ranges)
+        if (r.level == LintLevel::Forbid)
+            forbids.push_back(&r);
     for (const LintRange &r : lint_ranges) {
-        if (r.level >= LintLevel::Deny || !r.name || is_changed_before(r))
+        if (r.level >= LintLevel::Deny || !r.name)
             continue;
         bool is_forbidden = false, is_by_group = false;
-        for (const LintRange &by : lint_ranges)
-            if ((by.lint == r.lint ||
-                 (by.lint == Lint::Warnings &&
+        for (const LintRange *by : forbids)
+            if ((by->lint == r.lint ||
+                 (by->lint == Lint::Warnings &&
                   row_of(r.lint).level == LintLevel::Warn)) &&
-                by.level == LintLevel::Forbid && by.expansion == r.expansion &&
-                by.from <= r.from && r.to <= by.to && by.at.at < r.at.at) {
+                by->expansion == r.expansion && by->from <= r.from &&
+                r.to <= by->to && by->at.at < r.at.at) {
                 is_forbidden = true;
-                is_by_group = by.is_group;
+                is_by_group = by->is_group;
             }
         for (const CommandLevel &by : command_levels)
             if (by.lint == r.lint && by.level == LintLevel::Forbid) {
                 is_forbidden = true;
                 is_by_group = by.is_group;
             }
-        if (!is_forbidden)
+        if (!is_forbidden || is_changed_before(r))
             continue;
         constexpr const char *format =
             "%s(%.*s) incompatible with previous forbid";

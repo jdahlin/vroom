@@ -1436,9 +1436,9 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
             return false;
         }
         if (unit.has_whole_items) {
-            const List<Token> written = unit.pool.list(made);
-            made.clear();
-            unwrap(written, 0, written.count, made);
+            OwnedArray<Token> written = std::exchange(made, {});
+            unwrap({.items = written.data(), .count = written.size()}, 0,
+                   written.size(), made);
         }
         Token after = tokens[end];
         after.kind = TokenKind::End;

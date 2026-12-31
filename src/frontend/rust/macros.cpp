@@ -144,6 +144,7 @@ class Transcriber
     OwnedArray<Rounds> around;
     /* this call's expansions: by the one that wrote the macro's token */
     OwnedArray<uint32_t> contexts;
+    Pool matches; /* the lists of them, which end with this */
     bool failed = false;
 };
 
@@ -152,7 +153,7 @@ List<Match> Transcriber::no_values()
     List<Match> made;
     made.count = rule.variables;
     made.items = static_cast<Match *>(
-        unit.pool.allocate(sizeof(Match) * (made.count + 1)));
+        matches.allocate(sizeof(Match) * (made.count + 1)));
     for (Match &m : made)
         m = {};
     return made;
@@ -179,7 +180,7 @@ void Transcriber::gather(uint32_t from, uint32_t to, List<Match> values)
             OwnedArray<Match> each;
             for (const List<Match> &one : gone_through)
                 each.push_back(one[v]);
-            values[v].each = unit.pool.list(each);
+            values[v].each = matches.list(each);
             values[v].repeats = true;
         }
         i = n.other;
@@ -314,7 +315,7 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
             separator.at = written(separator.at);
             append(separator);
         }
-        List<Match> inside = unit.pool.list(values.items, values.count);
+        List<Match> inside = matches.list(values.items, values.count);
         for (uint32_t i = from + 1; i < start.other; i++)
             enter_round(rule.body[i], round, values, inside);
         write(from + 1, start.other, inside);
