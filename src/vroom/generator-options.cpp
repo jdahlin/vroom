@@ -1,6 +1,7 @@
 /* generator-options.cpp: a job as the code generator's options (compile-options.h). */
 #include <string.h>
 
+#include "arch/wasm/features.h"
 #include "compile-options.h"
 #include "obj/obj.h"
 #include "predefined-macros.h"
@@ -25,7 +26,16 @@ static int level_number(OptimizationLevel level)
     return 2;
 }
 
-static cc::Optimizations optimizations_of(OptimizationSet set)
+/* WebAssembly without simd128 has no vectors: each operation on one would be
+   several on its lanes, larger and slower than the loop as it is written */
+static bool has_vectors(const CompileTarget &target)
+{
+    return !target.is_wasm() ||
+           (target.wasm_features & wasm::FeatureSimd128) != 0;
+}
+
+static cc::Optimizations optimizations_of(OptimizationSet set,
+                                          const CompileTarget &target)
 {
     using enum Optimization;
     static_assert(cc::CcOptimizationCount + 1 == optimization_count,
@@ -34,7 +44,7 @@ static cc::Optimizations optimizations_of(OptimizationSet set)
             .inline_functions = set.has(InlineFunctions),
             .rotate_loops = set.has(RotateLoops),
             .shrink_wrap = set.has(ShrinkWrap),
-            .vectorize = set.has(Vectorize),
+            .vectorize = set.has(Vectorize) && has_vectors(target),
             .slp_vectorize = set.has(SlpVectorize),
             .unroll_loops = set.has(UnrollLoops),
             .hoist_loop_constants = set.has(HoistLoopConstants),
@@ -266,7 +276,7 @@ cc::Options generator_options(const CompileJob &job,
     options.emit = emit;
     options.opt = level_number(settings.level);
     options.minimum_size = settings.level == OptimizationLevel::MinimumSize;
-    options.optimize = optimizations_of(codegen.optimizations);
+    options.optimize = optimizations_of(codegen.optimizations, target);
     options.sibling_calls =
         codegen.optimizations.has(Optimization::SiblingCalls) ? 1 : -1;
     options.omit_frame_pointer = target.is_x64() && !codegen.frame_pointer;
