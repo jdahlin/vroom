@@ -107,6 +107,7 @@ dyn-export-dynamic-list|dyn|-pie --dynamic-list=dyn/dynamic.list --gc-sections d
 dyn-export-bsymbolic|dyn|-pie -Bsymbolic dyn/prog.o dyn/lib.so
 dyn-export-all|dyn|-pie -E dyn/prog.o dyn/lib.so
 dyn-export-versioned|dyn|-pie dyn/prog.o dyn/lib.so dyn/libver.so
+dyn-variant-pcs|dyn|-maarch64linux -shared dyn/variant-pcs.o
 dyn-export-versioned-reference|dyn|-pie dyn/prog.o dyn/lib.so dyn/needsver.so
 dyn-export-archive-then-library|dyn|-pie dyn/start.o dyn/libdef.a dyn/lib.so dyn/usedef.o
 dyn-export-archive-extracted|dyn|-pie dyn/start.o dyn/usedef.o dyn/libdef.a dyn/lib.so

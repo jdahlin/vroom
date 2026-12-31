@@ -4239,6 +4239,15 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
+    /* [impl.clang]: an object of a sizeless type has room for the largest
+       vector length, 256 bytes; no program can ask for its size */
+    if (type.is_scalable()) {
+        if (type.is_scalable_predicate())
+            return ObjectLayout{.size = 32, .alignment = 2};
+        if (type.is_scalable_pair())
+            return ObjectLayout{.size = 512, .alignment = 16};
+        return ObjectLayout{.size = 256, .alignment = 16};
+    }
     return fundamental_layout(type.representation());
 }
 

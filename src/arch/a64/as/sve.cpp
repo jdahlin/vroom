@@ -68,6 +68,16 @@ int sve_pattern(const char *s, size_t n)
     return -1;
 }
 
+/* an svpattern operand: a name, or a number of 5 bits; -1: neither */
+static int pattern_operand(const A64Op *o)
+{
+    if (o->kind == A64oName)
+        return sve_pattern(o->name, o->nlen);
+    if (iscimm(o) && o->imm >= 0 && o->imm < 32)
+        return static_cast<int>(o->imm);
+    return -1;
+}
+
 static unsigned regno(const A64Op *o)
 {
     return o->reg;
@@ -689,8 +699,8 @@ int k_sve(Ctx *c, const char *mn, size_t n)
         int pat = 31, mul = 1, i = 1;
         if (k < 1 || k > 3)
             return bad_operands(c);
-        if (i < k && o[i].kind == A64oName) {
-            if ((pat = sve_pattern(o[i].name, o[i].nlen)) < 0)
+        if (i < k && (o[i].kind == A64oName || iscimm(&o[i]))) {
+            if ((pat = pattern_operand(&o[i])) < 0)
                 return bad_operands(c);
             i++;
         }
@@ -728,8 +738,7 @@ int k_sve(Ctx *c, const char *mn, size_t n)
         if (k < 1 || k > 2 || !isp(&o[0]) || esize(&o[0]) > 3)
             return bad_operands(c);
         if (k == 2) {
-            if (o[1].kind != A64oName ||
-                (pat = sve_pattern(o[1].name, o[1].nlen)) < 0)
+            if ((pat = pattern_operand(&o[1])) < 0)
                 return bad_operands(c);
         }
         return emit(c, either(name == "ptrue", 0x2518e000u, 0x2519e000u) |

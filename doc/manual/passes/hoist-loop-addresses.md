@@ -96,7 +96,7 @@ b6:
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-To turn it off, use [`-fno-hoist-loop-addresses`](../options/other-optimizations.md).
+To turn it off, use [`-fno-hoist-loop-addresses`](../options/hoist-loop-addresses.md).
 
 ## Source
 

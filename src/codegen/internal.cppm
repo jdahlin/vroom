@@ -1758,6 +1758,13 @@ void a64_function_finish(
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
 /* the linker said that symbol s is in the image it makes, where nothing takes its place */
 bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s);
+/* a function of the SVE procedure call standard, to be marked in its object */
+inline bool codegen_symbol_is_variant_pcs(cc::Unit *c, uint32_t s)
+{
+    return (codegen_symbol_attributes(c, s)->flags &
+            CcAttributeFlagVariantPcs) &&
+           !target_is_windows(c) && !target_is_darwin(c);
+}
 int codegen_symbol_visibility(
     cc::Unit *c, uint32_t s); /* STV_*: attribute, pragma, -fvisibility= */
 enum { Win64Imp = 1, Win64Refptr };

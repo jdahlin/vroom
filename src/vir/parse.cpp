@@ -663,7 +663,14 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
     }
     if (vir::parse_token_is_identifier(t, "sret")) {
         p->position++;
-        return vir::group_word0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
+        if (!vir::parse_punctuation_accept(p, ':'))
+            return vir::group_word0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
+        vir::parse_keyword_expect(p, "scalable");
+        *w1 = vir::group_word1(
+            static_cast<uint32_t>(vir::parse_integer_expect(p, false, nullptr)),
+            0);
+        return vir::group_word0(vir::VirGroupSret, 0, 0, 0, 0, 0,
+                                vir::GROUP_SCALABLE);
     }
     if (vir::parse_token_is_identifier(t, "empty")) {
         p->position++;
@@ -683,7 +690,13 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         al = vir::parse_integer_expect(p, false, nullptr);
         *w1 = vir::group_word1(static_cast<uint32_t>(sz),
                                vir::parse_alignment_log2(p, at, al, 15));
-        return vir::group_word0(vir::VirGroupMem, 0, 0, 0, 0, 0, 0);
+        uint32_t flags = 0;
+        if (vir::parse_token_is_identifier(vir::parse_token_current(p),
+                                           "scalable")) {
+            p->position++;
+            flags = vir::GROUP_SCALABLE;
+        }
+        return vir::group_word0(vir::VirGroupMem, 0, 0, 0, 0, 0, flags);
     }
     {
         std::array<uint32_t, 8> cl = {0, 0, 0, 0, 0, 0, 0, 0};

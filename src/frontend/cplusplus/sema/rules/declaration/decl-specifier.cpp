@@ -1248,7 +1248,7 @@ static Optional<Type> predeclared_type(Context &context,
         return Type::fundamental(FundamentalType::Externref);
     if (context.is_arm64())
         for (auto which = static_cast<size_t>(FundamentalType::SveInt8);
-             which <= static_cast<size_t>(FundamentalType::SveCount); which++)
+             which <= static_cast<size_t>(FundamentalType::SveUint8x2); which++)
             if (context.spells(identifier, fundamental_types[which].spelling))
                 return Type::fundamental(fundamental_types[which].type);
     if (!context.spells(identifier, "__builtin_va_list"))

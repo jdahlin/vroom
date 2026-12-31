@@ -5,14 +5,25 @@ A vector type holds several numbers, and an operator works on all of them at onc
 ```c
 typedef float float4 __attribute__((vector_size(16)));
 
-float4 scale(float4 a, float4 b) { return a * b + 1.0f; }
+float4 scale(float4 a, float4 b, float4 c) { return a * b + c; }
 ```
 
-The 16 is a size in bytes, so this type holds four `float`. On x86-64, the function is two instructions:
+The 16 is a size in bytes, so this type holds four `float`. In [VIR](../vir/index.md), the form in which `v++` optimizes, the function has one multiplication and one addition, each for all four numbers:
 
-```asm
-mulps  %xmm1, %xmm0
-addps  .LCPV7_0(%rip), %xmm0
+```rust
+func @scale %s0 {
+b0:
+  v0:i64x2 = param 0.0
+  v1:i64x2 = param 1.0
+  v2:i64x2 = param 2.0
+  v3:f32x4 = bitcast v0
+  v4:f32x4 = bitcast v1
+  v5:f32x4 = fmul v3, v4
+  v6:f32x4 = bitcast v2
+  v7:f32x4 = fadd v5, v6
+  v8:i64x2 = bitcast v7
+  ret v8
+}
 ```
 
 ## What you can do

@@ -126,7 +126,8 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* ... and the vectors of Arm's scalable extension */
     if (!behavior.x86_64 && !behavior.wasm)
         for (auto which = static_cast<size_t>(FundamentalType::SveInt8);
-             which <= static_cast<size_t>(FundamentalType::SveCount); which++) {
+             which <= static_cast<size_t>(FundamentalType::SveUint8x2);
+             which++) {
             const char *name = fundamental_types[which].spelling;
             names.declare_in(
                 DeclaredNames::global_namespace,

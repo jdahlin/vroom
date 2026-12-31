@@ -271,6 +271,16 @@ class Lowering
                        size_t &size) const;
     codegen::gen::Value arm_crc32(Expression e,
                                   codegen::gen::FunctionBuilder &b);
+    /* scalable-vectors.cpp: the objects of Arm's SVE types */
+    void copy_scalable(Type type, codegen::gen::Value to,
+                       codegen::gen::Value from,
+                       codegen::gen::FunctionBuilder &b);
+    static bool names_variable(Expression e);
+    codegen::gen::Value scalable_operand(Expression e, bool unchanged,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value sve_builtin(Expression e,
+                                    codegen::gen::FunctionBuilder &b,
+                                    Optional<codegen::gen::Value> into);
     codegen::gen::Value arm_builtin(Expression e,
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value cpu_builtin(Expression e,

@@ -79,6 +79,8 @@ enum {
     SttTls = 6
 };
 enum { StvDefault = 0, StvInternal = 1, StvHidden = 2, StvProtected = 3 };
+/* in st_other beside the visibility: STO_AARCH64_VARIANT_PCS */
+inline constexpr uint8_t StoAarch64VariantPcs = 0x80;
 enum {
     ShnUndef = 0,
     ShnLoreserve = 0xff00,

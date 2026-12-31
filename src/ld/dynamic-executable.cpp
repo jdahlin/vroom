@@ -116,6 +116,16 @@ uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count)
     return ld::dyn_plt_offset(ctx, count);
 }
 
+/* whether the PLT has a function of another procedure call standard, which ld.so must not bind lazily: its resolver
+   keeps an ordinary one's argument registers alone (DT_AARCH64_VARIANT_PCS, AAELF64) */
+static bool plt_has_variant_pcs(ld::Context *ctx)
+{
+    for (const uint32_t g : ctx->dyn.plts)
+        if (ctx->symbols.globals[g].variant_pcs)
+            return true;
+    return false;
+}
+
 /* ---- the sections, created with the other synthetic ones (sized in dyn_after_scan) ---- */
 
 void dyn_add_sections(ld::Context *ctx)
@@ -1013,7 +1023,8 @@ void dyn_after_scan(ld::Context *ctx)
                      4 /* SYMTAB.. */ + 2 /* hashes */ + 3 /* versions */ +
                      (init ? 1 : 0) + (fini ? 1 : 0) +
                      6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ +
-                     1 /* NULL */ + 3 /* SONAME, VERDEF, VERDEFNUM */;
+                     1 /* NULL */ + 3 /* SONAME, VERDEF, VERDEFNUM */ +
+                     (ld::plt_has_variant_pcs(ctx) ? 1 : 0);
 
     ctx->inputs.sections[ctx->output.dynsym_section].size =
         static_cast<uint64_t>(n + 1) * sizeof(ld::ElfSymbol);
@@ -1257,6 +1268,7 @@ void dyn_write(ld::Context *ctx)
         } else {
             d->st_other = s->visibility;
         }
+        d->st_other |= s->variant_pcs;
         if (s->state == ld::LdSymbolStateUndefined) {
             d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
             continue;
@@ -1464,6 +1476,8 @@ void dyn_write(ld::Context *ctx)
         XDYN(3, ld::input_section_address(ctx, ctx->dyn.gotplt_isec,
                                           0)); /* DT_PLTGOT */
         XDYN(20, 7);                           /* DT_PLTREL: DT_RELA */
+        if (ld::plt_has_variant_pcs(ctx))
+            XDYN(0x70000005, 0); /* DT_AARCH64_VARIANT_PCS */
     }
     XDYN(6, ld::input_section_address(ctx, ctx->output.dynsym_section,
                                       0)); /* DT_SYMTAB */

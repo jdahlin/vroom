@@ -74,7 +74,7 @@ It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It
 
 It runs more than once, and each place in the pipeline has a name of its own: `hoist-loop-constants` and `hoist-loop-constants-again`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-To turn it off, use [`-fno-hoist-loop-constants`](../options/other-optimizations.md).
+To turn it off, use [`-fno-hoist-loop-constants`](../options/hoist-loop-constants.md).
 
 ## Source
 

@@ -55,7 +55,7 @@ It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It
 
 It runs more than once, and each place in the pipeline has a name of its own: `address-clone` and `address-clone-unrolled`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-To turn it off, use [`-fno-address-clone`](../options/other-optimizations.md).
+To turn it off, use [`-fno-address-clone`](../options/address-clone.md).
 
 ## Source
 

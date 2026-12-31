@@ -48,7 +48,7 @@ b0:
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.
 
-To turn it off, use [`-fno-carry-flags`](../options/other-optimizations.md).
+To turn it off, use [`-fno-carry-flags`](../options/carry-flags.md).
 
 ## Source
 

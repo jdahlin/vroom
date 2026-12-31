@@ -36,7 +36,7 @@ void work(int n) {
 }
 ```
 
-Sometimes the size looks constant and still isn't, by the rules of C++. An example is a size computed from a `const double`. Make the variable `constexpr`. If `v++` can work out the value anyway, it does so and says `-Wgnu-folding-constant`.
+Sometimes the size looks constant and still isn't, by the rules of C++. An example is a size computed from a `const double`. Make the variable `constexpr`. If `v++` can work out the value anyway, it does so and also says [`-Wgnu-folding-constant`](gnu-folding-constant.md).
 
 ## Turn it on or off
 

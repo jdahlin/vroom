@@ -66,7 +66,7 @@ b3:
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-To turn it off, use [`-fno-rotate-loops`](../options/other-optimizations.md).
+To turn it off, use [`-fno-rotate-loops`](../options/rotate-loops.md).
 
 ## Source
 

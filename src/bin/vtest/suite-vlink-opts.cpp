@@ -269,6 +269,8 @@ char *dynamic_symbols_text(const char *path)
             if (entry.d_tag == DT_NEEDED)
                 text = text_format("%sneeded %s\n", text,
                                    names + entry.d_un.d_val);
+            if (entry.d_tag == 0x70000005) // DT_AARCH64_VARIANT_PCS
+                text = text_format("%svariant_pcs\n", text);
         }
         for (size_t at = sizeof(Elf64_Sym);
              s.sh_type == SHT_DYNSYM && at < s.sh_size;
@@ -284,6 +286,8 @@ char *dynamic_symbols_text(const char *path)
                 symbol_type_name(type),
                 symbol_binding_name(ELF64_ST_BIND(symbol.st_info)),
                 symbol_visibility_name(ELF64_ST_VISIBILITY(symbol.st_other)));
+            if (symbol.st_other & 0x80) // STO_AARCH64_VARIANT_PCS
+                line = text_format("%s variant_pcs", line);
             if (type == STT_OBJECT)
                 line = text_format(
                     "%s %llu", line,

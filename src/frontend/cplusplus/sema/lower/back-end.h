@@ -314,6 +314,8 @@ class BackEnd final : public codegen::gen::LaneTables
        before main (`first`), after it (`last`), of `priority` (0: the
        default) */
     void weak(Symbol symbol);
+    /* arm64: a function that takes or returns an SVE value */
+    void variant_pcs(Symbol symbol);
     /* [ext:microsoft_declspec]: one of its definitions is kept */
     void selectany(Symbol symbol);
     void imported(Symbol symbol);

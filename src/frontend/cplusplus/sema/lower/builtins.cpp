@@ -1232,6 +1232,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         if (result_in_memory)
             return *result_object;
         return b.integer(vir::Type::Ptr, 0);
+    case BuiltinId::ArmSve:
+        return sve_builtin(e, b, into);
     case BuiltinId::ArmCrc32:
         return arm_crc32(e, b);
     case BuiltinId::ArmHint:

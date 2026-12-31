@@ -49,6 +49,12 @@ Use `code` for what the reader types or sees on the screen: a command, an option
 | "a row in `codegen/vir/pass-table.cpp`" | "a row in [the table of passes](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp)" |
 | "update `options.md`" | "add it to [the list of options](manual/options.md)" |
 
+## Show VIR, not assembly code
+
+When an example shows what `v++` makes of some code, show it in [VIR](manual/vir/index.md). It looks nearly the same for every processor, and it's the form that the pages about [optimization passes](manual/passes.md) use. [Print it](manual/vir/tools.md) with `-fvir-dump-after=cold-blocks`, the last pass, and highlight the lines that the text is about. If the function is long, show only the blocks that matter.
+
+Use assembly code only where the page is about it, such as the one for [`-S`](manual/options/assembly.md). If something happens after VIR, for example when registers are chosen, describe it in words.
+
 ## Leave out our own work
 
 How we tested something, when, and in which pull request belongs in the pull request, or in [STATUS.md](STATUS.md). The reader needs the result. Give a date or a version only when the result depends on it, as a benchmark does.

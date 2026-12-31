@@ -503,6 +503,8 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
             }
             sh->visibility =
                 static_cast<uint8_t>(codegen_symbol_visibility(c, s));
+            if (codegen_symbol_is_variant_pcs(c, s))
+                sh->visibility |= obj::StoAarch64VariantPcs;
         }
         codegen_item_close(e, h);
         return;
@@ -521,6 +523,11 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         common::vtext_string_append(b, selected_2);
         codegen_symbol_name_append(c, b, s);
         common::vtext_char_append(b, '\n');
+        if (codegen_symbol_is_variant_pcs(c, s)) {
+            common::vtext_string_append(b, "\t.variant_pcs\t");
+            codegen_symbol_name_append(c, b, s);
+            common::vtext_char_append(b, '\n');
+        }
         int visibility = codegen_symbol_visibility(c, s);
 
         if (visibility != obj::StvDefault &&

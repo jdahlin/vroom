@@ -73,6 +73,9 @@ spelled_builtin(const Context &context, Name name)
     std::string_view whole(spelled, length);
     if (whole.starts_with("__builtin_arm_") && context.is_x86_64())
         return none_value;
+    if (whole.starts_with("__builtin_sve_") &&
+        (context.is_x86_64() || context.is_wasm()))
+        return none_value;
     /* [impl.clang]: __rdtsc, which clang declares itself, and
        [ext:clang_builtin_functions] the cycle counter of this processor */
     if ((whole == "__rdtsc" || whole == "__builtin_readcyclecounter") &&
@@ -189,6 +192,18 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return FundamentalType::Float16;
     case BuiltinBase::Float128:
         return FundamentalType::Float128;
+    case BuiltinBase::SveBool:
+        return FundamentalType::SveBool;
+    case BuiltinBase::SveUint8:
+        return FundamentalType::SveUint8;
+    case BuiltinBase::SveUint8x2:
+        return FundamentalType::SveUint8x2;
+    case BuiltinBase::SveUint32:
+        return FundamentalType::SveUint32;
+    case BuiltinBase::SveUint64:
+        return FundamentalType::SveUint64;
+    case BuiltinBase::SveFloat64:
+        return FundamentalType::SveFloat64;
     case BuiltinBase::VaList:
         break;
     }
@@ -714,6 +729,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return option.failure();
         break;
     }
+    /* [impl.clang]: an svpattern is a constant of 5 bits, the only int of
+       these */
+    case BuiltinId::ArmSve: {
+        if (builtin->parameters[0].base != BuiltinBase::Int)
+            break;
+        auto pattern = constant_argument(*builtin, place, arguments[0], 31);
+        if (!pattern)
+            return pattern.failure();
+        break;
+    }
     case BuiltinId::IsConstantEvaluated:
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
@@ -762,7 +787,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         returns = x86_builtin_signature(*builtin, types);
     } else {
         for (uint32_t i = 0; i < builtin->least; i++)
-            types.append(builtin_type(context, builtin->parameters[i], place));
+            types.append(builtin_type(context, builtin->parameter(i), place));
         returns = builtin_type(context, builtin->returns, place);
     }
     Function function =
@@ -978,7 +1003,7 @@ void declare_builtin(Context &context, Name name, Location at)
         return;
     ScratchFrame<Type> types(context.scratch);
     for (uint32_t i = 0; i < builtin->least; i++)
-        types.append(builtin_type(context, builtin->parameters[i], at));
+        types.append(builtin_type(context, builtin->parameter(i), at));
     Function made = context.builtin_function(
         *builtin, at, name, builtin_type(context, builtin->returns, at),
         types.span());

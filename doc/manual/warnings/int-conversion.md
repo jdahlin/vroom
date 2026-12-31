@@ -33,7 +33,7 @@ The other direction is often a forgotten `*`, where you wanted the value and use
 
 If you do need the number, for example to print an address, cast to `uintptr_t` from `<stdint.h>`.
 
-`-Wint-conversion` is an error. `-Wconditional-type-mismatch` is its relative for `c ? pointer : integer`, and only a warning.
+When the two meet in `c ? pointer : integer`, the name is [`-Wconditional-type-mismatch`](conditional-type-mismatch.md).
 
 ## Turn it on or off
 

@@ -2553,7 +2553,7 @@ void Mangler::type(Type written)
         return;
     }
     if (written.form() == TypeForm::Fundamental && !qualified &&
-        !is_bit_int(written.fundamental_type())) {
+        !is_bit_int(written.fundamental_type()) && !written.is_scalable()) {
         /* [impl.clang]: arm64's __bf16 is AAPCS64's vendor type, which is
            no substitution */
         if (written.fundamental_type() == FundamentalType::Bfloat16 &&
@@ -2565,15 +2565,6 @@ void Mangler::type(Type written)
         if (written.is_externref()) {
             writer.write(itanium::Terminal::UVendorType);
             writer.source_name("externref_t", 11);
-            return;
-        }
-        if (written.is_scalable()) {
-            const char *name =
-                fundamental_types[static_cast<size_t>(
-                                      written.fundamental_type())]
-                    .spelling;
-            writer.write(itanium::Terminal::UVendorType);
-            writer.source_name(name, strlen(name));
             return;
         }
         writer.write(builtin(written.fundamental_type()));
@@ -2619,6 +2610,18 @@ void Mangler::type(Type written)
     if (qualified) {
         cv_qualifiers(cv);
         type(written.unqualified());
+    } else if (written.is_scalable()) {
+        /* (AAPCS64 appendix C: a vendor type, and as clang from 18 on and GCC
+           a substitution candidate, unlike a builtin type) */
+        const char *name =
+            fundamental_types[static_cast<size_t>(written.fundamental_type())]
+                .spelling;
+        /* (a tuple's name in clang is a class's) */
+        if (written.is_scalable_pair())
+            name = "svuint8x2_t";
+        else
+            writer.write(itanium::Terminal::UVendorType);
+        writer.source_name(name, strlen(name));
     } else {
         compound_type(written);
     }
