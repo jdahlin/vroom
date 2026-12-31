@@ -3,28 +3,30 @@
 You've written an expression as a statement of its own, and it has no effect.
 
 ```cpp
-void reset(int *count, int start) {
-  *count == start;
+int move(int position, int step) {
+  position + step;
+  return position;
 }
 ```
 
 ```console
-$ v++ -c reset.cpp
-reset.cpp:2:10: warning: equality comparison result unused [-Wunused-comparison]
-    2 |   *count == start;
-      |          ^
+$ v++ -c move.cpp
+move.cpp:2:12: warning: expression result unused [-Wunused-value]
+    2 |   position + step;
+      |            ^
 1 warning generated.
 ```
 
-This compares and forgets the answer. One equals sign too many is the most common reason, and a comparison has its own name for that, `-Wunused-comparison`. The fix:
+The sum is computed and thrown away. This was probably meant:
 
 ```cpp
-void reset(int *count, int start) {
-  *count = start;
+int move(int position, int step) {
+  position += step;
+  return position;
 }
 ```
 
-For other expressions, such as `count + 1;` or the left side of a comma, the name is `-Wunused-value`. In C++ you also get it when you ignore the result of a function marked `const` or `pure`. A function like that does nothing except compute its result.
+In C++, you also get it when you ignore the result of a function marked `const` or `pure`. A function like that does nothing except compute its result. A comparison has a name of its own, [`-Wunused-comparison`](unused-comparison.md).
 
 To throw a value away on purpose, write `(void)` before it.
 
