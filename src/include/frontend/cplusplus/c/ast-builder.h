@@ -319,7 +319,7 @@ uint32_t ast_builder_end_catch_function(Unit *unit);
    placed in */
 /* s is an alias of the symbol named name (alias("name")) */
 void ast_builder_symbol_alias(Unit *unit, uint32_t s, const char *name,
-                              size_t length);
+                              size_t length, bool is_ifunc);
 /* s's COMDAT group (ELF) is named name instead of s */
 void ast_builder_symbol_comdat(Unit *unit, uint32_t s, const char *name,
                                size_t length);

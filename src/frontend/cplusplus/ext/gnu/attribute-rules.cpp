@@ -72,6 +72,7 @@ static constexpr auto with_effect = std::to_array<std::string_view>({
     "guarded_by",
     "guarded_var",
     "hot",
+    "ifunc",
     "import_module",
     "import_name",
     "init_priority",

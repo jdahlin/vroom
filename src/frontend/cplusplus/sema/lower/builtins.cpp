@@ -875,6 +875,51 @@ static constexpr std::array<ArmHint, 10> arm_hints = {
      {.name = "__builtin_arm_dmb", .word = 0xd50330bf},
      {.name = "__builtin_arm_dsb", .word = 0xd503309f}}};
 
+/* arm64's CRC32 instructions, by the builtin's name */
+struct ArmCrc32 {
+    std::string_view name;
+    std::string_view text;
+};
+static constexpr auto arm_crc32_instructions = std::to_array<ArmCrc32>({
+    {.name = "__builtin_arm_crc32b", .text = "crc32b %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32h", .text = "crc32h %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32w", .text = "crc32w %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32d", .text = "crc32x %w0, %w1, %x2"},
+    {.name = "__builtin_arm_crc32cb", .text = "crc32cb %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32ch", .text = "crc32ch %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32cw", .text = "crc32cw %w0, %w1, %w2"},
+    {.name = "__builtin_arm_crc32cd", .text = "crc32cx %w0, %w1, %x2"},
+});
+
+Value Lowering::arm_crc32(Expression e, FunctionBuilder &b)
+{
+    std::array<Value, 2> given;
+    uint32_t count = 0;
+    for (Expression argument : e.arguments())
+        given[count++] = expression(argument, b);
+    std::string_view name = e.called().builtin_descriptor()->spelling;
+    std::string_view text;
+    for (const ArmCrc32 &one : arm_crc32_instructions)
+        if (one.name == name)
+            text = one.text;
+    OwnedArray<BackEnd::AssemblyOperand> operands;
+    operands.append(
+        {.name = {}, .constraint = {"=r", 2}, .scalar = Scalar::U32});
+    operands.append({.name = {}, .constraint = {"r", 1}});
+    operands.append({.name = {}, .constraint = {"r", 1}});
+    uint32_t statement = back_end.assembly({.text = {text.data(), text.size()},
+                                            .volatile_ = false,
+                                            .extended = true,
+                                            .outputs = 1},
+                                           operands, {}, {});
+    /* SPEC-vir.md 8.6: operand 0 in w0, 1 in w0 and 2 in register 1, which
+       is not clobbered */
+    const std::array<uint32_t, 9> words = {
+        1, 2, 0, 1, given[0].id, 2 | 1 << 8, given[1].id, 1, 0};
+    return b.inline_assembly(statement, words.data(), words.size(),
+                             vir::Type::I32);
+}
+
 /* the register `units` names, appended to `written` at `size`; o0:op1:CRn:
    CRm:op2, which the rule has checked, is s<o0>_<op1>_c<CRn>_c<CRm>_<op2>;
    false: no name the assembler takes */
@@ -1187,6 +1232,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         if (result_in_memory)
             return *result_object;
         return b.integer(vir::Type::Ptr, 0);
+    case BuiltinId::ArmCrc32:
+        return arm_crc32(e, b);
     case BuiltinId::ArmHint:
     case BuiltinId::ArmTrap:
     case BuiltinId::ArmRsr64:

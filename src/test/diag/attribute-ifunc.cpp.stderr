@@ -1,0 +1,13 @@
+attribute-ifunc.cpp:10:5: error: ifunc must point to a defined function [ext:gnu_attributes]
+   10 | int a() __attribute__((ifunc("nowhere")));
+      |     ^
+attribute-ifunc.cpp:11:5: error: ifunc must point to a defined function [ext:gnu_attributes]
+   11 | int b() __attribute__((ifunc("choose")));
+      |     ^
+attribute-ifunc.cpp:12:5: error: ifunc must point to a defined function [ext:gnu_attributes]
+   12 | int c() __attribute__((ifunc("variable")));
+      |     ^
+attribute-ifunc.cpp:13:5: error: ifunc resolver function must return a pointer [ext:gnu_attributes]
+   13 | int d() __attribute__((ifunc("not_a_pointer")));
+      |     ^
+4 errors generated.

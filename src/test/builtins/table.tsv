@@ -73,6 +73,14 @@ __builtin_arm_cls	1	uu	v
 __builtin_arm_cls64	1	uW	v
 __builtin_arm_clz	1	uu	v
 __builtin_arm_clz64	1	uW	v
+__builtin_arm_crc32b	0	uuC	v
+__builtin_arm_crc32cb	0	uuC	v
+__builtin_arm_crc32cd	0	uuW	v
+__builtin_arm_crc32ch	0	uuh	v
+__builtin_arm_crc32cw	0	uuu	v
+__builtin_arm_crc32d	0	uuW	v
+__builtin_arm_crc32h	0	uuh	v
+__builtin_arm_crc32w	0	uuu	v
 __builtin_arm_dmb	0	vu	v
 __builtin_arm_dsb	0	vu	v
 __builtin_arm_isb	0	vu	v

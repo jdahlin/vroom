@@ -42,6 +42,7 @@ enum class BodyTypeSource : uint8_t {
  *   T  the argument converted to __T
  *   F  a floating argument
  *   U  an unsigned integer argument (__T is its type)
+ *   S  the argument converted to the signature's type for it
  *   P  a pointer to __T, converted as an argument to a parameter of that type
  * stores: the body writes through a pointer, so only constants are substituted.
  * a64_native: the arm64 code generators lower it themselves, in one adds/adcs;
@@ -72,6 +73,18 @@ static constexpr BodyBinding body_carry(const char *spelling, const char *text)
             .type = BodyTypeSource::Result,
             .stores = true,
             .a64_native = true};
+}
+
+/* arm64's CRC32 instructions (<arm_acle.h>'s __crc32b ... in clang's headers) */
+static constexpr BodyBinding body_crc32(const char *spelling, const char *text)
+{
+    return {.spelling = spelling,
+            .params = "SS",
+            .names = "__x __y",
+            .text = text,
+            .type = BodyTypeSource::Result,
+            .stores = false,
+            .a64_native = false};
 }
 
 static const auto body_bindings = std::to_array<const BodyBinding>({
@@ -114,6 +127,30 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
+    body_crc32("__builtin_arm_crc32b",
+               "({ unsigned __r; __asm__(\"crc32b %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32h",
+               "({ unsigned __r; __asm__(\"crc32h %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32w",
+               "({ unsigned __r; __asm__(\"crc32w %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32d",
+               "({ unsigned __r; __asm__(\"crc32x %w0, %w1, %x2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32cb",
+               "({ unsigned __r; __asm__(\"crc32cb %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32ch",
+               "({ unsigned __r; __asm__(\"crc32ch %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32cw",
+               "({ unsigned __r; __asm__(\"crc32cw %w0, %w1, %w2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
+    body_crc32("__builtin_arm_crc32cd",
+               "({ unsigned __r; __asm__(\"crc32cx %w0, %w1, %x2\" : "
+               "\"=r\"(__r) : \"r\"(__x), \"r\"(__y)); __r; })"),
 });
 
 const BodyBinding *builtin_body_find(const Context *c, const Builtin *b)
@@ -317,7 +354,11 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             c->cv_fn = 0;
             c->cv_arg = i;
             c->cv_callee = loc;
-            a = conversion_apply_as(c, a, t, ConversionContext::Argument, loc);
+            a = conversion_apply_as(
+                c, a,
+                k->params[i] == 'S' ? builtin_signature_type(c, b->sig[i + 1])
+                                    : t,
+                ConversionContext::Argument, loc);
             break;
         }
         /* once, in order: a constant as it is, a name that cannot change
