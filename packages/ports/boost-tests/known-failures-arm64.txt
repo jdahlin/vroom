@@ -11,3 +11,7 @@ libs/geometry/test/algorithms/area/algorithms_area_sph_geo
 libs/geometry/test/algorithms/buffer/algorithms_buffer_geo_spheroid
 libs/geometry/test/formulas/formulas_direct
 libs/geometry/test/formulas/formulas_inverse_karney
+# clang 23's crash too, at -O0, -O1 and -O2.  Why is not known
+libs/pfr/test/core/for_each_field_classic
+libs/pfr/test/core/for_each_field_lh
+libs/pfr/test/core/read_write_non_literal_lh
