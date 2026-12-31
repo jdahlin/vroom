@@ -393,6 +393,9 @@ SEMA_BASES = {
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
     'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
+    '__SVUint8_t': 'SveUint8', '__clang_svuint8x2_t': 'SveUint8x2',
+    '__SVBool_t': 'SveBool', '__SVUint32_t': 'SveUint32',
+    '__SVUint64_t': 'SveUint64', '__SVFloat64_t': 'SveFloat64',
     '__builtin_va_list': 'VaList', '__float128': 'Float128',
     # (the library's FILE * is a void * to sema)
     'FILE': 'Void',
@@ -508,6 +511,61 @@ SEMA_VCC = (
      'unsigned int(unsigned int, unsigned int)', '', False),
     ('__builtin_arm_crc32cd', 'ArmCrc32',
      'unsigned int(unsigned int, unsigned long long int)', '', False),
+    # (<arm_sve.h>'s, those that are implemented: scalable-vectors.cpp)
+    ('__builtin_sve_svptrue_pat_b8', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptest_first', 'ArmSve',
+     'bool(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svwhilelt_b8_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svld1_u8', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, unsigned char const*)', '', False),
+    ('__builtin_sve_svdupq_n_u8', 'ArmSve',
+     '__SVUint8_t(' + ', '.join(['unsigned char'] * 16) + ')', '', False),
+    ('__builtin_sve_svlsr_n_u8_x', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, __SVUint8_t, unsigned char)', '', False),
+    ('__builtin_sve_svand_n_u8_x', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, __SVUint8_t, unsigned char)', '', False),
+    ('__builtin_sve_svtbl_u8', 'ArmSve',
+     '__SVUint8_t(__SVUint8_t, __SVUint8_t)', '', False),
+    ('__builtin_sve_svcreate2_u8', 'ArmSve',
+     '__clang_svuint8x2_t(__SVUint8_t, __SVUint8_t)', '', False),
+    ('__builtin_sve_svst2_u8', 'ArmSve',
+     'void(__SVBool_t, unsigned char*, __clang_svuint8x2_t)', '', False),
+    ('__builtin_sve_svcntb_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svcntw_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svcntd_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svptrue_pat_b32', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptrue_pat_b64', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptest_any', 'ArmSve',
+     'bool(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svbrkb_b_z', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svcntp_b32', 'ArmSve',
+     'uint64_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svcntp_b64', 'ArmSve',
+     'uint64_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svwhilelt_b32_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svwhilelt_b64_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svld1_u32', 'ArmSve',
+     '__SVUint32_t(__SVBool_t, uint32_t const*)', '', False),
+    ('__builtin_sve_svld1_u64', 'ArmSve',
+     '__SVUint64_t(__SVBool_t, uint64_t const*)', '', False),
+    ('__builtin_sve_svld1_f64', 'ArmSve',
+     '__SVFloat64_t(__SVBool_t, double const*)', '', False),
+    ('__builtin_sve_svcmpeq_n_u32', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVUint32_t, uint32_t)', '', False),
+    ('__builtin_sve_svcmpeq_n_u64', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVUint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svcmpeq_n_f64', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVFloat64_t, double)', '', False),
     ('__builtin_arm_trap', 'ArmTrap', 'void(unsigned int)', '', False),
     ('__builtin_arm_rsr64', 'ArmRsr64', 'unsigned long long int(char const*)', '',
      False),
@@ -676,9 +734,13 @@ def sema_signature(prototype):
     if variadic:
         parameters.pop()
     types = [sema_type(p) for p in (result, *parameters)]
-    if None in types or len(parameters) > SEMA_MOST_PARAMETERS:
+    if None in types:
         return None
-    return types[0], types[1:], variadic
+    # (the last one listed stands for those after it, when they are alike)
+    listed = types[1:SEMA_MOST_PARAMETERS + 1]
+    if any(t != listed[-1] for t in types[SEMA_MOST_PARAMETERS + 1:]):
+        return None
+    return types[0], listed, len(parameters), variadic
 
 
 def sema_folded(reader):
@@ -700,12 +762,12 @@ def sema_row(row, id_, custom, library):
         signature = sema_signature(prototype)
         if not signature:
             return None
-        returns, types, variadic = signature
-        most = 255 if variadic else len(types)
+        returns, types, count, variadic = signature
+        most = 255 if variadic else count
         fields = [f'.returns = {returns}']
         if types:
             fields.append('.parameters = {{' + ', '.join(types) + '}}')
-        fields += [f'.least = {len(types)}', f'.most = {most}']
+        fields += [f'.least = {count}', f'.most = {most}']
     for attribute, field in (('NoThrow', 'nothrow'),
                              ('Constexpr', 'constexpr_'),
                              ('CustomTypeChecking', 'custom_checked'),
@@ -865,6 +927,11 @@ struct BuiltinDescriptor {{
     /* (of a custom-checked one the rule's) */
     BuiltinType returns = {{}};
     std::array<BuiltinType, {SEMA_MOST_PARAMETERS}> parameters = {{}};
+    /* (the last one stands for those after it) */
+    constexpr const BuiltinType &parameter(size_t i) const
+    {{
+        return parameters[i < parameters.size() ? i : parameters.size() - 1];
+    }}
     /* its arguments: more than `least` are passed to an ellipsis */
     static constexpr uint8_t Unlimited = 255;
     uint8_t least = 0;

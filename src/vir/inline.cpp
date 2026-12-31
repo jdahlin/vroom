@@ -313,6 +313,16 @@ bool group_in_memory(const vir::Function *f, const vir::Insn &call,
                vir::VirGroupMem;
 }
 
+/* ... and has to be copied: the callee may write its parameter, which the
+   caller still has, but for an object it gave away */
+bool group_is_copied(const vir::Function *f, const vir::Insn &call,
+                     uint32_t group)
+{
+    return group_in_memory(f, call, group) &&
+           !(vir::group_flags(f->extra[call.b + 3 + 2 * group]) &
+             vir::GROUP_SCALABLE);
+}
+
 /* the end of the places f's slots propose (SPEC-vir.md 6.8) */
 int64_t slot_places_end(const vir::Function *f)
 {
@@ -387,7 +397,7 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param)
             continue;
-        if (!group_in_memory(f, call, in.a)) {
+        if (!group_is_copied(f, call, in.a)) {
             s.values[k] = argument_of(f, call, in.a, in.b);
             continue;
         }
@@ -593,7 +603,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param)
             continue;
-        if (!group_in_memory(f, call, in.a)) {
+        if (!group_is_copied(f, call, in.a)) {
             /* (the constants made for the copy may have moved the call's own words, not its operands) */
             const vir::Type given =
                 f->insns[argument_of(f, call, in.a, in.b)].type;

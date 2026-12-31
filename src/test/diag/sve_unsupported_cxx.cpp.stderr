@@ -1,0 +1,7 @@
+sve_unsupported_cxx.cpp:5:25: error: vcc does not analyse lowering a function of this return type yet [abi:calls]
+    5 | SVE __clang_svuint8x2_t pair(__SVUint8_t v) { return __builtin_sve_svcreate2_u8(v, v); }
+      |                         ^
+sve_unsupported_cxx.cpp:7:61: error: vcc does not analyse a musttail call with a result in memory yet [ext:clang_musttail]
+    7 | SVE __SVUint32_t tail(__SVUint32_t v) { [[clang::musttail]] return other(v); }
+      |                                                             ^
+2 errors generated.

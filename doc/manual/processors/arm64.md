@@ -53,7 +53,7 @@ int main(void) {
 
 ## SVE and SME
 
-`v++` doesn't use SVE, the vectors whose size depends on the processor. `<arm_sve.h>` has [only a few functions](https://github.com/jdahlin/vroom/issues/2074), and `<arm_sme.h>` only a few that ask about the size of vectors. The assembler knows many of the instructions, so you can write them in [assembly](../assembler-linker.md).
+`v++` doesn't turn loops into SVE, the vectors whose size depends on the processor. In C++, functions can take and return SVE values (`__SVUint32_t`, `__SVBool_t` and the others), called as clang's are, and about 27 of clang's `__builtin_sve_` functions work: the ones V8 uses. C can only pass such values to inline assembly. Unlike clang, `v++` doesn't ask for `target("sve")` or `+sve` around them. `<arm_sve.h>` has [only a few functions](https://github.com/jdahlin/vroom/issues/2074), and `<arm_sme.h>` only a few that ask about the size of vectors. The assembler knows many of the instructions, so you can write them in [assembly](../assembler-linker.md).
 
 ## Options for arm64
 

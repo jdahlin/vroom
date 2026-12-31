@@ -453,7 +453,7 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (auto atomic = type.as_atomic())
         return made_atomic(type, value_initialize(atomic->value(), at));
     /* [ext:gnu_vector_size], [ext:gnu_complex]: 0 in every lane or part */
-    if (type.as_vector() || type.as_complex())
+    if (type.as_vector() || type.as_complex() || type.is_scalable())
         return new (context) ValueInitialized(at, type);
     if (Checked known = initializers_known(at, type); !known)
         return known.failure();

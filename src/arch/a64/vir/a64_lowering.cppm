@@ -17,10 +17,17 @@ namespace codegen
 
 inline constexpr auto A64_VIR_OPERAND_MAX = vir::OPERANDS_MAX;
 
+enum class A64VirScalable : uint8_t { None, Vector, Predicate };
+
 struct A64VirArgument {
     uint8_t reg;
     uint8_t size;
     int32_t stack_offset;
+    /* the word is the address of an SVE object that is in register
+       scalable_number, a z or a p one, or of the result's, in z0 or p0 */
+    A64VirScalable scalable = A64VirScalable::None;
+    uint8_t scalable_number = 0;
+    bool is_scalable_result = false;
 }; /* reg VIR_REGISTER_NONE: at stk */
 
 struct A64VirChain {
@@ -90,6 +97,14 @@ struct A64VirContext {
         ret32{}; /* the function returns a 32-bit integer: the upper half of x0 is unspecified */
     int64_t callee_saved_float_offsets
         [8]; /* the A64_REGISTER_FRAME offsets where d8-d15 are kept (those in o->callee[1]) */
+    /* SVE parameters and the SVE result: where each operand word's object is
+       in the frame (a64_vir_scalable_parameters_store) */
+    common::vector<int64_t> scalable_offsets;
+    bool is_scalable{}; /* a function of the SVE procedure call standard */
+    /* a function of the SVE procedure call standard that calls one that is
+       not: where it keeps z8-z23 and p4-p15 */
+    bool saves_scalable{};
+    int64_t scalable_save_offset{};
     uint32_t
         skip{}; /* an instruction not to lower (the ret after a sibling call), 0 none */
     uint32_t
@@ -299,7 +314,9 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                                   uint32_t *named_float = nullptr);
 bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
-void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs);
+/* scalable: for a function of the SVE procedure call standard */
+void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs,
+                                bool scalable);
 int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
                                            int t);
 int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
@@ -357,6 +374,14 @@ bool a64_vir_chain_info_get(const A64VirContext *context22, uint32_t b,
 bool a64_vir_chain_fold(A64VirContext *context23, uint32_t b, uint32_t i,
                               uint8_t res);
 uint32_t a64_vir_block_chase(A64VirContext *context24, uint32_t t);
+void a64_vir_scalable_access(CodegenContext *e, bool load,
+                             A64VirScalable kind, int number, int base,
+                             int multiple = 0);
+bool a64_vir_signature_is_scalable(const uint32_t *w);
+void a64_vir_scalable_parameters_store(A64VirContext *context);
+void a64_vir_scalable_result_load(A64VirContext *context);
+void a64_vir_scalable_callee_saved(A64VirContext *context, bool restore, int t);
+bool a64_vir_scalable_must_save(const cc::Unit *c, const vir::Function *f);
 void a64_vir_callee_saved_float_save(A64VirContext *context25,
                                            bool restore, int t);
 void a64_vir_return_lower(A64VirContext *context26);

@@ -374,6 +374,8 @@ struct GlobalSymbol {
     uint8_t reference_dropped;
     std::atomic<uint8_t>
         strong_reference; /* some non-weak undefined reference */
+    std::atomic<uint8_t>
+        variant_pcs; /* STO_AARCH64_VARIANT_PCS of some object's symbol, or 0 */
     uint32_t object;      /* defining object, LD_NONE for script */
     uint32_t symbol_index;
     uint32_t

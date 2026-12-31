@@ -70,6 +70,10 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
     if (type.is_externref())
         return context.ill_formed(at, "except.throw",
                                   "cannot throw a WebAssembly reference type");
+    if (type.is_scalable())
+        return context.ill_formed(at, "impl.clang",
+                                  "cannot throw object of sizeless type '{}'",
+                                  type);
     Type object = context.adjusted_parameter(type).unqualified();
     auto pointer = object.as_pointer();
     Type complete = object;

@@ -87,12 +87,18 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         false; /* x8 (a result in memory) or another register: the call reads x0-x8 */
     /* (past the register constraint's operands: in memory, and loaded last) */
     bool late = false;
+    bool is_scalable = false; /* SVE arguments or result */
 
     a64_vir_arguments_assign(f->target, &f->extra[in->b], common::vspan(a, ng),
                              &stk);
     for (uint32_t k = 0; k < ng; k++) {
         uint8_t r = context->operand_registers[1 + k];
 
+        /* (loaded below: their registers may hold what is stored here) */
+        if (a[k].scalable != A64VirScalable::None) {
+            is_scalable = true;
+            continue;
+        }
         if (a[k].reg != vir::VirRegisterNone) {
             if (1 + k >= vir::REGISTER_CONSTRAINT_MAX) {
                 late = true;
@@ -159,7 +165,8 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool musttail =
         in->op == vir::Op::Call && (in->flags & vir::VirInsnFlagCallMusttail);
 
-    if (musttail && late) /* the direct emitter says why */
+    if (musttail && (late || is_scalable ||
+                     context->is_scalable)) /* the direct emitter says why */
         a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
     if (musttail && stk) {
         /* The arguments on the stack, all stored below first (a value may
@@ -181,7 +188,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         }
     }
     if (musttail ||
-        (!stk &&
+        (!stk && !is_scalable &&
          !(e->canary_needed &&
            context->operand_registers[0] != vir::VirRegisterNone) &&
          virbuild_call_is_sibling(context->context, context->function,
@@ -259,6 +266,24 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 a64_vir_register_load(context, a[k].reg,
                                       context->operand_values[1 + k], RX16);
     }
+    /* the SVE result's address, past the call */
+    int64_t result_offset = 0;
+    const bool returns_scalable = is_scalable && ng && a[0].is_scalable_result;
+    const bool keeps_result_address =
+        returns_scalable &&
+        !a64_vir_value_is_constant(f, context->operand_values[1]);
+    if (keeps_result_address) {
+        result_offset = a64_frame_slot_allocate(e, 8, 8);
+        a64_record_emit_memory(
+            e, A64OpSt, 3, 0,
+            a64_vir_operand_general_register(context, 1, RX16),
+            A64RegisterFrame, result_offset);
+    }
+    for (uint32_t k = 0; is_scalable && k < ng; k++)
+        if (a[k].scalable != A64VirScalable::None && !a[k].is_scalable_result)
+            a64_vir_scalable_access(
+                e, true, a[k].scalable, a[k].scalable_number,
+                a64_vir_operand_general_register(context, 1 + k, RX16));
     const bool through_pointer = a64_vir_callee_load(context, in);
     if (through_pointer)
         callee = RX17;
@@ -283,6 +308,15 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         if (!reads_all)
             c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }
+    if (!returns_scalable)
+        return;
+    int address = RX16;
+    if (keeps_result_address)
+        a64_record_emit_memory(e, A64OpLd, 3, 0, address, A64RegisterFrame,
+                               result_offset);
+    else
+        address = a64_vir_operand_general_register(context, 1, RX16);
+    a64_vir_scalable_access(e, false, a[0].scalable, 0, address);
 }
 
 void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
@@ -301,6 +335,13 @@ void a64_vir_parameter_lower(A64VirContext *context, const vir::Insn *in,
     a = VALLOCA(A64VirArgument, ng);
     a64_vir_arguments_assign(f->target, &f->extra[f->signature],
                              common::vspan(a, ng), &stk);
+    if (a[word].scalable != A64VirScalable::None) {
+        if (res != vir::VirRegisterNone)
+            a64_record_emit_immediate(
+                e, A64OpAddi, 1, a64_vir_general_register(res),
+                A64RegisterFrame, context->scalable_offsets[word]);
+        return;
+    }
     if (a[word].reg != vir::VirRegisterNone) {
         if (res != vir::VirRegisterNone && res != a[word].reg)
             a64_vir_fail(context, virbuild_failure(

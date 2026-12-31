@@ -63,6 +63,7 @@ enum class FundamentalType : uint32_t {
     SveMfloat8,
     SveBool,
     SveCount,
+    SveUint8x2,
     Count
 };
 
@@ -130,7 +131,7 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
     {.type = FundamentalType::Externref, .spelling = "__externref_t"},
     /* [impl.clang] the vectors and predicates of Arm's Scalable Vector
        Extension (ACLE, "Sizeless types"): glibc's <math.h> declares functions
-       of them.  They have no size; no value of one is analysed */
+       of them.  They have no size */
     {.type = FundamentalType::SveInt8, .spelling = "__SVInt8_t"},
     {.type = FundamentalType::SveInt16, .spelling = "__SVInt16_t"},
     {.type = FundamentalType::SveInt32, .spelling = "__SVInt32_t"},
@@ -146,6 +147,9 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
     {.type = FundamentalType::SveMfloat8, .spelling = "__SVMfloat8_t"},
     {.type = FundamentalType::SveBool, .spelling = "__SVBool_t"},
     {.type = FundamentalType::SveCount, .spelling = "__SVCount_t"},
+    /* (the one tuple of vectors that is implemented, <arm_sve.h>'s
+       svuint8x2_t) */
+    {.type = FundamentalType::SveUint8x2, .spelling = "__clang_svuint8x2_t"},
 });
 // clang-format on
 

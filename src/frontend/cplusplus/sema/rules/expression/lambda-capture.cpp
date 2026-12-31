@@ -114,6 +114,11 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
     if (type.is_externref())
         return context.ill_formed(at, "impl.clang",
                                   "cannot capture WebAssembly reference");
+    if (type.is_scalable())
+        return context.ill_formed(at, "impl.clang",
+                                  "by-copy capture of variable with "
+                                  "sizeless type '{}'",
+                                  type);
     if (!type.is_complete())
         return context.ill_formed(at, "expr.prim.lambda.capture",
                                   "by-copy capture of variable with "
