@@ -478,6 +478,11 @@ void BackEnd::hack_begin()
 }
 /* the order in which a walk from what the unit made before the threads meets
    the symbols and strings */
+std::string_view BackEnd::hack_name(Symbol s)
+{
+    const auto name = cc::ast_builder_symbol_name(&unit, s.reference());
+    return {name.data(), name.size()};
+}
 void BackEnd::hack_order()
 {
     const cc::HackUnit u = cc::ast_builder_hack(&unit);
@@ -531,7 +536,10 @@ void BackEnd::hack_order()
     for (uint32_t s : rest)
         if (codegen::hack_symbol_is_root(&unit, s))
             roots.append(s);
-    std::sort(roots.data(), roots.data() + roots.size(), by_name);
+    std::sort(roots.data(), roots.data() + roots.size(), [&](uint32_t a, uint32_t b) {
+        const bool x = codegen::hack_symbol_runs_at_start(&unit, a), y = codegen::hack_symbol_runs_at_start(&unit, b);
+        return x != y ? y : x ? a < b : by_name(a, b);
+    });
     const auto from_each = [&](const OwnedArray<uint32_t> &list) {
         for (uint32_t s : list) {
             const uint32_t from = order.size();
@@ -539,6 +547,8 @@ void BackEnd::hack_order()
             walk(from);
         }
     };
+    /* (what runs at the start or the end runs in the order it is written: that
+       of the numbers, which one thread gave) */
     from_each(roots);
     for (uint32_t s : rest)
         if (!of_symbol[s])

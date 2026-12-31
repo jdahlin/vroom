@@ -407,6 +407,17 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_initializer < dynamic_initializers.size()) {
             /* (an initializer may be the first use of a function, and that
                of another variable initialized dynamically) */
+            if (hack_width > 0)
+                std::sort(dynamic_initializers.begin() + next_initializer, dynamic_initializers.end(),
+                          [&](const DynamicInitializer &x, const DynamicInitializer &y) {
+                              if (x.lowered != y.lowered)
+                                  return x.lowered;
+                              if (context.precedes(x.of.definition_where(), y.of.definition_where()))
+                                  return true;
+                              if (context.precedes(y.of.definition_where(), x.of.definition_where()))
+                                  return false;
+                              return back_end.hack_name(x.object) < back_end.hack_name(y.object);
+                          });
             if (!dynamic_initializers[next_initializer].lowered)
                 dynamic_initializer(next_initializer);
             next_initializer++;
@@ -769,6 +780,8 @@ void Lowering::namespace_function(Function f)
         if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);
+        if (hack_width > 0 && (asked_of(f).before_main || asked_of(f).after_main))
+            function_symbol(f); /* (numbered in the order they are written) */
         if (hack_width > 0)
             inline_used.append(f);
         else

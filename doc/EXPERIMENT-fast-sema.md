@@ -245,3 +245,6 @@ runs (medians within 2 %); six cores is `HACK_THREADS=6 -fvcc-threads=6` and `-j
 | CPU, six cores, `-O0` / `-O2` | 3.02 / 4.48 s | 2.12 / 3.52 s | 0.40 / 1.57 s | 5.3x / 2.2x |
 | the program's size, `-O0` / `-O2` | 11.66 / 3.71 MB | 11.69 / 3.70 MB | 2.56 / 2.42 MB | |
 | its own run, `-O0` / `-O2` | 0.43 / 0.11 s | 0.43 / 0.11 s | 0.26 / 0.09 s | 1.6x / 1.3x |
+
+With the object written while functions are generated (`PLAN-parallel-pipeline.md`), six cores: `-O0` 1.27 s and `-O2` 1.49 s
+with the link, against 0.24 and 0.44 s: 5.3x and 3.4x.

@@ -33,6 +33,8 @@ bytes for any number of threads.
    one `Lowering` a thread, its new symbols merged in declaration order.  Bound: 1.80 to 1.16 s.
    *Prototype done* (`HACK_THREADS=N`, with the back end's own `-fvcc-threads=N`): see "Lowering on threads" below.
 2. **Lowering feeds code generation.**  At `-O0` a function is generated as soon as it is lowered, no phase between.
+   *Prototype done, but at the other end*: lowering and code generation each fill six cores already, so what was worth
+   overlapping is code generation and writing the object.  See "Writing while generating" below.
 3. **Instantiated bodies on threads.**  The hard one: declarations, types, specializations and the syntax are appended to
    from everywhere.  Needs tables whose records never move, interning that is safe to share, and one owner for each
    specialization while it is completed.  Diagnostics are put in source order at the end.  Bound: 0.68 s.
@@ -71,7 +73,7 @@ index-cpp, best of six on a shared machine, cores 2-7:
 
 Same bytes from 1 to 6 threads: index-cpp at `-O0` (50 of 50 runs on six) and `-O2` (15 of 15), its 350 tests pass.  Of
 the 4,809 tests of `test/cxx/run`, on 1 and on 4 threads: 70 are refused by both, 4,731 give the same bytes, 8 differ and
-exit with 0 either way.  Those 8 are not yet explained one by one; the likely cause is that whether a constant variable
+exit with 0 either way.  (Later: 2 differ.)  They are not yet explained one by one; the likely cause is that whether a constant variable
 is folded depends on what was lowered before it.  **To solve before this is real code**: such an answer must not depend
 on the order.
 
@@ -79,6 +81,38 @@ Found on the way: `block_bytes` (where a block's stack slots are proposed) is no
 depends on the function lowered before it.  `main` has it too.
 
 Not done: ThreadSanitizer, `-g`, Windows, wasm, and precompiled headers with it.
+
+## Writing while generating: what the prototype does
+- The final order is a walk from the functions that must be written, depth first through what each names; data and strings
+  follow as met, each with the functions it names.  It needs a function's references only once that function is generated,
+  so one thread writes the object along that walk while the others generate.  Where the next function is not there yet it
+  generates one itself.
+- Functions wait on a stack, the first one named on top, so that the threads go about the way the writer goes.
+- The order of the output no longer depends on the whole unit being generated.  index-cpp: 44,335 of 44,335 chunks written
+  on the walk.  Not used with `-S`, `-g`, or for other targets than x86-64 ELF.
+- Between lowering and generation: 3,033 names are sorted instead of 49,249.
+
+| index-cpp, six cores, compiled and linked | before | with it | FTLC |
+|---|---|---|---|
+| `-O0` | 1.36 s | **1.27 s** (1.23 s without the link) | 0.24 s |
+| `-O2` | 1.56 s | **1.49 s** | 0.44 s |
+
+One core: unchanged, 1.84 and 3.15 s.  Of the 1.23 s about 0.94 s is the front end on one core, some 0.05 s the assembler's
+last pass and the ELF file.
+
+**A bug of the first version, found and fixed here**: the walk took the roots by name, so `_GLOBAL__sub_I_x` ran before the
+template variables that it uses.  1 and 4 threads agreed, which was all that was compared.  Now each program is also compared
+with one compiled without threads.
+
+The 4,810 tests of `test/cxx/run`, without threads, on 1 and on 4:
+
+| | `-O0` | `-O2` |
+|---|---|---|
+| same bytes on 1 and 4 threads, same behaviour as without | 4,736 | 4,735 |
+| refused by all three | 70 | 70 |
+| other bytes on 4 than on 1, same behaviour | 2 | 3 |
+| prints uninitialized values, differs from run to run | 1 | 1 |
+| template variables initialized in another order ([basic.start.dynamic]/1 leaves it open) | 1 | 1 |
 
 ## Risks
 - A data race is a miscompile that comes and goes: every step runs under TSan in CI.

@@ -703,6 +703,11 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
     return false;
 }
 
+bool hack_symbol_runs_at_start(cc::Unit *c, uint32_t s)
+{
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    return a->constructor || a->destructor;
+}
 bool hack_symbol_is_root(cc::Unit *c, uint32_t s) { return codegen_symbol_is_root(c, s); }
 
 VFORMAT(2, 3)
