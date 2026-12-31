@@ -184,6 +184,10 @@ enum class BuiltinId : uint8_t {
     Wasm, /* of frontend/wasm-builtins.h; its row is added likewise */
     WasmFunctionTest,
     LaneGeneric,
+    AddressOf,
+    FunctionStart,
+    Masked,
+    DumpStruct,
     Nondeterministic,
     NontemporalStore,
     NontemporalLoad,

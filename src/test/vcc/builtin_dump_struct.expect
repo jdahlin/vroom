@@ -1,0 +1,45 @@
+vtest-expect exit=0
+struct All {
+  _Bool b = 1
+  char c = 97
+  signed char sc = -2
+  unsigned char uc = 3
+  short s = -4
+  unsigned short us = 5
+  int i = -6
+  unsigned int u = 7
+  long l = -8
+  unsigned long ul = 9
+  long long ll = -10
+  unsigned long long ull = 11
+  float f = 1.500000
+  double d = 2.500000
+  long double ld = 3.500000
+  enum E e = 1
+  enum C letter = q
+  unsigned int bits : 3 = 5
+  const char * text = "text"
+  struct Inner inner = {
+    short s = 12
+    const char * text = "inner"
+  }
+  union U both = {
+    int i = 13
+    float f = 0.000000
+  }
+[7]
+[7]
+  int x = 14
+  struct (unnamed) named = {
+    int deep = 0
+  }
+  const int constant = 16
+}
+struct Inner {
+  short s = 1
+  const char * text = "x"
+}
+union U {
+  int i = 13
+  float f = 0.000000
+}

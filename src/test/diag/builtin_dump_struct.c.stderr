@@ -1,0 +1,42 @@
+builtin_dump_struct.c:13:24: error: incomplete type 'struct T' where a complete type is required
+    8 | struct T;
+      |        - forward declaration of 'struct T'
+  ...
+   13 |         __builtin_dump_struct(u, printf);
+      |                               ^
+builtin_dump_struct.c:8:8: note: forward declaration of 'struct T'
+builtin_dump_struct.c:14:24: error: expected pointer to struct as 1st argument to '__builtin_dump_struct', found 'int *'
+   14 |         __builtin_dump_struct(ip, printf);
+      |                               ^
+builtin_dump_struct.c:15:24: error: expected pointer to struct as 1st argument to '__builtin_dump_struct', found 'struct S'
+   15 |         __builtin_dump_struct(sv, printf);
+      |                               ^
+builtin_dump_struct.c:16:28: error: expected a callable expression as 2nd argument to '__builtin_dump_struct', found 'int'
+   16 |         __builtin_dump_struct(&s, i);
+      |                                   ^
+builtin_dump_struct.c:17:26: error: too few arguments to function call, expected 2, have 1
+   17 |         __builtin_dump_struct(&s);
+      |         ~~~~~~~~~~~~~~~~~~~~~   ^
+builtin_dump_struct.c:18:2: error: too many arguments to function call, expected 1, have 2
+   18 |         __builtin_dump_struct(&s, one);
+      |         ^~~~~~~~~~~~~~~~~~~~~ in call to printing function while dumping struct
+builtin_dump_struct.c:18:2: note: in call to printing function while dumping struct
+builtin_dump_struct.c:19:6: error: initializing 'int' with an expression of incompatible type 'void'
+   19 |         int r = __builtin_dump_struct(&s, printf);
+      |             ^   ~~~~~~~~~~~~~~~~~~~~~
+builtin_dump_struct.c:20:8: error: expression is not a string literal
+   20 |         (void)__builtin_allow_runtime_check(text);
+      |               ^
+builtin_dump_struct.c:21:32: error: second argument to __builtin_annotation must be a non-wide string constant
+   21 |         (void)__builtin_annotation(i, text);
+      |                                       ^
+builtin_dump_struct.c:22:29: error: first argument to __builtin_annotation must be an integer
+   22 |         (void)__builtin_annotation(sv, "x");
+      |                                    ^
+builtin_dump_struct.c:23:8: error: cannot take the address of an rvalue of type 'int'
+   23 |         (void)__builtin_addressof(1);
+      |               ^                   ~
+builtin_dump_struct.c:24:8: error: argument must be a function
+   24 |         (void)__builtin_function_start(i);
+      |               ^
+12 errors generated.

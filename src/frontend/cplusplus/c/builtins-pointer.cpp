@@ -266,7 +266,8 @@ static uint32_t clear_padding_build(Context *c, uint32_t pointer, uint32_t loc)
                            type_basic(AstTypeKind::Void), loc);
 }
 
-/* __builtin_launder(p), which is p here, and __builtin_clear_padding(p) */
+/* __builtin_launder(p), which is p here, __builtin_clear_padding(p), and the
+   addresses __builtin_addressof(x) and __builtin_function_start(f) */
 uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,
                                       uint32_t loc)
 {
@@ -280,6 +281,20 @@ uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,
         return args[0];
     /* (clang's __builtin_clear_padding takes no array for its address) */
     const uint32_t at = node_range(c, args[0]).b;
+    if (b->id == BuiltinId::AddressOf)
+        return address_of_build(c, args[0], loc);
+    if (b->id == BuiltinId::FunctionStart) {
+        uint32_t f = args[0];
+        while (node_at(c, f)->op == AstNodeKind::Address ||
+               node_at(c, f)->op == AstNodeKind::Cast)
+            f = node_at(c, f)->a;
+        if (!type_is_function(c, node_at(c, f)->ty)) {
+            report_error(c, loc, "argument must be a function");
+            return node_error_new(c, loc);
+        }
+        return conversion_apply(c, address_of_build(c, f, loc),
+                                type_pointer(c, type_basic(AstTypeKind::Void)));
+    }
     if (b->id == BuiltinId::ClearPadding) {
         if (!clear_padding_check(c, node_at(c, args[0])->ty, at))
             return node_error_new(c, loc);

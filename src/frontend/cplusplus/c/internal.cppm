@@ -1131,6 +1131,10 @@ bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
 /* builtins-float.cpp */
 AstQualifiedType library_float128_type(Context *c, uint32_t id);
 uint32_t builtin_sized_float_build(Context *c, uint32_t id, uint32_t loc);
+/* builtins-masked.cpp */
+uint32_t builtin_masked_build(Context *c, const Builtin *b, uint32_t loc);
+/* builtins-dump.cpp */
+uint32_t builtin_dump_struct_build(Context *c, uint32_t loc);
 /* builtins-pointer.cpp */
 uint32_t builtin_align_build(Context *c, const Builtin *b, uint32_t loc);
 uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,

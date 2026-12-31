@@ -45,6 +45,7 @@ enum class BodyTypeSource : uint8_t {
 /* params, one letter per parameter:
  *   T  the argument converted to __T
  *   S  the argument converted to the signature's type
+ *   L  a string literal
  *   F  a floating argument
  *   U  an unsigned integer argument (__T is its type)
  *   I  an integer argument (__T is its type)
@@ -60,6 +61,9 @@ struct BodyBinding {
     BodyTypeSource type;
     bool stores;
     bool a64_native;
+    /* on arm64, where that is not `text`; "": clang has none there.  A body
+       with one is of the processor, and no other target's. */
+    const char *arm64 = {};
 };
 
 /* x + y + carry-in; the carry out is that of either addition (clang's two uadd.with.overflow) */
@@ -109,7 +113,8 @@ body_bits(const char *spelling, const char *text,
 
 /* a function of the signature's types, its arguments __x, __y and __z */
 static constexpr BodyBinding body_function(const char *spelling,
-                                           const char *params, const char *text)
+                                           const char *params, const char *text,
+                                           const char *arm64 = {})
 {
     return {.spelling = spelling,
             .params = params,
@@ -117,7 +122,8 @@ static constexpr BodyBinding body_function(const char *spelling,
             .text = text,
             .type = BodyTypeSource::Result,
             .stores = false,
-            .a64_native = false};
+            .a64_native = false,
+            .arm64 = arm64};
 }
 
 static const auto body_bindings = std::to_array<const BodyBinding>({
@@ -210,6 +216,47 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
     body_function("__builtin_memset_inline", "SSS",
                   "(void)__builtin_memset(__x, __y, __z)"),
     body_function("__builtin_verbose_trap", "SS", "__builtin_trap()"),
+    /* (clang's passes ask them, and without one the answers are these) */
+    body_function("__builtin_allow_runtime_check", "L", "1"),
+    body_function("__builtin_allow_sanitize_check", "L", "0"),
+    {.spelling = "__builtin_annotation",
+     .params = "IL",
+     .names = "__x __y",
+     .text = "__x",
+     .type = BodyTypeSource::Both,
+     .stores = false,
+     .a64_native = false},
+    body_function("__builtin_extend_pointer", "S",
+                  "(unsigned long long)(__typeof__(sizeof(0)))__x"),
+    body_function("__builtin_frob_return_addr", "S", "__x"),
+    body_function("__builtin_readsteadycounter", "", "0"),
+    /* the unwinder's: the frame's address after the call that made it, the
+       stack pointer's DWARF number, and the registers' sizes by number */
+    body_function("__builtin_dwarf_cfa", "",
+                  "(char *)__builtin_frame_address(0) + 16", ""),
+    body_function("__builtin_dwarf_sp_column", "", "7", "31"),
+    body_function("__builtin_init_dwarf_reg_size_table", "S",
+                  "(void)__builtin_memset(__x, 8, 17)", ""),
+    /* every register a call preserves is saved in the frame */
+    body_function("__builtin_unwind_init", "",
+                  "({ __asm__ __volatile__(\"\" : : : \"rbx\", \"r12\", "
+                  "\"r13\", \"r14\", \"r15\"); })",
+                  "({ __asm__ __volatile__(\"\" : : : \"x19\", \"x20\", "
+                  "\"x21\", \"x22\", \"x23\", \"x24\", \"x25\", \"x26\", "
+                  "\"x27\", \"x28\", \"v8\", \"v9\", \"v10\", \"v11\", "
+                  "\"v12\", \"v13\", \"v14\", \"v15\"); })"),
+    /* FLT_ROUNDS' numbers into the x87's and SSE's control words, or FPCR */
+    body_function(
+        "__builtin_set_flt_rounds", "S",
+        "({ unsigned short __w; unsigned __m, __r = 201u << (__x * 2 + 4) & "
+        "0xc00; __asm__ __volatile__(\"fnstcw %0\" : \"=m\"(__w)); __w = "
+        "(unsigned short)((__w & ~0xc00u) | __r); __asm__ "
+        "__volatile__(\"fldcw %0\" : : \"m\"(__w)); __asm__ "
+        "__volatile__(\"stmxcsr %0\" : \"=m\"(__m)); __m = (__m & ~0x6000u) | "
+        "__r << 3; __asm__ __volatile__(\"ldmxcsr %0\" : : \"m\"(__m)); })",
+        "({ unsigned long __r; __asm__ __volatile__(\"mrs %0, fpcr\" : "
+        "\"=r\"(__r)); __r = (__r & ~0xc00000ul) | (__x - 1ul & 3) << 22; "
+        "__asm__ __volatile__(\"msr fpcr, %0\" : : \"r\"(__r)); })"),
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
@@ -438,6 +485,13 @@ static bool body_integer_check(Context *c, const BodyBinding *k, uint32_t a,
                      body_ordinal(i), tyname(c, t));
         return false;
     }
+    if (!type_is_integer(c, t) &&
+        !strcmp(k->spelling, "__builtin_annotation")) {
+        report_error(c, node_range(c, a).b,
+                     "first argument to __builtin_annotation must be an "
+                     "integer");
+        return false;
+    }
     if (!type_is_integer(c, t) || (!any && type_is_signed(c, t))) {
         report_error(c, node_range(c, a).b,
                      "%s argument must be a scalar %sinteger type (was '%s')",
@@ -457,6 +511,25 @@ static bool body_integer_check(Context *c, const BodyBinding *k, uint32_t a,
     return true;
 }
 
+static bool body_string_check(Context *c, const BodyBinding *k, uint32_t a,
+                              uint32_t loc)
+{
+    const bool annotates = !strcmp(k->spelling, "__builtin_annotation");
+    uint32_t string = a;
+    while (node_at(c, string)->op == AstNodeKind::Cast)
+        string = node_at(c, string)->a;
+    if (node_at(c, string)->op == AstNodeKind::String &&
+        (!annotates || c->strs[node_at(c, string)->a].esz == 1))
+        return true;
+    if (annotates)
+        report_error(c, node_range(c, a).b,
+                     "second argument to __builtin_annotation must be a "
+                     "non-wide string constant");
+    else
+        report_error(c, loc, "expression is not a string literal");
+    return false;
+}
+
 uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
                             const uint32_t *args, uint32_t n, uint32_t loc)
 {
@@ -473,6 +546,14 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
     for (uint32_t i = 0; i < n; i++)
         if (node_is_error(c, args[i]))
             return node_error_new(c, loc);
+    const char *text = k->text;
+    if (k->arm64 && !target_is_x86_64(c)) {
+        text = k->arm64;
+        if (!pp::target_is_arm64(c->o->target) || !*text) {
+            report_error(c, loc, "builtin is not supported on this target");
+            return node_error_new(c, loc);
+        }
+    }
     t = result;
     if (k->type != BodyTypeSource::Result)
         t = ast_type_unqualified(node_at(c, conversion_decay(c, args[0]))->ty);
@@ -495,6 +576,10 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         case 'I':
         case 'U':
             if (!body_integer_check(c, k, a, i))
+                return node_error_new(c, loc);
+            break;
+        case 'L':
+            if (!body_string_check(c, k, a, loc))
                 return node_error_new(c, loc);
             break;
         case 'P':
@@ -562,7 +647,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         c->syms[s].body = value[i];
         symbol_bind(c, s);
     }
-    uint32_t e = body_parse(c, k->text, loc);
+    uint32_t e = body_parse(c, text, loc);
     scope_close_prototype(c);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);

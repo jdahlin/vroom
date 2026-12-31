@@ -646,7 +646,13 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return builtin_align_build(c, b, loc);
     case BuiltinId::Launder:
     case BuiltinId::ClearPadding:
+    case BuiltinId::AddressOf:
+    case BuiltinId::FunctionStart:
         return builtin_object_pointer_build(c, b, loc);
+    case BuiltinId::Masked:
+        return builtin_masked_build(c, b, loc);
+    case BuiltinId::DumpStruct:
+        return builtin_dump_struct_build(c, loc);
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
     case BuiltinId::Popcountg:

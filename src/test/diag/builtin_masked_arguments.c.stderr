@@ -1,0 +1,59 @@
+builtin_masked_arguments.c:8:31: error: too few arguments to function call, expected 2, have 1
+    8 |         (void)__builtin_masked_load(m);
+      |               ~~~~~~~~~~~~~~~~~~~~~  ^
+builtin_masked_arguments.c:9:30: error: 1st argument must be a vector of boolean types (was 'int')
+    9 |         (void)__builtin_masked_load(i,p);
+      |                                     ^
+builtin_masked_arguments.c:10:30: error: 1st argument must be a vector of boolean types (was 'V' (vector of 4 'int' values))
+   10 |         (void)__builtin_masked_load(v,p);
+      |                                     ^
+builtin_masked_arguments.c:11:32: error: 2nd argument must be a scalar pointer
+   11 |         (void)__builtin_masked_load(m,i);
+      |                                       ^
+builtin_masked_arguments.c:12:32: error: 2nd argument must be a scalar pointer
+   12 |         (void)__builtin_masked_load(m,pv);
+      |                                       ^
+builtin_masked_arguments.c:13:32: error: 3rd argument must be a 'int __attribute__((ext_vector_type(4)))' (vector of 4 'int' values)
+   13 |         (void)__builtin_masked_load(m,p,f);
+      |                                       ^
+builtin_masked_arguments.c:14:32: error: 3rd argument must be a 'int __attribute__((ext_vector_type(8)))' (vector of 8 'int' values)
+   14 |         (void)__builtin_masked_load(w,p,v);
+      |                                       ^
+builtin_masked_arguments.c:15:32: error: 3rd argument must be a 'int __attribute__((ext_vector_type(4)))' (vector of 4 'int' values)
+   15 |         (void)__builtin_masked_load(m,p,i);
+      |                                       ^
+builtin_masked_arguments.c:17:37: error: too many arguments to function call, expected at most 3, have 4
+   17 |         (void)__builtin_masked_load(m,p,v,v);
+      |               ~~~~~~~~~~~~~~~~~~~~~        ^
+builtin_masked_arguments.c:18:34: error: too few arguments to function call, expected 3, have 2
+   18 |         (void)__builtin_masked_store(m,v);
+      |               ~~~~~~~~~~~~~~~~~~~~~~    ^
+builtin_masked_arguments.c:19:8: error: last two arguments to '__builtin_masked_store' must have the same type
+   19 |         (void)__builtin_masked_store(m,f,p);
+      |               ^
+builtin_masked_arguments.c:20:35: error: sending 'const int *' to parameter of incompatible type 'int *': type mismatch at 3rd parameter ('const int *' vs 'int *')
+   20 |         (void)__builtin_masked_store(m,v,cp);
+      |                                          ^
+builtin_masked_arguments.c:21:8: error: all arguments to '__builtin_masked_store' must have the same number of elements (was 'M8' (vector of 8 '_Bool' values) and 'V' (vector of 4 'int' values))
+   21 |         (void)__builtin_masked_store(w,v,p);
+      |               ^
+builtin_masked_arguments.c:22:33: error: 2nd argument must be a vector
+   22 |         (void)__builtin_masked_store(m,i,p);
+      |                                        ^
+builtin_masked_arguments.c:23:39: error: 3rd argument must be a 'float __attribute__((ext_vector_type(4)))' (vector of 4 'float' values)
+   23 |         (void)__builtin_masked_expand_load(m,fp,v);
+      |                                              ^
+builtin_masked_arguments.c:24:44: error: 3rd argument must be a scalar pointer
+   24 |         (void)__builtin_masked_compress_store(m,p,v);
+      |                                                   ^
+builtin_masked_arguments.c:25:36: error: 3rd argument must be a scalar pointer
+   25 |         (void)__builtin_masked_gather(m,p,v);
+      |                                           ^
+builtin_masked_arguments.c:27:32: error: 2nd argument must be a vector of integer types (was 'F' (vector of 4 'float' values))
+   27 |         (void)__builtin_masked_gather(m,f,p);
+      |                                       ^
+builtin_masked_arguments.c:28:8: error: all arguments to '__builtin_masked_gather' must have the same number of elements (was 'M8' (vector of 8 '_Bool' values) and 'V' (vector of 4 'int' values))
+   28 |         (void)__builtin_masked_gather(w,v,p);
+      |               ^
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.
