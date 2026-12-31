@@ -10,7 +10,7 @@ vroom is furthest along on x86-64 Linux, where large programs such as Chromium a
 | [Windows with MinGW, x86-64](platforms/mingw.md) | yes | no | `v++` |
 | [WebAssembly, 32-bit and 64-bit](platforms/webassembly.md) | yes | yes | `v++`, or Emscripten with `vlink` |
 
-There's no support for macOS on Intel, 32-bit x86, 32-bit Arm, or RISC-V.
+[Processors](processors.md) says which instructions `v++` uses on each kind of processor. There's no support for macOS on Intel, 32-bit x86, 32-bit Arm, or RISC-V.
 
 ## Compile for another system
 
