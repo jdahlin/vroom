@@ -21,7 +21,7 @@ b0:
 -  v7:i32 = add v3, v5
 -  v8:i32 = add v7, v6
 -  v9:i64 = ext.4s v8
-+  v4:i64 = ext.4s v3
++  v4:i64 = ext.4u v3
 -  ret v9
 +  ret v4
 }

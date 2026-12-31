@@ -224,7 +224,13 @@ constexpr auto shapes = std::to_array<Shape>({
                "select $d, v5, v6|select $d, v5, 1|select $d, v5, 2|"
                "ext.1u v5|ext.1s v5|and $c, 1",
                "eq|ne", "0|1"},
-     .rewritten = {21, 21}},
+     .rewritten = {23, 23}},
+    /* a choice of two constants as steps from a boolean, compared again */
+    {.name = "compare-boolean-steps",
+     .body = "v5:i32 = icmp.slt $x, $y;v6:$T = ext.4u v5;v7:$T = shl v6, $0;"
+             "v8:$T = add v7, $1;v9:i32 = icmp.$2 v8, $3;$r32 v9",
+     .pools = {"0|1|3", "0|2|-1", CONDITIONS, "0|2|3|10"},
+     .rewritten = {360, 360}},
     {.name = "exact-quotient",
      .body = "v8:$T = $0 exact;v9:$T = $1;$r v9",
      .pools = {"sdiv $x, 3|sdiv $x, 8|ashr $x, 3|ashr $x, 1|ashr $x, 30|"
@@ -353,7 +359,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "and $x, 65535|and $x, 2147483647|"
                "lshr $x, 24|ashr $x, 24|select v7, 1, 0|select v7, 1, 256",
                EXTENSIONS},
-     .rewritten = {39, 47}},
+     .rewritten = {40, 47}},
     /* the sign copies of both operands are the result's */
     {.name = "ext-of-bitwise",
      .body = "v7:$T = ext.$0 $x;v8:$T = ext.$1 $y;v9:$T = $2;"
