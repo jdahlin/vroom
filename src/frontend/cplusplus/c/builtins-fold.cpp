@@ -148,8 +148,7 @@ static U128 value_float_bits(const Value &v, common::FloatFormat format,
                              bool is_signed)
 {
     if (v.kind == ValueKind::Integer)
-        return common::float_round(
-            format, common::softfloat_of_integer(v.i, is_signed));
+        return common::float_of_integer(format, v.i, is_signed);
     if (v.ld)
         return v.q;
     return common::softfloat_of_double(v.f);

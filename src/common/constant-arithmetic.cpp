@@ -258,6 +258,12 @@ Unsigned float_round(FloatFormat format, Unsigned v)
     return v;
 }
 
+Unsigned float_of_integer(FloatFormat format, common::Int128 v, bool is_signed)
+{
+    return float_round(format, softfloat_of_integer_with_precision(
+                                   v, is_signed, float_fraction_bits(format)));
+}
+
 FloatResult float_operate(FloatOperation operation, FloatFormat format,
                           FloatRounding rounding, Unsigned a, Unsigned b)
 {

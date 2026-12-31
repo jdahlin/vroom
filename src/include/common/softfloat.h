@@ -379,7 +379,8 @@ inline F128U softfloat_of_double(double d)
            static_cast<F128U>(e - 1023 + 16383) << 112 | m << 60;
 }
 
-/* rounded to binary64 (p 52) or binary32 (p 23): the bits */
+/* rounded to binary64 (p 52) or binary32 (p 23): the bits; a NaN is quieted,
+   and keeps the payload that fits */
 inline uint64_t softfloat_truncate(F128U a, int p, int emax, int bias)
 {
     int s = 0, e = 0, eb = emax == 0x7ff ? 11 : emax == 0x1f ? 5 : 8;
@@ -387,9 +388,9 @@ inline uint64_t softfloat_truncate(F128U a, int p, int emax, int bias)
 
     common::softfloat_unpack(a, &s, &e, &m);
     if (common::softfloat_is_nan(a))
-        return static_cast<uint64_t>(static_cast<F128U>(s) << (p + eb) |
-                                     static_cast<F128U>(emax) << p |
-                                     static_cast<F128U>(1) << (p - 1));
+        return static_cast<uint64_t>(
+            static_cast<F128U>(s) << (p + eb) | static_cast<F128U>(emax) << p |
+            static_cast<F128U>(1) << (p - 1) | (a & Q_M112) >> (112 - p));
     if (common::softfloat_is_infinity(a))
         return static_cast<uint64_t>(static_cast<F128U>(s) << (p + eb) |
                                      static_cast<F128U>(emax) << p);

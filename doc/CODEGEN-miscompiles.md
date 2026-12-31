@@ -84,6 +84,27 @@ Template:
 - **Class**: what is emitted together is decided apart.
 - **Structure**: a group is one record that lists its members, and what is unused is dropped a whole group at a time.
 
+### 2026-12-31 C folds a NaN's payload away
+- **Symptom**: `(float)__builtin_nan("0x123456789abcd")` folded to `7fc00000`; the conversion at run time and clang give `7fc91a2b`.
+  Every conversion between floating types that drops or adds bits, every level and target.
+- **Reduced**: `test/vcc/float_nan_folds.c`; found by comparing 1,300 folded conversions with clang's.
+- **Root cause**: `softfloat_truncate` answered every NaN with the default one.  The analysis kept a payload in binary128 beside it
+  for some paths, so that only a conversion to the narrower type lost it.
+- **Why nothing caught it**: tests ask whether a value is a NaN, not which.
+- **Fix and test**: `softfloat_truncate` keeps the bits that fit, and quiets.  The test fails without it.
+- **Class**: a constant folded by another rule than the instruction's.
+- **Structure**: one conversion for constants (`constant_number_convert` over `common::float_round`), which both front ends' arithmetic is.
+
+### 2026-12-31 C compares a half with an integer beyond its range as if it were finite
+- **Symptom**: `__builtin_islessgreater((_Float16)__builtin_inff(), 100000)` folded to 1; at run time, in C++ and in clang it is 0.
+- **Reduced**: `test/vcc/float_compare_folds.c`.
+- **Root cause**: C's folding compared the integer's exact value, not the value converted to the other operand's type
+  ([C23 6.3.1.8]), which is an infinity.
+- **Why nothing caught it**: the builtins' tests had two floating operands.
+- **Fix and test**: the operand is converted first (`common::float_of_integer`).  The test fails without it.
+- **Class**: a constant folded by another rule than the instruction's.
+- **Structure**: as for the entry above: `vfold_float_compare` is one function for both front ends.
+
 ### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
 - **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.
   Seen on wasm32, `-O1` and up.  Never on main: it came with C's functions inlined on VIR.

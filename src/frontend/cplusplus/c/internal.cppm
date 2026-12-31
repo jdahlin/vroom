@@ -1007,6 +1007,10 @@ int count_leading_zeros_128(U128 x, unsigned bits);
 bool constant_eval(Context *c, uint32_t n, Value *v);
 /* the format of the floating type t */
 common::FloatFormat constant_float_format(Context *c, AstQualifiedType t);
+/* a number in binary128 */
+U128 constant_float128_get(const Value *v, bool sgn);
+bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
+                             AstQualifiedType to);
 uint32_t bit_cast_build(Context *c, uint32_t loc);
 bool bit_cast_value(Context *c, uint32_t n, Value *v);
 bool bit_cast_is_constant(Context *c, uint32_t n);

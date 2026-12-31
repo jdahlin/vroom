@@ -132,6 +132,15 @@ static void floats(void)
 	for (FloatFormat format : {FloatFormat::Binary16, FloatFormat::BFloat16, FloatFormat::Binary32,
 				   FloatFormat::Binary64, FloatFormat::X87Extended, FloatFormat::Binary128})
 		CHECK(common::softfloat_is_nan(common::float_round(format, low)));
+	/* the part of a payload that fits is kept */
+	CHECK(common::float_round(FloatFormat::Binary16, q(__builtin_nan("0x123456789abcd"))) ==
+	      ((common::UInt128)0x7fff92 << 104));
+	/* an integer is rounded once, and one beyond the range is an infinity */
+	CHECK(common::float_of_integer(FloatFormat::Binary32, (1LL << 53) + (1LL << 29) + 1, true) ==
+	      q(0x1.000002p53));
+	CHECK(common::float_of_integer(FloatFormat::Binary16, 65519, true) == q(65504));
+	CHECK(common::softfloat_is_infinity(common::float_of_integer(FloatFormat::Binary16, 65520, true)));
+	CHECK(common::float_of_integer(FloatFormat::Binary64, -1, false) == q(0x1p128));
 	CHECK(!common::float_operate(FloatOperation::Add, FloatFormat::Binary64, FloatRounding::Dynamic, q(1), q(1)).folded);
 	CHECK(common::float_compare(common::Comparison::NotEqual, common::softfloat_quiet_nan(), q(1)));
 	CHECK(!common::float_compare(common::Comparison::GreaterEqual, common::softfloat_quiet_nan(), q(1)));

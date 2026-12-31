@@ -128,6 +128,10 @@ int float_fraction_bits(FloatFormat format);
 /* v rounded to format, to nearest, ties to even */
 common::UInt128 float_round(FloatFormat format, common::UInt128 v);
 
+/* an integer in format, rounded once; one beyond its range is an infinity */
+common::UInt128 float_of_integer(FloatFormat format, common::Int128 v,
+                                 bool is_signed);
+
 /* a operation b, each already a value of format, rounded once to format.
    A NaN operand's payload is kept (the left one's first), quieted, and an
    invalid operation gives the positive quiet NaN, as clang folds. */

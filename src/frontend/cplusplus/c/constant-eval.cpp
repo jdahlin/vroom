@@ -139,23 +139,15 @@ static bool constant_is_float_literal(Context *c, uint32_t n)
     return node_at(c, n)->op == AstNodeKind::FloatNumber;
 }
 
-/* v as a double, a NaN's payload kept */
-static double constant_double_of(U128 q)
-{
-    if (common::softfloat_is_nan(q))
-        return std::bit_cast<double>(common::softfloat_nan_storage(q, 52, 11));
-    return common::softfloat_to_double(q);
-}
-
 /* binary128 folding: a value is exact at that precision (ld) or a double or an integer */
 static void constant_float128_set(Value *v, U128 q)
 {
     v->kind = ValueKind::Float;
     v->ld = true;
     v->q = q;
-    v->f = constant_double_of(q);
+    v->f = common::softfloat_to_double(q);
 }
-static U128 constant_float128_get(const Value *v, bool sgn)
+U128 constant_float128_get(const Value *v, bool sgn)
 {
     if (v->kind == ValueKind::Integer) {
         return common::softfloat_of_integer(v->i, sgn);
@@ -194,6 +186,46 @@ common::FloatFormat constant_float_format(Context *c, AstQualifiedType t)
     default:
         return common::FloatFormat::Binary64;
     }
+}
+
+/* v, a number of type `from`, converted to the type `to`: rounded once, and a
+   NaN quieted ([C23 6.3.1.4], [6.3.1.5]).  False: `to` is no such type. */
+bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
+                             AstQualifiedType to)
+{
+    if (ast_type_unqualified(from) == ast_type_unqualified(to))
+        return true;
+    const bool is_signed = type_is_signed(c, from);
+    if (type_is_integer(c, to)) {
+        I128 i = v->i;
+        if (v->kind == ValueKind::Float) {
+            const U128 q = constant_float128_get(v, true);
+            if (type_kind(c, to) == AstTypeKind::Bool)
+                i = static_cast<I128>(common::softfloat_is_nonzero(q));
+            else
+                i = common::softfloat_to_integer_saturating(
+                    q, static_cast<int>(type_integer_bits(c, to)),
+                    type_is_signed(c, to));
+        }
+        *v = {.kind = ValueKind::Integer, .i = constant_truncate(c, i, to)};
+        return true;
+    }
+    if (!type_is_float(c, to))
+        return false;
+    const common::FloatFormat format = constant_float_format(c, to);
+    U128 q = 0;
+    if (v->kind == ValueKind::Integer) {
+        q = common::float_of_integer(format, v->i, is_signed);
+    } else {
+        q = common::float_round(format, constant_float128_get(v, true));
+        if (common::softfloat_is_nan(q))
+            q |= static_cast<U128>(1) << 111;
+    }
+    *v = {};
+    constant_float128_set(v, q);
+    if (!type_is_float128(c, to))
+        v->ld = false, v->q = 0;
+    return true;
 }
 
 /* x = a op b, one operand floating */
@@ -242,7 +274,7 @@ static bool constant_float_binary(Context *c, const Node *x, const Value *a,
         constant_float128_set(v, q);
     } else {
         v->kind = ValueKind::Float;
-        v->f = constant_double_of(q);
+        v->f = common::softfloat_to_double(q);
     }
     return true;
 }
@@ -1122,77 +1154,19 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         case AstCastKind::IntegerToFloat:
             if (a.kind != ValueKind::Integer)
                 return false;
-            v->kind = ValueKind::Float;
-            v->ice = false;
-            if (type_is_float128(c, to)) {
-                constant_float128_set(
-                    v, common::softfloat_of_integer_with_precision(
-                           a.i, type_is_signed(c, node_at(c, x->a)->ty),
-                           float_precision_bits(c, to)));
-                return true;
-            }
-            if (type_is_signed(c, node_at(c, x->a)->ty)) {
-                v->f = static_cast<double>(a.i);
-            } else {
-                v->f = static_cast<double>(static_cast<U128>(a.i));
-            }
-            if (type_kind(c, to) == AstTypeKind::Bfloat16)
-                v->f = common::bf_to_d(
-                    common::softfloat_to_bfloat16(common::softfloat_of_integer(
-                        a.i, type_is_signed(c, node_at(c, x->a)->ty))));
-            else if (type_kind(c, to) == AstTypeKind::Float16)
-                v->f = common::h_to_d(
-                    common::softfloat_to_half(common::softfloat_of_integer(
-                        a.i, type_is_signed(c, node_at(c, x->a)->ty))));
-            else if (type_kind(c, to) == AstTypeKind::Float) {
-                if (type_is_signed(c, node_at(c, x->a)->ty)) {
-                    v->f = static_cast<double>(static_cast<float>(a.i));
-                } else {
-                    v->f = static_cast<double>(
-                        static_cast<float>(static_cast<U128>(a.i)));
-                }
-            } /* one rounding */
-            return true;
+            return constant_number_convert(c, v, node_at(c, x->a)->ty, to);
         case AstCastKind::FloatToInteger:
             if (a.kind != ValueKind::Float)
                 return false;
-            v->kind = ValueKind::Integer;
-            v->i = constant_truncate(
-                c,
-                common::softfloat_to_integer_saturating(
-                    constant_float128_get(&a, true),
-                    static_cast<int>(type_integer_bits(c, to)),
-                    type_is_signed(c, to)),
-                to);
-            v->ld = false;
+            if (!constant_number_convert(c, v, node_at(c, x->a)->ty, to))
+                return false;
             v->ice = constant_is_float_literal(c, x->a);
             return true;
         case AstCastKind::FloatToFloat:
             if (a.kind != ValueKind::Float)
                 return false;
-            if (a.ld && common::softfloat_is_nan(a.q))
-                a.q |= static_cast<U128>(1) << 111;
             v->ice = false;
-            if (type_is_float128(c, to))
-                constant_float128_set(v, common::softfloat_to_precision(
-                                             constant_float128_get(&a, true),
-                                             float_precision_bits(c, to)));
-            else if (type_kind(c, to) == AstTypeKind::Bfloat16)
-                v->f = common::bf_to_d(common::softfloat_to_bfloat16(
-                    constant_float128_get(&a, true))),
-                v->ld = false;
-            else if (type_kind(c, to) == AstTypeKind::Float16)
-                v->f = common::h_to_d(
-                    common::softfloat_to_half(constant_float128_get(&a, true))),
-                v->ld = false;
-            else if (a.ld && type_kind(c, to) == AstTypeKind::Float)
-                v->f = common::softfloat_to_float(a.q),
-                v->ld = false; /* one rounding */
-            else if (type_kind(c, to) == AstTypeKind::Float)
-                v->f = static_cast<float>(a.f);
-            else
-                v->ld = false; /* f already holds the nearest double */
-            return true;
+            return constant_number_convert(c, v, node_at(c, x->a)->ty, to);
         case AstCastKind::PointerToInteger:
             v->ice = false;
             if (a.kind == ValueKind::Integer)
