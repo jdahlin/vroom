@@ -33,6 +33,24 @@ struct ConstantView {
 class ConstantMemory
 {
   public:
+    /* HACK: what outlives an evaluation: append-only, the threads' together */
+    struct Lasting {
+        OwnedArray<uint64_t> bytes;
+        OwnedArray<ConstantBlock> blocks;
+        OwnedArray<Optional<DeclarationIndex>> owners;
+        OwnedArray<StoredType> infos;
+    };
+    void hack_share(ConstantMemory &with)
+    {
+        lasting = with.lasting;
+    }
+    void hack_reserve()
+    {
+        lasting->bytes.reserve(lasting->bytes.size() + (1u << 20));
+        lasting->blocks.reserve(lasting->blocks.size() + (1u << 18));
+        lasting->owners.reserve(lasting->owners.size() + (1u << 18));
+        lasting->infos.reserve(lasting->infos.size() + (1u << 14));
+    }
     /* an object of the evaluation, on a stack: a variable or a parameter
        of an active call, or a temporary */
     struct Object {
@@ -308,35 +326,37 @@ class ConstantMemory
        was kept: a temporary's lifetime, and its symbol, are of it */
     void own(uint32_t block, DeclarationIndex variable)
     {
-        while (kept_owners.size() <= block)
-            kept_owners.append(none_value);
-        if (!kept_owners[block])
-            kept_owners[block] = variable;
+        HackTypeLock hack;
+        while (lasting->owners.size() <= block)
+            lasting->owners.append(none_value);
+        if (!lasting->owners[block])
+            lasting->owners[block] = variable;
     }
     Optional<DeclarationIndex> owner(uint32_t block) const
     {
-        if (block >= kept_owners.size())
+        if (block >= lasting->owners.size())
             return none_value;
-        return kept_owners[block];
+        return lasting->owners[block];
     }
     ConstantView kept(uint32_t block)
     {
-        return view(kept_bytes, kept_blocks[block]);
+        return view(lasting->bytes, lasting->blocks[block]);
     }
 
     /* [expr.typeid]/1: the number of the type_info object of `type`, one of
        each type for the translation unit's addresses of them */
     uint32_t type_info_number(StoredType type)
     {
-        for (uint32_t i = 0; i < type_infos.size(); i++)
-            if (type_infos[i] == type)
+        HackTypeLock hack;
+        for (uint32_t i = 0; i < lasting->infos.size(); i++)
+            if (lasting->infos[i] == type)
                 return i;
-        type_infos.append(type);
-        return type_infos.size() - 1;
+        lasting->infos.append(type);
+        return lasting->infos.size() - 1;
     }
     StoredType type_info_of(uint32_t number) const
     {
-        return type_infos[number];
+        return lasting->infos[number];
     }
 
     /* [impl.clang] a pointer that is a number (static data's fold), by
@@ -420,6 +440,8 @@ class ConstantMemory
     void restart();
 
   private:
+    Lasting own_lasting;
+    Lasting *lasting = &own_lasting;
     static constexpr uint32_t heap_bit = 1U << 31;
     static ConstantView view(OwnedArray<uint64_t> &arena,
                              const ConstantBlock &block)
@@ -458,12 +480,8 @@ class ConstantMemory
     OwnedArray<uint64_t> heap;
     /* by serial: 1 more than the object's place, 0 of one that has ended */
     OwnedArray<uint32_t> places;
-    OwnedArray<uint64_t> kept_bytes;
-    OwnedArray<ConstantBlock> kept_blocks;
-    OwnedArray<Optional<DeclarationIndex>> kept_owners;
     OwnedArray<uint64_t> numbers;
     OwnedArray<uint8_t> lifetimes;
-    OwnedArray<StoredType> type_infos;
     bool narrow = false;
     OwnedArray<uint64_t> narrow_values;
     unordered_map<uint64_t, uint32_t> narrow_numbers;

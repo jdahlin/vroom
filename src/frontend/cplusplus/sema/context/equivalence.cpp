@@ -61,7 +61,7 @@ static bool same_parameter(const Context &context, Declaration a, Declaration b)
 {
     if (!a.as_variable() || !b.as_variable())
         return false;
-    for (auto r = context.equivalent_requirements; r; r = r->outer)
+    for (auto r = context.hack_requirements[static_cast<uint32_t>(hack_me)]; r; r = r->outer)
         if (a.scope() == r->a && b.scope() == r->b)
             return same_position(a, b);
     return a.scope().kind() == ScopeKind::FunctionParameters &&
@@ -121,10 +121,10 @@ static Equivalence equivalent_requires(const Context &context, Expression a,
         return Equivalence::Different;
     Context::RequirementScopes scopes{.a = a.requirement_scope(),
                                       .b = b.requirement_scope(),
-                                      .outer = context.equivalent_requirements};
+                                      .outer = context.hack_requirements[static_cast<uint32_t>(hack_me)]};
     Restore<Optional<const Context::RequirementScopes &>> compared(
-        context.equivalent_requirements, context.equivalent_requirements);
-    context.equivalent_requirements = scopes;
+        context.hack_requirements[static_cast<uint32_t>(hack_me)], context.hack_requirements[static_cast<uint32_t>(hack_me)]);
+    context.hack_requirements[static_cast<uint32_t>(hack_me)] = scopes;
     Equivalence result = Equivalence::Same;
     auto other = pb.begin();
     for (Parameter parameter : pa) {
@@ -202,7 +202,7 @@ static Equivalence equivalent_positions(const Context &context,
     if (context.equivalent_depths && a.depth == context.equivalent_depths->a &&
         b.depth == context.equivalent_depths->b)
         b.depth = a.depth;
-    if (context.equivalent_by_index && a.pack == b.pack)
+    if (context.hack_by_index[static_cast<uint32_t>(hack_me)] && a.pack == b.pack)
         b.depth = a.depth;
     return same_if(a == b);
 }

@@ -2553,8 +2553,7 @@ void PrebuiltFunctions::locations_append(common::vector<uint32_t> *out) const
         }
 }
 
-void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
-                            const NamedBlocks &named)
+void PrebuiltFunctions::hack_note(uint32_t s, const NamedBlocks &named)
 {
     if (!named.debug_events.empty()) {
         events.push_back(s);
@@ -2576,6 +2575,23 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     written[s] = static_cast<uint8_t>(
         (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1 |
         static_cast<unsigned>(named.stays) << 3);
+}
+
+void PrebuiltFunctions::hack_add(uint32_t s, const vir::Function &made, const NamedBlocks &named, uint32_t cost)
+{
+    hack_note(s, named);
+    unit.functions.emplace_back() = made;
+    unit.function_symbols.push_back(s);
+    by_symbol[s] = unit.functions.size();
+    returns_twice.push_back(0);
+    optimized_costs.push_back(UINT32_MAX);
+    inline_costs.push_back(cost);
+}
+
+void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
+                            const NamedBlocks &named)
+{
+    hack_note(s, named);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);

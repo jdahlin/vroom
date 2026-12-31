@@ -544,7 +544,9 @@ class SourceReader
     bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
     /* (what the values asked for are is not changed by keeping them) */
+  public:
     mutable BigIntegers big_integers;
+  private:
     OperationValue big_binary(BinaryOperator op, ConstantValue left,
                               FundamentalType left_type, ConstantValue right,
                               FundamentalType right_type) const;

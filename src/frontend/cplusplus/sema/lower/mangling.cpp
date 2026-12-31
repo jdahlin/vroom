@@ -1074,7 +1074,7 @@ bool Mangler::template_prefix(Type named)
         return false;
     /* (as substitution() has it) */
     bool levels = named.is_dependent() && signature_depth > 0;
-    Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
+    Restore<bool> by_index(context.hack_by_index[static_cast<uint32_t>(hack_me)], !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
         if (candidate.prefix &&
@@ -1682,7 +1682,7 @@ bool Mangler::substitution(Type written)
     /* (T_ in a member template's constraint is another parameter than in
        its type) */
     bool levels = dependent && signature_depth > 0;
-    Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
+    Restore<bool> by_index(context.hack_by_index[static_cast<uint32_t>(hack_me)], !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
         if (candidate.is_type && !candidate.prefix &&

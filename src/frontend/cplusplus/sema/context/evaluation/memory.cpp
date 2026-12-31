@@ -87,16 +87,17 @@ uint32_t ConstantMemory::keep(uint32_t object)
 {
     if (objects[object].kept)
         return objects[object].kept - 1;
+    HackTypeLock hack;
     ConstantBlock block = objects[object].block;
     uint32_t wanted = footprint(block.size, block.unions);
     uint32_t from = block.at;
-    block.at = kept_bytes.size();
+    block.at = lasting->bytes.size();
     if (wanted)
-        memcpy(kept_bytes.extend(wanted), stack.data() + from,
+        memcpy(lasting->bytes.extend(wanted), stack.data() + from,
                size_t{wanted} * 8);
-    kept_blocks.append(block);
-    objects[object].kept = kept_blocks.size();
-    return kept_blocks.size() - 1;
+    lasting->blocks.append(block);
+    objects[object].kept = lasting->blocks.size();
+    return lasting->blocks.size() - 1;
 }
 
 void ConstantMemory::restart()

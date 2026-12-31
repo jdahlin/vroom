@@ -258,7 +258,7 @@ Analysed<Variable> TemplateRules::parameter_object(Type type, uint32_t block,
 {
     ScratchFrame<TemplateArgument> values(context.scratch);
     values.append(TemplateArgument::of_type(type));
-    ConstantView kept = context.constants.kept(block);
+    ConstantView kept = context.constant_memory().kept(block);
     ObjectValues(context, kept, values).append(type, 0);
     for (TemplateArgument held : values) {
         if (held.kind != TemplateArgumentKind::Value)

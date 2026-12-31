@@ -64,7 +64,7 @@ Optional<Symbol> Lowering::designated_symbol(ConstantAddress address,
         return label_symbol(context.label(address.label()), at);
     case Base::TypeInfo:
         return type_info(context.bound_type(
-            context.constants.type_info_of(address.number())));
+            context.constant_memory().type_info_of(address.number())));
     case Base::VirtualTable:
     case Base::Null:
     case Base::Object:
@@ -80,10 +80,14 @@ Optional<Symbol> Lowering::designated_symbol(ConstantAddress address,
    of external linkage) */
 Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->temporary_symbol(block, at);
+    }
     if (block < kept_objects.size() && kept_objects[block])
         return kept_objects[block];
     /* (made with the object of the variable that extends it) */
-    if (auto owner = context.constants.owner(block)) {
+    if (auto owner = context.constant_memory().owner(block)) {
         (void)variable_symbol(*context.declaration(*owner).as_variable());
         if (block < kept_objects.size() && kept_objects[block])
             return kept_objects[block];
@@ -114,7 +118,7 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
     if (!location && !literal)
         chosen = &temporary_name();
     const OwnedBuffer &name = *chosen;
-    ConstantView kept = context.constants.kept(block);
+    ConstantView kept = context.constant_memory().kept(block);
     Type type = context.bound_type(kept.type);
     Symbol symbol = back_end.object(
         name.data(), name.size(), kept.size, context.layout(type)->alignment,
@@ -178,7 +182,7 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
         if (!address)
             return true;
         uint64_t bits =
-            context.constants.address_at(bytes.data() + place.offset);
+            context.constant_memory().address_at(bytes.data() + place.offset);
         if (!bits)
             return true;
         memset(bytes.data() + place.offset, 0, word_bytes());
@@ -416,7 +420,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         is_held_in_object(type.atomic_value().representation())) {
         contents(
             symbol,
-            context.constants.kept(static_cast<uint32_t>(v.constant_value())),
+            context.constant_memory().kept(static_cast<uint32_t>(v.constant_value())),
             v.where());
         return StaticInitialization::Constant;
     }
@@ -452,11 +456,15 @@ Value Lowering::address_value(uint64_t bits, Location at, FunctionBuilder &b)
 Symbol Lowering::constant_object(uint32_t block, uint32_t alignment,
                                  Location at)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->constant_object(block, alignment, at);
+    }
     while (copied_objects.size() <= block)
         copied_objects.append(none_value);
     if (auto made = copied_objects[block])
         return *made;
-    ConstantView kept = context.constants.kept(block);
+    ConstantView kept = context.constant_memory().kept(block);
     /* (the assembler's local prefix: no symbol of the object file) */
     OwnedBuffer name;
     print(name.get(), ".L__const.", copied_count++);
@@ -484,6 +492,10 @@ bool Lowering::is_mergeable(Type type)
 /* ... the object that stands for it, when `initializer` folds */
 Optional<Symbol> Lowering::merged_constant(Type type, Expression initializer)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->merged_constant(type, initializer);
+    }
     if (!is_mergeable(type))
         return none_value;
     StaticBytes folded;
@@ -508,7 +520,7 @@ Optional<Symbol> Lowering::merged_constant(Type type, Expression initializer)
 void Lowering::copy_constant(uint32_t block, Value to, Location at,
                              FunctionBuilder &b, uint64_t size)
 {
-    ConstantView kept = context.constants.kept(block);
+    ConstantView kept = context.constant_memory().kept(block);
     Type type = context.bound_type(kept.type);
     if (auto c = type.as_class(); c && c->is_empty())
         return;

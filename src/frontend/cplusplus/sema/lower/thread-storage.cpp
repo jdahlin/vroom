@@ -54,6 +54,8 @@ void Lowering::call_each(const OwnedArray<Symbol> &functions,
 
 Optional<Lowering::ThreadVariable> Lowering::thread_variable(Variable v) const
 {
+    if (registry)
+        hack_refused = true;
     for (const ThreadVariable &made : thread_variables)
         if (made.of == v)
             return made;

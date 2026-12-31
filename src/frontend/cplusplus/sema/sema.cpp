@@ -6,6 +6,8 @@
  */
 module;
 
+#include <atomic>
+#include <time.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,6 +33,40 @@ namespace cplusplus::sema
 uint32_t hack_body_time[1 << 22];
 int hack_parts, hack_part, hack_forks = 1, hack_lowerers = 1;
 bool hack_forked;
+constinit thread_local int hack_me;
+constinit thread_local bool hack_refused;
+bool hack_threaded;
+int hack_width = 1;
+std::atomic<int> hack_type_word;
+static std::atomic<int> hack_owner;
+static int hack_depth;
+double hack_waited[hack_most];
+void hack_lock()
+{
+    const int me = hack_me + 1;
+    if (hack_owner.load(std::memory_order_relaxed) == me) {
+        hack_depth++;
+        return;
+    }
+    int none = 0;
+    if (!hack_owner.compare_exchange_strong(none, me, std::memory_order_acquire)) {
+        timespec a{}, b{};
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        do {
+            while (hack_owner.load(std::memory_order_relaxed))
+                __builtin_ia32_pause();
+            none = 0;
+        } while (!hack_owner.compare_exchange_weak(none, me, std::memory_order_acquire));
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        hack_waited[hack_me] += static_cast<double>(b.tv_sec - a.tv_sec) * 1e3 + static_cast<double>(b.tv_nsec - a.tv_nsec) * 1e-6;
+    }
+    hack_depth = 1;
+}
+void hack_unlock()
+{
+    if (!--hack_depth)
+        hack_owner.store(0, std::memory_order_release);
+}
 void hack_number_closures(Context &context)
 {
     /* (the closure types' numbers first, the same in each) */
@@ -212,6 +248,8 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     Measurement analysis(s.options.statistics);
     if (const char *hack = getenv("HACK_PART"))
         sscanf(hack, "%d/%d/%d/%d", &context.part, &context.parts, &context.chunk, &hack_forks);
+    if (const char *hack = getenv("HACK_THREADS"))
+        hack_width = atoi(hack);
     if (const char *hack = getenv("HACK_LOWER")) {
         hack_lowerers = atoi(hack);
         if (strchr(hack, 'e')) /* (Ne: before the instantiations the end of the unit makes) */

@@ -3,6 +3,7 @@
  * order, read by the typed index append gave (index.h), never by an integer.
  */
 #pragma once
+#include "hack-threads.h"
 
 namespace cplusplus::sema
 {
@@ -62,6 +63,10 @@ template <typename I, typename Record> class Table
     void truncate(I first)
     {
         records.resize(first.position());
+    }
+    void hack_reserve(size_t n)
+    {
+        records.reserve(n);
     }
     void clear()
     {

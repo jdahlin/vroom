@@ -605,7 +605,7 @@ uint64_t Lowering::kept_member_pointer(Type type, const uint8_t *bytes) const
     uint64_t held = 0;
     memcpy(&held, bytes, size);
     if (size < 8)
-        return context.constants.address_held(held);
+        return context.constant_memory().address_held(held);
     return held;
 }
 

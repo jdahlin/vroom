@@ -5,6 +5,7 @@ module;
 
 #include "common/hack-phase.h"
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <bit>
 #include <ranges>
@@ -14,6 +15,9 @@ module;
 #include <string_view>
 #include <utility>
 #include "common/fail.h"
+#include "port/task.h"
+#include "port/sync.h"
+#include <time.h>
 
 #include <unistd.h>
 module cplusplus;
@@ -191,11 +195,95 @@ bool Lowering::made_where_used(Function f)
     return defined_where_used(f) || instantiated;
 }
 
+extern constinit thread_local uint32_t hack_job;
+void hack_bodies_drop(uint32_t job);
+static double hack_now()
+{
+    timespec t{};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return static_cast<double>(t.tv_sec) * 1e3 + static_cast<double>(t.tv_nsec) * 1e-6;
+}
+extern double hack_waited[hack_most];
+void Lowering::hack_round(uint32_t &next, Lowering **workers)
+{
+    struct Round {
+        Lowering &main;
+        std::atomic<uint32_t> next;
+        Lowering **workers;
+        OwnedArray<uint32_t> again;
+        std::atomic<uint32_t> active = 0;
+        double busy[hack_most] = {};
+    } round{*this, next, workers, {}, 0, {}};
+    if (port::task_budget() < hack_width)
+        port::task_budget_set(hack_width);
+    const uint32_t first = next;
+    hack_ready = inline_used.size();
+    const double start = hack_now();
+    port::task_parallel_for(static_cast<size_t>(hack_width), hack_width, [](void *arg, size_t i) {
+        Round &r = *static_cast<Round *>(arg);
+        hack_me = static_cast<int>(i) + 1;
+        if (!r.workers[i]) {
+            r.workers[i] = new (common::OwnedPlacement{}, CountedHeap::allocate_zeroed(sizeof(Lowering))) Lowering(r.main.context, r.main.back_end);
+            r.workers[i]->registry = &r.main;
+            r.workers[i]->symbols.resize_zeroed(r.main.context.next_declaration());
+        }
+        Lowering &mine = *r.workers[i];
+        for (;;) {
+            /* (who is at work first: it may append until it is done) */
+            const uint32_t working = r.active.load();
+            uint32_t at = r.next.load();
+            if (at >= std::atomic_ref(r.main.hack_ready).load(std::memory_order_acquire)) {
+                if (!working)
+                    break;
+                port::thread_yield();
+                continue;
+            }
+            r.active++;
+            if (!r.next.compare_exchange_strong(at, at + 1)) {
+                r.active--;
+                continue;
+            }
+            hack_job = at;
+            Function f = r.main.inline_used[at];
+            const double from = hack_now();
+            hack_refused = false;
+            mine.function(f);
+            r.busy[i] += hack_now() - from;
+            if (hack_refused) {
+                hack_bodies_drop(hack_job);
+                HackLock hack;
+                r.again.append(hack_job);
+            }
+            r.active--;
+        }
+        hack_me = 0;
+    }, &round, 0);
+    next = round.next.load();
+    const double met = hack_now();
+    back_end.hack_merge();
+    std::ranges::sort(round.again.data(), round.again.data() + round.again.size());
+    const double merged = hack_now();
+    for (uint32_t job : round.again) {
+        Function f = inline_used[job];
+        function(f);
+    }
+    if (getenv("HACK_ROUNDS")) {
+        fprintf(stderr, "round %u jobs, %u again: threads %.1f merge %.1f again %.1f ms; busy(waited)", next - first, round.again.size(), met - start, merged - met, hack_now() - merged);
+        for (int i = 0; i < hack_width; i++)
+            fprintf(stderr, " %.0f(%.0f)", round.busy[i], hack_waited[i + 1]);
+        fprintf(stderr, "\n");
+    }
+}
+
 static HackPhase h_lowering{"sema-lowering"};
 void Lowering::translation_unit(const char *main_path)
 {
     HackIn hack_in{h_lowering};
     context.main_path = main_path;
+    if (hack_width > 1) {
+        hack_number_closures(context);
+        context.hack_reserve();
+    }
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
     /* HACK: from here on several processes, each with its share of the functions */
@@ -269,8 +357,21 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_initializer = 0;
     uint32_t next_thread = 0;
     uint32_t next_local = 0;
+    Lowering *workers[hack_most] = {};
+    hack_threaded = hack_width > 1;
+    if (hack_threaded) {
+        inline_used.reserve(inline_used.size() + (1u << 20));
+        published.resize_zeroed(context.next_declaration().hashed() + 1);
+        for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+            if (auto made = symbols[DeclarationIndex::numbered(i)])
+                published[i] = made->reference() + 1;
+    }
     /* (each a copy: a body may append to its list) */
     for (;;) {
+        if (hack_threaded && inline_used.size() - next > 32) {
+            hack_round(next, workers);
+            continue;
+        }
         if (next < inline_used.size()) {
             function(inline_used[next++]);
         } else if (next_destructor < destructor_bodies.size()) {
@@ -311,6 +412,7 @@ void Lowering::translation_unit(const char *main_path)
             break;
         }
     }
+    hack_threaded = false;
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
@@ -420,6 +522,10 @@ void Lowering::explicit_variables(Optional<Location> at)
    weak, in each unit that uses it ([abi:vague]) */
 Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->implicit_member(c, destructor, complete);
+    }
     /* (Microsoft's ABI has one constructor for both) */
     if (!c.has_virtual_bases() || (context.microsoft_layout() && !destructor))
         complete = false;
@@ -656,7 +762,10 @@ void Lowering::namespace_function(Function f)
         if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);
-        function(f);
+        if (hack_width > 1)
+            inline_used.append(f);
+        else
+            function(f);
         return;
     }
     if (f.body() && is_kept(asked_of(f)))
@@ -3346,6 +3455,24 @@ void Lowering::refuse_condition_alone(Function f, const OwnedBuffer &name)
 
 Symbol Lowering::function_symbol(Function f)
 {
+    if (registry) {
+        /* (append-only: what is published is read without the lock) */
+        const uint32_t told = std::atomic_ref(registry->published[f.index().hashed()]).load(std::memory_order_acquire);
+        if (told)
+            return *registry->symbols[f.index()];
+        if (!f.builtin_descriptor() && !context.microsoft_layout()) {
+            OwnedBuffer name;
+            SymbolName mangler(context, name.get());
+            mangler.symbol(f);
+            const bool local = unit_local(f, mangler);
+            HackLock hack;
+            if (auto made = registry->symbols[f.index()])
+                return *made;
+            return registry->function_symbol(f, name, local);
+        }
+        HackLock hack;
+        return registry->function_symbol(f);
+    }
     if (auto made = symbols[f.index()])
         return *made;
     /* a builtin of the C library's is a call of its function */
@@ -3367,19 +3494,28 @@ Symbol Lowering::function_symbol(Function f)
     mangler.symbol(f);
     if (context.microsoft_layout())
         refuse_condition_alone(f, name);
+    return function_symbol(f, name, unit_local(f, mangler));
+}
+
+Symbol Lowering::function_symbol(Function f, const OwnedBuffer &name, bool local)
+{
     bool emitted = false;
-    Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
+    Symbol made = variant_symbol(f, local, name, emitted);
     back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
     bool copied = (inlined_alone(f) && f.body() && asked_of(f).always_inline) ||
                   inlined_from_elsewhere(f);
-    if (copied || (emitted && made_where_used(f)))
-        inline_used.append(f);
     symbols[f.index()] = made;
     symbol_attributes(f, made);
     if (!emitted)
         note_signature(f, made);
+    if (copied || (emitted && made_where_used(f)))
+        inline_used.append(f);
+    if (hack_threaded) {
+        std::atomic_ref(published[f.index().hashed()]).store(made.reference() + 1, std::memory_order_release);
+        std::atomic_ref(hack_ready).store(inline_used.size(), std::memory_order_release);
+    }
     return made;
 }
 
@@ -3489,6 +3625,10 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* the C1 symbol of `f`, made once: a call's and the definition's */
 Symbol Lowering::complete_constructor(Function f)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->complete_constructor(f);
+    }
     for (const CompleteStructor &made : complete_structors)
         if (made.function == f)
             return made.symbol;

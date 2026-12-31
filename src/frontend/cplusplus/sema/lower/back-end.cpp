@@ -5,6 +5,7 @@
  */
 module;
 
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -92,6 +93,7 @@ bool BackEnd::aligns_accesses() const
 
 BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 {
+    HackLock hack;
     cc::ast_builder_exceptions_ready(&unit, true);
     uint32_t personality = 0;
     uint32_t begin_catch = 0;
@@ -133,6 +135,7 @@ const char *BackEnd::thread_exit_function() const
 
 void BackEnd::thread_wrapper(Symbol function)
 {
+    HackLock hack;
     if (hides_thread_objects())
         cc::ast_builder_symbol_preserve(&unit, function.reference(),
                                         AstPreserve::Thread);
@@ -177,6 +180,7 @@ static cc::AstQualifiedType untold_function_type(cc::Unit &unit)
 
 void BackEnd::returns_int32(Symbol function)
 {
+    HackLock hack;
     cc::ast_builder_symbol_retype(
         &unit, function.reference(),
         cc::ast_builder_type_function(
@@ -195,6 +199,7 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
 
 uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
 {
+    HackLock hack;
     ConstantWords made{.count = count};
     std::copy_n(words, count, made.words.begin());
     for (const ConstantWords &v : constant_vectors)
@@ -228,6 +233,7 @@ uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
 
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 {
+    HackLock hack;
     cc::AstStorageClass storage{};
     uint32_t flags = 0;
     linkage_flags_of(internal, storage, flags);
@@ -241,6 +247,7 @@ Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 
 Symbol BackEnd::inline_function(const char *name, size_t length, bool internal)
 {
+    HackLock hack;
     if (internal)
         return defined_function(name, length, true);
     cc::AstQualifiedType type = untold_function_type(unit);
@@ -259,6 +266,7 @@ Symbol BackEnd::inline_function(const char *name, size_t length, bool internal)
 Symbol BackEnd::explicitly_instantiated_function(const char *name,
                                                  size_t length)
 {
+    HackLock hack;
     cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolKind::Function, name, length, type,
@@ -273,6 +281,7 @@ Symbol BackEnd::explicitly_instantiated_function(const char *name,
 
 Optional<BackEnd::CpuQuery> BackEnd::x86_cpu_query(const char *name, bool is)
 {
+    HackLock hack;
     cc::AstCpuQuery found{};
     if (!cc::ast_builder_x86_cpu_query(name, is, &found))
         return none_value;
@@ -282,6 +291,7 @@ Optional<BackEnd::CpuQuery> BackEnd::x86_cpu_query(const char *name, bool is)
 
 Symbol BackEnd::declared_function(const char *name, size_t length)
 {
+    HackLock hack;
     cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolKind::Function, name, length, type,
@@ -294,6 +304,7 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
 void BackEnd::signature_note(Symbol function,
                              codegen::gen::Signature &signature)
 {
+    HackLock hack;
     if (!vir::target_is_wasm(target()))
         return;
     uint32_t count = 0;
@@ -305,6 +316,7 @@ void BackEnd::signature_note(Symbol function,
 
 Symbol BackEnd::library_function(std::string_view name)
 {
+    HackLock hack;
     /* [impl.clang]: macOS has exp10 by its reserved name alone */
     if (target() == vir::Target::A64Darwin) {
         if (name == "exp10")
@@ -329,12 +341,14 @@ Symbol BackEnd::library_function(std::string_view name)
 
 void BackEnd::assembler_name(Symbol symbol, std::string_view name)
 {
+    HackLock hack;
     cc::ast_builder_symbol_assembler_name(&unit, symbol.reference(),
                                           name.data(), name.size());
 }
 
 Symbol BackEnd::weak_function(const char *name, size_t length)
 {
+    HackLock hack;
     Symbol made = declared_function(name, length);
     cc::ast_builder_symbol_flags_add(&unit, made.reference(),
                                      cc::AstSymbolFlagWeak |
@@ -344,11 +358,13 @@ Symbol BackEnd::weak_function(const char *name, size_t length)
 
 uint32_t BackEnd::label(const char *name, size_t length)
 {
+    HackLock hack;
     return cc::ast_builder_label(&unit, name, length);
 }
 
 Symbol BackEnd::label_address(uint32_t label)
 {
+    HackLock hack;
     cc::ast_builder_label_address_taken(&unit, label);
     return Symbol(codegen::codegen_label_reference(label));
 }
@@ -369,6 +385,7 @@ uint32_t BackEnd::assembly(const AssemblyText &text,
                            const OwnedArray<CheckedSpan<const char>> &clobbers,
                            const OwnedArray<uint32_t> &labels)
 {
+    HackLock hack;
     OwnedArray<cc::AstBuilderAsmOperand> operand_texts;
     for (const AssemblyOperand &operand : operands) {
         cc::AstBuilderAsmOperand made;
@@ -395,6 +412,7 @@ uint32_t BackEnd::assembly(const AssemblyText &text,
 
 void BackEnd::file_assembly(CheckedSpan<const char> text)
 {
+    HackLock hack;
     cc::ast_builder_file_asm(&unit, assembly_text(text));
 }
 
@@ -406,12 +424,78 @@ bool BackEnd::warns_of_frames() const
 void BackEnd::frame_site(Symbol function, uint32_t location,
                          std::string_view name)
 {
+    HackLock hack;
     cc::ast_builder_frame_site(&unit, function.reference(), location, name);
+}
+
+/* HACK: each worker's log of the bodies it built: append-only, written by its
+   worker alone and published by `count`, so a reader needs no lock */
+struct HackBody {
+    uint32_t symbol, job, cost;
+    bool dropped;
+    vir::Function made;
+    codegen::gen::NamedBlocks named;
+};
+struct HackLog {
+    static constexpr uint32_t chunk = 1024, chunks = 1024;
+    HackBody *at[chunks] = {};
+    std::atomic<uint32_t> count = 0;
+    HackBody &operator[](uint32_t i) const { return at[i / chunk][i % chunk]; }
+};
+static constinit HackLog hack_logs[hack_most];
+constinit thread_local uint32_t hack_job;
+static void hack_body_keep(uint32_t symbol, const vir::Function &body, const codegen::gen::NamedBlocks &named)
+{
+    HackLog &log = hack_logs[hack_me];
+    const uint32_t i = log.count.load(std::memory_order_relaxed);
+    if (i / HackLog::chunk >= HackLog::chunks)
+        common::out_of_memory();
+    if (!log.at[i / HackLog::chunk])
+        log.at[i / HackLog::chunk] = static_cast<HackBody *>(CountedHeap::allocate_zeroed(HackLog::chunk * sizeof(HackBody)));
+    HackBody &b = log[i];
+    b.symbol = symbol;
+    b.job = hack_job;
+    b.cost = vir::inline_cost(&body);
+    b.named = std::move(const_cast<codegen::gen::NamedBlocks &>(named));
+    vir::function_copy(&b.made, &body);
+    log.count.store(i + 1, std::memory_order_release);
+}
+void hack_bodies_drop(uint32_t job)
+{
+    HackLog &log = hack_logs[hack_me];
+    for (uint32_t i = log.count.load(std::memory_order_relaxed); i && log[i - 1].job == job; i--)
+        log[i - 1].dropped = true;
+}
+void BackEnd::hack_merge()
+{
+    codegen::gen::PrebuiltFunctions *functions = codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    struct Place { uint32_t job, log, at; };
+    static uint32_t merged[hack_most];
+    OwnedArray<Place> all;
+    for (uint32_t l = 0; l < hack_most; l++) {
+        const uint32_t end = hack_logs[l].count.load(std::memory_order_acquire);
+        for (uint32_t i = merged[l]; i < end; i++)
+            if (!hack_logs[l][i].dropped)
+                all.append({.job = hack_logs[l][i].job, .log = l, .at = i});
+        merged[l] = end;
+    }
+    std::sort(all.data(), all.data() + all.size(), [](const Place &a, const Place &b) {
+        return a.job != b.job ? a.job < b.job : a.at < b.at;
+    });
+    for (const Place &p : all) {
+        const HackBody &b = hack_logs[p.log][p.at];
+        functions->hack_add(b.symbol, b.made, b.named, b.cost);
+    }
 }
 
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
+    if (hack_me) {
+        hack_body_keep(function.reference(), body, named);
+        return;
+    }
     codegen::gen::PrebuiltFunctions *functions =
         codegen::codegen_prebuilt_functions(&unit, target());
     functions->reduce_note();
@@ -471,6 +555,7 @@ static cc::AstQualifiedType object_type(cc::Unit &unit,
 
 bool BackEnd::has_x86_feature(Symbol function, const char *name)
 {
+    HackLock hack;
     return cc::ast_builder_symbol_has_x86_feature(&unit, function.reference(),
                                                   name);
 }
@@ -541,6 +626,7 @@ BackEnd::stencil(const char *name, InstructionType result,
                  const OwnedArray<InstructionOperand> &operands,
                  Symbol function)
 {
+    HackLock hack;
     OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
     return recorded(
         unit,
@@ -555,6 +641,7 @@ BackEnd::generic_stencil(const char *name,
                          const OwnedArray<InstructionOperand> &operands,
                          Symbol function)
 {
+    HackLock hack;
     OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
     return recorded(unit,
                     cc::ast_builder_x86_generic_operands(
@@ -564,17 +651,20 @@ BackEnd::generic_stencil(const char *name,
 
 void BackEnd::keep(Symbol object)
 {
+    HackLock hack;
     cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
 void BackEnd::keep_with(Symbol object, Symbol function)
 {
+    HackLock hack;
     cc::ast_builder_symbol_with_function(&unit, object.reference(),
                                          function.reference());
 }
 
 void BackEnd::selectany(Symbol symbol)
 {
+    HackLock hack;
     cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
                                      cc::AstSymbolFlagWeak |
                                          cc::AstSymbolFlagComdat);
@@ -582,22 +672,26 @@ void BackEnd::selectany(Symbol symbol)
 
 void BackEnd::imported(Symbol symbol)
 {
+    HackLock hack;
     cc::ast_builder_symbol_imported(&unit, symbol.reference());
 }
 
 void BackEnd::weak(Symbol symbol)
 {
+    HackLock hack;
     cc::ast_builder_symbol_weak(&unit, symbol.reference());
 }
 
 void BackEnd::visibility(Symbol symbol, const char *name)
 {
+    HackLock hack;
     cc::ast_builder_symbol_visibility(&unit, symbol.reference(), name,
                                       strlen(name));
 }
 
 void BackEnd::section(Symbol symbol, const char *name, size_t length)
 {
+    HackLock hack;
     cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
 }
 
@@ -605,6 +699,7 @@ void BackEnd::wasm_names(Symbol function, std::string_view import_module,
                          std::string_view import_name,
                          std::string_view export_name)
 {
+    HackLock hack;
     cc::ast_builder_symbol_wasm_names(&unit, function.reference(),
                                       import_module, import_name, export_name);
 }
@@ -612,6 +707,7 @@ void BackEnd::wasm_names(Symbol function, std::string_view import_module,
 void BackEnd::alias(Symbol symbol, const char *name, size_t length,
                     bool is_ifunc)
 {
+    HackLock hack;
     cc::ast_builder_symbol_alias(&unit, symbol.reference(), name, length,
                                  is_ifunc);
 }
@@ -619,12 +715,14 @@ void BackEnd::alias(Symbol symbol, const char *name, size_t length,
 void BackEnd::target_features(Symbol function, const char *features,
                               size_t length)
 {
+    HackLock hack;
     cc::ast_builder_symbol_target(&unit, function.reference(), features,
                                   length);
 }
 
 void BackEnd::always_inline(Symbol function)
 {
+    HackLock hack;
     cc::ast_builder_symbol_flags_add(&unit, function.reference(),
                                      cc::AstSymbolFlagAlwaysInline);
     codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
@@ -632,12 +730,14 @@ void BackEnd::always_inline(Symbol function)
 
 void BackEnd::inline_written(Symbol function)
 {
+    HackLock hack;
     codegen::codegen_prebuilt_functions(&unit, target())
         ->inline_written_note(function.reference());
 }
 
 void BackEnd::preserve(Symbol function, CallingConvention convention)
 {
+    HackLock hack;
     /* (what AAPCS64's vector variant keeps besides, a caller here saves; no
        such function is defined: Lowering refuses one) */
     if (convention == CallingConvention::Standard ||
@@ -651,6 +751,7 @@ void BackEnd::preserve(Symbol function, CallingConvention convention)
 
 void BackEnd::in_group(Symbol member, const char *name, size_t length)
 {
+    HackLock hack;
     cc::ast_builder_symbol_comdat(&unit, member.reference(), name, length);
 }
 
@@ -662,6 +763,7 @@ bool BackEnd::elf() const
 
 void BackEnd::named(Symbol object)
 {
+    HackLock hack;
     if (is_unoptimized())
         keep(object);
 }
@@ -715,6 +817,7 @@ bool BackEnd::finite_loops() const
 
 void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
 {
+    HackLock hack;
     struct Row {
         SymbolRequest request;
         uint32_t flag;
@@ -752,11 +855,13 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
 bool BackEnd::asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
                                     codegen::gen::Value address, bool names_r12)
 {
+    HackLock hack;
     return b.asm_address_is_direct(&unit, address, names_r12);
 }
 
 void BackEnd::thread_model(Symbol object, ThreadModel model)
 {
+    HackLock hack;
     /* (numbered as the back end's TlsModel) */
     static_assert(static_cast<int>(ThreadModel::GlobalDynamic) ==
                       static_cast<int>(cc::TlsModel::GlobalDynamic) &&
@@ -768,6 +873,7 @@ void BackEnd::thread_model(Symbol object, ThreadModel model)
 
 void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
 {
+    HackLock hack;
     if (first)
         cc::ast_builder_symbol_constructor(&unit, function.reference());
     if (last)
@@ -778,6 +884,7 @@ void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
 
 void BackEnd::run_in_order(const OwnedArray<Symbol> &functions)
 {
+    HackLock hack;
     uint32_t place = 0;
     for (Symbol function : functions)
         cc::ast_builder_symbol_start_order(&unit, function.reference(),
@@ -786,6 +893,7 @@ void BackEnd::run_in_order(const OwnedArray<Symbol> &functions)
 
 OwnedArray<Symbol> BackEnd::names_in(Symbol function)
 {
+    HackLock hack;
     OwnedArray<Symbol> names;
     const vir::Function *body =
         codegen::codegen_prebuilt_functions(&unit, target())
@@ -801,6 +909,7 @@ OwnedArray<Symbol> BackEnd::names_in(Symbol function)
 Symbol BackEnd::declared_object(const char *name, size_t length,
                                 codegen::gen::Scalar scalar)
 {
+    HackLock hack;
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolKind::Variable, name, length,
         object_type(unit, scalar), cc::AstStorageClass::Extern,
@@ -813,6 +922,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
                                codegen::gen::Scalar scalar, int64_t value,
                                bool read_only, ObjectLinkage linkage)
 {
+    HackLock hack;
     cc::AstQualifiedType type = object_type(unit, scalar);
     if (read_only)
         type =
@@ -855,6 +965,7 @@ static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
                        uint32_t alignment, bool constant, ObjectLinkage linkage)
 {
+    HackLock hack;
     cc::AstStorageClass storage{};
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
@@ -881,6 +992,7 @@ BackEnd::thread_address(Symbol object, bool defined,
 
 void BackEnd::align(Symbol object, uint32_t alignment)
 {
+    HackLock hack;
     cc::ast_builder_symbol_align(&unit, object.reference(), alignment);
 }
 
@@ -889,6 +1001,7 @@ void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                        CheckedSpan<const StoredAddress> addresses,
                        Optional<Symbol> before)
 {
+    HackLock hack;
     relocations.resize(0);
     for (const StoredAddress &stored : addresses) {
         uint8_t size = 8;
@@ -911,6 +1024,7 @@ void BackEnd::raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
 void BackEnd::contents(Symbol object, CheckedSpan<const uint8_t> bytes,
                        CheckedSpan<const StoredAddress> addresses)
 {
+    HackLock hack;
     /* (zeros need no bytes: .bss) */
     bool zero = addresses.empty();
     for (uint32_t i = 0; zero && i < bytes.size(); i++)
@@ -921,6 +1035,7 @@ void BackEnd::contents(Symbol object, CheckedSpan<const uint8_t> bytes,
 
 void BackEnd::contents(Symbol object, const ObjectData &data)
 {
+    HackLock hack;
     contents(object, {data.bytes.data(), data.bytes.size()},
              {data.addresses.data(), data.addresses.size()});
 }
@@ -929,6 +1044,7 @@ Symbol BackEnd::defined_data(const OwnedBuffer &name, const ObjectData &data,
                              uint32_t alignment, ObjectLinkage linkage,
                              bool kept)
 {
+    HackLock hack;
     return defined_contents(name.data(), name.size(), data, alignment, true,
                             linkage, kept);
 }
@@ -938,6 +1054,7 @@ Symbol BackEnd::defined_contents(const char *name, size_t length,
                                  bool constant, ObjectLinkage linkage,
                                  bool kept)
 {
+    HackLock hack;
     cc::AstStorageClass storage{};
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
@@ -959,6 +1076,7 @@ Symbol BackEnd::defined_contents(const char *name, size_t length,
 Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
                                uint8_t size)
 {
+    HackLock hack;
     uint8_t kind = lex::LexTokenString;
     if (size == 2)
         kind = lex::LexTokenUtf16String;
@@ -971,6 +1089,7 @@ Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
 Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
                                uint32_t alignment, bool thread)
 {
+    HackLock hack;
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     if (thread)
         flags |= cc::AstSymbolFlagThread;
@@ -984,6 +1103,7 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
 
 Symbol BackEnd::start_function(const char *name, size_t length, bool internal)
 {
+    HackLock hack;
     Symbol made = defined_function(name, length, internal);
     cc::ast_builder_symbol_constructor(&unit, made.reference());
     return made;

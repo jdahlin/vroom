@@ -573,6 +573,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                                                 Expression init,
                                                 bool by_default)
 {
+    HackLock hack;
     if (!context.begin_constant(variable))
         return {.status = EvaluationStatus::NotConstant,
                 .violation = Violation::OutsideLifetime,

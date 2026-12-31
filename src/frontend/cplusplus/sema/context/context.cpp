@@ -4,6 +4,7 @@
  */
 module;
 
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -1375,7 +1376,7 @@ Context::Context(TokenStream &tokens, DiagnosticSink &sink)
       global(current)
 {
     if (pointer_layout().size < sizeof(uint64_t))
-        constants.narrow_addresses();
+        constant_memory().narrow_addresses();
 }
 
 ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
@@ -2630,11 +2631,14 @@ void Context::remember_constant(Variable variable, Optional<uint64_t> value)
     Storage::VariableRecord &record =
         storage.variables[storage.declarations[variable.index()]
                               .detail.variable_record()];
-    record.constant = ConstantState::NotConstant;
+    /* HACK: the value first, then the state in one store: others read it */
+    ConstantState state = ConstantState::NotConstant;
     if (value) {
-        record.constant = ConstantState::Constant;
         record.value = *value;
+        state = ConstantState::Constant;
+        std::atomic_signal_fence(std::memory_order_release);
     }
+    record.constant = state;
 }
 
 /* what a pointer to `member` as a member of its type's class adds to an
@@ -3394,6 +3398,7 @@ Optional<Name> Context::named_after(Declaration unnamed) const
 
 uint32_t Context::unit_number(Declaration unnamed) const
 {
+    HackLock hack;
     if (auto asked = unit_numbers.find(unnamed.index());
         asked != unit_numbers.end())
         return asked->second;
@@ -3546,6 +3551,7 @@ bool Context::same_symbol_name(Declaration left, Declaration right)
 
 uint32_t Context::local_unit_number(Declaration local) const
 {
+    HackLock hack;
     uint32_t number = 0;
     auto function = local.scope().function();
     for (DeclarationIndex asked : local_unit_numbers.of(function)) {

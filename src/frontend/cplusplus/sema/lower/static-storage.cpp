@@ -968,6 +968,10 @@ void Lowering::guard_acquire(Value guard, BlockLabel mine, BlockLabel made,
    destructor's registration and __cxa_guard_release */
 void Lowering::static_local(Variable v, FunctionBuilder &b)
 {
+    if (registry) {
+        hack_refused = failed = true;
+        return;
+    }
     if (!context.layout(v.type())) {
         refuse(v.where(), "stmt.dcl", "lowering a static local of this type");
         return;
@@ -1118,6 +1122,14 @@ void Lowering::every_named_local_defined()
    constexpr variable's, or one defined later; none for another variable */
 Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
+    if (registry) {
+        if (auto made = symbols[v.index()])
+            return made;
+        HackLock hack;
+        auto made = registry->variable_symbol(v);
+        symbols[v.index()] = made;
+        return made;
+    }
     if (auto made = symbols[v.index()])
         return made;
     if (v.storage_duration() != StorageDuration::Static)

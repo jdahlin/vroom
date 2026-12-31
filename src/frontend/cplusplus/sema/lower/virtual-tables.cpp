@@ -53,6 +53,10 @@ Optional<Function> Lowering::key_function(Class c)
    [temp.explicit]/11, which has none of a class without virtual tables), in this one alone, or in each that uses them */
 Lowering::TableHome Lowering::table_home(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->table_home(c);
+    }
     if (auto known = symbols_of(c).home)
         return *known;
     TableHome home = found_table_home(c);
@@ -185,6 +189,10 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
    in each unit that uses it, one kept */
 Symbol Lowering::vtable_symbol(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->vtable_symbol(c);
+    }
     if (auto made = symbols_of(c).vtable)
         return *made;
     OwnedBuffer name;
@@ -215,6 +223,10 @@ Symbol Lowering::vtable_symbol(Class c)
 /* [abi:vtable-ctor-vtt]: the VTT, where the class's virtual tables are */
 Symbol Lowering::vtt_symbol(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->vtt_symbol(c);
+    }
     /* (defines the VTT with it) */
     (void)vtable_symbol(c);
     if (auto made = symbols_of(c).vtt)
@@ -264,6 +276,10 @@ Symbol Lowering::vtt_symbol(Class c)
 /* the class's tables where its key function is defined */
 void Lowering::define_tables(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->define_tables(c);
+    }
     context.uses(c);
     if (context.microsoft_layout()) {
         (void)function_table_symbols(c);
@@ -324,6 +340,10 @@ static uint32_t hierarchy_flags(BaseClass base, SeenBases &seen)
    without one, in each unit that uses it */
 Symbol Lowering::typeinfo_symbol(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->typeinfo_symbol(c);
+    }
     if (auto made = symbols_of(c).typeinfo)
         return *made;
     TypeInfoName spelled(context, Type::of_class(c));
@@ -574,6 +594,10 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
    definition's */
 Symbol Lowering::complete_destructor(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->complete_destructor(c);
+    }
     auto declared = c.provided_destructor();
     bool virtual_bases = c.has_virtual_bases();
     if (auto made = symbols_of(c).complete)
@@ -614,6 +638,10 @@ Symbol Lowering::complete_destructor(Class c)
    ::operator delete(void*, std::size_t) ([expr.delete]/10) */
 Symbol Lowering::deleting_destructor(Class c)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->deleting_destructor(c);
+    }
     if (auto made = symbols_of(c).deleting)
         return *made;
     OwnedBuffer name;
@@ -646,6 +674,10 @@ Symbol Lowering::deleting_destructor(Class c)
    each unit that uses it when the function is */
 Symbol Lowering::thunk_symbol(const VtableComponent &entry)
 {
+    if (registry) {
+        HackLock hack;
+        return registry->thunk_symbol(entry);
+    }
     for (const ThunkBody &made : thunks)
         if (!made.table_slot && made.entry.kind == entry.kind &&
             made.entry.of == entry.of &&

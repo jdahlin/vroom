@@ -134,6 +134,11 @@ class Lowering
     /* every entity of the translation unit's namespaces, in declaration
        order */
     void translation_unit(const char *main_path);
+    /* HACK: the one a worker asks for symbols */
+    Lowering *registry = nullptr;
+    OwnedArray<uint32_t> published;
+    uint32_t hack_ready = 0;
+    void hack_round(uint32_t &next, Lowering **workers);
 
     /* an object of `type` is handled by its address: of class type, a
        vector, or a pointer to member function (two words) */
@@ -1084,6 +1089,7 @@ class Lowering
                              Optional<BaseSubobject> base = none_value);
     static bool unit_local(Declaration entity, const SymbolName &name);
     Symbol function_symbol(Function f);
+    Symbol function_symbol(Function f, const OwnedBuffer &name, bool local);
     /* WebAssembly: `made` is `f`'s symbol (a destructor's variant: the
        complete or deleting one), not defined here: its type, for where its
        address alone is used (BackEnd::signature_note) */

@@ -257,12 +257,25 @@ class Context : public Diagnostics
        a declaration's declarators, ...), in frames of one stack: none
        allocates once it has grown to the deepest nesting met
        (-fcxx-analysis-statistics: its growths, apart from the tables') */
-    Scratch scratch;
+    struct HackScratch {
+        std::array<Scratch, hack_most> of;
+        operator Scratch &() { return of[static_cast<size_t>(hack_me)]; }
+        uint32_t room() const { return of[0].room(); }
+        uint32_t growths() const { return of[0].growths(); }
+    } scratch;
     /* [over.ics.list]: what the ranking under way found of nested lists */
     ListConversions list_conversions;
     /* [expr.const]: the objects of constant evaluation, and the values of
        constant variables of class or array type (evaluation/memory.h) */
-    ConstantMemory constants;
+    std::array<ConstantMemory, hack_most> hack_constants;
+    const ConstantMemory &constant_memory() const
+    {
+        return hack_constants[static_cast<size_t>(hack_me)];
+    }
+    ConstantMemory &constant_memory()
+    {
+        return hack_constants[static_cast<size_t>(hack_me)];
+    }
 
     Context(TokenStream &tokens, DiagnosticSink &sink);
 
@@ -857,10 +870,10 @@ class Context : public Diagnostics
         Scope a, b;
         Optional<const RequirementScopes &> outer;
     };
-    mutable Optional<const RequirementScopes &> equivalent_requirements;
+    mutable std::array<Optional<const RequirementScopes &>, hack_most> hack_requirements;
     /* [abi:mangle.template-param]: while the types of a mangled name are
        compared, whose template parameters are written by their index */
-    bool equivalent_by_index = false;
+    std::array<bool, hack_most> hack_by_index{};
     /* ... one of the two compared was made by substitution, which keeps
        neither redundant parentheses nor where an array bound is evaluated */
     bool equivalent_to_substituted = false;
@@ -2659,6 +2672,7 @@ class Context : public Diagnostics
     /* HACK: the unit in parts: this one, how many, tokens in a chunk */
     int part = 0, parts = 0, chunk = 20000;
     OwnedArray<DeclarationIndex> hack_forced;
+    void hack_reserve() { storage.compound_types.hack_reserve(); big_integers.hack_reserve(); hack_constants[0].hack_reserve(); for (size_t i = 1; i < hack_most; i++) hack_constants[i].hack_share(hack_constants[0]); }
     bool ours(uint32_t token) const { return static_cast<int>(token / static_cast<uint32_t>(chunk) % static_cast<uint32_t>(parts)) == part; }
     /* what is analysed now, several files may go on from
        (Analysis::leading_declarations) */

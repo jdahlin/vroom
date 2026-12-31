@@ -900,6 +900,8 @@ class PrebuiltFunctions
     static void destroy(PrebuiltFunctions *p);
     /* f, built for the front end's symbol s, replaces s's body */
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
+    void hack_add(uint32_t s, const vir::Function &made, const NamedBlocks &named, uint32_t cost);
+    void hack_note(uint32_t s, const NamedBlocks &named);
     bool unprotected(uint32_t s) const;
     /* NamedBlocks::stays */
     bool stays(uint32_t s) const

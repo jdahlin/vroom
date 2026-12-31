@@ -184,7 +184,7 @@ class Evaluator
 {
   public:
     Evaluator(Context &context, EvaluationPurpose purpose)
-        : context(context), memory(context.constants), purpose(purpose),
+        : context(context), memory(context.constant_memory()), purpose(purpose),
           depth_limit(context.constexpr_depth()),
           step_limit(context.constexpr_steps())
     {
