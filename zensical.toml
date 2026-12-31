@@ -291,6 +291,7 @@ nav = [
       ] },
     ] },
     { "Building projects with vbuild" = "manual/vbuild.md" },
+    { "Environment variables" = "manual/environment.md" },
     { "The assembler and the linker" = "manual/assembler-linker.md" },
   ] },
   { "Diagnostics" = [
