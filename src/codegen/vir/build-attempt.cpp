@@ -496,7 +496,8 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
                                 .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
-                                .rounds = INLINE_ROUNDS};
+                                .rounds = INLINE_ROUNDS,
+                                .only_always = e->unit->options->opt < 1};
         DebugCopy copy(e);
         if (e->unit->debug_inline_trees)
             host.locations = &copy;

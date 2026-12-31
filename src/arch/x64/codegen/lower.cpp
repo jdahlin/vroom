@@ -497,7 +497,17 @@ struct HackChunk {
     common::vector<char> bytes;
     common::vector<HackPiece> pieces;
     common::vector<HackPatch> patches;
+    HackShapeState state;
 };
+const HackShapeState *hack_chunk_state(const HackChunk *chunk) { return &chunk->state; }
+void hack_shape_item_append(CodegenContext *e, uint32_t s, const HackShapeState *state)
+{
+    const size_t item = codegen_item_open(e, CodegenItemHackShape);
+    auto *h = static_cast<HackShapeItem *>(codegen_item_room_need(e, sizeof(HackShapeItem)));
+    *h = {.state = state, .count = e->hack_name_count, .own = s};
+    memcpy(codegen_item_room_need(e, e->hack_name_count * 4), e->hack_names, e->hack_name_count * 4);
+    codegen_item_close(e, item);
+}
 static std::atomic<uint32_t> hack_refused[8];
 #ifdef HACK_TIMED
 static struct HackRefusals { ~HackRefusals() { for (int i = 0; i < 8; i++) fprintf(stderr, "PHASE replay-refused-%d 0 %u\n", i, hack_refused[i].load()); } } hack_refusals;
@@ -601,6 +611,7 @@ void x64_hack_chunk_replay(CodegenContext *e, uint32_t s, const HackChunk *was)
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     const size_t start = b->n;
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 16);
+    hack_shape_item_append(e, s, &was->state);
     size_t item = 0;
     for (const HackPiece &p : was->pieces) {
         switch (p.kind) {

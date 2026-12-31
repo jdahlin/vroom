@@ -16,6 +16,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <array>
 
 #include "common/hack-phase.h"
 module codegen;
@@ -303,6 +304,8 @@ int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
 {
     const char *e = p + n;
     HackIn in_phase{h_commit};
+    const HackShapeItem *shape = nullptr;
+    as::HackAssembling began{};
 
     while (p < e) {
         const auto *it = reinterpret_cast<const CodegenItem *>(p);
@@ -350,6 +353,18 @@ int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
             y->flags &= ~obj::EsymSizeExpr;
             break;
         }
+        case CodegenItemHackShape: {
+            shape = reinterpret_cast<const HackShapeItem *>(q);
+            const auto *names = reinterpret_cast<const uint32_t *>(shape + 1);
+            if (!shape->state->asked) {
+                began = as::hack_assembling_begin(context->assembler);
+                break;
+            }
+            if (!shape->state->made) { shape = nullptr; break; }
+            std::array<uint32_t, 256> symbols;
+            for (uint32_t k = 0; k < shape->count; k++) symbols[k] = codegen_commit_symbol_find(context, names[k]);
+            return as::hack_assembled_add(context->assembler, shape->state->made, symbols[0], symbols.data());
+        }
         case CodegenItemBytes:
             if (it->length) {
                 obj::elf_data(context->object,
@@ -363,6 +378,13 @@ int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
         if (r || context->object->has_err || as::is_failed(context->assembler))
             return -1;
         p = q + ((it->length + 7) & ~7u);
+    }
+    if (shape) {
+        const auto *names = reinterpret_cast<const uint32_t *>(shape + 1);
+        std::array<uint32_t, 256> symbols;
+        for (uint32_t k = 0; k < shape->count; k++) symbols[k] = codegen_commit_symbol_find(context, names[k]);
+        shape->state->made = as::hack_assembling_end(context->assembler, began, symbols[0], symbols.data(), shape->count);
+        shape->state->asked = true;
     }
     return 0;
 }

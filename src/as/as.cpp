@@ -14,6 +14,8 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
+#include <atomic>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "obj/obj.h"
@@ -1460,6 +1462,121 @@ int label_define_symbol(as::Context *a, uint32_t y)
     obj::elf_define(a->object, y, a->fragment_current,
                     obj::elf_frag(a->object, a->fragment_current)->size);
     return 0;
+}
+
+/* HACK */
+struct HackAssembled {
+    uint32_t size, fixups, instructions;
+    uint64_t start, end, symbol_size;
+    as::FrameDescription frame;
+    struct Fixup { uint64_t at; uint32_t type, name; obj::ElfVal value; } *fixup; /* name + 1: value.add is names[name] */
+    struct Instruction { as::CfiInstruction as; uint64_t at; } *instruction;
+    uint8_t *bytes;
+};
+static std::atomic<uint32_t> hack_not_kept[8];
+#ifdef HACK_TIMED
+static struct HackNotKept { ~HackNotKept() { for (int i = 0; i < 8; i++) fprintf(stderr, "PHASE assembled-not-kept-%d 0 %u\n", i, hack_not_kept[i].load()); } } hack_not_kept_say;
+#endif
+
+HackAssembling hack_assembling_begin(as::Context *a)
+{
+    const obj::ElfFrag *f = obj::elf_frag(a->object, a->fragment_current);
+    return {.fragment = a->fragment_current, .items = a->variable_items.size(), .fixups = a->object->nfix,
+            .frames = a->frame_descriptions.size(), .instructions = a->cfi_instructions.size(), .align = f->has_align, .at = f->size};
+}
+
+const HackAssembled *hack_assembling_end(as::Context *a, const HackAssembling &was, uint32_t own, const uint32_t *names, uint32_t count)
+{
+    obj::ElfObj *o = a->object;
+    const obj::ElfFrag *f = obj::elf_frag(o, was.fragment);
+    const auto no = [](int why) -> const HackAssembled * { hack_not_kept[why]++; return nullptr; };
+    if (a->fragment_current != was.fragment || a->variable_items.size() != was.items) return no(0);
+    if (f->has_align != was.align || a->in_frame_description || a->dwarf_row_is_pending) return no(1);
+    if (a->frame_descriptions.size() != was.frames + 1) return no(2);
+    const obj::ElfSym *y = obj::elf_symp(o, own);
+    if (y->flags & obj::EsymSizeExpr) return no(3);
+    const uint32_t size = static_cast<uint32_t>(f->size - was.at), fixups = o->nfix - was.fixups, instructions = a->cfi_instructions.size() - was.instructions;
+    HackAssembled made{};
+    made.size = size; made.fixups = fixups; made.instructions = instructions; made.symbol_size = y->size;
+    made.bytes = static_cast<uint8_t *>(malloc(size + 1));
+    made.fixup = static_cast<HackAssembled::Fixup *>(calloc(fixups + 1, sizeof *made.fixup));
+    made.instruction = static_cast<HackAssembled::Instruction *>(calloc(instructions + 1, sizeof *made.instruction));
+    const auto drop = [&](int why) { free(made.bytes); free(made.fixup); free(made.instruction); return no(why); };
+    /* (where in the fragment's chunks byte `at` of the function is) */
+    const auto place = [&](uint64_t at) -> uint8_t * {
+        uint64_t before = 0;
+        for (obj::ElfChunk *c = f->head; c; before += c->used, c = c->next)
+            if (at - before < c->used) return obj::elf_chunk_data(c) + (at - before);
+        return nullptr;
+    };
+    for (uint32_t i = 0; i < size;) {
+        uint64_t before = 0;
+        for (obj::ElfChunk *c = f->head; c; before += c->used, c = c->next) {
+            const uint64_t at = was.at + i;
+            if (at < before || at - before >= c->used) continue;
+            const auto n = static_cast<uint32_t>(std::min<uint64_t>(size - i, c->used - (at - before)));
+            memcpy(made.bytes + i, obj::elf_chunk_data(c) + (at - before), n);
+            i += n;
+            break;
+        }
+    }
+    for (uint32_t i = 0; i < fixups; i++) {
+        const obj::ElfFix &x = reinterpret_cast<const obj::ElfFix *>(o->fixes.base)[was.fixups + i];
+        if (x.frag != was.fragment || x.v.sub || x.off < was.at || x.p != place(x.off)) return drop(4);
+        uint32_t name = 0;
+        for (uint32_t k = 0; k < count && !name; k++)
+            if (names[k] == x.v.add) name = k + 1;
+        const obj::ElfSym *t = obj::elf_symp(o, x.v.add);
+        if (!name && x.v.add && (t->flags & obj::EsymDefined) && t->frag == was.fragment) return drop(5);
+        made.fixup[i] = {x.off - was.at, x.type, name, x.v};
+    }
+    const auto label = [&](uint32_t s) { return obj::elf_symp(o, s)->value - was.at; };
+    for (uint32_t i = 0; i < instructions; i++) {
+        const as::CfiInstruction &c = a->cfi_instructions[was.instructions + i];
+        if (c.escape_bytes) return drop(6);
+        made.instruction[i] = {c, label(c.label)};
+    }
+    made.frame = a->frame_descriptions.back();
+    if (made.frame.has_personality || made.frame.has_lsda) return drop(7);
+    made.start = label(made.frame.start);
+    made.end = label(made.frame.end);
+    auto *kept = static_cast<HackAssembled *>(malloc(sizeof made));
+    *kept = made;
+    return kept;
+}
+
+int hack_assembled_add(as::Context *a, const HackAssembled *was, uint32_t own, const uint32_t *names)
+{
+    obj::ElfObj *o = a->object;
+    const uint32_t fragment = a->fragment_current;
+    const uint64_t at = obj::elf_frag(o, fragment)->size;
+    uint8_t *p = obj::elf_grow(o, fragment, was->size);
+    memcpy(p, was->bytes, was->size);
+    const auto label = [&](uint64_t where) {
+        const uint32_t y = as::label_temporary_define(a);
+        obj::elf_symp(o, y)->value = at + where;
+        return y;
+    };
+    as::FrameDescription frame = was->frame;
+    frame.first_instruction = a->cfi_instructions.size();
+    frame.start = label(was->start);
+    for (uint32_t i = 0; i < was->instructions; i++) {
+        as::CfiInstruction c = was->instruction[i].as;
+        c.label = label(was->instruction[i].at);
+        a->cfi_instructions.push_back(c);
+    }
+    frame.end = label(was->end);
+    a->frame_descriptions.push_back(frame);
+    for (uint32_t i = 0; i < was->fixups; i++) {
+        const HackAssembled::Fixup &x = was->fixup[i];
+        obj::ElfVal v = x.value;
+        if (x.name) v.add = names[x.name - 1];
+        obj::elf_fixup(o, fragment, at + x.at, p + x.at, x.type, v);
+    }
+    obj::ElfSym *y = obj::elf_symp(o, own);
+    y->size = was->symbol_size;
+    y->flags &= ~obj::EsymSizeExpr;
+    return o->has_err ? -1 : 0;
 }
 
 int run(as::Context *a, obj::ElfObj *o, const char *text, size_t len,

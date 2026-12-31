@@ -14,6 +14,7 @@
  * pad).  At a call nothing in the caller catches what leaves the callee, so
  * the callee's pads are copied as they are.
  */
+#include "common/hack-phase.h"
 #include "vir-internal.h"
 #include "vir/alias.h"
 #include "vir/block-frequency.h"
@@ -1775,26 +1776,35 @@ bool never_returns(const vir::Function *g)
     return g->block_count != 0;
 }
 
+static HackPhase h_ip{"inl-pack"}, h_ic{"inl-ends"}, h_ih{"inl-has-site"}, h_ir{"inl-round"}, h_ij{"inl-canon"};
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     ExpandedSizes sizes(host);
     RecursiveFrame frame(host);
     Histories histories;
-    slot_places_pack(f);
+    { HackIn i{h_ip}; slot_places_pack(f); }
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
         frame.round_begin();
-        if (host.never_returns && calls_end(f, host) && !vir::canon(f)) {
+        if (host.never_returns && [&] { HackIn i{h_ic}; return calls_end(f, host); }() && !vir::canon(f)) {
             vir::context_get()->fail = true;
             break;
         }
-        uint32_t n = round_run(f, host, sizes, frame, histories);
+        if (host.only_always) {
+            called_variables_resolve(f);
+            HackIn i{h_ih};
+            if (!has_site(f, host))
+                break;
+        }
+        uint32_t n = 0;
+        { HackIn i{h_ir}; n = round_run(f, host, sizes, frame, histories); }
         if (!n)
             break;
         made += n;
         /* (block_frequencies reads the blocks in their order) */
         if (!has_site(f, host))
             break;
+        HackIn ij{h_ij};
         if (!vir::canon(f))
             vir::context_get()->fail = true;
     }

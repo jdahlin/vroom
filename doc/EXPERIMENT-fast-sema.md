@@ -165,4 +165,14 @@ What is left behind the front end, in the timer build: 210 ms lowering of the 13
 them, 82 ms looking for calls to inline in all, 138 ms in the assembler, 93 of it parsing text (prologues, `.cfi_*`,
 `.size`), 39 ms finishing.  The bytes a shape assembles to could be kept as well.
 
+### ... and its assembled bytes
+The first replay of a shape keeps what assembling it added: bytes, fixups, `.cfi_*` rows, size
+(`hack_assembling_end`); later ones copy that (`hack_assembled_add`).  A function with a jump inside has several
+fragments and is assembled as before (358 shapes).  Timer build: assembling the chunks 138 to 105 ms, of
+which text 93 to 63 ms.  Six interleaved runs, best and median: off 2.02, 2.05 s; items 1.93, 1.96 s; items and
+bytes 1.89, 1.93 s.  23.6 G to 21.6 G instructions.  Objects identical: index-cpp and the 1,186 files above.
+
+Looking for calls to inline is not the 82 ms it seemed: at least 45 ms is inlining `always_inline` functions, which `-O0`
+must do.  Leaving early where there is none gives 6 ms.
+
 No test suite has run on this branch.

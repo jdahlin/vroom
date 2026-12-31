@@ -1108,7 +1108,8 @@ enum {
     CodegenItemSymbolHeader,
     CodegenItemFunctionEnd,
     CodegenItemObjectSize,
-    CodegenItemX64
+    CodegenItemX64,
+    CodegenItemHackShape
 };
 struct CodegenItem {
     uint32_t kind, length;
@@ -1959,6 +1960,14 @@ void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                                    const uint32_t *labels);
 /* func.c */
 void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
+/* HACK: the item after a header: which shape the rest of the chunk is, and its symbols */
+struct HackShapeItem {
+    const struct HackShapeState *state;
+    uint32_t count, own;
+}; /* count references follow */
+struct HackShapeState { mutable const as::HackAssembled *made; mutable bool asked; };
+void hack_shape_item_append(CodegenContext *e, uint32_t s, const HackShapeState *state);
+const HackShapeState *hack_chunk_state(const HackChunk *chunk);
 /* HACK: arch/x64/codegen/lower.cpp */
 const HackChunk *x64_hack_chunk_save(CodegenContext *e, uint32_t s, size_t start);
 void x64_hack_chunk_replay(CodegenContext *e, uint32_t s, const HackChunk *was);
