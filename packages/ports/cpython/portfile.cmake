@@ -18,6 +18,15 @@ if("lto" IN_LIST FEATURES)
         list(APPEND options "LLVM_AR=${AR}")
     endif()
 endif()
+if("shared" IN_LIST FEATURES)
+    # What makes libpython as fast as the interpreter in one piece, for none of which --enable-shared asks: its files call each
+    # other directly (configure has the first with --enable-optimizations), and the thread's state is at a fixed place, not
+    # behind a call of __tls_get_addr.  (The program loads libpython when it starts; a dlopen of it takes of the room that
+    # glibc keeps for such thread-locals)
+    list(APPEND options --enable-shared "CFLAGS_NODIST=-fno-semantic-interposition -ftls-model=initial-exec"
+        "LDFLAGS_NODIST=-fno-semantic-interposition -Wl,-Bsymbolic-functions"
+        "LDFLAGS=-L${CURRENT_INSTALLED_DIR}/lib ${VCPKG_LINKER_FLAGS} -Wl,-rpath,'$$ORIGIN/../lib'")
+endif()
 
 set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(REMOVE_RECURSE "${build}")

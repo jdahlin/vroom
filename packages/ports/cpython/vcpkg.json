@@ -23,6 +23,9 @@
     "lto": {
       "description": "Link-time optimization (--with-lto)"
     },
+    "shared": {
+      "description": "The interpreter in libpython3.so (--enable-shared), which binds its own functions"
+    },
     "tests": {
       "description": "Run `make test` inside the install"
     }

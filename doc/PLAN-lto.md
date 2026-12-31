@@ -173,6 +173,18 @@ which changes with the layout.
 Left in `js` (31.3 million calls, gcc 27.5): `encoder_listencode_list` and `_dict`, which call each other in a circle, are not
 inlined into `encoder_listencode_obj`, `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
 
+CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
+the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:
+
+| | M cycles | `nb`, M instructions |
+|---|---|---|
+| `--enable-shared -fno-semantic-interposition` | 526, 455, 511, 403, 347, 637 | 2159 (2160 without the option) |
+| ... `-Wl,-Bsymbolic-functions` (41,804 calls through stubs, then 4,756) | 512, 444, 489, 401, 360, 619 | 2141 |
+| ... `-ftls-model=initial-exec` (no `__tls_get_addr`) | 426, 381, 416, 364, 305, 519 | 1854 |
+| the interpreter in one piece | 416, 379, 423, 365, 295, 529 | 1853 |
+
+`-fno-semantic-interposition` alone gives 0.1 to 0.3%: as clang, v++ inlines a library's functions without it.
+
 #### Stockfish 2026-12-29
 
 x86-64, its own options (`-O3 -msse4.1 -mpopcnt`), `bench 16 1 10`, 359,960 nodes in all; the least user cycles of 5
