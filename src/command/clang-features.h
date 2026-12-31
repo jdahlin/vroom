@@ -741,6 +741,8 @@ static constexpr OptionTable features(
                     optimization<Optimization::InlineFunctions>),
         Row::toggle("rotate-loops", optimization<Optimization::RotateLoops>,
                     "Put a loop's test at its end"),
+        Row::toggle("reorder-blocks", optimization<Optimization::ReorderBlocks>,
+                    "Put what a branch seldom goes to behind the other blocks"),
         Row::toggle("shrink-wrap", optimization<Optimization::ShrinkWrap>,
                     "Move a prologue to the paths that need it"),
         Row::toggle("vectorize", optimization<Optimization::Vectorize>,

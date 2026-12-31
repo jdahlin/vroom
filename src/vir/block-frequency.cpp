@@ -2,7 +2,8 @@
  * block-frequency.cpp: how often each block runs, from the control flow (include/vir/block-frequency.h).
  *
  * A walk over the blocks in their order, which is a reverse postorder: a block has what the edges from the
- * blocks before it bring and shares it among the edges out of it, one part in 32 to each that leaves its loop.
+ * blocks before it bring and shares it among the edges out of it, one part in 32 to each that leaves its loop,
+ * the rest by the guesses of vir/branch-prediction.h.
  * The head of a loop has as many times what comes in as makes what leaves the loop the same: 32 for a loop with
  * one exit that each round comes to, 8 with four (LLVM's BlockFrequencyInfo: the loop's scale).  That number is
  * found by a walk over each loop alone, the innermost first.  Edges back bring nothing: the number stands for
@@ -10,6 +11,7 @@
  */
 #include "vir-internal.h"
 #include "vir/block-frequency.h"
+#include "vir/branch-prediction.h"
 #include "vir/loops.h"
 
 #include <algorithm>
@@ -44,9 +46,9 @@ class Walk
   public:
     Walk(const vir::Function *f, const vir::Loops &loops,
          const uint32_t *offsets, const uint32_t *successors,
-         uint64_t *frequency)
+         uint64_t *frequency, uint64_t *edges)
         : f(f), loops(loops), offsets(offsets), successors(successors),
-          frequency(frequency)
+          frequency(frequency), edges(edges)
     {
         scale.resize(loops.count);
     }
@@ -112,7 +114,9 @@ class Walk
                 uint64_t part = 0;
                 if (stays != (round == 1))
                     continue;
-                if (stays)
+                if (stays && staying == 2 && jump.op == vir::Op::Brif)
+                    part = guessed(b, i - begin);
+                else if (stays)
                     part = left / staying;
                 else if (!staying) /* (a block that only leaves) */
                     part = frequency[b] / (end - begin);
@@ -124,6 +128,8 @@ class Walk
                     part = std::min(part, left);
                     left -= part;
                 }
+                if (edges)
+                    edges[i] = part;
                 if (to > last)
                     out += part;
                 else if (to > b)
@@ -131,6 +137,17 @@ class Walk
                         std::min(frequency[to] + part, FREQUENCY_MAX);
             }
         return out;
+    }
+
+    /* what of b's frequency goes to its first or second way, both as good for all that the loops say */
+    uint64_t guessed(uint32_t b, uint32_t way) const
+    {
+        const uint32_t first = vir::branch_chance(f, b);
+
+        const uint32_t chance = way ? vir::CHANCE_ONE - first : first;
+
+        return frequency[b] / vir::CHANCE_ONE * chance +
+               frequency[b] % vir::CHANCE_ONE * chance / vir::CHANCE_ONE;
     }
 
     bool leaves(uint32_t inner, uint32_t to) const
@@ -142,13 +159,13 @@ class Walk
     const vir::Function *f;
     const vir::Loops &loops;
     const uint32_t *offsets, *successors;
-    uint64_t *frequency;
+    uint64_t *frequency, *edges; /* edges: null when nobody asks */
     common::Owned<common::vector<uint64_t>> scale;
 };
 
 } // namespace
 
-bool block_frequencies(vir::Function *f, uint64_t *frequency)
+bool block_frequencies(vir::Function *f, uint64_t *frequency, uint64_t *edges)
 {
     vir::Context *x = vir::context_get();
     vir::Loops loops{};
@@ -156,7 +173,7 @@ bool block_frequencies(vir::Function *f, uint64_t *frequency)
     if (!vir::loops_build(f, &loops) ||
         !vir::successors_build(f, x->bs[0], x->sc))
         return false;
-    Walk(f, loops, x->bs[0], x->sc, frequency).run();
+    Walk(f, loops, x->bs[0], x->sc, frequency, edges).run();
     return true;
 }
 

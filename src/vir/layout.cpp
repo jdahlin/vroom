@@ -1,19 +1,22 @@
 /*
  * layout.c: block placement shared by the lowerings: chase blocks that only jump, order blocks,
- * rotate tested loop headers below their bodies, and decide which entry tests to duplicate
- * (include/vir/layout.h).
+ * rotate tested loop headers below their bodies, put what is seldom reached behind the rest, and decide
+ * which entry tests to duplicate (include/vir/layout.h).
  *
  * The order is the one the code is emitted in: loops stay contiguous, a loop whose header is only a
  * test is rotated so the back edge is the conditional branch, and `chase` skips empty blocks so that
- * a branch targets the real destination.  The module allocates nothing (the caller owns the arrays,
- * f->block_count entries each) and emits no CPU code: the lowering still emits its own instructions and edge
+ * a branch targets the real destination.  The caller owns the arrays,
+ * f->block_count entries each; the module emits no CPU code: the lowering still emits its own instructions and edge
  * copies from this plan.  -fno-rotate-loops turns rotation off.  A lowering that follows the plan
  * without duplicating the test on entry edges when vir_layout_duplicate asks produces wrong
  * control flow.
  */
 #include "vir-internal.h"
+#include "vir/block-frequency.h"
 #include "vir/layout.h"
 #include "common/span.h"
+#include "common/vector.h"
+#include <algorithm>
 
 namespace vir
 {
@@ -248,9 +251,129 @@ static void layout_step_first(const vir::LayoutState &state,
         position[state.order[p]] = p;
 }
 
-void layout_order(const vir::Function *f, const vir::Loops *lp,
-                  const uint32_t *chase, bool rotate, uint32_t *order,
-                  uint32_t *position, uint32_t *rotation)
+/*
+ * Blocks behind the others that stand between a block and where it mostly jumps to:
+ *
+ *     b:   if (p) goto way                    b:   if (!p) goto seldom
+ *     seldom: ...                       =>    way: ...
+ *     way: ...                                ...
+ *                                             seldom: ...; goto way
+ *
+ * or the second of two arms, which the first one jumps over.  A run of blocks moves where that takes jumps away: b
+ * goes over it more often than into it and from its end on to the way together, by the guesses of
+ * vir/branch-prediction.h.  What else enters or leaves the run jumps as before.  A run that moves is looked
+ * through in the same way after the others, and its blocks stand behind them.
+ */
+class SeldomLast
+{
+  public:
+    SeldomLast(const vir::LayoutState &state, const uint32_t *position)
+        : state(state), f(state.function), position(position),
+          offsets(vir::context_get()->bs[0]), run(vir::context_get()->bs[1]),
+          moved(vir::context_get()->bs[2])
+    {
+    }
+
+    /* the first `count` blocks of the order; returns how many of them stay */
+    uint32_t place(vir::Function *function, uint32_t count)
+    {
+        frequency.resize(f->block_count);
+        edges.resize(size_t{f->block_count} * 2 + f->extra_count + 1);
+        if (!vir::block_frequencies(function, frequency.data(), edges.data()) ||
+            !vir::successors_build(function, offsets, vir::context_get()->sc))
+            return count;
+        std::fill_n(run, count, uint32_t{0});
+        runs.push_back({.from = 0, .to = count});
+        uint32_t written = 0, stay = count;
+        for (uint32_t r = 0; r < runs.size(); r++) {
+            for (uint32_t p = runs[r].from; p < runs[r].to; p++) {
+                if (run[p] != r)
+                    continue;
+                moved[written++] = state.order[p];
+                if (is_emitted(p))
+                    leave(r, p);
+            }
+            if (!r)
+                stay = written;
+        }
+        memcpy(state.order, moved, size_t{count} * sizeof *moved);
+        return stay;
+    }
+
+  private:
+    struct Run {
+        uint32_t from, to; /* its places in the order */
+    };
+
+    bool is_emitted(uint32_t p) const
+    {
+        return !state.order[p] || state.chase[state.order[p]] == state.order[p];
+    }
+
+    /* how often block b goes to block `to`, whose place that is */
+    uint64_t goes(uint32_t b, uint32_t to) const
+    {
+        const uint32_t *successors = vir::context_get()->sc;
+        uint64_t often = 0;
+
+        for (uint32_t i = offsets[b]; i < offsets[b + 1]; i++)
+            if (state.chase[successors[i]] == to)
+                often += edges[i];
+        return often;
+    }
+
+    /* what stands between the block at place p of run r and where it mostly goes becomes a run of its own */
+    void leave(uint32_t r, uint32_t p)
+    {
+        const vir::Insn &out =
+            f->insns[vir::block_terminator(f, state.order[p])];
+        uint32_t from = p + 1;
+
+        while (from < runs[r].to && (run[from] != r || !is_emitted(from)))
+            from++;
+        if (from == runs[r].to)
+            return;
+        if (out.op == vir::Op::Br)
+            leave_for(r, p, from, state.chase[out.a]);
+        else if (out.op == vir::Op::Brif &&
+                 !leave_for(r, p, from, state.chase[out.b]))
+            leave_for(r, p, from, state.chase[out.c]);
+    }
+
+    /* the same for one way of the block, whose next emitted one is at `from`; false: it stays */
+    bool leave_for(uint32_t r, uint32_t p, uint32_t from, uint32_t way)
+    {
+        const uint32_t b = state.order[p], to = position[way];
+
+        if (!way || to <= from || to >= runs[r].to || run[to] != r ||
+            state.rotation[way] != vir::BLOCK_NONE)
+            return false;
+        uint32_t last = to - 1;
+        while (run[last] != r || !is_emitted(last))
+            last--;
+        const uint64_t over = goes(b, way), into = goes(b, state.order[from]) +
+                                                   goes(state.order[last], way);
+        /* (a move makes the code longer, by a jump back and long ones there: not for a trifle) */
+        if (over < vir::BLOCK_FREQUENCY_ENTRY / 32 || over - over / 8 <= into)
+            return false;
+        for (uint32_t q = from; q < to; q++)
+            if (run[q] == r)
+                run[q] = runs.size();
+        runs.push_back({.from = from, .to = to});
+        return true;
+    }
+
+    const vir::LayoutState &state;
+    const vir::Function *f;
+    const uint32_t *position;
+    uint32_t *offsets, *run, *moved; /* run: per place, the run it is in */
+    common::Owned<common::vector<uint64_t>> frequency, edges;
+    common::Owned<common::vector<Run>> runs;
+};
+
+uint32_t layout_order(vir::Function *f, const vir::Loops *lp,
+                      const uint32_t *chase, bool rotate, bool reorder,
+                      uint32_t *order, uint32_t *position, uint32_t *rotation)
 {
     vir::LayoutState state = {.function = f,
                               .loops = lp,
@@ -291,6 +414,11 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
         order[hot + p] = cold[p];
     for (uint32_t p = 0; p < n; p++)
         position[order[p]] = p;
+    if (reorder)
+        hot = SeldomLast(state, position).place(f, hot);
+    for (uint32_t p = 0; p < n; p++)
+        position[order[p]] = p;
+    return hot;
 }
 
 bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,

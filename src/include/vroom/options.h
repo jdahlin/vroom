@@ -343,6 +343,7 @@ enum class Optimization : uint8_t {
     Inlining,        /* calls of functions that need not be inlined */
     InlineFunctions, /* the same, where nothing was said of Inlining */
     RotateLoops,
+    ReorderBlocks,
     ShrinkWrap,
     Vectorize,
     SlpVectorize,

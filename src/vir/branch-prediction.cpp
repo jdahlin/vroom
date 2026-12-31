@@ -1,0 +1,154 @@
+/*
+ * branch-prediction.cpp: which way a branch goes, guessed from the code alone (include/vir/branch-prediction.h).
+ *
+ * What the source says (`likely`) and a cold block decide.  Else each of these rules that holds is evidence:
+ *
+ *  - a pointer is not null;
+ *  - a number is not negative, and not equal to a constant other than 0 and 1;
+ *  - a way that returns a null pointer or a negative number reports an error, which is rare;
+ *  - a way that calls a function, or that returns, is taken less often than the one that goes on.
+ *
+ * The rules are Ball and Larus's ("Branch Prediction for Free", PLDI 1993), their chances GCC's (predict.def,
+ * measured on SPEC), and several that hold are combined as Wu and Larus do ("Static Branch Frequency and Program
+ * Profile Analysis", MICRO 1994): p q / (p q + (1 - p) (1 - q)).  The numbers are integers, the same on every
+ * host.  Loops are left to the caller: vir/block-frequency.cpp knows them.
+ */
+#include "vir-internal.h"
+#include "vir/alias.h"
+#include "vir/branch-prediction.h"
+
+namespace vir
+{
+
+namespace
+{
+
+/* the chances, in parts of CHANCE_ONE, that a rule is right */
+constexpr uint32_t EXPECTED = 1014;        /* the source's word: GCC's 99 % */
+constexpr uint32_t POINTER = 717;          /* 70 % */
+constexpr uint32_t NOT_NEGATIVE = 655;     /* 64 % */
+constexpr uint32_t NOT_EQUAL = 676;        /* 66 % */
+constexpr uint32_t NULL_RETURN = 932;      /* 91 % */
+constexpr uint32_t NEGATIVE_RETURN = 1004; /* 98 % */
+constexpr uint32_t CALL = 686;             /* 67 % */
+constexpr uint32_t RETURN = 676;           /* 66 % */
+
+/* a way that only jumps on is followed over so many blocks to a return */
+constexpr uint32_t JUMPS_MAX = 3;
+
+uint32_t combine(uint32_t p, uint32_t q)
+{
+    const uint32_t both = p * q, neither = (CHANCE_ONE - p) * (CHANCE_ONE - q);
+
+    return static_cast<uint32_t>(uint64_t{both} * CHANCE_ONE /
+                                 (uint64_t{both} + neither));
+}
+
+/* the chance that the condition of `out` is not zero */
+uint32_t condition_chance(const vir::Function *f, const vir::Insn &out)
+{
+    const vir::Insn &test = f->insns[out.a];
+    int64_t bound = 0;
+
+    if (test.op != vir::Op::Icmp ||
+        !vir::alias::signed_constant(f, test.b, &bound))
+        return CHANCE_ONE / 2;
+    const vir::Insn &value = f->insns[test.a];
+    const bool is_pointer =
+        value.type == vir::Type::Ptr || value.op == vir::Op::P2i;
+    switch (static_cast<vir::IntCondition>(test.flags & 15)) {
+    case vir::IntCondition::Eq:
+        if (is_pointer)
+            return bound ? CHANCE_ONE / 2 : CHANCE_ONE - POINTER;
+        /* (0 and 1: a boolean, of which nothing is known) */
+        return bound == 0 || bound == 1 ? CHANCE_ONE / 2
+                                        : CHANCE_ONE - NOT_EQUAL;
+    case vir::IntCondition::Ne:
+        if (is_pointer)
+            return bound ? CHANCE_ONE / 2 : POINTER;
+        return bound == 0 || bound == 1 ? CHANCE_ONE / 2 : NOT_EQUAL;
+    case vir::IntCondition::Slt:
+    case vir::IntCondition::Sle:
+        return bound >= -1 && bound <= 1 ? CHANCE_ONE - NOT_NEGATIVE
+                                         : CHANCE_ONE / 2;
+    case vir::IntCondition::Sgt:
+    case vir::IntCondition::Sge:
+        return bound >= -1 && bound <= 1 ? NOT_NEGATIVE : CHANCE_ONE / 2;
+    default:
+        return CHANCE_ONE / 2;
+    }
+}
+
+struct Way {
+    bool calls = false, returns = false;
+    uint32_t error =
+        0; /* the chance that a way that returns this is not taken; 0: no error */
+};
+
+/* what the way from b to block `to` does, as far as it is this branch's alone */
+Way way_look(const vir::Function *f, uint32_t to)
+{
+    Way way;
+    uint32_t passed =
+        0; /* what the jump to `to` hands it, in f->extra; 0: none known */
+
+    for (uint32_t n = 0; n < JUMPS_MAX; n++) {
+        const vir::Block &k = f->blocks[to];
+        /* (where other ways come in, only what is returned there tells of this one) */
+        const bool alone = k.predecessor_count == 1;
+        if (!alone && k.insn_count - k.parameter_count != 1)
+            break;
+        for (uint32_t i = k.first; alone && i < k.first + k.insn_count; i++)
+            way.calls = way.calls || f->insns[i].op == vir::Op::Call;
+        const vir::Insn &last = f->insns[vir::block_terminator(f, to)];
+        if (last.op == vir::Op::Ret) {
+            way.returns = true;
+            uint32_t value = f->extra[last.c] ? f->extra[last.c + 1] : 0;
+            int64_t number = 0;
+            if (passed && value >= k.first &&
+                value < k.first + k.parameter_count)
+                value = f->extra[passed + value - k.first];
+            if (value && vir::alias::signed_constant(f, value, &number)) {
+                if (f->insns[value].type == vir::Type::Ptr && !number)
+                    way.error = NULL_RETURN;
+                else if (f->insns[value].type != vir::Type::Ptr && number < 0)
+                    way.error = NEGATIVE_RETURN;
+            }
+            break;
+        }
+        if (last.op != vir::Op::Br)
+            break;
+        passed = last.c;
+        to = last.a;
+    }
+    return way;
+}
+
+} // namespace
+
+uint32_t branch_chance(const vir::Function *f, uint32_t b)
+{
+    const vir::Insn &out = f->insns[vir::block_terminator(f, b)];
+    const bool first_cold = f->blocks[out.b].flags & vir::VirBlockFlagCold,
+               second_cold = f->blocks[out.c].flags & vir::VirBlockFlagCold;
+
+    if (out.flags & vir::VirInsnFlagLikely)
+        return EXPECTED;
+    if (out.flags & vir::VirInsnFlagUnlikely)
+        return CHANCE_ONE - EXPECTED;
+    if (first_cold != second_cold)
+        return first_cold ? CHANCE_ONE - EXPECTED : EXPECTED;
+    uint32_t chance = condition_chance(f, out);
+    const Way first = way_look(f, out.b), second = way_look(f, out.c);
+    if (first.error != second.error)
+        chance = first.error > second.error
+                     ? combine(chance, CHANCE_ONE - first.error)
+                     : combine(chance, second.error);
+    if (first.calls != second.calls)
+        chance = combine(chance, first.calls ? CHANCE_ONE - CALL : CALL);
+    if (first.returns != second.returns)
+        chance = combine(chance, first.returns ? CHANCE_ONE - RETURN : RETURN);
+    return chance;
+}
+
+} // namespace vir

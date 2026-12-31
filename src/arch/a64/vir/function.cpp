@@ -507,6 +507,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         .block_label = a64_vir_context.labels,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
+        .reorder = e->unit->options->optimize.reorder_blocks,
         .operand_value = a64_vir_context.operand_values,
         .operand_reg = a64_vir_context.operand_registers,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &a64_vir_context.skip,

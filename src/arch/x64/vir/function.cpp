@@ -112,7 +112,7 @@ static void vx_target_loop_align(void *ctx)
                         codegen::x64_loop_alignment);
 }
 
-/* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
+/* The epilogue in front of the seldom reached and the cold blocks, so that the last block that returns falls into it: only
    where something returned before them.  (Windows' unwinder and an interrupt handler's want it at the end.) */
 static bool vx_target_before_cold(void *ctx, uint32_t b)
 {
@@ -1035,6 +1035,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         .block_label = x64_vir_context.label,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
+        .reorder = e->unit->options->optimize.reorder_blocks,
         .skip_at = &x64_vir_context.skip,
         .row = e->unit->options->debug ? x64_dbgrow : NULL, .row_e = e);
     codegen::debug_points_lower(e, &x64_vir_context.drv, x64_vir_debug_mark,

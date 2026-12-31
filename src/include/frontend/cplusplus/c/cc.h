@@ -612,6 +612,8 @@ struct Optimizations {
     bool inline_functions;
     /* the lowering puts a loop's test at its end */
     bool rotate_loops;
+    /* what a branch seldom goes to stands behind the other blocks */
+    bool reorder_blocks;
     /* the prologue moves to the paths that need a frame */
     bool shrink_wrap;
     /* the loop vectorizer (vir/pass/vectorize.cpp) */
