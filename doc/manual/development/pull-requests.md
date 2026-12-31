@@ -32,14 +32,18 @@ Read all the comments before you answer the first one. Reviewers can be wrong, s
 
 Fix what's right. If a suggestion goes against [the rules for the code](code.md), say so in one line and move on. If it's a good idea about something else, [write an issue](issues.md) instead of making the pull request larger.
 
+Close each thread when you've pushed the fix or answered. If the pull request only changes documentation, fix what's wrong and don't let the rest hold it up.
+
 ## Merging and after
 
-GitHub can merge it for you when the required tests pass:
-
-```sh
-gh pr merge --merge --auto
-```
+The owner of vroom decides what's merged, and when. If you're an AI agent, get the pull request ready and stop there, unless the owner has told you to merge it.
 
 [The rest of the tests](https://github.com/jdahlin/vroom/blob/main/.github/workflows/postmerge.yml) start when your change is in: macOS, all of Windows, WebAssembly, and the sanitizers. Look at [the results](https://github.com/jdahlin/vroom/actions) afterwards. If your change broke one, it's yours to fix.
 
-Every night, [a longer run](https://github.com/jdahlin/vroom/blob/main/.github/workflows/nightly.yml) builds real projects and thousands of random programs.
+Every night, [a longer run](https://github.com/jdahlin/vroom/blob/main/.github/workflows/nightly.yml) builds real projects and thousands of random programs. Its summary in the morning says what's newly broken. You can also start one yourself, for example with only the random programs:
+
+```sh
+gh workflow run nightly.yml -f only=random -f seed=7
+```
+
+The other choices are `tests`, `packages`, and `all`.

@@ -14,11 +14,13 @@ Give the issue a title that says what the user sees. "`v++` crashes on an empty 
 
 Resist guessing about the cause. A wrong guess sends people to the wrong place. If you're sure, link to the line.
 
+Give it two [labels](https://github.com/jdahlin/vroom/labels): `bug` or `enhancement`, and the `area:` that it's about. The website has forms that remind you of all this. The command `gh issue create` skips them, so there you have to remember it yourself.
+
 ## Before you send it
 
-Try it with the newest version, and search the closed issues too. If somebody has already reported it, add your example there.
+Try it with the newest version. If you've only read the code, write "By reading, not reproduced" under Today. Search the closed issues too. If somebody has already reported it, add your example there.
 
-One issue has one problem. If you've found five, write five. They'll be fixed by different people at different times.
+One issue has one problem. If you've found five, write five. They'll be fixed by different people at different times. And if the problem is in a change that you're still working on, fix it there instead.
 
 ## While it's open
 
