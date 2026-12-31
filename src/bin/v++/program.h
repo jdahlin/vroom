@@ -25,6 +25,8 @@ struct Runner {
     /* nothing of this process comes after the command: what its files took is
        given back as soon as they are read */
     bool process_ends = false;
+    /* where the command's one compile stops, in a session of its own */
+    vroom::HeaderBoundary *boundary = nullptr;
 };
 
 /* `line`'s words may name response files.  Returns clang's exit status */

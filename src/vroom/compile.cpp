@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <utility>
 
 #include "arch/wasm/as/wasmas.h"
 #include "arch/wasm/features.h"
@@ -21,9 +22,9 @@
 #include "codegen/emit.h"
 #include "common/buffer.h"
 #include "common/digest.h"
-#include "frontend/cplusplus/owned.h"
 #include "common/fail.h"
 #include "common/hash-table.h"
+#include "frontend/cplusplus/owned.h"
 #include "compile-options.h"
 #include "compile-target.h"
 #include "depfile.h"
@@ -114,6 +115,8 @@ struct Compile {
     bool replays_headers = false;       /* SessionOptions::replays_headers */
     bool is_last = false;               /* CompileRun::is_last */
     codegen::LinkUnit *saved = nullptr; /* CompileRun::unit */
+    HeaderBoundary *boundary = nullptr; /* CompileRun::boundary, until it was
+                                           reached */
     common::Buffer link_job = {};       /* what the link compiles the unit by */
     CompileTarget target;
     Storage storage;
@@ -500,6 +503,78 @@ static void saved_unit_compile(Compile &compile, const cc::Options &options)
     codegen::codegen_built_unit_close(unit);
 }
 
+/* ---- the header boundary (vroom/header-boundary.h) ---- */
+
+/* Only a job that has made and opened nothing before its source: what a process
+   forked at the stop writes to must be its own */
+static bool stops_at_boundary(const Compile &compile)
+{
+    const CompileJob &job = compile.job;
+    return std::holds_alternative<CxxOptions>(job.source.language) &&
+           (job.action == CompileAction::Object ||
+            job.action == CompileAction::Check) &&
+           !compile.precompiles && !compile.saved &&
+           !job.codegen.settings.at_link_time &&
+           job.inspection == InspectionOptions{} &&
+           !job.preprocessor.includes_listed && !job.source.is_module_file;
+}
+
+namespace
+{
+struct AtBoundary {
+    Compile &compile;
+    cc::Options &options;
+};
+} // namespace
+
+/* cplusplus::CompileOptions::boundary */
+static void boundary_reached(void *context, const char **path,
+                             const char **definitions)
+{
+    const auto &at = *static_cast<const AtBoundary *>(context);
+    Compile &compile = at.compile;
+    HeaderBoundary &boundary = *compile.boundary;
+    compile.boundary = nullptr;
+    /* (files that the unit may not include: its own __COUNTER__ begins at 0) */
+    if (pp::names_time_or_main(compile.unit) ||
+        (boundary.watch && pp::counter_value(compile.unit)))
+        boundary.missed = true;
+
+    Diagnostics so_far;
+    records_collect(*pp::diagnostics(compile.unit), so_far);
+    compile.messages.give(so_far);
+    common::Owned<common::vector<const char *>> read, absent;
+    pp::prefix_file_names(compile.unit, &read);
+    /* a precompiled header's file, which the preprocessor does not know */
+    for (const FileRead &file : compile.result.dependencies.read)
+        read.push_back(compile.storage.text_copy(file.path).data());
+    for (const char *name : compile.setup.absent)
+        absent.push_back(name);
+    for (const std::string_view name : compile.result.dependencies.absent)
+        absent.push_back(compile.storage.text_copy(name).data());
+    const PreprocessorSetup &setup = compile.setup;
+    BoundaryStop stop = {.diagnostics = so_far, .read = read, .absent = absent};
+    stop.includes = {setup.macros.p + setup.options.predef_incl,
+                     setup.macros_size - setup.options.predef_incl};
+    SourceInput &source = compile.job.source;
+    boundary.names = {.source = source.path,
+                      .output = source.outputs.main,
+                      .depfile = source.outputs.depfile,
+                      .depfile_targets = source.outputs.depfile_targets};
+    boundary.reached(boundary.context, boundary, stop);
+
+    *definitions = stop.definitions;
+    source.outputs.main = boundary.names.output;
+    source.outputs.depfile = boundary.names.depfile;
+    source.outputs.depfile_targets = boundary.names.depfile_targets;
+    if (boundary.names.source == source.path)
+        return;
+    source.path = boundary.names.source;
+    *path = source_name(compile.job, compile.storage);
+    at.options.dbg_name = *path;
+    pp::dependency_main_set(compile.unit, *path);
+}
+
 /* C, C++ or Rust to assembly, an object or the errors alone */
 static void compile_code(Compile &compile)
 {
@@ -543,9 +618,17 @@ static void compile_code(Compile &compile)
                          compile.layer_outputs, compile.storage);
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
     } else {
-        const cplusplus::CompileOptions cxx =
+        cplusplus::CompileOptions cxx =
             cxx_options(job, compile.setup, compile.source,
                         compile.layer_outputs, compile.storage);
+        AtBoundary at = {.compile = compile, .options = options};
+        if (HeaderBoundary *boundary = compile.boundary) {
+            cxx.boundary = boundary_reached;
+            cxx.boundary_context = &at;
+            cxx.boundary_missed = &boundary->missed;
+            cxx.units_ahead = !boundary->first_lines.empty();
+            cxx.prefix_watch = boundary->watch;
+        }
         compile.failed = cplusplus::compile(&cxx, compile.unit, &options) != 0;
         if (cxx.edition)
             pp::options_restore(compile.unit, &compile.setup.options);
@@ -828,6 +911,10 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     const CompileJob &job = compile.job;
     if (const Status status = supported(compile); status != Status::Ok)
         return status;
+    if (compile.boundary && !stops_at_boundary(compile))
+        return unimplemented(
+            compile.result.diagnostics,
+            "stopping this kind of compile behind its headers");
     if (const Status status = compile_target_find(
             job.target, job.codegen.settings.general_registers_only,
             compile.target, compile.result.diagnostics);
@@ -867,8 +954,16 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
 
     if (const Status status = layers_read(compile); status != Status::Ok)
         return status;
+    if (compile.boundary)
+        compile.setup.first_lines = compile.boundary->first_lines;
     preprocessor_setup(job, compile.target, compile.source,
                        compile.layer_outputs, compile.storage, compile.setup);
+    if (compile.boundary) {
+        /* the tokens end behind the -include files; the source is entered at
+           the stop (pp::main_enter) */
+        compile.setup.options.main_src = "";
+        compile.setup.options.main_len = 0;
+    }
     if (compile.replays_headers && job.action >= CompileAction::Check &&
         std::holds_alternative<COptions>(job.source.language))
         compile.setup.options.no_header_cache = 0;
@@ -903,16 +998,24 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     compile.replays_headers = how.replays_headers;
     compile.is_last = how.is_last;
     compile.saved = how.unit;
+    compile.boundary = how.boundary;
     /* (the front end's word for it is the process's; only read where it is as
        it should be: other threads may compile then) */
     /* (it then gives the tokens' memory back early, which a module unit's
        second reading needs) */
+    /* (with a stop, a process that is forked there is the one that ends, and
+       says so itself) */
     const bool nothing_follows =
-        how.is_last &&
+        how.is_last && !how.boundary &&
         !(job.source.is_module_unit && !job.source.outputs.module_file.empty());
     if (cplusplus::process_ends_after_job != nothing_follows)
         cplusplus::process_ends_after_job = nothing_follows;
     result.status = stages_run(compile, how.stop, shared_is_whole);
+    if (HeaderBoundary *boundary = std::exchange(compile.boundary, nullptr)) {
+        BoundaryStop stop = {.has_ended = true,
+                             .diagnostics = result.diagnostics};
+        boundary->reached(boundary->context, *boundary, stop);
+    }
     return result;
 }
 

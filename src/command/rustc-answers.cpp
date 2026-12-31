@@ -7,7 +7,7 @@
 #include "command/rustc.h"
 #include "common/json.h"
 #include "help-table.h"
-#include "make-quote.h"
+#include "command/make-quote.h"
 #include "rustc-options.h"
 #include "text.h"
 #include "vroom/rust-conditions.h"

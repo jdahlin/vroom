@@ -1,15 +1,13 @@
-# vbuild and the MinGW vccrt.  Targets of their own, not part of vcc.
+# vbuild and the MinGW vccrt.  vccrt is a target of its own, not part of vcc.
 if(NOT MSVC) # vbuild, vccrt: not on Windows yet
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
-# Switched off since the old driver, which it compiled through, is gone: it is to
-# compile through the library (vroom/) instead.
-option(VCC_VBUILD "build vbuild (does not compile until it uses vroom/)" OFF)
-if(VCC_VBUILD)
-add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
+# It compiles by v++'s own program (bin/v++/program.cpp), in processes of itself.
+add_executable(vbuild bin/vbuild/main.cpp bin/vbuild/manifest.cpp
   bin/vbuild/build.cpp bin/vbuild/server.cpp bin/vbuild/boundary-server.cpp bin/vbuild/unit-watch.cpp bin/vbuild/choose-prefix.cpp
   bin/vbuild/share-imports.cpp
   bin/vbuild/link.cpp)
-foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)
+foreach(lib vxx_in_process vxx_program driver ${VROOM_OBJ})
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include" "${SRC}/include/host-${host_layer}")
@@ -17,6 +15,7 @@ target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra ${vcc_werr
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 set_target_properties(vbuild PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+add_dependencies(vcc vbuild)
 endif()
 
 # ---- vccrt: libvccrt.a for x86_64-w64-mingw32 (runtime/build.sh) ----

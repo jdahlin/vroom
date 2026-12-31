@@ -2,7 +2,8 @@
 
 Compile, link and archive by typed requests instead of command lines.  What is
 not written answers `Status::Unimplemented`.  `vcc` and `v++` (`bin/v++/`) and `vtest` are
-clang's command line on it; `vlink` uses it for the objects of `-flto` alone, and `vbuild` not yet.
+clang's command line on it, which `vbuild` runs its compiles by; `vlink` uses it for the objects of
+`-flto` alone, and `vbuild`'s links do not go through it yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -24,6 +25,7 @@ frontend/ codegen/ as/ ld/
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | written |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
+| `header-boundary.h` | a C++ compile stops behind its `-include` files, and another source goes on from there (`vbuild --share-headers`) | the stop alone; who may share is the caller's | written |
 | `executor.h` | many compiles of a session at once | knows no graph or priority | written |
 | `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis | written |
 | `kept.h` | a list of values that own something | add and look | written |

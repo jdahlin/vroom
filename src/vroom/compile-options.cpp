@@ -217,6 +217,7 @@ static void macros_make(const CompileJob &job, const CompileTarget &target,
     if (setup.layers.empty())
         options.predef_incl = static_cast<unsigned>(text.n);
     files_add(own, setup);
+    text_add(text, setup.first_lines);
     setup.macros_size = text.n;
     /* (the lexers read ahead of the end) */
     static constexpr std::array<char, 256> padding{};

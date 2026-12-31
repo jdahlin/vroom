@@ -9,7 +9,10 @@
 #include <string>
 #include <vector>
 
-#include "driver/driver.h"
+#include "../driver/process-line.h"
+#include "../v++/in-process.h"
+#include "../v++/program.h"
+#include "port/resources.h"
 #include "port/task.h"
 
 namespace vbuild
@@ -18,38 +21,19 @@ namespace vbuild
 // argv: vbuild --compile COMPILER ARGS
 int compile_driver(int argc, char **argv)
 {
-    driver::Environment env{};
-    env.outfd = 1;
-    env.errfd = 2;
-    std::vector<std::string> args;
-    if (!expand_response_files(std::vector<std::string>(argv + 2, argv + argc),
-                               &args)) {
-        std::fprintf(stderr, "vbuild: error: a response file is missing\n");
-        return 1;
-    }
-    std::vector<char *> a;
-    for (std::string &s : args)
-        a.push_back(s.data());
-    a.push_back(nullptr);
-    return driver::job_run(int(args.size()), a.data(), &env);
+    port::stack_limit_raise(compile_stack);
+    driver::ProcessLine process;
+    driver::process_line_read(argc - 2, argv + 2, process);
+    return vxx::program_run(process.line, {.process_ends = true});
 }
 
 static void compile_one(void *compiles, size_t k)
 {
-    std::vector<std::string> args;
-    if (!expand_response_files(
-            (*static_cast<std::vector<std::vector<std::string>> *>(
-                compiles))[k],
-            &args))
-        return;
-    std::vector<char *> a;
-    for (std::string &s : args)
-        a.push_back(s.data());
-    a.push_back(nullptr);
-    driver::Environment env{};
-    env.outfd = 1;
-    env.errfd = 2;
-    driver::job_run(int(args.size()), a.data(), &env);
+    std::vector<const char *> words;
+    for (const std::string &word :
+         (*static_cast<std::vector<std::vector<std::string>> *>(compiles))[k])
+        words.push_back(word.c_str());
+    vxx::words_run(int(words.size()), words.data(), {});
 }
 
 int compile_each(int, char **argv)
@@ -63,6 +47,7 @@ int compile_each(int, char **argv)
             if (!std::getline(list, one, '\0'))
                 return 1;
     }
+    port::stack_limit_raise(compile_stack);
     int jobs = std::max(std::atoi(argv[3]), 1);
     port::task_budget_set(jobs);
     port::task_parallel_for(compiles.size(), jobs, compile_one, &compiles, 0);

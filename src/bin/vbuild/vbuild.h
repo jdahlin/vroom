@@ -376,6 +376,8 @@ inline const char *const prefix_to_choose = "<chosen>";
 // SECONDS COMPILER ARGS` (boundary-server.cpp) and `vbuild --link COMPILER
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
+// a compile's stack: a deep expression nests as deep in the compiler
+constexpr size_t compile_stack = size_t(16) << 20;
 // --compile-each LIST JOBS: the compiles of LIST in this process, JOBS at a
 // time.  LIST has of each the number of its words, then they, each ending in
 // a NUL.  0 whatever the compiles give: they ran

@@ -208,7 +208,7 @@ struct LaterMain {
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
 /*
  * Files read before the main file that the unit may not include (vbuild's,
- * Environment::cxx_prefix_watch).  prefix_track, before the first of them:
+ * HeaderBoundary::watch).  prefix_track, before the first of them:
  * what each reads, defines and includes is recorded.
  */
 void prefix_track(Context *p);
