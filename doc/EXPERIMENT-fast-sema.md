@@ -197,3 +197,21 @@ Six parts without forks link and pass the 350 tests: `-O0` 1.31 s and 0.26 s to 
 parts take 0.6-0.7 s at `-O0`, the one with the table of 350 lambdas 1.30 s.  With forks nothing linked this time: a
 part refuses the address of a static variable of another's function, or definitions are missing.
 The 1.26 s above was not reproduced.
+
+## `-O0` by phase, against FTLC
+v++ 1.89-1.93 s without linking, 21.6 G instructions; FTLC 0.33 s with it, 2.9 G.  v++'s shares are samples of a
+build with frame pointers, laid on 1.89 s; FTLC's are its `--time`.
+
+| Phase | v++ | share | FTLC |
+|---|---|---|---|
+| parsing | 0.08 s | 4.3 % | 0.01 s, lexing and preprocessing |
+| analysis: declarations as written | 0.37 s | 19.4 % | 0.20 s, with the next and its parsing |
+| analysis: bodies at the end of the unit | 0.46 s | 24.2 % | |
+| lowering to VIR | 0.31 s | 16.4 % | 0.04 s |
+| code generation and assembly | 0.59 s | 31.4 % | 0.08 s |
+| driver and the rest | 0.08 s | 4.3 % | 0.003 s, the object |
+
+In code generation: optional-looking passes 5.4 % and value numbering 0.8 %, inlining 3.4 %, register allocation 4.2 %,
+stack slots 1.9 % (`slots_pack` alone 1.45 %), printing 1.7 %, committing chunks 5.2 % (3.2 % assembling text).
+In lowering: mangling 3.0 %, constant evaluation 1.4 %, value numbering 0.9 %, `asked_of` 0.95 % and
+`SymbolAttributes::merge` 0.6 % in themselves; the rest is spread.
