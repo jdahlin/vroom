@@ -146,6 +146,9 @@ static void crate_finish(Reading &reading)
     if (apart.empty() && !reading.metadata_hash.empty())
         apart = storage.text_join({"_", reading.metadata_hash});
     crate.id = name_of(storage.text_join({crate.name, apart}), storage);
+    if (!reading.incremental.empty())
+        reading.rust.crates_image =
+            storage.text_join({reading.incremental, "/", crate.id, ".crates"});
     crate.source = reading.source;
     crate.directory = reading.invocation.directory;
     crate.edition = reading.rust.edition;

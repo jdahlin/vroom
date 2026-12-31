@@ -209,6 +209,12 @@ so that its addresses stay random; nor are the sanitizer builds, macOS's and Win
 program that has the compiler in it (`vtest`).  One compilation of a process at a time has
 an image.  Elsewhere the option does nothing: the library is read.
 
+`-Cincremental=DIR`, which cargo gives for the crates of the project itself, keeps the crates that
+such a crate uses as well: `DIR/CRATE.crates` is the image of the library with them behind it, made
+of the same options, files and programs of macros (`LibraryImage::keep_crates`).  A program of
+macros is started again only when one of its macros is called.  An edit of a crate that another
+one of the project uses makes the file of that one again.
+
 ### The library's object
 
 `v++ --sysroot=DIR -Zbuild-library -O2 -c empty.rs -o std.o` compiles the library itself,
@@ -317,11 +323,12 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
 | `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB | 1.0 s (incremental) |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB; 10 s, 3.4 GB with the crates kept | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
-the program does not use.  Of the 17 s most is reading the packages' sources again.  Their
-tokens are given back when a package has been read, and what few expressions have is beside
+the program does not use.  Of the 17 s 7 are reading the packages' sources again, which
+`-Cincremental` saves, for a file of 3.9 GB: most of it is bodies that are read early, as they
+have an item in them (`is_read_late`).  The packages' tokens are given back when a package has been read, and what few expressions have is beside
 them (`ExpressionMore`): an `Expression` is 352 bytes.
 
 Open:

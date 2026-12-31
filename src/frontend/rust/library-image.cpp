@@ -117,24 +117,47 @@ LibraryImage::LibraryImage(const CompileOptions &options, int target)
     : path(options.library_image)
 {
     static_assert(sizeof(Header) <= first_page);
-    if (path && is_at_fixed_address()) {
-        find_identity(options, target);
-        loaded = load() && is_current(options.directory);
-        if (loaded)
+    if (options.crates_image && !options.externals.empty())
+        crates_path = options.crates_image;
+    if ((path || crates_path) && is_at_fixed_address()) {
+        if (crates_path) {
+            of_crates = crates_identity(options, target);
+            loaded = loaded_crates =
+                load(crates_path, of_crates, options.directory);
+        }
+        if (loaded_crates) {
+            forget_macros(*made);
             return;
-        if (mapped)
-            port::memory_unmap(image_start(), mapped);
-        mapped = 0;
-        if (port::memory_map_at(image_start(), ImageRegion::capacity))
-            mapped = ImageRegion::capacity;
+        }
+        if (path) {
+            identity = library_identity(options, target);
+            loaded = load(path, identity, options.directory);
+        }
+        if (loaded && !crates_path)
+            return;
+        if (!open_region() && loaded)
+            return;
     }
+    if (loaded)
+        return;
     if (!mapped) {
         made = &own.emplace();
         return;
     }
-    region.open(first_page);
-    image_region = &region;
     made = new (common::OwnedPlacement{}, region.allocate(sizeof(Unit))) Unit;
+}
+
+/* what is allocated from here on is in the range, behind what was loaded */
+bool LibraryImage::open_region()
+{
+    const size_t before = valign_up(mapped, port::page_size());
+    if (!port::memory_map_at(static_cast<uint8_t *>(image_start()) + before,
+                             ImageRegion::capacity - before))
+        return false;
+    mapped = ImageRegion::capacity;
+    region.open(std::max(before, first_page));
+    image_region = &region;
+    return true;
 }
 
 LibraryImage::~LibraryImage()
@@ -174,18 +197,51 @@ void write_library_identity(const CompileOptions &options, int target,
     out.push_back('\0');
 }
 
-void LibraryImage::find_identity(const CompileOptions &options, int target)
+LibraryImage::Identity
+LibraryImage::library_identity(const CompileOptions &options, int target)
 {
     OwnedArray<char> all;
     write_library_identity(options, target, true, all);
     all.append_range(library_condition(options.configuration));
-    common::digest_blake3(all.data(), all.size(), identity.data(),
-                          identity.size());
+    Identity made{};
+    common::digest_blake3(all.data(), all.size(), made.data(), made.size());
+    return made;
 }
 
-bool LibraryImage::load()
+/* all that the crates are read by, and what else there is of this compilation
+   by then: its options for the crate itself */
+LibraryImage::Identity
+LibraryImage::crates_identity(const CompileOptions &options, int target)
 {
-    const int fd = port::file_open_read(path);
+    OwnedArray<char> all;
+    write_library_identity(options, target, true, all);
+    std::string_view directory;
+    if (options.directory)
+        directory = options.directory;
+    for (const std::string_view text :
+         {directory, options.configuration, options.externals, options.levels,
+          options.paths}) {
+        const auto size = std::bit_cast<std::array<char, 8>>(
+            static_cast<uint64_t>(text.size()));
+        all.append_range(size);
+        all.append_range(text);
+    }
+    const auto numbers = std::to_array<uint32_t>(
+        {options.edition, static_cast<uint32_t>(options.part),
+         uint32_t{options.is_library}, uint32_t{options.is_macros},
+         uint32_t{options.is_test}});
+    all.append_range(std::bit_cast<std::array<char, sizeof(numbers)>>(numbers));
+    Identity made{};
+    common::digest_blake3(all.data(), all.size(), made.data(), made.size());
+    return made;
+}
+
+/* false: there is none, or not of what is asked for and the files that are
+   there */
+bool LibraryImage::load(const char *from, const Identity &wanted,
+                        const char *directory)
+{
+    const int fd = port::file_open_read(from);
     if (fd < 0)
         return false;
     port::FileStat st{};
@@ -194,7 +250,7 @@ bool LibraryImage::load()
         !port::file_stat(fd, &st) &&
         port::file_read_bytes(fd, &header, sizeof(header)) ==
             static_cast<intptr_t>(sizeof(header)) &&
-        header.mark == image_mark && header.identity == identity &&
+        header.mark == image_mark && header.identity == wanted &&
         header.size == static_cast<uint64_t>(st.st_size) &&
         header.size <= ImageRegion::capacity && header.own == &no_literal;
     if (is_ours && port::file_map_private_at(fd, image_start(), header.size)) {
@@ -202,43 +258,33 @@ bool LibraryImage::load()
         made = header.unit;
     }
     port::file_close(fd);
-    return mapped != 0;
-}
-
-/* whether each file is the one that was read */
-bool LibraryImage::is_current(const char *directory) const
-{
-    if (!directory)
-        directory = ".";
-    for (const SourceText &source : made->sources) {
-        if (!source.file)
-            continue;
-        std::array<char, 4096> joined{};
-        port::FileStat st{};
-        if (!port::vpath_join(directory, source.path, joined.data(),
-                              joined.size()) ||
-            port::path_stat(joined.data(), &st) || st.st_dev != source.device ||
-            st.st_ino != source.file || st.st_size != source.size ||
-            st.st_mtim.tv_sec != source.modified.tv_sec ||
-            st.st_mtim.tv_nsec != source.modified.tv_nsec)
-            return false;
-    }
-    return true;
+    if (!mapped)
+        return false;
+    bool is_current = true;
+    for (const OwnedArray<SourceText> *files :
+         {&made->sources, &made->program_files})
+        for (const SourceText &file : *files)
+            is_current = is_current && file.is_as_noted(directory);
+    if (is_current)
+        return true;
+    port::memory_unmap(image_start(), mapped);
+    mapped = 0;
+    return false;
 }
 
 /* (to a name of its own first: another compilation may read the file, or write
    it too) */
-bool LibraryImage::write() const
+bool LibraryImage::write(const char *to, const Identity &of) const
 {
     auto *header = static_cast<Header *>(image_start());
     *header = {.mark = image_mark,
-               .identity = identity,
+               .identity = of,
                .size = region.size(),
                .unit = made,
                .own = &no_literal};
     std::array<char, 4096> beside{};
-    const int length = snprintf(beside.data(), beside.size(), "%s.%d", path,
-                                port::process_id());
+    const int length =
+        snprintf(beside.data(), beside.size(), "%s.%d", to, port::process_id());
     if (static_cast<size_t>(length) >= beside.size()) {
         errno = ENAMETOOLONG;
         return false;
@@ -248,7 +294,7 @@ bool LibraryImage::write() const
         return false;
     bool is_written = port::file_write_all(fd, header, header->size);
     is_written = !port::file_close(fd) && is_written;
-    is_written = is_written && !port::path_rename(beside.data(), path);
+    is_written = is_written && !port::path_rename(beside.data(), to);
     if (!is_written) {
         const int saved = errno;
         port::path_remove(beside.data());
@@ -263,12 +309,33 @@ bool LibraryImage::finish(bool is_right)
         return true;
     /* (as large as the library's largest file) */
     made->read_tokens.release();
-    image_region = nullptr;
-    if (!is_right || write())
+    if (!crates_path)
+        image_region = nullptr;
+    if (loaded || !path || !is_right || write(path, identity))
         return true;
+    image_region = nullptr;
     made->say("couldn't write the library's image `%s`: %s", path,
               strerror(errno));
     return false;
+}
+
+void LibraryImage::keep_crates(bool is_right)
+{
+    if (!image_region)
+        return;
+    made->read_tokens.release();
+    image_region = nullptr;
+    if (!is_right)
+        return;
+    /* (cargo makes the directory, but rustc does too) */
+    std::array<char, 4096> directory{};
+    const std::string_view file = crates_path;
+    const size_t end = file.rfind('/');
+    if (end != std::string_view::npos && end < directory.size()) {
+        memcpy(directory.data(), file.data(), end);
+        port::path_make_directory(directory.data());
+    }
+    static_cast<void>(write(crates_path, of_crates));
 }
 
 } // namespace rust

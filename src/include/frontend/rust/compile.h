@@ -114,6 +114,8 @@ struct CompileOptions {
     /* -Zlibrary-image: where the library is kept once it has been read, or
        null */
     const char *library_image = nullptr;
+    /* ... where the crates of `externals` are kept with it, or null */
+    const char *crates_image = nullptr;
     /* -Zlibrary-object: the library compiled, which the program is linked with,
        or null */
     const char *library_object = nullptr;
@@ -159,7 +161,7 @@ struct CompileOptions {
 
 /* 0 if the crate compiled, 1 after an error (which is told).  Without
    code->emit the crate is only checked */
-int compile(const CompileOptions &options, pp::Context *p,
+int compile(const CompileOptions &given, pp::Context *p,
             const cc::Options *code);
 
 } // namespace rust

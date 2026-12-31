@@ -25,6 +25,9 @@ struct SourceText {
     /* ... and what it was like (library-image.h) */
     int64_t size = 0;
     timespec modified{};
+    void note_file(const char *at);
+    /* it is still that */
+    bool is_as_noted(const char *directory) const;
     /* where its lines begin, once a place in it was asked for */
     List<uint32_t> lines;
 };
@@ -295,7 +298,8 @@ class Unit
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
     bool has_implementables = false;
-    OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
+    OwnedArray<MacroProgram *> macro_programs; /* (macro-server.h) */
+    OwnedArray<SourceText> program_files;      /* ... which files they are */
     MacroAnswers *answers = nullptr;           /* ... or have run, or null */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;

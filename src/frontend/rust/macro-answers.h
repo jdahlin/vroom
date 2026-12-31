@@ -59,11 +59,11 @@ class MacroAnswers
 
     const Identity identity;
     const bool keeps;
-    OwnedArray<port::FileMapping> files;
-    common::Owned<common::unordered_map<Key, std::string_view, KeyHash,
-                                        common::equal_to<Key>, NodeMemory>>
-        known;
-    OwnedArray<uint8_t> kept;
+    /* (on the heap: they are not the unit's, whose image has no use for
+       them) */
+    common::Owned<common::vector<port::FileMapping>> files;
+    common::Owned<common::unordered_map<Key, std::string_view, KeyHash>> known;
+    common::Owned<common::vector<uint8_t>> kept;
 };
 
 } // namespace rust

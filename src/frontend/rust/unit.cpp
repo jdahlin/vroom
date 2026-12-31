@@ -150,6 +150,33 @@ bool Unit::is_readable(const char *path) const
            port::path_access(joined.data(), port::ACCESS_READ) == 0;
 }
 
+void SourceText::note_file(const char *at)
+{
+    port::FileStat st{};
+    if (port::path_stat(at, &st))
+        return;
+    device = st.st_dev;
+    file = st.st_ino;
+    size = st.st_size;
+    modified = st.st_mtim;
+}
+
+bool SourceText::is_as_noted(const char *directory) const
+{
+    if (!file)
+        return true;
+    if (!directory)
+        directory = ".";
+    std::array<char, 4096> joined{};
+    SourceText now;
+    if (!port::vpath_join(directory, path, joined.data(), joined.size()))
+        return false;
+    now.note_file(joined.data());
+    return now.device == device && now.file == file && now.size == size &&
+           now.modified.tv_sec == modified.tv_sec &&
+           now.modified.tv_nsec == modified.tv_nsec;
+}
+
 bool Unit::load(const char *path, uint32_t &source, bool is_raw)
 {
     std::array<char, 4096> joined{};
@@ -176,13 +203,7 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
         length = to;
     }
     source = add_source(path, kept, length);
-    port::FileStat st{};
-    if (!port::path_stat(joined.data(), &st)) {
-        sources[source].device = st.st_dev;
-        sources[source].file = st.st_ino;
-        sources[source].size = st.st_size;
-        sources[source].modified = st.st_mtim;
-    }
+    sources[source].note_file(joined.data());
     return true;
 }
 
