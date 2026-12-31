@@ -1333,6 +1333,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 
     ctx.simplify_host = &host;
     ctx.simplifies_after = e->unit->options->opt >= 2;
+    ctx.null_is_memory = !e->unit->options->optimize.delete_null_pointer_checks;
     std::array<char, 130> name;
     const cc::VirAids &aid = e->unit->options->vir_aid;
     if (aid.bisect) {

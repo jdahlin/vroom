@@ -207,6 +207,8 @@ struct PassContext {
     bool minimum_size; /* -Oz: the shorter code, not the faster */
     bool
         pointers_wrap; /* -fwrapv-pointer: a pointer plus a constant may be anywhere */
+    bool
+        null_is_memory; /* -fno-delete-null-pointer-checks: an accessed pointer may be null */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
     /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;

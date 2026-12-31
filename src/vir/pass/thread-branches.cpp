@@ -28,9 +28,13 @@
  *
  * A way that is one side of a choice between two values is none (way_is_choice): the choice is if-conversion's.
  *
+ * A way knows a pointer too that it read or wrote through: it is not null (as null-checks has it).  CPython's
+ * allocator ends in `if (ptr != NULL) return ptr;`, behind the way that took ptr off a list and one that did not.
+ *
  * m is not the header of a loop: a way into the loop past the header makes two entries of it.
  */
 #include "../vir-internal.h"
+#include "accessed-pointers.h"
 #include "block-copy.h"
 #include "condition-chain.h"
 #include "jump-past-tests.h"
@@ -147,8 +151,35 @@ Known way_passes(const vir::Function *f, uint32_t p, uint32_t m)
     return Known::False;
 }
 
-/* what the way from p into m knows of c, m's condition */
-Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
+/* the way to the end of block p accessed pointer v, which is defined on it */
+bool way_accesses(const vir::Function *f, uint32_t p, uint32_t v)
+{
+    constexpr uint32_t looked_at_most = 128;
+    const uint32_t root = pointer_root(f, v);
+    uint32_t looked_at = 0;
+
+    if (!root)
+        return false;
+    for (uint32_t b = p; b != vir::BLOCK_NONE;
+         b = f->blocks[b].immediate_dominator) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t q = k.first + k.insn_count; q-- > k.first;) {
+            if (q == root || ++looked_at > looked_at_most)
+                return false;
+            std::array<uint32_t, 2> to = {};
+            const uint32_t n = accessed_pointers(f, f->insns[q], &to);
+            for (uint32_t i = 0; i < n; i++)
+                if (pointer_root(f, to[i]) == root)
+                    return true;
+        }
+    }
+    return false;
+}
+
+/* what the way from p into m knows of c, m's condition; `accesses`: also by the pointers it accessed */
+Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c,
+                bool accesses)
 {
     const vir::Block &k = f->blocks[m];
 
@@ -172,6 +203,9 @@ Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
         if (f->blocks[b].predecessor_count == 1)
             known =
                 side_known(f, f->extra[f->blocks[b].predecessor_first], b, c);
+    if (known == Known::No && accesses &&
+        f->insns[c.value].type == vir::Type::Ptr && way_accesses(f, p, c.value))
+        known = c.inverted ? Known::False : Known::True;
     return known;
 }
 
@@ -305,7 +339,7 @@ bool readers_find(vir::Function *f, Thread *way)
     return true;
 }
 
-bool thread_find(vir::Function *f, uint32_t m, Thread *way)
+bool thread_find(vir::Function *f, uint32_t m, bool accesses, Thread *way)
 {
     const vir::Block &k = f->blocks[m];
     const uint32_t t = vir::block_terminator(f, m);
@@ -323,7 +357,7 @@ bool thread_find(vir::Function *f, uint32_t m, Thread *way)
 
         if (vir::block_dominates(f, m, p))
             return false;
-        way->known[i] = way_known(f, p, m, c);
+        way->known[i] = way_known(f, p, m, c, accesses);
         way->count[static_cast<size_t>(way->known[i])]++;
     }
     for (uint32_t i = 0; i < way->ways && way->of(Known::No); i++) {
@@ -585,7 +619,7 @@ bool round_run(vir::Function *f, vir::PassContext *ctx, Round *round)
          b < f->block_count && round->copies < THREAD_TOGETHER_MAX; b++) {
         Thread way;
 
-        if (!thread_find(f, b, &way))
+        if (!thread_find(f, b, !ctx->null_is_memory, &way))
             continue;
         if (way.copied == Known::No) {
             branch_decide(f, way);
