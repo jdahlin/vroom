@@ -5,9 +5,9 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2 -O3
- * COUNT: take: ^\tjmp\t: 1
- * NO-MATCH: take: \tjmp\t[^\n]*\n(\.L[^\n]*\n)?\torq\t
- * NO-MATCH: take: movl\t%e[a-z]+, \(%rdi\)\n\tjmp\t
+ * WITH: take: ^j(l|s)$
+ * WITHOUT: take: ^j(ge|ns)$
+ * MATCH: take: \tretq[^#]*\torq\t
  */
 struct object {
     int references;

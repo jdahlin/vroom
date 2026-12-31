@@ -6394,7 +6394,11 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
         state.bottom_tested = false, state.test_block = h, state.why = nullptr;
         state.parameter_count =
             0; /* (a loop's new parameters are its own: its br lists are made) */
-        if (f->insns[t].op == vir::Op::Br) {
+        /* (a header that is its own latch ends in the test: the block that the inliner left of a
+           `do` loop) */
+        if (f->insns[t].op == vir::Op::Br ||
+            vectorize_back(f, f->insns[t].b, h) ||
+            vectorize_back(f, f->insns[t].c, h)) {
             found = bottom_tested_find(&state, h);
         } else {
             found = top_tested_find(&state, h);
