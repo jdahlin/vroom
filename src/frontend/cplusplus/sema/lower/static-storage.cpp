@@ -132,7 +132,7 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
 
 static ObjectLinkage name_linkage(const Context &context, Variable v)
 {
-    if (has_local_symbol(v))
+    if (has_local_symbol(v) && !(hack_parts && !v.scope().is_block() && !v.specialization() && !v.instantiated_from()))
         return ObjectLinkage::Internal;
     /* [temp.explicit]/2 */
     if (v.explicitly() == Explicitly::Instantiated)
@@ -231,7 +231,9 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (!used && has_local_symbol(v) && !outside) {
+    if (defined_elsewhere(v))
+        return;
+    if (!used && has_local_symbol(v) && !outside && !hack_parts) {
         if (constant_object(v))
             return;
         if (initialized_without_effects(v)) {
@@ -296,6 +298,12 @@ bool Lowering::initialized_with_effects(Variable v)
    implicit instantiation's */
 bool Lowering::defined_elsewhere(Variable v)
 {
+    if (hack_parts) {
+        if (hack_part == 0 || v.scope().is_block() || v.specialization() || v.instantiated_from())
+            return false;
+        ObjectLinkage l = object_linkage(v);
+        return l == ObjectLinkage::External || l == ObjectLinkage::ExternalThread;
+    }
     if (!context.is_other_units(v) || has_local_symbol(v))
         return false;
     ObjectLinkage linkage = object_linkage(v);

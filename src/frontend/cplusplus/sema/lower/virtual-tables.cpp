@@ -85,7 +85,7 @@ Lowering::TableHome Lowering::found_table_home(Class c)
     auto key = key_function(c);
     if (!key)
         return TableHome::Vague;
-    if (!key->body() || (!key->is_inline() && context.is_other_units(*key)))
+    if (!key->body() || hack_foreign(key->index().hashed()) || (!key->is_inline() && context.is_other_units(*key)))
         return TableHome::Elsewhere;
     /* ([impl.clang]: each unit that defines an inline one has the tables) */
     if (key->is_inline())

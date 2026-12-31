@@ -17,6 +17,12 @@
 
 namespace cplusplus::sema
 {
+/* HACK: the unit in parts */
+extern int hack_parts, hack_part;
+bool hack_split(uint32_t declaration);
+bool hack_foreign(uint32_t declaration);
+void hack_mark(uint32_t declaration, bool foreign);
+
 
 /* [ext:clang_builtin_templates] */
 enum class BuiltinTemplate : uint8_t {

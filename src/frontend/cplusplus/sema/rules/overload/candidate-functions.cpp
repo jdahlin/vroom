@@ -10,6 +10,13 @@ import :rules_overload;
 
 extern "C++" {
 
+#include <stdio.h>
+#ifdef HACK_TIMED
+static struct HackC { unsigned long long t[2] = {}, n[2] = {}, inner = 0; ~HackC() { fprintf(stderr, "CAND none %llu M in %llu, some %llu M in %llu\n", t[0] / 1000000, n[0], t[1] / 1000000, n[1]); } } hack_c;
+template <typename F> static auto hack_time(F f) { unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_c.inner; hack_c.inner = 0; auto r = f(); unsigned long long t = __builtin_ia32_rdtsc() - t0; int k = r && *r; hack_c.t[k] += t - hack_c.inner; hack_c.n[k]++; hack_c.inner = outer + t; return r; }
+#else
+template <typename F> static auto hack_time(F f) { return f(); }
+#endif
 namespace cplusplus::sema
 {
 
@@ -47,8 +54,8 @@ CandidateFunctions::of(Template t,
     JudgedCandidate judged(context, t);
     ScratchFrame<Expression> all(context.scratch);
     Diagnostics::Question deduction(context);
-    return deduction.settled(
-        templates.call_candidate(t, matched(t, all), specified));
+    return hack_time([&] { return deduction.settled(
+        templates.call_candidate(t, matched(t, all), specified)); });
 }
 
 Analysed<Optional<Function>> CandidateFunctions::of_written(
@@ -57,8 +64,8 @@ Analysed<Optional<Function>> CandidateFunctions::of_written(
     JudgedCandidate judged(context, t);
     ScratchFrame<Expression> all(context.scratch);
     Diagnostics::Question deduction(context);
-    return deduction.settled(
-        templates.written_candidate(t, matched(t, all), written, at));
+    return hack_time([&] { return deduction.settled(
+        templates.written_candidate(t, matched(t, all), written, at)); });
 }
 
 Checked CandidateFunctions::consider(OverloadResolution &resolution,

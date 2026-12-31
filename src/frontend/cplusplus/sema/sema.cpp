@@ -27,6 +27,12 @@ extern "C++" {
 #include <stdlib.h>
 namespace cplusplus::sema
 {
+int hack_parts, hack_part;
+static unsigned char hack_marks[1 << 24];
+bool hack_split(uint32_t d) { return hack_parts && hack_marks[d]; }
+bool hack_foreign(uint32_t d) { return hack_parts && hack_marks[d] == 2; }
+void hack_mark(uint32_t d, bool foreign) { hack_marks[d] = foreign ? 2 : 1; }
+
 
 struct Analysis::State {
     State(const Parser &parser, DiagnosticSink &sink, Options options)
@@ -194,6 +200,7 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     Measurement analysis(s.options.statistics);
     if (const char *hack = getenv("HACK_PART"))
         sscanf(hack, "%d/%d/%d", &context.part, &context.parts, &context.chunk);
+    hack_parts = context.parts, hack_part = context.part;
     context.translation_unit = SyntaxRef(s.parser.tree.root);
     analyse_translation_unit(
         context, syntax::TranslationUnit(context.translation_unit), s.leading);

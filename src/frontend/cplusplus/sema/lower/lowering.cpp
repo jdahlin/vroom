@@ -130,6 +130,8 @@ static bool is_kept(const SymbolAttributes &asked)
    ([basic.def.odr]/10: none is required of one not odr-used) */
 static bool defined_where_used(Function f)
 {
+    if (hack_split(f.index().hashed()))
+        return false;
     return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
            has_local_symbol(f);
 }
@@ -595,7 +597,7 @@ void Lowering::namespace_function(Function f)
     if (instantiated || inlined_alone(f))
         return;
     if (!defined_where_used(f)) {
-        if (context.is_other_units(f))
+        if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);
         function(f);
@@ -3361,6 +3363,12 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
     /* ([ext:gnu_attributes]: an always_inline one is made where it is used
        too, [temp.explicit]/12: an inline function's instantiation is not
        suppressed, and no unit need define it) */
+    if (f && hack_split(f->index().hashed())) {
+        emitted = !hack_foreign(f->index().hashed());
+        if (!emitted)
+            return back_end.declared_function(name.data(), name.size());
+        return back_end.defined_function(name.data(), name.size(), false);
+    }
     emitted =
         !f || (f->body() && !inlined_alone(*f) && !context.is_imported(*f) &&
                (made_where_used(*f) || !context.is_other_units(*f)) &&

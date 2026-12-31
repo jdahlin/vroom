@@ -922,7 +922,7 @@ bool FunctionDefinitionRules::waits(syntax::FunctionBody written,
         !(context.parts && !defined.has_undeduced_return() &&
           !defined.symbol_attributes().used &&
           ((defined.is_inline() && context.in_system_header(context.location(written))) ||
-           !context.ours(context.location(written).token_number()))))
+           hack_foreign(defined.index().hashed()))))
         return false;
     return outside_functions(defined.scope()) &&
            outside_functions(context.scope());
@@ -938,6 +938,18 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
         where = *at;
     else if (defined)
         where = defined->where();
+    if (defined && context.parts && !context.waiting_body &&
+        !written.defaulted() && !written.deleted() && !written.unparsed() &&
+        !defined->is_templated() && !defined->specialization() &&
+        !defined->instantiated_from() && !defined->has_undeduced_return() &&
+        !defined->symbol_attributes().used &&
+        defined->constexpr_kind() == ConstexprKind::None &&
+        outside_functions(defined->scope()) &&
+        outside_functions(context.scope()) &&
+        !(defined->is_inline() &&
+          context.in_system_header(context.location(written))))
+        hack_mark(defined->index().hashed(),
+                  !context.ours(context.location(written).token_number()));
     if (defined && waits(written, *defined)) {
         context.waiting_bodies.try_emplace(
             defined->index().hashed(),
@@ -949,7 +961,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
                                  .at = where,
                                  .next = context.next_declaration(),
                                  .imported = !defined->is_templated(),
-                                 .foreign = context.parts && !defined->is_templated() && !(defined->is_inline() && context.in_system_header(context.location(written)))});
+                                 .foreign = hack_foreign(defined->index().hashed())});
         /* (where the body is: its declaration may be another unit's) */
         Statement placeholder(new (context) CompoundNode(
             context.location(written),
