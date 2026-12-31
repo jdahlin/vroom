@@ -450,6 +450,16 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
                  .parameters = "__M __m, __I __i, __V __v, __P *__p",
                  .template_head = "class __M, class __I, class __V, class __P",
                  .check = masked_index_value}),
+    /* (a memset of no bytes, in glibc's macros: nothing, as in clang) */
+    {.spelling = "__warn_memset_zero_len",
+     .signature = "v",
+     .params = "",
+     .names = "",
+     .text = "(void)0",
+     .type = BodyTypeSource::Result,
+     .stores = false,
+     .a64_native = false,
+     .cxx = {.returns = "void"}},
     /* (C's is an address constant: c/builtins-pointer.cpp) */
     {.spelling = "__builtin_function_start",
      .params = "",

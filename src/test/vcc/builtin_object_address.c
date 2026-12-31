@@ -1,5 +1,5 @@
 /* flags: -std=gnu23 */
-/* __builtin_align_up, _align_down, _is_aligned, _launder, _clear_padding and _alloca_with_align */
+/* __warn_memset_zero_len (nothing), __builtin_align_up, _align_down, _is_aligned, _launder, _clear_padding and _alloca_with_align */
 typedef __UINTPTR_TYPE__ uptr;
 void *memset(void *, int, __SIZE_TYPE__);
 
@@ -70,6 +70,7 @@ __attribute__((noinline)) static int padding(void)
 int main(void)
 {
 	int i, n = 3, *p = &n;
+	__warn_memset_zero_len();
 	if (up != buffer + 8 || down != buffer + 32)
 		return 1;
 	for (i = 0; i < 40; i++)
