@@ -7,6 +7,7 @@
  * descriptor is the kernel's, a Dir is a descriptor of a directory.
  */
 #include "common/bytes.h"
+#include "host/memory.h"
 #include "port/file-chunk.h"
 #include <sys/uio.h>
 #include <algorithm>
@@ -285,12 +286,8 @@ inline bool file_map_read(int fd, size_t n, const void **p)
    is written is this process's alone (memory_unmap) */
 inline bool file_map_private_at(int fd, void *at, size_t n)
 {
-#ifdef MAP_FIXED_NOREPLACE
     void *m = mmap(at, n, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0);
-#else
-    void *m = mmap(at, n, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
-#endif
     if (m == MAP_FAILED)
         return false;
     if (m != at) {
