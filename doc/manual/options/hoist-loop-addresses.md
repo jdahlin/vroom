@@ -12,66 +12,42 @@ double column(int n, const double (*a)[2000], const double *y) {
 }
 ```
 
-This is the result of `-O1`:
+This is the loop at `-O1`. It's written in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z6columniPA2000_KdPS_:
-  movslq  %edi, %rdi
-  shlq    $3, %rdi
-  testq   %rdi, %rdi
-  jg      .L1
-  xorps   %xmm0, %xmm0
-  retq
-.L1:
-  movl    $0, %eax
-  xorps   %xmm0, %xmm0
-.L2:
-  leaq    (%rsi,%rax,1), %rcx
-  movl    $0, %r8d
-  movl    $0, %r9d
-.L3:
-  movsd   (%rcx,%r8,1), %xmm1
-  mulsd   0(%rdx,%r9,1), %xmm1
-  addsd   %xmm1, %xmm0
-  addq    $16000, %r8
-  addq    $8, %r9
-  cmpq    $32000000, %r8
-  jl      .L3
-  addq    $8, %rax
-  cmpq    %rdi, %rax
-  jl      .L2
-  retq
+```rust hl_lines="2"
+b3(v7:i64, v8:f64):
+  v9:ptr = ptradd v1, v7
+  br b4(0, 0, v8)
+b4(v10:i64, v11:i64, v12:f64):
+  v13:ptr = ptradd v9, v10
+  v14:f64 = load.8 v13 align 8 tag 7
+  v15:ptr = ptradd v2, v11
+  v16:f64 = load.8 v15 align 8 tag 7
+  v17:f64 = fmul v14, v16
+  v18:f64 = fadd v12, v17
+  v19:i64 = add v10, 16000
+  v20:i64 = add v11, 8
+  v21:i32 = icmp.slt v19, 32000000
+  brif v21, b5, b6
 ```
 
-The inner loop walks down one column of a table. With `-fno-hoist-loop-addresses`, it has one more `leaq`:
+The inner loop walks down one column of a table. With `-fno-hoist-loop-addresses`, it does one more addition:
 
-```asm
-_Z6columniPA2000_KdPS_:
-  movslq  %edi, %rdi
-  shlq    $3, %rdi
-  testq   %rdi, %rdi
-  jg      .L1
-  xorps   %xmm0, %xmm0
-  retq
-.L1:
-  xorps   %xmm0, %xmm0
-  movl    $0, %eax
-.L2:
-  movl    $0, %ecx
-  movl    $0, %r8d
-.L3:
-  leaq    (%rsi,%rcx,1), %r9
-  movsd   (%r9,%rax,1), %xmm1
-  mulsd   0(%rdx,%r8,1), %xmm1
-  addsd   %xmm1, %xmm0
-  addq    $16000, %rcx
-  addq    $8, %r8
-  cmpq    $32000000, %rcx
-  jl      .L3
-  addq    $8, %rax
-  cmpq    %rdi, %rax
-  jl      .L2
-  retq
+```rust hl_lines="5"
+b3(v7:f64, v8:i64):
+  br b4(0, 0, v7)
+b4(v9:i64, v10:i64, v11:f64):
+  v12:ptr = ptradd v1, v9
+  v13:ptr = ptradd v12, v8
+  v14:f64 = load.8 v13 align 8 tag 7
+  v15:ptr = ptradd v2, v10
+  v16:f64 = load.8 v15 align 8 tag 7
+  v17:f64 = fmul v14, v16
+  v18:f64 = fadd v11, v17
+  v19:i64 = add v9, 16000
+  v20:i64 = add v10, 8
+  v21:i32 = icmp.slt v19, 32000000
+  brif v21, b5, b6
 ```
 
 ## When to use it

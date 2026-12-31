@@ -12,25 +12,41 @@ long swap(Node *n, long i, long with) {
 }
 ```
 
-This is the result of `-O2`:
+This is the result of `-O2` in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z4swapP4Nodell:
-  movq    160(%rdi,%rsi,8), %rax
-  movq    %rdx, 160(%rdi,%rsi,8)
-  retq
+```rust hl_lines="10 11 12"
+func @_Z4swapP4Nodell %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = mul v1, 8 nsw
+  v4:ptr = ptradd v0, v3
+  v5:ptr = ptradd v4, 160
+  v6:i64 = load.8u v5 align 8 tag 4
+  v7:i64 = mul v1, 8 nsw
+  v8:ptr = ptradd v0, v7
+  v9:ptr = ptradd v8, 160
+  store.8 v9, v2 align 8 tag 4
+  ret v6
+}
 ```
 
-With `-fno-address-clone`, two instructions compute the address first:
+The load and the store each have a multiplication and two additions of their own. They become part of the instruction that loads or stores, so they cost nothing extra. With `-fno-address-clone`, the address is computed once, in instructions of its own:
 
-```asm
-_Z4swapP4Nodell:
-  leaq    160(%rdi), %rax
-  leaq    (%rax,%rsi,8), %rax
-  movq    (%rax), %rcx
-  movq    %rdx, (%rax)
-  movq    %rcx, %rax
-  retq
+```rust
+func @_Z4swapP4Nodell %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:ptr = ptradd v0, 160
+  v4:i64 = mul v1, 8 nsw
+  v5:ptr = ptradd v3, v4
+  v6:i64 = load.8u v5 align 8 tag 4
+  store.8 v5, v2 align 8 tag 4
+  ret v6
+}
 ```
 
 ## When to use it

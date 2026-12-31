@@ -16,6 +16,35 @@ unsigned bucket(unsigned v) {
 }
 ```
 
+This is the loop as written, with `-fno-sorted-tables`, in [VIR](../vir/index.md), the form in which `v++` optimizes:
+
+```rust
+b1(v3:i64, v4:i64):
+  v5:i32 = icmp.uge v3, 40
+  brif v5, b4, b2
+b2:
+  v6:ptr = ptradd v2, v3
+  v7:i32 = load.2u v6 align 2 tag 2
+  v8:i32 = icmp.ugt v1, v7
+  brif v8, b3, b4
+b3:
+  v9:i64 = add v3, 2
+  v10:i64 = add v4, 1
+  br b1(v9, v10) finite
+```
+
+Without the option, there's no loop. `v++` repeats these lines six times, with smaller and smaller steps:
+
+```rust
+  v9:i64 = add v8, 4
+  v10:i64 = mul v9, 2
+  v11:ptr = ptradd @limits, v10
+  v12:i32 = load.2u v11 align 2 tag 2
+  v13:i32 = icmp.ugt v1, v12
+  v14:i64 = add v8, 5
+  v15:i64 = select v13, v14, v8
+```
+
 As written, the loop looks at up to 20 numbers. `v++` needs about seven comparisons, whatever `v` is. If nearly all your values are found at the start of the table, the plain loop can be faster, and this option gives it back.
 
 The step only works in C so far.

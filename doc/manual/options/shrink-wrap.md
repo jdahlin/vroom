@@ -14,44 +14,9 @@ void start(int n) {
 }
 ```
 
-This is the result of `-O2`:
+`n` is needed after the call to `ready`, so it has to be in a register that a call doesn't change. `start` must save that register first, and restore it before it returns. Called with 0, it does neither. With `-fno-shrink-wrap`, it does both every time.
 
-```asm
-_Z5starti:
-  testl   %edi, %edi
-  jne     .L1
-  retq
-.L1:
-  pushq   %rbx
-  movq    %rdi, %rbx
-  callq   _Z5readyv
-  leal    (%rax,%rbx,1), %edi
-  callq   _Z4worki
-  movq    %rbx, %rdi
-  popq    %rbx
-  jmp     _Z4worki
-```
-
-Called with 0, this function returns without saving anything. With `-fno-shrink-wrap`, it saves and restores `rbx` even then:
-
-```asm
-_Z5starti:
-  pushq   %rbx
-  movq    %rdi, %rbx
-  testl   %ebx, %ebx
-  jne     .L1
-  jmp     .L2
-.L1:
-  callq   _Z5readyv
-  leal    (%rax,%rbx,1), %edi
-  callq   _Z4worki
-  movq    %rbx, %rdi
-  popq    %rbx
-  jmp     _Z4worki
-.L2:
-  popq    %rbx
-  retq
-```
+This happens when registers are chosen, after the last step on [VIR](../vir/index.md). To see it, compare the [assembly code](assembly.md) with and without the option.
 
 GCC has this option too, and clang doesn't.
 

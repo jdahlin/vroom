@@ -11,49 +11,46 @@ void brighten(const Image *image, float *v, int n) {
 }
 ```
 
-This is the result of `-O1`:
+This is the loop at `-O1`, with the lines just before it. It's written in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z8brightenPK5ImagePfi:
-  testl   %edx, %edx
-  jle     .L2
-  movl    4(%rdi), %eax
-  xorps   %xmm0, %xmm0
-  cvtsi2ssl %eax, %xmm0
-  movslq  %edx, %rdx
-  shlq    $2, %rdx
-  movl    $0, %eax
-.L1:
-  movss   0(%rsi,%rax,1), %xmm1
-  mulss   %xmm0, %xmm1
-  movss   %xmm1, (%rsi,%rax,1)
-  addq    $4, %rax
-  cmpq    %rdx, %rax
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="4"
+b2:
+  v5:ptr = ptradd v0, 4
+  v6:i32 = load.4u v5 align 4 tag 3
+  v7:f32 = s2f v6
+  v8:i64 = ext.4s v3
+  v9:i64 = mul v8, 4
+  br b3(0)
+b3(v10:i64):
+  v11:ptr = ptradd v1, v10
+  v12:f32 = load.4 v11 align 4 tag 6
+  v13:f32 = fmul v7, v12
+  v14:ptr = ptradd v1, v10
+  store.4 v14, v13 align 4 tag 6
+  v15:i64 = add v10, 4
+  v16:i32 = icmp.slt v15, v9
+  brif v16, b4, b5
 ```
 
 Both the read and the conversion to `float` are done before the loop. With `-fno-hoist-loop-loads`, the conversion stays inside. Another step of the optimizer still moves the read:
 
-```asm
-_Z8brightenPK5ImagePfi:
-  testl   %edx, %edx
-  jle     .L2
-  movslq  %edx, %rdx
-  shlq    $2, %rdx
-  movl    4(%rdi), %eax
-  movl    $0, %ecx
-.L1:
-  xorps   %xmm0, %xmm0
-  cvtsi2ssl %eax, %xmm0
-  mulss   0(%rsi,%rcx,1), %xmm0
-  movss   %xmm0, (%rsi,%rcx,1)
-  addq    $4, %rcx
-  cmpq    %rdx, %rcx
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="8"
+b2:
+  v5:i64 = ext.4s v3
+  v6:i64 = mul v5, 4
+  v7:ptr = ptradd v0, 4
+  v8:i32 = load.4u v7 align 4 tag 3
+  br b3(0)
+b3(v9:i64):
+  v10:f32 = s2f v8
+  v11:ptr = ptradd v1, v9
+  v12:f32 = load.4 v11 align 4 tag 6
+  v13:f32 = fmul v10, v12
+  v14:ptr = ptradd v1, v9
+  store.4 v14, v13 align 4 tag 6
+  v15:i64 = add v9, 4
+  v16:i32 = icmp.slt v15, v6
+  brif v16, b4, b5
 ```
 
 If the loop never ends because another thread is supposed to change the value, this option isn't the answer. Make the variable a `std::atomic`.

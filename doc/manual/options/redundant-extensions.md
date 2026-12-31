@@ -8,23 +8,32 @@ unsigned next(unsigned char x) {
 }
 ```
 
-This is the result of `-O2`:
+This is the result of `-O2` in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z4nexth:
-  sarl    $4, %edi
-  movq    %rdi, %rax
-  retq
+```rust
+func @_Z4nexth %s0 {
+b0:
+  v0:i64 = param 0.0 byte
+  v1:i32 = trunc v0
+  v2:i32 = ashr v1, 4
+  v3:i64 = ext.4u v2
+  ret v3
+}
 ```
 
 With `-fno-redundant-extensions`, `x` is extended first, and the mask at the end is there too:
 
-```asm
-_Z4nexth:
-  movzbl  %dil, %eax
-  sarl    $4, %eax
-  andl    $255, %eax
-  retq
+```rust hl_lines="5 7"
+func @_Z4nexth %s0 {
+b0:
+  v0:i64 = param 0.0 byte
+  v1:i32 = trunc v0
+  v2:i32 = ext.1u v1
+  v3:i32 = ashr v2, 4
+  v4:i32 = and v3, 255
+  v5:i64 = ext.4u v4
+  ret v5
+}
 ```
 
 The function that calls `next` has already extended `x`.
