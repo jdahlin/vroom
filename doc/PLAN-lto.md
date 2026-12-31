@@ -111,8 +111,11 @@ without its tests, configure among it, at `-j 6`, measured once on 2026-12-30, a
 nothing that is above the noise for 12%.  Furthest behind clang without it: `telco` (1.27), `unpack_sequence` (1.22),
 `scimark_sparse_mat_mult` (1.16), `scimark_fft` (1.15); ahead: `regex_effbot` (0.78), `nbody` (0.89), `xml_etree_generate` (0.91).
 
-The interpreter's loop by itself, user cycles of six small programs, the mean of 8 code layouts each: gcc is 2 to 13% ahead of v++.
-Its loop takes 17% fewer jumps in `nbody`: it puts the unlikely way of short tests (a count that reached zero) out of line.
+The interpreter's loop by itself, user cycles of six small programs, the mean of 8 code layouts each, the builds in turn: v++ takes
+2% fewer than before `unlikely-arms` counted references and the allocator moved registers in front of a branch, and gcc 6% fewer
+than that (from 1.5% more in `lst` to 11% fewer in `co`).  The way for an object that is freed is behind the function's code now, as gcc
+has it; what gcc still does better is moving fewer registers and jumping less over short tests.  The 37 programs after that change:
+1.033, gcc 0.950, on a loaded machine: no difference that this measurement can show.
 
 #### Stockfish 2026-12-29
 
