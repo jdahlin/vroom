@@ -248,3 +248,7 @@ runs (medians within 2 %); six cores is `HACK_THREADS=6 -fvcc-threads=6` and `-j
 
 With the object written while functions are generated (`PLAN-parallel-pipeline.md`), six cores: `-O0` 1.27 s and `-O2` 1.49 s
 with the link, against 0.24 and 0.44 s: 5.3x and 3.4x.
+
+## Instantiated bodies on threads
+index-cpp on six cores, linked: `-O0` 1.27 to 1.02 s, `-O2` 1.49 to 1.25 s, the same bytes; FTLC 0.24 and 0.44 s.  Peak memory
+849 MB against 514.  What was done, checked and left: `PLAN-parallel-pipeline.md`.

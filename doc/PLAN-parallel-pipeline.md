@@ -38,6 +38,7 @@ bytes for any number of threads.
 3. **Instantiated bodies on threads.**  The hard one: declarations, types, specializations and the syntax are appended to
    from everywhere.  Needs tables whose records never move, interning that is safe to share, and one owner for each
    specialization while it is completed.  Diagnostics are put in source order at the end.  Bound: 0.68 s.
+   *Prototype done*: see "Instantiated bodies on threads" below.
 4. **Bodies written in the unit.**  A function's body is analysed after the declarations, on any thread, where nothing
    before the end asks for its result (`auto`, `constexpr`, a lambda's type).  Attacks the 0.45 s.
 5. **The parser ahead of the analysis**, on a thread of its own: at most 0.08 s, and only if 4 leaves it in the way.
@@ -113,6 +114,48 @@ The 4,810 tests of `test/cxx/run`, without threads, on 1 and on 4:
 | other bytes on 4 than on 1, same behaviour | 2 | 3 |
 | prints uninitialized values, differs from run to run | 1 | 1 |
 | template variables initialized in another order ([basic.start.dynamic]/1 leaves it open) | 1 | 1 |
+
+## Instantiated bodies on threads: what the prototype does
+- Each thread has a `Context` of its own for where it is, and shares the first one's tables.  It appends to a segment of
+  its own in every table, so records never move; maps are read without a lock and never grow meanwhile.
+- What others may ask for (a class, a function, a variable, an exception specification, a specialization by template and
+  arguments) has an owner while it is made.  Others wait for it.  A circle of waits counts as the recursion it would be on
+  one thread.  One lock is left for what is small: marks, lists, implicit members.
+- Constexpr functions wait for the end of the unit like others, unless something evaluates them.
+- A diagnostic, a full table or an internal error in a thread starts the whole compile again without them.
+
+The bodies of index-cpp (42,000), six threads, as the lock was taken apart; one thread takes about 420-460 ms:
+
+| | ms | of it waiting, each thread |
+|---|---|---|
+| one lock around all that is shared | 280 | 160 |
+| an owner for each class, function, variable | 225 | 90 |
+| ... and for each specialization while it is made | 168 | 32 |
+| no lock for what is made or used already | **156** | 20 |
+
+| index-cpp, compiled and linked, best of 7 | before | with it | FTLC |
+|---|---|---|---|
+| `-O0`, six cores | 1.27 s | **1.02 s** (0.98 s without the link) | 0.24 s |
+| `-O2`, six cores | 1.49 s | **1.25 s** | 0.44 s |
+| `-O0`, one core | 1.84 s | 1.86 s | 0.33 s |
+| `-O2`, one core | 3.15 s | 3.18 s | 1.37 s |
+
+"Before" is from an earlier run the same day.  Compile only, `-O0`, by threads: 1.33 s on 2, 1.12 on 3, 1.04 on 4, 1.01 on 5, 0.97 on 6.
+
+**It costs memory**: 849 MB at the peak against 395 MB on one thread, 514 MB with only lowering and code generation on
+threads.  The cause was not looked for; the room set aside in every table for every thread is the first suspect.
+
+Same bytes as without threads: index-cpp, 40 of 40 runs before the last corrections and 20 of 20 after them at `-O0`, 10 of
+10 at `-O2`; its 350 tests pass.  The 4,810 tests of `test/cxx/run` on 1 and on 4 threads: 4,736 the same at `-O0`, 4,735 at
+`-O2`, 70 refused by both, as before this step.  Ten compiles started again without threads, each for a diagnostic.
+
+Found by those tests, not by index-cpp: a closure's conversion function was postponed and never defined (five programs did
+not link); lists that two threads appended to.  Also: a list searched as if in the order of its nodes, which is no longer so.
+
+**Before this is real code**: ThreadSanitizer has not run, and what is shared was found by reading and by failures, so races
+may be left; diagnostics must work on threads, not start again; the memory.  `-g`, Windows and wasm were not tried.
+
+Of the 0.98 s now, about 0.45 s is parsing and declarations on one core (step 4), and it is the largest part.
 
 ## Risks
 - A data race is a miscompile that comes and goes: every step runs under TSan in CI.
