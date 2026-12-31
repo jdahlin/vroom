@@ -2,7 +2,7 @@
  * includes <arm_fp16.h> and <arm_bf16.h>, which are vroom's own.
  *
  * TARGET: aarch64-unknown-linux-gnu
- * FLAGS: -march=armv8.6-a+fp16 -ffreestanding -nostdlibinc
+ * FLAGS: -march=armv8.6-a+fp16 -ffreestanding -nostdinc -Isrc/headers -Isrc/headers/freestanding
  * MATCH: _Z4halfDh: (.*\n)*\t?fabs h
  * MATCH: _Z5brainf: (.*\n)*\t?bfcvt h
  */
