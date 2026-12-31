@@ -874,6 +874,39 @@ static void use_options(Unit &unit, const CompileOptions &options,
     unit.errfd = options.errfd;
 }
 
+/* std's own functions call the program's */
+static bool changes_library(const Unit &unit)
+{
+    bool changes =
+        unit.allocator || unit.panic_handler || unit.allocation_handler;
+    for (const Implementation &one : unit.implementations)
+        changes = changes || !unit.is_in_core(one.at);
+    return changes;
+}
+
+/* the library's functions check what its release has */
+static void use_library_checks(Unit &unit)
+{
+    uint32_t release = 0;
+    while (release < unit.checks.size() && !(unit.checks[release] == Checks{}))
+        release++;
+    if (release == unit.checks.size())
+        unit.checks.push_back(Checks{});
+    for (Module *m : unit.modules)
+        if (m->in_core && !m->parent)
+            m->checks = release;
+}
+
+static void define_mark(const Unit &unit, const CompileOptions &options,
+                        ObjectUnit &object)
+{
+    OwnedArray<char> name;
+    LibraryObject::write_mark(unit, options, name);
+    StaticData byte;
+    byte.bytes.push_back(1);
+    object.define_data(name, byte, 1, true, true);
+}
+
 int compile(const CompileOptions &options, pp::Context *p,
             const cc::Options *code)
 {
@@ -896,10 +929,20 @@ int compile(const CompileOptions &options, pp::Context *p,
         unit.report_gates();
         return 1;
     }
+    LibraryObject library;
+    unit.builds_library = options.builds_library;
+    /* (a program that has its own part of the library makes all of it) */
+    if (options.library_object && !options.builds_library &&
+        !changes_library(unit) && !library.open(unit, options))
+        return 1;
+    if (unit.has_newer_library && (unit.builds_library || library.is_open()))
+        use_library_checks(unit);
     Program program(unit);
     cc::Unit *c = cc::ast_builder_open(p, code);
     ObjectUnit object(*c);
-    bool is_lowered = CrateLowering(program, object).run();
+    bool is_lowered = CrateLowering(program, object, library).run();
+    if (unit.builds_library)
+        define_mark(unit, options, object);
     unit.report_gates();
     check_style(unit);
     check_unused_macros(unit);

@@ -208,16 +208,39 @@ It needs a `v++` linked at a fixed address, so there are none on macOS or Window
 the sanitizer builds or in a program that has the compiler in it (`vtest`), and one
 compilation of a process at a time has one.  There the library is read.
 
+### The library's object
+
+`v++ --sysroot=DIR -Zbuild-library -O2 -c empty.rs -o std.o` compiles the library itself,
+whatever the source is (`library-object.h`): 3.3 s and 3 MB for 1.101's.  With
+`-Zlibrary-object=std.o` a program declares what is in it, and is linked with it and
+`--gc-sections`.  The object has what rustc's has:
+
+- each function that is made once: neither generic nor `#[inline]`, nor with
+  `#[rustc_inherit_overflow_checks]`.  The program makes the others, with its own checks.
+  The library's functions check what its release does; without the object they check what
+  the program does.
+- the library's statics.  A program has its own copy of one that is constant, as a
+  constant of its may read it, and shares the others.  So the number of a block that has
+  items follows from its place (`Unit::block_number`): `thread_local!` puts its static
+  in one, and both sides have to name it the same.
+
+A symbol in it says by which compiler, options and files it was made; for others it is
+refused with an error.  `-Cpanic=abort` needs an object of its own.  A program with a
+`#[global_allocator]`, a `#[panic_handler]`, an `#[alloc_error_handler]` or its own
+implementation of an `#[eii]` compiles all of the library as before.  What the compiler
+refuses (core's reflection of types, `breakpoint`) is undefined in the object.  A function
+that is run at compile time is made in the program.  The object is read as ELF only.
+
 Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31):
 
-| | without | with | rustc 1.101 |
-|---|---|---|---|
-| `-fsyntax-only` | 508 ms | 254 ms | 23 ms (`--emit=metadata`) |
-| `-O0`, linked | 676 ms | 416 ms | 43 to 84 ms |
+| | neither | image | image and object | rustc 1.101 |
+|---|---|---|---|---|
+| `-fsyntax-only` | 508 ms | 254 ms | 20 ms | 23 ms (`--emit=metadata`) |
+| `-O0`, linked | 676 ms | 410 ms | 34 to 43 ms | 43 to 84 ms |
+| `-O2`, linked | 906 ms | 638 ms | 36 to 40 ms | |
 
-What is left is the library's functions that the program calls: they are checked and
-lowered for each program, 3,238 of them for `println!`, where rustc has 10 and links
-the others.
+ripgrep (52 crates, one compilation) takes 11.8 s at `-O0` with neither and 10.1 s with both, at `-O2`
+13.7 s and 12.5 s: the rest is its own crates.
 
 ## What works
 
@@ -892,8 +915,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 
 `vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
 exit status, at every level with VIR's verifier on.  `vtest rust-fail`
-(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`, and
-`-Zlibrary-image`.  Where
+(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`,
+`-Zlibrary-image` and `-Zlibrary-object`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
 there (`newer std`: 1.101's; `newer`: 1.101's or none); CI does not fetch them.  The expected output of every

@@ -28,6 +28,9 @@
  * the file, uses it and makes it again for other options, and the object is each
  * time the one that is compiled without it.
  *
+ * Its case library-object does so for -Zbuild-library and -Zlibrary-object=FILE,
+ * with programs that are linked with that and run.
+ *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
  * It needs the library of 1.101 (--sysroot=DIR among the --vflags).
@@ -229,6 +232,66 @@ bool image_verify(const char *base, const char *source, char **detail)
     return !*detail;
 }
 
+/* the v++ that is built, with these words; its exit status, and with `output`
+   what it writes there */
+int run_compiler(std::initializer_list<const char *> words, const char *output)
+{
+    std::array<char *, 12> argv{};
+    size_t n = 0;
+    argv[n++] = built_compiler();
+    for (const char *word : words)
+        argv[n++] = text_dup(word);
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(argv[0], argv.data(), ".", fd);
+    port::file_close(fd);
+    return status;
+}
+
+/* the library's object, and programs that are linked with it: they write what
+   they do without it */
+bool library_verify(const char *base, const char *tests, char **detail)
+{
+    const char *object = text_format("%s.library.o", base);
+    const char *option = text_format("-Zlibrary-object=%s", object);
+    const char *program = text_format("%s.program", base);
+    const char *output = text_format("%s.output", base);
+    const char *source = text_format("%s/library/large.rs", tests);
+    if (run_compiler({"-Zbuild-library", "-O2", "-c", source, "-o", object},
+                     output)) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    for (const char *name :
+         {"library/large", "run/modules", "run/const-functions", "run/closures",
+          "run/constants-with-references"}) {
+        source = text_format("%s/%s.rs", tests, name);
+        if (run_compiler({"-O2", option, source, "-o", program}, output)) {
+            *detail = text_format("%s: %s", name, file_text(output, nullptr));
+            return false;
+        }
+        const std::array<char *, 2> argv = {text_dup(program), nullptr};
+        const int fd = port::file_create(output);
+        const int status = port::process_run_in(program, argv.data(), ".", fd);
+        port::file_close(fd);
+        const char *written = file_text(output, nullptr);
+        const char *expected =
+            file_text(text_format("%s/%s.expect", tests, name), nullptr);
+        if (status || !written || !expected ||
+            strcmp(written, strchr(expected, '\n') + 1) != 0) {
+            *detail = text_format("%s: exit status %d, it writes %s", name,
+                                  status, written);
+            return false;
+        }
+    }
+    /* (this library has the program's checks) */
+    if (!run_compiler({"-O0", option, source, "-o", program}, output) ||
+        !strstr(file_text(output, nullptr), "-Zbuild-library makes it")) {
+        *detail = text_dup("an object of other options is not refused");
+        return false;
+    }
+    return true;
+}
+
 void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust", h.source_root);
@@ -310,6 +373,17 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                 .render_argument = modules,
                 .checks = check_silent,
                 .verify = image_verify});
+    /* (the object is read as ELF, and the programs are run) */
+    if (strstr(h.triple, "linux")) {
+        const char *large = text_format("%s/library/large.rs", dir);
+        collector.test("library-object")
+            .source(large)
+            .probe({.argv = {"v++", "-c", large, "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .render_argument = dir,
+                    .checks = check_silent,
+                    .verify = library_verify});
+    }
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }

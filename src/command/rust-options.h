@@ -186,6 +186,13 @@ static constexpr OptionTable rust_options(
                     text<&R::rust, &RustOptions::library_image>, "FILE",
                     "Keep Rust's library in FILE as it was read, for the next "
                     "compilation"),
+        Row::equals("Zlibrary-object",
+                    text<&R::rust, &RustOptions::library_object>, "FILE",
+                    "Link with Rust's library in FILE, which -Zbuild-library "
+                    "has made, instead of compiling it"),
+        Row::flag("Zbuild-library",
+                  set<&R::rust, &RustOptions::builds_library, true>,
+                  "Compile Rust's library for -Zlibrary-object="),
         Row::equals("Zcrate-attr", append<&R::rust_attributes>, "ATTRIBUTE",
                     "Give a Rust crate #![ATTRIBUTE]"),
     }));

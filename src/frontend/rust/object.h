@@ -65,6 +65,8 @@ class ObjectUnit
     void allow(Symbol function, const OwnedArray<char> &features);
     /* is_weak: its address is null if nothing defines it */
     Symbol declare_function(const OwnedArray<char> &name, bool is_weak = false);
+    /* a function that was declared is this object's own */
+    void define_declared(Symbol function);
     VectorRegisters vector_registers(Symbol function);
     /* clang's __builtin_ia32_<name> as a function has it */
     X86Stencil stencil(std::string_view name, InstructionType result,

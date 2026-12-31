@@ -368,6 +368,8 @@ inline void ast_builder_symbol_define(Unit *unit, uint32_t s)
 /* s is defined as another symbol is, with the same parameters and place (a
    constructor's complete object variant built from the base one's body) */
 bool ast_builder_symbol_is_defined(Unit *unit, uint32_t s);
+/* one that was declared is a static of this unit */
+void ast_builder_symbol_make_static(Unit *unit, uint32_t s);
 void ast_builder_symbol_define_as(Unit *unit, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(Unit *unit, uint32_t s);

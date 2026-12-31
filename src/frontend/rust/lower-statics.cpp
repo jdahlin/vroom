@@ -894,8 +894,17 @@ Symbol CrateLowering::static_symbol(Constant &c)
     data.is_run = true;
     data.is_static = true;
     resize_to_zeros(data, std::max<uint64_t>(layout.size, 1));
+    /* (a constant's data may be asked for: the program has its own) */
+    if (library.is_open() && c.module->in_core && !is_constant &&
+        library.has(name)) {
+        c.symbol = object.declare_data(name, layout.size, align);
+        if (c.placement.is_thread)
+            object.make_thread(c.symbol);
+        return c.symbol;
+    }
     const bool is_global =
         c.link_name || c.placement.is_weak ||
+        (program.unit.builds_library && c.module->in_core) ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
     c.symbol = object.begin_data(name, data.bytes.size(), align, is_global,

@@ -86,6 +86,17 @@ source_headers(const Invocation &invocation, const SourceInput &source,
     return storage.array_copy<IncludeDirectory>(all);
 }
 
+/* the compiled library that Rust sources of the plan leave functions to, or
+   nothing */
+static std::string_view rust_library(const Plan &plan)
+{
+    for (const CompileJob &job : plan.compiles)
+        if (const auto *rust = std::get_if<RustOptions>(&job.source.language))
+            if (!rust->library_object.empty() && !rust->builds_library)
+                return rust->library_object;
+    return {};
+}
+
 /* a compile of the plan writes this file */
 static bool output_is_taken(const Plan &plan, std::string_view output)
 {
@@ -194,8 +205,14 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
         return failed;
     }
     result.diagnostics = std::move(around.diagnostics);
+    const std::string_view rust = rust_library(plan);
+    if (!rust.empty())
+        link_inputs.push_back(LinkInput{.text = rust});
     plan.link = link_job_make(invocation, toolchain, link_inputs, around.value,
                               plan.storage);
+    /* (it has all of std) */
+    if (!rust.empty())
+        plan.link->options.collect_garbage = true;
     return result;
 }
 

@@ -212,6 +212,9 @@ struct RustOptions {
     /* a file that keeps the library as it was read, made if it is not there;
        empty: none */
     std::string_view library_image;
+    /* the library compiled, which programs are linked with; empty: none */
+    std::string_view library_object;
+    bool builds_library = false; /* the source is compiled to that */
 };
 
 struct AssemblerOptions {

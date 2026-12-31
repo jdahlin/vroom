@@ -146,15 +146,17 @@ LibraryImage::~LibraryImage()
     port::memory_unmap(image_start(), mapped);
 }
 
-/* what the library is read by: the compiler, and all options that its text or
-   its #[cfg] can see.  (The files themselves: is_current) */
-void LibraryImage::find_identity(const CompileOptions &options, int target)
+void write_library_identity(const CompileOptions &options, int target,
+                            bool has_checks, OwnedArray<char> &out)
 {
     std::array<char, 4096> program{};
     port::FileStat st{};
     if (port::process_executable(program.data(), program.size()) <= 0 ||
         port::path_stat(program.data(), &st))
         st = {};
+    Checks checks;
+    if (has_checks)
+        checks = options.checks;
     const auto numbers = std::to_array<uint64_t>(
         {st.st_dev, st.st_ino, static_cast<uint64_t>(st.st_size),
          static_cast<uint64_t>(st.st_mtim.tv_sec),
@@ -162,16 +164,20 @@ void LibraryImage::find_identity(const CompileOptions &options, int target)
          static_cast<uint64_t>(target), uint64_t{options.is_msvc},
          uint64_t{options.panic_aborts},
          static_cast<uint64_t>(options.debug_format),
-         uint64_t{options.checks.has_debug_assertions},
-         uint64_t{options.checks.overflow}, uint64_t{options.checks.contracts},
-         uint64_t{options.checks.misuse}});
-    OwnedArray<char> all;
+         uint64_t{checks.has_debug_assertions}, uint64_t{checks.overflow},
+         uint64_t{checks.contracts}, uint64_t{checks.misuse}});
     const auto *bytes =
         static_cast<const char *>(static_cast<const void *>(numbers.data()));
-    all.append_range(std::string_view(bytes, sizeof(numbers)));
+    out.append_range(std::string_view(bytes, sizeof(numbers)));
     if (options.sysroot)
-        all.append_range(std::string_view(options.sysroot));
-    all.push_back('\0');
+        out.append_range(std::string_view(options.sysroot));
+    out.push_back('\0');
+}
+
+void LibraryImage::find_identity(const CompileOptions &options, int target)
+{
+    OwnedArray<char> all;
+    write_library_identity(options, target, true, all);
     all.append_range(library_condition(options.configuration));
     common::digest_blake3(all.data(), all.size(), identity.data(),
                           identity.size());

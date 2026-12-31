@@ -42,7 +42,8 @@ class Mangler
         for (const char *c = text; *c; c++)
             out.push_back(*c);
     }
-    void base_62(uint32_t number);
+    void base_62(uint64_t number);
+    static uint32_t variant_of(const Type &definition);
     void constant(const Type &t);
     void parts(const Type &t);
     void identifier(const char *text, uint32_t length);
@@ -110,9 +111,9 @@ void Mangler::module(const Module &m)
     write("_0");
 }
 
-void Mangler::base_62(uint32_t number)
+void Mangler::base_62(uint64_t number)
 {
-    std::array<char, 8> digits{};
+    std::array<char, 11> digits{};
     size_t n = 0;
     do {
         digits[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -381,8 +382,16 @@ void Mangler::trait(const TraitRef &t)
          {.items = t.arguments.items + 1, .count = t.arguments.count - 1});
 }
 
-/* (there is one for each set of checks that it is made with)
-   M impl type, X impl type trait, Y type trait; then the function in it */
+/* the set of checks that it is made with.  Of what the library has made there
+   is one, with the library's own */
+uint32_t Mangler::variant_of(const Type &definition)
+{
+    if (definition.function->module->in_core && !is_made_where_used(definition))
+        return 0;
+    return definition.checks;
+}
+
+/*   M impl type, X impl type trait, Y type trait; then the function in it */
 void Mangler::function(Type *definition)
 {
     const Function &f = *definition->function;
@@ -395,7 +404,7 @@ void Mangler::function(Type *definition)
     if (is_generic)
         out.push_back('I');
     if (!f.trait && !f.impl) {
-        item('v', f.name, *f.module, definition->checks);
+        item('v', f.name, *f.module, variant_of(*definition));
     } else {
         Environment in = program.environment_of(definition);
         write("Nv");
@@ -411,7 +420,7 @@ void Mangler::function(Type *definition)
         type(in.self);
         if (in.trait)
             trait(in.trait);
-        disambiguator(definition->checks);
+        disambiguator(variant_of(*definition));
         identifier(unit.text_of(f.name),
                    static_cast<uint32_t>(unit.length_of(f.name)));
     }

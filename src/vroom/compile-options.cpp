@@ -568,6 +568,9 @@ rust::CompileOptions rust_options(const CompileJob &job,
     const char *library_image = nullptr;
     if (!asked->library_image.empty())
         library_image = storage.text_copy(asked->library_image).data();
+    const char *library_object = nullptr;
+    if (!asked->library_object.empty())
+        library_object = storage.text_copy(asked->library_object).data();
     static_assert(static_cast<int>(RustDebugFormat::None) ==
                   static_cast<int>(rust::DebugFormat::None));
     return {.path = source_name(job, storage),
@@ -576,12 +579,15 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .directory = storage.text_copy(job.place.directory).data(),
             .sysroot = sysroot,
             .library_image = library_image,
+            .library_object = library_object,
+            .builds_library = asked->builds_library,
             .edition = edition_year(asked->edition),
             .configuration = kept_text(storage, conditions),
             .attributes = kept_text(storage, attributes),
             .externals = kept_text(storage, externals),
             .levels = kept_text(storage, levels),
-            .is_library = asked->crate == RustCrate::Library,
+            .is_library =
+                asked->crate == RustCrate::Library || asked->builds_library,
             .is_macros = asked->crate == RustCrate::ProceduralMacros,
             .is_test = asked->tests,
             .panic_aborts = asked->panic_aborts,

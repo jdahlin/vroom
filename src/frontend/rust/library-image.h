@@ -22,6 +22,12 @@ namespace rust
 /* what of --cfg the library's own text asks for, or nothing */
 std::string_view library_condition(std::string_view words);
 
+/* what the library is read by: the compiler, and all options that what it makes
+   once can see (library_condition is only for its generic start); has_checks:
+   the program's checks too */
+void write_library_identity(const CompileOptions &options, int target,
+                            bool has_checks, OwnedArray<char> &out);
+
 class LibraryImage
 {
   public:

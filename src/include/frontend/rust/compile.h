@@ -111,6 +111,11 @@ struct CompileOptions {
     /* -Zlibrary-image: where the library is kept once it has been read, or
        null */
     const char *library_image = nullptr;
+    /* -Zlibrary-object: the library compiled, which the program is linked with,
+       or null */
+    const char *library_object = nullptr;
+    /* -Zbuild-library: what is compiled is that */
+    bool builds_library = false;
     /* --edition, of the crate; the library's own have theirs */
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */

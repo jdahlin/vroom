@@ -429,6 +429,35 @@ void Unit::unsupported(Location at, const char *what)
     error(at, nullptr, "%s is not supported yet", what);
 }
 
+uint64_t Unit::block_number(const Module &block)
+{
+    if (!block.in_core)
+        return ++blocks_numbered;
+    uint64_t number = 0;
+    Location at = block.at;
+    while (true) {
+        const SourceText *of = nullptr;
+        for (const SourceText &source : sources)
+            if (at.at >= source.base && at.at - source.base <= source.length)
+                of = &source;
+        uint32_t base = 0;
+        if (of) {
+            base = of->base;
+            const std::string_view path = of->path;
+            number = common::hash_combine(
+                number, common::digest_xxh3(path.data(), path.size()));
+        }
+        number = common::hash_combine(number, at.at - base);
+        if (!at.expansion)
+            break;
+        at = expansions[at.expansion].call;
+    }
+    /* (a macro may write one of its arguments twice) */
+    while (!number || !library_blocks.insert(number).second)
+        number++;
+    return number;
+}
+
 } // namespace rust
 
 } // extern "C++"

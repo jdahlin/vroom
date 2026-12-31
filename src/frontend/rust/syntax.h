@@ -396,7 +396,7 @@ struct Module {
     const Block *block = nullptr; /* ... which it is of */
     Function *function = nullptr; /* ... the body of this one */
     /* a block's with items: how its items' symbols differ from others' */
-    uint32_t number = 0;
+    uint64_t number = 0;
 
     /* the module itself, for a block the one it is written in */
     Module *nearest()

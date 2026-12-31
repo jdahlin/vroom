@@ -13,6 +13,7 @@ import :internal;
 import :check;
 
 extern "C++" {
+#include "library-object.h"
 #include "object.h"
 #include "lower.h"
 } // extern "C++"

@@ -143,6 +143,16 @@ Symbol CrateLowering::symbol_in_constant(Symbol symbol)
 void CrateLowering::make_now(Symbol symbol)
 {
     vir::ContextScope inner;
+    if (symbol < in_library.size() && in_library[symbol]) {
+        /* (one that is this object's own: the run needs its body) */
+        Type *found = in_library[symbol];
+        in_library[symbol] = nullptr;
+        object.define_declared(symbol);
+        note_asker(found);
+        Checker other(program);
+        make(found, other);
+        return;
+    }
     for (Type *&slot : pending_drops) {
         Type *found = slot;
         if (found->drop_symbol != symbol)

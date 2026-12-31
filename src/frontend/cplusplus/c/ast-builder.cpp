@@ -921,6 +921,13 @@ void ast_builder_symbol_define(Unit *unit, uint32_t s,
     unit->syms[s].flags |= AstSymbolFlagDefined;
 }
 
+void ast_builder_symbol_make_static(Unit *unit, uint32_t s)
+{
+    unit->syms[s].sc = AstStorageClass::Static;
+    unit->syms[s].flags &=
+        ~static_cast<uint32_t>(AstSymbolFlagGlobal | AstSymbolFlagUsed);
+}
+
 bool ast_builder_symbol_is_defined(Unit *unit, uint32_t s)
 {
     return unit->syms[s].definition.defined;

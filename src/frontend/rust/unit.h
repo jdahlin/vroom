@@ -278,6 +278,8 @@ class Unit
     bool is_msvc = false;
     /* the library is 1.101's, not 1.49's or the stand-in */
     bool has_newer_library = false;
+    /* -Zbuild-library: the object has the library's functions, not a crate's */
+    bool builds_library = false;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
     VaryingAdts varying;
@@ -429,7 +431,11 @@ class Unit
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;
+    /* of a block with items, for their symbols.  The library's follows from its
+       place alone: it is the same whatever is read before it */
+    uint64_t block_number(const Module &block);
     uint32_t blocks_numbered = 0;
+    OwnedSet<uint64_t> library_blocks;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
     uint32_t tokens_expanded = 0;
