@@ -388,8 +388,9 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
          .format = ProbeFormat::Refusal,
          .expectation = text_format("%s/macros/broken-list.stderr", dir)});
 #endif
-    /* (the object is read as ELF, and the programs are run) */
-    if (strstr(h.triple, "linux")) {
+    /* (the object is read as ELF, and the programs are run here: on Windows the
+       target is Linux, too) */
+    if (!strcmp(h.os, "linux")) {
         const char *modules = text_format("%s/run/modules.rs", dir);
         collector.test("library-image")
             .source(modules)
@@ -546,7 +547,7 @@ void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
     const char *used = text_format("%s/used.rs", dir);
     Collector collector;
     /* (the program is run) */
-    if (strstr(h.triple, "linux")) {
+    if (!strcmp(h.os, "linux")) {
         collector.test("crate-and-program")
             .source(used)
             .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib", used},
