@@ -536,6 +536,13 @@ rust::CompileOptions rust_options(const CompileJob &job,
     List<char> conditions, attributes, externals, levels, paths;
     for (const std::string_view condition : asked->conditions)
         ended_add(conditions, condition);
+    /* (std's start asks for it) */
+    static constexpr auto broken_pipes = std::to_array<std::string_view>(
+        {"", "__on_broken_pipe=\"kill\"", "__on_broken_pipe=\"error\"",
+         "__on_broken_pipe=\"inherit\""});
+    if (asked->broken_pipe != RustBrokenPipe::Unsaid)
+        ended_add(conditions,
+                  broken_pipes[static_cast<size_t>(asked->broken_pipe)]);
     for (const std::string_view attribute : asked->attributes)
         ended_add(attributes, attribute);
     for (const RustExternal &external : asked->externals) {

@@ -193,6 +193,32 @@ call by path a macro defined further down.
 - Symbols are mangled by the v0 scheme, without back references or a crate
   hash.
 
+### The library's image
+
+rustc compiles a program against `core` and `std` that are compiled already; we read
+their 710 files.  `-Zlibrary-image=FILE` (`library-image.h`) keeps what that gives:
+the unit with the library in it, its names bound, is written to FILE from a fixed
+range of addresses (`library-memory.h`), and the next compilation maps it there,
+copy on write.  It is made again for another compiler, for other options that the
+library's text can see (`LibraryImage::find_identity`: a new one of those has to be
+added there) and when one of the files has changed.  A file that is new, where
+`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 500 MB for 1.101's library.
+
+It needs a `v++` linked at a fixed address, so there are none on macOS or Windows, in
+the sanitizer builds or in a program that has the compiler in it (`vtest`), and one
+compilation of a process at a time has one.  There the library is read.
+
+Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31):
+
+| | without | with | rustc 1.101 |
+|---|---|---|---|
+| `-fsyntax-only` | 508 ms | 254 ms | 23 ms (`--emit=metadata`) |
+| `-O0`, linked | 676 ms | 416 ms | 43 to 84 ms |
+
+What is left is the library's functions that the program calls: they are checked and
+lowered for each program, 3,238 of them for `println!`, where rustc has 10 and links
+the others.
+
 ## What works
 
 Functions, structs, tuples, enums, arrays, slices, `str`, references, raw
@@ -866,7 +892,8 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
 
 `vtest rust-run -O N` (`src/test/rust/run`): programs with their output and
 exit status, at every level with VIR's verifier on.  `vtest rust-fail`
-(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
+(`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`, and
+`-Zlibrary-image`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
 there (`newer std`: 1.101's; `newer`: 1.101's or none); CI does not fetch them.  The expected output of every
