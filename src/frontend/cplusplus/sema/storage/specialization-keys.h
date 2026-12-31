@@ -26,7 +26,7 @@ class SpecializationKeys
         CheckedSpan<const TemplateArgument> arguments, DeclarationIndex made,
         bool written, uint16_t defaulted = 0);
 
-  private:
+  public: /* HACK */
     static uint32_t hash(DeclarationIndex of,
                          CheckedSpan<const TemplateArgument> arguments,
                          bool written, uint16_t defaulted);

@@ -104,8 +104,11 @@ SpecializationKeys::add(Storage &storage, DeclarationIndex of,
     uint32_t key = hash(of, arguments, written, defaulted);
     HackLock hack;
     if (hack_sema) /* (another thread's, since this one looked) */
-        if (auto known = find(storage, of, arguments, written, defaulted))
+        if (auto known = find(storage, of, arguments, written, defaulted)) {
+            if (!written)
+                hack_give_up("a specialization made twice");
             return *known;
+        }
     /* (`arguments` are never the table's own: it grows here) */
     Run<TemplateArgument> run{.first = storage.template_arguments.next(),
                               .count = arguments.size()};

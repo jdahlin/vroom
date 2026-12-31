@@ -636,7 +636,7 @@ static constexpr uint32_t backtrace_limit = 10;
 Analysed<Variable> TemplateRules::variable_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    HackShare hack_share(3);
+    HackOwned hack_owned(HackKind::VariableKey, hack_sema ? SpecializationKeys::hash(of.index(), arguments, false, 0) : 0);
     OwnedArray<TemplateArgument> copied;
     for (TemplateArgument argument : arguments)
         copied.append(argument);
