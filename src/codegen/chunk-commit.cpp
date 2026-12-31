@@ -17,6 +17,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 
+#include "common/hack-phase.h"
 module codegen;
 
 import :internal;
@@ -296,10 +297,12 @@ static int codegen_commit_function_end(CodegenCommitContext *context,
     return 0;
 }
 
+static HackPhase h_commit{"commit_chunk"};
 /* replay one chunk's items */
 int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
 {
     const char *e = p + n;
+    HackIn in_phase{h_commit};
 
     while (p < e) {
         const auto *it = reinterpret_cast<const CodegenItem *>(p);

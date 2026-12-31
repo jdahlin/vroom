@@ -148,4 +148,21 @@ for each edition and level tried.  A file of three headers: 45 to 20 ms.  index-
 without (2.0 s, 3.2 s) and the same object.  Not usable for any file yet: macros of headers that were
 not included are defined (`assert`, `INT_MAX`); names were not tested properly.
 
+## `-O0`: a repeated function takes the earlier one's code
+A function whose VIR is one compiled before, but for the symbols it names, copies that one's items
+(`hack_shape_key`, `x64_hack_chunk_save`, `x64_hack_chunk_replay`).  Its header is made anew, and its
+symbols and its number are put in.  What is not understood is compiled as before: `-g`, landing pads, inline
+assembly, a switch, target attributes, a symbol first named after the key was taken.
+
+index-cpp, one core:
+- 27,452 of 40,534 functions are replayed; 33,049 have a key, 5,597 of them the first of their shape.
+- 23.7 G to 22.2 G instructions, 10.7 G to 10.1 G cycles; best of five 2.07 to 1.96 s, on a busy machine.
+- The object is the same byte for byte, and so are those of 1,186 files of `test/cxx/run` (every fourth).
+  16 more did not compile, with or without.
+
+Less than hoped (0.2 s).  A replayed function is small, and still paid for: its inlining scan and its assembly.
+What is left behind the front end, in the timer build: 210 ms lowering of the 13,082 others, 110 ms of passes for
+them, 82 ms looking for calls to inline in all, 138 ms in the assembler, 93 of it parsing text (prologues, `.cfi_*`,
+`.size`), 39 ms finishing.  The bytes a shape assembles to could be kept as well.
+
 No test suite has run on this branch.
