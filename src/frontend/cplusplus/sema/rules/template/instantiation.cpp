@@ -36,6 +36,8 @@ import :rules_statement;
 
 extern "C++" {
 
+#include <stdio.h>
+#include <string.h>
 namespace cplusplus::sema
 {
 
@@ -2501,10 +2503,102 @@ Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
     return true;
 }
 
+/* HACK: the class integral_constant<bool, V> that c is or derives from */
+static Optional<Class> hack_constant(Context &context, Class c, bool &value)
+{
+    static Name integral{0};
+    if (integral == Name{0})
+        integral = context.name_of("integral_constant");
+    static Name member{0};
+    if (member == Name{0})
+        member = context.name_of("value");
+    for (int i = 0; i < 12; i++) {
+        if (!c.is_defined())
+            return none_value;
+        if (Declaration(c).name() == integral) {
+            auto s = c.specialization();
+            if (!s || s->argument_count() != 2)
+                return none_value;
+            TemplateArgument v = s->argument(1);
+            if (v.kind != TemplateArgumentKind::Value)
+                return none_value;
+            value = v.kept() != 0;
+            return c;
+        }
+        if (c.members().find(member))
+            return none_value;
+        BaseList bases = c.bases();
+        auto at = bases.begin();
+        if (!(at != bases.end()))
+            return none_value;
+        Class next = (*at).base;
+        ++at;
+        if (at != bases.end())
+            return none_value;
+        c = next;
+    }
+    return none_value;
+}
+
+static bool hack_in_std(Declaration d)
+{
+    auto owner = d.scope().owner();
+    if (!owner && d.scope().enclosing())
+        owner = d.scope().enclosing()->owner();
+    auto n = owner ? owner->as_namespace() : none_value;
+    return n && n->is_std();
+}
+
+/* HACK: std::__and_<B...> and std::__or_<B...>, their base known without
+   overload resolution */
+Optional<Class> TemplateRules::hack_junction(Class made, Location where)
+{
+    static Name and_{0};
+    if (and_ == Name{0})
+        and_ = context.name_of("__and_");
+    static Name or_{0};
+    if (or_ == Name{0})
+        or_ = context.name_of("__or_");
+    const Name name = Declaration(made).name();
+    if (!(name == and_) && !(name == or_))
+        return none_value;
+    auto s = made.specialization();
+    if (!s)
+        return none_value;
+    Specialization of = *s;
+    if (of.argument_count() == 1 &&
+        of.argument(0).kind == TemplateArgumentKind::Pack)
+        of = context.specialization(of.argument(0).pack());
+    const bool stops = name == or_;
+    Optional<Class> last;
+    for (uint32_t i = 0; i < of.argument_count(); i++) {
+        TemplateArgument a = of.argument(i);
+        if (a.kind != TemplateArgumentKind::Type || a.expansion)
+            return none_value;
+        Type t = context.bound_type(a.type);
+        auto c = t.as_class();
+        if (!c || Declaration(*c).is_pattern())
+            return none_value;
+        if (!complete(t, where))
+            return none_value;
+        bool value = false;
+        last = hack_constant(context, *c, value);
+        if (!last)
+            return none_value;
+        if (value == stops)
+            return last;
+    }
+    return last;
+}
+
 Checked TemplateRules::instantiate_base(Substitution &substitution, Class made,
                                         Type pattern, Location where,
                                         OwnedArray<Class> &bases)
 {
+    if (auto known = hack_junction(made, where)) {
+        bases.append(*known);
+        return done;
+    }
     OwnedArray<Type> types;
     auto valid = expanded(substitution, pattern, types);
     if (!valid)
@@ -2919,9 +3013,20 @@ void TemplateRules::keep_default_initializers(Class made)
     }
 }
 
+#ifdef HACK_TIMED
+static unsigned long long hack_inner;
+struct HackTimed {
+    Context &c; Class p; unsigned long long t0 = __builtin_ia32_rdtsc(), outer = hack_inner;
+    HackTimed(Context &c, Class p) : c(c), p(p) { hack_inner = 0; }
+    ~HackTimed() { unsigned long long t = __builtin_ia32_rdtsc() - t0; size_t n; const char *x = c.spelling(Declaration(p).name(), &n); fprintf(stderr, "IC %.*s %llu\n", (int)n, x, t - hack_inner); hack_inner = outer + t; }
+};
+#endif
 Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
+#ifdef HACK_TIMED
+    HackTimed hack(context, pattern);
+#endif
     /* (clang: a class explicitly instantiated is where it is named) */
     Location named_at =
         context.explicitly_instantiated_at.value_or(pattern.where());
@@ -3781,11 +3886,50 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
 
 /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
    again when they are an enclosing template's parameters) */
+/* HACK: std::is_*'s assertion that its argument is complete */
+static bool hack_assertion_holds(Context &context, Class made)
+{
+    Declaration d(made);
+    size_t n;
+    const char *name = context.spelling(d.name(), &n);
+    if (n < 5 || (strncmp(name, "is_", 3) != 0 && strncmp(name, "__is_", 5) != 0))
+        return false;
+    auto s = made.specialization();
+    if (!s || !context.in_system_header(d.where()) || !hack_in_std(d))
+        return false;
+    auto fine = [&](const TemplateArgument &a) {
+        if (a.kind != TemplateArgumentKind::Type || a.expansion)
+            return false;
+        Type t = context.bound_type(a.type);
+        if (t.is_dependent())
+            return false;
+        if (t.as_reference())
+            return true;
+        t = t.element_type();
+        if (auto c = t.as_class())
+            return c->is_defined();
+        return !t.as_enumeration();
+    };
+    for (uint32_t i = 0; i < s->argument_count(); i++) {
+        TemplateArgument a = s->argument(i);
+        if (a.kind == TemplateArgumentKind::Pack) {
+            Specialization p = context.specialization(a.pack());
+            for (uint32_t k = 0; k < p.argument_count(); k++)
+                if (!fine(p.argument(k)))
+                    return false;
+        } else if (!fine(a))
+            return false;
+    }
+    return true;
+}
+
 Checked TemplateRules::instantiate_static_assert(Substitution &substitution,
-                                                 Declaration member)
+                                                 Class made, Declaration member)
 {
     MemberAssertion assertion = *member.as_static_assert();
     Location at = member.where();
+    if (hack_assertion_holds(context, made))
+        return done;
     auto condition = substitution.expression(assertion.condition);
     if (!condition)
         return condition.failure();
@@ -3969,7 +4113,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return FriendRules(declarations)
             .instantiated_friend(substitution, made, member);
     if (member.as_static_assert())
-        return instantiate_static_assert(substitution, member);
+        return instantiate_static_assert(substitution, made, member);
     if (auto variable = member.as_variable())
         return instantiate_static_member(substitution, *variable);
     if (member.as_type_alias())

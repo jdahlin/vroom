@@ -870,7 +870,8 @@ class TemplateRules
                                     DataMember pattern);
     Checked instantiate_using(Substitution &substitution, Class made,
                               Declaration member);
-    Checked instantiate_static_assert(Substitution &substitution,
+    Optional<Class> hack_junction(Class made, Location where);
+    Checked instantiate_static_assert(Substitution &substitution, Class made,
                                       Declaration member);
     Checked instantiate_static_member(Substitution &substitution,
                                       Variable pattern);
