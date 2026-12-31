@@ -40,7 +40,7 @@ Two things decide what a pass gets to work on, besides the level: the options th
 
 ### `-O1` and `-Og`
 
-100 passes run. `-Og` runs the same ones as `-O1`.
+101 passes run. `-Og` runs the same ones as `-O1`.
 
 | Kind | Passes |
 | --- | --- |
@@ -51,11 +51,11 @@ Two things decide what a pass gets to work on, besides the level: the options th
 | Vectors | [`lane-division`](../passes/lane-division.md), [`lane-moves`](../passes/lane-moves.md), [`vector-constants`](../passes/vector-constants.md), [`vector-scalars`](../passes/vector-scalars.md), [`wide-stores`](../passes/wide-stores.md), [`x86-operators`](../passes/x86-operators.md), [`x86-vector-elements`](../passes/x86-vector-elements.md) |
 | Addresses | [`address-clone`](../passes/address-clone.md), [`address-offsets`](../passes/address-offsets.md), [`address-sink`](../passes/address-sink.md), [`increment-sink`](../passes/increment-sink.md), [`integer-addresses`](../passes/integer-addresses.md), [`row-offsets`](../passes/row-offsets.md), [`scaled-indexes`](../passes/scaled-indexes.md) |
 | Calls | [`const-calls`](../passes/const-calls.md), [`inline-found`](../passes/inline-found.md), [`math-calls`](../passes/math-calls.md), [`memory-calls`](../passes/memory-calls.md), [`tail-recursion`](../passes/tail-recursion.md) |
-| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`trivial`](../passes/trivial.md) |
+| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`place-blocks`](../passes/place-blocks.md), [`trivial`](../passes/trivial.md) |
 
 ### `-O2`
 
-109 passes run. Compared with `-O1`, these are new: [`aggregate-copy`](../passes/aggregate-copy.md), [`copied-fields`](../passes/copied-fields.md), [`search-loops`](../passes/search-loops.md), [`slp`](../passes/slp.md), [`sorted-table`](../passes/sorted-table.md), [`unroll-counted`](../passes/unroll-counted.md), [`unroll-left`](../passes/unroll-left.md), [`unroll-two`](../passes/unroll-two.md), [`vector-elements`](../passes/vector-elements.md), [`vectorize`](../passes/vectorize.md), and [`vectorize-rest`](../passes/vectorize-rest.md). [`address-sink`](../passes/address-sink.md) and [`fold-constants`](../passes/fold-constants.md) no longer run, because other passes do their work.
+110 passes run. Compared with `-O1`, these are new: [`aggregate-copy`](../passes/aggregate-copy.md), [`copied-fields`](../passes/copied-fields.md), [`search-loops`](../passes/search-loops.md), [`slp`](../passes/slp.md), [`sorted-table`](../passes/sorted-table.md), [`unroll-counted`](../passes/unroll-counted.md), [`unroll-left`](../passes/unroll-left.md), [`unroll-two`](../passes/unroll-two.md), [`vector-elements`](../passes/vector-elements.md), [`vectorize`](../passes/vectorize.md), and [`vectorize-rest`](../passes/vectorize-rest.md). [`address-sink`](../passes/address-sink.md) and [`fold-constants`](../passes/fold-constants.md) no longer run, because other passes do their work.
 
 | Kind | Passes |
 | --- | --- |
@@ -66,7 +66,7 @@ Two things decide what a pass gets to work on, besides the level: the options th
 | Vectors | [`copied-fields`](../passes/copied-fields.md), [`lane-division`](../passes/lane-division.md), [`lane-moves`](../passes/lane-moves.md), [`search-loops`](../passes/search-loops.md), [`slp`](../passes/slp.md), [`vector-constants`](../passes/vector-constants.md), [`vector-elements`](../passes/vector-elements.md), [`vector-scalars`](../passes/vector-scalars.md), [`vectorize`](../passes/vectorize.md), [`vectorize-rest`](../passes/vectorize-rest.md), [`wide-stores`](../passes/wide-stores.md), [`x86-operators`](../passes/x86-operators.md), [`x86-vector-elements`](../passes/x86-vector-elements.md) |
 | Addresses | [`address-clone`](../passes/address-clone.md), [`address-offsets`](../passes/address-offsets.md), [`increment-sink`](../passes/increment-sink.md), [`integer-addresses`](../passes/integer-addresses.md), [`row-offsets`](../passes/row-offsets.md), [`scaled-indexes`](../passes/scaled-indexes.md) |
 | Calls | [`const-calls`](../passes/const-calls.md), [`inline-found`](../passes/inline-found.md), [`math-calls`](../passes/math-calls.md), [`memory-calls`](../passes/memory-calls.md), [`tail-recursion`](../passes/tail-recursion.md) |
-| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`trivial`](../passes/trivial.md) |
+| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`place-blocks`](../passes/place-blocks.md), [`trivial`](../passes/trivial.md) |
 
 ### `-O3` and `-Ofast`
 
@@ -76,7 +76,7 @@ Two things decide what a pass gets to work on, besides the level: the options th
 
 ### `-Os`
 
-107 passes run: those of `-O2` without [`unroll-counted`](../passes/unroll-counted.md) and [`unroll-left`](../passes/unroll-left.md).
+108 passes run: those of `-O2` without [`unroll-counted`](../passes/unroll-counted.md) and [`unroll-left`](../passes/unroll-left.md).
 
 | Kind | Passes |
 | --- | --- |
@@ -87,11 +87,11 @@ Two things decide what a pass gets to work on, besides the level: the options th
 | Vectors | [`copied-fields`](../passes/copied-fields.md), [`lane-division`](../passes/lane-division.md), [`lane-moves`](../passes/lane-moves.md), [`search-loops`](../passes/search-loops.md), [`slp`](../passes/slp.md), [`vector-constants`](../passes/vector-constants.md), [`vector-elements`](../passes/vector-elements.md), [`vector-scalars`](../passes/vector-scalars.md), [`vectorize`](../passes/vectorize.md), [`vectorize-rest`](../passes/vectorize-rest.md), [`wide-stores`](../passes/wide-stores.md), [`x86-operators`](../passes/x86-operators.md), [`x86-vector-elements`](../passes/x86-vector-elements.md) |
 | Addresses | [`address-clone`](../passes/address-clone.md), [`address-offsets`](../passes/address-offsets.md), [`increment-sink`](../passes/increment-sink.md), [`integer-addresses`](../passes/integer-addresses.md), [`row-offsets`](../passes/row-offsets.md), [`scaled-indexes`](../passes/scaled-indexes.md) |
 | Calls | [`const-calls`](../passes/const-calls.md), [`inline-found`](../passes/inline-found.md), [`math-calls`](../passes/math-calls.md), [`memory-calls`](../passes/memory-calls.md), [`tail-recursion`](../passes/tail-recursion.md) |
-| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`trivial`](../passes/trivial.md) |
+| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`place-blocks`](../passes/place-blocks.md), [`trivial`](../passes/trivial.md) |
 
 ### `-Oz`
 
-103 passes run: those of `-O2` without [`multiply-steps`](../passes/multiply-steps.md), [`search-loops`](../passes/search-loops.md), [`unroll-counted`](../passes/unroll-counted.md), [`unroll-left`](../passes/unroll-left.md), [`vectorize`](../passes/vectorize.md), and [`vectorize-rest`](../passes/vectorize-rest.md).
+104 passes run: those of `-O2` without [`multiply-steps`](../passes/multiply-steps.md), [`search-loops`](../passes/search-loops.md), [`unroll-counted`](../passes/unroll-counted.md), [`unroll-left`](../passes/unroll-left.md), [`vectorize`](../passes/vectorize.md), and [`vectorize-rest`](../passes/vectorize-rest.md).
 
 | Kind | Passes |
 | --- | --- |
@@ -102,7 +102,7 @@ Two things decide what a pass gets to work on, besides the level: the options th
 | Vectors | [`copied-fields`](../passes/copied-fields.md), [`lane-division`](../passes/lane-division.md), [`lane-moves`](../passes/lane-moves.md), [`slp`](../passes/slp.md), [`vector-constants`](../passes/vector-constants.md), [`vector-elements`](../passes/vector-elements.md), [`vector-scalars`](../passes/vector-scalars.md), [`wide-stores`](../passes/wide-stores.md), [`x86-operators`](../passes/x86-operators.md), [`x86-vector-elements`](../passes/x86-vector-elements.md) |
 | Addresses | [`address-clone`](../passes/address-clone.md), [`address-offsets`](../passes/address-offsets.md), [`increment-sink`](../passes/increment-sink.md), [`integer-addresses`](../passes/integer-addresses.md), [`row-offsets`](../passes/row-offsets.md), [`scaled-indexes`](../passes/scaled-indexes.md) |
 | Calls | [`const-calls`](../passes/const-calls.md), [`inline-found`](../passes/inline-found.md), [`math-calls`](../passes/math-calls.md), [`memory-calls`](../passes/memory-calls.md), [`tail-recursion`](../passes/tail-recursion.md) |
-| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`trivial`](../passes/trivial.md) |
+| Cleanup | [`canon`](../passes/canon.md), [`dead-params`](../passes/dead-params.md), [`dead-values`](../passes/dead-values.md), [`join-blocks`](../passes/join-blocks.md), [`merge-blocks`](../passes/merge-blocks.md), [`place-blocks`](../passes/place-blocks.md), [`trivial`](../passes/trivial.md) |
 
 ## More
 

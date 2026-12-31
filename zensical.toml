@@ -308,6 +308,7 @@ nav = [
         { "dead-values" = "manual/passes/dead-values.md" },
         { "join-blocks" = "manual/passes/join-blocks.md" },
         { "merge-blocks" = "manual/passes/merge-blocks.md" },
+        { "place-blocks" = "manual/passes/place-blocks.md" },
         { "trivial" = "manual/passes/trivial.md" },
       ] },
     ] },

@@ -318,6 +318,8 @@ bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
 /* of two ways that meet again, the one for a negative number, or for a count that has reached zero, is
    cold (vir/pass/unlikely-arms.cpp) */
 bool unlikely_arms_run(vir::Function *f, vir::PassContext *ctx);
+/* the blocks in an order in which only a loop's edges go back (vir/pass/place-blocks.cpp) */
+bool place_blocks_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);

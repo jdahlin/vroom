@@ -215,6 +215,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`dead-values`](passes/dead-values.md) | Removes the instructions whose results nothing reads any more, once the other passes are done. |
 | [`join-blocks`](passes/join-blocks.md) | Makes one block of two when the first always goes to the second and nothing else does. |
 | [`merge-blocks`](passes/merge-blocks.md) | Makes one block of several that do the same thing and end the same way. |
+| [`place-blocks`](passes/place-blocks.md) | Places a block where it runs when an earlier pass has left it behind all others. |
 | [`trivial`](passes/trivial.md) | Removes a block parameter that always gets the same value. |
 
 ## The order of the passes { #order }
@@ -386,6 +387,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `merge-blocks` | [`merge-blocks`](passes/merge-blocks.md) |  | yes | yes | yes | yes |  |
 | `early-returns` | [`early-returns`](passes/early-returns.md) |  | yes | yes | yes | yes |  |
 | `unlikely-arms` | [`unlikely-arms`](passes/unlikely-arms.md) |  | yes | yes | yes | yes |  |
+| `place-blocks` | [`place-blocks`](passes/place-blocks.md) |  | yes | yes | yes | yes |  |
 | `cold-blocks` | [`cold-blocks`](passes/cold-blocks.md) |  | yes | yes | yes | yes |  |
 
 The table comes from [`pass-table.cpp`](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp), where each pass has its row.

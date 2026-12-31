@@ -262,6 +262,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `early-returns` | `-O1` | a jump to a block that only returns the value passed to it is a return: a way that is done at once then needs no frame, which is made where the work begins |
 | `unlikely-arms` | `-O1` | of two ways that meet again, the one for a negative number (a short one), or for a count in memory that has just reached zero, is marked `cold`: the usual one needs no jump over it |
+| `place-blocks` | `-O1` | a block that an edit put behind all others goes to where it runs: the allocator goes through the blocks in order and takes an edge back for a loop's |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp` and

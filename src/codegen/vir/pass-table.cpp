@@ -1102,6 +1102,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unlikely-arms", 13)},
+    /* the allocator goes through the blocks in order: behind the rows that make some */
+    {.name = "place-blocks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("place-blocks", 12)}, /* vir/pass/place-blocks.cpp */
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,
