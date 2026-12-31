@@ -1003,7 +1003,7 @@ void LifetimeCheck::in_constant(const Expression &e, const Declared *in)
     if (is_constant)
         return;
     OwnedArray<Lifetime> all;
-    lifetimes_in(unit, e.written, all);
+    lifetimes_in(unit, e.more().written, all);
     if (all.empty())
         return;
     const Module *root = module->root();
@@ -1042,13 +1042,13 @@ void LifetimeCheck::in_discriminants(const Adt &a)
             continue;
         OwnedArray<Location> all;
         OwnedArray<Lifetime> lifetimes;
-        lifetimes_in(unit, v.discriminant->written, lifetimes);
+        lifetimes_in(unit, v.discriminant->more().written, lifetimes);
         for (const Lifetime &one : lifetimes)
             for (const LifetimeParameter &p : a.generics.lifetimes)
                 if (p.name == one.name)
                     all.push_back(one.at);
         TokenKind before = TokenKind::End;
-        for (const Token &t : v.discriminant->written) {
+        for (const Token &t : v.discriminant->more().written) {
             const bool is_first =
                 before != TokenKind::PathSeparator && before != TokenKind::Dot;
             before = t.kind;
@@ -1083,18 +1083,18 @@ void LifetimeCheck::missing_type(Location at)
 
 void LifetimeCheck::expression(const Expression &e, const Declared *in)
 {
-    if (e.has_binder)
+    if (e.more().has_binder)
         how = LeftOut::Refused;
     if (e.kind == Expression::Kind::Closure)
-        for (const Parameter &p : e.parameters) {
+        for (const Parameter &p : e.more().parameters) {
             if (p.type)
                 type(*p.type, in);
-            if (e.has_binder && !p.type)
+            if (e.more().has_binder && !p.type)
                 missing_type(p.pattern->at);
         }
     if (e.annotation)
         type(*e.annotation, in);
-    else if (e.has_binder &&
+    else if (e.more().has_binder &&
              (e.left->kind != Expression::Kind::Closure || !e.left->annotation))
         missing_type(e.at);
     how = LeftOut::Any;
@@ -1111,7 +1111,7 @@ void LifetimeCheck::expression(const Expression &e, const Declared *in)
 void LifetimeCheck::body(const FlowBody &of,
                          const OwnedArray<Expression *> &all)
 {
-    is_constant = of.value && !of.value->written.empty();
+    is_constant = of.value && !of.value->more().written.empty();
     if (of.function)
         module = of.function->module;
     else if (of.constant)
@@ -1132,7 +1132,7 @@ void LifetimeCheck::body(const FlowBody &of,
     /* (a closure's binder is taken to hold in the whole body) */
     OwnedArray<LifetimeParameter> bound;
     for (const Expression *e : all)
-        for (const LifetimeParameter &p : e->binder)
+        for (const LifetimeParameter &p : e->more().binder)
             bound.push_back(p);
     const Declared outer{.names = *of_item};
     const Declared in{
@@ -1142,10 +1142,10 @@ void LifetimeCheck::body(const FlowBody &of,
     const Declared inner{.names = binders, .outer = &in, .is_loose = true};
     for (const Expression *e : all) {
         const Declared *around = &inner;
-        if (!e->binder.empty())
+        if (!e->more().binder.empty())
             around = &in;
-        if (e->kind == Expression::Kind::Closure && !e->binder.empty()) {
-            declare(e->binder, around);
+        if (e->kind == Expression::Kind::Closure && !e->more().binder.empty()) {
+            declare(e->more().binder, around);
             around = &inner;
         }
         expression(*e, around);

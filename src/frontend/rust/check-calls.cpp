@@ -165,7 +165,7 @@ void Checker::make_constructor(Expression *e)
     e->kind = Expression::Kind::Closure;
     e->is_constant = e->is_constructor = true;
     e->variant = nullptr;
-    e->parameters = unit.pool.list(parameters);
+    e->add_more(unit.pool).parameters = unit.pool.list(parameters);
     e->left = call;
 }
 
@@ -818,7 +818,7 @@ Type *Checker::call_async(Expression *e, uint32_t count, Type *t)
         const Bound *by = nullptr;
         if (program.match_bounds(callable, true, by) != Match::One)
             continue;
-        e->async_call = trait;
+        e->add_more(unit.pool).async_call = trait;
         e->calls_by = static_cast<Use>(use);
         e->peeled = count;
         check_arguments(e, TypeTable::known(callable.arguments[1])->arguments,
@@ -969,7 +969,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Expression *callee = e->left;
-    e->async_call = nullptr;
+    if (e->more().async_call)
+        e->add_more(unit.pool).async_call = nullptr;
     if (callee->kind == Expression::Kind::Path) {
         take_constant(*e);
         expressions.push_back(callee);
@@ -999,15 +1000,16 @@ Type *Checker::check_call(Expression *e, Type *expected)
         if (t->function->is_unsafe &&
             (!t->function->was_safe ||
              environment.module->root()->edition >= 2024) &&
-            !e->assembly)
+            !e->more().assembly)
             require_unsafe(e->at, "call to unsafe function");
-        if (e->assembly && e->assembly->kind == Assembly::Kind::Inline)
+        if (e->more().assembly &&
+            e->more().assembly->kind == Assembly::Kind::Inline)
             require_unsafe(e->at, "use of inline assembly");
         require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
-        if (e->assembly)
+        if (e->more().assembly)
             check_assembly_constants(*e);
         /* (f(exit): that it gives nothing is known before what is wanted) */
         if (TypeTable::known(signature.result)->is(Type::Kind::Unknown) &&
@@ -1057,7 +1059,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
 /* a pointer as a `const` operand is not stable */
 void Checker::check_assembly_constants(const Expression &e)
 {
-    for (const AssemblyOperand &o : e.assembly->operands) {
+    for (const AssemblyOperand &o : e.more().assembly->operands) {
         if (o.kind != AssemblyOperand::Kind::Constant)
             continue;
         const Expression &value = *e.items[0]->items[o.input];

@@ -231,7 +231,7 @@ void SourceWalk::method(const Expression &e)
 
 void SourceWalk::closure(const Expression &e)
 {
-    for (const Parameter &p : e.parameters)
+    for (const Parameter &p : e.more().parameters)
         if (!p.type && p.pattern && has_target(p.pattern->type))
             offer(p.pattern->at, cost_of(p.pattern->type), p.pattern->type);
     value(e.left);

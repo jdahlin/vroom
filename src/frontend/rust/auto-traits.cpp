@@ -76,20 +76,20 @@ void Program::blame(const Trait &trait, const Type *t, Type *part,
 bool Program::keeps_only(const TraitRef &wanted, Type *t)
 {
     const Expression &e = *t->closure->expression;
-    if (!e.is_held_known) {
+    if (!e.more().is_held_known) {
         matches_cut++; /* (the answer is not to be kept) */
         kept_questions.push_back({.trait = with_self(wanted, t)});
         return true;
     }
-    for (Type *held : e.held) {
+    for (Type *held : e.more().held) {
         /* (of another instance of the function) */
         if (held->has_parameter) {
             const Type *in = t->closure->in;
             if (!t->closure->is_erased && scope)
                 in = scope->in.function;
-            if (!e.held_in || !in)
+            if (!e.more().held_in || !in)
                 continue;
-            const List<Type *> &from = e.held_in->arguments;
+            const List<Type *> &from = e.more().held_in->arguments;
             for (uint32_t i = 0; i < from.count && i < in->arguments.count; i++)
                 held = types.replaced(held, from[i], in->arguments[i]);
         }

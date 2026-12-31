@@ -598,7 +598,7 @@ void DeadCode::expression(const Expression *e)
     if (e->variant)
         construct(*e->variant);
     use_callee(e->callee);
-    for (const Type *helper : e->helpers)
+    for (const Type *helper : e->more().helpers)
         use_callee(helper);
     for (const DereferenceStep &step : e->steps)
         use_callee(step.callee);
@@ -611,8 +611,8 @@ void DeadCode::expression(const Expression *e)
         segments(*e->path);
     if (e->kind == Expression::Kind::Field)
         field(*e);
-    if (e->offset)
-        type(e->offset->of);
+    if (e->more().offset)
+        type(e->more().offset->of);
     /* (another of a union's may be read instead) */
     if (e->kind == Expression::Kind::Struct && e->variant && e->variant->adt &&
         e->variant->adt->is_union && e->variant->fields.count > 1)
@@ -638,7 +638,7 @@ void DeadCode::parts(const Expression *e)
         expression(item);
     for (const FieldValue &f : e->fields)
         expression(f.value);
-    for (const Parameter &p : e->parameters) {
+    for (const Parameter &p : e->more().parameters) {
         pattern(p.pattern);
         type(p.type);
     }

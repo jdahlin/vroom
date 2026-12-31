@@ -5107,7 +5107,7 @@ List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how)
         if (made[i].kind == TokenKind::Dyn &&
             (!may_begin_bound(made[i + 1]) || (i && names(made[i - 1]))))
             made[i].kind = TokenKind::Identifier;
-    return unit.pool.list(made);
+    return unit.text(made);
 }
 
 Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
@@ -5283,8 +5283,12 @@ bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root)
     return of.crate_attribute();
 }
 
+/* What refers to the tokens afterwards has its own: a macro_rules!, a type's
+   constant as it is written, a body that is read late and a glob delegation */
 void parse_crate(Unit &unit, uint32_t source, Module *root)
 {
+    Pool texts;
+    Pool *const around = std::exchange(unit.texts, &texts);
     OwnedArray<UnreadBody> bodies;
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
@@ -5295,6 +5299,8 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     if (!unit.is_cut)
         read_late_items(unit, bodies);
     read_bodies(unit, bodies);
+    unit.texts = around;
+    unit.without_conflict = nullptr; /* (another text may come there) */
 }
 
 void read_body(Unit &unit, Function &f)
@@ -5317,9 +5323,7 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
             continue;
         if (body.kind == UnreadBody::Kind::Function && body.function &&
             is_read_late(unit, body)) {
-            auto *kept = unit.pool.make<UnreadBody>();
-            *kept = body;
-            body.function->unread = kept;
+            body.function->unread = kept_body(unit, body);
         } else if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);

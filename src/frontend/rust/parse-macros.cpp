@@ -386,7 +386,7 @@ void Parser::macro_definition(const Attributes &given)
     }
     bool braces = at(TokenKind::LeftBrace);
     uint32_t end = closing(position);
-    m->tokens = tokens_between(position, end);
+    m->tokens = unit.kept(tokens_between(position, end));
     unit.add_macro(m);
     advance();
     OwnedArray<MacroRule> rules;
@@ -451,7 +451,7 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
-    m->tokens = tokens_between(position, body_end);
+    m->tokens = unit.kept(tokens_between(position, body_end));
     unit.add_macro(m);
     if ((scope->in_core || scope->root()->has_own_core) &&
         body_end == body + 1) {
@@ -835,7 +835,7 @@ bool Parser::enter_unwrapped(Stream &outside)
     after.kind = TokenKind::End;
     made.push_back(after);
     outside = here();
-    tokens = unit.pool.list(made);
+    tokens = unit.text(made);
     go_to(0);
     return true;
 }
@@ -1191,7 +1191,7 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
     go_to(end);
     advance();
     outside = here();
-    tokens = unit.pool.list(made);
+    tokens = unit.text(made);
     go_to(0);
     nest();
     return true;
@@ -1327,7 +1327,7 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     go_to(end);
     advance();
     outside = here();
-    tokens = unit.pool.list(made);
+    tokens = unit.text(made);
     if (constants_read)
         calls_read.push_back({.given = given, .made = tokens});
     go_to(0);

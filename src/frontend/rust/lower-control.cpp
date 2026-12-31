@@ -651,9 +651,9 @@ void FunctionLowering::lower_for_iterator(Expression *e)
 {
     Type *t = used_type(e->left);
     Value first = evaluate(e->left);
-    if (e->helpers[0]) {
-        t = program.lowered_signature(e->helpers[0]).result;
-        first = call_function(e->helpers[0], &first, {});
+    if (e->more().helpers[0]) {
+        t = program.lowered_signature(e->more().helpers[0]).result;
+        first = call_function(e->more().helpers[0], &first, {});
     }
     Value iterator = slot_of(t);
     store(t, iterator, first);
@@ -826,12 +826,12 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
         const FieldLayout &field = program.layout_of(t).variants[bad_at][0];
         error = load(field.type,
                      b.offset(from, static_cast<int64_t>(field.offset)));
-        if (e->helpers[0])
-            error = call_function(e->helpers[0], &error, {});
+        if (e->more().helpers[0])
+            error = call_function(e->more().helpers[0], &error, {});
     }
     Value returned;
-    if (e->helpers[1]) {
-        returned = call_function(e->helpers[1], &error, {});
+    if (e->more().helpers[1]) {
+        returned = call_function(e->more().helpers[1], &error, {});
     } else {
         returned = slot_of(leaves_with);
         set_tag(leaves_with, leaves_with->adt->variants[bad_at], returned);

@@ -384,7 +384,7 @@ void Parser::written_items(const OwnedArray<uint8_t> &text, Location at)
     for (Token &t : made)
         t.at = at;
     const Stream outside = here();
-    tokens = unit.pool.list(made);
+    tokens = unit.text(made);
     go_to(0);
     nest();
     const uint32_t before = unit.impls.size();

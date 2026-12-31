@@ -108,12 +108,9 @@ bool ItemSearch::is_of_macro(Name name)
 
 } // namespace
 
-bool is_read_late(Unit &unit, const UnreadBody &body)
+/* the last token of the body, or where the tokens end */
+static uint32_t end_of(const UnreadBody &body)
 {
-    /* (what is returned by an `async fn` is where its body ends) */
-    if (body.scope->is_compiled(unit.root) || body.scope->is_block ||
-        body.function->coroutine != Coroutine::None)
-        return false;
     uint32_t depth = 0, last = body.position;
     for (; last < body.tokens.count; last++) {
         const TokenKind kind = body.tokens[last].kind;
@@ -122,7 +119,32 @@ bool is_read_late(Unit &unit, const UnreadBody &body)
         else if (closes(kind) && !--depth)
             break;
     }
-    if (last >= body.tokens.count ||
+    return last;
+}
+
+/* the body with its own tokens, which outlive the crate's */
+const UnreadBody *kept_body(Unit &unit, const UnreadBody &body)
+{
+    auto *made = unit.pool.make<UnreadBody>();
+    *made = body;
+    if (!unit.texts)
+        return made;
+    const uint32_t last = end_of(body), count = last + 1 - body.position;
+    made->position = 0;
+    made->tokens = unit.pool.list(body.tokens.items + body.position, count + 1);
+    /* (what follows it is not its own) */
+    made->tokens.items[count].kind = TokenKind::End;
+    return made;
+}
+
+bool is_read_late(Unit &unit, const UnreadBody &body)
+{
+    /* (what is returned by an `async fn` is where its body ends) */
+    if (body.scope->is_compiled(unit.root) || body.scope->is_block ||
+        body.function->coroutine != Coroutine::None)
+        return false;
+    const uint32_t last = end_of(body);
+    if (body.contract || last + 1 >= body.tokens.count ||
         ItemSearch(unit).among(body.tokens, body.position, last))
         return false;
     for (uint32_t i = body.position; i < last; i++)

@@ -250,6 +250,21 @@ class Unit
             return outside;
         return pool;
     }
+    /* what the tokens of the crate that is read are in, which are given back
+       when it has been.  What is needed of them then is kept (parse_crate) */
+    Pool *texts = nullptr;
+    List<Token> text(const OwnedArray<Token> &tokens)
+    {
+        if (texts && !is_matching)
+            return texts->list(tokens);
+        return pool.list(tokens);
+    }
+    List<Token> kept(const List<Token> &tokens)
+    {
+        if (texts)
+            return pool.list(tokens.items, tokens.count);
+        return tokens;
+    }
     /* by their bases */
     OwnedArray<SourceText> sources;
     /* tokens_of's, kept from one text to the next: it grows to the largest */

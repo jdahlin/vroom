@@ -804,6 +804,35 @@ struct FieldOffset {
 
 struct Assembly; /* assembly.h */
 
+/* what few expressions have: closures, loops, `?`, asm!, offset_of! and constants */
+struct ExpressionMore {
+    FieldOffset *offset = nullptr;
+    /* a Call that is asm! or the like */
+    Assembly *assembly = nullptr;
+    /* a closure's: for<'a> |x: &'a u8| -> u8 { *x } */
+    bool has_binder = false;
+    List<LifetimeParameter> binder;
+    List<Parameter> parameters; /* a closure's */
+    /* the others that `for` and `?` call: into_iter; from and from_error */
+    std::array<Type *, 2> helpers{};
+    /* a call by a bound AsyncFn, which gives what that trait's type is */
+    const Trait *async_call = nullptr;
+    /* the types of a closure in each instance of its function */
+    Type *closure_types = nullptr;
+    /* a coroutine's: the types of what it has where it stops, as they are in
+       held_in, a function's instance or null */
+    List<Type *> held;
+    const Type *held_in = nullptr;
+    bool is_held_known = false;
+    /* a const { }'s data, in the instance of its function made last */
+    uint32_t evaluated = 0;
+    const Type *evaluated_for = nullptr;
+    bool is_evaluated = false;
+    /* a type's constant: how it is written */
+    List<Token> written;
+};
+inline constexpr ExpressionMore no_more{};
+
 struct Expression {
     enum class Kind : uint8_t {
         Integer, /* or an offset_of! */
@@ -856,7 +885,6 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
-    Location opened;             /* ... where its ( is, if it has one */
     bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */
@@ -877,66 +905,26 @@ struct Expression {
     bool is_if = false;    /* a Match that is an `if let`, until 2024 */
     /* its temporaries end with it, not with a statement around it */
     bool ends_temporaries = false;
+    bool is_ascribed = false; /* its type is stated: it is not coerced */
     /* a const { } in what an `if`, && or || may not come to, whose value is
        made all the same */
-    bool is_ascribed = false; /* its type is stated: it is not coerced */
     bool has_constant_block = false;
-    Location at, name_at; /* (an Index's bracket) */
-    Expression *left = nullptr, *right = nullptr, *third = nullptr;
-    List<Expression *> items;
-    Name name;                 /* a field or method, a loop's label */
-    Name suffix;               /* a literal's */
     bool is_wrong = false;     /* Token::is_wrong */
     bool is_too_large = false; /* Token::is_too_large */
-    Bits value = 0;
-    double floating = 0;
-    float single = 0; /* the same as an f32: rounded once */
-    List<uint8_t> text;
-    Path *path = nullptr;
-    PathSegment *method = nullptr;
-    TypeSyntax *annotation = nullptr;
-    FieldOffset *offset = nullptr;
-    /* a Call that is asm! or the like */
-    Assembly *assembly = nullptr;
     /* a Borrow of what its `sym` names, which no code takes */
     bool is_symbol = false;
-    /* a closure's: for<'a> |x: &'a u8| -> u8 { *x } */
-    bool has_binder = false;
-    List<LifetimeParameter> binder;
-    Pattern *pattern = nullptr;
-    Block *block = nullptr;
-    List<Arm> arms;
-    List<FieldValue> fields;
-    List<Parameter> parameters; /* a closure's */
 
-    /* result */
-    Type *type = nullptr;
+    /* ... its result */
     Adjustment adjustment = Adjustment::None;
-    uint32_t adjusted_count = 0;
-    List<DereferenceStep> steps;
-    Type *adjusted = nullptr;
-    Local *local = nullptr;
-    Constant *constant = nullptr;
-    Variant *variant = nullptr;
-    /* the function a call calls, a Type of kind Definition */
-    Type *callee = nullptr;
-    /* the others that `for` and `?` call: into_iter; from and from_error */
-    std::array<Type *, 2> helpers{};
     /* a dereference that is not written: of a receiver, for a field */
     bool is_implicit = false;
     Constness called_from = Constness::Never;
     /* the place that `=` gives a value */
     bool is_assigned = false;
-    /* a field's index, and the references read through to reach it (a
-       method's receiver, an indexed value too) */
-    uint32_t field = 0;
-    uint32_t peeled = 0;
     /* a method's receiver is borrowed for it, as a slice if unsized */
     bool borrows = false, borrows_mutable = false, unsizes = false;
     /* of a loop: a break leaves it */
     bool broken = false;
-    /* a break's or continue's loop */
-    Expression *loop = nullptr;
     /* a Return that is a `become`: what is here goes before the call */
     bool is_tail = false;
     LoopSource source = LoopSource::Range;
@@ -947,8 +935,6 @@ struct Expression {
     bool is_lent_again = false;
     Use calls_by = Use::Read;   /* the callee of a call through a Fn trait */
     bool copies_callee = false; /* a call of a closure: of a copy of it */
-    /* a call by a bound AsyncFn, which gives what that trait's type is */
-    const Trait *async_call = nullptr;
     /* a temporary that lives as long as the variable of the `let` around it */
     bool is_extended = false;
     /* a place whose value moves away here (flow.cpp) */
@@ -961,36 +947,72 @@ struct Expression {
     /* a Call of a value whose type is `&F`, by the impl that core has for that:
        the call of what is behind it is there */
     bool calls_reference = false;
-    uint32_t peeled_as_written = 0;
     /* an If or a Match, whose branches may have such temporaries */
     bool may_keep = false;
-    /* the types of a closure in each instance of its function */
-    Type *closure_types = nullptr;
-    /* a coroutine's: the types of what it has where it stops, as they are in
-       held_in, a function's instance or null */
-    List<Type *> held;
-    const Type *held_in = nullptr;
-    bool is_held_known = false;
-    /* a path to a number of the language's own, u8::MAX: it is in value or
-       floating */
-    /* a const { }'s data, in the instance of its function made last */
-    uint32_t evaluated = 0;
-    const Type *evaluated_for = nullptr;
-    bool is_evaluated = false;
-    /* a number after a minus sign */
     /* #[allow(overflowing_literals)]: an integer's is cut to its type */
     bool may_overflow = false;
-    bool is_negated = false;
+    bool is_negated = false; /* a number after a minus sign */
     /* its operator has been said not to be there for what it is of */
     bool is_refused = false;
+    /* a path to a number of the language's own, u8::MAX: it is in value or
+       floating */
     bool is_known = false;
+    /* a type's constant: require_direct() refused it */
+    bool is_complex = false;
+    bool is_of_type = false; /* gca!'s: a direct constant */
+    uint32_t adjusted_count = 0;
+    /* a field's index, and the references read through to reach it (a
+       method's receiver, an indexed value too) */
+    uint32_t field = 0;
+    uint32_t peeled = 0;
+    uint32_t peeled_as_written = 0;
+
+    /* ---- larger ones: what is written ---- */
+    Name name;            /* a field or method, a loop's label */
+    Name suffix;          /* a literal's */
+    float single = 0;     /* the same as an f32: rounded once */
+    Location opened;      /* ... where its ( is, if it has one */
+    Location at, name_at; /* (an Index's bracket) */
+    Expression *left = nullptr, *right = nullptr, *third = nullptr;
+    List<Expression *> items;
+    Bits value = 0;
+    double floating = 0;
+    List<uint8_t> text;
+    Path *path = nullptr;
+    PathSegment *method = nullptr;
+    TypeSyntax *annotation = nullptr;
+    Pattern *pattern = nullptr;
+    Block *block = nullptr;
+    List<Arm> arms;
+    List<FieldValue> fields;
+
+    /* ... its result */
+    Type *type = nullptr;
+    List<DereferenceStep> steps;
+    Type *adjusted = nullptr;
+    Local *local = nullptr;
+    Constant *constant = nullptr;
+    Variant *variant = nullptr;
+    /* the function a call calls, a Type of kind Definition */
+    Type *callee = nullptr;
+    /* a break's or continue's loop */
+    Expression *loop = nullptr;
     /* a const parameter of a type that is no number: its value, a Constant */
     Type *known = nullptr;
-    bool is_complex =
-        false; /* a type's constant: require_direct() refused it */
-    bool is_of_type = false; /* gca!'s: a direct constant */
-    /* a type's constant: how it is written */
-    List<Token> written;
+    /* the rest, which most have not: null */
+    ExpressionMore *its_more = nullptr;
+    const ExpressionMore &more() const
+    {
+        if (its_more)
+            return *its_more;
+        return no_more;
+    }
+    ExpressionMore &add_more(Pool &pool)
+    {
+        if (!its_more)
+            its_more = pool.make<ExpressionMore>();
+        return *its_more;
+    }
 
     /* all of its value is used: a Box<A> moves as it becomes a Box<dyn B> */
     bool is_whole() const
@@ -999,6 +1021,8 @@ struct Expression {
                adjustment == Adjustment::Unsize;
     }
 };
+/* (a program and its crates have millions of them) */
+static_assert(sizeof(Expression) <= 352);
 
 struct Statement {
     /* `super let`: its variables live as long as the block's value's
@@ -1200,7 +1224,8 @@ struct FieldSyntax {
     Location at;
     Visibility visibility; /* a variant's: public */
     TypeSyntax *type = nullptr;
-    List<Token> written;  /* the type */
+    /* the type, while the crate is read (parse_crate) */
+    List<Token> written;
     bool is_live = false; /* it is read somewhere (dead-code.cpp) */
 };
 

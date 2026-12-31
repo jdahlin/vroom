@@ -317,11 +317,12 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
 | `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 18 s, 5.6 GB | 1.0 s (incremental) |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
-the program does not use.  Of the 18 s most is reading the packages' sources again, which take
-5 GB as syntax: half of it tokens, a quarter `Expression`, which is 528 bytes.
+the program does not use.  Of the 17 s most is reading the packages' sources again.  Their
+tokens are given back when a package has been read, and what few expressions have is beside
+them (`ExpressionMore`): an `Expression` is 352 bytes.
 
 Open:
 - The library's image and object are made by hand, and named by options.

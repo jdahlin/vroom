@@ -265,6 +265,7 @@ struct GlobDelegation;
 void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
 /* late-bodies.cpp */
 bool is_read_late(Unit &unit, const UnreadBody &body);
+const UnreadBody *kept_body(Unit &unit, const UnreadBody &body);
 
 class Parser
 {

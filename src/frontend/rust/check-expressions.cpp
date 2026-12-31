@@ -1577,7 +1577,7 @@ Type *Checker::check_try(Expression *e)
             unit.error(e->at, "E0277",
                        "the `?` operator can only be used in a function that "
                        "returns the same `Option` or `Result`");
-        e->helpers[1] =
+        e->add_more(unit.pool).helpers[1] =
             instance(types.definition(residual->functions[0], from.arguments));
         return flow->arguments[1];
     }
@@ -1585,11 +1585,11 @@ Type *Checker::check_try(Expression *e)
                                Err(e) => return from_error(from(e)) } */
     e->callee =
         instance(program.method_named(*program.try_trait, "into_result", t));
-    e->helpers[1] = instance(
+    e->add_more(unit.pool).helpers[1] = instance(
         program.method_named(*program.try_trait, "from_error", returned));
     Type *parts = settled(program.signature_of(e->callee).result);
     convert_error(e, parts->arguments[1],
-                  program.signature_of(e->helpers[1]).parameters[0]);
+                  program.signature_of(e->more().helpers[1]).parameters[0]);
     return parts->arguments[0];
 }
 
@@ -1611,7 +1611,7 @@ void Checker::convert_error(Expression *e, Type *error, Type *to)
         const TraitRef wanted{.trait = program.from_trait,
                               .arguments = unit.pool.list(arguments.data(), 2)};
         if (program.satisfies(wanted, false) != Match::None) {
-            e->helpers[0] = instance(types.definition(
+            e->add_more(unit.pool).helpers[0] = instance(types.definition(
                 program.from_trait->functions[0], wanted.arguments));
             return;
         }
@@ -1704,7 +1704,8 @@ Type *Checker::check(Expression *e, Type *expected)
     e->adjusted = nullptr;
     e->adjusted_count = 0;
     e->callee = nullptr;
-    e->helpers = {};
+    if (e->its_more)
+        e->its_more->helpers = {};
     e->local = nullptr;
     e->constant = nullptr;
     e->variant = nullptr;
@@ -1752,11 +1753,12 @@ Type *Checker::check_kind(Expression *e, Type *expected)
     check_literal(*e);
     switch (e->kind) {
     case Expression::Kind::Integer:
-        if (e->offset) {
-            require_parts(e->offset->of->at,
-                          program.convert(*e->offset->of, environment));
+        if (e->more().offset) {
+            require_parts(e->more().offset->of->at,
+                          program.convert(*e->more().offset->of, environment));
             OwnedArray<Type *> parts;
-            e->value = program.offset_of(*e->offset, environment, &parts);
+            e->value =
+                program.offset_of(*e->more().offset, environment, &parts);
             /* (a slice, or a struct that ends with one) */
             const bool allows_slices = unit.has_feature(
                 *environment.module->root(), "offset_of_slice");
