@@ -555,8 +555,12 @@ void Lowering::dynamic_initializer(uint32_t i)
        has no guard: initializer_tables()) */
     if (d.guarded && !microsoft) {
         Symbol guarding = guard_variable(d.of, own_name, naming_linkage);
-        if (back_end.elf())
+        if (back_end.elf()) {
             back_end.in_group(guarding, own_name.data(), own_name.size());
+            /* the linker keeps one unit's group, for all of them: with the
+               variable in it, also when nothing here uses it */
+            back_end.keep(d.object);
+        }
         Value guard = static_address(guarding, naming_linkage, b);
         const codegen::gen::Place first = {
             .address = guard, .scalar = Scalar::U8, .align = 8};

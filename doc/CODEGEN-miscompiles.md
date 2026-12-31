@@ -71,6 +71,19 @@ Template:
 
 ## Entries
 
+### 2026-12-31 A template's static data member is gone from the program, its initializer kept
+- **Symptom**: two units initialize `Facet<int>::id`, whose constructor is empty; the first does not use it otherwise.  The
+  program crashed on x86-64 when the other unit used it; on arm64 it did not link.  `-O1` and up, ELF.
+- **Reduced**: `test/cxx/run/basic.start.dynamic-group-with-its-variable.cpp`; found by fmt's module-test in the nightly.
+- **Root cause**: the initializer and its guard are in the variable's COMDAT group.  With the constructor inlined nothing referred
+  to the variable, so it was not emitted, and the group stood without it.  The linker keeps the first unit's group.
+- **Why nothing caught it**: the tests with such a variable are one unit, or use it in each.  `vlink` reported a reference to a
+  dropped definition on arm64 only; on x86-64 the address was 0.
+- **Fix and test**: a variable whose initializer joins its group is kept, as clang keeps it.  The test fails without it at `-O1`
+  and up.  `vlink` has one check for both processors (`vlink-opts`' `undefined-discarded-x86-64`).
+- **Class**: what is emitted together is decided apart.
+- **Structure**: a group is one record that lists its members, and what is unused is dropped a whole group at a time.
+
 ### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
 - **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.
   Seen on wasm32, `-O1` and up.  Never on main: it came with C's functions inlined on VIR.

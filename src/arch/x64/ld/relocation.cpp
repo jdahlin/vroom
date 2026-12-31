@@ -137,11 +137,7 @@ void x64_ld_relocation_scan(void *arg, size_t i)
             continue;
         }
         ld::a64_ld_relocation_target_classify(ctx, o, symi, &t);
-        if (t.discarded && (is->flags & ld::ShfAlloc))
-            ld::error_report(
-                ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
-                o->path, is->name,
-                static_cast<unsigned long long>(rl->r_offset));
+        ld::discarded_reference_check(ctx, is, *rl, t);
         if (is->flags & ld::ShfAlloc)
             ld::ifunc_reference_note(ctx, o, symi);
         if (ctx->dyn.dynexe || ctx->relocations.pic)
