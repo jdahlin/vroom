@@ -14,4 +14,6 @@ table.cpp:1:65: note: constexpr evaluation hit maximum step limit; possible infi
 | `-fconstexpr-depth=N` | how deep `constexpr` calls can go |
 | `-fconstexpr-steps=N` | how much work one constant can take |
 
+`-fbracket-depth=N` is accepted and changes nothing: how deep brackets and expressions can nest is fixed in `v++`, at more than the 256 that `clang` starts with.
+
 Before you raise a limit, make sure that the code ends at all. A missing case that stops a recursion is the usual cause. If it does end, a table that takes millions of steps to compute may be better off generated before the build.

@@ -597,6 +597,8 @@ static constexpr OptionTable features(
                     number<&R::cxx, &CxxOptions::template_depth>),
         Row::joined("template-depth-",
                     number<&R::cxx, &CxxOptions::template_depth>),
+        /* (the parser's own limit is fixed, and above clang's 256) */
+        Row::equals("bracket-depth", nullptr, "N"),
         Row::equals("constexpr-depth",
                     number<&R::cxx, &CxxOptions::constexpr_depth>),
         Row::equals("constexpr-steps",
