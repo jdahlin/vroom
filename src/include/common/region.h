@@ -101,11 +101,23 @@ inline void vregion_unpoison(common::Region *)
 }
 #endif
 
+#ifdef _WIN32
+/* Windows gives a reservation its pages a MiB at a time, in a handler of the
+   fault at the first write.  A write across the end of such a chunk was
+   sometimes lost (#2271), so a region asks for the next one before it hands
+   the memory out.  host/memory.h sets this with its first reservation. */
+inline void (*region_commit)(const void *p, size_t n) = nullptr;
+#endif
+
 /* the n bytes at offset u (aligned, u + n <= cap checked by the caller) */
 inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
                                                       size_t u, size_t n)
 {
     r->used = u + n;
+#ifdef _WIN32
+    if (((u + n) ^ (u ? u - 1 : 0)) >> 20 && region_commit)
+        region_commit(r->base + u, n);
+#endif
 #if VCC_ASAN
     common::asan_unpoison(r->base + u, n);
     vregion_asan_extend(r, u + n);

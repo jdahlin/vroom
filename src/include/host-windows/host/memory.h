@@ -7,6 +7,7 @@
  * against the commit limit (H3: reserve in address space and commit as the
  * regions grow).  Huge pages are not hinted.
  */
+#include "common/region.h"
 #include <algorithm>
 #include <atomic>
 #include <stddef.h>
@@ -17,6 +18,7 @@
 
 namespace port
 {
+inline void memory_touch(const void *p, size_t n);
 
 namespace detail
 {
@@ -149,6 +151,7 @@ inline void lazy_install()
     static const PVOID handler = AddVectoredExceptionHandler(1, lazy_fault);
 
     (void)handler;
+    common::region_commit = memory_touch;
     if (!lazy_callers && getenv("VCC_LAZY_REPORT")) {
         lazy_callers = static_cast<void *(*)[6]>(
             VirtualAlloc(nullptr, sizeof(void *[6]) * LAZY_SLOTS,
