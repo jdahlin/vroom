@@ -38,6 +38,7 @@ comdat|img|./g1.o ./g2.o
 comdat-reversed|img|./g2.o ./g1.o
 comdat-three|img|./g1.o ./g2.o ./g3.o
 comdat-in-archive|img|./g1.o lib/libg.a
+comdat-unique|img|./u1.o ./u2.o
 comdat-any-group|img|./g1.o ./g4.o
 gc|img|--gc-sections ./gc.o
 gc-e|img|--gc-sections -e alt ./gc.o

@@ -133,6 +133,12 @@ void duplicate_symbols_check(void *arg, size_t i)
         if (y->st_shndx == ld::ShnUndef || y->st_shndx == ld::ShnCommon ||
             (y->st_info >> 4) == ld::StbWeak)
             continue;
+        /* a dropped COMDAT copy defines nothing twice (STB_GNU_UNIQUE symbols, which are not weak) */
+        if (ld::symbol_is_in_section(y) &&
+            ctx->inputs
+                .sections[o->first_input_section + ld::symbol_section(o, y)]
+                .dropped)
+            continue;
         ld::GlobalSymbol *g =
             &ctx->symbols.globals[o->global_slots[s - o->first_global_index]];
         uint64_t d = ld::key_load(&g->definition);
