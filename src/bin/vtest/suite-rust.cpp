@@ -34,7 +34,9 @@
  * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
  * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
  * what it is told of an error; and crates that are compiled once, whose objects a
- * program is linked with.
+ * program is linked with.  Its case macros-once, a crate whose macros are not run
+ * again for who uses it, needs the library of 1.101 (--sysroot=DIR among the
+ * --vflags).
  *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
@@ -474,10 +476,12 @@ bool cargo_verify(const char *base, const char *tests, char **detail)
            has_text(output, R"("line_start":4)", detail);
 }
 
-/* one crate of linked_verify's; false: *detail has why */
-bool crate_compile(const char *directory, const char *tests, const char *name,
-                   const char *type, const char *emits,
-                   std::initializer_list<const char *> uses, char **detail)
+/* one crate of linked_verify's or once_verify's; library: the option that says
+   which it has.  false: *detail has why */
+bool crate_compile(const char *library, const char *directory,
+                   const char *tests, const char *name, const char *type,
+                   const char *emits, std::initializer_list<const char *> uses,
+                   char **detail)
 {
     const char *output = text_format("%s/linked.output", directory);
     const char *object =
@@ -485,7 +489,7 @@ bool crate_compile(const char *directory, const char *tests, const char *name,
     common::vector<const char *> words;
     for (const char *word :
          {"--crate-name", name, "--edition=2021", "--crate-type", type,
-          "--out-dir", directory, "-Zno-library", object, emits,
+          "--out-dir", directory, library, object, emits,
           static_cast<const char *>(text_format("%s/%s.rs", tests, name))})
         words.push_back(word);
     for (const char *use : uses) {
@@ -496,6 +500,19 @@ bool crate_compile(const char *directory, const char *tests, const char *name,
         return true;
     *detail = file_text(output, nullptr);
     return false;
+}
+
+/* the program ends without an error and has written the text */
+bool program_says(const char *directory, const char *name, const char *text,
+                  char **detail)
+{
+    const char *program = text_format("%s/%s", directory, name);
+    const char *output = text_format("%s/program.output", directory);
+    const std::array<char *, 2> argv = {text_dup(program), nullptr};
+    const int fd = port::file_create(output);
+    const int status = port::process_run_in(program, argv.data(), ".", fd);
+    port::file_close(fd);
+    return has_text(output, text, detail) && !status;
 }
 
 /* a crate's object is used by another crate and by the program with both */
@@ -514,11 +531,13 @@ bool linked_verify(const char *base, const char *tests, char **detail)
         return false;
     }
     /* (cargo names the .rmeta to libraries and the .rlib to programs) */
-    if (!crate_compile(directory, tests, "shared", "lib", both, {}, detail) ||
-        !crate_compile(directory, tests, "between", "lib", both,
+    if (!crate_compile("-Zno-library", directory, tests, "shared", "lib", both,
+                       {}, detail) ||
+        !crate_compile("-Zno-library", directory, tests, "between", "lib", both,
                        {text_format("shared=%s/libshared.rmeta", directory)},
                        detail) ||
-        !crate_compile(directory, tests, "linked", "bin", "--emit=link",
+        !crate_compile("-Zno-library", directory, tests, "linked", "bin",
+                       "--emit=link",
                        {text_format("shared=%s/libshared.rlib", directory),
                         text_format("between=%s/libbetween.rlib", directory)},
                        detail))
@@ -532,12 +551,35 @@ bool linked_verify(const char *base, const char *tests, char **detail)
         *detail = text_dup("the crate between has no object that is used");
         return false;
     }
-    const char *program = text_format("%s/linked", directory);
-    const std::array<char *, 2> argv = {text_dup(program), nullptr};
-    const int fd = port::file_create(output);
-    const int status = port::process_run_in(program, argv.data(), ".", fd);
-    port::file_close(fd);
-    return !status && has_text(output, "1 12 7 20\nthing\n", detail);
+    return program_says(directory, "linked", "1 12 7 20\nthing\n", detail);
+}
+
+/* --sysroot=DIR of the --vflags, for once_verify */
+const char *library_given;
+
+/* a crate's macros are run once: who uses it has what they gave then */
+bool once_verify(const char *base, const char *tests, char **detail)
+{
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const char *output = text_format("%s/once.output", directory);
+    if (run_compiler({library_given, "-Zbuild-library",
+                      text_format("%s/used.rs", tests), "-o",
+                      text_format("%s/library.o", directory)},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return false;
+    }
+    const char *once = text_format("once=%s/libonce.so", directory);
+    return crate_compile(library_given, directory, tests, "once", "proc-macro",
+                         "--emit=link", {}, detail) &&
+           crate_compile(library_given, directory, tests, "asks", "lib",
+                         "--emit=metadata,link", {once}, detail) &&
+           crate_compile(
+               library_given, directory, tests, "told", "bin", "--emit=link",
+               {text_format("asks=%s/libasks.rlib", directory)}, detail) &&
+           program_says(directory, "told", "true\n", detail);
 }
 
 void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
@@ -563,6 +605,23 @@ void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
                  .render_argument = dir,
                  .checks = check_silent,
                  .verify = linked_verify});
+        const char *asks = text_format("%s/asks.rs", dir);
+        library_given = nullptr;
+        for (const char *flag : o.vflags)
+            if (!strncmp(flag, "--sysroot=", strlen("--sysroot=")))
+                library_given = flag;
+        if (library_given)
+            collector.test("macros-once")
+                .source(asks)
+                .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib",
+                                 shared},
+                        .expectation = "",
+                        .render_argument = dir,
+                        .checks = check_silent,
+                        .verify = once_verify});
+        else
+            collector.drop(text_dup("macros-once: needs --sysroot=DIR of Rust "
+                                    "1.101 among the --vflags"));
     } else
         collector.drop(text_dup("crate-and-program: links for Linux"));
     collector_cases("rust-cargo", collector, h, o, out);

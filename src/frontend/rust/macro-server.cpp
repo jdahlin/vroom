@@ -220,6 +220,10 @@ class Reader
     }
     bool is_broken = false;
 
+    bool is_next(Method method) const
+    {
+        return at < bytes.count && bytes[at] == static_cast<uint8_t>(method);
+    }
     uint8_t byte()
     {
         if (at >= bytes.count) {
@@ -286,6 +290,10 @@ class Server
     void answer_stream(Method method, Reader &asked, Writer &out);
     void answer_span(Method method, Reader &asked, Writer &out);
     bool has_ended();
+    MacroAnswers::Key key_of(List<Token> first, List<Token> given) const;
+    void answer(Reader &asked, Writer &out, bool &is_needed);
+    bool read_result(Reader &said, OwnedArray<Token> &out);
+    bool replay(std::string_view messages, OwnedArray<Token> &out);
 
     /* ---- what the program knows by numbers, the first of which is 1 ---- */
     uint32_t number_of(List<Token> stream);
@@ -326,6 +334,7 @@ class Server
     const Location call;
     Span call_site; /* the call, as what is written for it is looked up */
     OwnedArray<List<Token>> streams;
+    Pool streamed; /* their tokens */
     OwnedArray<Span> spans;
     struct Mark {
         uint32_t from = 0;
@@ -875,7 +884,7 @@ void Server::answer_stream(Method method, Reader &asked, Writer &out)
         return;
     }
     finish(made);
-    out.number(number_of(unit.pool.list(made)));
+    out.number(number_of(streamed.list(made)));
 }
 
 void Server::answer_span(Method method, Reader &asked, Writer &out)
@@ -1091,6 +1100,99 @@ bool Server::has_ended()
     return false;
 }
 
+/* The compiler that is asked about the call later has read other files before
+   the crate's, so a place is one in its file */
+MacroAnswers::Key Server::key_of(List<Token> first, List<Token> given) const
+{
+    Writer all;
+    all.text(unit.written(program.crate->name));
+    all.number(macro.number);
+    for (const List<Token> &tokens : {first, given}) {
+        all.number(tokens.count);
+        for (const Token &t : tokens) {
+            const SourceText &source = source_of(span_of(t));
+            all.variant(t.kind);
+            all.variant(t.fragment);
+            all.variant(t.spacing);
+            all.byte(static_cast<uint8_t>(t.is_comment));
+            all.byte(static_cast<uint8_t>(t.is_raw));
+            all.number(t.at.at - source.base);
+            all.number(t.length);
+            all.text(unit.text_at(t));
+            /* (one that a macro of rules has made is not in a file) */
+            for (const uint8_t c : t.literal->text)
+                all.byte(c);
+        }
+    }
+    all.number(call.at - source_of({.at = call}).base);
+    MacroAnswers::Key key{};
+    common::digest_blake3(all.bytes.data(), all.bytes.size(), key.data(),
+                          key.size());
+    return key;
+}
+
+/* ... is_needed: what is asked after it is only right if this was */
+void Server::answer(Reader &asked, Writer &out, bool &is_needed)
+{
+    const uint32_t before =
+        streams.size() + spans.size() + program.saved.size();
+    const bool is_said = asked.is_next(Method::Diagnostic);
+    answer(asked, out);
+    is_needed = is_said ||
+                streams.size() + spans.size() + program.saved.size() != before;
+}
+
+/* the last message: what the call became.  false: it has failed */
+bool Server::read_result(Reader &said, OwnedArray<Token> &out)
+{
+    if (said.byte()) {
+        static constexpr auto kinds = std::to_array<const char *>(
+            {"proc macro", "custom attribute", "proc-macro derive"});
+        std::string_view why;
+        const char *before = "";
+        if (said.is_some()) {
+            why = said.text();
+            before = ": ";
+        }
+        unit.error(call, nullptr, "%s panicked%s%.*s",
+                   kinds[static_cast<size_t>(macro.use)], before,
+                   static_cast<int>(why.size()), why.data());
+        return false;
+    }
+    if (said.is_some())
+        for (const Token &t : stream(said)) {
+            const bool is_group = t.kind == TokenKind::OpenGroup ||
+                                  t.kind == TokenKind::CloseGroup;
+            if (!is_group || !t.is_raw)
+                out.push_back(t);
+        }
+    return !said.is_broken;
+}
+
+/* the call as it was when the crate was compiled: its messages, the last of
+   which is the result */
+bool Server::replay(std::string_view messages, OwnedArray<Token> &out)
+{
+    while (messages.size() > sizeof(uint32_t)) {
+        const uint32_t size = vbytes_load_u32(messages.data());
+        messages.remove_prefix(sizeof(uint32_t));
+        if (size > messages.size())
+            return false;
+        OwnedArray<uint8_t> message;
+        for (const char c : messages.substr(0, size))
+            message.push_back(static_cast<uint8_t>(c));
+        messages.remove_prefix(size);
+        Reader reader({.items = message.data(), .count = message.size()});
+        if (messages.empty())
+            return read_result(reader, out);
+        Writer unasked;
+        answer(reader, unasked);
+        if (reader.is_broken)
+            return false;
+    }
+    return false;
+}
+
 bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
                  OwnedArray<Token> &out)
 {
@@ -1122,6 +1224,22 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
     if (macro.use == MacroUse::Attribute)
         input.number(number_of(first));
     input.number(number_of(given));
+    MacroAnswers *const answers = unit.answers;
+    MacroAnswers::Key key{};
+    if (answers) {
+        key = key_of(first, given);
+        const uint32_t streams_before = streams.size(),
+                       spans_before = spans.size(), out_before = out.size();
+        if (const std::string_view known = answers->find(key); !known.empty()) {
+            if (replay(known, out))
+                return true;
+            streams.resize(streams_before);
+            spans.resize(spans_before);
+            out.resize(out_before);
+        }
+    }
+    const bool is_kept =
+        answers && answers->is_kept() && user.root() == unit.root;
     if (!variables_send(program, *user.root()))
         return has_ended();
     std::array<uint8_t, sizeof(uint32_t)> which{};
@@ -1130,41 +1248,32 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
                                which.size()) ||
         !send_message(program, input))
         return has_ended();
-    OwnedArray<uint8_t> message;
+    OwnedArray<uint8_t> message, messages;
     for (;;) {
         uint8_t is_done = 0;
         if (!port::connection_receive(program.connection, &is_done, 1) ||
             !receive_message(program, message))
             return has_ended();
         Reader reader({.items = message.data(), .count = message.size()});
-        if (is_done) {
-            if (reader.byte()) {
-                static constexpr auto kinds = std::to_array<const char *>(
-                    {"proc macro", "custom attribute", "proc-macro derive"});
-                std::string_view why;
-                const char *before = "";
-                if (reader.is_some()) {
-                    why = reader.text();
-                    before = ": ";
-                }
-                unit.error(call, nullptr, "%s panicked%s%.*s",
-                           kinds[static_cast<size_t>(macro.use)], before,
-                           static_cast<int>(why.size()), why.data());
-                return false;
-            }
-            if (reader.is_some())
-                for (const Token &t : stream(reader)) {
-                    const bool is_group = t.kind == TokenKind::OpenGroup ||
-                                          t.kind == TokenKind::CloseGroup;
-                    if (!is_group || !t.is_raw)
-                        out.push_back(t);
-                }
-            return !reader.is_broken;
+        bool is_needed = true;
+        if (!is_done) {
+            Writer answered;
+            answer(reader, answered, is_needed);
+            if (reader.is_broken || !send_message(program, answered))
+                return has_ended();
         }
-        Writer answered;
-        answer(reader, answered);
-        if (reader.is_broken || !send_message(program, answered))
-            return has_ended();
+        if (is_kept && is_needed) {
+            std::array<uint8_t, sizeof(uint32_t)> size{};
+            vbytes_store_u32(size.data(), message.size());
+            messages.append_range(size);
+            messages.append_range(message);
+        }
+        if (!is_done)
+            continue;
+        const bool is_right = read_result(reader, out);
+        if (is_kept && is_right)
+            answers->keep(key, messages);
+        return is_right;
     }
 }
 

@@ -272,6 +272,10 @@ object has.
 - A crate of somebody else's that cannot be compiled whole has no object, and nothing is said
   of it: the program that uses it says what it cannot do.
 - The library's object has `proc_macro` and `test`, too: each has statics.
+- The archive has what the crate's procedural macros said, too (`macro-answers.h`): the messages
+  of each call's conversation with the macro's program.  Who uses the crate answers those again
+  and does not ask the program, so a macro is run once, as with rustc.  Of 421 packages these
+  were 490 000 questions, more than half of the time of the last crate.
 - The metadata is told of when the object is done, so cargo starts a crate that uses it later
   than with rustc.
 
@@ -306,6 +310,18 @@ ripgrep 14.1.1, 32 crates, 3 jobs, no optimization, s:
 | `cargo check` from nothing | - | 0.9 | 2.8 |
 
 (rustc's 0.4 s is of its incremental cache: the file was only touched.)
+
+A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 4 cores
+(2026-12-31):
+
+| | objects only where all have one | those that there are | and macros' answers | rustc |
+| --- | --- | --- | --- | --- |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 18 s, 5.6 GB | 1.0 s (incremental) |
+
+18 of the packages have no object, as the front end refuses a generic function of theirs that
+the program does not use.  Of the 18 s most is reading the packages' sources again, which take
+5 GB as syntax: half of it tokens, a quarter `Expression`, which is 528 bytes.
 
 Open:
 - The library's image and object are made by hand, and named by options.

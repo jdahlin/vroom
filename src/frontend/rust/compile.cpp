@@ -919,7 +919,8 @@ static void define_mark(const Unit &unit, const CompileOptions &options,
     const Module *crate = nullptr;
     if (unit.made_part == MadePart::OneCrate)
         crate = unit.root;
-    LibraryObject::write_mark(unit, options, crate, name);
+    LibraryObject::write_mark(unit, LibraryObject::identity_of(unit, options),
+                              crate, name);
     StaticData byte = {};
     byte.bytes.push_back(1);
     object.define_data(name, byte, 1, true, true);
@@ -936,8 +937,15 @@ int compile(const CompileOptions &options, pp::Context *p,
     if (!image.finish(has_library && !unit.errors) ||
         !read_levels(unit, options.levels))
         return 1;
+    /* (what the library's text asks for is in it) */
+    MacroAnswers answers(LibraryObject::identity_of(unit, options),
+                         options.macro_answers != nullptr);
+    answers.read(options.directory, options.crate_objects);
+    unit.answers = &answers;
     bool is_read = has_library && read_program(unit, options);
     end_macros(unit);
+    if (is_read && options.macro_answers)
+        answers.write(*options.macro_answers);
     /* (-MD: its modules' files; the root is the job's main file) */
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
         if (i != unit.main_source &&

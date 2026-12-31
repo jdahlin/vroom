@@ -117,9 +117,12 @@ struct CompileOptions {
     /* -Zlibrary-object: the library compiled, which the program is linked with,
        or null */
     const char *library_object = nullptr;
-    /* the objects of the other crates (crate-objects.h), or archives with one:
-       each a path and a NUL */
+    /* the objects of the other crates (library-object.h), or archives, which
+       may have what their macros said, too: each a path and a NUL */
     std::string_view crate_objects;
+    /* what the root crate's procedural macros say, for its archive
+       (macro-answers.h); null: it is not kept */
+    common::Buffer *macro_answers = nullptr;
     /* OneCrate: the root crate's functions, for other crates; without code->emit
        it alone is checked.  StandardLibrary: -Zbuild-library */
     MadePart part = MadePart::Program;

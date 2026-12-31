@@ -219,6 +219,17 @@ Place Unit::place_of(Location at)
     return place;
 }
 
+bool file_mapped(const char *directory, const char *path,
+                 port::FileMapping &file)
+{
+    if (!directory)
+        directory = ".";
+    std::array<char, 4096> joined{};
+    port::FileStat st{};
+    return port::vpath_join(directory, path, joined.data(), joined.size()) &&
+           port::file_map(joined.data(), &file, &st);
+}
+
 std::string_view Unit::text_at(const Token &token) const
 {
     if (token.written)

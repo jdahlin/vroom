@@ -24,8 +24,8 @@ namespace rust
 {
 
 /* the compiler, what the library is read by, and the files */
-void LibraryObject::write_mark(const Unit &unit, const CompileOptions &options,
-                               const Module *crate, OwnedArray<char> &out)
+LibraryObject::Identity
+LibraryObject::identity_of(const Unit &unit, const CompileOptions &options)
 {
     OwnedArray<char> all;
     write_library_identity(options, unit.target, !unit.has_newer_library, all);
@@ -42,8 +42,14 @@ void LibraryObject::write_mark(const Unit &unit, const CompileOptions &options,
             static_cast<const void *>(numbers.data()));
         all.append_range(std::string_view(bytes, sizeof(numbers)));
     }
-    std::array<uint8_t, 16> digest{};
+    Identity digest{};
     common::digest_blake3(all.data(), all.size(), digest.data(), digest.size());
+    return digest;
+}
+
+void LibraryObject::write_mark(const Unit &unit, const Identity &identity,
+                               const Module *crate, OwnedArray<char> &out)
+{
     if (crate) {
         out.append_range(std::string_view("__rust_crate_"));
         out.append_range(unit.written(crate->name));
@@ -51,7 +57,7 @@ void LibraryObject::write_mark(const Unit &unit, const CompileOptions &options,
     } else {
         out.append_range(std::string_view("__rust_library_"));
     }
-    for (const uint8_t byte : digest) {
+    for (const uint8_t byte : identity) {
         constexpr std::string_view digits = "0123456789abcdef";
         out.push_back(digits[byte >> 4]);
         out.push_back(digits[byte & 15]);
@@ -162,13 +168,8 @@ bool LibraryObject::read_member(std::string_view file)
 bool LibraryObject::read_path(const char *directory, const char *path,
                               bool &is_object)
 {
-    if (!directory)
-        directory = ".";
-    std::array<char, 4096> joined{};
     port::MappedFile file;
-    port::FileStat st{};
-    if (!port::vpath_join(directory, path, joined.data(), joined.size()) ||
-        !port::file_map(joined.data(), &file, &st))
+    if (!file_mapped(directory, path, file))
         return false;
     const std::string_view text(
         static_cast<const char *>(static_cast<const void *>(file.p)), file.n);
@@ -192,6 +193,7 @@ bool LibraryObject::has_crate(const Module *root) const
    functions are made here) */
 void LibraryObject::open_crates(const Unit &unit, const CompileOptions &options)
 {
+    const Identity identity = identity_of(unit, options);
     std::string_view rest = options.crate_objects;
     while (!rest.empty()) {
         LibraryObject one;
@@ -203,7 +205,7 @@ void LibraryObject::open_crates(const Unit &unit, const CompileOptions &options)
             continue;
         for (const Module *crate : unit.source_crates) {
             OwnedArray<char> mark;
-            write_mark(unit, options, crate, mark);
+            write_mark(unit, identity, crate, mark);
             if (!one.has(mark))
                 continue;
             crates.push_back(crate);
@@ -223,7 +225,7 @@ bool LibraryObject::open(Unit &unit, const CompileOptions &options)
         return false;
     }
     OwnedArray<char> mark;
-    write_mark(unit, options, nullptr, mark);
+    write_mark(unit, identity_of(unit, options), nullptr, mark);
     if (is_object && has(mark)) {
         open_crates(unit, options);
         return true;

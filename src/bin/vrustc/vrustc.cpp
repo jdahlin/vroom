@@ -59,8 +59,9 @@ class Compiler : public driver::Output
     rustc::Command &command;
     vroom::Storage storage;
     common::Owned<common::vector<std::string_view>>
-        read;                                      /* the compile's files */
-    common::Owned<common::vector<uint8_t>> object; /* a library's, or empty */
+        read; /* the compile's files */
+    /* a library's, or empty */
+    common::Owned<common::vector<uint8_t>> object, macro_answers;
 };
 
 } // namespace
@@ -92,6 +93,7 @@ void Compiler::compiled(void *context, const vroom::CompileJob &job,
             compiler.read.push_back(compiler.storage.text_copy(file.path));
     if (compiler.command.makes_object() && result.status == Status::Ok)
         compiler.object.append_range(result.output);
+    compiler.macro_answers.append_range(result.macro_answers);
 }
 
 void Compiler::linked(void *context, const vroom::LinkJob & /*job*/,
@@ -148,16 +150,25 @@ Status Compiler::write_file(std::string_view path, const common::Buffer &text)
 Status Compiler::library_write(const common::Buffer &record)
 {
     const std::string_view path = command.outputs.library;
-    if (object.empty())
+    if (object.empty() && macro_answers.empty())
         return write_file(path, record);
-    const std::string_view name = storage.text_join({command.crate.id, ".o"});
-    const auto files = std::to_array<vroom::GivenFile>(
-        {{.path = "crate", .content = {record.p, record.n}},
-         {.path = name,
-          .content = {static_cast<const char *>(
-                          static_cast<const void *>(object.data())),
-                      object.size()}}});
-    const auto members = std::to_array<std::string_view>({"crate", name});
+    common::Owned<common::vector<vroom::GivenFile>> files;
+    common::Owned<common::vector<std::string_view>> members;
+    files.push_back({.path = "crate", .content = {record.p, record.n}});
+    if (!object.empty())
+        files.push_back(
+            {.path = storage.text_join({command.crate.id, ".o"}),
+             .content = {static_cast<const char *>(
+                             static_cast<const void *>(object.data())),
+                         object.size()}});
+    if (!macro_answers.empty())
+        files.push_back(
+            {.path = "macros",
+             .content = {static_cast<const char *>(
+                             static_cast<const void *>(macro_answers.data())),
+                         macro_answers.size()}});
+    for (const vroom::GivenFile &file : files)
+        members.push_back(file.path);
     vroom::ArchiveFormat format = vroom::ArchiveFormat::Gnu;
     if (command.parsed.invocation()->toolchain.target.system ==
         vroom::System::Darwin)

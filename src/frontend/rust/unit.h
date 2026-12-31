@@ -225,6 +225,13 @@ struct Place {
     uint32_t line = 0, column = 0;
 };
 
+/* the file, where a relative path is of the directory (null: the process's);
+   false: errno has why */
+bool file_mapped(const char *directory, const char *path,
+                 port::FileMapping &file);
+
+class MacroAnswers;
+
 class Unit
 {
   public:
@@ -274,6 +281,7 @@ class Unit
     bool has_attribute_macros = false;
     bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
+    MacroAnswers *answers = nullptr;           /* ... or have run, or null */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
     /* the library is 1.101's, not 1.49's or the stand-in */
