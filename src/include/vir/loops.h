@@ -21,7 +21,7 @@ struct Loops {
         inner; /* per block: its innermost loop, vir::BLOCK_NONE outside loops */
 };
 /* every edge to the same or an earlier block that is on a cycle makes the range target..source;
- * partially overlapping ranges are merged (irreducible regions become one loop) */
+ * of two partially overlapping ranges the first is extended to the end of the second */
 bool loops_build(vir::Function *f, vir::Loops *lp);
 /* ... every such edge, on a cycle or not: for the register allocator and the lowerings, which go
  * through the blocks in order */

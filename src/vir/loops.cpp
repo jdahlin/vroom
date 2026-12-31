@@ -11,8 +11,9 @@
  * jump to may be a join that runs once.  The register allocator goes through the blocks in order and
  * needs a range for such an edge too (block_ranges_build); a pass that asks how often a block runs
  * does not (loops_build).  Ranges
- * with the same head are one loop (the largest end).  Ranges that overlap partially are merged into
- * one, so the result is a properly nested forest; on irreducible control flow a merged range has
+ * with the same head are one loop (the largest end).  Where a range begins in another one and
+ * goes on past its end, the outer one is extended to the same end (`retry:` around a loop, with the jump back in the
+ * middle of it), so the result is a properly nested forest; on irreducible control flow a range has
  * several entries and its head is only its first block.  Cost: two passes over the predecessor lists, a
  * sort of the loops, one pass over the blocks.  The scratch is per thread; the result is valid
  * until the next call of the same function on that thread.
@@ -114,8 +115,7 @@ static bool ranges_build(vir::Function *f, vir::Loops *lp, LoopArrays &t,
     if (only_cycles)
         cycles_find(f, t);
     /* phase 1: per head (in block order, so ranges arrive sorted by start) the largest
-	 * back-edge source; a range that ends inside the open one on top and continues past
-	 * it overlaps partially and is merged, which can make the top overlap its parent */
+	 * back-edge source; the open ranges that end before it go on to it, as they hold b */
     for (uint32_t b = 0; b < n; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t e = vir::BLOCK_NONE;
@@ -134,14 +134,8 @@ static bool ranges_build(vir::Function *f, vir::Loops *lp, LoopArrays &t,
             t.l[nl++] = VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1],
                                     vir::BLOCK_NONE, 0);
         }
-        if (sp && st[sp - 1][1] < e) {
-            st[sp - 1][1] = e;
-            while (sp >= 2 && st[sp - 2][1] < st[sp - 1][1]) {
-                st[sp - 2][1] = st[sp - 1][1];
-                sp--;
-            }
-            continue;
-        }
+        for (uint32_t outer = sp; outer-- > 0 && st[outer][1] < e;)
+            st[outer][1] = e;
         st[sp][0] = b;
         st[sp][1] = e;
         sp++;

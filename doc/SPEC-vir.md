@@ -1411,8 +1411,8 @@ a sparse set (a list and a per-value index that validate each other).
   a block, before or after the back-edge target (it is live there by `lend`
   without being in the block's list).
 - A **loop** here is a range of the block array: for each edge to the same or
-  an earlier block, target to source, with partially overlapping ranges
-  merged. `vir_canon` builds the forest with the dominators (22.5). On
+  an earlier block, target to source; one that another range begins in and
+  goes past is extended to that one's end. `vir_canon` builds the forest with the dominators (22.5). On
   irreducible control flow a value can be listed as live in a block its
   definition does not dominate; it is never read there (15.8).
 - **Linear mode.** If the live-in pool would exceed its limit (the
