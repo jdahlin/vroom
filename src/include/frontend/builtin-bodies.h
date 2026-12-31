@@ -27,6 +27,7 @@ enum class BodyTypeSource : uint8_t {
  *   L  a string literal
  *   F  a floating argument
  *   U  an unsigned integer argument (__T is its type)
+ *   B  ... or a bool
  *   I  an integer argument (__T is its type)
  *   P  a pointer to __T, converted as an argument to a parameter of that type
  * stores: the body writes through a pointer, so only constants are substituted.
@@ -114,6 +115,28 @@ inline constexpr BodyBinding body_stdc(const char *spelling, const char *text,
          .constant = true});
 }
 
+/* C23 7.18.15 and 7.18.16: __x turned by __y, any integer; a negative count
+   turns the other way.  (The count of a width that is a power of two is its low
+   bits.)  C++ has code of its own: its -O0 calls no function for it. */
+#define ROTATE_BY                                                              \
+    "(__N & (__N - 1) ? ((int)(__y % __N) + __N) % __N "                       \
+    ": (int)(__y & (__N - 1)))"
+#define ROTATE_BACK                                                            \
+    "(__N & (__N - 1) ? (__N - " ROTATE_BY ") % __N "                          \
+    ": -(int)(__y & (__N - 1)) & (__N - 1))"
+inline constexpr BodyBinding body_rotate(const char *spelling, const char *text)
+{
+    return {.spelling = spelling,
+            .signature = "u..",
+            .constant = true,
+            .params = "BI",
+            .names = "__x __y",
+            .text = text,
+            .type = BodyTypeSource::Both,
+            .stores = false,
+            .a64_native = false};
+}
+
 /* a function of the signature's types, its arguments __x, __y and __z */
 inline constexpr BodyBinding
 body_function(const char *spelling, const char *signature, const char *params,
@@ -133,9 +156,11 @@ body_function(const char *spelling, const char *signature, const char *params,
 
 /* arm64's CRC32 instructions (<arm_acle.h>'s __crc32b ... in clang's headers;
    C++ has them as instructions) */
-inline constexpr BodyBinding body_crc32(const char *spelling, const char *text)
+inline constexpr BodyBinding body_crc32(const char *spelling,
+                                        const char *signature, const char *text)
 {
     return {.spelling = spelling,
+            .signature = signature,
             .params = "SS",
             .names = "__x __y",
             .text = text,
@@ -268,6 +293,24 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
               "__x <= 1 ? (__T)1 : (__T)((__T)((__T)1 << (__N - 1 - "
               "__builtin_clzg((__T)(__x - 1), 0))) << 1)",
               "__T"),
+    body_rotate("__builtin_stdc_rotate_left",
+                "(__T)((__x + 0u) << " ROTATE_BY " | (__x + 0u) >> " ROTATE_BACK
+                ")"),
+    body_rotate("__builtin_stdc_rotate_right",
+                "(__T)((__x + 0u) >> " ROTATE_BY " | (__x + 0u) << " ROTATE_BACK
+                ")"),
+    /* (the sum's carry, or that of the carry in; C++ has code of its own, for
+       constant expressions) */
+    {.spelling = "__builtin_ia32_addcarryx_u64",
+     .signature = "CCWWR",
+     .params = "SSSS",
+     .names = "__c __x __y __p",
+     .text = "({ unsigned long long __s = __x + __y, __r = __s + (__c != 0); "
+             "*__p = __r; (unsigned char)(__s < __x | __r < __s); })",
+     .type = BodyTypeSource::Result,
+     .stores = true,
+     .a64_native = false,
+     .arm64 = ""},
     /* the 64-bit or 128-bit number's upper bits; a wider _BitInt's by turns */
     body_bits(
         "__builtin_bitreverseg",
@@ -416,22 +459,14 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
              .parameters = "__F &__x",
              .template_head = "class __F",
              .check = "__is_function(__F), \"argument must be a function\""}},
-    body_crc32("__builtin_arm_crc32b",
-               CRC32("crc32b %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32h",
-               CRC32("crc32h %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32w",
-               CRC32("crc32w %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32d",
-               CRC32("crc32x %w0, %w1, %x2")),
-    body_crc32("__builtin_arm_crc32cb",
-               CRC32("crc32cb %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32ch",
-               CRC32("crc32ch %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32cw",
-               CRC32("crc32cw %w0, %w1, %w2")),
-    body_crc32("__builtin_arm_crc32cd",
-               CRC32("crc32cx %w0, %w1, %x2")),
+    body_crc32("__builtin_arm_crc32b", "uuC", CRC32("crc32b %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32h", "uuh", CRC32("crc32h %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32w", "uuu", CRC32("crc32w %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32d", "uuW", CRC32("crc32x %w0, %w1, %x2")),
+    body_crc32("__builtin_arm_crc32cb", "uuC", CRC32("crc32cb %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32ch", "uuh", CRC32("crc32ch %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32cw", "uuu", CRC32("crc32cw %w0, %w1, %w2")),
+    body_crc32("__builtin_arm_crc32cd", "uuW", CRC32("crc32cx %w0, %w1, %x2")),
 });
 #undef CRC32
 

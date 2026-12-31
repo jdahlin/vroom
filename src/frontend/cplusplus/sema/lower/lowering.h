@@ -397,9 +397,6 @@ class Lowering
        constructor */
     bool structor_returns_object(bool destructor) const;
     bool returns_object(Function f) const;
-    /* true, and refused, where the ABI is Microsoft's: what is lowered as
-       the Itanium ABI says alone */
-    bool itanium_alone(Location at, const char *subclause, const char *what);
     /* a definition's or thunk's incoming pieces, all groups', appended */
     static void incoming_pieces(const AbiSignature &abi,
                                 OwnedArray<codegen::gen::Value> &out,

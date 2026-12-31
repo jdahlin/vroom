@@ -1294,14 +1294,6 @@ inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t);
 inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t);
-/* a C++ class returned and passed by address whatever its size */
-inline bool codegen_type_is_in_memory(codegen::TypeView c,
-                                             cc::AstQualifiedType t)
-{
-    return codegen_type_is_record(c, t) &&
-           (c->types.tags[ast_type(c, t)->aux].flags &
-            cc::AstRecordFlagCallsInMemory);
-}
 inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t);
 inline bool codegen_type_is_function(codegen::TypeView c,

@@ -415,15 +415,6 @@ bool Lowering::returns_object(Function f) const
            structor_returns_object(destructor);
 }
 
-bool Lowering::itanium_alone(Location at, const char *subclause,
-                             const char *what)
-{
-    if (!context.microsoft_layout())
-        return false;
-    refuse(at, subclause, what);
-    return true;
-}
-
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
 {
     out.has_result = !shape.returns.is_void();

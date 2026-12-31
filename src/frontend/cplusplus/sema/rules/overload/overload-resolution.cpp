@@ -783,34 +783,6 @@ struct ViableOrder {
     }
 };
 
-Analysed<OverloadResolution::Taken> OverloadResolution::operands_taken()
-{
-    Taken taken = Taken::Not;
-    Rows rows(*this);
-    if (!rows.found)
-        return rows.found.failure();
-    for (uint32_t candidate : rows.candidates) {
-        Function f = candidates[candidate].function;
-        bool viable = true;
-        bool exact = true;
-        uint32_t i = 0;
-        for (Parameter parameter : f.parameters()) {
-            if (i == arguments.size())
-                break;
-            auto sequence = ranking.implicit(arguments[i++], parameter.type);
-            if (!sequence)
-                return sequence.failure();
-            viable = viable && sequence->form != ConversionSequence::Form::Bad;
-            exact = exact && sequence->identity();
-        }
-        if (viable && exact)
-            return Taken::AsWritten;
-        if (viable)
-            taken = Taken::Converted;
-    }
-    return taken;
-}
-
 /* [over.match.viable]/3: "for F to be a viable function, there shall
    exist for each argument an implicit conversion sequence
    ([over.best.ics]) that converts that argument to the corresponding

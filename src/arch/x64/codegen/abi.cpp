@@ -71,10 +71,6 @@ static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
     if (k == cc::AstTypeKind::Struct || k == cc::AstTypeKind::Union) {
         const cc::Tag *r = &c->types.tags[x->aux];
 
-        /* [abi:calls] and the psABI: an empty class, a field or base too,
-           gives its eightbyte no class */
-        if (r->flags & cc::AstRecordFlagNoData)
-            return true;
         if (x64_abi_record_is_flexible(c, t))
             return false;
         for (const auto &entry : r->fields_range()) {
@@ -335,11 +331,6 @@ void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         a->align = codegen_type_alignment(c, t);
     } else {
         a->align = 8;
-    }
-    if (codegen_type_is_in_memory(c, t)) {
-        /* [abi:calls]: a C++ class non-trivial for calls */
-        a->is_in_memory = true;
-        return;
     }
     if (atomic_record) {
         a->is_in_memory = true;

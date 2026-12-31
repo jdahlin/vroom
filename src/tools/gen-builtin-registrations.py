@@ -1003,9 +1003,6 @@ def generate_targets(reader):
         ('BuiltinsX86_64.td', '__builtin_ia32_', 'crc32', (
             ('crc32di', 'X86_CRC32'),
         )),
-        ('BuiltinsX86_64.td', '__builtin_ia32_', '', (
-            ('addcarryx_u64', 'X86_ADDCARRY'),
-        )),
         ('BuiltinsAArch64.td', '__builtin_arm_', '', (
             ('rbit', 'BITREVERSE32'), ('rbit64', 'BITREVERSE64'),
             ('clz', 'CLZ'), ('clz64', 'CLZLL'),
@@ -1032,9 +1029,7 @@ def generate_targets(reader):
             if len(variants) != 1:
                 raise ValueError(f'{filename}: expected one record for {name}')
             row, = variants
-            required = {'NoThrow'}
-            if id_ != 'X86_ADDCARRY':
-                required.add('Const')
+            required = {'NoThrow', 'Const'}
             if prefix == '__builtin_ia32_':
                 required.add('Constexpr')
             if (row['alias_of'] or row['header'] or row['languages'] or

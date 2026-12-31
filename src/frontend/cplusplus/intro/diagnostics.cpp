@@ -85,11 +85,6 @@ bool group_reaches(const WarningGroup &setting, const WarningGroup &group)
 
 } // namespace
 
-bool diagnostic_group_exists(const char *name)
-{
-    return warning_group(name).row.has_value();
-}
-
 const char *diagnostic_group(DiagnosticId id)
 {
     return description(id).nature.group;

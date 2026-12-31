@@ -63,6 +63,7 @@ extern "C++" {
 #include "frontend/cplusplus/c/builtin-stubs.h"
 #include "frontend/cplusplus/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
+#include "frontend/itanium/builtin-types.h"
 #include "frontend/lane-builtins.h"
 #include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
@@ -561,9 +562,9 @@ using IdList =
 struct Builtin {
     const char *name;
     BuiltinId id;
-    uint8_t flags; /* bit 0: constexpr; upper bits: library_flags */
-    const char
-        *sig;     /* return type then parameters; '.' variadic (see sigtype) */
+    uint8_t flags;   /* bit 0: constexpr; upper bits: library_flags */
+    const char *sig; /* return type then parameters; '.' variadic (see sigtype);
+                     none: the generated library table has it */
     uint8_t body; /* 1: a C body is bound to the spelling (builtin-body.cpp) */
 };
 
@@ -588,7 +589,6 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                               IdList *argument_list, uint32_t loc);
 bool builtin_is_atomic(const Builtin *b);
 void builtin_atomic_shape(const Builtin *b, int *written, int *result);
-uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc);
 uint32_t builtin_bit_count_generic(Context *c, BuiltinId id, uint32_t loc);
 uint32_t builtin_bit_count_lower(Context *c, BuiltinId id, uint32_t x,
                                  uint32_t fb, uint32_t loc);
@@ -621,8 +621,6 @@ uint32_t lane_generic_build(Context *c, const char *name,
 uint32_t builtin_elementwise_abs_build(Context *c, const Builtin *b,
                                        uint32_t loc);
 bool builtin_has_effects(Context *c, uint32_t n, bool load);
-uint32_t builtin_x86_addcarry_build(Context *c, const Builtin *b,
-                                    const IdList *args, uint32_t loc);
 uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
                                uint32_t loc);
 uint32_t builtin_x86_pcmpstr_build(Context *c, const Builtin *b, IdList *args,
@@ -1176,7 +1174,6 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
 uint32_t builtin_library_call_build(Context *c, const Builtin *b,
                                     AstQualifiedType ft, AstQualifiedType rt,
                                     IdList *args, uint32_t loc);
-int x86_header_body_params(const char *name, size_t length);
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc);
 uint32_t builtin_body_apply(Context *c, const frontend::BodyBinding *k,
@@ -1358,9 +1355,11 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a);
 uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc);
 bool library_builtin_is_known(const char *n);
 const char *library_builtin_signature(const char *n);
+AstQualifiedType library_builtin_type(Context *c, const char *name);
 const char *library_builtin_symbol(const char *n, size_t length);
 /* mangle.c */
 void mangle_overload_name_set(Context *c, uint32_t s);
+itanium::Builtin mangle_builtin(AstTypeKind k);
 /* decl.c */
 uint32_t symbol_file_scope_find(Context *c, uint32_t name);
 void pragma_weak_parse(Context *c, const char *s, const char *e,

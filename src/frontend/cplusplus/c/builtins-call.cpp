@@ -398,8 +398,7 @@ static bool arithmetic_arguments_check(Context *c, const Builtin *b,
 uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
 {
     IdList args;
-    const char *signature = b->sig;
-    AstQualifiedType rt = builtin_signature_next(c, &signature);
+    AstQualifiedType rt = type_at(c, builtin_type(c, b))->base;
     bool handled = false;
     uint32_t math = builtin_math_call_build(c, b, loc, &handled);
     if (handled)
@@ -423,9 +422,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return builtin_os_log_build(c, b->id, loc);
     case BuiltinId::AtomicLockFree:
         return builtin_atomic_lock_free_build(c, b, loc);
-    case BuiltinId::StdcRotl:
-    case BuiltinId::StdcRotr:
-        return builtin_rotate_build(c, b, loc);
     case BuiltinId::LaneGeneric: {
         IdList operands;
         builtin_arguments_parse(c, &operands);
@@ -700,8 +696,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         break;
     }
     builtin_arguments_parse(c, &args);
-    if (b->id == BuiltinId::X86Addcarry)
-        return builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
     if (!strcmp(b->name, "__va_start") && !args.empty() &&
         c->nodes[args[0]].op == AstNodeKind::Address)

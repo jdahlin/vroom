@@ -95,9 +95,6 @@ void ast_builder_location_describer(
     bool (*describe)(void *context, uint32_t location, const char **name,
                      uint32_t *line, uint32_t *column),
     void *context);
-/* the location the nodes ast_builder_node makes from now on get; returns the
-   one before */
-uint32_t ast_builder_location(Unit *unit, uint32_t location);
 /* whether there is a describer: the debug setters do something */
 bool ast_builder_debugging(Unit *unit);
 /* the source's identifier of a symbol named by its linkage name, for the
@@ -112,8 +109,6 @@ void ast_builder_symbol_debug_class(Unit *unit, uint32_t s,
    lowered to its underlying type): the type a debugger is told instead, of a
    variable, a function's result or a field */
 void ast_builder_symbol_debug_type(Unit *unit, uint32_t s, AstQualifiedType t);
-void ast_builder_type_record_debug_type(Unit *unit, AstQualifiedType record,
-                                        uint32_t field, AstQualifiedType t);
 /* an enumeration for -g alone, its enumerators made with
    ast_builder_debug_enumerator; scoped: enum class */
 AstQualifiedType ast_builder_type_debug_enum(Unit *unit, const char *name,
@@ -172,12 +167,6 @@ AstQualifiedType ast_builder_type_vector(Unit *unit, AstQualifiedType element,
 /* known false: an array of unknown bound */
 AstQualifiedType ast_builder_type_array(Unit *unit, AstQualifiedType element,
                                         uint64_t count, bool known);
-/* GNU C's variable length array of element: its bound is the expression
-   size (a node of integer type, evaluated where the array's variable is
-   declared and converted to size_t); the type is one per call, and sizes
-   are captured once per declaration */
-AstQualifiedType ast_builder_type_vla(Unit *unit, AstQualifiedType element,
-                                      uint32_t size);
 AstQualifiedType ast_builder_type_function(Unit *unit, AstQualifiedType result,
                                            const AstQualifiedType *parameters,
                                            uint32_t count, bool variadic);
@@ -192,41 +181,23 @@ AstQualifiedType ast_builder_type_ptrdiff(Unit *unit);
 AstQualifiedType ast_builder_type_va_list(Unit *unit);
 /* x86-64 System V: the element of the array that is __builtin_va_list */
 AstQualifiedType ast_builder_type_va_list_tag(Unit *unit);
-/* the target's size of t in bytes */
-uint64_t ast_builder_type_size(Unit *unit, AstQualifiedType t);
 /* a struct (a union if is_union) named name, incomplete until
    ast_builder_type_record_complete gives its fields (so that a field can
    point to it) */
 AstQualifiedType ast_builder_type_record(Unit *unit, const char *name,
                                          size_t length, bool is_union);
-/* aligned() on the record itself, before it is completed: raises its
-   alignment and size, not the alignment AAPCS64 passes it by */
-void ast_builder_type_record_aligned(Unit *unit, AstQualifiedType record,
-                                     uint32_t alignment);
 /* the record's fields in order, laid out by C's rules; names[i] and
    lengths[i] name field i, aligned[i] is its aligned attribute's
    alignment in bytes (0: none), packed[i] whether it has the packed
    attribute, widths[i] its width if it is a bit-field (-1: it is not) */
-/* a C++ class non-trivial for the purposes of calls: returned through the
-   result address (x8 on AArch64, memory on x86-64) whatever its size */
-void ast_builder_type_record_in_memory(Unit *unit, AstQualifiedType record);
-/* a C++ empty class, one byte of C's layout without a value: x86-64 passes
-   and returns it in nothing, as C's empty struct */
-void ast_builder_type_record_no_data(Unit *unit, AstQualifiedType record);
 void ast_builder_type_record_complete(
     Unit *unit, AstQualifiedType record, const AstQualifiedType *fields,
     const char *const *names, const size_t *lengths, const uint32_t *aligned,
     const uint8_t *packed, const int32_t *widths, uint32_t count);
-/* ... in bits (a bit-field's first bit) */
-uint64_t ast_builder_type_record_bit_offset(Unit *unit, AstQualifiedType record,
-                                            uint32_t field);
 void ast_builder_type_record_set_offset(Unit *unit, AstQualifiedType record,
                                         uint32_t field, uint64_t bit_offset);
 void ast_builder_type_record_set_size(Unit *unit, AstQualifiedType record,
                                       uint64_t size, uint32_t align);
-
-/* the value of node n if it is an integer constant */
-bool ast_builder_integer_value(Unit *unit, uint32_t n, uint64_t *value);
 
 /* ---- symbols ---- */
 /* flags AstSymbolFlag*; depth
@@ -258,9 +229,6 @@ void ast_builder_symbol_start_order(Unit *unit, uint32_t s, uint32_t place);
 /* the priority of a constructor or destructor (0: the default; a smaller
    number runs first, a destructor's last) */
 void ast_builder_symbol_priority(Unit *unit, uint32_t s, uint32_t priority);
-/* GNU C's __attribute__((cleanup(function))) on a local variable: the
-   function is called with the variable's address when its scope ends */
-void ast_builder_symbol_cleanup(Unit *unit, uint32_t s, uint32_t function);
 void ast_builder_symbol_flags_add(Unit *unit, uint32_t s, uint32_t flags);
 /* written weak: another definition may replace this one, also one that would else be a copy of it */
 void ast_builder_symbol_weak(Unit *unit, uint32_t s);
@@ -287,9 +255,6 @@ const Options *ast_builder_options(const Unit *unit);
    attribute and the command line) */
 bool ast_builder_symbol_has_x86_feature(const Unit *unit, uint32_t symbol,
                                         const char *name);
-/* caller has all the x86 features that callee has (true for another target) */
-bool ast_builder_x86_features_within(const Unit *unit, uint32_t callee,
-                                     uint32_t caller);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {
@@ -313,8 +278,6 @@ struct AstCpuQuery {
     int word = 0, value = 0;
 };
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out);
-/* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */
-uint32_t ast_builder_end_catch_function(Unit *unit);
 /* GNU C's __attribute__((section(name))): the section the symbol is
    placed in */
 /* s is an alias of the symbol named name (alias("name")) */
@@ -365,12 +328,9 @@ inline void ast_builder_symbol_define(Unit *unit, uint32_t s)
     const uint32_t none = 0;
     ast_builder_symbol_define(unit, s, &none, 0);
 }
-/* s is defined as another symbol is, with the same parameters and place (a
-   constructor's complete object variant built from the base one's body) */
 bool ast_builder_symbol_is_defined(Unit *unit, uint32_t s);
 /* one that was declared is a static of this unit */
 void ast_builder_symbol_make_static(Unit *unit, uint32_t s);
-void ast_builder_symbol_define_as(Unit *unit, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(Unit *unit, uint32_t s);
 
@@ -382,23 +342,8 @@ uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count);
 
 /* a builtin of the C front end's table named so (name[0..length)): its
    signature in the table's letters (the result, then the parameters), or
-   NULL; ast_builder_builtin_call is its call of type t, the arguments
-   converted to the parameters' types (0 if there is no such builtin) */
+   NULL */
 const char *ast_builder_builtin_signature(const char *name, size_t length);
-uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
-                                  AstQualifiedType t, const uint32_t *args,
-                                  uint32_t count);
-/* ... of no arguments */
-inline uint32_t ast_builder_builtin_call(Unit *unit, const char *name,
-                                         size_t length, AstQualifiedType t)
-{
-    return ast_builder_builtin_call(unit, name, length, t, {}, 0);
-}
-/* x86-64: the instruction a call of the header-declared function
-   name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
-   ...); 0 if it is not one */
-/* the parameters of the one name[0..length) is, -1 if it is none */
-int ast_builder_x86_header_params(const char *name, size_t length);
 /* the C library function the builtin __builtin_NAME (name[0..length) is
    NAME) declares implicitly, as clang does: its prototype in the front
    end's builtin table letters (*clang_encoding false) or in clang's
@@ -415,8 +360,6 @@ bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result);
 /* whether name is a _Float16's or a __float128's function: __builtin_sinf16 */
 bool ast_builder_sized_float_is_known(std::string_view name);
-uint32_t ast_builder_x86_generic(Unit *unit, const char *name,
-                                 const uint32_t *values, uint32_t n);
 /* an operand of an x86 builtin whose code is a stencil: a constant (its
    value) or a value, which stands for itself by its type */
 struct AstBuilderOperand {
@@ -436,11 +379,6 @@ uint32_t ast_builder_x86_generic_operands(Unit *unit, const char *name,
 /* value: the constant's 64 bits, sign-extended for a signed type and
    zero-extended for an unsigned one (unsigned __int128 included) */
 uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value);
-/* a string literal of count elements of size bytes each, terminator
-   included (bytes has them all); kind LEX_TOKEN_STRING .. */
-uint32_t ast_builder_string(Unit *unit, AstQualifiedType element,
-                            const void *bytes, uint32_t count, uint8_t size,
-                            uint8_t kind);
 /* the bytes of variable s (size of them, the rest of its type zero) and the
    addresses stored in them, with no initializer tree; `before`:
    RawData::before */
@@ -466,8 +404,6 @@ std::string_view ast_builder_symbol_name(const Unit *unit, uint32_t s);
    (the direct C++ builder, which refers to it by number) */
 uint32_t ast_builder_string_data(Unit *unit, const void *bytes, uint32_t count,
                                  uint8_t size, uint8_t kind);
-/* the code generator's number of the string node ast_builder_string made */
-uint32_t ast_builder_string_index(const Unit *unit, uint32_t node);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(Unit *unit, const char *name, size_t length);

@@ -84,6 +84,16 @@ Template:
 - **Class**: what is emitted together is decided apart.
 - **Structure**: a group is one record that lists its members, and what is unused is dropped a whole group at a time.
 
+### 2026-12-31 C rotates a value of an odd width by a negative count to the wrong place
+- **Symptom**: `__builtin_stdc_rotate_left(x, -1)` of an `unsigned _BitInt(37)` turned `x` left by 6, not right by 1.
+  Every width that is no power of two, every level and target, constants too; C++ was right.
+- **Reduced**: `test/vcc/stdc_rotate_bitint.c`; found by comparing C's rotations with clang's while giving them one text.
+- **Root cause**: the count was converted to an unsigned type before its remainder was taken, and 2^32 is no multiple of 37.
+- **Why nothing caught it**: negative counts were tested at 8, 16, 32, 64 and 128 bits only.
+- **Fix and test**: the remainder is taken of the count as it is (`body_rotate`).  The test fails without it.
+- **Class**: an identity of powers of two, used for every width.
+- **Structure**: none known.
+
 ### 2026-12-31 An always_inline function's frame address is its own
 - **Symptom**: `__builtin_frame_address(0)` and `__builtin_return_address(0)` in an `always_inline` function gave that function's
   frame and return address; clang inlines it, and both are the caller's.  Seen in C++ at `-O2` on x86-64; the inliner is every language's and target's.

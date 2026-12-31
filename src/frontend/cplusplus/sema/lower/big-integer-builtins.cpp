@@ -100,17 +100,6 @@ Value BigIntegerLowering::trailing_zeros(Value x, uint32_t count)
     return load(zeros);
 }
 
-void BigIntegerLowering::one_bit(Value out, Value n, Value present,
-                                 uint32_t count)
-{
-    Value which = apply(Binary::Shr, n, word(6));
-    Value bit = apply(Binary::Shl, present, apply(Binary::And, n, word(63)));
-    for (WordLoop i(b, count); i.next();)
-        store(i.at(out),
-              b.select(b.compare(Compare::Eq, i.index(), which, false), bit,
-                       word(0)));
-}
-
 /* the words in the opposite order, each one's bytes or bits too, then down
    to the width */
 void BigIntegerLowering::reversed(Value out, Value x, uint32_t count,

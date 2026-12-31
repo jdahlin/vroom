@@ -278,6 +278,17 @@ const char *library_builtin_signature(const char *n)
     return {};
 }
 
+/* the function type of a builtin of the generated table */
+AstQualifiedType library_builtin_type(Context *c, const char *name)
+{
+    AstQualifiedType type = 0, result = 0;
+    const char *signature = library_builtin_signature(name);
+
+    if (signature)
+        library_signature_function_type(c, signature, &type, &result);
+    return type;
+}
+
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
    generated table has none of that name */
 const char *library_builtin_symbol(const char *n, size_t length)
@@ -358,10 +369,8 @@ AstQualifiedType library_implicit_type(Context *c, uint32_t id)
 {
     std::array<char, 128> nm;
     const char *p = {};
-    AstQualifiedType ret = 0;
-    std::array<AstQualifiedType, 16> par;
-    uint32_t np = 0;
-    int fl = 0, enc = 0;
+    AstQualifiedType type = 0, ret = 0;
+    int enc = 0;
 
     if (c->o->no_builtin ||
         library_builtin_is_disabled(
@@ -376,18 +385,9 @@ AstQualifiedType library_implicit_type(Context *c, uint32_t id)
         return 0;
     if (!enc)
         return builtin_signature_function_type(c, p);
-    if (!library_signature_type(c, &p, &ret))
+    if (!library_signature_function_type(c, p, &type, &ret))
         return 0;
-    while (*p) {
-        if (*p == '.') {
-            fl |= AstTypeFlagVariadic;
-            break;
-        }
-        if (np == 16 || !library_signature_type(c, &p, &par[np]))
-            return 0;
-        np++;
-    }
-    return type_function(c, ret, par.data(), np, fl);
+    return type;
 }
 
 uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,

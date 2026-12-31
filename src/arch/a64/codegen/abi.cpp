@@ -24,16 +24,6 @@ namespace codegen
  */
 enum { A64AbiHfaVector = 0x100 };
 
-/* a C++ empty class: it overlaps ([[no_unique_address]]) or pads, and is no
-   member of a homogeneous aggregate (clang) */
-static bool a64_abi_no_data(cc::Unit *c, cc::AstQualifiedType t)
-{
-    const cc::Ctype *y = ast_type(c, t);
-
-    return y->kind == cc::AstTypeKind::Struct &&
-           (c->types.tags[y->aux].flags & cc::AstRecordFlagNoData);
-}
-
 static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
                             uint64_t *n)
 {
@@ -83,8 +73,7 @@ static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
 			   homogeneous members. Any padding they introduce is rejected
 			   by the size check below. */
             if ((entry.bitfield && !entry.width) ||
-                (!entry.bitfield && codegen_type_size(c, entry.ty) == 0) ||
-                (!entry.bitfield && a64_abi_no_data(c, entry.ty)))
+                (!entry.bitfield && codegen_type_size(c, entry.ty) == 0))
                 continue;
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;

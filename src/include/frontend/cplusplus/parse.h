@@ -292,7 +292,6 @@ class TokenStream
     std::array<PreprocessingToken, 4> rebuilt;
     uint32_t next_rebuilt = 0;
     PreprocessingToken rebuild(TokenIndex i, bool with_expansion = true);
-    bool rebuilds_as(const PreprocessingToken &first, const Token &t) const;
     /* the run expansion() found last: lookups go mostly in token order */
     size_t last_run = 0;
     bool complete = false;
@@ -1032,9 +1031,6 @@ class DeclaredNames
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
     NameKind lookup_elaborated(uint32_t name);
-    /* whether unqualified lookup of name finds a template parameter
-       ([temp.local]/6, /8) */
-    bool finds_template_parameter(uint32_t name);
     /* while on, lookups skip the names of no type */
     void types_only_lookups(bool on)
     {

@@ -2419,74 +2419,6 @@ void Mangler::pass_object_size_qualifier(uint8_t object_size)
     writer.source_name(spelled.data(), static_cast<size_t>(length));
 }
 
-/* [abi:mangling-builtin]: the code of a fundamental type sema declares
-   ([dcl.type.simple] Table 14) */
-static itanium::Builtin builtin(FundamentalType which)
-{
-    switch (which) {
-    case FundamentalType::Void:
-        return itanium::Builtin::Void;
-    case FundamentalType::WcharT:
-        return itanium::Builtin::WcharT;
-    case FundamentalType::Bool:
-        return itanium::Builtin::Bool;
-    case FundamentalType::Char:
-        return itanium::Builtin::Char;
-    case FundamentalType::SignedChar:
-        return itanium::Builtin::SignedChar;
-    case FundamentalType::UnsignedChar:
-        return itanium::Builtin::UnsignedChar;
-    case FundamentalType::ShortInt:
-        return itanium::Builtin::ShortInt;
-    case FundamentalType::UnsignedShortInt:
-        return itanium::Builtin::UnsignedShortInt;
-    case FundamentalType::Int:
-        return itanium::Builtin::Int;
-    case FundamentalType::UnsignedInt:
-        return itanium::Builtin::UnsignedInt;
-    case FundamentalType::LongInt:
-        return itanium::Builtin::LongInt;
-    case FundamentalType::UnsignedLongInt:
-        return itanium::Builtin::UnsignedLongInt;
-    case FundamentalType::LongLongInt:
-        return itanium::Builtin::LongLongInt;
-    case FundamentalType::UnsignedLongLongInt:
-        return itanium::Builtin::UnsignedLongLongInt;
-    /* [ext:gnu_int128] */
-    case FundamentalType::Int128:
-        return itanium::Builtin::Int128;
-    case FundamentalType::UnsignedInt128:
-        return itanium::Builtin::UnsignedInt128;
-    case FundamentalType::Float:
-        return itanium::Builtin::Float;
-    case FundamentalType::Double:
-        return itanium::Builtin::Double;
-    case FundamentalType::LongDouble:
-        return itanium::Builtin::LongDouble;
-    /* [ext:clang_float16]: DF16_ (Itanium's DF <number> _) and DF16b */
-    case FundamentalType::Float16:
-        return itanium::Builtin::Float16;
-    case FundamentalType::Bfloat16:
-        return itanium::Builtin::Bfloat16;
-    /* [ext:clang_float16] */
-    case FundamentalType::Fp16:
-        return itanium::Builtin::Fp16;
-    /* [ext:gnu_float128] */
-    case FundamentalType::Float128:
-        return itanium::Builtin::Float128;
-    case FundamentalType::Char32T:
-        return itanium::Builtin::Char32T;
-    case FundamentalType::Char16T:
-        return itanium::Builtin::Char16T;
-    case FundamentalType::Char8T:
-        return itanium::Builtin::Char8T;
-    case FundamentalType::StdNullptrT:
-        return itanium::Builtin::StdNullptrT;
-    default:
-        VBUG("a fundamental type Table 14 has no row of");
-    }
-}
-
 /*
  * [abi:mangling-type]:
  *
@@ -2567,7 +2499,7 @@ void Mangler::type(Type written)
             writer.source_name("externref_t", 11);
             return;
         }
-        writer.write(builtin(written.fundamental_type()));
+        writer.write(fundamental_type_abi(written.fundamental_type()));
         return;
     }
     if ((written.form() == TypeForm::Class ||

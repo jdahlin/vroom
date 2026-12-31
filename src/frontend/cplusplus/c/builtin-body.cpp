@@ -222,7 +222,10 @@ static bool body_integer_check(Context *c, const BodyBinding *k, uint32_t a,
     const AstQualifiedType t = node_at(c, a)->ty;
     const bool any = k->params[i] == 'I';
     const AstTypeKind kind = type_kind(c, t);
-    if (!any && (kind == AstTypeKind::Bool || kind == AstTypeKind::Enum)) {
+    /* (a bool turns within its one bit) */
+    const bool turns = k->params[i] == 'B' && kind == AstTypeKind::Bool;
+    if (!any && !turns &&
+        (kind == AstTypeKind::Bool || kind == AstTypeKind::Enum)) {
         report_error(c, node_range(c, a).b,
                      "%s argument must not be a boolean or enumeration type "
                      "(was '%s')",
@@ -319,6 +322,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             break;
         case 'I':
         case 'U':
+        case 'B':
             if (!body_integer_check(c, k, a, i))
                 return node_error_new(c, loc);
             break;
@@ -481,14 +485,6 @@ static const auto x86_header_bodies = std::to_array<const X86HeaderBody>({
      .result = 'v',
      .params = 0},
 });
-
-int x86_header_body_params(const char *name, size_t length)
-{
-    for (const auto &body : x86_header_bodies)
-        if (strlen(body.name) == length && !memcmp(body.name, name, length))
-            return body.params;
-    return -1;
-}
 
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc)

@@ -132,24 +132,6 @@ void TokenStream::resume()
     complete = false;
 }
 
-/* the token's own fields are first's (token::take), its expansion the
-   run's: rebuild() gives first back unless one of the others differs */
-bool TokenStream::rebuilds_as(const PreprocessingToken &first,
-                              const Token &t) const
-{
-    /* a length token::extent cannot hold is read from the kept one */
-    if (first.not_replaceable || first.extent != t.extent)
-        return false;
-    if (first.kind == PreprocessingTokenKind::PreprocessingOpOrPunc)
-        return first.op_or_punc == t.op_or_punc;
-    if (first.kind == PreprocessingTokenKind::Identifier)
-        return true;
-    uint32_t ud = 0;
-    if (t.literal == LiteralKind::UserDefinedLiteral)
-        ud = files.value_of(t).ud_suffix_offset;
-    return first.ud_suffix_offset == ud && first.op_or_punc == t.op_or_punc;
-}
-
 /* the next token, the pragmas before it acted on.  (OPTIMIZATION: into the
    caller's place: a copy of a token just written, its fields read two at a
    time, waits for their stores) */

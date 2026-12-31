@@ -193,8 +193,6 @@ const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op);
 int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length);
 const char *keyword_clang_name(int keyword);
-/* the keyword table: its size, and an entry's spelling */
-int keyword_table_size();
 int keyword_of_spelling(const char *spelling);
 /* [lex.key]/2: and, or, ...: the operator they stand for */
 bool keyword_is_alternative_representation(int keyword,

@@ -8,6 +8,7 @@ module;
 #include "common/print.h"
 #include "common/span.h"
 #include "common/vector.h"
+#include "frontend/dump-formats.h"
 
 module cc;
 
@@ -18,50 +19,8 @@ extern "C++" {
 namespace cc
 {
 
-/* the conversion specification printf takes a value of the type with, a lane
-   of a vector's when `lane`; "" when there is none */
-static const char *dump_number_format(AstTypeKind kind, bool lane)
-{
-    switch (kind) {
-    case AstTypeKind::Bool:
-        return lane ? "" : "d";
-    case AstTypeKind::Char:
-    case AstTypeKind::SignedChar:
-        return "hhd";
-    case AstTypeKind::UnsignedChar:
-        return "hhu";
-    case AstTypeKind::Short:
-        return "hd";
-    case AstTypeKind::UnsignedShort:
-        return "hu";
-    case AstTypeKind::Int:
-        return lane ? "hld" : "d";
-    case AstTypeKind::UnsignedInt:
-        return lane ? "hlu" : "u";
-    case AstTypeKind::Long:
-        return "ld";
-    case AstTypeKind::UnsignedLong:
-        return "lu";
-    case AstTypeKind::LongLong:
-        return "lld";
-    case AstTypeKind::UnsignedLongLong:
-        return "llu";
-    case AstTypeKind::Float:
-        return lane ? "hlf" : "f";
-    case AstTypeKind::Double:
-        return lane ? "lf" : "f";
-    case AstTypeKind::LongDouble:
-        return "Lf";
-    default:
-        return "";
-    }
-}
-
-static bool is_character(AstTypeKind kind)
-{
-    return kind == AstTypeKind::Char || kind == AstTypeKind::SignedChar ||
-           kind == AstTypeKind::UnsignedChar;
-}
+using frontend::dump_format;
+using frontend::DumpedAs;
 
 /* appends, inside a string literal, how a value of type t is printed; false:
    nothing prints it, its address is */
@@ -69,23 +28,23 @@ static bool dump_format_append(Context *c, common::Buffer *out,
                                AstQualifiedType t)
 {
     if (type_is_pointer(c, t)) {
-        const bool text = is_character(type_kind(c, type_at(c, t)->base));
-        common::print(out, text ? R"(\"%.32s\")" : "%p");
+        const AstTypeKind to = type_kind(c, type_at(c, t)->base);
+        for (const char *f =
+                 dump_format(mangle_builtin(to), DumpedAs::PointedTo);
+             *f; f++)
+            common::print(out, *f == '"' ? "\\" : "", *f);
         return true;
     }
     const Ctype &type = *type_at(c, t);
-    const char *format = "";
-    if (type_is_vector(c, t)) {
-        format = dump_number_format(type_kind(c, type.base), true);
-    } else if (type.kind == AstTypeKind::Enum) {
-        const AstTypeKind of = type_kind(c, type.base);
-        if (is_character(of))
-            format = "c";
-        else if (of != AstTypeKind::Bool)
-            format = dump_number_format(of, false);
-    } else if (!type.n) { /* (not a _BitInt) */
-        format = dump_number_format(type.kind, false);
+    DumpedAs as = DumpedAs::Value;
+    AstTypeKind of = type.kind;
+    if (type_is_vector(c, t) || of == AstTypeKind::Enum) {
+        as = of == AstTypeKind::Enum ? DumpedAs::Enumerator : DumpedAs::Lane;
+        of = type_kind(c, type.base);
+    } else if (type.n) { /* (a _BitInt) */
+        return false;
     }
+    const char *format = dump_format(mangle_builtin(of), as);
     if (!*format)
         return false;
     common::print(out, "%");

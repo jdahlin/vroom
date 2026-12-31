@@ -16,8 +16,7 @@ namespace cc
 {
 
 /* __builtin_fpclassify(nan, infinite, normal, subnormal, zero, x)'s
-   tree of conditionals on its arguments v[0..6) (also the C++ front end's,
-   through ast_builder_builtin_call) */
+   tree of conditionals on its arguments v[0..6) */
 uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
 {
     std::array<uint32_t, 6> saved;

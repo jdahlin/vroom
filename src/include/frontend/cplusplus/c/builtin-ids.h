@@ -105,7 +105,6 @@ enum class BuiltinId : uint8_t {
     CpuIs,
     CpuInit,
     ArmRsr,
-    ArmCrc32,
     ThreadPointer,
     ReadCycleCounter,
     FltRounds,
@@ -201,7 +200,6 @@ enum class BuiltinId : uint8_t {
     X86Pcmpstr,
     X86Blendvb,
     X86Crc32,
-    X86Addcarry,
     ArmFp16Add,
     ArmFp16Sub,
     ElementwiseAbs,
@@ -209,8 +207,6 @@ enum class BuiltinId : uint8_t {
     ElementwiseMax,
     ElementwiseAddSat,
     ElementwiseSubSat,
-    StdcRotl,
-    StdcRotr,
     FastSqrt,  /* internal hardware sqrt, full fast-math only */
     FastRoot4, /* internal double sqrt(sqrt(x)), full fast-math only */
     Complex,

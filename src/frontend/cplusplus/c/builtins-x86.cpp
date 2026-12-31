@@ -17,61 +17,6 @@ extern "C++" {
 namespace cc
 {
 
-uint32_t builtin_x86_addcarry_build(Context *c, const Builtin *b,
-                                    const IdList *args, uint32_t loc)
-{
-    std::array<uint32_t, 4> saved;
-    uint32_t pre = 0;
-    uint32_t assign = 0;
-
-    if (!target_is_x86_64(c)) {
-        report_error(c, loc, "builtin '%s' requires an x86-64 target", b->name);
-        return node_error_new(c, loc);
-    }
-    if (args->size() != 4) {
-        builtin_arity_check(c, loc, 4, args);
-        return node_error_new(c, loc);
-    }
-    for (unsigned i = 0; i < 4; ++i) {
-        c->cv_arg = i;
-        c->cv_callee = loc;
-        uint32_t arg =
-            conversion_apply_as(c, conversion_decay(c, (*args)[i]),
-                                builtin_signature_type(c, b->sig[i + 1]),
-                                ConversionContext::Argument, loc);
-        if (node_is_error(c, arg))
-            return node_error_new(c, loc);
-        saved[i] = lowering_save(c, arg, &assign);
-        pre = lowering_sequence(c, pre, assign);
-    }
-
-    /* Add the two words and then the normalized carry byte. Either
-       addition can overflow. Compute the carry before storing the result
-       through a pointer that can alias an input. */
-    uint32_t carry_in =
-        conversion_apply(c, saved[0], type_basic(AstTypeKind::Bool));
-    uint32_t first =
-        binary_build(c, lex::LexTokenPlus, saved[1], saved[2], loc);
-    first = lowering_save(c, first, &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t sum = binary_build(c, lex::LexTokenPlus, first, carry_in, loc);
-    sum = lowering_save(c, sum, &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t carry_first =
-        binary_build(c, lex::LexTokenLess, first, saved[1], loc);
-    uint32_t carry_second = binary_build(c, lex::LexTokenLess, sum, first, loc);
-    uint32_t carry =
-        binary_build(c, lex::LexTokenPipe, carry_first, carry_second, loc);
-    carry = lowering_save(
-        c, conversion_apply(c, carry, type_basic(AstTypeKind::UnsignedChar)),
-        &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t store = assignment_build(c, 0, dereference_build(c, saved[3], loc),
-                                      node_rvalue(c, sum), loc);
-    return lowering_sequence(
-        c, pre, lowering_sequence(c, store, node_rvalue(c, carry)));
-}
-
 /* a builtin of frontend/x86-instructions.h: the node keeps its arguments and
    its row; code generation checks the feature and emits the instruction */
 uint32_t builtin_x86_instruction_build(Context *c, const Builtin *b,
