@@ -6,6 +6,10 @@
  * depends on more than one word: the target, each output's name, whether a
  * -std fits its source.
  */
+#include <array>
+#include <stdint.h>
+#include <stdio.h>
+
 #include "clang-developer.h"
 #include "clang-features.h"
 #include "clang-machine.h"
@@ -164,6 +168,20 @@ static void prefixed_directories_add(Reading &reading)
         if (directory.kind != vroom::IncludeKind::SystemLast)
             all.push_back(directory);
     reading.directories = std::move(all);
+}
+
+/* -iwithsysroot's, for which the last word on the sysroot counts.  Only cc1 of
+   clang has the option: it comes through -Xclang, whose words clang puts
+   behind its own, so these are behind -isystem's */
+static void sysroot_directories_add(Reading &reading)
+{
+    const std::string_view sysroot = reading.toolchain().sysroot;
+    for (const std::string_view path : reading.sysroot_directories)
+        reading.directories.push_back(
+            {.kind = vroom::IncludeKind::System,
+             .path = path.starts_with('/')
+                         ? reading.invocation.storage.text_join({sysroot, path})
+                         : path});
 }
 
 /* ---- the environment ---- */
@@ -413,6 +431,69 @@ static void general_registers_drop(Reading &reading)
     reading.feature_words = std::move(words);
 }
 
+using MacosVersion = std::array<uint32_t, 3>;
+
+static MacosVersion macos_version_read(std::string_view text)
+{
+    MacosVersion version{};
+    for (uint32_t &part : version)
+        if (!number_parse(text_cut(text, '.'), part))
+            break;
+    return version;
+}
+
+/* the macOS that has kernel 22 is 13.0; empty: none has it */
+static std::string_view macos_of_kernel(Reading &reading,
+                                        std::string_view kernel)
+{
+    const uint32_t major = macos_version_read(kernel)[0];
+    if (major < 4)
+        return {};
+    std::array<char, 16> version{};
+    if (major < 20)
+        snprintf(version.data(), version.size(), "10.%u", major - 4);
+    else /* (kernel 24 is macOS 15's, and 25 is 26's) */
+        snprintf(version.data(), version.size(), "%u.0",
+                 major < 25 ? major - 9 : major + 1);
+    return reading.invocation.storage.text_copy(version.data());
+}
+
+/* A triple's macOS release holds over -mmacos-version-min; its kernel's yields
+   to it (clang) */
+static void macos_version_finish(Reading &reading, std::string_view triple)
+{
+    std::string_view &chosen = reading.toolchain().target.system_version;
+    const SystemRelease release = target_triple_macos_release(triple);
+    if (release.version.empty())
+        return;
+    if (release.is_kernel) {
+        if (!chosen.empty())
+            return;
+        chosen = macos_of_kernel(reading, release.version);
+        if (chosen.empty())
+            reading.report(
+                Severity::Error, "err_drv_invalid_darwin_version",
+                {"invalid Darwin version number: darwin", release.version});
+        return;
+    }
+    const MacosVersion version = macos_version_read(release.version);
+    /* 26 came after 15, and was to be 16 */
+    const bool is_early_name = version == MacosVersion{16};
+    if (version[0] < 10 ||
+        (version[0] > 15 && version[0] < 26 && !is_early_name))
+        reading.report(Severity::Error, "err_drv_invalid_version_number",
+                       {"invalid version number in '--target=", triple, "'"});
+    if (is_early_name)
+        warn(reading, "overriding-deployment-version",
+             "warn_drv_overriding_deployment_version",
+             {"overriding deployment version from '16' to '26.0'"});
+    if (!chosen.empty() && macos_version_read(chosen) != version)
+        warn(reading, "overriding-option", "warn_drv_overriding_option",
+             {"overriding '", reading.system_version_word,
+              "' option with '--target=", triple, "'"});
+    chosen = is_early_name ? "26.0" : release.version;
+}
+
 /* What both a command and a question to it follow from.  The triple */
 static std::string_view toolchain_finish(Reading &reading,
                                          const CommandLine &line)
@@ -437,6 +518,7 @@ static std::string_view toolchain_finish(Reading &reading,
             toolchain.target.architecture = vroom::Architecture::A64;
         else if (reading.architecture_word == "x86_64")
             toolchain.target.architecture = vroom::Architecture::X64;
+        macos_version_finish(reading, triple);
     }
     if (toolchain.target.architecture == vroom::Architecture::Wasm32 ||
         toolchain.target.architecture == vroom::Architecture::Wasm64)
@@ -475,7 +557,9 @@ static void finish(Reading &reading, std::string_view triple,
     preprocessor.embed_directories =
         storage.array_copy<std::string_view>(reading.embed_directories);
     preprocessor.shown_prefixes =
-        storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
+        storage.array_copy<common::PathPrefix>(reading.shown_prefixes);
+    reading.settings().debug.prefixes =
+        storage.array_copy<common::PathPrefix>(reading.debug_prefixes);
     invocation.cxx_library_directories =
         storage.array_copy<std::string_view>(reading.cxx_library_directories);
     preprocessor.missing_headers_taken = reading.missing_headers;
@@ -577,6 +661,7 @@ ParsedCommand parse(const CommandLine &line)
             query->is_told = is_told;
     } else {
         prefixed_directories_add(reading);
+        sysroot_directories_add(reading);
         environment_read(reading, line);
         finish(reading, triple, given);
     }

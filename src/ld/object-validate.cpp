@@ -2,6 +2,7 @@
 module;
 
 #include <atomic>
+#include <array>
 #include <bit>
 #include <stddef.h>
 #include <stdint.h>
@@ -216,6 +217,9 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const ld::ElfSectionHeader *t = &o->section_headers[h->sh_info];
         const auto *r =
             reinterpret_cast<const ld::ElfRela *>(o->file_bytes + h->sh_offset);
+        /* (its size is that of what it holds: once that is read) */
+        const bool is_sized =
+            t->sh_type != ld::ShtNobits && !(t->sh_flags & ld::ShfCompressed);
 
         for (uint64_t k = 0; k < h->sh_size / sizeof(ld::ElfRela); k++) {
             if ((r[k].r_info >> 32) >= nsym && (r[k].r_info >> 32))
@@ -225,7 +229,7 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
             uint32_t w = ld::relocation_width(
                 static_cast<uint32_t>(r[k].r_info), eh->e_machine);
 
-            if (t->sh_type != ld::ShtNobits &&
+            if (is_sized &&
                 (r[k].r_offset > t->sh_size || t->sh_size - r[k].r_offset < w))
                 LD_OBJECT_INVALID(
                     "%s: relocation at 0x%llx is past the end of section %u",
@@ -299,20 +303,21 @@ void object_parse(void *arg, size_t i)
         o->file_bytes = nullptr;
         return;
     }
-    switch (ld::compact_relocations_expand(ctx, o)) {
-    case ld::LdCrelNone:
-        break;
-    case ld::LdCrelInvalid:
-        o->file_bytes = nullptr;
-        return;
-    case ld::LdCrelExpanded:
-        /* again, for the decoded entries */
-        eh = reinterpret_cast<const ld::ElfFileHeader *>(o->file_bytes);
-        if (!ld::object_is_valid(ctx, o, eh)) {
+    using Expand = ld::Rewritten (*)(ld::Context *, ld::Object *);
+    static constexpr std::array<Expand, 2> forms = {
+        ld::compressed_sections_expand, ld::compact_relocations_expand};
+    for (const Expand expand : forms) {
+        const ld::Rewritten rewritten = expand(ctx, o);
+        if (rewritten == ld::Rewritten::No)
+            continue;
+        /* again, for what is new in it */
+        if (rewritten == ld::Rewritten::Invalid ||
+            !ld::object_is_valid(
+                ctx, o,
+                reinterpret_cast<const ld::ElfFileHeader *>(o->file_bytes))) {
             o->file_bytes = nullptr;
             return;
         }
-        break;
     }
     for (const auto &section_header :
          common::vspan(o->section_headers, o->section_header_count)) {

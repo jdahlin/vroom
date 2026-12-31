@@ -101,35 +101,22 @@ static void excess_precision(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
-/* OLD=NEW */
-static void shown_prefix(Reading &reading, const Argument &argument)
+/* OLD=NEW: in __FILE__, in the debug information or in both */
+template <bool Shown, bool Debug>
+static void path_prefix(Reading &reading, const Argument &argument)
 {
     const size_t equals = argument.value.find('=');
     if (equals == argument.value.npos) {
         reading.value_refuse(argument);
         return;
     }
-    reading.shown_prefixes.push_back(
-        {.from = text_first(argument.value, equals),
-         .to = text_after(argument.value, equals + 1)});
-}
-
-static void debug_prefix(Reading &reading, const Argument &argument)
-{
-    if (!argument.value.contains('='))
-        reading.value_refuse(argument);
-    else
-        reading.unimplemented
-            .words[static_cast<size_t>(Unimplemented::DebugPrefixes)] =
-            argument.word;
-}
-
-/* in __FILE__ and in the debug information */
-static void file_prefix(Reading &reading, const Argument &argument)
-{
-    shown_prefix(reading, argument);
-    if (argument.value.contains('='))
-        debug_prefix(reading, argument);
+    const common::PathPrefix prefix = {
+        .from = text_first(argument.value, equals),
+        .to = text_after(argument.value, equals + 1)};
+    if (Shown)
+        reading.shown_prefixes.push_back(prefix);
+    if (Debug)
+        reading.debug_prefixes.push_back(prefix);
 }
 
 /* ---- modules ---- */
@@ -564,11 +551,11 @@ static constexpr OptionTable features(
                              "all|integer|none",
                              "Which vectors convert to others of their size")
             .or_off(),
-        Row::equals("macro-prefix-map", shown_prefix, "OLD=NEW",
+        Row::equals("macro-prefix-map", path_prefix<true, false>, "OLD=NEW",
                     "Show paths in OLD as in NEW in __FILE__"),
-        Row::equals("file-prefix-map", file_prefix, "OLD=NEW",
+        Row::equals("file-prefix-map", path_prefix<true, true>, "OLD=NEW",
                     "-fmacro-prefix-map and -fdebug-prefix-map"),
-        Row::equals("debug-prefix-map", debug_prefix, "OLD=NEW",
+        Row::equals("debug-prefix-map", path_prefix<false, true>, "OLD=NEW",
                     "Show paths in OLD as in NEW in debug information"),
         Row::flag(
             "pch-validate-input-files-content",

@@ -799,6 +799,62 @@ void generated()
             "invalid value '65537' in '-falign-functions=65537'");
 }
 
+void sysroot_directories()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.cc", "-Xclang", "-iwithsysroot/include/compat",
+               "-iwithsysroot", "/b", "-iwithsysrootc", "-isystem", "s",
+               "--sysroot=/no", "--sysroot=/sys"});
+    check(parsed.invocation() != nullptr, "-iwithsysroot");
+    if (!parsed.invocation())
+        return;
+    static constexpr std::array<std::string_view, 4> expected = {
+        "s", "/sys/include/compat", "/sys/b", "c"};
+    const auto &directories = parsed.invocation()->preprocessor.directories;
+    check(directories.size() == expected.size(), "-iwithsysroot's directories");
+    for (size_t i = 0; i < expected.size() && i < directories.size(); i++)
+        check(directories[i].path == expected[i] &&
+                  directories[i].kind == vroom::IncludeKind::System,
+              expected[i].data());
+}
+
+/* the release in a target, as clang reads it */
+void macos_versions()
+{
+    struct Case {
+        const char *target, *option;
+        std::string_view version;
+        size_t messages;
+    };
+    static constexpr std::array cases = {
+        Case{"--target=arm64-apple-macos13", "-c", "13", 0},
+        Case{"--target=x86_64-apple-macosx10.15.4", "-c", "10.15.4", 0},
+        Case{"--target=arm64-apple-macos", "-c", "", 0},
+        Case{"--target=arm64-apple-darwin", "-c", "", 0},
+        Case{"--target=arm64-apple-darwin22.4", "-c", "13.0", 0},
+        Case{"--target=x86_64-apple-darwin19", "-c", "10.15", 0},
+        Case{"--target=arm64-apple-darwin25", "-c", "26.0", 0},
+        Case{"--target=arm64-apple-macos16", "-c", "26.0", 1},
+        Case{"--target=arm64-apple-macos13", "-mmacos-version-min=13.0", "13",
+             0},
+        Case{"--target=arm64-apple-macos13", "-mmacos-version-min=12", "13", 1},
+        Case{"--target=arm64-apple-darwin22", "-mmacos-version-min=12", "12",
+             0}};
+    for (const Case &one : cases) {
+        const command::ParsedCommand parsed =
+            parse({"-c", "a.c", one.target, one.option});
+        check(parsed.invocation() &&
+                  parsed.invocation()->toolchain.target.system_version ==
+                      one.version &&
+                  parsed.diagnostics.all().size() == one.messages,
+              one.target);
+    }
+    refuses({"-c", "a.c", "--target=arm64-apple-macos17"},
+            "invalid version number in '--target=arm64-apple-macos17'");
+    refuses({"-c", "a.c", "--target=arm64-apple-darwin3"},
+            "invalid Darwin version number: darwin3");
+}
+
 /* where headers are looked for, as clang orders them */
 void header_directories()
 {
@@ -857,14 +913,12 @@ void preprocessing()
               options.shown_prefixes[0].to == "./",
           "-fmacro-prefix-map");
     const command::ParsedCommand both = parse(
-        {"-c", "a.c", "-ffile-prefix-map=a=b", "-fdebug-prefix-map=c=d"});
+        {"-c", "a.c", "-g", "-ffile-prefix-map=a=b",
+         "-fdebug-prefix-map=c=d"});
     check(both.invocation() && both.diagnostics.all().empty() &&
-              both.invocation()->preprocessor.shown_prefixes.size() == 1,
-          "-ffile-prefix-map is also -fmacro-prefix-map");
-    check(parse({"-c", "-g", "a.c", "-ffile-prefix-map=a=b"})
-                  .diagnostics.all()
-                  .size() == 1,
-          "that debug information keeps the paths is said");
+              both.invocation()->preprocessor.shown_prefixes.size() == 1 &&
+              both.invocation()->codegen.settings.debug.prefixes.size() == 2,
+          "-ffile-prefix-map is both of the others");
     refuses({"-c", "a.c", "-ffile-prefix-map=a"},
             "invalid value 'a' in '-ffile-prefix-map=a'");
     check(!parsed.invocation()->headers.compiler, "-nobuiltininc");
@@ -1401,6 +1455,8 @@ int main()
     language_options();
     rust();
     generated();
+    sysroot_directories();
+    macos_versions();
     header_directories();
     preprocessing();
     outputs();

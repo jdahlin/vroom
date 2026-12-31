@@ -175,6 +175,10 @@ int location_describe(const pp::Context *p, uint32_t loc, const char **name,
     *col = off - b + 1;
     *name = pp::location_presumed_name(p, static_cast<uint32_t>(e - p->files),
                                        loc, namelen);
+    if (e->spelled_path && *name == e->name) { /* (not a #line name) */
+        *name = e->spelled_path;
+        *namelen = static_cast<uint32_t>(strlen(e->spelled_path));
+    }
     return 1;
 }
 
@@ -221,21 +225,12 @@ static uint32_t diagnostic_line(const void *context, uint32_t loc)
     return pp::location_line(pp::source_context(context), loc);
 }
 
-/* location_describe with the file's path as spelled (clang's diagnostics ignore -fmacro-prefix-map) */
 static bool diagnostic_place(const void *context, uint32_t loc,
                              const char **name, uint32_t *name_length,
                              uint32_t *line, uint32_t *column)
 {
-    const pp::Context *p = pp::source_context(context);
-
-    if (!pp::location_describe(p, loc, name, name_length, line, column))
-        return false;
-    const pp::FileEntry *e = pp::location_file_entry(p, loc);
-    if (e->spelled_path && *name == e->name) { /* (not a #line name) */
-        *name = e->spelled_path;
-        *name_length = static_cast<uint32_t>(strlen(e->spelled_path));
-    }
-    return true;
+    return pp::location_describe(pp::source_context(context), loc, name,
+                                 name_length, line, column) != 0;
 }
 
 static bool diagnostic_in_system_header(const void *context, uint32_t loc)

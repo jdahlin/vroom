@@ -123,11 +123,9 @@ bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
         ok = signature_append(b, &n, text_or_none(o->fwdirs[i])) && ok;
     ok = signature_append(b, &n, text_or_none(o->cwd)) && ok;
     ok = signature_append(b, &n, text_or_none(o->target_triple)) && ok;
-    for (int i = 0; i < o->nshown_prefixes; i++) {
-        ok = signature_append(b, &n, text_or_none(o->shown_prefixes[i].from)) &&
-             ok;
-        ok = signature_append(b, &n, text_or_none(o->shown_prefixes[i].to)) &&
-             ok;
+    for (const common::PathPrefix &prefix : o->shown_prefixes) {
+        ok = signature_append(b, &n, prefix.from) && ok;
+        ok = signature_append(b, &n, prefix.to) && ok;
     }
     *sig = pp::header_cache_signature_intern(b, n);
     n = 0;

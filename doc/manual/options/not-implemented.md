@@ -15,7 +15,6 @@
 | `-mbranch-protection` | protected branches on arm64 |
 | `-fcommon` | C variables that several files define |
 | `-gsplit-dwarf`, `-gz` | separate or compressed debug information |
-| `-fdebug-prefix-map` | other paths in debug information |
 | `-ftime-trace` | a file that shows where compile time went |
 | `-save-temps` | the files between the steps |
 | `-emit-llvm` | LLVM's code, which vroom doesn't use |

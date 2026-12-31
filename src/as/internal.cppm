@@ -279,6 +279,7 @@ struct Context {
     int dwarf_version_option; /* -gdwarf-N (as_dwarf_version_set; 0: the target's default) */
     const char *
         debug_directory; /* -g: the compilation directory (as_debug_directory_set; NULL without -g) */
+    common::VspanRange<const common::PathPrefix> debug_prefixes; /* theirs */
     int dwarf_version; /* this run's: the option, else 4 for COFF and 5 otherwise; .file 0 makes it 5 */
     as::Vector<as::DwarfFile> dwarf_files;  /* slots by number (0 = root) */
     as::Vector<as::Text> dwarf_directories; /* [0] is the root file's */
@@ -557,6 +558,7 @@ int string_parse(as::Context *a, const char **pp, const char *e,
 int directive_file(as::Context *a, const char *p, const char *e);
 int directive_loc(as::Context *a, const char *p, const char *e);
 void dwarf_line_program_finish(as::Context *a);
+void dwarf_paths_show(as::Context *a);
 /* expression.c */
 int value_is_deferrable(as::Context *a, const as::Value *v);
 int value_is_absolute(as::Context *a, as::Value *v);

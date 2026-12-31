@@ -573,19 +573,15 @@ done:
    another start */
 static const char *shown_path(pp::Context *p, const char *name)
 {
-    for (int i = p->options->nshown_prefixes - 1; i >= 0; i--) {
-        const pp::PathPrefix &prefix = p->options->shown_prefixes[i];
-        const size_t from = strlen(prefix.from), to = strlen(prefix.to);
-        if (strncmp(name, prefix.from, from) != 0)
-            continue;
-        const size_t rest = strlen(name + from) + 1;
-        char *shown = static_cast<char *>(
-            common::region_alloc(&p->permanent_region, to + rest));
-        memcpy(shown, prefix.to, to);
-        memcpy(shown + to, name + from, rest);
-        return shown;
-    }
-    return name;
+    const auto [start, rest] =
+        common::path_shown(p->options->shown_prefixes, name);
+    if (rest.data() == name && start.empty())
+        return name;
+    char *shown = static_cast<char *>(common::region_alloc(
+        &p->permanent_region, start.size() + rest.size() + 1));
+    memcpy(shown, start.data(), start.size());
+    memcpy(shown + start.size(), rest.data(), rest.size() + 1);
+    return shown;
 }
 
 static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
