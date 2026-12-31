@@ -1,6 +1,7 @@
 /* library-image.cpp - the library as it was read, in a file: library-image.h. */
 module;
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <errno.h>

@@ -5,6 +5,7 @@
  * What a person reads of one is in it, as the command would have written it
  * without JSON: cargo prints that.
  */
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 
