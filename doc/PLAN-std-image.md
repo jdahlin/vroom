@@ -106,9 +106,15 @@ with the slim headers:
 | A call deduced as one before finds its specialization (`Context::deduced_calls`) | in: -12.3 %, -17.2 % |
 | A candidate refused by the shape of its parameters before deduction: `vector<T>` against a class that is no `vector` and has no bases | not in: refuses 22 % and 28 % of the candidates, saves 0.7 % and 1.0 %; deduction refuses them as cheaply |
 
+| Keeping the parts of a body that do not depend on its arguments | there already: under 1 % of the time in substituted expressions is in ones that come out unchanged |
+| Keeping substituted types beyond one substitution | not in: half of the 2.1 million are made again from the same arguments, and those take 3.5 % at most; most name a parameter or a member of the instance, which a key would have to hold |
+
 Already there: the number of arguments, and parameters that are not dependent, are checked first.
-Not looked at: which parts of a body are analysed again though they do not depend on its
-arguments.
+
+So little work is done twice now.  What is left is work done once, spread thin: no function has more
+than 1.4 %, and the first ones are accessors of the model of a few instructions each.  It gets cheaper
+in two ways: a library that asks for less (2), and handles that cost less (accessors that
+are inlined without LTO, which the `release` preset has; fewer reads for each question).
 
 ## Steps
 
@@ -120,7 +126,7 @@ arguments.
 | SI4 | Visibility per header, and the fallback | every C++ suite gives the same result with and without the image |
 | SI5 | The other slim templates, by profile | each shows its gain on a real port |
 | SI6 | Members of system headers' class templates made when looked up | 400 `vector<T>`s take 7 % less |
-| SI7 | Less work for each body, by profile | each change shows its gain on index-cpp and a file without the library |
+| SI7 | Cheaper handles in `sema`'s model | front end of index-cpp, in the `release` preset, before and after |
 | SI8 | Common instantiations in the image, then their compiled code | measured on index-cpp and Skia |
 
 SI1 and SI2 do not depend on each other.  SI1 gives the most on large files, SI3 on small ones.
