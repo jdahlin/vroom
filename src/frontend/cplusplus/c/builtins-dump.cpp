@@ -200,7 +200,13 @@ static AstQualifiedType dump_arguments_check(Context *c, const IdList &args)
 uint32_t builtin_dump_struct_build(Context *c, uint32_t loc)
 {
     IdList args;
+    const uint32_t first = c->nnode;
     builtin_arguments_parse(c, &args);
+    /* each call evaluates the function's own arguments, as in clang; not a
+       statement expression's, whose labels and objects are there once */
+    bool again = true;
+    for (uint32_t i = first; i < c->nnode; i++)
+        again = again && node_at(c, i)->op != AstNodeKind::StatementExpression;
     if (args.size() < 2) {
         builtin_arity_check(c, loc, 2, &args);
         return node_error_new(c, loc);
@@ -226,7 +232,8 @@ uint32_t builtin_dump_struct_build(Context *c, uint32_t loc)
         common::print(called.get(), identifier_text(id), ", ");
         bound.push_back({.name = identifier_string(id),
                          .value = args[i],
-                         .is_operand = false});
+                         .is_operand = false,
+                         .again = again});
     }
     common::buffer_append(called.get(), "\0", 1);
     common::OwnedBuffer text;

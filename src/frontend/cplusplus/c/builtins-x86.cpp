@@ -249,6 +249,15 @@ static bool lane_arguments_check(Context *c, const frontend::LaneBuiltin &row,
                          integer ? "integer" : "floating-point", tyname(c, t));
             return false;
         }
+        if (ldexp && (type_is_vector(c, first) != type_is_vector(c, t) ||
+                      (type_is_vector(c, t) &&
+                       vector_lanes(c, first) != vector_lanes(c, t)))) {
+            report_error(c, node_range(c, args[0]).b,
+                         "vector operands do not have the same number of "
+                         "elements ('%s' and '%s')",
+                         tyname(c, first), tyname(c, t));
+            return false;
+        }
         if (i && !ldexp && !reduces && !type_is_compatible(c, first, t)) {
             report_error(c, node_range(c, args[0]).b,
                          "arguments are of different types ('%s' vs '%s')",

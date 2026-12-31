@@ -793,6 +793,7 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     /* (expressions of their own, builtin-call.cpp) */
     case BuiltinId::None:
     case BuiltinId::AddressOf:
+    case BuiltinId::FunctionStart:
     case BuiltinId::ConstantP:
     case BuiltinId::IsConstantEvaluated:
         break;

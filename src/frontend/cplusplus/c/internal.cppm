@@ -1118,6 +1118,7 @@ struct BodyArgument {
     const char *name;
     uint32_t value;
     bool is_operand;
+    bool again = false; /* evaluated wherever the text names it */
 };
 uint32_t body_call_build(Context *c, const char *text,
                          common::VspanRange<const BodyArgument> args,

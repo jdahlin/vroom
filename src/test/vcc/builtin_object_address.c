@@ -67,6 +67,28 @@ __attribute__((noinline)) static int padding(void)
 	return held != 8 + 32 + 8 + 2 * 24 + 32 + 16 + 64 + 8;
 }
 
+/* an object's bits that no value of its type has */
+typedef float Three __attribute__((ext_vector_type(3)));
+typedef _Bool Bits __attribute__((ext_vector_type(5)));
+struct Unused {
+	_BitInt(37) b;
+	char c;
+	Three v;
+	Bits m;
+};
+__attribute__((noinline)) static int unused(void)
+{
+	struct Unused x;
+	unsigned char *b = (unsigned char *)&x;
+	unsigned long i, held = 0;
+	memset(&x, 0xff, sizeof x);
+	__builtin_clear_padding(&x);
+	for (i = 0; i < sizeof x; i++)
+		held += __builtin_popcount(b[i]);
+	return b[4] != 31 || b[5] || b[8] != 0xff || b[9] || b[27] != 0xff ||
+	       b[28] || held != 37 + 8 + 96 + 5;
+}
+
 int main(void)
 {
 	int i, n = 3, *p = &n;
@@ -78,6 +100,8 @@ int main(void)
 			return 2;
 	if (padding())
 		return 3;
+	if (unused())
+		return 5;
 	char *q = buffer + 1;
 	if (__builtin_align_up(q++, 4) != buffer + 4 || q != buffer + 2)
 		return 4;

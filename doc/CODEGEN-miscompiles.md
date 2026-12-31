@@ -3278,3 +3278,34 @@ Template:
 - **Fix and test**: the scan reads the moved records.  The test fails at `-O1` to `-O3` without it.
 - **Class**: a rewrite in place that reads what it has overwritten.
 - **Structure**: a rewrite of the records writes to a list of its own, and the old one stays readable.
+
+### 2026-12-31 `__builtin_clear_padding` leaves the unused bits of a `_BitInt` and of a three-lane vector
+- **Symptom**: the bytes behind a `_BitInt(37)`'s value and behind the third lane of a
+  vector of three keep what was there; C and C++, every level and target.  Two equal
+  objects compare different by `memcmp`, as an atomic compare-exchange does.
+- **Reduced**: `struct S { _BitInt(37) b; char c; } s; memset(&s, 255, sizeof s);
+  __builtin_clear_padding(&s);`: byte 4 is 255, not 31.
+- **Root cause**: whatever was no class, array or bit-field was taken to use every bit of
+  its size.  x87's `long double` was the one exception known.
+- **Why nothing caught it**: the tests had padding between members only.
+- **Fix and test**: `object_bits_mark` (`c/builtins-pointer.cpp`) and `object_bits`
+  (`sema/lower/builtins.cpp`) mark a `_BitInt`'s width and a vector's lanes;
+  `vcc/builtin_object_address.c`, `cxx/run/gnu-builtin-clear-padding.cpp`, both seen to
+  fail without it.
+- **Class**: new: a type's value bits taken from its size.
+- **Structure**: the type layout says which of its bits hold the value, beside its size.
+
+### 2026-12-31 C's `__builtin_dump_struct` passes wrong extra arguments, or crashes
+- **Symptom**: with five or more arguments behind the printing function the compiler
+  writes past an array of its own; with fewer, an argument with side effects is evaluated
+  once, where clang evaluates it at each call of the function.
+- **Reduced**: `__builtin_dump_struct(&s, show, n++, n++, n++, n++, n++);`
+- **Root cause**: a builtin's body was assumed to have at most six arguments, which holds
+  for the bodies in the table and not for the one text made for the struct.
+- **Why nothing caught it**: the test passed one extra argument, a constant.
+- **Fix and test**: `body_call_build` (`c/builtin-body.cpp`) keeps them in a growing list
+  and takes arguments that are evaluated wherever the text names them;
+  `vcc/builtin_dump_struct.c`, seen to fail without it.
+- **Class**: new: a fixed array indexed by a count the source gives.
+- **Structure**: `common/`'s arrays check their index; `std::array` with an index of the
+  source's is what a source check could refuse.

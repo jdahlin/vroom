@@ -43,3 +43,11 @@ union U {
   int i = 13
   float f = 0.000000
 }
+<1 2 3 0 5 6 7 8>struct Inner<1 2 3 1 5 6 7 8> {
+<1 2 3 2 5 6 7 8>  short s = 1
+<1 2 3 3 5 6 7 8>  const char * text = "x"
+<1 2 3 4 5 6 7 8>}
+<1 2 3 4 5 6 7 10>struct Inner<1 2 3 4 5 6 7 10> {
+<1 2 3 4 5 6 7 10>  short s = 1
+<1 2 3 4 5 6 7 10>  const char * text = "x"
+<1 2 3 4 5 6 7 10>}

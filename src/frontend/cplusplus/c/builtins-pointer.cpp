@@ -187,6 +187,23 @@ static void object_bits_mark(Context *c, AstQualifiedType t, uint64_t base,
         object_bits_mark(c, part, base + type_size(c, part), bits);
         return;
     }
+    if (type_is_vector(c, t) && !type_is_bool_vector(c, t)) {
+        const AstQualifiedType lane = type_at(c, t)->base;
+        for (uint32_t i = 0; i < vector_lanes(c, t); i++)
+            object_bits_mark(c, lane, base + i * type_size(c, lane), bits);
+        return;
+    }
+    /* (a _BitInt of at most 64 bits is an integer type with a width) */
+    if (type_is_integer(c, t) || type_is_vector(c, t)) {
+        uint32_t width = 0;
+        if (type_is_vector(c, t))
+            width = vector_lanes(c, t);
+        else
+            width = type_integer_bits(c, t);
+        for (uint64_t i = base * 8; i < base * 8 + width; i++)
+            bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | 1U << (i % 8));
+        return;
+    }
     uint64_t size = type_size(c, t);
     /* (x87's: ten bytes of its sixteen) */
     if (type_kind(c, t) == AstTypeKind::LongDouble && target_is_x86_64(c) &&

@@ -206,11 +206,20 @@ inline constexpr const char *masked_scatter =
     " && __is_same(" MASKED_LANE("__V") ", __P) && "                           \
                                         "__builtin_vectorelements(__V) == "    \
                                         "__builtin_vectorelements(__M)"
-inline constexpr const char *masked_mask =
-    MASKED_CHECK_MASK ", \"1st argument must be a vector of boolean types\"";
-inline constexpr const char *masked_index = MASKED_CHECK_MASK MASKED_CHECK_INDEX
-    ", \"the mask must be a vector of boolean types and the index one of as "
-    "many integers\"";
+/* (E, the other lanes' vector: ext_vector_type's alone, as in clang) */
+#define MASKED_CHECK_OTHERS                                                    \
+    " && __is_same(__E, __P __attribute__((ext_vector_type("                   \
+    "__builtin_vectorelements(__M)))))"
+inline constexpr const char *masked_others =
+    MASKED_CHECK_MASK MASKED_CHECK_OTHERS
+    ", \"the mask must be a vector of boolean types and the 3rd argument one "
+    "of "
+    "as many of what the pointer points to\"";
+inline constexpr const char *masked_index_others =
+    MASKED_CHECK_MASK MASKED_CHECK_INDEX MASKED_CHECK_OTHERS
+    ", \"the mask must be a vector of boolean types, the index one of as many "
+    "integers and the 4th argument one of as many of what the pointer points "
+    "to\"";
 inline constexpr const char *masked_value = MASKED_CHECK_MASK MASKED_CHECK_VALUE
     ", \"the mask must be a vector of boolean types and the value one of as "
     "many of what the pointer points to\"";
@@ -222,6 +231,7 @@ inline constexpr const char *masked_index_value =
 #undef MASKED_CHECK_MASK
 #undef MASKED_CHECK_INDEX
 #undef MASKED_CHECK_VALUE
+#undef MASKED_CHECK_OTHERS
 inline constexpr const char *masked_load_head =
     "class __M, class __P, class __E = __P "
     "__attribute__((ext_vector_type(__builtin_vectorelements(__M))))";
@@ -383,7 +393,7 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
                   "(char *)__builtin_frame_address(0) + 16", "",
                   {.returns = "void *", .parameters = ""}),
     body_function("__builtin_dwarf_sp_column", "u", "", "7", "31",
-                  {.returns = "int", .parameters = ""}),
+                  {.returns = "unsigned", .parameters = ""}),
     body_function("__builtin_init_dwarf_reg_size_table", "vp", "S",
                   "(void)__builtin_memset(__x, 8, 17)", "",
                   {.returns = "void", .parameters = "void *__x"}),
@@ -424,17 +434,17 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
                 {.returns = "__E",
                  .parameters = "__M __m, const __P *__p, __E __e = {}",
                  .template_head = masked_load_head,
-                 .check = masked_mask}),
+                 .check = masked_others}),
     body_masked("__builtin_masked_expand_load", masked_expand_load,
                 {.returns = "__E",
                  .parameters = "__M __m, const __P *__p, __E __e = {}",
                  .template_head = masked_load_head,
-                 .check = masked_mask}),
+                 .check = masked_others}),
     body_masked("__builtin_masked_gather", masked_gather,
                 {.returns = "__E",
                  .parameters = "__M __m, __I __i, const __P *__p, __E __e = {}",
                  .template_head = masked_gather_head,
-                 .check = masked_index}),
+                 .check = masked_index_others}),
     body_masked("__builtin_masked_store", masked_store,
                 {.returns = "void",
                  .parameters = "__M __m, __V __v, __P *__p",
@@ -460,18 +470,6 @@ inline constexpr auto body_bindings = std::to_array<BodyBinding>({
      .stores = false,
      .a64_native = false,
      .cxx = {.returns = "void"}},
-    /* (C's is an address constant: c/builtins-pointer.cpp) */
-    {.spelling = "__builtin_function_start",
-     .params = "",
-     .names = "__x",
-     .text = "(void *)&__x",
-     .type = BodyTypeSource::Result,
-     .stores = false,
-     .a64_native = false,
-     .cxx = {.returns = "void *",
-             .parameters = "__F &__x",
-             .template_head = "class __F",
-             .check = "__is_function(__F), \"argument must be a function\""}},
     body_crc32("__builtin_arm_crc32b", "uuC", CRC32("crc32b %w0, %w1, %w2")),
     body_crc32("__builtin_arm_crc32h", "uuh", CRC32("crc32h %w0, %w1, %w2")),
     body_crc32("__builtin_arm_crc32w", "uuu", CRC32("crc32w %w0, %w1, %w2")),

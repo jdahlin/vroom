@@ -673,6 +673,37 @@ ExpressionRules::float16_call(SyntaxElement callee, Location place, Name wider,
     return Optional<Expression>(*rounded);
 }
 
+/* [ext:clang_builtin_functions]: __builtin_function_start(f), the address of
+   the function that f, &f or &C::f names: of a virtual one too, and never of a
+   thunk or a jump table's entry */
+Analysed<Expression> ExpressionRules::function_start(Location place,
+                                                     Expression named)
+{
+    if (named.kind() == ExpressionKind::OverloadSet) {
+        auto alone = OverloadedAddress(context).without_target(named);
+        if (!alone)
+            return alone.failure();
+        named = *alone;
+    }
+    while (named.kind() == ExpressionKind::Conversion ||
+           named.kind() == ExpressionKind::AddressOf ||
+           named.kind() == ExpressionKind::Indirection)
+        named = named.operand();
+    Optional<Function> function;
+    if (named.kind() == ExpressionKind::Name)
+        function = named.named().as_function();
+    else if (named.kind() == ExpressionKind::MemberAddress)
+        function = named.declaration()->as_function();
+    if (!function)
+        return context.ill_formed(place, "ext:clang_builtin_functions",
+                                  "argument must be a function");
+    Expression address = new (context)
+        AddressOf(place, new (context) FunctionName(named.where(), *function));
+    return new (context) ConversionExpression(
+        address, context.pointer_to(Type::fundamental(FundamentalType::Void)),
+        ConversionKind::PointerToVoid);
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -736,6 +767,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         /* (the built-in &, whatever the operand's class overloads) */
         auto address =
             built_in_address_or_indirection(place, false, arguments[0]);
+        if (!address)
+            return address.failure();
+        return Optional<Expression>(*address);
+    }
+    case BuiltinId::FunctionStart: {
+        auto address = function_start(place, arguments[0]);
         if (!address)
             return address.failure();
         return Optional<Expression>(*address);

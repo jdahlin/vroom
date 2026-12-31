@@ -538,6 +538,27 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
                 return false;
         return true;
     }
+    if (auto vector = type.as_vector()) {
+        const Type lane = vector->element();
+        if (lane.fundamental_type() == FundamentalType::Bool) {
+            for (uint64_t i = base * 8; i < base * 8 + vector->lanes(); i++)
+                bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | 1U << (i % 8));
+            return true;
+        }
+        auto element = context.layout(lane);
+        if (!element)
+            return false;
+        for (uint32_t i = 0; i < vector->lanes(); i++)
+            if (!object_bits(context, lane, base + i * element->size, bits))
+                return false;
+        return true;
+    }
+    if (is_bit_int(type.fundamental_type())) {
+        const uint64_t end = base * 8 + bit_int_width(type.fundamental_type());
+        for (uint64_t i = base * 8; i < end; i++)
+            bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | 1U << (i % 8));
+        return true;
+    }
     auto of = type.as_class();
     if (!of) {
         auto layout = context.layout(type);

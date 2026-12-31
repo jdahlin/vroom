@@ -159,7 +159,12 @@ static void define(const frontend::LaneBuiltin &row,
         second = "__W";
     }
     common::print(out, ">\n");
-    lane_function(row, specifier, "__V", "__V", second, out);
+    /* (a vector alone has lanes: a scalar's exponent of another type is
+       converted by the functions above) */
+    const char *returns = "__V";
+    if (scales)
+        returns = "__typeof__((void)(*(__V *)0)[0], *(__V *)0)";
+    lane_function(row, specifier, returns, "__V", second, out);
     common::print(out,
                   "__V __r = __V();\n"
                   "for (int __i = 0; "

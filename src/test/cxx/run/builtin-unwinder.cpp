@@ -2,6 +2,28 @@
 /* the unwinder's builtins, and those that are a constant or their argument */
 int function() { return 1; }
 static void *const start = __builtin_function_start(function);
+/* ... of a function named any way; a constant */
+struct Named {
+	int plain() { return 1; }
+	virtual int dynamic() { return 2; }
+	static int alone() { return 3; }
+	template<class T> int of(T) { return 4; }
+};
+constexpr void *by_address = __builtin_function_start(&function);
+constexpr void *member = __builtin_function_start(&Named::plain);
+constexpr void *dynamic = __builtin_function_start(&Named::dynamic);
+constexpr void *alone = __builtin_function_start(&Named::alone);
+constexpr void *specialized = __builtin_function_start(&Named::of<int>);
+template<class T> constexpr void *of() { return __builtin_function_start(&T::plain); }
+static_assert(noexcept(__builtin_function_start(function)));
+static_assert(__is_same(decltype(__builtin_dwarf_sp_column()), unsigned));
+
+typedef int Method(Named *);
+__attribute__((noinline)) static int called(void *f)
+{
+	Named object;
+	return reinterpret_cast<Method *>(f)(&object);
+}
 
 __attribute__((noinline)) static int frame()
 {
@@ -56,6 +78,9 @@ int main()
 	__builtin_init_dwarf_reg_size_table(sizes);
 	int bad = sizes[0] != 8 || sizes[16] != 8 || sizes[17] != 1;
 	bad += p != &x || whole != &array || start != reinterpret_cast<void *>(function);
+	bad += by_address != start || of<Named>() != member;
+	bad += called(member) != 1 || called(dynamic) != 2 || called(alone) != 3;
+	bad += called(specialized) != 4;
 	bad += __builtin_dwarf_sp_column() != 7;
 	bad += __builtin_extend_pointer(p) != (unsigned long long)p;
 	bad += __builtin_frob_return_addr(p) != p;

@@ -3,7 +3,8 @@
    arguments must be, as the others */
 typedef float V __attribute__((ext_vector_type(4)));
 typedef int I __attribute__((ext_vector_type(4)));
-void f(V v, I i, int n, float x, double d)
+typedef int H __attribute__((ext_vector_type(2)));
+void f(V v, I i, H h, int n, float x, double d)
 {
     (void)__builtin_elementwise_sin(n);
     (void)__builtin_elementwise_sin(i);
@@ -12,6 +13,9 @@ void f(V v, I i, int n, float x, double d)
     (void)__builtin_elementwise_pow(x);
     (void)__builtin_elementwise_sin(x, x);
     (void)__builtin_elementwise_ldexp(x, d);
+    (void)__builtin_elementwise_ldexp(v, h);
+    (void)__builtin_elementwise_ldexp(v, n);
+    (void)__builtin_elementwise_ldexp(x, i);
     (void)__builtin_elementwise_pdep(x, x);
     (void)__builtin_reduce_maximum(x);
 }

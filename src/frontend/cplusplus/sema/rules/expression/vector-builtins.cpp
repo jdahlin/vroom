@@ -282,13 +282,24 @@ Checked ExpressionRules::defined_builtin_call(
     if (!scales)
         return done;
     Type by = context.unqualified(values[1].type());
-    if (auto vector = by.as_vector())
+    uint32_t lanes = 0; /* (none: a scalar) */
+    uint32_t exponents = 0;
+    if (auto vector = type->as_vector())
+        lanes = vector->lanes();
+    if (auto vector = by.as_vector()) {
+        exponents = vector->lanes();
         by = vector->element();
+    }
     if (!by.is_integral())
         return context.ill_formed(place, "ext:clang_builtin_functions",
                                   "2nd argument must be a scalar or vector of "
                                   "integer types (was '{}')",
                                   values[1].type());
+    if (lanes != exponents)
+        return context.ill_formed(place, "ext:clang_builtin_functions",
+                                  "vector operands do not have the same number "
+                                  "of elements ('{}' and '{}')",
+                                  values[0].type(), values[1].type());
     return done;
 }
 

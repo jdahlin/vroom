@@ -389,6 +389,7 @@ SEMA_FAMILIES = {
     'ClearPadding': ('ClearPadding', 1, 1),
     'BuiltinAssumeAligned': ('AssumeAligned', 2, 3),
     'BuiltinClassifyType': ('ClassifyType', 1, 1),
+    'BuiltinFunctionStart': ('FunctionStart', 1, 1),
     'GetVtablePointer': ('GetVtablePointer', 1, 1),
     'ObjectSize': ('ObjectSize',), 'DynamicObjectSize': ('ObjectSize',),
     'VaStart': ('VaStart', 1, 2), 'BuiltinVaStart': ('VaStart', 1, 2),

@@ -72,6 +72,24 @@ static const struct All *next(const struct All *p)
 	return p;
 }
 
+/* (more arguments in front of the format than any other builtin has: each
+   call evaluates them) */
+static int counted;
+static int next_count(void)
+{
+	return counted++;
+}
+static int show_counts(int a, int b, int c, int d, int e, int f, int g, int h,
+		       const char *format, ...)
+{
+	va_list list;
+	va_start(list, format);
+	int n = printf("<%d %d %d %d %d %d %d %d>", a, b, c, d, e, f, g, h);
+	n += vprintf(format, list);
+	va_end(list);
+	return n;
+}
+
 int main(void)
 {
 	static const struct All all = {
@@ -81,5 +99,9 @@ int main(void)
 	struct Inner in = {1, "x"};
 	__builtin_dump_struct(&in, printf);
 	__builtin_dump_struct(&all.both, printf);
+	/* (one at a time: the order of a call's arguments is not specified) */
+	__builtin_dump_struct(&in, show_counts, 1, 2, 3, next_count(), 5, 6, 7, 8);
+	__builtin_dump_struct(&in, show_counts, 1, 2, 3, 4, 5, 6, 7,
+			      ({ int twice = next_count() * 2; twice; }));
 	return once != 1 || printed < 30;
 }

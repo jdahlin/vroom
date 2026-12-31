@@ -164,17 +164,19 @@ uint32_t body_call_build(Context *c, const char *text,
                          common::VspanRange<const BodyArgument> args,
                          AstQualifiedType result, uint32_t loc)
 {
-    std::array<uint32_t, BodyParamsMax> pre = {};
-    uint32_t n = 0;
+    IdList saved; /* (a dump's printing function takes any number) */
+    id_list_init(c, &saved);
     scope_open(c);
     for (const BodyArgument &arg : args) {
         uint32_t value = conversion_decay(c, arg.value);
         const uint32_t constant = arg.is_operand ? 0 : body_constant(c, value);
         if (constant)
             value = constant;
-        else
-            value = lowering_save(c, value, &pre[n]);
-        n++;
+        else if (!arg.again) {
+            uint32_t before = 0;
+            value = lowering_save(c, value, &before);
+            id_list_append(&saved, before);
+        }
         uint32_t s =
             symbol_new(c, AstSymbolKind::BodyArgument,
                        port::intern_cstr(arg.name), node_at(c, value)->ty, loc);
@@ -185,8 +187,8 @@ uint32_t body_call_build(Context *c, const char *text,
     scope_close_prototype(c);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);
-    while (n > 0) /* (in the arguments' order) */
-        e = lowering_sequence(c, pre[--n], e);
+    for (size_t i = saved.size(); i > 0; i--) /* (in the arguments' order) */
+        e = lowering_sequence(c, saved[i - 1], e);
     return e;
 }
 

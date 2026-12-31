@@ -1187,6 +1187,7 @@ class ExpressionRules
     /* [impl.clang]: the arguments of a call of the functions `found`, when
        they are a builtin's made of its text (parser/builtin-definitions.cpp)
        and its declaration does not say what they shall be */
+    Analysed<Expression> function_start(Location place, Expression named);
     Checked defined_builtin_call(Location place, Name name,
                                  const LookupResult &found,
                                  const ScratchFrame<Expression> &arguments,
