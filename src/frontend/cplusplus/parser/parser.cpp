@@ -175,6 +175,9 @@ bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
 bool Parser::at_expression_extension_keyword()
 {
     switch (extension_keyword_of(peek())) {
+    case ExtensionKeyword::Extension: /* (no parameter begins with it) */
+    case ExtensionKeyword::Real:
+    case ExtensionKeyword::Imag:
     case ExtensionKeyword::TypeTrait:
     case ExtensionKeyword::Offsetof:
     case ExtensionKeyword::VaArg:
