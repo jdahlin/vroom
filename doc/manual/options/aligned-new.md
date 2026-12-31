@@ -8,21 +8,24 @@ struct alignas(64) Block { char data[64]; };
 Block *make() { return new Block; }
 ```
 
-At `-O2`, the second argument is the alignment:
+This is the function at `-O2` in [VIR](../vir/index.md), the form in which `v++` optimizes. The first argument is the size, and the second is the alignment:
 
-```asm
-_Z4makev:
-  movl    $64, %edi
-  movq    %rdi, %rsi
-  jmp     _ZnwmSt11align_val_t
+```rust hl_lines="3"
+func @_Z4makev %s0 {
+b0:
+  v0:ptr = call @_ZnwmSt11align_val_t %s1 (64:i64, 64:i64) allocation
+  ret v0
+}
 ```
 
 With `-fno-aligned-new`, `new` calls the ordinary version, which doesn't know about the alignment:
 
-```asm
-_Z4makev:
-  movl    $64, %edi
-  jmp     _Znwm
+```rust hl_lines="3"
+func @_Z4makev %s0 {
+b0:
+  v0:ptr = call @_Znwm %s1 (64:i64) allocation
+  ret v0
+}
 ```
 
 On x86-64 Linux, that gives you a multiple of 16. The program can then crash when it uses the object, or only run slower.

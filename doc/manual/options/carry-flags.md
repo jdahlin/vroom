@@ -8,28 +8,38 @@ unsigned __int128 add(unsigned __int128 a, unsigned __int128 b) {
 }
 ```
 
-This is the result of `-O2`:
+This is the result of `-O2` in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z3addoo:
-  addq    %rdx, %rdi
-  adcq    %rcx, %rsi
-  movq    %rdi, %rax
-  movq    %rsi, %rdx
-  retq
+```rust hl_lines="8 9"
+func @_Z3addoo %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 0.1
+  v2:i64 = param 1.0
+  v3:i64 = param 1.1
+  v4:i64 = add v0, v2
+  v5:i32 = carry v4
+  v6:i64 = addc v1, v3, v5
+  ret v4, v6
+}
 ```
 
-With `-fno-carry-flags`, the carry is computed by a comparison and added:
+With `-fno-carry-flags`, a comparison finds the carry, and one more addition adds it:
 
-```asm
-_Z3addoo:
-  leaq    (%rdi,%rdx,1), %rax
-  addq    %rsi, %rcx
-  xorl    %edx, %edx
-  cmpq    %rdi, %rax
-  setb    %dl
-  leaq    (%rcx,%rdx,1), %rdx
-  retq
+```rust hl_lines="8 9 10 11"
+func @_Z3addoo %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 0.1
+  v2:i64 = param 1.0
+  v3:i64 = param 1.1
+  v4:i64 = add v0, v2
+  v5:i64 = add v1, v3
+  v6:i32 = icmp.ult v4, v0
+  v7:i64 = ext.4u v6
+  v8:i64 = add v5, v7
+  ret v4, v8
+}
 ```
 
 ## When to use it

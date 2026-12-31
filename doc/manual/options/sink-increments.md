@@ -10,35 +10,50 @@ void copy(char *to, const char *from) {
 }
 ```
 
-This is the result of `-O2`:
+This is the result of `-O2` in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z4copyPcPKc:
-.L1:
-  movsbq  (%rsi), %rax
-  movb    %al, (%rdi)
-  addq    $1, %rdi
-  cmpb    $0, (%rsi)
-  leaq    1(%rsi), %rsi
-  jne     .L1
-  retq
+```rust hl_lines="9 12"
+func @_Z4copyPcPKc %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  br b1(v0, v1)
+b1(v2:ptr, v3:ptr):
+  v4:i32 = load.1s v3
+  store.1 v2, v4
+  v5:ptr = ptradd v2, 1
+  v6:i32 = load.1s v3
+  v7:i32 = icmp.ne v6, 0
+  v8:ptr = ptradd v3, 1
+  brif v7, b2, b3
+b2:
+  br b1(v5, v8)
+b3:
+  ret
+}
 ```
 
-With `-fno-sink-increments`, the old and the new pointers need registers of their own, and are copied at the end of each round:
+With `-fno-sink-increments`, each addition comes before the last use of the old pointer. The old and the new one then need registers of their own, and are copied at the end of each round:
 
-```asm
-_Z4copyPcPKc:
-.L1:
-  movsbq  (%rsi), %rax
-  leaq    1(%rdi), %rcx
-  movb    %al, (%rdi)
-  leaq    1(%rsi), %rax
-  movsbq  (%rsi), %rdx
-  movq    %rcx, %rdi
-  movq    %rax, %rsi
-  testl   %edx, %edx
-  jne     .L1
-  retq
+```rust hl_lines="8 10"
+func @_Z4copyPcPKc %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  br b1(v0, v1)
+b1(v2:ptr, v3:ptr):
+  v4:i32 = load.1s v3
+  v5:ptr = ptradd v2, 1
+  store.1 v2, v4
+  v6:ptr = ptradd v3, 1
+  v7:i32 = load.1s v3
+  v8:i32 = icmp.ne v7, 0
+  brif v8, b2, b3
+b2:
+  br b1(v5, v6)
+b3:
+  ret
+}
 ```
 
 ## When to use it

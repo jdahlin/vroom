@@ -9,46 +9,37 @@ void grow(double *v, int n) {
 }
 ```
 
-This is the result of `-O1`:
+This is the loop at `-O1`, with the lines just before it. It's written in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z4growPdi:
-  movslq  %esi, %rsi
-  shlq    $3, %rsi
-  testq   %rsi, %rsi
-  jle     .L2
-  movsd   .LCPI4_0(%rip), %xmm0
-  movl    $0, %eax
-.L1:
-  movsd   0(%rdi,%rax,1), %xmm1
-  mulsd   %xmm0, %xmm1
-  movsd   %xmm1, (%rdi,%rax,1)
-  addq    $8, %rax
-  cmpq    %rsi, %rax
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="2 7"
+b2:
+  v6:f64 = bitcast 4615514078110652826
+  br b3(0)
+b3(v7:i64):
+  v8:ptr = ptradd v0, v7
+  v9:f64 = load.8 v8 align 8 tag 7
+  v10:f64 = fmul v6, v9
+  v11:ptr = ptradd v0, v7
+  store.8 v11, v10 align 8 tag 7
+  v12:i64 = add v7, 8
+  v13:i32 = icmp.slt v12, v4
+  brif v13, b4, b5
 ```
 
-With `-fno-hoist-loop-constants`, 3.7 is read from memory in every round:
+The large number in `b2` is 3.7, bit for bit. With `-fno-hoist-loop-constants`, 3.7 is part of the multiplication, written in hexadecimal. The processor then reads it from memory in every round:
 
-```asm
-_Z4growPdi:
-  movslq  %esi, %rsi
-  shlq    $3, %rsi
-  testq   %rsi, %rsi
-  jle     .L2
-  movl    $0, %eax
-.L1:
-  movsd   .LCPI4_0(%rip), %xmm15
-  movsd   0(%rdi,%rax,1), %xmm0
-  mulsd   %xmm15, %xmm0
-  movsd   %xmm0, (%rdi,%rax,1)
-  addq    $8, %rax
-  cmpq    %rsi, %rax
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="6"
+b2:
+  br b3(0)
+b3(v6:i64):
+  v7:ptr = ptradd v0, v6
+  v8:f64 = load.8 v7 align 8 tag 7
+  v9:f64 = fmul v8, 0x1.d99999999999ap+1
+  v10:ptr = ptradd v0, v6
+  store.8 v10, v9 align 8 tag 7
+  v11:i64 = add v6, 8
+  v12:i32 = icmp.slt v11, v4
+  brif v12, b4, b5
 ```
 
 ## When to use it

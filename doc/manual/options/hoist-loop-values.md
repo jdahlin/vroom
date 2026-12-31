@@ -9,46 +9,38 @@ void scale(double *v, int n, double x, double y) {
 }
 ```
 
-This is the result of `-O1`:
+This is the loop at `-O1`, with the lines just before it. It's written in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z5scalePdidd:
-  movslq  %esi, %rsi
-  shlq    $3, %rsi
-  testq   %rsi, %rsi
-  jle     .L2
-  divsd   %xmm1, %xmm0
-  movl    $0, %eax
-.L1:
-  movsd   0(%rdi,%rax,1), %xmm1
-  mulsd   %xmm0, %xmm1
-  movsd   %xmm1, (%rdi,%rax,1)
-  addq    $8, %rax
-  cmpq    %rsi, %rax
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="2"
+b2:
+  v8:f64 = fdiv v2, v3
+  br b3(0)
+b3(v9:i64):
+  v10:ptr = ptradd v0, v9
+  v11:f64 = load.8 v10 align 8 tag 7
+  v12:f64 = fmul v8, v11
+  v13:ptr = ptradd v0, v9
+  store.8 v13, v12 align 8 tag 7
+  v14:i64 = add v9, 8
+  v15:i32 = icmp.slt v14, v6
+  brif v15, b4, b5
 ```
 
 The division happens once. With `-fno-hoist-loop-values`, it's in the loop, and a division is slow:
 
-```asm
-_Z5scalePdidd:
-  movslq  %esi, %rsi
-  shlq    $3, %rsi
-  testq   %rsi, %rsi
-  jle     .L2
-  movl    $0, %eax
-.L1:
-  movaps  %xmm0, %xmm2
-  divsd   %xmm1, %xmm2
-  mulsd   0(%rdi,%rax,1), %xmm2
-  movsd   %xmm2, (%rdi,%rax,1)
-  addq    $8, %rax
-  cmpq    %rsi, %rax
-  jl      .L1
-.L2:
-  retq
+```rust hl_lines="4"
+b2:
+  br b3(0)
+b3(v8:i64):
+  v9:f64 = fdiv v2, v3
+  v10:ptr = ptradd v0, v8
+  v11:f64 = load.8 v10 align 8 tag 7
+  v12:f64 = fmul v9, v11
+  v13:ptr = ptradd v0, v8
+  store.8 v13, v12 align 8 tag 7
+  v14:i64 = add v8, 8
+  v15:i32 = icmp.slt v14, v6
+  brif v15, b4, b5
 ```
 
 ## When to use it
