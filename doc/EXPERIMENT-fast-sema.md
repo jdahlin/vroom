@@ -230,3 +230,18 @@ rest were measured on a busy machine and say nothing.)  The 350 tests pass with 
 The split over processes, `HACK_LOWER=N` and `Ne`: `PLAN-parallel-pipeline.md`.
 Lowering on real threads, `HACK_THREADS=N`: 1.35 s with six threads for it and for code generation, same bytes from any
 number (the same plan).
+
+## Again with the latest of both
+FTLC 0.5.10 (still its last release), `main` at `89c0fddabb`, and this branch with that `main` merged; `main` and the
+branch built with the same flags (ThinLTO, `-march=native`).  index-cpp compiled and linked, best of seven interleaved
+runs (medians within 2 %); six cores is `HACK_THREADS=6 -fvcc-threads=6` and `-j 6`.
+
+| | `main` | this branch | FTLC | branch / FTLC |
+|---|---|---|---|---|
+| `-O0`, one core | 2.89 s | 1.84 s | 0.33 s | 5.5x |
+| `-O0`, six cores | 2.41 s | 1.36 s | 0.24 s | 5.7x |
+| `-O2`, one core | 4.34 s | 3.14 s | 1.36 s | 2.3x |
+| `-O2`, six cores | 3.26 s | 1.56 s | 0.44 s | 3.5x |
+| CPU, six cores, `-O0` / `-O2` | 3.02 / 4.48 s | 2.12 / 3.52 s | 0.40 / 1.57 s | 5.3x / 2.2x |
+| the program's size, `-O0` / `-O2` | 11.66 / 3.71 MB | 11.69 / 3.70 MB | 2.56 / 2.42 MB | |
+| its own run, `-O0` / `-O2` | 0.43 / 0.11 s | 0.43 / 0.11 s | 0.26 / 0.09 s | 1.6x / 1.3x |
