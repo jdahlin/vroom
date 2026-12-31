@@ -1,0 +1,24 @@
+# known-failures.txt's rows for arm64 alone (issue 2281).
+
+# clang 23 fails them too: they expect of long double x86's 80 bits, and arm64 Linux has 128
+libs/geometry/test/algorithms/detail/algorithms_approximately_equals
+libs/geometry/test/algorithms/overlay/algorithms_get_clusters
+libs/geometry/test/strategies/strategies_douglas_peucker
+# clang 23 fails them too: wrong angles and areas of double, with -ffp-contract=off, -fsigned-char and at -O0 as well (GCC
+# 15 has formulas_direct's 108 errors like clang and v++).  Why is not known
+libs/geometry/test/algorithms/area/algorithms_area_geo
+libs/geometry/test/algorithms/area/algorithms_area_sph_geo
+libs/geometry/test/algorithms/buffer/algorithms_buffer_geo_spheroid
+libs/geometry/test/formulas/formulas_direct
+libs/geometry/test/formulas/formulas_inverse_karney
+# clang 23's crash too, at -O0, -O1 and -O2.  Why is not known
+libs/pfr/test/core/for_each_field_classic
+libs/pfr/test/core/for_each_field_lh
+libs/pfr/test/core/read_write_non_literal_lh
+# clang 23 fails them too: PFR gives 4 for an offset of 8, and digits that x86's long double rounds away
+libs/pfr/test/core/offset_based_getter
+libs/spirit/test/karma/karma_regression_real_policy_precision
+# expects a division of integers by zero to trap, which arm64's does not
+libs/test/test/system-exception-test
+# clang 23 fails it too, at -O0 and -O2: a root is 7 ULP off where 5 are allowed
+libs/math/test/quartic_roots_test

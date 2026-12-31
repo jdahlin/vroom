@@ -34,8 +34,10 @@ vcpkg_execute_required_process(
 vcpkg_execute_required_process(COMMAND make -j${VCPKG_CONCURRENCY}
     WORKING_DIRECTORY "${build}" LOGNAME build-${TARGET_TRIPLET})
 if("tests" IN_LIST FEATURES)
-    # (every resource but the network and the like: --fast-ci)
-    vcpkg_execute_required_process(COMMAND make test "TESTOPTS=-j${VCPKG_CONCURRENCY}"
+    # (every resource but the network and the like: --fast-ci.  multiprocessing's sockets are in a directory of TMPDIR, and
+    # a socket's path has at most 107 bytes)
+    vcpkg_execute_required_process(
+        COMMAND "${CMAKE_COMMAND}" -E env TMPDIR=/tmp make test "TESTOPTS=-j${VCPKG_CONCURRENCY}"
         WORKING_DIRECTORY "${build}" LOGNAME test-${TARGET_TRIPLET})
 endif()
 vcpkg_execute_required_process(COMMAND make install

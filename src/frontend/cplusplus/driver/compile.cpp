@@ -214,6 +214,7 @@ class Reporter final : public sema::DiagnosticSink
     void report(int level, SourceLocation location, const char *text,
                 size_t length, const char *flag = "")
     {
+        stop_at_limit(level);
         diag::record_emit(pp::diagnostics(p),
                           diag::record_text_begin(pp::diagnostics(p), level,
                                                   place(location), text, length,
@@ -238,6 +239,7 @@ class Reporter final : public sema::DiagnosticSink
     /* sema's, as each is made */
     void report(const Report &made) override
     {
+        stop_at_limit(level_of(made.severity));
         diag::Record *d = diag::record_text_begin(
             pp::diagnostics(p), level_of(made.severity), place(made.at),
             made.message, strlen(made.message), made.group);
@@ -247,6 +249,25 @@ class Reporter final : public sema::DiagnosticSink
     }
 
   private:
+    /* -ferror-limit=N, as clang has it: the error after the N-th is a fatal
+       one that says so.  It ends the job, also from within the analysis:
+       what is wrong may be a recursion that makes errors without an end.
+       Without the option clang's driver asks for 19. */
+    void stop_at_limit(int level)
+    {
+        int limit = pp::option_error_limit(p);
+        if (!limit)
+            limit = 19;
+        if (level != diag::LevelError || limit < 0 ||
+            pp::error_count(p) < limit)
+            return;
+        diag::fatal_returns_set(pp::diagnostics(p), false);
+        const diag::Info no_place = {.what = "fatal error", .loc = UINT32_MAX};
+        diag::report_extended(
+            pp::diagnostics(p), &no_place,
+            "too many errors emitted, stopping now [-ferror-limit=]");
+    }
+
     static int level_of(DiagnosticSeverity severity)
     {
         switch (severity) {

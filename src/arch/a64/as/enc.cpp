@@ -3079,6 +3079,18 @@ static int k_fmov(Ctx *c, const Mn *m)
                   imm8 << 13 | reg_number(&o[0]);
         return 0;
     }
+    /* the upper half of a vector register, to and from an x register: fmov v0.d[1], x1 */
+    if (c->n == 2 && (o[0].kind == A64oVelem || o[1].kind == A64oVelem)) {
+        const bool to_vector = o[0].kind == A64oVelem;
+        const A64Op *lane = &o[to_vector ? 0 : 1];
+        const A64Op *general = &o[to_vector ? 1 : 0];
+        unsigned imm5 = 0;
+        if (velem_imm5(lane, &imm5) != 3 || lane->idx != 1 || !isx(general))
+            BADOPS;
+        *c->out = (to_vector ? 0x9eaf0000u : 0x9eae0000u) |
+                  reg_number(&o[1]) << 5 | reg_number(&o[0]);
+        return 0;
+    }
     if (c->n != 2 || !isreg(&o[0]) || !isreg(&o[1]))
         BADOPS;
     if (o[0].cls == A64H && (isw(&o[1]) || isx(&o[1]))) {

@@ -1,0 +1,23 @@
+error_limit.cpp:10:19: error: static assertion failed due to requirement '121 < 0': a branch [dcl.pre]
+   10 |     static_assert(Branch < 0, "a branch");
+      |                   ^
+  ...
+   15 | Tree<6, 0> tree;
+      |            - in instantiation of template class 'Tree<1, 121>' requested here
+error_limit.cpp:15:12: note: in instantiation of template class 'Tree<1, 121>' requested here
+error_limit.cpp:10:19: error: static assertion failed due to requirement '122 < 0': a branch [dcl.pre]
+   10 |     static_assert(Branch < 0, "a branch");
+      |                   ^
+  ...
+   15 | Tree<6, 0> tree;
+      |            - in instantiation of template class 'Tree<1, 122>' requested here
+error_limit.cpp:15:12: note: in instantiation of template class 'Tree<1, 122>' requested here
+error_limit.cpp:10:19: error: static assertion failed due to requirement '123 < 0': a branch [dcl.pre]
+   10 |     static_assert(Branch < 0, "a branch");
+      |                   ^
+  ...
+   15 | Tree<6, 0> tree;
+      |            - in instantiation of template class 'Tree<1, 123>' requested here
+error_limit.cpp:15:12: note: in instantiation of template class 'Tree<1, 123>' requested here
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+4 errors generated.

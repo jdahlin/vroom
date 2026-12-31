@@ -785,7 +785,8 @@ void language_options()
     const command::ParsedCommand parsed = parse(
         {"-c", "a.cc", "-funsigned-char", "-fshort-wchar", "-trigraphs",
          "-fms-compatibility", "-fno-operator-names", "-fno-aligned-new",
-         "-ftemplate-depth-5", "-fstrict-flex-arrays", "-fignore-exceptions"});
+         "-ftemplate-depth-5", "-fbracket-depth=2048", "-fstrict-flex-arrays",
+         "-fignore-exceptions"});
     const vroom::CxxOptions &cxx = cxx_of(parsed);
     check(cxx.family.signed_char == false && cxx.family.short_wchar == true &&
               cxx.family.trigraphs == true &&

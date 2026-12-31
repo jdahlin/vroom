@@ -1815,3 +1815,6 @@
 	zip2 v30.4s, v31.4s, v30.4s
 	zip2 v30.8b, v31.8b, v30.8b
 	zip2 v30.8h, v31.8h, v30.8h
+	// the upper half of a vector register, to and from an x register
+	fmov v3.d[1], x7
+	fmov x9, v31.d[1]
