@@ -1273,7 +1273,8 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
         w->changed = false;
         w->report = true, w->nord = w->nself = 0, w->done = 0, w->blk = 0,
         w->spend = 0;
-        memset(w->seen, 0, nl);
+        for (auto &mark : seen) /* (none without labels) */
+            mark = 0;
         st = VCC_LITERAL(UninitializedState, 0, 0, true);
         uninitialized_statement(w, body, &st);
         if (!w->changed)
