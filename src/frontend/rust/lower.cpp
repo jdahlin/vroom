@@ -631,7 +631,7 @@ Symbol CrateLowering::location_symbol(Location at)
                          .result->element;
     const Layout &layout = program.layout_of(location);
     const List<FieldLayout> &fields = layout.variants[0];
-    StaticData data;
+    StaticData data = {};
     resize_to_zeros(data, layout.size);
     write_address(data, fields[0].offset,
                   object.string({.items = path.data(), .count = path.size()}));

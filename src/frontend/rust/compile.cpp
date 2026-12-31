@@ -920,7 +920,7 @@ static void define_mark(const Unit &unit, const CompileOptions &options,
     if (unit.made_part == MadePart::OneCrate)
         crate = unit.root;
     LibraryObject::write_mark(unit, options, crate, name);
-    StaticData byte;
+    StaticData byte = {};
     byte.bytes.push_back(1);
     object.define_data(name, byte, 1, true, true);
 }

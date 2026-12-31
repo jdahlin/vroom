@@ -549,7 +549,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     program.object_supers(as, supers);
     if (as->trait)
         program.object_functions(program.principal_of(*as, of), functions);
-    StaticData data;
+    StaticData data = {};
     data.bytes.resize((first + functions.size() + supers.size()) * word);
     if (program.needs_drop(of))
         write_address(data, 0, drop_symbol(of));

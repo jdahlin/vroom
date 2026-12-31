@@ -11,7 +11,8 @@ namespace rust
 /* the code generator's number of a symbol; 0: none */
 using Symbol = uint32_t;
 
-/* the bytes of a static and the addresses in them */
+/* the bytes of a static and the addresses in them.  A variable of it is written
+   with `= {}`: GCC 15 fails internally on one without, in a file of the module */
 struct StaticData {
     OwnedArray<uint8_t> bytes;
     OwnedArray<cc::RawRelocation> addresses;
