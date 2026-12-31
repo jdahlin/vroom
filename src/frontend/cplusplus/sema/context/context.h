@@ -2724,6 +2724,26 @@ class Context : public Diagnostics
         std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
+    /* OPTIMIZATION: [temp.deduct]/5: a call's deduction that gave a
+       specialization, by what was deduced: the default arguments,
+       constraints and substitution behind it gave the same before
+       (TemplateRules::called_specialization).  A failure is not kept: a class
+       completed since may make it valid */
+    struct DeducedCall {
+        DeclarationIndex of;
+        SpecializationIndex arguments;
+        /* which template parameters have those, and which were specified */
+        uint32_t found = 0;
+        uint32_t specified = 0;
+        friend constexpr bool operator==(DeducedCall, DeducedCall) = default;
+        constexpr uint64_t hashed() const
+        {
+            return common::hash_combine(
+                common::pair_key(of.hashed(), arguments.hashed()),
+                common::pair_key(found, specified));
+        }
+    };
+    unordered_map<DeducedCall, DeclarationIndex> deduced_calls;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had
        it */

@@ -817,6 +817,13 @@ class TemplateRules
     non_dependent_convert(Template of, CheckedSpan<const Expression> arguments,
                           bool user_defined);
     Analysed<bool> may_convert_by_user(Type from, Type to);
+    /* deduced_specialization for a call, found again when the same was
+       deduced before (Context::deduced_calls) */
+    Analysed<Optional<Function>>
+    called_specialization(Template of, const ScratchFrame<Deduced> &deduced,
+                          CheckedSpan<const Expression> called_with);
+    Optional<Context::DeducedCall>
+    deduced_call(Template of, const ScratchFrame<Deduced> &deduced);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration (`called_with`: a call's
        arguments) */

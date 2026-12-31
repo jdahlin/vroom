@@ -404,7 +404,7 @@ TemplateRules::call_candidate(Template of,
         return convert.failure();
     if (!*convert)
         return Optional<Function>();
-    return deduced_specialization(of, deduced, none_value, arguments.span());
+    return called_specialization(of, deduced, arguments.span());
 }
 
 /* [temp.deduct.conv]/1: "Template argument deduction is done by comparing the
@@ -527,6 +527,61 @@ Context::UsedBy TemplateRules::substituted_use(Template of) const
                            ->as_class();
     }
     return used;
+}
+
+/* what the specialization of a deduction depends on (none: on more) */
+Optional<Context::DeducedCall>
+TemplateRules::deduced_call(Template of, const ScratchFrame<Deduced> &deduced)
+{
+    /* (a guide's checks are its own; a listener is told each answer used) */
+    if (constraints_later || of.guide_of() || context.alias_guide(of.index()) ||
+        context.watch() || deduced.size() > 32)
+        return none_value;
+    Context::DeducedCall call{.of = of.index()};
+    ScratchFrame<TemplateArgument> found(context.scratch);
+    for (uint32_t k = 0; k < deduced.size(); k++) {
+        Deduced d = deduced[k];
+        if (!d.found)
+            continue;
+        if (d.bound_value || d.specified)
+            return none_value;
+        call.found |= 1U << k;
+        call.specified |= uint32_t{d.explicit_} << k;
+        found.append(d.argument);
+    }
+    call.arguments =
+        context.elements(Specializations(context).pack(found.span())).index();
+    return call;
+}
+
+Analysed<Optional<Function>>
+TemplateRules::called_specialization(Template of,
+                                     const ScratchFrame<Deduced> &deduced,
+                                     CheckedSpan<const Expression> called_with)
+{
+    auto call = deduced_call(of, deduced);
+    if (!call)
+        return deduced_specialization(of, deduced, none_value, called_with);
+    if (auto known = context.deduced_calls.find(*call);
+        known != context.deduced_calls.end()) {
+        Function made = *context.declaration(known->second).as_function();
+        /* (the one check that is of the call's own arguments) */
+        auto convert = non_dependent_convert(of, called_with, true);
+        if (!convert)
+            return convert.failure();
+        if (!*convert)
+            return Optional<Function>();
+        return Optional<Function>(made);
+    }
+    uint32_t errors = context.errors();
+    ClosureIndex closures = context.next_closure();
+    auto made = deduced_specialization(of, deduced, none_value, called_with);
+    /* ([expr.prim.lambda.closure]/1: a lambda-expression in a default
+       argument is of another type each time) */
+    if (made && *made && context.errors() == errors &&
+        !closures.precedes(context.next_closure()))
+        context.deduced_calls.try_emplace(*call, (**made).index());
+    return made;
 }
 
 Analysed<Optional<Function>>
