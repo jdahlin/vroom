@@ -185,6 +185,7 @@ struct Reading : CommandReading {
     /* words that a message may have to name */
     std::string_view triple;              /* --target; empty: the default */
     std::string_view architecture_word;   /* -arch */
+    std::string_view system_version_word; /* -mmacos-version-min=... */
     List<std::string_view> feature_words; /* cpu_features' options */
     UnimplementedOptions unimplemented;
     List<std::string_view> ignored_optimizations;
@@ -242,6 +243,8 @@ void objective_c_refuse(Reading &reading);
 bool is_cxx_program(std::string_view path);
 
 /* clang-warnings.cpp: after the last word, what the command asked for in vain */
+void warn(Reading &reading, std::string_view group, std::string_view id,
+          std::initializer_list<std::string_view> parts);
 void ignored_options_warn(Reading &reading);
 void unimplemented_warn(Reading &reading);
 void unknown_warnings_warn(Reading &reading);

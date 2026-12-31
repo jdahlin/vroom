@@ -44,8 +44,8 @@ static WarningChoiceResult warning_find(const Reading &reading,
 
 /* a warning about the command line; after the last word, since any of them may
    turn it off */
-static void warn(Reading &reading, std::string_view group, std::string_view id,
-                 std::initializer_list<std::string_view> parts)
+void warn(Reading &reading, std::string_view group, std::string_view id,
+          std::initializer_list<std::string_view> parts)
 {
     const WarningChoiceResult choice = warning_find(reading, group);
     if (!choice.on || reading.diagnostics().warnings_off)

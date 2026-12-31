@@ -799,6 +799,43 @@ void generated()
             "invalid value '65537' in '-falign-functions=65537'");
 }
 
+/* the release in a target, as clang reads it */
+void macos_versions()
+{
+    struct Case {
+        const char *target, *option;
+        std::string_view version;
+        size_t messages;
+    };
+    static constexpr std::array cases = {
+        Case{"--target=arm64-apple-macos13", "-c", "13", 0},
+        Case{"--target=x86_64-apple-macosx10.15.4", "-c", "10.15.4", 0},
+        Case{"--target=arm64-apple-macos", "-c", "", 0},
+        Case{"--target=arm64-apple-darwin", "-c", "", 0},
+        Case{"--target=arm64-apple-darwin22.4", "-c", "13.0", 0},
+        Case{"--target=x86_64-apple-darwin19", "-c", "10.15", 0},
+        Case{"--target=arm64-apple-darwin25", "-c", "26.0", 0},
+        Case{"--target=arm64-apple-macos16", "-c", "26.0", 1},
+        Case{"--target=arm64-apple-macos13", "-mmacos-version-min=13.0", "13",
+             0},
+        Case{"--target=arm64-apple-macos13", "-mmacos-version-min=12", "13", 1},
+        Case{"--target=arm64-apple-darwin22", "-mmacos-version-min=12", "12",
+             0}};
+    for (const Case &one : cases) {
+        const command::ParsedCommand parsed =
+            parse({"-c", "a.c", one.target, one.option});
+        check(parsed.invocation() &&
+                  parsed.invocation()->toolchain.target.system_version ==
+                      one.version &&
+                  parsed.diagnostics.all().size() == one.messages,
+              one.target);
+    }
+    refuses({"-c", "a.c", "--target=arm64-apple-macos17"},
+            "invalid version number in '--target=arm64-apple-macos17'");
+    refuses({"-c", "a.c", "--target=arm64-apple-darwin3"},
+            "invalid Darwin version number: darwin3");
+}
+
 /* where headers are looked for, as clang orders them */
 void header_directories()
 {
@@ -1401,6 +1438,7 @@ int main()
     language_options();
     rust();
     generated();
+    macos_versions();
     header_directories();
     preprocessing();
     outputs();
