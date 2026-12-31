@@ -48,4 +48,30 @@ FTLC's 1.38 s for everything.  With six code generation threads it is half: 0.94
 1.95 s.  Neither profile has a hot spot: no function has over 2.6 % of the front end,
 and `canon_dominated`, the largest at `-O2`, has 5.4 % of that.
 
+## The back end
+| | before | after |
+|---|---|---|
+| `-O0`, one thread | 2.32-2.34 s | 2.01-2.05 s |
+| `-O2`, one thread | 3.76-3.79 s | 3.24-3.26 s |
+| `-O2`, six code generation threads | 1.90-1.91 s | 1.77-1.82 s |
+| `-O2`, six parts, four forks | 1.27-1.34 s | 1.26 s |
+
+What did it, in a build without LTO and with timers:
+- `.eh_frame`'s records were sorted by insertion, twice, quadratic in the number of
+  functions: 9 % of `-O0`.  `std::sort` gives the same bytes.  A plain defect.
+- The inliner's reductions: 46,661 functions are optimized before 5,633 are emitted, and
+  74 % of them are an earlier one with other functions' names (`unique_ptr<A>::get`,
+  `unique_ptr<B>::get`).  Reusing the result: 2.1 M pass runs become 0.85 M, the passes'
+  time 1.68 to 1.47 s, the object the same bytes.  The repeats are small: a third of the
+  instructions.
+- Emission skips the passes the reduction ran, until one changes something: 0.23 s, the
+  text 0.5 % smaller.
+- No check of the register allocation (0.05 s) - a safety net gone, not a gain to keep.
+- The key made before inlining, from the callees' own keys: no gain, making it costs
+  what the inlining did.
+
+What is left of `-O2` there: the reductions 0.96 s, emitted functions' passes 0.77 s,
+sema's lowering 0.39 s, register allocation and x86-64 lowering 0.29 s, the assembler
+0.08 s.  No template is over 15 ms of the passes, and no pass over 0.4 s.
+
 No test suite has run on this branch.
