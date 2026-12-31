@@ -13,7 +13,7 @@
  * NO-MATCH: repeat: cmpl|%r12
  * MATCH: between: \tsubl\s+%e\w+, %e\w+
  * MATCH: between: \t(addl\s+\$-1|subl\s+\$1|decl\s*), %\w+\n\tjne
- * MATCH: fill: \tcmpl[^?]*\tjmp[^?]*\tmovslq
+ * MATCH: fill: \tcmpl[^?]*\tjb\t[^?]*\tmovslq
  * Never: the counter is an argument in each round.
  * MATCH: numbered: \tcmpl
  * NO-MATCH: numbered: addl\s+\$-1|decl

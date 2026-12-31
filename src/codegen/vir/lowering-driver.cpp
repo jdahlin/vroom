@@ -340,10 +340,12 @@ static bool virbuild_block_only_returns(const vir::Function *f,
            f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
 }
 
-uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
+                                   bool returns_to_frameless)
 {
     vir::Function *f = d->f;
     uint32_t n = f->block_count, before = 0, behind = 0, usual = n;
+    uint32_t seldom = 0;
 
     if (save == vir::BLOCK_NONE)
         return save;
@@ -353,9 +355,12 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
             usual = behind;
         if (vir::block_dominates(f, save, b))
             d->path[behind++] = b;
+        else if (returns_to_frameless && (behind || p >= d->usual))
+            d->path[n - ++seldom] = b; /* (from the end, turned round below) */
         else
             d->order[before++] = b;
     }
+    std::reverse(d->path + n - seldom, d->path + n);
     /* (a run that the layout moved may stand behind what its first block leads to) */
     uint32_t *first = std::find(d->path, d->path + behind, save);
     if (first - d->path >= usual)
@@ -365,12 +370,14 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
     d->usual = before + std::min(usual, behind);
     memcpy(&d->order[before], d->path,
            static_cast<size_t>(behind) * sizeof *d->path);
+    memcpy(&d->order[before + behind], d->path + n - seldom,
+           static_cast<size_t>(seldom) * sizeof *d->path);
     for (uint32_t p = 0; p < n; p++)
         d->position[d->order[p]] = p;
     /* (never the case in dominator order; the order stays) */
     if (d->chase[save] != save || d->order[before] != save)
         return vir::BLOCK_NONE;
-    for (uint32_t p = before; p < n; p++) {
+    for (uint32_t p = before; p < before + behind; p++) {
         const vir::Block &k = f->blocks[d->order[p]];
         vir::Insn t = f->insns[k.first + k.insn_count - 1];
         uint32_t *x = nullptr;
@@ -381,6 +388,7 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
                 !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
                 return vir::BLOCK_NONE;
     }
+    d->frameless = before + behind;
     return save;
 }
 
@@ -393,12 +401,13 @@ void virbuild_lower_body(VirbuildLowering *d)
     d->usual = vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize,
                                  d->reorder && d->optimize, d->order,
                                  d->position, d->rotation);
+    d->frameless = f->block_count;
     virbuild_labels_place(d);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
-    bool cold = false;
+    bool cold = false, frameless = false;
     for (uint32_t p = 0; p < f->block_count; p++) {
         const uint32_t b = d->order[p];
 
@@ -406,6 +415,10 @@ void virbuild_lower_body(VirbuildLowering *d)
             continue; /* (a block every branch goes past: not emitted) */
         if (!cold && b && p >= d->usual)
             cold = !t->before_cold || t->before_cold(d->ctx, b);
+        if (!frameless && p >= d->frameless) {
+            t->before_frameless(d->ctx);
+            frameless = true;
+        }
         if (t->before_label)
             t->before_label(d->ctx, b);
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))

@@ -219,8 +219,25 @@ Where the cycles go, by hardware counters (Zen 5, 8 dispatch slots a cycle; 24 r
 
 `js` and `cp`, where gcc leads most, wait for code.  In `js` the front end costs v++ 20 M cycles more than gcc and the back end 6 M fewer; the gap
 is 16 M.  It is not the caches of data, wrong guesses or the amount of hot code (90% of the samples are in 30 KB with both, of a 32 KB
-instruction cache): v++ has 8% (`js`) and 5% (`cp`) more taken branches.  By function, `js`: `long_to_decimal_string_internal` (13.1 M
-against 10.5) and `py_encode_basestring_ascii` (6.0, 4.4).  The other four wait for the back end, `lst` and `nb` with more loads fed by stores.
+instruction cache): v++ has 8% (`js`) and 5% (`cp`) more taken branches.  The other four wait for the back end, `lst` and `nb` with more loads fed by stores.
+
+Which jumps those are, from the processor's branch records (samples per function are not to be trusted here: they blamed
+`py_encode_basestring_ascii`, which has half of gcc's jumps with v++): the conditional ones, where the way mostly taken stands behind the other.
+A better order would save 52 M of them in `js` (gcc's 36 M) and 55 M in `cp` (48 M).  One cause was not the guesses: code that needs
+no frame was put in front of the prologue whatever the layout said, so each early return stood in the usual way.  It now stays where the
+layout has it (x86-64), and a way that only returns a constant is guessed to be the rarer one.  Taken branches, M, and cycles against the
+build before `place-blocks` (24 random orders, 3 runs each, machine not idle):
+
+| | before | now | gcc |
+|---|---|---|---|
+| `js`, taken branches | 183.8 | 181.5 | 170.0 |
+| `cp`, taken branches | 172.1 | 171.3 | 164.3 |
+| `js`, cycles (standard error 0.6 to 0.8%) | -0.8% | -1.4% | -4.4% |
+| `cp`, cycles (0.4%) | -0.1% | -0.4% | -2.9% |
+| mean of the six (0.2%) | -1.6% | -1.7% | -2.0% |
+
+So a sixth of the gap in `js` is closed and the change in cycles is within the error.  What is left in `js` is mostly in `long_to_decimal_string_internal`,
+`_copy_characters` and `_Py_dict_lookup`; in `cp` in the evaluation loop, `_Py_Dealloc` and the frame functions.  arm64 still puts every block without a frame in front.
 
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:

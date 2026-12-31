@@ -1193,7 +1193,10 @@ uint32_t x64_vir_block_next(const X64VirContext *context)
     while (++p < nb && context->order[p] &&
            context->chase[context->order[p]] != context->order[p])
         ;
-    if (p >= nb)
+    /* (code with the frame does not run on into code without) */
+    const uint32_t frameless = context->drv.frameless;
+    if (p >= nb || (p >= frameless &&
+                    context->position[context->block_current] < frameless))
         return vir::BLOCK_NONE;
     /* (at the save point what is asked for of edge blocks comes first) */
     if (context->order[p] == context->save_point)

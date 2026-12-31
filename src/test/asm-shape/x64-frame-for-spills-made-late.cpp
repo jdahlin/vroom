@@ -13,7 +13,7 @@
  * LEVEL: -O2
  * TEXT: saved: retq(.|\n)*pushq\t%rbx
  * NO-TEXT: saved: pushq\t%rbx(.|\n)*testq\t%rsi
- * TEXT: spilled: retq(.|\n)*subq\t\$\d+, %rsp
+ * TEXT: spilled: testq\t%rdi, %rdi\n\tj(.|\n)*subq\t\$\d+, %rsp
  * NO-TEXT: spilled: subq\t\$\d+, %rsp(.|\n)*testq\t%rdi
  *
  * keep, never: every way needs the registers; the values live from the entry are saved there

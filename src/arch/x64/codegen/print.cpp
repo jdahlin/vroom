@@ -985,7 +985,7 @@ static bool x64_end_is_reached(const CodegenContext *e)
     const X64LoweringContext *context = e->x64_context;
     uint32_t last = context->record_count;
 
-    if (context->returns_in_body)
+    if (context->returns_in_body || context->frame_ends)
         return false;
     if (context->winframe || context->interrupt)
         return true;
@@ -1016,7 +1016,7 @@ static bool x64_frame_goes_on(const CodegenContext *e, uint32_t k,
         return true;
     for (k++; k < context->record_count; k++)
         if (context->records[k].opcode != X64OpLabel)
-            return true;
+            return context->records[k].opcode != X64OpFrameless;
     return false;
 }
 
@@ -1103,8 +1103,8 @@ static void x64_frame_make_append(CodegenContext *e, common::Buffer *b,
         }
 }
 
-/* whether the frame is made at the X64OpPrologue in the body: what runs in front of it uses no
-   frame and no register it saves (a record that needed a temporary, or an allocation that had no
+/* whether the frame is made at the X64OpPrologue in the body: what runs in front of it, and behind
+   the X64OpFrameless, uses no frame and no register it saves (a record that needed a temporary, or an allocation that had no
    other register).  Else it is made at the entry, and the returns in front have the epilogue */
 static bool x64_frame_is_made_later(CodegenContext *e)
 {
@@ -1124,9 +1124,13 @@ static bool x64_frame_is_made_later(CodegenContext *e)
         made++;
     if (made == context->record_count)
         return false;
-    bool later = true, saves = false;
-    for (uint32_t k = 0; k < made && later; k++) {
+    bool later = true, saves = false, framed = false;
+    for (uint32_t k = 0; k < context->record_count && later; k++) {
         const Record *i = &context->records[k];
+        if (i->opcode == X64OpPrologue || i->opcode == X64OpFrameless)
+            framed = i->opcode == X64OpPrologue;
+        if (framed || i->opcode == X64OpFrameless)
+            continue;
         const RecordEffects f = x64_record_effects(e, i);
 
         /* (a call that saves registers itself, below rsp) */
@@ -1154,7 +1158,8 @@ static bool x64_frame_is_made_later(CodegenContext *e)
         for (std::string_view name : names)
             later = later && !text.contains(name);
     }
-    for (uint32_t k = 0; k < made && !later; k++)
+    /* (behind the prologue the condition is 0 already) */
+    for (uint32_t k = 0; k < context->record_count && !later; k++)
         if (context->records[k].opcode == X64OpReturn)
             context->records[k].condition = 0;
     return later;
@@ -1827,7 +1832,17 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 continue;
             framed = true;
             context->frame_size = frame;
+            if (cfi && context->frame_ends)
+                common::vtext_string_append(b, "\t.cfi_remember_state\n");
             x64_frame_make_append(e, b, frame, a, cfi);
+            continue;
+        case X64OpFrameless:
+            if (at_entry)
+                continue;
+            framed = false;
+            context->frame_size = 0;
+            if (cfi)
+                common::vtext_string_append(b, "\t.cfi_restore_state\n");
             continue;
         case X64OpReturn:
             if (i->condition) {

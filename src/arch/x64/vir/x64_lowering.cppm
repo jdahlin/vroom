@@ -139,7 +139,8 @@ struct X64VirContext {
     const vir::Loops *loops{};
     uint32_t *order{}, *position{}, *rotations{}, *chase{}, block_current{};
     /* shrink-wrapping: the block the prologue stands in front of (vir::BLOCK_NONE: at the entry),
-       whether the code being lowered runs in front of it, and per block in front of it the label
+       whether the code being lowered runs without the frame (in front of it, or behind the blocks
+       that have it: VirbuildLowering::frameless), and per block in front of it the label
        of the copy that code behind it goes to (0 none) */
     uint32_t save_point{};
     bool is_before_save_point{};

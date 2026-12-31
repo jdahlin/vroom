@@ -114,14 +114,11 @@ static void vx_target_loop_align(void *ctx)
 
 /* The epilogue in front of the seldom reached and the cold blocks, so that the last block that returns falls into it: only
    where something returned before them.  (Windows' unwinder and an interrupt handler's want it at the end.) */
-static bool vx_target_before_cold(void *ctx, uint32_t b)
+static bool x64_vir_return_place(X64VirContext *l, uint32_t next)
 {
-    auto *l = static_cast<X64VirContext *>(ctx);
     X64LoweringContext *x = l->context->x64_context;
     bool returns = false;
 
-    if (x64_vir_is_before_save_point(l, b))
-        return false;
     if (x->winframe || x->interrupt || x64_tail_ref(l->context))
         return true;
     for (uint32_t k = 0; k < x->record_count; k++)
@@ -129,11 +126,11 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
                               x->records[k].label == l->ret);
     if (!returns)
         return true;
-    /* (the last block may end in a branch whose other way is b, the next one in the order) */
-    if (x->record_count &&
+    /* (the last block may end in a branch whose other way is the next one in the order) */
+    if (next != vir::BLOCK_NONE && x->record_count &&
         x64_flow_table()[x->records[x->record_count - 1].opcode] !=
             RecordFlowStop)
-        x64_jump(l->context, x64_vir_block_label(l, b));
+        x64_jump(l->context, x64_vir_block_label(l, next));
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
@@ -141,6 +138,13 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
     x64_record_emit(l->context, X64OpReturn);
     x->returns_in_body = true;
     return true;
+}
+
+static bool vx_target_before_cold(void *ctx, uint32_t b)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    return !x64_vir_is_before_save_point(l, b) && x64_vir_return_place(l, b);
 }
 
 /* the edge blocks asked for: a label, the edge's moves, a jump.  A block copied
@@ -187,25 +191,64 @@ static void vx_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<X64VirContext *>(ctx);
 
-    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
+    const X64LoweringContext *x = l->context->x64_context;
+
+    /* (a failed stack guard's call and a jump in place of the return stand at the end, with the frame) */
+    l->save_point = virbuild_save_point_order(
+        &l->drv, l->save_point,
+        !x->winframe && !x->interrupt && !x64_tail_ref(l->context) &&
+            !l->context->walk_state->stack_pointer_needed);
 }
 
-/* after the last block: the edge blocks, and the copies of the returns in front of the save point */
-static void vx_target_after_blocks(void *ctx)
+/* whether what is written so far goes to the label (asking for one is no jump: the way may have become a return) */
+static bool x64_label_is_used(const X64LoweringContext *x, uint32_t label)
 {
-    auto *l = static_cast<X64VirContext *>(ctx);
+    for (const Record &r : common::vspan(x->records, x->record_count))
+        if (r.label == label && r.opcode != X64OpLabel)
+            return true;
+    return false;
+}
 
+/* the end of the code that has the frame: the edge blocks, and the copies of the returns that run without */
+static void vx_frame_blocks_end(X64VirContext *l)
+{
     vx_edge_blocks(l);
     if (l->save_point == vir::BLOCK_NONE)
         return;
     for (uint32_t b = 0; b < l->function->block_count; b++)
-        if (l->copy_labels[b]) {
+        if (l->copy_labels[b] &&
+            x64_label_is_used(l->context->x64_context, l->copy_labels[b])) {
             x64_label(l->context, l->copy_labels[b]);
             l->block_current = b;
             l->drv.mark_depth++;
             virbuild_lower_block(&l->drv, b);
             l->drv.mark_depth--;
         }
+}
+
+static void vx_target_after_blocks(void *ctx)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    if (l->context->x64_context->frame_ends)
+        vx_edge_blocks(l);
+    else
+        vx_frame_blocks_end(l);
+}
+
+/* what has the frame ends here, its return with it: at the end of the usual code where nothing cold followed that */
+static void vx_target_before_frameless(void *ctx)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+    X64LoweringContext *x = l->context->x64_context;
+
+    if (!x->returns_in_body)
+        x64_vir_return_place(l, vir::BLOCK_NONE);
+    vx_frame_blocks_end(l);
+    if (!x->returns_in_body)
+        x64_vir_return_place(l, vir::BLOCK_NONE);
+    x64_record_emit(l->context, X64OpFrameless);
+    x->frame_ends = true;
 }
 
 static const VirbuildLoweringTarget vx_lowering_target = {
@@ -220,6 +263,7 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .loop_align = vx_target_loop_align,
     .order_adjust = vx_target_order_adjust,
     .before_cold = vx_target_before_cold,
+    .before_frameless = vx_target_before_frameless,
     .before_label = vx_target_before_label,
     .after_blocks = vx_target_after_blocks,
     /* unresolved differences from arm64 (Q-VIRB-02) */
@@ -1037,6 +1081,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.ret = virbuild_walk_label_new(e);
     e->x64_context->return_label = x64_vir_context.ret;
     e->x64_context->returns_in_body = false;
+    e->x64_context->frame_ends = false;
     context->lowering_layout.resize_for_overwrite(6 * f->block_count);
     uint32_t *layout = context->lowering_layout.data();
     x64_vir_context.copy_labels = layout + 5 * f->block_count;

@@ -5,8 +5,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2 -O3
- * MATCH: known: ^[^\n]*\n(\.L[^\n]*\n|\t\.[^\n]*\n)*\tcmpq\t[^\n]*\n\tjne\t
- * MATCH: search: ^[^\n]*\n(\.L[^\n]*\n|\t\.[^\n]*\n)*\tcmpq\t[^\n]*\n\tjne\t
+ * MATCH: known: ^[^\n]*\n(\.L[^\n]*\n|\t\.[^\n]*\n)*\tcmpq\t[^\n]*\n\tj(e|ne)\t
+ * MATCH: search: ^[^\n]*\n(\.L[^\n]*\n|\t\.[^\n]*\n)*\tcmpq\t[^\n]*\n\tj(e|ne)\t
  */
 struct type {
     long flags;

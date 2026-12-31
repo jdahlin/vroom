@@ -1585,6 +1585,8 @@ values in caller-saved registers that live across a call move to free
 callee-saved ones, by edits before S's first instruction. The output names S
 (`spoint`); the lowering places the prologue there and decides, from the code it
 produced, whether the blocks in front can run without the frame.
+On x86-64 those of them that the layout has behind a block that needs the frame, or among the
+seldom ones, stand behind the code that has the frame, whose unwind rows end there.
 With `shrink_spills` (x86-64) S is looked for again when the values are placed: a block that
 reloads, spills or writes a callee-saved register, or has an edge that does, needs the frame
 too, so a function without calls gets a save point, and one whose S did not cover its

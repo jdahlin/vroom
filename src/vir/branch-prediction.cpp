@@ -6,7 +6,10 @@
  *  - a pointer is not null;
  *  - a number is not negative, and not equal to a constant other than 0 and 1;
  *  - a way that returns a null pointer or a negative number reports an error, which is rare;
- *  - a way that calls a function, or that returns, is taken less often than the one that goes on.
+ *  - a way that only returns a constant (`return 0`, `return &empty`), where the function returns something it
+ *    computed elsewhere, had nothing to do, which is the rarer case;
+ *  - a way that calls a function, or that returns, is taken less often than the one that goes on; but that the other
+ *    way calls says nothing beside one that had nothing to do: the calls are then what the function is for.
  *
  * The rules are Ball and Larus's ("Branch Prediction for Free", PLDI 1993), their chances GCC's (predict.def,
  * measured on SPEC), and several that hold are combined as Wu and Larus do ("Static Branch Frequency and Program
@@ -30,6 +33,7 @@ constexpr uint32_t NOT_NEGATIVE = 655;     /* 64 % */
 constexpr uint32_t NOT_EQUAL = 676;        /* 66 % */
 constexpr uint32_t NULL_RETURN = 932;      /* 91 % */
 constexpr uint32_t NEGATIVE_RETURN = 1004; /* 98 % */
+constexpr uint32_t CONSTANT_RETURN = 666;  /* 65 % */
 constexpr uint32_t CALL = 686;             /* 67 % */
 constexpr uint32_t RETURN = 676;           /* 66 % */
 
@@ -80,13 +84,27 @@ uint32_t condition_chance(const vir::Function *f, const vir::Insn &out)
 }
 
 struct Way {
-    bool calls = false, returns = false;
+    bool calls = false, stores = false, returns = false;
     uint32_t error =
-        0; /* the chance that a way that returns this is not taken; 0: no error */
+        0; /* the chance that a way that returns this is not taken; 0: nothing known */
 };
 
+/* the same value each time: a number, or an address the linker knows */
+bool is_always_same(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t number = 0;
+
+    if (vir::alias::signed_constant(f, v, &number) ||
+        in.op == vir::Op::Fconst || in.op == vir::Op::Symaddr)
+        return true;
+    return in.op == vir::Op::Ptradd &&
+           vir::alias::signed_constant(f, in.b, &number) &&
+           is_always_same(f, in.a);
+}
+
 /* what the way from b to block `to` does, as far as it is this branch's alone */
-Way way_look(const vir::Function *f, uint32_t to)
+Way way_look(const vir::Function *f, uint32_t to, bool vary)
 {
     Way way;
     uint32_t passed =
@@ -99,7 +117,16 @@ Way way_look(const vir::Function *f, uint32_t to)
         if (!alone && k.insn_count - k.parameter_count != 1)
             break;
         for (uint32_t i = k.first; alone && i < k.first + k.insn_count; i++)
-            way.calls = way.calls || f->insns[i].op == vir::Op::Call;
+            switch (f->insns[i].op) {
+            case vir::Op::Call:
+                way.calls = true;
+                break;
+            case vir::Op::Store:
+                way.stores = true;
+                break;
+            default:
+                break;
+            }
         const vir::Insn &last = f->insns[vir::block_terminator(f, to)];
         if (last.op == vir::Op::Ret) {
             way.returns = true;
@@ -114,6 +141,9 @@ Way way_look(const vir::Function *f, uint32_t to)
                 else if (f->insns[value].type != vir::Type::Ptr && number < 0)
                     way.error = NEGATIVE_RETURN;
             }
+            if (value && vary && !way.error && !way.calls && !way.stores &&
+                is_always_same(f, value))
+                way.error = CONSTANT_RETURN;
             break;
         }
         if (last.op != vir::Op::Br)
@@ -126,7 +156,31 @@ Way way_look(const vir::Function *f, uint32_t to)
 
 } // namespace
 
-uint32_t branch_chance(const vir::Function *f, uint32_t b)
+bool returns_vary(const vir::Function *f)
+{
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+        const uint32_t t = vir::block_terminator(f, b);
+        if (!t || f->insns[t].op != vir::Op::Ret || !f->extra[f->insns[t].c])
+            continue;
+        const uint32_t value = f->extra[f->insns[t].c + 1];
+        if (value < k.first || value >= k.first + k.parameter_count) {
+            if (!is_always_same(f, value))
+                return true;
+            continue;
+        }
+        for (uint32_t i = 0; i < k.predecessor_count; i++) {
+            const vir::Insn &from = f->insns[vir::block_terminator(
+                f, f->extra[k.predecessor_first + i])];
+            if (from.op != vir::Op::Br ||
+                !is_always_same(f, f->extra[from.c + value - k.first]))
+                return true;
+        }
+    }
+    return false;
+}
+
+uint32_t branch_chance(const vir::Function *f, uint32_t b, bool vary)
 {
     const vir::Insn &out = f->insns[vir::block_terminator(f, b)];
     const bool first_cold = f->blocks[out.b].flags & vir::VirBlockFlagCold,
@@ -139,12 +193,14 @@ uint32_t branch_chance(const vir::Function *f, uint32_t b)
     if (first_cold != second_cold)
         return first_cold ? CHANCE_ONE - EXPECTED : EXPECTED;
     uint32_t chance = condition_chance(f, out);
-    const Way first = way_look(f, out.b), second = way_look(f, out.c);
+    const Way first = way_look(f, out.b, vary),
+              second = way_look(f, out.c, vary);
     if (first.error != second.error)
         chance = first.error > second.error
                      ? combine(chance, CHANCE_ONE - first.error)
                      : combine(chance, second.error);
-    if (first.calls != second.calls)
+    if (first.calls != second.calls && first.error != CONSTANT_RETURN &&
+        second.error != CONSTANT_RETURN)
         chance = combine(chance, first.calls ? CHANCE_ONE - CALL : CALL);
     if (first.returns != second.returns)
         chance = combine(chance, first.returns ? CHANCE_ONE - RETURN : RETURN);

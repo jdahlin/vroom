@@ -554,6 +554,8 @@ struct VirbuildLoweringTarget {
     /* the cold blocks follow, b the first (vir/layout.cpp; x86-64: the epilogue stands in front of them; NULL on
        arm64, whose returns stand where they are); false: not yet, b is in front of the save point */
     bool (*before_cold)(void *ctx, uint32_t b);
+    /* the blocks that need no frame but seldom run follow those that have it (NULL where the order has none) */
+    void (*before_frameless)(void *ctx);
     /* block b's label comes next (x86-64: at the save point, what still runs in front of it; or NULL) */
     void (*before_label)(void *ctx, uint32_t b);
     /* after the last block of the layout (arm64: the returns in front of the save point; x86-64: all edge blocks) */
@@ -580,6 +582,7 @@ struct VirbuildLowering {
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
     uint32_t usual{}; /* the layout: from this place in `order` on, blocks seldom reached or cold */
+    uint32_t frameless{}; /* from this place on, blocks behind those with the frame that run without it */
     const uint32_t *block_label{};
     bool
         optimize{}; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
@@ -626,9 +629,11 @@ inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
 void virbuild_lower_body(VirbuildLowering *d);
 /* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,
    then it and what it dominates, the prologue between them.  vir::BLOCK_NONE where that cannot be:
-   from behind the save point only a block that returns may be reached in front of it */
-uint32_t virbuild_save_point_order(VirbuildLowering *d,
-                                         uint32_t save);
+   from behind the save point only a block that returns may be reached in front of it.
+   `returns_to_frameless`: what runs without the frame but that the layout has behind a block with it, or among the
+   seldom ones, stands behind the blocks that have it */
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
+                                   bool returns_to_frameless);
 /* block b's code (its label defined by the caller): also for a copy of a block at a jump (vir_layout_duplicate) */
 void virbuild_lower_block(const VirbuildLowering *d, uint32_t b);
 /* an edge's block: its label, then the edge's moves (the caller ends it with a jump) */

@@ -241,7 +241,7 @@ static void vl_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<A64VirContext *>(ctx);
 
-    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point, false);
 }
 
 namespace
