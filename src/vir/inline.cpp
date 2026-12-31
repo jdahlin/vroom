@@ -988,7 +988,8 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 .hot = frequency[b] >=
                        vir::BLOCK_FREQUENCY_ENTRY * HOT_SITE_FACTOR,
                 .frequency = frequency[b],
-                .caller_time = caller_time};
+                .caller_time = caller_time,
+                .block = b};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
@@ -1724,6 +1725,63 @@ uint32_t inline_optimized_cost(const vir::Function *g,
         return cost;
     const SiteConstants constants(*site, g, false);
     return optimized_cost(g, site, &constants);
+}
+
+bool site_decides_branch(const vir::Function *g, const vir::CallSite &site)
+{
+    const SiteConstants constants(site, g, true);
+    for (uint32_t b = 0; b < g->block_count; b++)
+        if (constants.reaches(b) &&
+            constants.is_known(vir::block_terminator(g, b)))
+            return true;
+    return false;
+}
+
+bool site_is_last(const vir::CallSite &site)
+{
+    constexpr uint32_t JUMPS_MAX = 4;
+    const vir::Function *f = site.f;
+    uint32_t value = site.insn, slot = 0, jumps = 0;
+    for (uint32_t i = site.insn + 1;; i++) {
+        const vir::Insn &in = f->insns[i];
+        switch (in.op) {
+        case vir::Op::Nop:
+        case vir::Op::Bparam:
+            break;
+        case vir::Op::Trunc:
+        case vir::Op::Ext:
+            if (in.a != value)
+                return false;
+            value = i;
+            break;
+        case vir::Op::Store:
+            if (in.b != value || !slot_address(f, in.a))
+                return false;
+            slot = in.a;
+            break;
+        case vir::Op::Load:
+            if (!slot || in.a != slot)
+                return false;
+            value = i;
+            break;
+        case vir::Op::Br: {
+            if (jumps++ == JUMPS_MAX)
+                return false;
+            const vir::Block &to = f->blocks[in.a];
+            for (uint32_t k = 0; k < to.parameter_count; k++)
+                if (f->extra[in.c + k] == value) {
+                    value = to.first + k;
+                    break;
+                }
+            i = to.first - 1;
+            break;
+        }
+        case vir::Op::Ret:
+            return !f->extra[in.c] || f->extra[in.c + 1] == value;
+        default:
+            return false;
+        }
+    }
 }
 
 void unwinds_resume(vir::Function *f)

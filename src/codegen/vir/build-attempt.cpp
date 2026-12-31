@@ -245,8 +245,10 @@ static bool virbuild_inline_only_call(void *context, uint32_t s)
            y.storage == cc::AstStorageClass::Static && !y.attributes->used;
 }
 
-/* without the call at site, of s, its caller is faster by INLINE_SPEEDUP_MIN */
+/* without the call at site, of s, whose function is g, its caller is faster by INLINE_SPEEDUP_MIN.  A call that is
+   the last its caller does is only a jump, and saves next to nothing */
 static bool virbuild_inline_speeds_up(const cc::Unit *c, uint32_t s,
+                                      const vir::Function *g,
                                       const vir::CallSite &site)
 {
     const uint32_t callee_time = c->prebuilt_functions->optimized_time(s);
@@ -255,7 +257,8 @@ static bool virbuild_inline_speeds_up(const cc::Unit *c, uint32_t s,
     const uint64_t caller_time =
         site.caller_time * vir::BLOCK_FREQUENCY_ENTRY / site.frequency;
     return vir::CALL_TIME * 100 >=
-           INLINE_SPEEDUP_MIN * (caller_time + callee_time);
+               INLINE_SPEEDUP_MIN * (caller_time + callee_time) &&
+           !vir::site_decides_branch(g, site) && !vir::site_is_last(site);
 }
 
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
@@ -299,7 +302,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     }
     if (e->unit->options->opt >= 3) {
         common::keep_max(optimized_max, INLINE_COST_AGGRESSIVE_MAX);
-        if (site && (site->hot || virbuild_inline_speeds_up(c, s, *site)))
+        if (site && (site->hot || virbuild_inline_speeds_up(c, s, g, *site)))
             optimized_max = INLINE_COST_HOT_MAX;
     }
     /* (a rare path stays out of a caller that may be inlined itself, which its only copy would make too large;

@@ -120,7 +120,8 @@ Most passes start here ("The passes" below).  Besides them:
   A callee too large as the front end built it is weighed as optimized
   (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
   in a loop of a loop or where the call takes 15% of the time that caller and callee take together, estimated by
-  `vir::expected_time`: a wrapper's call, as gcc's `inline-min-speedup`), 65 for one written `inline` (not
+  `vir::expected_time`: a wrapper's call, as gcc's `inline-min-speedup`; not where a constant argument decides a branch of
+  the callee, whose time is then another, nor for a call that can be a jump), 65 for one written `inline` (not
   for a member function defined in its class, a `constexpr` one or a template's
   instance that are not), 9 where the call is cold: in a block marked so, or
   one that runs on fewer than every fiftieth call of the caller by
