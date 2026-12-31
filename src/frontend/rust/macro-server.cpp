@@ -121,6 +121,8 @@ struct MacroProgram {
     port::ChildProcess process;
     int connection = -1;
     Module *crate = nullptr;
+    /* whose variables it has */
+    List<Variable> variables;
     /* what Span::save_span keeps: from one call to the next */
     OwnedArray<Span> saved;
 };
@@ -270,9 +272,10 @@ class Reader
 class Server
 {
   public:
-    Server(Unit &crate_unit, const MacroRules &called, Location call_at)
-        : unit(crate_unit), macro(called), program(*called.program),
-          call(call_at)
+    Server(Unit &crate_unit, const Module &calling, const MacroRules &called,
+           Location call_at)
+        : unit(crate_unit), user(calling), macro(called),
+          program(*called.program), call(call_at)
     {
     }
     bool run(List<Token> first, List<Token> given, uint32_t call_length,
@@ -317,6 +320,7 @@ class Server
     void diagnostic(Reader &asked, bool is_outer);
 
     Unit &unit;
+    const Module &user; /* where the call is */
     const MacroRules &macro;
     MacroProgram &program;
     const Location call;
@@ -1056,6 +1060,28 @@ static bool send_message(const MacroProgram &program, const Writer &message)
                                  message.bytes.size());
 }
 
+/* what env::var() has as a macro runs is of the crate that calls it */
+static bool variables_send(MacroProgram &program, const Module &user)
+{
+    if (program.variables.items == user.variables.items)
+        return true;
+    program.variables = user.variables;
+    Writer message;
+    for (const Variable &v : user.variables) {
+        for (const char c : v.name)
+            message.bytes.push_back(static_cast<uint8_t>(c));
+        message.bytes.push_back('=');
+        for (const char c : std::string_view(v.value))
+            message.bytes.push_back(static_cast<uint8_t>(c));
+        message.bytes.push_back(0);
+    }
+    constexpr std::array<uint8_t, sizeof(uint32_t)> which = {
+        UINT8_MAX, UINT8_MAX, UINT8_MAX, UINT8_MAX};
+    return port::connection_send(program.connection, which.data(),
+                                 which.size()) &&
+           send_message(program, message);
+}
+
 /* reported: the program is gone */
 bool Server::has_ended()
 {
@@ -1096,6 +1122,8 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
     if (macro.use == MacroUse::Attribute)
         input.number(number_of(first));
     input.number(number_of(given));
+    if (!variables_send(program, *user.root()))
+        return has_ended();
     std::array<uint8_t, sizeof(uint32_t)> which{};
     vbytes_store_u32(which.data(), macro.number);
     if (!port::connection_send(program.connection, which.data(),
@@ -1142,11 +1170,11 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
 
 } // namespace
 
-bool call_macro(Unit &unit, const MacroRules &m, List<Token> first,
-                List<Token> given, Location call, uint32_t length,
-                OwnedArray<Token> &out)
+bool call_macro(Unit &unit, const Module &user, const MacroRules &m,
+                List<Token> first, List<Token> given, Location call,
+                uint32_t length, OwnedArray<Token> &out)
 {
-    return Server(unit, m, call).run(first, given, length, out);
+    return Server(unit, user, m, call).run(first, given, length, out);
 }
 
 /* the list of its macros, from a program that says it is one of macros.  Any
@@ -1154,7 +1182,7 @@ bool call_macro(Unit &unit, const MacroRules &m, List<Token> first,
 static bool receive_list(const MacroProgram &program, OwnedArray<uint8_t> &list)
 {
     constexpr uint32_t longest = 20; /* seconds */
-    static constexpr std::string_view greeting = "macros-1";
+    static constexpr std::string_view greeting = "macros-2";
     port::connection_limit(program.connection, longest);
     /* (as long as the answer, for one that says what it is told) */
     const std::array<uint8_t, greeting.size()> begins{};
@@ -1177,8 +1205,8 @@ static bool receive_list(const MacroProgram &program, OwnedArray<uint8_t> &list)
         }
         const bool is_macro = c == 'a' || c == 'b' || c == 'd';
         has_macro = has_macro || is_macro;
-        is_right =
-            is_right && (is_macro || (has_macro && (c == 'h' || c == 'u')));
+        is_right = is_right && (is_macro || c == 'e' ||
+                                (has_macro && (c == 'h' || c == 'u')));
         is_name = true;
     }
     return is_right && !is_name;
@@ -1217,6 +1245,12 @@ bool start_macros(Unit &unit, const char *path, Module *root)
         const std::string_view text(rest.data(),
                                     std::min(rest.find('\0'), rest.size()));
         rest.remove_prefix(std::min(text.size() + 1, rest.size()));
+        if (kind == 'e') {
+            const int edition = atoi(text.data());
+            if (is_edition(edition))
+                root->edition = static_cast<uint32_t>(edition);
+            continue;
+        }
         const Name name = unit.intern(text);
         if (kind == 'h' || kind == 'u') {
             List<Name> *names = &last->helpers;

@@ -47,6 +47,13 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
                        const Presentation &presentation, const Surface &surface,
                        common::Buffer &text);
 
+/* the same of a part of them: `shown` are some of `diagnostics` */
+void diagnostics_print(const vroom::Diagnostics &diagnostics,
+                       common::VspanRange<const vroom::Diagnostic> shown,
+                       const MessageOrigin &origin,
+                       const Presentation &presentation, const Surface &surface,
+                       common::Buffer &text);
+
 /* "1 warning and 2 errors generated.", which clang says of each source */
 struct Totals {
     uint32_t warnings = 0, errors = 0;

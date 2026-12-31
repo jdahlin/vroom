@@ -579,8 +579,18 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
                        const Presentation &presentation, const Surface &surface,
                        common::Buffer &text)
 {
+    diagnostics_print(diagnostics, diagnostics.all(), origin, presentation,
+                      surface, text);
+}
+
+void diagnostics_print(const vroom::Diagnostics &diagnostics,
+                       common::VspanRange<const Diagnostic> shown,
+                       const MessageOrigin &origin,
+                       const Presentation &presentation, const Surface &surface,
+                       common::Buffer &text)
+{
     const bool is_text = presentation.format == DiagnosticFormat::Text;
-    if (diagnostics.all().empty() && presentation.sarif_path.empty() &&
+    if (shown.empty() && presentation.sarif_path.empty() &&
         presentation.html_path.empty() &&
         presentation.format != DiagnosticFormat::Sarif)
         return;
@@ -629,7 +639,7 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
     diag::Engine engine{};
     diag::engine_open(&engine, &options, &Texts::map, &texts, &memory);
     Printer printer = {.text = text, .surface = surface};
-    for (const Diagnostic &diagnostic : diagnostics.all()) {
+    for (const Diagnostic &diagnostic : shown) {
         if (is_text && diagnostic.location.path.empty() &&
             !diagnostic.is_of_source) {
             diag::pending_text_flush(&engine);

@@ -13,6 +13,8 @@ module;
 #include <string_view>
 #include <utility>
 
+#include "frontend/rust/conditions.h"
+
 module rust;
 
 import :internal;
@@ -1586,59 +1588,16 @@ void Parser::inner_attributes(Attributes &given, Around around)
 static bool target_has(const Unit &unit, Name name, std::string_view value,
                        bool in_core)
 {
-    if (unit.is_named(name, "panic"))
-        return (value == "unwind") == unit.unwinds &&
-               (value == "unwind" || value == "abort");
-    if (unit.is_named(name, "fmt_debug")) {
-        static constexpr std::array<std::string_view, 3> names = {
-            "full", "shallow", "none"};
-        return value == names[static_cast<size_t>(unit.debug_format)];
-    }
-    if (unit.is_named(name, "target_endian"))
-        return value == "little";
-    if (unit.is_named(name, "target_pointer_width"))
-        return value == "64";
-    if (unit.is_named(name, "target_has_atomic") ||
-        unit.is_named(name, "target_has_atomic_primitive_alignment") ||
-        unit.is_named(name, "target_has_atomic_load_store"))
-        return value == "8" || value == "16" || value == "32" ||
-               value == "64" || value == "ptr" ||
-               (value == "128" && (unit.target == pp::PpLinuxAarch64 ||
-                                   unit.target == pp::PpDarwin));
-    const std::string_view arch = unit.architecture();
-    std::string_view os = "linux", family = "unix", vendor = "unknown",
-                     env = "gnu";
     /* (1.101's own would use its core::arch and core::simd) */
-    if (unit.is_named(name, "target_feature") && in_core &&
-        unit.has_newer_library)
+    if (in_core && unit.has_newer_library &&
+        unit.is_named(name, "target_feature"))
         return false;
-    if (unit.is_named(name, "target_feature")) {
-        if (arch == "aarch64")
-            return value == "neon";
-        return value == "fxsr" || value == "sse" || value == "sse2" ||
-               value == "x87";
-    }
-    if (unit.is_msvc)
-        env = "msvc";
-    if (unit.target == pp::PpWin64) {
-        os = family = "windows";
-        vendor = "pc";
-    } else if (unit.target == pp::PpDarwin) {
-        os = "macos";
-        vendor = "apple";
-        env = "";
-    }
-    if (unit.is_named(name, "target_arch"))
-        return value == arch;
-    if (unit.is_named(name, "target_os"))
-        return value == os;
-    if (unit.is_named(name, "target_family"))
-        return value == family;
-    if (unit.is_named(name, "target_vendor"))
-        return value == vendor;
-    if (unit.is_named(name, "target_env"))
-        return value == env;
-    return false;
+    return condition_holds(
+        {.target = unit.target,
+         .is_msvc = unit.is_msvc,
+         .unwinds = unit.unwinds,
+         .debug_format = unit.debug_format},
+        {unit.text_of(name), static_cast<size_t>(unit.length_of(name))}, value);
 }
 
 /* by --cfg */

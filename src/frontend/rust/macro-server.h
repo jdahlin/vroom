@@ -19,10 +19,10 @@ void end_macros(Unit &unit);
 
 /* a call at `call` of m, which is a program's: the tokens it becomes, without
    an End.  first: #[m(first)], before the item.  length: the call's, or 0: only
-   its name's is known.  false: there are none, which is reported */
-bool call_macro(Unit &unit, const MacroRules &m, List<Token> first,
-                List<Token> given, Location call, uint32_t length,
-                OwnedArray<Token> &out);
+   its name's is known.  user: the module it is in.  false: there are none, which is reported */
+bool call_macro(Unit &unit, const Module &user, const MacroRules &m,
+                List<Token> first, List<Token> given, Location call,
+                uint32_t length, OwnedArray<Token> &out);
 
 /* the tokens of a text, which lives as long as the program: each is at its
    offset in it.  false: it has an error, which `why` is given */
