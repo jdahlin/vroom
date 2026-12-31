@@ -574,3 +574,4 @@ pymdownx.snippets.base_path = ["."]
 pymdownx.snippets.check_paths = true
 tables = {}
 attr_list = {}
+md_in_html = {}  # the first page's cards

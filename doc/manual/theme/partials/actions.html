@@ -5,8 +5,8 @@
   {% if page.meta and page.meta.source %}
     {% set target = config.repo_url ~ "/edit/main/" ~ page.meta.source %}
   {% endif %}
-  <a href="{{ target }}" class="vroom-edit" rel="edit">
+  <a href="{{ target }}" class="vroom-edit" rel="edit" aria-label="Edit on GitHub">
     {% include ".icons/material/file-edit-outline.svg" %}
-    Edit on GitHub
+    <span>Edit on GitHub</span>
   </a>
 {% endif %}
