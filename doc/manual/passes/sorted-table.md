@@ -119,7 +119,7 @@ The table has to be `const`, with its values in the source, so that the compiler
 
 It runs from `-O2`: at `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-To turn it off, use [`-fno-sorted-tables`](../options/other-optimizations.md).
+To turn it off, use [`-fno-sorted-tables`](../options/sorted-tables.md).
 
 ## Source
 
