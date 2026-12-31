@@ -17,6 +17,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include "common/hack-phase.h"
 #include "port/jump.h"
 #include <algorithm>
@@ -1035,7 +1036,8 @@ void virbuild_reductions_order(const CodegenContext *e, bool all,
     if (!all)
         virbuild_copied_find(e, &copied);
     common::Owned<common::vector<uint32_t>> found, steps;
-    for (uint32_t root = 0; root < span; root++) {
+    for (uint32_t place = 0; place < span; place++) {
+        const uint32_t root = hack_symbol_at(place);
         uint32_t depth = 0;
         if (functions.find(root) && !seen[root]) {
             seen[root] = 1;

@@ -280,7 +280,7 @@ void Lowering::translation_unit(const char *main_path)
 {
     HackIn hack_in{h_lowering};
     context.main_path = main_path;
-    if (hack_width > 1) {
+    if (hack_width > 0) {
         hack_number_closures(context);
         context.hack_reserve();
     }
@@ -359,6 +359,8 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_local = 0;
     Lowering *workers[hack_most] = {};
     hack_threaded = hack_width > 1;
+    if (hack_width > 0)
+        back_end.hack_begin();
     if (hack_threaded) {
         inline_used.reserve(inline_used.size() + (1u << 20));
         published.resize_zeroed(context.next_declaration().hashed() + 1);
@@ -416,6 +418,8 @@ void Lowering::translation_unit(const char *main_path)
     dynamic_initialization(main_path);
     thread_initialization();
     every_named_local_defined();
+    if (hack_width > 0)
+        back_end.hack_order();
 #ifdef HACK_TIMED
     unsigned long long used = 0, unused = 0, n = 0, u = 0;
     for (uint32_t i = 1; i < context.next_declaration().hashed() && i < (1u << 22); i++) {
@@ -635,6 +639,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
+    block_bytes = 0;
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */
@@ -762,7 +767,7 @@ void Lowering::namespace_function(Function f)
         if (hack_foreign(f.index().hashed()) || context.is_other_units(f))
             return;
         number_closures(f);
-        if (hack_width > 1)
+        if (hack_width > 0)
             inline_used.append(f);
         else
             function(f);

@@ -14,6 +14,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include "port/jump.h"
 #include <algorithm>
 #include <array>
@@ -1143,7 +1144,7 @@ void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
         common::buffer_format_append(b, "\t.p2align\t%d\n",
                                      s->esz == 2 ? 1 : 2);
     common::vtext_string_append(b, ".L.str.");
-    common::vtext_unsigned_append(b, i);
+    common::vtext_unsigned_append(b, hack_rank_string(i));
     common::vtext_string_append(b, ":\n");
     if (s->esz == 1 && !nul) {
         common::vtext_string_append(b, "\t.asciz\t\"");

@@ -13,6 +13,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -23,6 +24,8 @@ module codegen;
 import :internal;
 
 extern "C++" {
+uint32_t *hack_symbol_ranks, *hack_string_ranks, *hack_symbols_placed;
+uint32_t hack_symbols_ranked, hack_strings_ranked;
 
 namespace codegen
 {
@@ -366,7 +369,7 @@ void codegen_reference_name_append(cc::Unit *c, common::Buffer *b, uint32_t r)
         break;
     case CodegenReferenceString:
         common::vtext_string_append(b, ".L.str.");
-        common::vtext_unsigned_append(b, i);
+        common::vtext_unsigned_append(b, hack_rank_string(i));
         break;
     case CodegenReferenceLabel:
         common::vtext_string_append(b, ".Ltmp.lbl.");

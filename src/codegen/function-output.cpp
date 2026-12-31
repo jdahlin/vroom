@@ -11,6 +11,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include <algorithm>
 #include <array>
 #include <bit>

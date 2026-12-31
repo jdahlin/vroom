@@ -16,6 +16,7 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include "common/hack-phase.h"
 #include "port/jump.h"
 #include <algorithm>
@@ -1095,7 +1096,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     /* stitch */
     std::sort(unit.chunks, unit.chunks + unit.chunk_count,
               [](const CodegenChunk &x, const CodegenChunk &y) {
-                  return x.key < y.key;
+                  return hack_rank_key(x.key) < hack_rank_key(y.key);
               });
     codegen_frame_sizes_round(&unit, c);
     codegen::function_chunks_order(&unit, c);
@@ -1192,7 +1193,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             for (const auto &context : common::vspan(ctx, nthr))
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
                     w[nw++] = context.weak_references[j];
-            std::sort(w, w + nw, [](uint32_t x, uint32_t y) { return x < y; });
+            std::sort(w, w + nw, [](uint32_t x, uint32_t y) { return hack_rank_symbol(x) < hack_rank_symbol(y); });
             for (auto entry : common::vspan(w, nw)) {
                 SymbolInfo weak = SymbolInfo::of(c, entry, false);
                 if (!unit.claimed[entry] && weak.name &&

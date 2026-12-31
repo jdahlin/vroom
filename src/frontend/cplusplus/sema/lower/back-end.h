@@ -291,6 +291,9 @@ class BackEnd final : public codegen::gen::LaneTables
     void frame_site(Symbol function, uint32_t location, std::string_view name);
     /* its body, built as VIR */
     void hack_merge();
+    void hack_begin();
+    void hack_order();
+    uint32_t hack_first_toplevel = 0, hack_first_symbol = 0;
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
     /* [basic.link]/4: a variable of external linkage defined in this

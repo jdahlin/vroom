@@ -36,7 +36,7 @@ bool hack_forked;
 constinit thread_local int hack_me;
 constinit thread_local bool hack_refused;
 bool hack_threaded;
-int hack_width = 1;
+int hack_width = 0;
 std::atomic<int> hack_type_word;
 static std::atomic<int> hack_owner;
 static int hack_depth;

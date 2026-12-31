@@ -5,7 +5,10 @@
  */
 module;
 
+#include "common/hack-rank.h"
 #include <atomic>
+#include <stdio.h>
+#include <stdlib.h>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -465,6 +468,96 @@ void hack_bodies_drop(uint32_t job)
     HackLog &log = hack_logs[hack_me];
     for (uint32_t i = log.count.load(std::memory_order_relaxed); i && log[i - 1].job == job; i--)
         log[i - 1].dropped = true;
+}
+static OwnedArray<uint32_t> hack_of_symbol, hack_of_string, hack_placed;
+void BackEnd::hack_begin()
+{
+    const cc::HackUnit u = cc::ast_builder_hack(&unit);
+    hack_first_toplevel = u.toplevel_count;
+    hack_first_symbol = u.symbols;
+}
+/* the order in which a walk from what the unit made before the threads meets
+   the symbols and strings */
+void BackEnd::hack_order()
+{
+    const cc::HackUnit u = cc::ast_builder_hack(&unit);
+    const codegen::gen::PrebuiltFunctions *functions = codegen::codegen_prebuilt_functions(&unit, target());
+    /* (they live until the code is generated) */
+    OwnedArray<uint32_t> &of_symbol = hack_of_symbol, &of_string = hack_of_string;
+    of_symbol.resize_zeroed(u.symbols);
+    of_string.resize_zeroed(u.strings);
+    OwnedArray<uint32_t> order;
+    uint32_t strings = 0;
+    const auto meet = [&](uint32_t reference) {
+        const uint32_t kind = reference >> 28, i = reference & 0x0fffffffU;
+        if (kind == 0 && i && i < u.symbols && !of_symbol[i]) {
+            order.append(i);
+            of_symbol[i] = order.size();
+        } else if (kind == 1 && i < u.strings && !of_string[i]) {
+            of_string[i] = ++strings;
+        }
+    };
+    const auto walk = [&](uint32_t from) {
+        for (uint32_t at = from; at < order.size(); at++) {
+            const uint32_t s = order[at];
+            if (const vir::Function *f = functions->find(s))
+                for (uint32_t i = 0; i < f->insn_count; i++)
+                    if (f->insns[i].op == vir::Op::Symaddr || f->insns[i].op == vir::Op::Ehtypeid)
+                        meet(f->insns[i].a);
+            cc::RawData data{};
+            if (cc::ast_builder_hack_variable(&unit, s) && cc::ast_builder_data(&unit, s, &data))
+                for (uint32_t i = 0; i < data.relocation_count; i++)
+                    meet(data.relocations[i].reference);
+        }
+    };
+    for (uint32_t s = 1; s < hack_first_symbol; s++)
+        meet(s);
+    walk(0);
+    /* what no body names, by name */
+    OwnedArray<uint32_t> rest;
+    for (uint32_t s = hack_first_symbol; s < u.symbols; s++)
+        if (!of_symbol[s])
+            rest.append(s);
+    std::sort(rest.data(), rest.data() + rest.size(), [&](uint32_t a, uint32_t b) {
+        const auto x = cc::ast_builder_symbol_name(&unit, a), y = cc::ast_builder_symbol_name(&unit, b);
+        return x == y ? a < b : x < y;
+    });
+    for (uint32_t s : rest) {
+        const uint32_t from = order.size();
+        meet(s);
+        walk(from);
+    }
+    for (uint32_t i = 0; i < u.strings; i++)
+        if (!of_string[i])
+            of_string[i] = ++strings;
+    std::sort(u.toplevel + hack_first_toplevel, u.toplevel + u.toplevel_count, [&](uint32_t a, uint32_t b) { return of_symbol[a] < of_symbol[b]; });
+    if (getenv("HACK_ORDER"))
+        for (uint32_t s : order) {
+            const auto name = cc::ast_builder_symbol_name(&unit, s);
+            uint64_t mix = 0;
+            if (const vir::Function *f = functions->find(s)) {
+                const auto add = [&](uint64_t v) { mix = (mix ^ v) * 0x9e3779b97f4a7c15U; mix ^= mix >> 29; };
+                for (uint32_t i = 0; i < f->insn_count; i++) {
+                    vir::Insn in = f->insns[i];
+                    if (in.op == vir::Op::Symaddr || in.op == vir::Op::Ehtypeid)
+                        in.a = in.a >> 28 == 0 ? of_symbol[in.a] : in.a >> 28 == 1 ? of_string[in.a & 0x0fffffffU] : in.a;
+                    uint32_t w[sizeof(vir::Insn) / 4];
+                    memcpy(w, &in, sizeof in);
+                    for (uint32_t x : w) add(x);
+                }
+                add(f->slot_count); add(f->block_count); add(f->flags);
+                for (uint32_t i = 0; i < f->slot_count; i++) { add(f->slot[i].size); }
+            }
+            fprintf(stderr, "ORDER %u %u %u %llx %.*s\n", of_symbol[s], s < hack_first_symbol, functions->find(s) ? functions->find(s)->insn_count : 0, static_cast<unsigned long long>(mix), static_cast<int>(name.size()), name.data());
+        }
+    hack_placed.append(0);
+    for (uint32_t s : order)
+        hack_placed.append(s);
+    hack_symbols_placed = hack_placed.data();
+    hack_symbol_ranks = of_symbol.data();
+    hack_symbols_ranked = of_symbol.size();
+    hack_string_ranks = of_string.data();
+    hack_strings_ranked = of_string.size();
 }
 void BackEnd::hack_merge()
 {
