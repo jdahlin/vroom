@@ -258,15 +258,20 @@ void LateItems::swap()
     std::swap(unit.named, named);
 }
 
-/* the last token of the body, or where the tokens end */
+/* the last token of the body, the first behind a constant's value, or where the
+   tokens end */
 static uint32_t end_of(const UnreadBody &body)
 {
+    const bool is_value = body.kind == UnreadBody::Kind::Constant;
     uint32_t depth = 0, last = body.position;
     for (; last < body.tokens.count; last++) {
         const TokenKind kind = body.tokens[last].kind;
+        if (is_value && !depth &&
+            (kind == TokenKind::Semicolon || kind == TokenKind::Where))
+            break;
         if (opens(kind))
             depth++;
-        else if (closes(kind) && !--depth)
+        else if (closes(kind) && !--depth && !is_value)
             break;
     }
     return last;
@@ -292,7 +297,11 @@ bool is_read_late(Unit &unit, const UnreadBody &body)
 {
     /* (what is returned by an `async fn` is where its body ends) */
     if (body.scope->is_compiled(unit.root) || body.scope->is_block ||
-        body.function->coroutine != Coroutine::None)
+        (body.function && body.function->coroutine != Coroutine::None))
+        return false;
+    /* (the library's are few and short) */
+    if (body.constant && (body.scope->in_core || body.constant->is_block ||
+                          body.constant->implementable))
         return false;
     const uint32_t last = end_of(body);
     if (body.contract || last + 1 >= body.tokens.count)

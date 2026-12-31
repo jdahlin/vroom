@@ -25,20 +25,22 @@ const MacroRules *Parser::attribute_macro(MacroRule::Use use)
          !at(TokenKind::PathSeparator) && !at(TokenKind::Crate) &&
          !at(TokenKind::SelfValue) && !at(TokenKind::Super)))
         return nullptr;
-    /* (#[doc = ""] is there for each line of a comment, and a path of it would
-       be kept) */
-    const Token &next = ahead(1);
-    if (at(TokenKind::Identifier) && next.kind != TokenKind::PathSeparator &&
-        !unit.entry(current.name).last_macro &&
-        !unit.is_named(current.name, "test") &&
-        !unit.is_named(current.name, "bench") &&
-        is_known_attribute(unit.written(current.name)))
-        return nullptr;
     const Stream before = here();
-    const Path *name = path(true);
     const MacroRules *m = nullptr;
-    if (!failed)
-        m = find_macro(unit, *name, textual);
+    if (at(TokenKind::Identifier) &&
+        ahead(1).kind != TokenKind::PathSeparator) {
+        /* (not of the pool: each line of a doc comment is #[doc = ""]) */
+        PathSegment one{.name = current.name, .at = current.at};
+        const Path name{.at = current.at,
+                        .scope = scope,
+                        .segments = {.items = &one, .count = 1}};
+        m = find_macro(unit, name, textual);
+        advance();
+    } else {
+        const Path *name = path(true);
+        if (!failed)
+            m = find_macro(unit, *name, textual);
+    }
     if (m && m->program && m->use == use)
         return m;
     if (m)

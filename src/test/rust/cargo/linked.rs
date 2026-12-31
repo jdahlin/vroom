@@ -26,5 +26,13 @@ fn main() {
         shared::third(&shared::Thing),
         shared::fourth(&shared::Thing),
     );
+    println!(
+        "{} {} {} {} {}",
+        (shared::BY_ONE)(),
+        (shared::BY_TWO)(),
+        between::tables_there(),
+        (shared::BY_TEN)(),
+        (shared::BY_FIVE)(),
+    );
     println!("{}", between::name_of(&shared::Thing));
 }

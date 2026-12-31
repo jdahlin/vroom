@@ -202,7 +202,7 @@ range of addresses (`library-memory.h`), and the next compilation maps it there,
 copy on write.  It is made again for another compiler, for other options that the
 library's text can see (`LibraryImage::find_identity`: a new one of those has to be
 added there) and when one of the files has changed.  A file that is new, where
-`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 500 MB for 1.101's library.
+`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 420 MB for 1.101's library.
 
 It needs a compiler linked at a fixed address, which is `vrustc` on Linux.  `v++` is not,
 so that its addresses stay random; nor are the sanitizer builds, macOS's and Windows's, or a
@@ -322,14 +322,14 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
-| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 7 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 4.3 GB; 10 s, 3.2 GB with the crates kept | 1.0 s (incremental) |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 12 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 3.6 GB; 9 s, 2.8 GB with the crates kept | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
 the program does not use.  Of the 17 s 7 are reading the packages' sources again, which
-`-Cincremental` saves, for a file of 3.4 GB.  A body with items of its own is read when it is used,
-as others are, but for one with an impl that may matter outside of it (`late-bodies.cpp`).  What
-is left in the file is mostly values of constants and statics, which are read with the crate.  The
+`-Cincremental` saves, for a file of 2.3 GB.  A body with items of its own is read when it is used,
+as others are, but for one with an impl that may matter outside of it, and so is the value of a
+constant or static that is longer than 8 tokens (`late-bodies.cpp`).  The
 packages' tokens are given back when a package has been read, and what few expressions have is
 beside them (`ExpressionMore`): an `Expression` is 352 bytes.
 

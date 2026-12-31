@@ -704,6 +704,8 @@ void intern_keywords(Unit &unit);
 bool is_keyword(Name name);
 /* f's own body, if it is not read yet */
 void read_body(Unit &unit, Function &f);
+/* c's own value, if it is not read yet; null: it has none */
+Expression *read_value(Unit &unit, Constant &c);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 /* how a source's tokens are read */
 struct Tokenizing {

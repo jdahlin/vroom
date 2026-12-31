@@ -52,6 +52,25 @@ macro_rules! counters {
 counters! { first second }
 counters! { third fourth }
 
+/* (two values of one place, as well) */
+macro_rules! tables {
+    ($($name:ident: $step:expr,)*) => {
+        $(pub const $name: fn() -> u32 = {
+            static mut USES: u32 = 0;
+            fn next() -> u32 {
+                unsafe {
+                    USES += $step;
+                    USES
+                }
+            }
+            next
+        };)*
+    };
+}
+
+tables! { BY_ONE: 1, BY_TEN: 10, }
+tables! { BY_TWO: 2, BY_FIVE: 5, }
+
 pub trait Named {
     fn name(&self) -> &'static str;
 }

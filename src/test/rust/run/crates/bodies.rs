@@ -97,3 +97,49 @@ pub fn nested<T: Voice>(value: T) -> u32 {
     }
     value.add()
 }
+
+/* values that are long enough to be read when they are used */
+pub const PRIMES: [u32; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
+pub const LENGTH: usize = (1 + 2 + 3 + 4) * 2 - (5 + 6) + 1;
+pub static WORDS: &[(&str, u32)] = &[("one", 1), ("two", 2), ("three", 3)];
+pub const LOWEST: u32 = {
+    const fn least(of: &[u32]) -> u32 {
+        struct Found(u32);
+        let mut found = Found(of[0]);
+        let mut at = 1;
+        while at < of.len() {
+            if of[at] < found.0 {
+                found = Found(of[at]);
+            }
+            at += 1;
+        }
+        found.0
+    }
+    least(&PRIMES) + least(&[9, 8, 7, 8, 9])
+};
+pub trait Sized2 {
+    const SIZE: usize = 1 + 1 + 1 + 1 + 1 + 1;
+    const NAMES: &'static [&'static str];
+}
+impl Sized2 for Outside {
+    const NAMES: &'static [&'static str] = &["a", "b", "c", "d", "e"];
+}
+impl<T> Sized2 for [T; 2] {
+    const SIZE: usize = 2 * core::mem::size_of::<T>() + 1 + 1;
+    const NAMES: &'static [&'static str] = &["f", "g", "h", "i", "j"];
+}
+macro_rules! totals {
+    ($($name:ident)*) => {
+        $(pub static $name: fn(u32) -> u32 = {
+            static mut TOTAL: u32 = 0;
+            fn add(n: u32) -> u32 {
+                unsafe {
+                    TOTAL += n;
+                    TOTAL
+                }
+            }
+            add
+        };)*
+    };
+}
+totals! { LEFT RIGHT }

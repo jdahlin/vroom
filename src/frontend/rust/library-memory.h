@@ -35,7 +35,9 @@ class ImageRegion
 
   private:
     static constexpr size_t unit = 16; /* that all is aligned to */
+    static constexpr size_t least_split = size_t{64} << 10;
     static size_t &size_before(void *p);
+    void *split(size_t bytes);
     void *&free_of(size_t size)
     {
         return free[static_cast<size_t>(std::bit_width(size))];

@@ -385,7 +385,7 @@ bool Checker::check_constant(Constant &c)
 
 bool Checker::check_value(Constant &c, const Environment &in)
 {
-    if (c.state == Constant::State::Checked || !c.value)
+    if (c.state == Constant::State::Checked || !read_value(unit, c))
         return true;
     if (c.state == Constant::State::Checking) {
         unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",

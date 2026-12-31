@@ -18,3 +18,7 @@ pub fn second_there() -> u32 {
 pub fn third_there() -> u32 {
     shared::third(&shared::Thing)
 }
+
+pub fn tables_there() -> u32 {
+    (shared::BY_TEN)() + (shared::BY_TWO)()
+}

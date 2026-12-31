@@ -58,10 +58,33 @@ void *ImageRegion::allocate(size_t bytes)
         }
         from = static_cast<void **>(found);
     }
+    if (bytes >= least_split)
+        if (void *found = split(bytes))
+            return found;
     auto *block =
         static_cast<uint8_t *>(common::region_push(&taken, unit + bytes, unit));
     size_before(block + unit) = bytes;
     return block + unit;
+}
+
+/* the first `bytes` of a larger block, whose rest is one of its own: what an
+   array leaves as it grows is enough for many blocks of a pool */
+void *ImageRegion::split(size_t bytes)
+{
+    for (size_t of = static_cast<size_t>(std::bit_width(bytes)) + 1;
+         of < free.size(); of++) {
+        void *found = free[of];
+        if (!found)
+            continue;
+        const size_t size = size_of(found);
+        free[of] = *static_cast<void **>(found);
+        size_before(found) = bytes;
+        void *rest = static_cast<uint8_t *>(found) + bytes + unit;
+        size_before(rest) = size - bytes - unit;
+        release(rest);
+        return found;
+    }
+    return nullptr;
 }
 
 void ImageRegion::release(void *p)

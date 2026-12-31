@@ -1369,7 +1369,9 @@ struct Constant {
     Module *module = nullptr;
     Visibility visibility;
     TypeSyntax *annotation = nullptr;
+    /* (null as well while it is unread: read_value) */
     Expression *value = nullptr;
+    const UnreadBody *unread = nullptr;
     enum class State : uint8_t { Unchecked, Checking, Checked };
     State state = State::Unchecked;
     bool is_lowering = false; /* its value is */

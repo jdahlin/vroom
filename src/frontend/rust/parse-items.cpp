@@ -2819,9 +2819,11 @@ void Parser::read_later(UnreadBody made)
     bodies.push_back(unread(made));
 }
 
-/* c's value, up to the semicolon: read later if it calls a macro */
+/* c's value, up to the semicolon: read later if it calls a macro, and if it is
+   long, as it may not be used (is_read_late) */
 void Parser::value_of(Constant *c)
 {
+    constexpr uint32_t most = 8;
     const uint32_t from = position;
     bool calls = false;
     while (!at(TokenKind::Semicolon) && !at(TokenKind::End) &&
@@ -2836,7 +2838,8 @@ void Parser::value_of(Constant *c)
     }
     const uint32_t end = position;
     go_to(from);
-    if (!calls || failed) {
+    const bool is_long = end - from > most && !c->is_block;
+    if ((!calls && !is_long) || failed) {
         const uint32_t start = position;
         c->value = expression();
         check_parentheses(start, c->value, Enclosed::Assigned);
@@ -5217,7 +5220,10 @@ void Parser::constant_value(Constant &of)
     if (scope->in_core)
         lenient = &refusal;
     is_last = true;
+    const uint32_t start = position;
     of.value = expression();
+    if (!failed)
+        check_parentheses(start, of.value, Enclosed::Assigned);
     if (refusal.refused) {
         of.value = make(Expression::Kind::Block, of.at);
         of.value->block = unit.pool.make<Block>();
@@ -5305,19 +5311,35 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     unit.without_conflict = nullptr; /* (another text may come there) */
 }
 
-void read_body(Unit &unit, Function &f)
+static void read_now(Unit &unit, const UnreadBody &from)
 {
-    const UnreadBody *from = std::exchange(f.unread, nullptr);
-    if (!from)
-        return;
     std::optional<LateItems> items;
-    if (from->has_items)
+    if (from.has_items)
         items.emplace(unit);
     OwnedArray<UnreadBody> bodies;
-    Parser(unit, bodies, *from).function_body(*from->into, &f, from->contract);
+    Parser of(unit, bodies, from);
+    if (from.constant)
+        of.constant_value(*from.constant);
+    else
+        of.function_body(*from.into, from.function, from.contract);
     read_bodies(unit, bodies);
     if (items)
         collect_late_items(unit);
+}
+
+void read_body(Unit &unit, Function &f)
+{
+    if (f.constant)
+        read_value(unit, *f.constant);
+    if (const UnreadBody *from = std::exchange(f.unread, nullptr))
+        read_now(unit, *from);
+}
+
+Expression *read_value(Unit &unit, Constant &c)
+{
+    if (const UnreadBody *from = std::exchange(c.unread, nullptr))
+        read_now(unit, *from);
+    return c.value;
 }
 
 /* (a body's own functions add theirs) */
@@ -5334,6 +5356,9 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
         } else if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);
+        else if (body.kind == UnreadBody::Kind::Constant &&
+                 is_read_late(unit, body))
+            body.constant->unread = kept_body(unit, body);
         else if (body.kind == UnreadBody::Kind::Constant)
             Parser(unit, bodies, body).constant_value(*body.constant);
     }

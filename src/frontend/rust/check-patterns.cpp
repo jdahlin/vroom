@@ -895,7 +895,7 @@ Bits Checker::pattern_value(Expression *e, Type *type)
 }
 
 /* the number that a literal or a constant's literal is; false: not known here */
-static bool literal_number(const Expression *e, Bits &value)
+static bool literal_number(Unit &unit, const Expression *e, Bits &value)
 {
     bool is_negated = false;
     while (e) {
@@ -904,7 +904,7 @@ static bool literal_number(const Expression *e, Bits &value)
             e = e->left;
         } else if (e->kind == Expression::Kind::Path && e->constant &&
                    !e->constant->is_static) {
-            e = e->constant->value;
+            e = read_value(unit, *e->constant);
         } else {
             break;
         }
@@ -924,8 +924,8 @@ static bool literal_number(const Expression *e, Bits &value)
 void Checker::check_float_range(const Pattern &p)
 {
     Bits first = 0, last = 0;
-    const bool has_first = literal_number(p.first, first);
-    const bool has_last = literal_number(p.last, last);
+    const bool has_first = literal_number(unit, p.first, first);
+    const bool has_last = literal_number(unit, p.last, last);
     if ((has_first && common::softfloat_is_nan(first)) ||
         (has_last && common::softfloat_is_nan(last))) {
         unit.error(p.at, nullptr, "cannot use NaN in patterns");
@@ -966,7 +966,7 @@ void Checker::finish_pattern(Pattern *p)
         /* (f64::MAX, whose value the compiler has) */
         if (names_constant && p->first->is_known) {
             Bits value = 0;
-            if (literal_number(p->first, value) &&
+            if (literal_number(unit, p->first, value) &&
                 common::softfloat_is_nan(value))
                 unit.error(p->at, nullptr, "cannot use NaN in patterns");
             return;

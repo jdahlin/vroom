@@ -717,7 +717,7 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
     /* (one that is still being looked for) */
     definition = types.erase(types.resolve(definition, false));
     Type *own = implementation_of(definition);
-    if (!own || !own->function->constant->value)
+    if (!own || !read_value(unit, *own->function->constant))
         return Evaluation::NotConstant;
     if (own->arguments.empty())
         return evaluate_constant(*own->function->constant, bits);

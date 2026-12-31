@@ -551,9 +551,9 @@ bool linked_verify(const char *base, const char *tests, char **detail)
         *detail = text_dup("the crate between has no object that is used");
         return false;
     }
-    return program_says(directory, "linked",
-                        "1 12 7 20\n1 102 13\n1 1 2 2\n1 2 3 1\nthing\n",
-                        detail);
+    return program_says(
+        directory, "linked",
+        "1 12 7 20\n1 102 13\n1 1 2 2\n1 2 3 1\n1 2 14 20 5\nthing\n", detail);
 }
 
 /* the crate `used` in the directory, whose text says so, and app.rs with it:
