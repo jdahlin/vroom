@@ -471,27 +471,80 @@ static void x64_append(Lines &lines, const CompileTarget &target)
         lines.undefine("__MMX__");
 }
 
+/* What says that an A64 instruction may be used: where <arm_neon.h> or
+   <arm_acle.h> has functions for it, or assembly alone (RCPC, PAUTH, BTI).
+   clang has more, which vroom does not define, as a program would then take
+   code that vroom cannot compile: SVE and SME (their headers are a small part),
+   RNG, MOPS, LS64, GCS, CSSC and those from Armv9.5 on (no functions), and RCPC
+   is never 3 (no vldap1).  -march= takes the names of all of them */
+struct A64Macro {
+    std::string_view name;
+    uint32_t needs = 0; /* a64::Feature bits, all of them */
+    std::string_view value = "1";
+};
+static constexpr auto a64_macros = std::to_array<A64Macro>({
+    {.name = "__ARM_FP", .needs = a64::FeatureFp, .value = "0xE"},
+    {.name = "__ARM_NEON", .needs = a64::FeatureSimd},
+    {.name = "__ARM_NEON_FP", .needs = a64::FeatureSimd, .value = "0xE"},
+    {.name = "__ARM_FEATURE_AES", .needs = a64::FeatureAes},
+    {.name = "__ARM_FEATURE_ATOMICS", .needs = a64::FeatureAtomics},
+    {.name = "__ARM_FEATURE_BF16", .needs = a64::FeatureBf16},
+    {.name = "__ARM_FEATURE_BF16_SCALAR_ARITHMETIC", .needs = a64::FeatureBf16},
+    {.name = "__ARM_FEATURE_BF16_VECTOR_ARITHMETIC",
+     .needs = a64::FeatureBf16 | a64::FeatureSimd},
+    {.name = "__ARM_BF16_FORMAT_ALTERNATIVE", .needs = a64::FeatureBf16},
+    {.name = "__ARM_FEATURE_BTI", .needs = a64::FeatureBti},
+    {.name = "__ARM_FEATURE_COMPLEX", .needs = a64::FeatureComplex},
+    {.name = "__ARM_FEATURE_CRC32", .needs = a64::FeatureCrc32},
+    {.name = "__ARM_FEATURE_CRYPTO",
+     .needs = a64::FeatureAes | a64::FeatureSha2},
+    {.name = "__ARM_FEATURE_DOTPROD", .needs = a64::FeatureDotprod},
+    {.name = "__ARM_FEATURE_FP16_FML", .needs = a64::FeatureFp16Fml},
+    {.name = "__ARM_FEATURE_FP16_SCALAR_ARITHMETIC", .needs = a64::FeatureFp16},
+    {.name = "__ARM_FEATURE_FP16_VECTOR_ARITHMETIC",
+     .needs = a64::FeatureFp16 | a64::FeatureSimd},
+    {.name = "__ARM_FEATURE_FRINT", .needs = a64::FeatureFrint},
+    {.name = "__ARM_FEATURE_JCVT", .needs = a64::FeatureJscvt},
+    {.name = "__ARM_FEATURE_MATMUL_INT8", .needs = a64::FeatureI8mm},
+    {.name = "__ARM_FEATURE_PAUTH", .needs = a64::FeaturePauth},
+    {.name = "__ARM_FEATURE_QRDMX", .needs = a64::FeatureRdm},
+    {.name = "__ARM_FEATURE_RCPC", .needs = a64::FeatureRcpc},
+    {.name = "__ARM_FEATURE_SHA2", .needs = a64::FeatureSha2},
+    {.name = "__ARM_FEATURE_SHA3", .needs = a64::FeatureSha3},
+    {.name = "__ARM_FEATURE_SHA512", .needs = a64::FeatureSha3},
+    {.name = "__ARM_FEATURE_SM3", .needs = a64::FeatureSm4},
+    {.name = "__ARM_FEATURE_SM4", .needs = a64::FeatureSm4},
+});
+
+/* what the target's table was recorded with: macOS's is an Apple M1's, and the
+   Linux one the kernel's, without the vector registers */
+static uint32_t a64_table_features(const CompileTarget &target)
+{
+    if (target.is_darwin())
+        return a64::features_apple_m1;
+    if (target.is_windows())
+        return a64::FeatureFp | a64::FeatureSimd;
+    return 0;
+}
+
 static void a64_append(Lines &lines, const Source &source)
 {
     const CodegenSettings &settings = source.job.codegen.settings;
-    if (source.target.is_darwin()) {
-        if (settings.general_registers_only)
-            for (const std::string_view name :
-                 {"__ARM_FEATURE_AES", "__ARM_FEATURE_CRYPTO",
-                  "__ARM_FEATURE_DOTPROD", "__ARM_FEATURE_FP16_FML",
-                  "__ARM_FEATURE_FP16_SCALAR_ARITHMETIC",
-                  "__ARM_FEATURE_FP16_VECTOR_ARITHMETIC", "__ARM_FEATURE_SHA2",
-                  "__ARM_FEATURE_SHA3", "__ARM_FEATURE_SHA512", "__ARM_FP",
-                  "__ARM_NEON", "__ARM_NEON_FP"})
-                lines.undefine(name);
-    } else {
-        /* (the kernel's table has none of the vector registers) */
-        if (!settings.general_registers_only)
-            lines.add("#define __ARM_FP 0xE\n#define __ARM_NEON 1\n"
-                      "#define __ARM_NEON_FP 0xE\n");
-        if (source.target.a64_features & a64::FeatureAtomics)
-            lines.define("__ARM_FEATURE_ATOMICS");
+    const CompileTarget &target = source.target;
+    const uint32_t in_table = a64_table_features(target);
+    for (const A64Macro &macro : a64_macros) {
+        const bool is_on = (macro.needs & ~target.a64_features) == 0;
+        if (is_on == ((macro.needs & ~in_table) == 0))
+            continue;
+        if (is_on)
+            lines.define(macro.name, macro.value);
+        else
+            lines.undefine(macro.name);
     }
+    if (target.a64_version >= 90)
+        lines.redefine("__ARM_ARCH", "9");
+    if (target.a64_is_real_time)
+        lines.redefine("__ARM_ARCH_PROFILE", "'R'");
     if (settings.strict_alignment)
         lines.undefine("__ARM_FEATURE_UNALIGNED");
     if (settings.code_model == CodeModel::Tiny)

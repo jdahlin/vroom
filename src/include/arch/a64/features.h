@@ -9,8 +9,8 @@
  *
  * The tables were taken once from clang 23: the predefined macros of each name
  * (-dM -E); an extension's `on` over armv8-a+nofp, its `off` under armv9.7-a
- * with all the others.  Complex, Jscvt, Frint, Bti and Pauth come with an
- * architecture, and "no" does not take them back, as in clang.
+ * with all the others.  Complex, Jscvt and Frint come with an architecture
+ * alone, and "no" does not take them back, as in clang.
  * `vtest a64features` holds them against macros that clang printed.
  */
 #ifndef VCC_ARCH_A64_FEATURES_H
@@ -46,6 +46,12 @@ inline constexpr uint32_t FeatureBti = 1u << 18;
 inline constexpr uint32_t FeaturePauth = 1u << 19;
 inline constexpr uint32_t features_crypto =
     FeatureAes | FeatureSha2 | FeatureSha3 | FeatureSm4;
+
+/* what every Mac with an arm64 processor has: the default there */
+inline constexpr uint32_t features_apple_m1 =
+    FeatureFp | FeatureSimd | FeatureAes | FeatureSha2 | FeatureSha3 |
+    FeatureCrc32 | FeatureAtomics | FeatureRdm | FeatureComplex | FeatureJscvt |
+    FeatureRcpc | FeatureDotprod | FeatureFp16 | FeatureFp16Fml | FeaturePauth;
 
 struct Architecture {
     std::string_view name;
@@ -579,7 +585,7 @@ inline constexpr auto extensions = std::to_array<Extension>({
      .off = FeatureSimd | FeatureAes | FeatureSha2 | FeatureSha3 | FeatureSm4 |
             FeatureDotprod | FeatureFp16Fml | FeatureBf16 | FeatureI8mm},
     {.name = "occmo", .on = 0, .off = 0},
-    {.name = "pauth", .on = FeaturePauth, .off = 0},
+    {.name = "pauth", .on = FeaturePauth, .off = FeaturePauth},
     {.name = "pauth-lr", .on = FeaturePauth, .off = 0},
     {.name = "pmuv3", .on = 0, .off = 0},
     {.name = "poe2", .on = 0, .off = 0},
