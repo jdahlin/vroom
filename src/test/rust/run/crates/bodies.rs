@@ -22,15 +22,18 @@ pub fn never_called() {
 macro_rules! counters {
     ($($name:ident: $step:expr,)*) => {
         $(pub fn $name() -> u32 {
-            static COUNT: AtomicU32 = AtomicU32::new($step);
-            use std::sync::atomic::{AtomicU32, Ordering};
+            static mut COUNT: u32 = 0;
+            use self::Voice as Speaks;
             struct Step;
-            impl Voice for Step {
+            impl Speaks for Step {
                 fn voice(&self) -> u32 {
                     $step
                 }
             }
-            COUNT.fetch_add(Step.voice(), Ordering::Relaxed)
+            unsafe {
+                COUNT += Step.voice();
+                COUNT
+            }
         })*
     };
 }
@@ -59,7 +62,7 @@ fn inner_name() -> usize {
     5
 }
 
-pub fn boxed(value: u32) -> Box<dyn Voice> {
+pub fn heard(value: u32, by: fn(&dyn Voice) -> u32) -> u32 {
     #[derive(Clone, PartialEq, Debug)]
     enum Kind {
         Small(u32),
@@ -75,21 +78,21 @@ pub fn boxed(value: u32) -> Box<dyn Voice> {
     }
     let kind = if value < 10 { Kind::Small(value) } else { Kind::Large };
     assert_eq!(kind.clone(), kind);
-    Box::new(kind)
+    by(&kind)
 }
 
-pub fn nested<T: Into<u32>>(value: T) -> u32 {
+pub fn nested<T: Voice>(value: T) -> u32 {
     trait Add {
         fn add(self) -> u32;
     }
-    impl<T: Into<u32>> Add for T {
+    impl<T: Voice> Add for T {
         fn add(self) -> u32 {
             fn one() -> u32 {
                 type Number = u32;
                 const ONE: Number = 1;
                 ONE
             }
-            self.into() + one()
+            self.voice() + one()
         }
     }
     value.add()

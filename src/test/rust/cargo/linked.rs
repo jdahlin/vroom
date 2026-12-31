@@ -12,5 +12,19 @@ fn main() {
         between::times_there(),
         shared::times(|n| n + 10),
     );
+    println!(
+        "{} {} {} {}",
+        shared::first(&shared::Thing),
+        between::second_there(),
+        shared::first(&shared::Thing),
+        shared::second(&shared::Thing),
+    );
+    println!(
+        "{} {} {} {}",
+        shared::third(&shared::Thing),
+        between::third_there(),
+        shared::third(&shared::Thing),
+        shared::fourth(&shared::Thing),
+    );
     println!("{}", between::name_of(&shared::Thing));
 }

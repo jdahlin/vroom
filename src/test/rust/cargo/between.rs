@@ -10,3 +10,11 @@ pub fn name_of<T: shared::Named>(it: &T) -> &'static str {
 pub fn times_there() -> u32 {
     shared::times(|n| n + 100)
 }
+
+pub fn second_there() -> u32 {
+    shared::second(&shared::Thing)
+}
+
+pub fn third_there() -> u32 {
+    shared::third(&shared::Thing)
+}

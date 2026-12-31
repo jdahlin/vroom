@@ -35,6 +35,23 @@ pub fn times<T: Fn(u32) -> u32>(change: T) -> u32 {
     change(Step(1).next())
 }
 
+/* the bodies of a call are of one place: `between` makes one of the two, and the
+   program both, in its own order */
+macro_rules! counters {
+    ($($name:ident)*) => {
+        $(pub fn $name<T: Named>(_: &T) -> u32 {
+            static mut CALLS: u32 = 0;
+            unsafe {
+                CALLS += 1;
+                CALLS
+            }
+        })*
+    };
+}
+
+counters! { first second }
+counters! { third fourth }
+
 pub trait Named {
     fn name(&self) -> &'static str;
 }
