@@ -238,16 +238,16 @@ Substitution::variable_bound(ExpressionIndex from)
     if (!made)
         return made.failure();
     VariableBound held{.from = from, .to = *made};
-    bool dependent = context.vla.is_dependent_bound(from);
-    bool refused = context.vla.is_refused_bound(from);
+    bool dependent = context.is_dependent_bound(from);
+    bool refused = context.is_refused_bound(from);
     if (dependent || refused) {
         held.run_time = false;
         if (made->is_value_dependent()) {
             /* (of a member template: substituted again) */
             if (dependent)
-                context.vla.dependent.append(made->index());
+                context.vla_dependent.append(made->index());
             else
-                context.vla.refused.append(made->index());
+                context.vla_refused.append(made->index());
         } else {
             auto size = run_time_bound(*made);
             if (!size)

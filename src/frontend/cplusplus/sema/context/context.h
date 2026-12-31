@@ -731,11 +731,13 @@ class Context : public Diagnostics
         /* the value-dependent bounds a function body wrote, a variable
            length array's if the substituted one is no constant; and those of
            a template's parameters, where one is not analysed */
-        OwnedArray<ExpressionIndex> dependent, refused;
-        bool is_dependent_bound(ExpressionIndex bound) const;
-        bool is_refused_bound(ExpressionIndex bound) const;
+        /* (HACK: vla_dependent, vla_refused) */
     };
     WrittenBounds vla;
+    HACK_SHARED(vla_dependent, HackList<ExpressionIndex>);
+    HACK_SHARED(vla_refused, HackList<ExpressionIndex>);
+    bool is_dependent_bound(ExpressionIndex bound) const;
+    bool is_refused_bound(ExpressionIndex bound) const;
     /* ... `later` after `first`, either may be none */
     Optional<Expression> sequenced(Optional<Expression> first,
                                    Optional<Expression> later);
@@ -2711,6 +2713,7 @@ class Context : public Diagnostics
     /* `function`, of an imported unit, has its body's analysis to come:
        what uses it asks for that (TemplateRules::define_later) */
     bool body_waits(Function function) const;
+    bool hack_c_language() const { return c_language; }
     /* what was used before its definition, once there are several units: the
        use asks for the body when that comes */
     HACK_SHARED(used_undefined_yet, IndexSet<DeclarationIndex>);

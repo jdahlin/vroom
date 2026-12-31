@@ -1260,7 +1260,7 @@ bool Context::body_waits(Function function) const
     if (waiting_bodies.empty())
         return false;
     auto found = waiting_bodies.find(function.index().hashed());
-    return found != waiting_bodies.end() && found->second.imported;
+    return found != waiting_bodies.end() && found->second.imported && std::atomic_ref(const_cast<uint32_t &>(found->second.hack_state)).load(std::memory_order_acquire) != 2;
 }
 
 Optional<DeclarationIndex>
@@ -1457,15 +1457,15 @@ void Context::hack_share(bool on)
 #define X(array) array.reserve(array.size() + (1u << 18));
         HACK_ARRAYS(X)
 #undef X
-#define X(map) map.reserve(map.size() + map.size() / 2 + (1u << 15));
+#define X(map) map.reserve(map.size() * 2 + (1u << 17));
         HACK_MAPS(X)
 #undef X
 #define X(entities) entities.hack_reserve();
         HACK_ENTITIES(X)
 #undef X
-        storage.names.reserve(storage.names.size() * 2 + (1u << 16));
-        storage.hidden_names.reserve(storage.hidden_names.size() * 2 + (1u << 12));
-        storage.specialization_keys.reserve(storage.specialization_keys.size() * 2 + (1u << 16));
+        storage.names.reserve(storage.names.size() * 2 + (1u << 19));
+        storage.hidden_names.reserve(storage.hidden_names.size() * 2 + (1u << 16));
+        storage.specialization_keys.reserve(storage.specialization_keys.size() * 2 + (1u << 18));
     }
 #define X(map) map.hack_share(on);
     HACK_MAPS(X)
@@ -2505,7 +2505,7 @@ Optional<Expression> BoundsCollector::take(Location at)
             index = array.variable_bound();
         } else {
             index = array.dependent_bound();
-            context.vla.dependent.append(index);
+            context.vla_dependent.append(index);
         }
         Expression bound = context.expression(index);
         result = context.sequenced(
@@ -2515,15 +2515,15 @@ Optional<Expression> BoundsCollector::take(Location at)
     return result;
 }
 
-bool Context::WrittenBounds::is_dependent_bound(ExpressionIndex bound) const
+bool Context::is_dependent_bound(ExpressionIndex bound) const
 {
-    return std::find(dependent.begin(), dependent.end(), bound) !=
-           dependent.end();
+    return std::find(vla_dependent.begin(), vla_dependent.end(), bound) !=
+           vla_dependent.end();
 }
 
-bool Context::WrittenBounds::is_refused_bound(ExpressionIndex bound) const
+bool Context::is_refused_bound(ExpressionIndex bound) const
 {
-    return std::find(refused.begin(), refused.end(), bound) != refused.end();
+    return std::find(vla_refused.begin(), vla_refused.end(), bound) != vla_refused.end();
 }
 
 bool BoundsCollector::any_variable() const
@@ -2539,7 +2539,7 @@ void BoundsCollector::refuse_dependent()
 {
     auto &written = context.vla.written;
     for (uint32_t i = mark; i < written.size(); i++)
-        context.vla.refused.append(written[i].as_array()->dependent_bound());
+        context.vla_refused.append(written[i].as_array()->dependent_bound());
     written.resize(mark);
 }
 

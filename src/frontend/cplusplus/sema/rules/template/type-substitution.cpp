@@ -272,8 +272,8 @@ Substituted<Type> Substitution::type_anew(Type pattern)
             ExpressionIndex written = array->dependent_bound();
             Optional<Expression> substituted;
             /* [ext:clang_vla]: written in a function body */
-            bool in_signature = context.vla.is_refused_bound(written);
-            if (in_signature || context.vla.is_dependent_bound(written)) {
+            bool in_signature = context.is_refused_bound(written);
+            if (in_signature || context.is_dependent_bound(written)) {
                 Analysed<Optional<VariableBound>> found =
                     Optional<VariableBound>();
                 if (in_signature)
