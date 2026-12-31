@@ -788,6 +788,7 @@ static bool read_library_crates(Unit &unit, const CompileOptions &options)
             unit.library = m;
     }
     VCHECK(unit.std_prelude && unit.library);
+    collect_items(unit);
     return true;
 }
 
@@ -850,9 +851,9 @@ static bool read_program(Unit &unit, const CompileOptions &options)
         if (unit.is_cut)
             return false;
     }
-    const bool is_right = collect_items(unit);
+    collect_items(unit);
     check_ambiguous(unit);
-    return is_right;
+    return true;
 }
 
 /* (a library's image has another compilation's) */

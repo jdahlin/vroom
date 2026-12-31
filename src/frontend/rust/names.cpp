@@ -512,23 +512,18 @@ namespace
 {
 
 /* the unit's items under their names, then what `use` adds, then the impls,
-   whose traits those names say */
+   whose traits those names say.  Only of what was read since the last time */
 class Collector
 {
   public:
-    explicit Collector(Unit &crate_unit) : unit(crate_unit)
+    explicit Collector(Unit &crate_unit)
+        : unit(crate_unit), done(crate_unit.named)
     {
     }
-    bool run();
+    void run();
 
   private:
     void name_items();
-    /* how many of the unit's have their names */
-    struct Named {
-        uint32_t modules = 0, adts = 0, aliases = 0, traits = 0, functions = 0,
-                 constants = 0;
-    };
-    Named done;
     Definitions &item(Module *m, Name name, Location at, Namespace n,
                       Visibility visibility);
     void adt(Adt *a);
@@ -555,6 +550,9 @@ class Collector
     bool names_compilers(const Import &i, uint32_t followed) const;
 
     Unit &unit;
+    Unit::Named &done;
+    /* the library has got a name, which its own `*`s may bind */
+    bool extends_library = false;
     /* a round of the imports named something new */
     bool changed = false;
     /* `use` binds what may not be named there */
@@ -565,6 +563,7 @@ class Collector
 Definitions &Collector::item(Module *m, Name name, Location at, Namespace n,
                              Visibility visibility)
 {
+    extends_library = extends_library || m->in_core;
     Definitions &d = *unit.define(m, name);
     if (d.has(n)) {
         /* (the later of them is wrong) */
@@ -1117,28 +1116,36 @@ void Collector::report(Import &i)
 
 void Collector::resolve_imports()
 {
+    for (uint32_t i = done.imports; i < unit.imports.size(); i++)
+        extends_library = extends_library || unit.imports[i]->in->in_core;
+    /* (the library's see nothing of a program's) */
+    uint32_t first = done.imports;
+    if (extends_library)
+        first = 0;
+    const List<Import *> open{.items = unit.imports.data() + first,
+                              .count = unit.imports.size() - first};
     /* (a round that names nothing new is the last; each other one settles an
        import, or what a `*` found that another import then hid) */
     size_t rounds = size_t{unit.imports.size()} * 2 + 2;
     takes_private = false;
     do {
         changed = false;
-        for (Import *i : unit.imports)
+        for (Import *i : open)
             if (!i->all)
                 import(*i);
-        for (Import *i : unit.imports)
+        for (Import *i : open)
             if (i->all)
                 import_all(*i);
     } while (changed && !unit.is_cut && --rounds);
     /* (what is private everywhere is so said, and bound after all) */
     takes_private = true;
-    for (Import *i : unit.imports)
+    for (Import *i : open)
         if (!i->all && !i->is_resolved && !imports_macro(unit, *i))
             import(*i);
     unit.refused_imports.clear();
-    for (Import *i : unit.imports)
+    for (Import *i : open)
         report(*i);
-    for (const Import *i : unit.imports)
+    for (const Import *i : open)
         if (i->is_refused)
             unit.refused_imports.push_back(i);
 }
@@ -1192,44 +1199,48 @@ void Collector::name_items()
     }
 }
 
-bool Collector::run()
+void Collector::run()
 {
+    const uint32_t first_trait = done.traits;
     name_items();
-    uint32_t kept = 0;
-    for (Trait *t : unit.traits)
-        if (!t->stands_for)
-            unit.traits[kept++] = t;
+    uint32_t kept = first_trait;
+    for (uint32_t i = first_trait; i < unit.traits.size(); i++)
+        if (!unit.traits[i]->stands_for)
+            unit.traits[kept++] = unit.traits[i];
     unit.traits.resize(kept);
+    done.traits = kept;
     resolve_imports();
     if (!unit.delegates_all.empty() && !unit.is_cut) {
-        done.traits = unit.traits.size();
         const uint32_t imports = unit.imports.size();
         expand_delegations(unit);
         name_items();
         if (unit.imports.size() != imports)
             resolve_imports();
     }
-    for (Trait *t : unit.traits)
-        check_supertraits(t, 0);
+    done.imports = unit.imports.size();
+    for (uint32_t i = first_trait; i < unit.traits.size(); i++)
+        check_supertraits(unit.traits[i], 0);
     resolve_delegations(unit);
-    unit.find_loaded_crates();
-    for (Impl *i : unit.impls)
-        impl(i);
-    for (Impl *i : unit.refusals)
-        refusal(i);
-    kept = 0;
-    for (Impl *i : unit.impls)
+    unit.find_loaded_crates(done.impls);
+    for (uint32_t i = done.impls; i < unit.impls.size(); i++)
+        impl(unit.impls[i]);
+    for (; done.refusals < unit.refusals.size(); done.refusals++)
+        refusal(unit.refusals[done.refusals]);
+    kept = done.impls;
+    for (uint32_t n = done.impls; n < unit.impls.size(); n++) {
+        Impl *i = unit.impls[n];
         if (i->trait || !i->trait_path || i->module->in_core)
             unit.impls[kept++] = i;
+    }
     unit.impls.resize(kept);
-    return true;
+    done.impls = kept;
 }
 
 } // namespace
 
-bool collect_items(Unit &unit)
+void collect_items(Unit &unit)
 {
-    return Collector(unit).run();
+    Collector(unit).run();
 }
 
 } // namespace rust

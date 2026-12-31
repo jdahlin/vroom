@@ -39,22 +39,24 @@ void Unit::note_crate(Module *scope, Name name)
     of->crates_named = pool.list(all);
 }
 
-void Unit::find_loaded_crates()
+void Unit::find_loaded_crates(uint32_t first_impl)
 {
     OwnedArray<Module *> found;
     root->is_loaded = true;
     found.push_back(root);
     for (size_t i = 0; i < found.size(); i++)
-        for (Module *named : found[i]->crates_named)
-            if (!named->is_loaded) {
-                named->is_loaded = true;
-                found.push_back(named);
+        for (Module *of : found[i]->crates_named)
+            if (!of->is_loaded) {
+                of->is_loaded = true;
+                found.push_back(of);
             }
-    size_t kept = 0;
-    for (Impl *i : impls)
+    uint32_t kept = first_impl;
+    for (uint32_t n = first_impl; n < impls.size(); n++) {
+        Impl *i = impls[n];
         if (!i->trait_path || i->module->in_core ||
             i->module->root()->is_loaded)
             impls[kept++] = i;
+    }
     impls.resize(kept);
 }
 

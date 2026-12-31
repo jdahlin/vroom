@@ -316,6 +316,12 @@ class Unit
     OwnedArray<Module *> modules;
     OwnedArray<Import *> imports;
     OwnedArray<UseTree> use_trees;
+    /* how many of them have been collected (collect_items) */
+    struct Named {
+        uint32_t modules = 0, adts = 0, aliases = 0, traits = 0, functions = 0,
+                 constants = 0, imports = 0, impls = 0, refusals = 0;
+    };
+    Named named;
     uint32_t uses = 0; /* how many `use`s were read */
     OwnedArray<NamedInPassing> named_in_passing;
     /* the crate's macros, and the rules of them that a call came to */
@@ -418,7 +424,8 @@ class Unit
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
     void note_crate(Module *scope, Name name);
-    void find_loaded_crates();
+    /* ... and the impls from first_impl on without those of the others */
+    void find_loaded_crates(uint32_t first_impl);
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;
@@ -669,7 +676,7 @@ Module *crate_on_demand(Unit &unit, Name name);
 void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
-bool collect_items(Unit &unit);
+void collect_items(Unit &unit);
 /* the functions of each `reuse Trait::*;`, once names are bound
    (parse-delegation.cpp) */
 void expand_delegations(Unit &unit);
