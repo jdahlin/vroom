@@ -156,6 +156,15 @@ static uint64_t fragment_base(as::Context *a, uint32_t frag)
             return a->variable_offsets_previous[rank];
         uint32_t first = a->variable_rank[as::variable_item_index(
             o, obj::elf_frag(o, frag)->sec)];
+        if (rank - first <= 12) { /* near its section's start: walked */
+            uint64_t near = 0;
+            for (uint32_t f = obj::elf_frag(o, frag)->sec; f != frag;) {
+                const obj::ElfFrag *p = obj::elf_frag(o, f);
+                near += p->size + (p->cont && p->aux ? a->variable_items[p->aux - 1].size : 0);
+                f = p->next;
+            }
+            return near;
+        }
         return as::variable_offset_sum(a, rank - 1) -
                as::variable_offset_sum(a, first - 1);
     }

@@ -515,18 +515,41 @@ void BackEnd::hack_order()
     walk(0);
     /* what no body names, by name */
     OwnedArray<uint32_t> rest;
+    OwnedArray<uint8_t> listed;
+    listed.resize_zeroed(u.symbols);
+    for (uint32_t i = 0; i < u.toplevel_count; i++)
+        listed[u.toplevel[i]] = 1;
     for (uint32_t s = hack_first_symbol; s < u.symbols; s++)
-        if (!of_symbol[s])
+        if (!of_symbol[s] && listed[s])
             rest.append(s);
-    std::sort(rest.data(), rest.data() + rest.size(), [&](uint32_t a, uint32_t b) {
+    const auto by_name = [&](uint32_t a, uint32_t b) {
         const auto x = cc::ast_builder_symbol_name(&unit, a), y = cc::ast_builder_symbol_name(&unit, b);
         return x == y ? a < b : x < y;
-    });
-    for (uint32_t s : rest) {
-        const uint32_t from = order.size();
+    };
+    /* what is written whether or not something names it, then what no body named */
+    OwnedArray<uint32_t> roots, others;
+    for (uint32_t s : rest)
+        if (codegen::hack_symbol_is_root(&unit, s))
+            roots.append(s);
+    std::sort(roots.data(), roots.data() + roots.size(), by_name);
+    const auto from_each = [&](const OwnedArray<uint32_t> &list) {
+        for (uint32_t s : list) {
+            const uint32_t from = order.size();
+            meet(s);
+            walk(from);
+        }
+    };
+    from_each(roots);
+    for (uint32_t s : rest)
+        if (!of_symbol[s])
+            others.append(s);
+    std::sort(others.data(), others.data() + others.size(), by_name);
+    from_each(others);
+    /* (named by nothing and listed nowhere: never written) */
+    for (uint32_t s = hack_first_symbol; s < u.symbols; s++)
         meet(s);
-        walk(from);
-    }
+    if (getenv("HACK_ROUNDS"))
+        fprintf(stderr, "order: %u symbols, %u roots, %u others sorted by name\n", u.symbols, roots.size(), others.size());
     for (uint32_t i = 0; i < u.strings; i++)
         if (!of_string[i])
             of_string[i] = ++strings;

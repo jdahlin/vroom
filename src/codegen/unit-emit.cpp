@@ -703,6 +703,8 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
     return false;
 }
 
+bool hack_symbol_is_root(cc::Unit *c, uint32_t s) { return codegen_symbol_is_root(c, s); }
+
 VFORMAT(2, 3)
 void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
@@ -1324,7 +1326,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             unit.float_facts[s] = CodegenFloatFactBad;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
-    unit.once = codegen_function_once_flags(c);
+    if (!hack_symbols_ranked || o->opt >= 1)
+        unit.once = codegen_function_once_flags(c);
     if (o->opt >= 1)
         unit.unwritten_statics = codegen_unwritten_statics(c);
     if (unit.once)

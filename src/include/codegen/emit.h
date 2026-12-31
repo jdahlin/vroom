@@ -35,6 +35,7 @@ const char *codegen_built_unit_read(cc::Unit *c, const char *bytes, size_t n);
 cc::Unit *codegen_built_unit_reread(cc::Unit *c);
 /* the unit and its prebuilt functions freed */
 void codegen_built_unit_close(cc::Unit *c);
+bool hack_symbol_is_root(cc::Unit *c, uint32_t s);
 /* the functions built as VIR in place of their symbols' bodies, made at the first call */
 gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Unit *c,
                                                    vir::Target target);
