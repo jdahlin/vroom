@@ -2604,11 +2604,11 @@ const uint32_t *PrebuiltFunctions::signature(uint32_t s) const
     return &signatures[signature_starts[s] - 1];
 }
 
-void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
+void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function &f,
                                     uint32_t cost)
 {
     const uint32_t at = by_symbol[s] - 1;
-    vir::function_store(&unit, at, f);
+    vir::function_put(&unit, at, f);
     returns_twice[at] = 0;
     optimized_costs[at] = cost;
     inline_costs[at] = vir::inline_cost(&unit.functions[at]);

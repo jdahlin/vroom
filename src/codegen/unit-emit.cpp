@@ -403,6 +403,67 @@ static void codegen_measure_slot_run(void *arg, size_t i)
     codegen_slot_run(slot.context->unit, codegen_measures_run, &slot);
 }
 
+/* one step of the functions reduced (virbuild_reductions_order), by the
+   contexts' threads, each taking the next one */
+struct CodegenReductions {
+    CodegenContext *contexts;
+    const uint32_t *symbols;
+    ReducedFunction *made;
+    uint32_t count;
+    std::atomic<uint32_t> next;
+};
+
+struct CodegenReductionSlot {
+    CodegenReductions *step;
+    CodegenContext *context;
+};
+
+static void codegen_reductions_run(void *arg)
+{
+    auto *slot = static_cast<CodegenReductionSlot *>(arg);
+    CodegenReductions *step = slot->step;
+
+    for (uint32_t i = 0; (i = step->next.fetch_add(
+                              1, std::memory_order_relaxed)) < step->count;)
+        codegen::virbuild_function_reduce(slot->context, step->symbols[i],
+                                          &step->made[i]);
+}
+
+static void codegen_reduction_slot_run(void *arg, size_t i)
+{
+    auto *step = static_cast<CodegenReductions *>(arg);
+    CodegenReductionSlot slot = {.step = step, .context = &step->contexts[i]};
+
+    codegen_slot_run(slot.context->unit, codegen_reductions_run, &slot);
+}
+
+static void codegen_functions_reduce(cc::Unit *c, CodegenContext *contexts,
+                                     int threads, bool all)
+{
+    common::Owned<common::vector<uint32_t>> order, ends;
+    codegen::virbuild_reductions_order(&contexts[0], all, &order, &ends);
+    uint32_t first = 0;
+    for (const uint32_t end : ends) {
+        const uint32_t count = end - first;
+        common::AutoFree made = static_cast<ReducedFunction *>(
+            calloc(size_t{count} + 1, sizeof(ReducedFunction)));
+        if (!made)
+            common::out_of_memory();
+        CodegenReductions step = {.contexts = contexts,
+                                  .symbols = &order[first],
+                                  .made = made,
+                                  .count = count,
+                                  .next = 0};
+        const int width = static_cast<int>(
+            std::min(count, static_cast<uint32_t>(threads)));
+        port::task_parallel_for(static_cast<size_t>(width), width,
+                                codegen_reduction_slot_run, &step, 0);
+        for (uint32_t i = 0; i < count; i++)
+            codegen::virbuild_reduced_keep(c, &made[i]);
+        first = end;
+    }
+}
+
 /* The functions in the order clang emits them: a function that is emitted only because something
  * refers to it (an inline or template function, a static one: clang's deferred declarations)
  * follows the first function that refers to it, depth first, in the order of that function's
@@ -994,8 +1055,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
         o->opt >= 1 && o->optimize.inlining) {
         /* (C++'s small functions gain from the passes a second time) */
-        codegen::virbuild_functions_reduce(&ctx[0],
-                                           only_reduces || c->from_ast_builder);
+        codegen_functions_reduce(c, ctx, nthr,
+                                 only_reduces || c->from_ast_builder);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
         unit.once =

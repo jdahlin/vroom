@@ -937,8 +937,8 @@ class PrebuiltFunctions
     {
         return are_reduced;
     }
-    /* f, s's function reduced, in its place, and its cost */
-    void reduced_set(uint32_t s, const vir::Function *f, uint32_t cost);
+    /* f, a vir::function_copy of s's function reduced, in its place, and its cost */
+    void reduced_set(uint32_t s, const vir::Function &f, uint32_t cost);
     void optimized_cost_set(uint32_t s, uint32_t cost)
     {
         optimized_costs[by_symbol[s] - 1] = cost;

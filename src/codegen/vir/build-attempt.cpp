@@ -556,20 +556,37 @@ void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
     e->vir_try = false;
 }
 
-/* s's function with what it calls inlined, optimized and kept in its place;
-   as it was where that fails */
-static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
+/* s's function with what it calls inlined and optimized, for
+   virbuild_reduced_keep; as it was where that fails */
+void virbuild_function_reduce(CodegenContext *e, uint32_t s,
+                              ReducedFunction *made)
 {
-    auto *c = e->compile_context;
-    const uint32_t cost =
-        std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
-    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed()) {
-        c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
+    e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
+    e->vir_failure_reason = nullptr;
+    made->symbol = s;
+    made->cost = std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
+    made->is_reduced = made->cost != UINT32_MAX - 1 && !e->vir_failure_reason &&
+                       !vir::is_failed();
+    if (made->is_reduced) {
+        vir::slot_places_pack(&e->vir_builder->f);
+        vir::function_copy(&made->function, &e->vir_builder->f);
+        debug_function_words(e, made->debug_words);
+    }
+    e->vir_failure_reason = nullptr;
+    e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
+}
+
+void virbuild_reduced_keep(cc::Unit *c, ReducedFunction *made)
+{
+    gen::PrebuiltFunctions &functions = *c->prebuilt_functions;
+    if (!made->is_reduced) {
+        functions.optimized_cost_set(made->symbol, UINT32_MAX - 1);
         return;
     }
-    vir::slot_places_pack(&e->vir_builder->f);
-    c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
-    debug_function_save(e, s);
+    functions.reduced_set(made->symbol, made->function, made->cost);
+    if (!made->debug_words.empty())
+        functions.debug_state_set(made->symbol, made->debug_words);
+    made->debug_words.release();
 }
 
 /* whether a call of C's function s may be inlined at all, whatever the site: else it is optimized once, when it is
@@ -611,7 +628,9 @@ static void virbuild_copied_find(const CodegenContext *e,
     }
 }
 
-void virbuild_functions_reduce(CodegenContext *e, bool all)
+void virbuild_reductions_order(const CodegenContext *e, bool all,
+                               common::vector<uint32_t> *order,
+                               common::vector<uint32_t> *ends)
 {
     const codegen::gen::PrebuiltFunctions &functions =
         *e->compile_context->prebuilt_functions;
@@ -620,21 +639,25 @@ void virbuild_functions_reduce(CodegenContext *e, bool all)
        that it calls, but one of those that is on the way to it */
     struct Visit {
         uint32_t symbol, next;
+        uint32_t step; /* behind the steps of the callees seen so far */
     };
     common::AutoFree way =
         static_cast<Visit *>(malloc((size_t{span} + 1) * sizeof(Visit)));
     common::AutoFree seen = static_cast<uint8_t *>(calloc(size_t{span} + 1, 1));
-    if (!way || !seen)
+    /* the first step that finds a function as it stays; 0 also on the way */
+    common::AutoFree ready = static_cast<uint32_t *>(
+        calloc(size_t{span} + 1, sizeof(uint32_t)));
+    if (!way || !seen || !ready)
         common::out_of_memory();
     common::Owned<common::vector<uint8_t>> copied;
     if (!all)
         virbuild_copied_find(e, &copied);
-    e->vir_try = e->measures_inline_cost = e->reduces_functions = true;
+    common::Owned<common::vector<uint32_t>> found, steps;
     for (uint32_t root = 0; root < span; root++) {
         uint32_t depth = 0;
         if (functions.find(root) && !seen[root]) {
             seen[root] = 1;
-            way[depth++] = {.symbol = root, .next = 1};
+            way[depth++] = {.symbol = root, .next = 1, .step = 0};
         }
         while (depth) {
             Visit &at = way[depth - 1];
@@ -642,25 +665,47 @@ void virbuild_functions_reduce(CodegenContext *e, bool all)
             uint32_t callee = span;
             while (callee == span && at.next < f->constant_count) {
                 const vir::Insn &in = f->insns[at.next++];
-                if (in.op == vir::Op::Symaddr && in.a < span && !seen[in.a] &&
-                    functions.find(in.a))
+                if (in.op != vir::Op::Symaddr || in.a >= span)
+                    continue;
+                if (!seen[in.a] && functions.find(in.a))
                     callee = in.a;
+                else
+                    common::keep_max(at.step, ready[in.a]);
             }
             if (callee != span) {
                 seen[callee] = 1;
-                way[depth++] = {.symbol = callee, .next = 1};
+                way[depth++] = {.symbol = callee, .next = 1, .step = 0};
                 continue;
             }
             /* (once: a unit is emitted in several rounds) */
-            e->vir_failure_reason = nullptr;
-            if ((all || copied[at.symbol]) &&
-                functions.optimized_cost(at.symbol) == UINT32_MAX)
-                virbuild_function_reduce(e, at.symbol);
+            const uint32_t step = at.step;
+            const bool is_reduced =
+                (all || copied[at.symbol]) &&
+                functions.optimized_cost(at.symbol) == UINT32_MAX;
+            ready[at.symbol] = step + static_cast<uint32_t>(is_reduced);
+            if (is_reduced) {
+                found.push_back(at.symbol);
+                steps.push_back(step);
+                while (ends->size() <= step)
+                    ends->push_back(0);
+                (*ends)[step]++;
+            }
             depth--;
+            if (depth)
+                common::keep_max(way[depth - 1].step, ready[at.symbol]);
         }
     }
-    e->vir_failure_reason = nullptr;
-    e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
+    /* by step, and as found within one */
+    uint32_t total = 0;
+    common::Owned<common::vector<uint32_t>> places;
+    for (uint32_t &end : *ends) {
+        places.push_back(total);
+        total += end;
+        end = total;
+    }
+    order->resize(total);
+    for (uint32_t i = 0; i < total; i++)
+        (*order)[places[steps[i]]++] = found[i];
 }
 
 /* the symbols the function refers to are emitted, as the walker notes each one

@@ -1840,6 +1840,9 @@ void codegen_debug_function_begin(CodegenContext *e);
 void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
 /* the context's -g state kept with the function's VIR, and the context's again; false: none was kept */
 void debug_function_save(CodegenContext *e, uint32_t function);
+/* what debug_function_save keeps; empty without -g */
+void debug_function_words(const CodegenContext *e,
+                          common::vector<uint32_t> &words);
 bool debug_function_load(CodegenContext *e, uint32_t function);
 /* the source places of a call inlined on VIR (debug-saved.cpp) */
 class DebugCopy final : public vir::CopyLocations
@@ -2016,8 +2019,26 @@ void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 void virbuild_circles_find(const cc::Unit *c,
                                  common::vector<uint8_t> *circles);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
-/* all: also those of which this unit makes no copy (they are for other units) */
-void virbuild_functions_reduce(CodegenContext *e, bool all);
+/* a function that virbuild_function_reduce made */
+struct ReducedFunction {
+    vir::Function function; /* vir::function_copy's */
+    common::vector<uint32_t> debug_words;
+    uint32_t symbol, cost;
+    bool is_reduced; /* else it stays as it was */
+};
+/* before any function is compiled: each function a front end built is
+   optimized with what it calls inlined, those it calls first.  The functions
+   to reduce, in steps: step i's end at ends[i] in `order`, and a step's are
+   reduced from what the steps before it left, so by any number of threads and
+   in any order; virbuild_reduced_keep puts them in their places, on one
+   thread, when all of the step are made.  `all`: also those that no function
+   of the unit may have a copy of */
+void virbuild_reductions_order(const CodegenContext *e, bool all,
+                               common::vector<uint32_t> *order,
+                               common::vector<uint32_t> *ends);
+void virbuild_function_reduce(CodegenContext *e, uint32_t s,
+                              ReducedFunction *made);
+void virbuild_reduced_keep(cc::Unit *c, ReducedFunction *made);
 /* C's function s walked to VIR and kept in c->prebuilt_functions, as another front end's are, so that its calls are
    inlined there; one that cannot be is walked when it is compiled */
 bool virbuild_function_save(CodegenContext *e, uint32_t s);

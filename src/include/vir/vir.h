@@ -1449,6 +1449,10 @@ void function_load(
         i); /* into the thread's context (invalidates the current function) */
 void function_store(vir::Unit *u, uint32_t i,
                     const vir::Function *f); /* replace copy i */
+/* a malloc'ed copy of f in d, which another thread's function_put may take */
+void function_copy(vir::Function *d, const vir::Function *f);
+/* the copy d in the place of copy i, which is freed */
+void function_put(vir::Unit *u, uint32_t i, const vir::Function &d);
 uint32_t
 unit_symbol_intern(vir::Unit *u, const char *name,
                    size_t n); /* find or add (kind SymbolKind::Undeclared) */
