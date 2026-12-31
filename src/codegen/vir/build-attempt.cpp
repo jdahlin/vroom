@@ -186,6 +186,9 @@ static constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
 /* ... at -O3, as clang's 250, and its 525 for a call that a loop of a loop has */
 static constexpr uint32_t INLINE_COST_AGGRESSIVE_MAX = 50;
 static constexpr uint32_t INLINE_COST_HOT_MAX = 105;
+/* ... and for a call that takes this many percent of the time that its caller and its callee take together: a wrapper's, whose
+   callee does little on its usual way (gcc's inline-min-speedup, 15 at -O3) */
+static constexpr uint64_t INLINE_SPEEDUP_MIN = 15;
 /* what a call saves of its callee is asked up to this many times the largest */
 static constexpr uint32_t INLINE_SITE_FACTOR = 4;
 /* ... of a call in a cold block, where only size counts: about what the call takes (clang's
@@ -242,6 +245,19 @@ static bool virbuild_inline_only_call(void *context, uint32_t s)
            y.storage == cc::AstStorageClass::Static && !y.attributes->used;
 }
 
+/* without the call at site, of s, its caller is faster by INLINE_SPEEDUP_MIN */
+static bool virbuild_inline_speeds_up(const cc::Unit *c, uint32_t s,
+                                      const vir::CallSite &site)
+{
+    const uint32_t callee_time = c->prebuilt_functions->optimized_time(s);
+    if (!site.frequency || callee_time == UINT32_MAX)
+        return false;
+    const uint64_t caller_time =
+        site.caller_time * vir::BLOCK_FREQUENCY_ENTRY / site.frequency;
+    return vir::CALL_TIME * 100 >=
+           INLINE_SPEEDUP_MIN * (caller_time + callee_time);
+}
+
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
                                                    const vir::CallSite *site)
 {
@@ -283,7 +299,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     }
     if (e->unit->options->opt >= 3) {
         common::keep_max(optimized_max, INLINE_COST_AGGRESSIVE_MAX);
-        if (site && site->hot)
+        if (site && (site->hot || virbuild_inline_speeds_up(c, s, *site)))
             optimized_max = INLINE_COST_HOT_MAX;
     }
     /* (a rare path stays out of a caller that may be inlined itself, which its only copy would make too large;
@@ -540,15 +556,29 @@ uint32_t virbuild_pass_row(const char *name)
    them, and selects of its diamonds (a minimum is one instruction): a small
    vector or iterator class's functions are ten times that as the front end
    builds them */
-static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
+struct OptimizedCost {
+    uint32_t size =
+        UINT32_MAX; /* vir::inline_optimized_cost; UINT32_MAX: it could not be compiled */
+    uint32_t time = UINT32_MAX; /* vir::expected_time */
+};
+
+static OptimizedCost virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
     uint32_t made = 0;
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s, &made) ||
         !virbuild_function_emit(e, virbuild_pass_row("canon"),
                                 virbuild_pass_row("if-conversion") + 1))
-        return UINT32_MAX;
-    return vir::inline_optimized_cost(&e->vir_builder->f);
+        return {};
+    vir::Function *f = &e->vir_builder->f;
+    OptimizedCost cost = {
+        .size = std::min(vir::inline_optimized_cost(f), UINT32_MAX - 1)};
+    common::Owned<common::vector<uint64_t>> frequency;
+    frequency.resize(f->block_count);
+    if (vir::block_frequencies(f, frequency.data()))
+        cost.time = static_cast<uint32_t>(std::min(
+            vir::expected_time(f, frequency.data()), uint64_t{UINT32_MAX - 1}));
+    return cost;
 }
 
 void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
@@ -563,8 +593,10 @@ void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
     e->vir_try = true;
     e->measures_inline_cost = true;
     e->vir_failure_reason = nullptr;
+    const OptimizedCost cost = virbuild_optimized_cost(e, s);
     c->prebuilt_functions->optimized_cost_set(
-        s, std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1));
+        s, std::min(cost.size, UINT32_MAX - 1));
+    c->prebuilt_functions->optimized_time_set(s, cost.time);
     e->vir_failure_reason = nullptr;
     e->measures_inline_cost = false;
     e->vir_try = false;
@@ -575,14 +607,14 @@ void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s)
 static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
 {
     auto *c = e->compile_context;
-    const uint32_t cost =
-        std::min(virbuild_optimized_cost(e, s), UINT32_MAX - 1);
-    if (cost == UINT32_MAX - 1 || e->vir_failure_reason || vir::is_failed()) {
+    const OptimizedCost cost = virbuild_optimized_cost(e, s);
+    if (cost.size == UINT32_MAX || e->vir_failure_reason || vir::is_failed()) {
         c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
         return;
     }
     vir::slot_places_pack(&e->vir_builder->f);
-    c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
+    c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost.size);
+    c->prebuilt_functions->optimized_time_set(s, cost.time);
     debug_function_save(e, s);
 }
 

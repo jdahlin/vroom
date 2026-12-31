@@ -968,6 +968,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
         common::out_of_memory();
     if (!vir::block_frequencies(f, frequency))
         return 0;
+    const uint64_t caller_time = vir::expected_time(f, frequency);
     for (uint32_t b = 0; b < f->block_count && count < max; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count && count < max;
@@ -985,7 +986,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                         frequency[b] <
                             vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR,
                 .hot = frequency[b] >=
-                       vir::BLOCK_FREQUENCY_ENTRY * HOT_SITE_FACTOR};
+                       vir::BLOCK_FREQUENCY_ENTRY * HOT_SITE_FACTOR,
+                .frequency = frequency[b],
+                .caller_time = caller_time};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
@@ -1488,6 +1491,29 @@ uint32_t site_accesses(const vir::CallSite &site, const vir::Function *g)
 }
 
 } // namespace
+
+uint64_t expected_time(const vir::Function *g, const uint64_t *frequency)
+{
+    uint64_t time = 0;
+    for (uint32_t b = 0; b < g->block_count; b++) {
+        const vir::Block &block = g->blocks[b];
+        uint64_t once = 0;
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            if (leaves_nothing(g, i) || is_free(g, in))
+                continue;
+            once += TIME_ONE;
+            if (vir::op_is_call(in.op))
+                once += CALL_TIME - TIME_ONE;
+        }
+        /* (a loop of loops: far above what any limit asks) */
+        constexpr uint64_t ROUNDS_MAX = uint64_t{1} << 40;
+        time += once * std::min(frequency[b], ROUNDS_MAX) /
+                vir::BLOCK_FREQUENCY_ENTRY;
+    }
+    return time;
+}
 
 uint32_t inline_cost(const vir::Function *g)
 {

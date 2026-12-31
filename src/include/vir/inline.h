@@ -22,6 +22,9 @@ struct CallSite {
     bool cold = false;
     /* it runs sixty times and more for each call of f: in a loop of a loop */
     bool hot = false;
+    /* how often it runs for each call of f, in parts of BLOCK_FREQUENCY_ENTRY, and f's expected_time.  0: not known */
+    uint64_t frequency = 0;
+    uint64_t caller_time = 0;
 };
 
 /* the source locations of a copy's instructions: a debugger shows the call as one the callee is in */
@@ -84,6 +87,12 @@ uint32_t inline_cost(const vir::Function *g);
    loads and stores of the caller's variables whose addresses it passes: they are values then */
 uint32_t inline_optimized_cost(const vir::Function *g,
                                const vir::CallSite *site = nullptr);
+
+/* the instructions g runs in one call, in parts of TIME_ONE, estimated: what inline_optimized_cost counts of each block, as
+   often as `frequency` (block_frequencies) says the block runs.  A call is CALL_TIME, whatever it calls */
+inline constexpr uint64_t TIME_ONE = 16;
+inline constexpr uint64_t CALL_TIME = 10 * TIME_ONE;
+uint64_t expected_time(const vir::Function *g, const uint64_t *frequency);
 
 /* f's `unwind`s are `resume`s: f is compiled now, and copied nowhere any more.  The selector's
    load goes with it */
