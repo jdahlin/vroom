@@ -1,0 +1,13 @@
+# known-failures.txt's rows for arm64 alone.
+
+# clang 23 fails them too: they expect of long double x86's 80 bits, and arm64 Linux has 128
+libs/geometry/test/algorithms/detail/algorithms_approximately_equals
+libs/geometry/test/algorithms/overlay/algorithms_get_clusters
+libs/geometry/test/strategies/strategies_douglas_peucker
+# clang 23 fails them too: wrong angles and areas of double, with -ffp-contract=off, -fsigned-char and at -O0 as well (GCC
+# 15 has formulas_direct's 108 errors like clang and v++).  Why is not known
+libs/geometry/test/algorithms/area/algorithms_area_geo
+libs/geometry/test/algorithms/area/algorithms_area_sph_geo
+libs/geometry/test/algorithms/buffer/algorithms_buffer_geo_spheroid
+libs/geometry/test/formulas/formulas_direct
+libs/geometry/test/formulas/formulas_inverse_karney

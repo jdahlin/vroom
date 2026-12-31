@@ -42,6 +42,12 @@ file(MAKE_DIRECTORY "${dir}/include")
 file(CREATE_LINK "${CURRENT_INSTALLED_DIR}/include/nlohmann" "${dir}/include/nlohmann" SYMBOLIC)
 
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/known-failures.txt" known_failures REGEX "^[^# ]")
+# (those of one architecture)
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/known-failures-${VCPKG_TARGET_ARCHITECTURE}.txt")
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/known-failures-${VCPKG_TARGET_ARCHITECTURE}.txt" architecture_failures
+        REGEX "^[^# ]")
+    list(APPEND known_failures ${architecture_failures})
+endif()
 set(may_pass ${known_failures})
 list(FILTER may_pass INCLUDE REGEX "^[?] ")
 list(TRANSFORM may_pass REPLACE "^[?] " "")

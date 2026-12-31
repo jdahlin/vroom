@@ -84,7 +84,7 @@ vcpkg_configure_gn(
 )
 vcpkg_install_gn(
     SOURCE_PATH "${SOURCE_PATH}"
-    TARGETS d8
+    TARGETS :d8 # (`gn desc` is asked for //:d8, the target of the root BUILD.gn)
 )
 # V8's own tests of the language, the compilers and WebAssembly: about 9,400 (two minutes on six cores).  The runner's exit
 # status says whether one failed
