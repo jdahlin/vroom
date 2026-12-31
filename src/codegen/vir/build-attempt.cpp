@@ -404,8 +404,10 @@ static void thread_locals_locate(cc::Unit *c, vir::Function *f)
 
 /* s's function as the front end built it, and the state the walker would set;
    false: it built none */
+static HackPhase h_load{"load"}, h_again{"emit-reduced"};
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
 {
+    HackIn hack_in{h_load};
     cc::Unit *c = e->compile_context;
     if (!c->prebuilt_functions)
         return false;
@@ -462,8 +464,10 @@ static bool virbuild_prebuilt_inline(CodegenContext *e, uint32_t s,
     return done;
 }
 
+static HackPhase h_inline{"inline"};
 static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
 {
+    HackIn hack_in{h_inline};
     *made = 0;
     cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
@@ -582,7 +586,7 @@ static bool hack_function_emit(CodegenContext *e, uint32_t first, uint32_t end)
         met[count++] = e->walk_state->function_symbol;
         key.add(end); key.add(f->flags); key.add(f->personality); key.add(f->signature);
         key.add(f->insn_count); key.add(f->constant_count); key.add(f->block_count); key.add(f->extra_count); key.add(f->slot_count);
-        key.add(e->callee_found);
+        key.add(e->callee_found); key.add(e->hack_reduced);
         for (uint32_t i = 0; i < f->insn_count; i++) {
             const vir::Insn &in = f->insns[i];
             if (in.op == vir::Op::Data)
@@ -992,8 +996,14 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
        here, as to the walker's, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return true;
-    if (!hack_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
-        !e->vir_failure_reason)
+    const uint32_t cost = e->compile_context->prebuilt_functions->optimized_cost(s);
+    e->hack_reduced = !made && cost < UINT32_MAX - 1 && e->unit->options->opt >= 2;
+#ifdef HACK_TIMED
+    h_again.n += e->hack_reduced;
+#endif
+    const bool emitted = hack_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX);
+    e->hack_reduced = false;
+    if (!emitted && !e->vir_failure_reason)
         e->vir_failure_reason = virbuild_failure(VirbuildFailureBuildFailed);
     return true;
 }

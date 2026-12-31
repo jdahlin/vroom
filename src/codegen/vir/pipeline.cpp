@@ -227,6 +227,8 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     /* (LLVM's inliner stops at as many rounds of calls that became direct) */
     constexpr uint32_t RESTART_MAX = 4;
     uint32_t restarts = 0;
+    uint32_t hack_until =
+        e->hack_reduced ? virbuild_pass_row("if-conversion") : 0;
 
     for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
@@ -246,6 +248,9 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
         /* (with BelowO2: -O1 alone; a required row too is for what -O1 leaves it) */
         if (e->unit->options->opt == 0 && (p->flags & VirbuildPassFlagFromO1))
             continue;
+        if (hack_until && i <= hack_until &&
+            !(p->flags & (VirbuildPassFlagOwnForm | VirbuildPassFlagsTarget)))
+            continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
         if ((p->flags & VirbuildPassFlagOwnForm) && e->reduces_functions)
@@ -263,6 +268,8 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
+        if (changed) /* (what the reduction did not see: the rest is of use again) */
+            hack_until = 0;
         if (changed && (p->flags & VirbuildPassFlagRestart) &&
             restarts < RESTART_MAX) {
             restarts++;

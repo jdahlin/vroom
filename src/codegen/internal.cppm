@@ -945,6 +945,7 @@ struct CodegenContext {
     bool
         vir_try; /* the VIR walker runs: an error is not reported, it makes the function fall back */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    bool hack_reduced; /* HACK: the function is as its reduction left it */
     bool measures_inline_cost;      /* virbuild_inline_cost_measure */
     bool reduces_functions;         /* virbuild_functions_reduce */
     bool saves_functions;           /* virbuild_function_save */
