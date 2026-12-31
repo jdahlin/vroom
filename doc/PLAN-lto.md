@@ -202,9 +202,25 @@ a program):
 | gcc 15 | -2.6% | -0.3% | -3.4% | -4.0% | -1.4% | -0.2% | -2.0% |
 
 gcc is 0.6% ahead in the mean.  How much of it is main's is not measured.  The dictionary lookup lost 7 of 27 stores to the stack,
-which `js` does not show in cycles: 0.6% fewer instructions and 2.6% fewer stores, still 5% and 11% more than gcc's.  `lst` makes 0.9%
-more branches than before; not looked into.  Left in the lookup: the key is reloaded from the stack each probe, because registers go to values
+which `js` does not show in cycles: 0.6% fewer instructions and 2.6% fewer stores, still 5% and 11% more than gcc's.  `lst` made 0.9%
+more branches than before: `thread-branches` split the interval tests of `PyLong_FromLong`.  With that mended it runs 0.6% fewer instructions
+(a round 1828, 1840 before), but its cycles stay (+0.6%, standard error 0.35%); the mean is -1.8%, gcc's -2.4% in the same run.  Left in the lookup: the key is reloaded from the stack each probe, because registers go to values
 that live across the comparison call, which gcc takes to be unlikely.
+
+Where the cycles go, by hardware counters (Zen 5, 8 dispatch slots a cycle; 24 random orders, one run each):
+
+| | `js` v++, gcc | `cp` v++, gcc | `nb` v++, gcc | `ob` v++, gcc | `co` v++, gcc | `lst` v++, gcc |
+|---|---|---|---|---|---|---|
+| slots without instructions to run (front end) | 44%, 41% | 50%, 48% | 17%, 22% | 12%, 9% | 14%, 16% | 11%, 9% |
+| slots waiting for data or units (back end) | 5%, 7% | 6%, 6% | 29%, 22% | 25%, 25% | 27%, 20% | 28%, 24% |
+| wrong guesses, M | 1.38, 1.35 | 0.62, 0.62 | 0.66, 1.28 | 0.35, 0.40 | 1.12, 1.25 | 0.35, 0.35 |
+| taken branches, M | 184, 170 | 172, 164 | 193, 197 | 218, 222 | 122, 127 | 300, 306 |
+| loads fed by a store under way, M | 123, 109 | 103, 108 | 216, 188 | 169, 182 | 104, 100 | 250, 224 |
+
+`js` and `cp`, where gcc leads most, wait for code.  In `js` the front end costs v++ 20 M cycles more than gcc and the back end 6 M fewer; the gap
+is 16 M.  It is not the caches of data, wrong guesses or the amount of hot code (90% of the samples are in 30 KB with both, of a 32 KB
+instruction cache): v++ has 8% (`js`) and 5% (`cp`) more taken branches.  By function, `js`: `long_to_decimal_string_internal` (13.1 M
+against 10.5) and `py_encode_basestring_ascii` (6.0, 4.4).  The other four wait for the back end, `lst` and `nb` with more loads fed by stores.
 
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:
