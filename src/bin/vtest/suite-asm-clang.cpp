@@ -218,16 +218,20 @@ char *asm_clang_render(const char *base, const char *path)
         if (run && strstr(run, "not %clang_cc1"))
             clang_rejects = true;
         if (verify && verify[7] == '=') {
-            char *prefixes = text_format(
-                "%.*s", static_cast<int>(strcspn(verify + 8, " \t")),
-                verify + 8);
-            for (char *word = strtok(prefixes, ","); word;
-                 word = strtok(nullptr, ","))
-                if (strstr(source, text_format("%s-error", word))) {
+            /* (not strtok: the cases are judged on several threads) */
+            const char *word = verify + 8;
+            for (;;) {
+                const size_t length = strcspn(word, ", \t\n");
+                const char *marker =
+                    text_format("%.*s-error", static_cast<int>(length), word);
+                if (length && strstr(source, marker)) {
                     clang_rejects = true;
-                    expected_error_lines(source, text_format("%s-error", word),
-                                         false, &expected);
+                    expected_error_lines(source, marker, false, &expected);
                 }
+                if (word[length] != ',')
+                    break;
+                word += length + 1;
+            }
         } else if (strstr(source, "expected-error")) {
             clang_rejects = true;
             expected_error_lines(source, "expected-error", false, &expected);
