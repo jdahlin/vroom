@@ -557,7 +557,9 @@ static void finish(Reading &reading, std::string_view triple,
     preprocessor.embed_directories =
         storage.array_copy<std::string_view>(reading.embed_directories);
     preprocessor.shown_prefixes =
-        storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
+        storage.array_copy<common::PathPrefix>(reading.shown_prefixes);
+    reading.settings().debug.prefixes =
+        storage.array_copy<common::PathPrefix>(reading.debug_prefixes);
     invocation.cxx_library_directories =
         storage.array_copy<std::string_view>(reading.cxx_library_directories);
     preprocessor.missing_headers_taken = reading.missing_headers;

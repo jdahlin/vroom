@@ -222,12 +222,8 @@ inline uint32_t symbol_section(const ld::Object *o, const ld::ElfSymbol *y)
     return y->st_shndx;
 }
 
-/* ld_compact_relocations_expand */
-enum CrelResult {
-    LdCrelNone,
-    LdCrelExpanded,
-    LdCrelInvalid,
-};
+/* an object in a form that is read once: did it get a copy in the usual one? */
+enum class Rewritten : uint8_t { No, Yes, Invalid /* and said why */ };
 
 enum {
     LdSectionKindNone,
@@ -1195,8 +1191,12 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
 void object_parse(void *arg, size_t i);
 
 /* compact-relocations.c */
-ld::CrelResult compact_relocations_expand(ld::Context *ctx,
+ld::Rewritten compact_relocations_expand(ld::Context *ctx,
                                                 ld::Object *o);
+ld::ElfSectionHeader *object_copy(const ld::Object *o, uint8_t *copy);
+void object_replace(ld::Object *o, const uint8_t *copy, size_t size);
+/* compressed-sections.cpp */
+ld::Rewritten compressed_sections_expand(ld::Context *ctx, ld::Object *o);
 void object_unmap(ld::Object *o);
 /* input-sections.c */
 void input_sections_fill(void *arg, size_t i);

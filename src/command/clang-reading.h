@@ -174,7 +174,7 @@ struct Reading : CommandReading {
     List<std::string_view> embed_directories;
     List<std::string_view> prefixes; /* -B */
     List<vroom::ModuleSource> modules;
-    List<vroom::PathPrefix> shown_prefixes;
+    List<common::PathPrefix> shown_prefixes, debug_prefixes;
     List<std::string_view> builtins_disabled;
     List<vroom::WarningChoice> warnings;
     List<std::string_view> expected_prefixes; /* -verify */

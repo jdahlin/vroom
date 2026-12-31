@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include "common/message.h"
 #include "obj/obj.h"
+#include "common/path-prefix.h"
 
 namespace as
 {
@@ -51,8 +52,11 @@ void no_executable_stack_set(as::Context *a, bool on);
 /* -g as clang -c of a .s: the line table knows the compilation directory (cc1as's
  * -fdebug-compilation-dir with -debug-info-kind), and a source without .file N gets MC's debug
  * information for assembler sources (a row per instruction, a compile unit with a DW_TAG_label per
- * label, .debug_aranges); NULL: no -g */
-void debug_directory_set(as::Context *a, const char *dir);
+ * label, .debug_aranges); NULL: no -g.  `prefixes` (which live as long): what its paths are shown
+ * with */
+void debug_directory_set(
+    as::Context *a, const char *dir,
+    common::VspanRange<const common::PathPrefix> prefixes = {});
 /* .incbin puts nothing in the object: for one whose symbols alone are read (codegen/link-unit.cpp) */
 void included_bytes_omit(as::Context *a, bool omit);
 /* that compile unit's DW_AT_producer (cc1as's -dwarf-debug-producer); NULL: "vcc" */

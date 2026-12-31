@@ -22,6 +22,7 @@
 #include "arch/x64/x86features.h"
 #include "common/vector.h"
 #include "common/attributes.h"
+#include "common/path-prefix.h"
 #include "diag/diag.h"
 #include "frontend/lex/lex.h"
 
@@ -55,11 +56,6 @@ struct Ptok {
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
 };
 
-/* a path that begins with `from` is shown with `to` in its place */
-struct PathPrefix {
-    const char *from, *to;
-};
-
 /* main: the source file ("<stdin>" with main_src) */
 struct Opts : diag::Options {
     const char *
@@ -77,9 +73,8 @@ struct Opts : diag::Options {
         xc1{}; /* dirs[xc0..xc1) are extern "C" system directories (clang's ExternCSystem) */
     const char
         *predef{}; /* "<built-in>": #define/#undef/#include lines, run first */
-    const pp::PathPrefix *shown_prefixes{}; /* -fmacro-prefix-map, for __FILE__:
-                                             the last that fits */
-    int nshown_prefixes{};
+    common::VspanRange<const common::PathPrefix>
+        shown_prefixes; /* -fmacro-prefix-map, for __FILE__ */
     const char *const
         *fwdirs{}; /* framework dirs: <A/b.h> -> DIR/A.framework/Headers/b.h */
     int nfwdirs{};
@@ -350,11 +345,12 @@ bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */
 uint32_t location_included_from(const pp::Context *p, uint32_t loc);
-/* presumed file name, line and column of a location; 0 if it has none */
 /* the line table of every file entered, made now: what a location's line
    and column are read from, before the lexer gives the files' bytes back
    (lex::cache_contents_release) */
 void line_tables_complete(const pp::Context *p);
+/* presumed file name (as spelled: -fmacro-prefix-map is for __FILE__ alone),
+   line and column of a location; 0 if it has none */
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
 /*

@@ -359,6 +359,32 @@ void elf_cases()
     check(compared > 100, "there are cases");
 }
 
+/* compressed debug sections give what the same object without them does, and
+   that has the debug information: vlink-opts/compressed/debug.c */
+void debug_compressed()
+{
+    vroom::Storage storage;
+    const std::string_view directory =
+        storage.text_join({tests, "/vlink-opts/compressed"});
+    std::array<Made, 4> made;
+    static constexpr std::array<std::string_view, 4> inputs = {
+        "plain.o", "zlib.o", "-r plain.o", "-r zlib.o"};
+    for (size_t i = 0; i < inputs.size(); i++) {
+        linker_run({.directory = directory,
+                    .words = storage.text_join(
+                        {"ld.vlink ", inputs[i], " -o ", outputs, "/made"})},
+                   made[i]);
+        check(made[i].status == vroom::Status::Ok && made[i].messages.empty(),
+              inputs[i], text_of(made[i].messages));
+    }
+    for (size_t i = 0; i < made.size(); i += 2)
+        check(!made[i].file.empty() &&
+                  text_of(made[i].file).contains("nodes_sum") &&
+                  text_of(made[i].file).contains(".debug_info") &&
+                  text_of(made[i].file) == text_of(made[i + 1].file),
+              "compressed debug sections are linked as what they hold");
+}
+
 /* ---- the other formats, and objects in memory ---- */
 
 constexpr std::string_view main_text =
@@ -847,6 +873,7 @@ int main(int count, char **arguments)
     port::path_make_directory(outputs);
     setenv("SOURCE_DATE_EPOCH", "1700000000", 1); /* (vlink's -m i386pep) */
     elf_cases();
+    debug_compressed();
     other_formats();
     messages_are_records();
     compiled_inputs();

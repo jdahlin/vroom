@@ -42,6 +42,7 @@
 #include "input-mapping.cpp"
 #include "dso.cpp"
 #include "compact-relocations.cpp"
+#include "compressed-sections.cpp"
 #include "object-validate.cpp"
 #include "input-sections.cpp"
 #include "symbol-resolution.cpp"

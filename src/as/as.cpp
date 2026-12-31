@@ -1129,9 +1129,11 @@ void no_executable_stack_set(as::Context *a, bool on)
 {
     a->no_executable_stack = on;
 }
-void debug_directory_set(as::Context *a, const char *dir)
+void debug_directory_set(as::Context *a, const char *dir,
+                         common::VspanRange<const common::PathPrefix> prefixes)
 {
     a->debug_directory = dir;
+    a->debug_prefixes = prefixes;
 }
 void dwarf_producer_set(as::Context *a, const char *producer)
 {
@@ -1361,6 +1363,8 @@ int as_end(as::Context *a)
         as::compact_unwind_emit(a);
     if (!a->failed && !a->frame_descriptions.empty())
         as::eh_frame_emit(a);
+    if (!a->failed && !a->debug_prefixes.empty())
+        as::dwarf_paths_show(a);
     if (!a->failed && a->gen_dwarf)
         as::gen_dwarf_finish(a);
     if (!a->failed && a->dwarf_table_is_due)

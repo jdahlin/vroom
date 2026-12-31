@@ -913,14 +913,12 @@ void preprocessing()
               options.shown_prefixes[0].to == "./",
           "-fmacro-prefix-map");
     const command::ParsedCommand both = parse(
-        {"-c", "a.c", "-ffile-prefix-map=a=b", "-fdebug-prefix-map=c=d"});
+        {"-c", "a.c", "-g", "-ffile-prefix-map=a=b",
+         "-fdebug-prefix-map=c=d"});
     check(both.invocation() && both.diagnostics.all().empty() &&
-              both.invocation()->preprocessor.shown_prefixes.size() == 1,
-          "-ffile-prefix-map is also -fmacro-prefix-map");
-    check(parse({"-c", "-g", "a.c", "-ffile-prefix-map=a=b"})
-                  .diagnostics.all()
-                  .size() == 1,
-          "that debug information keeps the paths is said");
+              both.invocation()->preprocessor.shown_prefixes.size() == 1 &&
+              both.invocation()->codegen.settings.debug.prefixes.size() == 2,
+          "-ffile-prefix-map is both of the others");
     refuses({"-c", "a.c", "-ffile-prefix-map=a"},
             "invalid value 'a' in '-ffile-prefix-map=a'");
     check(!parsed.invocation()->headers.compiler, "-nobuiltininc");

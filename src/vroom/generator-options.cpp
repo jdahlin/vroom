@@ -234,6 +234,14 @@ static void protection_set(const CodegenOptions &codegen,
         (branches.call_thunks ? 4 : 0) | (branches.thunk_calls_padded ? 8 : 0);
 }
 
+/* a path as the debug information has it */
+static std::string_view debug_path(const DebugOptions &debug,
+                                   std::string_view path, Storage &storage)
+{
+    const auto [start, rest] = common::path_shown(debug.prefixes, path);
+    return storage.text_join({start, rest});
+}
+
 cc::Options generator_options(const CompileJob &job,
                               const CompileTarget &target,
                               const PreprocessorSetup &setup,
@@ -303,11 +311,17 @@ cc::Options generator_options(const CompileJob &job,
 
     options.debug = has_debug;
     options.dbg_version = settings.debug.dwarf_version;
-    options.dbg_name = setup.options.main;
+    options.dbg_prefixes = settings.debug.prefixes.begin();
+    options.dbg_prefix_count = settings.debug.prefixes.size();
+    options.dbg_name =
+        debug_path(settings.debug, setup.options.main, storage).data();
     if (has_debug)
-        options.dbg_dir = settings.debug.directory.empty()
-                              ? setup.options.cwd
-                              : c_text(settings.debug.directory, storage);
+        options.dbg_dir = debug_path(settings.debug,
+                                     settings.debug.directory.empty()
+                                         ? std::string_view(setup.options.cwd)
+                                         : settings.debug.directory,
+                                     storage)
+                              .data();
     language_set(job, target, options);
     protection_set(codegen, target, storage, options);
 

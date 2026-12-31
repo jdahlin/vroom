@@ -17,6 +17,7 @@
 #include <string_view>
 #include <variant>
 
+#include "common/path-prefix.h"
 #include "common/span.h"
 #include "diag/warning-choice.h"
 #include "frontend/vector-conversions.h"
@@ -272,11 +273,6 @@ enum class MacroListing : uint8_t {
     Only    /* the macros defined at the end, and nothing else */
 };
 
-/* a path that __FILE__ shows: one that begins with `from` begins with `to` */
-struct PathPrefix {
-    std::string_view from, to;
-};
-
 /* A precompiled header that stands for the start of the source */
 struct PrecompiledHeader {
     std::string_view path; /* empty: none */
@@ -292,7 +288,8 @@ struct PreprocessorOptions {
     common::VspanRange<const MacroAction> actions;          /* in order */
     common::VspanRange<const IncludeDirectory> directories; /* in order */
     common::VspanRange<const std::string_view> embed_directories;
-    common::VspanRange<const PathPrefix> shown_prefixes; /* the last wins */
+    common::VspanRange<const common::PathPrefix>
+        shown_prefixes; /* __FILE__'s */
     PrecompiledHeader precompiled;
     MacroListing macro_listing = MacroListing::None;
     /* a header that is not there is no error, but a dependency by the name it
@@ -422,6 +419,7 @@ struct DebugOptions {
     uint8_t dwarf_version = 0;  /* 0: the usual one */
     std::string_view directory; /* recorded in place of the command's */
     std::string_view producer;  /* empty: vroom */
+    common::VspanRange<const common::PathPrefix> prefixes; /* of its paths */
 };
 
 /* The choices of code generation whose default is the same everywhere */

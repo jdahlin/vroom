@@ -564,6 +564,52 @@ void groups_and_promotion()
           "-Werror and -Wno-error counts");
 }
 
+/* the paths in debug information, as clang shows them */
+void debug_paths()
+{
+    vroom::Session session(no_machine());
+    static constexpr std::string_view source =
+        "int f(void) { return 1; }\n"
+        "# 1 \"/home/x/h.h\"\n"
+        "int g(void) { return 2; }\n";
+    static constexpr std::array commands = {
+        "clang -S -g -o - -fdebug-compilation-dir=/home/x "
+        "-ffile-prefix-map=/home/x=/shown -fdebug-prefix-map=d/=other/ "
+        "-ffile-prefix-map=d/e=late d/e/a.c",
+        "clang++ -S -g -gdwarf-4 -o - -fdebug-compilation-dir=/home/x "
+        "-fdebug-prefix-map=/home/x=/shown -fdebug-prefix-map=d/e=late "
+        "d/e/a.c"};
+    for (const char *command : commands) {
+        const vroom::CompileResult made =
+            given_compile(session, command, "d/e/a.c", source);
+        const std::string_view text = text_of(made.output);
+        check(text.contains("\"/shown\" \"late/a.c\"") &&
+                  text.contains("h.h\"") && !text.contains("/home/x"),
+              "the debug information's paths are mapped", text);
+    }
+    const vroom::CompileResult macro = given_compile(
+        session, "clang -S -g -o - -fmacro-prefix-map=d/=other/ d/e/a.c",
+        "d/e/a.c", source);
+    check(text_of(macro.output).contains("\"d/e/a.c\"") &&
+              !text_of(macro.output).contains("other/"),
+          "-fmacro-prefix-map is not for debug information",
+          text_of(macro.output));
+    for (const char *name : {"/home/x/d/a.s", "d/a.s"}) {
+        vroom::Storage storage;
+        const vroom::CompileResult assembled = given_compile(
+            session,
+            storage
+                .text_join({"clang -c -g -o - -fdebug-compilation-dir=/home/x "
+                            "-ffile-prefix-map=/home/x=/shown ",
+                            name})
+                .data(),
+            name, "    .text\n    ret\n# 1 \"/home/x/i/h.s\"\n    ret\n");
+        const std::string_view object = text_of(assembled.output);
+        check(object.contains("/shown") && !object.contains("/home/x"),
+              "an assembler source's debug information too");
+    }
+}
+
 void given_sources()
 {
     vroom::Session session(no_machine());
@@ -868,6 +914,7 @@ int main(int count, char **arguments)
     messages_of_every_layer();
     expected_messages();
     groups_and_promotion();
+    debug_paths();
     given_sources();
     precompiled_headers();
     surroundings();
