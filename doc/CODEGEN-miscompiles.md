@@ -95,6 +95,18 @@ Template:
 - **Class**: new: one fact of a convention in two places.
 - **Structure**: each place of a convention is asked of the one walk that knows it.
 
+### 2027-01-01 arm64: a prologue in the middle of the way that needs none
+- **Symptom**: a function returns with the stack moved by 16 bytes, or the file does not assemble: a label is undefined.
+- **Reduced**: `asm-shape/a64-far-test-in-front-of-late-prologue.c`; Linux's `assign_work`.  Needs `-O2`, no unwind
+  tables, an early return without a frame, and assembly whose length is not known.
+- **Root cause**: `a64_function_finish` looked up where the prologue goes, and then `a64_test_branch_relax` put a branch
+  behind each `tbz` whose label may be far, so that the index was of an earlier record, which was printed as the prologue.
+- **Why nothing caught it**: a `tbz` is made two instructions only in a long function or near such assembly, and with
+  unwind tables, the default, the prologue is always first.
+- **Fix and test**: the place is looked up behind the last pass that adds a record; the shape test was seen to fail without it.
+- **Class**: an index of a record kept across a pass that moves records.
+- **Structure**: the passes over the finished records take and give back the marker, or the prologue is made of records.
+
 ### 2027-01-01 C++: two calls share the lambda of a default template argument
 - **Symptom**: with `template <class T, class Tag = decltype([] {})>` every call with the same argument types used one
   specialization, so its static variables and its types were shared.  Every level and target; one day on main.
