@@ -65,33 +65,6 @@ common::vector<char *> step_command(const Plan &plan, const RunStep &step,
     return v;
 }
 
-bool managed(const char *entry)
-{
-    bool found = false;
-    for (const char *name : managed_environment) {
-        size_t n = strlen(name);
-        if (!strncmp(entry, name, n) && entry[n] == '=')
-            found = true;
-    }
-    return found;
-}
-
-/* the step's environment: the parent's, the managed names removed, then the step's values */
-common::vector<char *> step_environment(const RunStep &step)
-{
-    common::vector<char *> env;
-#ifndef _WIN32
-    for (char **e = environ; e && *e; e++)
-        if (!managed(*e))
-            env.push_back(*e);
-#endif
-    for (const EnvSetting &s : step.environment)
-        if (s.name)
-            env.push_back(text_format("%s=%s", s.name, s.value));
-    env.push_back(nullptr);
-    return env;
-}
-
 void usage()
 {
     fprintf(stderr,
@@ -109,18 +82,6 @@ int explain(const Plan &plan, const char *self)
         printf("    command:");
         for (int k = 0; k < std::ssize(v) && v[k]; k++)
             printf(" %s", v[k]);
-        printf("\n    removed from the environment:");
-        for (const char *name : managed_environment)
-            printf(" %s", name);
-        printf("\n    set:");
-        bool any = false;
-        for (const EnvSetting &s : step.environment)
-            if (s.name) {
-                printf(" %s=%s", s.name, s.value);
-                any = true;
-            }
-        if (!any)
-            printf(" (nothing)");
         printf("\n");
     }
     return 0;
@@ -131,13 +92,12 @@ int run_step(const Plan &plan, const RunStep &step, size_t index,
              const char *self)
 {
     common::vector<char *> command = step_command(plan, step, index, self);
-    common::vector<char *> env = step_environment(step);
     fflush(nullptr);
     pid_t child = fork();
     if (child < 0)
         return 127;
     if (child == 0) {
-        execve(self, command.data(), env.data());
+        execv(self, command.data());
         _exit(127);
     }
     int status = 0;

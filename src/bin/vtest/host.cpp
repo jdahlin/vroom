@@ -4,6 +4,8 @@
  * that needs what the host lacks is not collected (suite.cpp: --why lists it).
  */
 #include "collect.h"
+#include "native.h"
+#include "port/path.h"
 #include "suite.h"
 #include <array>
 #include "port/fd.h"
@@ -24,6 +26,18 @@ char *own_executable()
     if (port::process_executable(path.data(), path.size()) <= 0)
         return nullptr;
     return text_dup(path.data());
+}
+
+/* the toolchain's program beside this one */
+char *tool_beside(const char *name)
+{
+    std::array<char, 4096> self = {};
+    if (port::process_executable(self.data(), self.size()) > 0)
+        if (char *slash = port::path_last_separator(self.data())) {
+            *slash = 0;
+            return text_format("%s/%s", self.data(), name);
+        }
+    return nullptr;
 }
 
 bool file_exists(const char *path)
@@ -126,7 +140,7 @@ static bool msvc_environment_set(const char *root)
 }
 
 void host_probe(Host *h, const char *argv0, const char *msvc_root,
-                const char *target)
+                const char *target, const char *qemu_sysroot)
 {
     port::HostMachine machine;
     port::host_machine(&machine);
@@ -137,23 +151,20 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
 #else
     h->headers = nullptr;
 #endif
-    /* the checkout: from the tool's place (build/linux/src/vtest) or $VTEST_ROOT */
-    h->source_root = getenv("VTEST_ROOT");
-    if (!h->source_root) {
-        /* this vtest's own place wins over the path compiled into it: a build moved to another checkout (an archive
-           unpacked elsewhere) must read that checkout's tests, not the one it was built in */
-        char *self = own_executable();
-        char *build = nullptr;
-        for (char *p = self; p && (p = strstr(p, "/build/")) != nullptr; p++)
-            build =
-                p; /* (the last one: the checkout may itself sit below a directory called build) */
-        if (build) {
-            *build = 0;
-            char *probe = text_format("%s/src/headers", self);
-            if (access(probe, 0) == 0) {
-                h->source_root = self;
-                h->headers = probe;
-            }
+    /* the checkout: from the tool's place (build/linux/src/vtest) */
+    /* this vtest's own place wins over the path compiled into it: a build moved to another checkout (an archive
+       unpacked elsewhere) must read that checkout's tests, not the one it was built in */
+    char *self = own_executable();
+    char *build = nullptr;
+    for (char *p = self; p && (p = strstr(p, "/build/")) != nullptr; p++)
+        build =
+            p; /* (the last one: the checkout may itself sit below a directory called build) */
+    if (build) {
+        *build = 0;
+        char *probe = text_format("%s/src/headers", self);
+        if (access(probe, 0) == 0) {
+            h->source_root = self;
+            h->headers = probe;
         }
     }
     if (!h->source_root) {
@@ -170,20 +181,17 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
         host_probe_wasm(h, target);
         return;
     }
-    /* VTEST_QEMU=1 on another CPU: the arm64 target, its images run by qemu-aarch64 against the cross sysroot */
-    const char *want_qemu = getenv("VTEST_QEMU");
-    if (want_qemu && *want_qemu && strcmp(want_qemu, "0") &&
-        strcmp(h->cpu, "aarch64") && !strcmp(h->os, "linux")) {
+    /* --qemu on another CPU: the arm64 target, its images run by qemu-aarch64 against the cross sysroot */
+    if (qemu_sysroot && strcmp(h->cpu, "aarch64") && !strcmp(h->os, "linux")) {
         h->qemu = tool_path("qemu-aarch64");
-        if (h->qemu) {
-            h->cpu = "aarch64";
-            h->sysroot = text_dup("/usr/aarch64-linux-gnu");
-            if (const char *given = getenv("VTEST_QEMU_SYSROOT"))
-                h->sysroot = text_dup(given);
-            setenv("VTEST_QEMU_BIN", h->qemu,
-                   1); /* (the run process reads them) */
-            setenv("VTEST_QEMU_SYSROOT", h->sysroot, 1);
+        if (!h->qemu) {
+            fprintf(stderr, "vtest: --qemu: no qemu-aarch64 on PATH\n");
+            exit(2);
         }
+        h->cpu = "aarch64";
+        h->sysroot = text_dup(qemu_sysroot);
+        native_qemu = h->qemu;
+        native_sysroot = h->sysroot;
     }
     /* the Windows target (COFF objects, vlink's link.exe mode against the MSVC libraries), every program built here,
      * natively, with the I/O; Wine only runs the images */
@@ -307,9 +315,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
     h->intrinsics_include = nullptr;
     if (arm64) /* (vcc's own arm_neon.h and friends: no system intrinsics directory) */
         return;
-    if (const char *given = getenv("VTEST_INTRINSICS_INCLUDE"))
-        h->intrinsics_include = text_dup(given);
-    else if (char *found = find_file("immintrin.h", intrin_dirs)) {
+    if (char *found = find_file("immintrin.h", intrin_dirs)) {
         *strrchr(found, '/') = 0;
         h->intrinsics_include = found;
     }

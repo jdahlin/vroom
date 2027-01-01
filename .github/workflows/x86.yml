@@ -122,8 +122,6 @@ jobs:
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
       - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }} ${{ matrix.select }}
-        env:
-          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -223,9 +221,7 @@ jobs:
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
       # (a workflow preset takes no -D; the cache keeps it)
-      - run: cd src && cmake --preset ${{ contains(fromJSON('["asan", "tsan", "gcc"]'), matrix.preset) && format('vcc-{0}', matrix.preset) || 'vcc' }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
-        env:
-          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+      - run: cd src && cmake --preset ${{ contains(fromJSON('["asan", "tsan", "gcc"]'), matrix.preset) && format('vcc-{0}', matrix.preset) || 'vcc' }} -DVCC_CHECK_ALLOCATION=ON -DVCC_CI_FULL=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }} && cmake --workflow --preset ${{ matrix.preset }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -6,13 +6,6 @@
 namespace port
 {
 
-/* the address the calling function returns to (always inlined, so it is
-   the caller's frame that is asked, as __builtin_return_address(0) there) */
-[[gnu::always_inline]] inline void *return_address()
-{
-    return __builtin_return_address(0);
-}
-
 /* the CPU's cycle counter: differences only, for --stats timings */
 inline uint64_t cycle_counter()
 {

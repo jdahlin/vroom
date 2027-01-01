@@ -96,7 +96,8 @@ static common::vector<char *> lextest_paths;
 static common::vector<size_t> lextest_path_lengths;
 static std::atomic<size_t> lextest_next_file;
 static size_t lextest_repetitions =
-    1;                       /* bench -r: uncached, every file reps times */
+    1; /* bench -r: uncached, every file reps times */
+static const char *lextest_events; /* core -e: the counters to read */
 static int lextest_prefetch; /* bench -p: lex_file_prefetch() all files first */
 static std::atomic<uint64_t> lextest_total_bytes, lextest_total_tokens;
 static std::array<double, 256> lextest_cpu_time;
@@ -214,12 +215,7 @@ static int lextest_core(const char *list, int repetitions)
     }
     scratch = malloc(lex::scratch_size(max));
     out = static_cast<lex::Token *>(malloc((max + 2) * sizeof(lex::Token)));
-    if (getenv("NOINTERN")) {
-        lex::identifiers_not_interned = atoi(getenv("NOINTERN"));
-    } else {
-        lex::identifiers_not_interned = 0;
-    }
-    int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
+    int pmc = lextest_events && !pmc_init(lextest_events);
     uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
     uint64_t h = common::fnv1a_seed;
@@ -276,7 +272,7 @@ static int lextest_identifier_check(const char *list)
     size_t bad = 0, n = 0;
 
     lextest_list_read(list);
-    if (getenv("PREFETCH")) /* through the I/O threads */
+    if (lextest_prefetch) /* through the I/O threads */
         for (size_t i = 0; i < lextest_paths.size(); i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (size_t i = 0; i < lextest_paths.size(); i++) {
@@ -311,7 +307,7 @@ static int lextest_identifier_check(const char *list)
 }
 
 static constexpr int OptDump = 1, OptBench = 2, OptIdcheck = 3, OptCore = 4,
-                     OptJ = 5, OptR = 6, OptP = 7;
+                     OptJ = 5, OptR = 6, OptP = 7, OptE = 8, OptN = 9;
 static constexpr common::CmdlibOption lextest_options[] = {
     {.id = OptDump,
      .spelling = "dump",
@@ -347,6 +343,16 @@ static constexpr common::CmdlibOption lextest_options[] = {
      .spelling = "-p",
      .metavar = nullptr,
      .description = "Prefetch benchmark inputs.",
+     .attached = false},
+    {.id = OptE,
+     .spelling = "-e",
+     .metavar = "EVENT,...",
+     .description = "core: read these counters of the CPU.",
+     .attached = false},
+    {.id = OptN,
+     .spelling = "-n",
+     .metavar = nullptr,
+     .description = "core: do not intern identifiers.",
      .attached = false},
     {.id = 0,
      .spelling = nullptr,
@@ -394,16 +400,28 @@ int main(int argc, char **argv)
             return 2;
         return lextest_bench(nthr, argv[a]);
     }
-    if (argc >= 3 && command == OptIdcheck)
-        return lextest_identifier_check(argv[2]);
+    if (argc >= 3 && command == OptIdcheck) {
+        int a = 2;
+        if (argc > 3 && !strcmp(argv[a], "-p"))
+            lextest_prefetch = 1, a++;
+        return lextest_identifier_check(argv[a]);
+    }
     if (argc >= 3 && command == OptCore) {
-        int repetitions{};
-        if (argc > 3) {
-            repetitions = atoi(argv[3]);
-        } else {
-            repetitions = 5;
+        int a = 2;
+        for (; a + 1 < argc; a++) {
+            if (!strcmp(argv[a], "-n"))
+                lex::identifiers_not_interned = 1;
+            else if (!strcmp(argv[a], "-e"))
+                lextest_events = argv[++a];
+            else
+                break;
         }
-        return lextest_core(argv[2], repetitions);
+        if (a >= argc)
+            return 2;
+        int repetitions = 5;
+        if (a + 1 < argc)
+            repetitions = atoi(argv[a + 1]);
+        return lextest_core(argv[a], repetitions);
     }
     fprintf(
         stderr,

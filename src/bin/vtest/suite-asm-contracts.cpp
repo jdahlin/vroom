@@ -1,6 +1,6 @@
 /*
  * Assembly contracts of C probes, x86-64 and arm64, compiled in process (no emulator, no assembler):
- *   switch-bitsets   src/test/vcc/switch_bitsets.c at -O0..3 and -O2 with VCC_NOOPT=1: a bounded switch
+ *   switch-bitsets   src/test/vcc/switch_bitsets.c at -O0..3: a bounded switch
  *                    membership test is one unsigned guard and a single shift (at -O1 and up), and the negative
  *                    probes keep their branches
  *   constant-control src/test/vcc/constant_control.c: a constant condition drops the unreachable call, volatile and
@@ -782,19 +782,12 @@ char *judge_contract(void *, const Instance &instance)
         return nullptr;
     }
     if (!strcmp(kind, "switch-bitsets")) {
-        int level = 2;
-        bool disabled = !strcmp(variant, "noopt");
-        if (!disabled)
-            level = atoi(variant + 1);
-        if (disabled)
-            setenv("VCC_NOOPT", "1", 1);
+        int level = atoi(variant + 1);
         char *source = text_format("%s/src/test/vcc/switch_bitsets.c", c->root);
         char *assembly = assemble(c, target, level, source, &why);
-        unsetenv(
-            "VCC_NOOPT"); /* (cases run in one process where there is no fork) */
         if (!assembly)
             return why;
-        return check_bitsets(assembly, arm, level > 0 && !disabled);
+        return check_bitsets(assembly, arm, level > 0);
     }
     if (!strcmp(kind, "constant-control")) {
         int level = atoi(variant + 1);
@@ -879,7 +872,6 @@ int run_contract(const Host &h, const Options &o, const char *name,
             for (int level = 0; level < 4; level++)
                 declare(collector,
                         text_format("switch-bitsets:%s:O%d", target, level));
-            declare(collector, text_format("switch-bitsets:%s:noopt", target));
         }
         if (want_control)
             for (int level = 0; level < 4; level++)

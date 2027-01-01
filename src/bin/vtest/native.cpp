@@ -135,8 +135,8 @@ bool link_run(common::vector<char *> &a, const char *directory, const char *log)
 #endif
         }
     }
-    /* VTEST_LINKER=ld.lld: the same line by another linker, as the checked-in outputs were taken */
-    if (const char *other = getenv("VTEST_LINKER")) {
+    /* --linker ld.lld: the same line by another linker, as the checked-in outputs were taken */
+    if (const char *other = native_linker) {
         char *found = tool_path(other);
         if (found)
             a[0] = found;
@@ -148,6 +148,8 @@ bool link_run(common::vector<char *> &a, const char *directory, const char *log)
 
 } // namespace
 
+const char *native_qemu, *native_sysroot, *native_linker;
+
 void native_run(const char *image, const char *out, NativeResult *r)
 {
     int fd = port::file_create(out);
@@ -155,24 +157,21 @@ void native_run(const char *image, const char *out, NativeResult *r)
     std::array<char *, 8> argv = {};
     const char *program = image;
     size_t k = 0;
-    if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
-        /* an arm64 image on another CPU (VTEST_QEMU): qemu-user against the cross sysroot, as `vtest run` */
-        const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
-        if (!sysroot)
-            sysroot = "/usr/aarch64-linux-gnu";
+    if (const char *qemu = native_qemu) {
+        /* an arm64 image on another CPU (--qemu): qemu-user against the cross sysroot, as `vtest run` */
         program = qemu;
         argv[k++] = const_cast<char *>(qemu);
         argv[k++] = const_cast<char *>("-cpu");
         argv[k++] = const_cast<char *>("max");
         argv[k++] = const_cast<char *>("-L");
-        argv[k++] = const_cast<char *>(sysroot);
+        argv[k++] = const_cast<char *>(native_sysroot);
     }
     bool blocking = false; /* (image-run sets its own alarm) */
 #ifdef __APPLE__
     /* a Mach-O image through `vtest image-run`: vtest's own signature is checked once, a new image's at every first
        launch (30 ms and more); the loader declines what it cannot run and execs it */
     std::array<char, 4096> self = {};
-    if (!getenv("VTEST_EXEC") && !getenv("VTEST_QEMU_BIN") &&
+    if (!native_qemu &&
         port::process_executable(self.data(), self.size()) > 0) {
         program = self.data();
         argv[k++] = self.data();

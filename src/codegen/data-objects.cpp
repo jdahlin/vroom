@@ -778,7 +778,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
             codegen_data_directives_append(e, b, size);
         }
         codegen_item_close(e, h);
-        e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
@@ -814,7 +813,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
                 codegen_item_room_need(e, sizeof(CodegenObjectSize))) =
                 VCC_LITERAL(CodegenObjectSize, .symbol = s, .size = size);
             codegen_item_close(e, h);
-            e->unit->object_total++;
             codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
             return;
         }
@@ -837,7 +835,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         common::vtext_string_append(b, ", ");
         common::vtext_unsigned_append(b, size);
         common::vtext_char_append(b, '\n');
-        e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
@@ -901,7 +898,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
             b, ":\n\t.xword\t__tlv_bootstrap\n\t.xword\t0\n\t.xword\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "$tlv$init\n");
-        e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
@@ -969,7 +965,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "$tlv$init\n");
         codegen_item_close(e, h);
-        e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
@@ -1010,7 +1005,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
             codegen_item_room_need(e, sizeof(CodegenObjectSize))) =
             VCC_LITERAL(CodegenObjectSize, .symbol = s, .size = size);
         codegen_item_close(e, h);
-        e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
@@ -1050,7 +1044,6 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     common::vtext_string_append(b, ", ");
     common::vtext_unsigned_append(b, size);
     common::vtext_char_append(b, '\n');
-    e->unit->object_total++;
     codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
 }
 

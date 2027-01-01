@@ -51,6 +51,8 @@ enum class Opt {
     MsvcRoot,
     Target,
     Linker,
+    Qemu,
+    QemuSysroot,
     Keep,
     Full,
     Isolate,
@@ -97,7 +99,7 @@ struct Host {
     const char *dynamic_linker; /* the program interpreter the images name */
     const char *loader_file; /* ... where it is here, for a link against it */
     char *
-        qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
+        qemu; /* --qemu: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
     char *sysroot;        /* its -L: the cross C library */
     char *arch_include;   /* arm64: the glibc headers of the target's own */
     char *system_include; /* arm64: and the common ones */
@@ -128,6 +130,8 @@ int wasm_launcher_run(const char *node, const char *launcher, int bits,
 
 bool file_exists(const char *path);
 bool tool_exists(const char *name);
+/* NAME in the directory of this program */
+char *tool_beside(const char *name);
 char *tool_path(
     const char *
         name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
@@ -136,7 +140,8 @@ command_output(const char *command); /* standard output of a shell command */
 /* what is left of a stream, a NUL after it, its size in *length (may be null) */
 char *stream_text(FILE *f, size_t *length = nullptr);
 void host_probe(Host *h, const char *argv0, const char *msvc_root,
-                const char *target = nullptr);
+                const char *target = nullptr,
+                const char *qemu_sysroot = nullptr);
 extern const char *
     expect_arch; /* the target's CPU where its expectations may differ from x86-64's (NAME.aarch64.expect,
                     NAME.wasm32.expect, NAME.wasm64.expect): "aarch64", "wasm32", "wasm64"; null on x86-64 */
@@ -317,6 +322,8 @@ struct Options {
     const char *msvc_root = nullptr;
     /* --target wasm32|wasm64: build for wasm32|wasm64-unknown-emscripten, run by node (null: this host's target) */
     const char *target = nullptr;
+    /* --qemu: on another CPU, build for arm64 Linux and run by qemu-aarch64 against this sysroot (--qemu-sysroot) */
+    const char *qemu_sysroot = nullptr;
     /* --linker PROG: PROG links the programs with vlink's command line (ld.lld, wasm-ld), not vlink in process */
     const char *linker = nullptr;
     const char *report = nullptr; /* -r LETTERS: the short summary */

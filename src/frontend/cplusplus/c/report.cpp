@@ -49,7 +49,6 @@ static void report_unknown_tokens(Context *c)
 VFORMAT(3, 4)
 void report_error(Context *c, uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     report_unknown_tokens(c);
@@ -62,7 +61,6 @@ void report_error(Context *c, uint32_t loc, const char *fmt, ...)
 VFORMAT(3, 4)
 VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     report_unknown_tokens(c);
@@ -130,7 +128,6 @@ VFORMAT(6, 7)
 void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
             diag::Fixits fx, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     int lv = what[0] == 'e'   ? diag::LevelError
              : what[0] == 'w' ? diag::LevelWarning
                               : diag::LevelNote;
@@ -148,7 +145,6 @@ void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
 VFORMAT(3, 4)
 void report_note(Context *c, uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     va_start(ap, fmt);
@@ -217,7 +213,6 @@ VFORMAT(6, 7)
 bool report_warning(Context *c, const diag::Nature &nature, uint32_t loc,
                     diag::Spans r, diag::Fixits fx, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     va_start(ap, fmt);
@@ -233,7 +228,6 @@ VFORMAT(4, 5)
 diag::Record *report_warning_begin(Context *c, const diag::Nature &nature,
                                    uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     va_start(ap, fmt);
@@ -258,7 +252,6 @@ bool extension_enabled_slow(Context *c, const char *group)
 void report_extension(Context *c, const char *group, uint32_t loc,
                       const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     if (!extension_is_enabled(c, group)) {
         c->dms = {}, c->dfx.s = {};
         return;
@@ -278,7 +271,6 @@ void report_runtime_defer(Context *c, const diag::Nature &nature, uint32_t loc,
                           diag::Spans r, std::string_view macro_token,
                           const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap{};
 
     va_start(ap, fmt);

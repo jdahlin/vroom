@@ -324,7 +324,7 @@ Ptok embed_token(const uint8_t *b, uint64_t i, uint32_t loc);
 bool embed_spells(const char *s);
 /*
  * -E: the whole TU as clang -E -P prints it (instead of pp_token_next), with the
- * header cache (VXX_NOHC=1: off).  *out stays valid until pp_close.
+ * header cache.  *out stays valid until pp_close.
  * Returns the number of errors.
  */
 int text_render(pp::Context *p, const char **out, size_t *len);
@@ -445,7 +445,7 @@ void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::Ptok *t);
 /* the token's spelling without splices; buf must hold t->len bytes */
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
 
-/* VXX_TIME counters (include.cpp): include lookups, guard skips */
+/* counters (include.cpp): include lookups, guard skips */
 extern std::atomic<unsigned long> include_lookup_count,
     include_guard_skip_count;
 

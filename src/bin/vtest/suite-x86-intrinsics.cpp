@@ -3,14 +3,15 @@
  * arch/x64/codegen/x86-stencils.h) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
- * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.
+ * needs a line in the hashes file (--set x86-intrinsics.dump=DIR writes the programs and their flags for clang) or is only compiled.
  * A program whose feature this CPU lacks (cpuid and xgetbv, host-cpu.h; --cpu-mask a,b pretends it does) is
  * compiled and never run, and the summary counts those per missing feature; a program that dies by a signal or
  * runs over the time limit fails by its name (--cpu-claim f pretends the host has f, to see that path).  `--cxx` compiles the
- * programs as C++ (vtest -k cxx: the same cases with language c++), and VTEST_STRIDE=N takes every Nth builtin.
+ * programs as C++ (vtest -k cxx: the same cases with language c++), and --set x86-intrinsics.stride=N takes every Nth builtin.
  */
 #include "check.h"
 #include "collector.h"
+#include "option.h"
 #include "frontend/x86-instructions.h"
 #include "host-cpu.h"
 #include "native.h"
@@ -156,7 +157,8 @@ struct Reference {
 
 struct Context {
     Host host = {};
-    char *root = nullptr, *build = nullptr, *work = nullptr, *dump = nullptr;
+    const char *root = nullptr, *build = nullptr, *work = nullptr,
+               *dump = nullptr;
     const char *level = "-O2";
     const char *language = "c";
     int stride = 1;
@@ -663,7 +665,8 @@ char *judge(void *ctx, const Instance &instance)
         if (!strcmp(c->references[i].name, b.name))
             ref = &c->references[i];
     if (!ref)
-        return text_dup("no clang reference in clang-hashes.txt (VTEST_DUMP, "
+        return text_dup("no clang reference in clang-hashes.txt (--set "
+                        "x86-intrinsics.dump, "
                         "then the one-off generator)");
     /* --break trap|hang: every program that runs does that first, as a wrong feature claim would (the
        watchdog's own test: `-k NAME` keeps it to one case) */
@@ -769,6 +772,20 @@ void summarize_skips(Context &c)
     fprintf(stderr, "\n");
 }
 
+OptionSpec dump_option = {
+    .key = "x86-intrinsics.dump",
+    .about = "write the programs and their flags for clang to DIR",
+    .is_text = true,
+    .initial = ""};
+OptionRegistration dump_option_registration(&dump_option);
+
+OptionSpec stride_option = {.key = "x86-intrinsics.stride",
+                            .about = "every Nth builtin (0: the suite's own)",
+                            .minimum = 0,
+                            .maximum = 100000,
+                            .initial = "0"};
+OptionRegistration stride_option_registration(&stride_option);
+
 int run_with(const char *suite, const char *language, int stride, const Host &h,
              const Options &o)
 {
@@ -799,9 +816,10 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     context.language = language;
     context.stride = stride;
     context.vflags = o.vflags;
-    context.dump = getenv("VTEST_DUMP");
-    if (const char *s = getenv("VTEST_STRIDE"))
-        context.stride = atoi(s);
+    if (*option_text("x86-intrinsics.dump"))
+        context.dump = option_text("x86-intrinsics.dump");
+    if (option_int("x86-intrinsics.stride"))
+        context.stride = static_cast<int>(option_int("x86-intrinsics.stride"));
     mkdir(text_format("%s/build", h.source_root), 0777);
     /* (a directory per level: the -O0 and -O1 suites run side by side, and each builtin'"'"'s program,
        object and executable has the same name in both) */

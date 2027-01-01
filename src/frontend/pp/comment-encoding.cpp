@@ -29,8 +29,7 @@ static void invalid_comment_warn(pp::Context *p, const pp::PpContext *c,
     if (diag::warning_report(&p->diagnostics,
                              diag::extension_of("invalid-utf8"), &d,
                              "invalid UTF-8 in comment"))
-        header_cache_region_reject(p,
-                                   __LINE__); /* (a replay would not say it) */
+        header_cache_region_reject(p); /* (a replay would not say it) */
 }
 
 /* whether the byte `at` of c's file is in no token.  Outside a comment only

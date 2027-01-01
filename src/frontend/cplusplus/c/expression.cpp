@@ -1018,7 +1018,6 @@ primary_implicit_call_report(Context *c, uint32_t id, uint32_t loc)
 {
     const char *h = library_header(c, id);
 
-    diag::report_site_pc = port::return_address();
     diag::Record *d =
         c->o->std == 89
             ? report_warning_begin(

@@ -76,12 +76,9 @@ jobs:
           (cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc)
           build/linux/src/vtest --tests --preset arm64 -E '^arm64[.](stress|asm-random|vtest-c-O1|vtest-c-O3)$'
           build/linux/src/vtest --tests --preset vcc -R '^(asm-clang|rust-fail|s1-acceptance)$'
-      # (a workflow preset takes no -D; the cache keeps it)
-      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.job }}
+      # (a workflow preset takes no -D; the cache keeps it.  Pushes to main run every level, ci-tests.cmake)
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON -DVCC_CI_FULL=${{ github.ref == 'refs/heads/main' && 'ON' || 'OFF' }} && cmake --workflow --preset ${{ matrix.job }}
         if: ${{ inputs.full }}
-        env:
-          # pushes to main run every level (ci-tests.cmake CXX_RUN_LEVELS)
-          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - name: The generic tests on an arm64 host
         if: ${{ inputs.full }}
         run: build/linux/src/vtest --tests --preset generic

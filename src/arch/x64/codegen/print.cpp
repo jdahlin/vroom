@@ -91,9 +91,7 @@ static bool x64_setcc_zero_first(const CodegenContext *e, Record *o, uint32_t n,
 
 void x64_two_address_convert(CodegenContext *e)
 {
-    bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
-    /* (as clang's instruction selection folds a load into its reader, at every level) */
-    bool folds = !e->unit->cleanups_disabled;
+    bool copies = e->unit->options->opt >= 1;
     X64LoweringContext *context = e->x64_context;
     uint32_t n = 0;
     Record *o = context->two_address_records;
@@ -103,7 +101,8 @@ void x64_two_address_convert(CodegenContext *e)
     context->frame_free = x64_framefree_candidate(e);
     /* the indexed loads read once by an addition, from the last: the address registers of a load
        are not written before its reader, and a later load into one of them is folded already */
-    for (uint32_t k = context->record_count; folds && k-- > 0;)
+    /* (as clang's instruction selection folds a load into its reader, at every level) */
+    for (uint32_t k = context->record_count; k-- > 0;)
         if (context->records[k].opcode == X64OpLdx &&
             (codegen::x64_load_call_fold_at(e, k) ||
              codegen::x64_load_operand_fold_at(e, k)))
@@ -120,9 +119,8 @@ void x64_two_address_convert(CodegenContext *e)
             context->frame_free = false;
         if (x64_indexed_load_is_folded(i))
             continue; /* (its reader reads the memory) */
-        if (folds && i->opcode == X64OpLd &&
-            (codegen::x64_load_call_fold_at(e, k) ||
-             codegen::x64_load_operand_fold_at(e, k)))
+        if (i->opcode == X64OpLd && (codegen::x64_load_call_fold_at(e, k) ||
+                                     codegen::x64_load_operand_fold_at(e, k)))
             continue; /* (its reader, later in records, reads the slot itself) */
         if (copies && i->opcode == X64OpExt && x64_extension_test_fold_at(e, k))
             continue;                 /* (the test reads the byte itself) */
@@ -1230,7 +1228,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     context->frame_size = frame;
     context->stack_pointer_delta = 0;
     ShortEpilogue epilogue = ShortEpilogue::None;
-    if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
+    if (e->unit->options->opt >= 1)
         epilogue = x64_epilogue_short(e, frame);
     if (epilogue == ShortEpilogue::Pops &&
         (e->unit->options->opt < 2 || e->unit->options->for_size))

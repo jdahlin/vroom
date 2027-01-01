@@ -438,12 +438,6 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
     tables_ready();
     keyword_map_choose(*o); /* (this thread parses the unit) */
     Context *c = translation_unit_new(p, o);
-    if (getenv("VCC_TEST_DELAYED_BUG"))
-        [[unlikely]] /* test hook: vcc-driver.py */
-        report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
-    if (getenv("VCC_TEST_VBUG"))
-        [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
-        VBUG("VCC_TEST_VBUG");
     if (!setjmp(c->bail)) {
         declaration_cache_begin(c);
         token_fetch(c, &c->tk[0]);

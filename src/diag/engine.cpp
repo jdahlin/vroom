@@ -17,7 +17,6 @@ void engine_open(diag::Engine *engine, const diag::Options *options,
                  const diag::SourceMap *source, void *source_context,
                  common::Region *memory)
 {
-    const char *track = getenv("VCC_TRACK_DIAG");
     int fd = 2;
 
     if (options->errfd)
@@ -27,7 +26,6 @@ void engine_open(diag::Engine *engine, const diag::Options *options,
     engine->source_context = source_context;
     engine->memory = memory;
     engine->policy = diag::warning_policy_make(*options, memory);
-    engine->track = track && *track && *track != '0';
     engine->color = options->diag_color > 0 ||
                     (options->diag_color == 0 && port::file_is_terminal(fd));
 }

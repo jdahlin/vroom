@@ -67,14 +67,19 @@ char *clang_resource_find_in(const char *llvm)
 
 char *clang_resource_find()
 {
-    const char *llvm = getenv("LLVM");
-    if (llvm && *llvm)
-        return clang_resource_find_in(llvm);
     /* (Debian's, Homebrew's) */
     for (const char *prefix : {"/usr/lib/llvm-23", "/opt/homebrew/opt/llvm@23"})
         if (char *found = clang_resource_find_in(prefix))
             return found;
     return nullptr;
+}
+
+const char *libcxx_headers()
+{
+    const char *homebrew = "/opt/homebrew/opt/llvm@23/include/c++/v1";
+    if (file_exists(homebrew))
+        return homebrew;
+    return "/usr/lib/llvm-23/include/c++/v1";
 }
 
 namespace

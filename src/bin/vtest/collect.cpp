@@ -3,6 +3,7 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "option.h"
 #include "directive.h"
 #include "collector.h"
 #include "port/tree.h"
@@ -510,11 +511,9 @@ void case_settings_read(Case *c, const char *source)
         free(text);
     }
     if (char *text = directive_text(source, "vcc-timeout")) {
-        int scale = 1;
-        if (const char *s = getenv("VCC_TIMEOUT_SCALE"))
-            scale = atoi(s);
-        scale = std::max(scale, 1);
-        c->timeout_milliseconds = atoi(text) * 1000 * scale;
+        c->timeout_milliseconds =
+            atoi(text) * 1000 *
+            static_cast<int>(option_int("case.timeout-scale"));
         free(text);
     }
 }
@@ -524,11 +523,9 @@ void case_settings_read(Case *c, const char *source)
 namespace vtest_suite
 {
 
-/* work/ of this checkout, else the main checkout's ($VROOM_WORK): where fetched suites live */
+/* work/ of this checkout, else the main checkout's: where fetched suites live */
 char *work_directory(const Host &h)
 {
-    if (const char *w = getenv("VROOM_WORK"))
-        return text_dup(w);
     char *own = text_format("%s/work", h.source_root);
     if (file_exists(own))
         return own;

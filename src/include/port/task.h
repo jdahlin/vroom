@@ -5,8 +5,8 @@
  * The budget is the number of threads that may run CPU work at once:
  * pool threads inside an item or a job, plus outside threads (main
  * old workers) while they run a vtask_parallel_for.  It defaults to the
- * cores the process is granted (vtask_cpus_probe) and is set by a tool's -j
- * or VCC_JOBS.  Nested work only ever borrows idle pool threads while the
+ * cores the process is granted (vtask_cpus_probe) and is set by a tool's
+ * -j.  Nested work only ever borrows idle pool threads while the
  * count is below the budget: there is never a pool inside a pool, and on a
  * full machine a nested loop runs on its caller alone.
  *
@@ -50,8 +50,6 @@ int task_budget();
 /* any time; n <= 0: the default (granted cores).  Lowering it lets running
    work finish; no new work starts until the count is below the new budget. */
 void task_budget_set(int n);
-/* VCC_JOBS from the environment if it is a positive number, else fallback */
-int task_jobs_from_environment(int fallback);
 
 using TaskItemFn = void(void *arg, size_t index);
 using TaskFn = void(void *arg);

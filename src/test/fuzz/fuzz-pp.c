@@ -59,8 +59,6 @@ static const lex::File *hook(const char *path, size_t len)
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
 	(void)argc, (void)argv;
-	setenv("VXX_NOHC", "1", 1);		/* the header cache keys on files: they are new every time */
-	setenv("VXX_NODIRCACHE", "1", 1);	/* /fuzz does not exist */
 	print = getenv("FUZZ_PP_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	port::intern_init();

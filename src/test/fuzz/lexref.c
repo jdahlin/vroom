@@ -22,6 +22,7 @@
 #define file_prefetch vlex_prefetch_ref
 #define file_prefetch_set vlex_prefetch_set_ref
 #define scratch_size vlex_scratch_size_ref
+#define simd_select vlex_simd_select_ref
 #define token_spell vlex_spell_ref
 #define token_name vtok_name_ref
 #define universal_character_name vlex_universal_character_name_ref

@@ -127,6 +127,10 @@ const char *token_name(int kind);
  * LEX_TOKEN_EOF not counted.
  */
 size_t scratch_size(size_t size);
+/* the widest vectors the lexer uses of those the CPU has: Widest, unless a
+   test compares them (vtest host-dispatch).  Not beside a running lexer. */
+enum class HostSimd : uint8_t { Scalar, Avx2, Widest };
+void simd_select(HostSimd widest);
 extern thread_local int
     identifiers_not_interned; /* this thread: no interning (ids 0) */
 uint32_t tokenize(const char *src, size_t n, lex::Token *out, void *scratch);

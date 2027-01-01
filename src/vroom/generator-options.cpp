@@ -92,6 +92,7 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
                 asked.allocation_refused || asked.allocation_checked.value_or(
                                                 allocation_checked_by_default),
             .refuse_allocation = asked.allocation_refused,
+            .refuse_landing_pads = asked.landing_pads_refused,
             .stats = asked.statistics,
             .vectorize_report = asked.loops_reported,
             .ccmp = compares,

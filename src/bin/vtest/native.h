@@ -20,6 +20,10 @@ struct NativeResult {
     char *why = nullptr; /* the link or start-up failure, else null */
 };
 
+/* --qemu: runs arm64 images on another CPU, against the sysroot; null: none */
+extern const char *native_qemu, *native_sysroot;
+/* --linker: links with vlink's command line in its place; null: vlink */
+extern const char *native_linker;
 /* run an image (inherits the environment): exit code and the captured output file */
 void native_run(const char *image, const char *out, NativeResult *r);
 

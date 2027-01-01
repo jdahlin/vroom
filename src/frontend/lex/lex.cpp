@@ -474,23 +474,24 @@ size_t lex_quote_find_avx2(const char *, size_t, uint8_t);
 
 /* Called under lex_tables_once, before the lexer publishes its dispatch table.
  * The compiler's CPU detector checks OSXSAVE/XCR0 as well as CPUID, so a
- * CPU feature is usable only when the OS preserves the required registers.
- * VCC_LEX_SIMD caps the choice for testing; it cannot enable unsupported ISA. */
-static void simd_init_x86()
+ * CPU feature is usable only when the OS preserves the required registers. */
+static void simd_init_x86(HostSimd widest)
 {
-    const char *cap = getenv("VCC_LEX_SIMD");
     X86Features features, disabled;
     const char *cpu = nullptr;
-    if (cap && !strcmp(cap, "scalar"))
-        return;
-    if (!port::x86_native_features(&features, &disabled, &cpu) ||
+    lex::lex_bytes_classify = classify_scalar;
+    lex::lex_comment_end_find = find_cend_scalar;
+    lex::lex_line_end_find = find_nl_scalar;
+    lex::lex_quote_find = find_quote_scalar;
+    if (widest == HostSimd::Scalar ||
+        !port::x86_native_features(&features, &disabled, &cpu) ||
         !x86_feature_has(features, X86_FEATURE_AVX2))
         return;
     lex::lex_bytes_classify = lex_bytes_classify_avx2;
     lex::lex_comment_end_find = lex_comment_end_find_avx2;
     lex::lex_line_end_find = lex_line_end_find_avx2;
     lex::lex_quote_find = lex_quote_find_avx2;
-    if (cap && !strcmp(cap, "avx2"))
+    if (widest == HostSimd::Avx2)
         return;
     if (x86_feature_has(features, X86_FEATURE_AVX512F) &&
         x86_feature_has(features, X86_FEATURE_AVX512BW) &&
@@ -531,7 +532,7 @@ static uint8_t punctuator_kind_table
 static void tables_init()
 {
 #ifdef LEX_X86_SIMD
-    lex::simd_init_x86();
+    lex::simd_init_x86(HostSimd::Widest);
 #endif
     for (int c = 0; c < 256; c++) {
         uint8_t k = lex::LexClassOther;
@@ -686,6 +687,16 @@ static void tables_init()
             if (c == '.' && d >= '0' && d <= '9')
                 lex::punctuator_kind_table[c | d << 8] = lex::LexTokenNumber;
         }
+}
+
+static port::Once tables_once = PORT_ONCE_INIT;
+
+void simd_select([[maybe_unused]] HostSimd widest)
+{
+    port::once(&lex::tables_once, lex::tables_init);
+#ifdef LEX_X86_SIMD
+    lex::simd_init_x86(widest);
+#endif
 }
 
 /* length of the line splice ("\\", horizontal space, newline) at p, or 0 */
@@ -1048,7 +1059,6 @@ size_t scratch_size(size_t size)
 }
 
 thread_local int identifiers_not_interned;
-static port::Once tables_once = PORT_ONCE_INIT;
 
 /*
  * Mask bits from position p: one unaligned load at byte p / 8, so only the
@@ -3096,17 +3106,9 @@ static void *prefetch_thread_run(void *arg)
 
 static void prefetch_threads_start()
 {
-    const char *e = getenv("VLEX_IO_THREADS");
-    int n = 0;
-    if (e) {
-        n = atoi(e);
-    } else {
-        n = lex::LexPrefetchThreads;
-    }
-
     /* the threads only read files: a small stack, not the default 8 MiB
        of address space each */
-    for (int i = 0; i < (n > 0 && n <= 32 ? n : lex::LexPrefetchThreads); i++) {
+    for (int i = 0; i < lex::LexPrefetchThreads; i++) {
         port::Thread t{};
 
         port::thread_start(&t, LEX_PREFETCH_STACK, true,

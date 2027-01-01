@@ -299,9 +299,6 @@ int check_main(int argc, char **argv)
     Context c;
     const char *name = nullptr;
     bool test = false;
-    const char *root = getenv("VTEST_ROOT");
-    if (root)
-        c.root = root;
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--check"))

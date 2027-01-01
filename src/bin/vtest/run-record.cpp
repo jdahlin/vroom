@@ -281,18 +281,6 @@ bool run_record_open(RunRecord *r, const char *directory, const char *suite,
             fputc(',', r->file);
         json_string(r->file, saved_argv[i], 4096);
     }
-    fprintf(r->file, R"j(],"env":[)j");
-    bool first_variable = true;
-    for (const char *name : managed_environment) {
-        const char *value = getenv(name);
-        if (!first_variable)
-            fputc(',', r->file);
-        first_variable = false;
-        if (value)
-            json_string(r->file, text_format("%s=%s", name, value), 4096);
-        else
-            json_string(r->file, text_format("!%s", name), 4096);
-    }
     fprintf(r->file, "]");
     char *cwd = realpath(".", nullptr);
     fprintf(r->file, R"j(,"program":")j");
@@ -643,7 +631,6 @@ bool run_record_read(const char *directory, RunSummary *s)
             s->cwd = unescape(field_string(copy, "cwd"));
             s->tool_digest = field_string(copy, "tool_xxh3");
             read_strings(copy, R"j("argv":[)j", &s->command);
-            read_strings(copy, R"j("env":[)j", &s->environment);
             int version = 0;
             if (!field_int(copy, "version", &version) ||
                 version != record_version)
@@ -1016,16 +1003,6 @@ int run_record_rerun(int argc, char **argv)
     }
     /* (the recorded vector is the parts' own, `suite NAME ...`: reached by --internal) */
     char *line = text_format("%s --internal", shell_quote(self_path));
-    char *environment = text_dup("");
-    for (const char *entry : s.environment) {
-        if (entry[0] == '!')
-            environment =
-                text_format("%s -u %s", environment, shell_quote(entry + 1));
-        else
-            environment = text_format("%s %s", environment, shell_quote(entry));
-    }
-    if (!s.environment.empty())
-        line = text_format("env%s %s", environment, line);
     for (int i = 1; i < std::ssize(s.command); i++) {
         const char *w = s.command[i];
         if (!strcmp(w, "--record") || !strcmp(w, "-k") ||

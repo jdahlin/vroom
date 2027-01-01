@@ -38,7 +38,7 @@ constexpr std::array<Retired, 13> retired = {{
     {.word = "run", .now = "vtest --run NAME"},
 }};
 
-constexpr std::array<common::CmdlibOption, 45> option_rows = {
+constexpr std::array<common::CmdlibOption, 47> option_rows = {
     {{.id = static_cast<int>(Opt::Keyword),
       .spelling = "-k",
       .metavar = "EXPRESSION",
@@ -259,6 +259,17 @@ constexpr std::array<common::CmdlibOption, 45> option_rows = {
       .metavar = "PROG",
       .description = "PROG (ld.lld, wasm-ld) links the programs, with vlink's "
                      "command line",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Qemu),
+      .spelling = "--qemu",
+      .metavar = nullptr,
+      .description = "arm64 Linux, run by qemu-aarch64, on another CPU",
+      .attached = false},
+     {.id = static_cast<int>(Opt::QemuSysroot),
+      .spelling = "--qemu-sysroot",
+      .metavar = "DIR",
+      .description = "... with the C library in DIR (default "
+                     "/usr/aarch64-linux-gnu)",
       .attached = false},
      {.id = static_cast<int>(Opt::Set),
       .spelling = "--set",

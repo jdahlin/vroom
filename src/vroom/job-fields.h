@@ -411,26 +411,28 @@ template <class V> void fields_visit(V &visitor, const TokenInspection &options)
 template <class V> void fields_visit(V &visitor, const CxxInspection &options)
 {
     const auto &[outputs, only_lexical, fallbacks, statistics, notes,
-                 speculation_limit] = options;
+                 released_syntax_checked, speculation_limit] = options;
     visitor(Effect::Everything, outputs);
     visitor(Effect::Everything, only_lexical);
     visitor(Effect::Everything, fallbacks);
     visitor(Effect::Everything, statistics);
     visitor(Effect::Everything, notes);
+    visitor(Effect::Everything, released_syntax_checked);
     visitor(Effect::Everything, speculation_limit);
 }
 
 template <class V> void fields_visit(V &visitor, const VirInspection &options)
 {
     const auto &[verified, reread, allocation_checked, allocation_refused,
-                 dumped, dumped_after, stops, functions_reported,
-                 loops_reported, statistics, passes, pass_limit,
-                 limited_function, limited_listed, compares, probes,
+                 landing_pads_refused, dumped, dumped_after, stops,
+                 functions_reported, loops_reported, statistics, passes,
+                 pass_limit, limited_function, limited_listed, compares, probes,
                  edits_mapped, mapped_function] = options;
     visitor(Effect::Everything, verified);
     visitor(Effect::Everything, reread);
     visitor(Effect::Everything, allocation_checked);
     visitor(Effect::Everything, allocation_refused);
+    visitor(Effect::Everything, landing_pads_refused);
     visitor(Effect::Everything, dumped);
     visitor(Effect::Everything, dumped_after);
     visitor(Effect::Everything, stops);

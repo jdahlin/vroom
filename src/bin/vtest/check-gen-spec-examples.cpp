@@ -589,12 +589,7 @@ int run_spec_examples(Context &c)
                 "src/tools/gen-spec-examples.py --check");
         return 1;
     }
-    const char *env = getenv("VCC_SPEC");
-    char *spec_dir = nullptr;
-    if (env && *env)
-        spec_dir = vtest_suite::text_dup(env);
-    else
-        spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
+    char *spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
     char *spec = nullptr;
     if (spec_override)
         spec = spec_override;

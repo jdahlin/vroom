@@ -110,7 +110,6 @@ int test_main()
     symbols[2].sc=AstStorageClass::Auto;
     flags[1]=CodegenSymbolUsed; assert(recipe(literal,64)==EmUnusedKeep); flags[1]=0;
     options.opt=0; assert(recipe(literal,64)==EmUnusedKeep); options.opt=1;
-    emit.cleanups_disabled=true; assert(recipe(literal,64)==EmUnusedKeep); emit.cleanups_disabled=false;
     attributes[3].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep); attributes[3].flags=0;
     state.top_symbol=4; attributes[4].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep);
     state.top_symbol=0; attributes[4].flags=0;

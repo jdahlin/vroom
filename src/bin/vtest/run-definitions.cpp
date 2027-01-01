@@ -1,4 +1,4 @@
-/* The named runs (named-run.h): the process settings the CTest entries used to carry, in C++ beside the suites. */
+/* The named runs (named-run.h): the settings the CTest entries used to carry, in C++ beside the suites. */
 #include "named-run.h"
 
 namespace vtest_suite
@@ -11,8 +11,7 @@ namespace
 const std::array<RunStep, 4> cxx_run_steps = {
     {{.name = "O0",
       .suite = "cxx-run",
-      .arguments = {"-O", "0"},
-      .environment = {{{.name = "VCC_VMREG_CHECK", .value = "1"}}}},
+      .arguments = {"-O", "0", "--set", "regions.check=1"}},
      {.name = "O1", .suite = "cxx-run", .arguments = {"-O", "1"}},
      {.name = "O2", .suite = "cxx-run", .arguments = {"-O", "2"}},
      {.name = "O3", .suite = "cxx-run", .arguments = {"-O", "3"}}}};
@@ -61,37 +60,19 @@ NamedRun verify_run = {.name = "verify",
                        .step_count = verify_steps.size()};
 NamedRunRegistration verify_registration(&verify_run);
 
-/* children of s1-acceptance: a step with the switch present and one without, in both orders */
-const std::array<RunStep, 2> env_ab = {
-    {{.name = "unset",
-      .suite = "probe-env",
-      .arguments = {"-k", "expect-unset"}},
-     {.name = "set",
-      .suite = "probe-env",
-      .arguments = {"-k", "expect-set"},
-      .environment = {{{.name = "VCC_SYNTAX_RELEASE_CHECK", .value = "0"}}}}}};
-const std::array<RunStep, 2> env_ba = {
-    {{.name = "set",
-      .suite = "probe-env",
-      .arguments = {"-k", "expect-set"},
-      .environment = {{{.name = "VCC_SYNTAX_RELEASE_CHECK", .value = "0"}}}},
-     {.name = "unset",
-      .suite = "probe-env",
-      .arguments = {"-k", "expect-unset"}}}};
-NamedRun probe_env_ab = {
-    .name = "probe-env-ab",
-    .about = "child of s1-acceptance: switch absent, then present",
-    .steps = env_ab.data(),
-    .step_count = env_ab.size(),
-    .probe = true};
-NamedRun probe_env_ba = {
-    .name = "probe-env-ba",
-    .about = "child of s1-acceptance: switch present, then absent",
-    .steps = env_ba.data(),
-    .step_count = env_ba.size(),
-    .probe = true};
-NamedRunRegistration probe_ab_registration(&probe_env_ab);
-NamedRunRegistration probe_ba_registration(&probe_env_ba);
+/* a child of s1-acceptance: two steps, each with its own arguments and archive */
+const std::array<RunStep, 2> probe_steps = {{{.name = "complex",
+                                              .suite = "probe-params",
+                                              .arguments = {"-k", "complex"}},
+                                             {.name = "legacy",
+                                              .suite = "probe-params",
+                                              .arguments = {"-k", "legacy"}}}};
+NamedRun probe_run = {.name = "probe-steps",
+                      .about = "child of s1-acceptance: two steps",
+                      .steps = probe_steps.data(),
+                      .step_count = probe_steps.size(),
+                      .probe = true};
+NamedRunRegistration probe_registration(&probe_run);
 
 } // namespace
 

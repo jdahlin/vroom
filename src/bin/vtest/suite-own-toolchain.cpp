@@ -283,7 +283,7 @@ char *program_judge(const Program &program)
 
     char *log = text_format("%s.log", base);
     const int fd = port::file_create(log);
-    /* (an arm64 image on another CPU, VTEST_QEMU: qemu's user mode and that system's libc) */
+    /* (an arm64 image on another CPU, --qemu: qemu's user mode and that system's libc) */
     Words words;
     if (suite_host.qemu)
         words_add(words,

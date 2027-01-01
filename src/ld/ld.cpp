@@ -29,7 +29,6 @@
 
 #include "link-context.cpp"
 #include "diagnostics.cpp"
-#include "phase-timing.cpp"
 #include "region.cpp"
 #include "thread-pool.cpp"
 #include "global-symbols.cpp"

@@ -8,7 +8,7 @@
  *
  * The tree under ROOT/src is read once and shared by the checks; a check scans the
  * text by hand (no regular expressions) and prints `file:line: message`.  ROOT:
- * --root, $VTEST_ROOT, else the current directory.  A check is one self-registering file.
+ * --root, else the current directory.  A check is one self-registering file.
  */
 #ifndef VCC_BIN_VTEST_SOURCE_CHECK_H
 #define VCC_BIN_VTEST_SOURCE_CHECK_H

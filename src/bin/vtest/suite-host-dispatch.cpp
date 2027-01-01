@@ -1,5 +1,5 @@
 /*
- * Host dispatch: the CRC32C and lexer SIMD paths are chosen at run time (VCC_CRC, VCC_LEX_SIMD); every
+ * Host dispatch: the CRC32C and lexer SIMD paths are chosen at run time; every
  * combination must give the same CRC and intern-hash output, the same -E -P text and the same object.  The
  * probe is compiled by v++ itself (the self-host path), linked against glibc by vlink and run natively; the
  * CRC word helpers must lower without spills and crc_pair_hw must hold both CRC updates inline.  (The
@@ -9,6 +9,8 @@
 #include "collector.h"
 #include "native.h"
 #include "regex.h"
+#include "frontend/lex/lex.h"
+#include "port/crc32c.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +35,7 @@ static unsigned ref(unsigned h, unsigned long long w, int n) {
     }
     return h;
 }
-int main(void) {
+static void check(void) {
     unsigned h=~0u; const char *s="123456789";
     for (int i=0;i<9;i++) h=__crc32cb(h,s[i]);
     assert((h^~0u)==0xe3069283u);
@@ -45,8 +47,15 @@ int main(void) {
         assert(__crc32cd(h,x)==ref(h,x,8));
         assert(vcrc32c_two(h,x,~x)==ref(ref(h,x,8),~x,8));
     }
+}
+int main(void) {
     char text[544]; for (int i=0;i<544;i++) text[i]=(char)(i*13);
-    for (int n=0;n<=512;n++) printf("%08x\n",port::intern_hash(text,n));
+    unsigned hashes[513];
+    check();
+    for (int n=0;n<=512;n++) hashes[n]=port::intern_hash(text,n);
+    port::crc32c_select(false);
+    check();
+    for (int n=0;n<=512;n++) assert(port::intern_hash(text,n)==hashes[n]);
 }
 )VPROBE";
 
@@ -152,17 +161,14 @@ char *compile_source(const Context *c, const char *mode, const char *source,
     return nullptr;
 }
 
-/* run the child: set the variables, compile -E -P and -c, run the probe; the bytes go to a file */
-[[noreturn]] void combo_child(const Context *c, const char *crc,
-                              const char *simd, const char *input,
-                              const char *image, const char *prefix)
+/* run the child: choose the paths, compile -E -P and -c; the bytes go to files */
+[[noreturn]] void combo_child(const Context *c, bool hardware_crc,
+                              lex::HostSimd simd, const char *input,
+                              const char *prefix)
 {
-    setenv("VCC_CRC", crc, 1);
-    setenv("VCC_LEX_SIMD", simd, 1);
-    char *crc_out = text_format("%s-crc", prefix);
-    NativeResult r;
-    native_run(image, crc_out, &r);
-    int status = r.exit_code;
+    port::crc32c_select(hardware_crc);
+    lex::simd_select(simd);
+    int status = 0;
     common::vector<char *> a;
     a.push_back(text_dup("--target=x86_64-linux-gnu"));
     a.push_back(text_dup("-E"));
@@ -280,33 +286,32 @@ char *judge(void *, const Instance &instance)
         return r.why;
     if (r.exit_code)
         return text_format("probe exited %d: %.300s", r.exit_code, r.output);
-    char *image = text_format("%s/crc.exe", c->work);
     char *input = text_format("%s/input.c", c->work);
     char *text = input_text();
     if ((why = write_file(input, text, strlen(text))))
         return why;
-    const std::array<const char *, 2> crcs_modes = {"software", "auto"};
-    const std::array<const char *, 3> simds = {"scalar", "avx2", "auto"};
+    const std::array simds = {lex::HostSimd::Scalar, lex::HostSimd::Avx2,
+                              lex::HostSimd::Widest};
     int n = 0;
     char *base = nullptr;
-    for (const char *crc : crcs_modes)
-        for (const char *simd : simds) {
+    for (const bool crc : {false, true})
+        for (const lex::HostSimd simd : simds) {
             char *prefix = text_format("%s/combo%d", c->work, n++);
             pid_t child = fork();
             if (child == 0)
-                combo_child(c, crc, simd, input, image, prefix);
+                combo_child(c, crc, simd, input, prefix);
             int ws = 0;
             waitpid(child, &ws, 0);
             if (!WIFEXITED(ws) || WEXITSTATUS(ws))
-                return text_format("%s/%s: a run failed", crc, simd);
+                return text_format("%s: a compile failed", prefix);
             if (!base) {
                 base = prefix;
                 continue;
             }
-            for (const char *kind : {"crc", "pp", "object"})
+            for (const char *kind : {"pp", "object"})
                 if (!same_file(text_format("%s-%s", base, kind),
                                text_format("%s-%s", prefix, kind)))
-                    return text_format("%s/%s: %s differs", crc, simd, kind);
+                    return text_format("%s: %s differs", prefix, kind);
         }
     return nullptr;
 }

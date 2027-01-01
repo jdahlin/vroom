@@ -119,14 +119,7 @@ bool count_more(const Count &a, const Count &b)
 int run_conformance(Context &c)
 {
     char *root = realpath(c.root, nullptr);
-    const char *bin = getenv("VCC_BIN");
-    char *vxx = nullptr;
-    if (bin)
-        vxx = vtest_suite::text_format("%s/v++", bin);
-    else
-        vxx = vtest_suite::text_format("%s/build/linux/src/v++", root);
-    if (access(vxx, X_OK) != 0)
-        vxx = vtest_suite::text_format("%s/build/src/v++", root);
+    char *vxx = vtest_suite::tool_beside("v++");
     if (access(vxx, X_OK) != 0) {
         fprintf(stderr,
                 "check syntax-conformance: no %s (build the v++ target)\n",

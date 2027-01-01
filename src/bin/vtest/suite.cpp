@@ -6,12 +6,14 @@
  * crash or hang stays in its shard), judge (exit status and output against
  * the expectation files).  No other compiler is run.
  */
+#include "native.h"
 #include "collect.h"
 #include "cores.h"
 #include "option.h"
 #include "run-record.h"
 #include "collector.h"
 #include "port/clock.h"
+#include "port/job-regions.h"
 #include "port/task.h"
 #include <algorithm>
 #include <array>
@@ -238,7 +240,7 @@ int build_stage(const Options &o, common::vector<char *> &build_args,
     return rc;
 }
 
-/* (run_host: the suite's host, for what a wasm target's shard runs its modules with) */
+/* (run_host: the suite's host, for what a shard runs its images with) */
 const Host *run_host;
 
 port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
@@ -258,6 +260,12 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
     if (wine) {
         args.push_back(text_dup("--wine"));
         args.push_back(text_dup(wine));
+    }
+    if (run_host && run_host->qemu) {
+        args.push_back(text_dup("--qemu"));
+        args.push_back(text_dup(run_host->qemu));
+        args.push_back(text_dup("--qemu-sysroot"));
+        args.push_back(text_dup(run_host->sysroot));
     }
     if (run_host && run_host->wasm_bits) {
         args.push_back(text_dup("--wasm"));
@@ -578,8 +586,7 @@ int all_main(int argc, char **argv)
         fprintf(stderr, "vtest all: cannot find my own path\n");
         return 2;
     }
-    int slots =
-        port::task_jobs_from_environment(port::task_cpus_probe().granted);
+    int slots = port::task_cpus_probe().granted;
     Options::Order order = Options::Order::Lpt;
     common::vector<char *> passed_on;
     const char *record_root = nullptr;
@@ -975,7 +982,7 @@ int suite_main(int argc, char **argv)
     Options o;
     const char *progress_mode_name = "dots";
     bool progress_verbose = false;
-    o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
+    o.jobs = port::task_cpus_probe().granted;
     const common::CmdlibOption *table = option_table();
     for (int i = 3; i < argc;) {
         const char *value = nullptr;
@@ -1101,8 +1108,14 @@ int suite_main(int argc, char **argv)
             break;
         case Opt::Linker:
             o.linker = value;
-            /* (the build and the check suites' links are other processes and files: they read it here) */
-            setenv("VTEST_LINKER", value, 1);
+            native_linker = value;
+            break;
+        case Opt::Qemu:
+            if (!o.qemu_sysroot)
+                o.qemu_sysroot = "/usr/aarch64-linux-gnu";
+            break;
+        case Opt::QemuSysroot:
+            o.qemu_sysroot = value;
             break;
         case Opt::Keep:
             o.keep = true;
@@ -1209,7 +1222,7 @@ int suite_main(int argc, char **argv)
                 o.failed_names.push_back(text);
     }
     Host host = {};
-    host_probe(&host, argv[0], o.msvc_root, o.target);
+    host_probe(&host, argv[0], o.msvc_root, o.target, o.qemu_sysroot);
     /* a suite's scratch directory, also for the suites that run themselves: they write into it */
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
@@ -1392,11 +1405,15 @@ int suite_main(int argc, char **argv)
         build_args.push_back(text_dup("--cores"));
         build_args.push_back(text_dup(cores_directory()));
     }
+    if (port::job_regions_checked) {
+        build_args.push_back(text_dup("--set"));
+        build_args.push_back(text_dup("regions.check=1"));
+    }
     if (suite->native_c && host.wasm_bits) {
         /* wasm objects linked as wasm-ld would (wasm-target.cpp), every module run by node */
         build_args.push_back(text_dup("--wasm"));
         build_args.push_back(text_dup(host.cpu));
-        if (const char *other = getenv("VTEST_LINKER")) {
+        if (const char *other = o.linker) {
             char *found = tool_path(other);
             if (!found)
                 found = text_dup(other);
@@ -1433,8 +1450,8 @@ int suite_main(int argc, char **argv)
     } else if (suite->native_c) {
         /* --program process: every image is a program of the system's loader, as arm64's always are */
         if (!strcmp(host.cpu, "aarch64") || !strcmp(o.program, "process")) {
-            /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
-            if (const char *other = getenv("VTEST_LINKER")) {
+            /* every case is a program of the system's loader (or qemu's), linked by vlink; --linker PROG (ld.lld) links with another linker, as the arm64 results were first taken */
+            if (const char *other = o.linker) {
                 char *found = tool_path(other);
                 if (!found)
                     found = text_dup(other);

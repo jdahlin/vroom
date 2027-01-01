@@ -588,9 +588,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             x64::vir_call_has_stack_arguments(f, insn))
             musttail_stack = true;
     bool spframe = !interrupt && e->unit->options->omit_frame_pointer &&
-                   !guarded && !variadic && !e->unit->cleanups_disabled &&
-                   !ms && !moves_stack && !musttail_stack &&
-                   !(f->flags & vir::VirFunctionFlagEh);
+                   !guarded && !variadic && !ms && !moves_stack &&
+                   !musttail_stack && !(f->flags & vir::VirFunctionFlagEh);
     if (naked)
         spframe = true;
     bool r10 = true;
@@ -1013,7 +1012,6 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         .rotation = x64_vir_context.rotations, .chase = x64_vir_context.chase,
         .path = layout + 4 * f->block_count,
         .block_label = x64_vir_context.label,
-        .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
         .reorder = e->unit->options->optimize.reorder_blocks,
         .skip_at = &x64_vir_context.skip,
