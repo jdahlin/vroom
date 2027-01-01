@@ -18,6 +18,7 @@ inline namespace __v1
 [[noreturn]] void __throw_length_error(const char *);
 [[noreturn]] void __throw_out_of_range(const char *);
 [[noreturn]] void __throw_invalid_argument(const char *);
+[[noreturn]] void __throw_overflow_error(const char *);
 [[noreturn]] void __throw_bad_alloc();
 [[noreturn]] void __throw_bad_array_new_length();
 [[noreturn]] void __throw_bad_function_call();
