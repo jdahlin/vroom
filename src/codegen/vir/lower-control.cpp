@@ -694,7 +694,7 @@ CodegenValue virbuild_flt_rounds(CodegenContext *e, uint32_t n)
         /* (as clang: -mgeneral-regs-only has no control word to read) */
         if (x64_target_has_no_x87(e))
             return codegen_value_constant(1);
-        return integer_result(e, virbuild_x86_rounding_mode(e, n));
+        return integer_result(e, virbuild_x86_rounding_mode(e));
     }
     uint32_t x =
         virbuild_insn_append(e, vir::Op::Fpcontrol, vir::Type::I64, 0, 0, 0, 0);

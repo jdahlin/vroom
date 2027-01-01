@@ -1095,7 +1095,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
+        const AstAsmStatement *a = &c->asms[c->tlasm[i]];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, "\n\t.text\n");

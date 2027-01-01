@@ -391,12 +391,11 @@ uint32_t BackEnd::assembly(const AssemblyText &text,
     OwnedArray<cc::AstBuilderAsmText> clobber_texts;
     for (CheckedSpan<const char> clobber : clobbers)
         clobber_texts.append(assembly_text(clobber));
-    uint32_t node = cc::ast_builder_asm(
+    return cc::ast_builder_asm(
         &unit, assembly_text(text.text), text.volatile_, text.inline_,
         text.extended, operand_texts.data(), text.outputs, operand_texts.size(),
         clobber_texts.data(), clobber_texts.size(), labels.data(),
         labels.size());
-    return cc::ast_builder_ast(&unit)->nodes[node].a;
 }
 
 void BackEnd::file_assembly(CheckedSpan<const char> text)
@@ -520,40 +519,26 @@ BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
 }
 
 /* (a half's lane is told by its size alone) */
-static cc::AstQualifiedType instruction_type(cc::Unit &unit,
-                                             BackEnd::InstructionType type)
+static ::codegen::X86Shape shape_of(BackEnd::InstructionType type)
 {
     if (!type.lane)
-        return cc::ast_builder_type_basic(cc::AstTypeKind::Void);
-    cc::AstQualifiedType lane = object_type(unit, *type.lane);
-    if (type.half)
-        lane = cc::ast_builder_type_basic(cc::AstTypeKind::Float16);
-    if (!type.lanes)
-        return lane;
-    return cc::ast_builder_type_vector(&unit, lane, type.lanes);
+        return {};
+    return {.bytes = codegen::gen::scalar_size(*type.lane) *
+                     std::max<uint32_t>(type.lanes, 1),
+            .is_vector = type.lanes != 0};
 }
 
-static Optional<BackEnd::Stencil> recorded(cc::Unit &unit, uint32_t record,
-                                           Symbol function)
+Optional<BackEnd::Stencil> BackEnd::coded(const ::codegen::X86BuiltinCall &call,
+                                          Symbol function)
 {
-    BackEnd::Stencil made{.record = record};
-    if (!record ||
-        !::codegen::x64_stencil_operands(&unit, record, &made.in_block))
+    if (!call.is_known())
         return none_value;
-    made.op = ::codegen::x64_operator_of(&unit, record, function.reference());
-    return made;
-}
-
-static OwnedArray<cc::AstBuilderOperand>
-builtin_operands(cc::Unit &unit,
-                 const OwnedArray<BackEnd::InstructionOperand> &operands)
-{
-    OwnedArray<cc::AstBuilderOperand> made;
-    for (const BackEnd::InstructionOperand &operand : operands)
-        made.append({.type = instruction_type(unit, operand.type),
-                     .constant = operand.constant.has_value(),
-                     .value = operand.constant.value_or(0)});
-    return made;
+    const X86Features features =
+        cc::ast_builder_x86_features(&unit, function.reference());
+    return Stencil{.name = ::codegen::x64_builtin_name(call),
+                   .code = ::codegen::x64_stencil_code(call, features),
+                   .in_block = ::codegen::x64_arguments_in_block(call),
+                   .op = ::codegen::x64_operator_of(call, features)};
 }
 
 Optional<BackEnd::Stencil>
@@ -561,25 +546,29 @@ BackEnd::stencil(const char *name, InstructionType result,
                  const OwnedArray<InstructionOperand> &operands,
                  Symbol function)
 {
-    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
-    return recorded(
-        unit,
-        cc::ast_builder_x86_operands_call(&unit, name, strlen(name),
-                                          instruction_type(unit, result),
-                                          made.data(), made.size()),
-        function);
+    OwnedArray<::codegen::X86BuiltinCall::Argument> given;
+    for (const InstructionOperand &operand : operands)
+        given.append({.shape = shape_of(operand.type),
+                      .is_constant = operand.constant.has_value(),
+                      .value = operand.constant.value_or(0)});
+    return coded(cc::ast_builder_x86_call(&unit, name, strlen(name),
+                                          shape_of(result), given.data(),
+                                          given.size()),
+                 function);
 }
 
-Optional<BackEnd::Stencil>
-BackEnd::generic_stencil(const char *name,
-                         const OwnedArray<InstructionOperand> &operands,
-                         Symbol function)
+Optional<BackEnd::Stencil> BackEnd::generic_stencil(const char *name,
+                                                    InstructionType type,
+                                                    uint32_t count,
+                                                    Symbol function)
 {
-    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
-    return recorded(unit,
-                    cc::ast_builder_x86_generic_operands(
-                        &unit, name, made.data(), made.size()),
-                    function);
+    if (!type.lane)
+        return none_value;
+    return coded(
+        cc::ast_builder_x86_generic_call(
+            &unit, name, shape_of(type), codegen::gen::scalar_size(*type.lane),
+            !type.half && !codegen::gen::scalar_is_float(*type.lane), count),
+        function);
 }
 
 void BackEnd::variant_pcs(Symbol symbol)

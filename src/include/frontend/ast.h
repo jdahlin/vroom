@@ -236,8 +236,7 @@ struct Ast {
         t_char32{}, t_valist{}; /* the TU's builtin types */
     uint32_t ntoplevel{};
     uint32_t *toplevel{}; /* file-scope syms in declaration order */
-    uint32_t
-        *tlasm{}; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */
+    uint32_t *tlasm{}; /* file-scope asm("...") statements (numbers of asms) */
     uint32_t ntlasm{};
     cc::UnitSymbol
         *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */

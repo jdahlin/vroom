@@ -779,16 +779,19 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
                               vir::Extra{list});
 }
 
-void FunctionBuilder::stencil(uint32_t record, Value block)
+void FunctionBuilder::stencil(uint32_t code, Value block, uint32_t constants)
 {
-    /* rdi in (register 7); every caller-saved register clobbered, as the
-       walker's stencils */
+    /* rdi in (register 7), and an immediate (kind 1, no register); every
+       caller-saved register clobbered, as the walker's stencils */
     constexpr uint32_t rdi = 7;
+    constexpr uint32_t immediate = 1U << 16 | 0xffU << 8 | 1;
     constexpr uint32_t caller_saved = 0x0fc7;
-    std::array<uint32_t, 6> words = {
-        0, 1, rdi << 8, block.id, caller_saved, UINT32_MAX};
-    /* (VIR_ASM_STENCIL: record is not an asm statement's) */
-    inline_assembly(1U << 31 | record, words.data(), 6, vir::Type::Void);
+    const Value key = integer(vir::Type::I64, constants);
+    std::array<uint32_t, 8> words = {
+        0, 2, rdi << 8, block.id, immediate, key.id, caller_saved, UINT32_MAX};
+    /* (VIR_ASM_STENCIL: code is not an asm statement's number) */
+    inline_assembly(1U << 31 | code, words.data(), words.size(),
+                    vir::Type::Void);
 }
 
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)

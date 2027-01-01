@@ -85,7 +85,7 @@ after that.  At `-O0` they are walked when they are emitted.
 | ... `always_inline` at `-O0` | **A gap.** A new caller finds no VIR of a walked callee. Until L3 such a callee is kept at `-O0` too, or its caller is not taken | [read] |
 | Statics, unused ones dropped | Found from the VIR's symbols | [run] |
 | `-g` | Two ways to note the variables: the walker's records and `NamedBlocks::debug_events`, chosen for each function (`debug_function_load`, else `debug_prebuilt_locals`). Both are in use; not both in one unit | [read] |
-| `-flto` | The object has VIR. x86-64's builtins keep a tree node in it (`stencils_keep`): L2 | [run], node [read] |
+| `-flto` | The object has VIR. x86-64's builtins kept a tree node in it until L2 | [run] |
 | Tail calls, `setjmp`, VLAs, `asm`, computed `goto`, `cleanup`, `va_arg` | Right from the pool at `-O1`, `-O2`, `-O3 -fPIC`, `-O2 -g`, `-O2 -flto` | [run] |
 
 [run] here means walked functions through the pool, where a new one will be.  A unit with both
@@ -225,6 +225,10 @@ At `-O0` the answers become clang's (0, an error, an error, -1); today C's are a
 optimization.  The kernel depends on all four, so L3 boots Debian on arm64 before it lands.
 
 ## 6. U1
+
+**Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)
+is in the `asm` instruction, and `ast_builder_node` is gone.  Of 10,300 objects of the C and C++ tests and 106 of Rust's, 50
+differ, in the numbers of labels alone.
 
 It belongs early, as L2, but not before the trial, which does not need it.  C's new lowering would otherwise
 make tree nodes for the code generator to read, for an assembly statement and a processor's builtin,

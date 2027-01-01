@@ -162,12 +162,13 @@ class BackEnd final : public codegen::gen::LaneTables
         int value;
     };
     Optional<CpuQuery> x86_cpu_query(const char *name, bool is);
-    /* a builtin that is x86-64 code of the back end's: its record, the
-       operands its code reads from the block FunctionBuilder::stencil()
-       gives it (the others are constants in it), and the one operator it
+    /* a builtin that is x86-64 code of the back end's: the code
+       FunctionBuilder::stencil() takes, the operands it reads from its
+       block (the others are constants in it), and the one operator it
        is, if it is one; none: the back end has no such builtin */
     struct Stencil {
-        uint32_t record = 0;
+        const char *name = "";
+        ::codegen::X86StencilCode code;
         uint32_t in_block = 0;
         ::codegen::X86Operator op;
     };
@@ -185,11 +186,9 @@ class BackEnd final : public codegen::gen::LaneTables
     Optional<Stencil> stencil(const char *name, InstructionType result,
                               const OwnedArray<InstructionOperand> &operands,
                               Symbol function);
-    /* ... of an elementwise builtin, whose operands give its type */
-    Optional<Stencil>
-    generic_stencil(const char *name,
-                    const OwnedArray<InstructionOperand> &operands,
-                    Symbol function);
+    /* ... of an elementwise builtin of `count` operands, the first of `type` */
+    Optional<Stencil> generic_stencil(const char *name, InstructionType type,
+                                      uint32_t count, Symbol function);
     bool windows() const;
     /* Windows x64's calling convention (arm64's is AAPCS64) */
     bool microsoft_convention() const;
@@ -408,6 +407,8 @@ class BackEnd final : public codegen::gen::LaneTables
                            codegen::gen::Scalar scalar);
 
   private:
+    Optional<Stencil> coded(const ::codegen::X86BuiltinCall &call,
+                            Symbol function);
     friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses,

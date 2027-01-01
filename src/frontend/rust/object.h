@@ -42,9 +42,10 @@ struct InstructionOperand {
     bool is_constant = false;
     int64_t value = 0;
 };
-/* a builtin that the back end has the code of; record 0: it is none */
+/* a builtin that the back end has the code of */
 struct X86Stencil {
-    uint32_t record = 0;
+    bool is_known = false;
+    codegen::X86StencilCode code;
     uint32_t in_block = 0; /* the operands it reads from memory */
     codegen::X86Operator op;
 };

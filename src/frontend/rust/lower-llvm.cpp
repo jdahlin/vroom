@@ -329,7 +329,7 @@ Value FunctionLowering::by_stencil(const X86Stencil &stencil,
         at += common::align_up_power(
             program.layout_of(signature.parameters[i]).size, each);
     }
-    b.stencil(stencil.record, block);
+    b.stencil(stencil.code.code, block, stencil.code.constants);
     if (!made)
         return {};
     if (form_of(signature.result) != Form::Memory)
@@ -436,7 +436,7 @@ Value FunctionLowering::call_llvm(Type *definition, const Value *arguments,
         stencil = crate.object.stencil(
             found->builtin, instruction_type(signature.result), operands, own);
     }
-    if (!stencil.record) {
+    if (!stencil.is_known) {
         unit.error(calling, nullptr, "LLVM's `%.*s` is not supported",
                    static_cast<int>(name.size()), name.data());
         return anything(signature.result, into);
@@ -446,6 +446,13 @@ Value FunctionLowering::call_llvm(Type *definition, const Value *arguments,
             one_instruction(stencil.op, signature, arguments, into);
         made.id)
         return made;
+    if (stencil.code.problem != codegen::X86StencilCode::Problem::None) {
+        unit.error(calling, nullptr,
+                   "LLVM's `%.*s` needs constants or a target feature that "
+                   "are not there",
+                   static_cast<int>(name.size()), name.data());
+        return anything(signature.result, into);
+    }
     return by_stencil(stencil, signature, arguments, into);
 }
 

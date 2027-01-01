@@ -194,7 +194,14 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
         if (n < 1 || p[0] != Rdi)
             x64_vir_fail(context,
                          virbuild_failure(VirbuildFailureInlineAssembly));
-        x64_x86_stencil_append(e, rb, in->a & ~VIR_ASM_STENCIL);
+        /* (no output; the block, then the constants) */
+        const vir::Insn &constants = f->insns[f->extra[in->b + 5]];
+        if (f->extra[in->b + 1] != 2 || constants.op != vir::Op::Iconst)
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
+        x64_x86_stencil_append(
+            rb, in->a & ~VIR_ASM_STENCIL,
+            static_cast<uint32_t>(x64_vir_constant_bits(&constants)));
         Record *ri = x64_record_emit(e, X64OpRaw);
         ri->offset = static_cast<int32_t>(start);
         ri->reference = static_cast<uint32_t>(rb->n - start);

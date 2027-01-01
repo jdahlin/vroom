@@ -209,7 +209,7 @@ An option that both languages obey is in `cc::Options`, `pp::Opts` or
 
 ## What the code generator asks of C
 
-The design of step 5.  Nothing of it is written yet.  Decided by the owner 2027-01-01: C's
+The design of step 5.  U1 is done.  Decided by the owner 2027-01-01: C's
 lowering comes first ([PLAN-c-lowering.md](PLAN-c-lowering.md), #2158), which has U1 as its piece
 L2; U2 to U4 come after it, or after its trial (L1) if that stops it.
 
@@ -222,7 +222,7 @@ things, which have nothing to do with each other:
 | What | Who makes it | Who reads it |
 |---|---|---|
 | The unit: types, records, symbols, attributes, data, assembly, options | C, C++, Rust | all of `codegen/` and `arch/` |
-| The tree: `Node`, `AstNodeKind` | C; C++ and Rust in two places (U1) | the walker, `opt/`, `prepass.cpp`, 30 files in all |
+| The tree: `Node`, `AstNodeKind` | C | the walker, `opt/`, `prepass.cpp`, 30 files in all |
 | Answers about the tree: constant evaluation first | C | 46 calls of `eval`, five calls of four others |
 
 **The unit becomes a module of its own, `unit`, below the code generator and every front
@@ -235,7 +235,7 @@ lex, diag, pp  <  unit  <  codegen  <  cplusplus (with C), rust  <  driver
 
 | Step | What | Shows that it is done |
 |---|---|---|
-| U1 | C++ and Rust make no nodes.  `ast_builder_asm` gives the number of the assembly statement, which is all its callers read.  A processor's builtin is a record of its id and its operands' types and constants, which `arch/x64/codegen/simd.cpp` reads in place of a node | no `ast_builder_node` outside C |
+| U1, done | C++ and Rust make no nodes.  `ast_builder_asm` gives the number of the assembly statement, which is all its callers read.  A processor's builtin is a record of its row in the table and its operands' sizes and constants (`X86BuiltinCall`), which `arch/x64/codegen/simd.cpp` reads in place of a node | no `ast_builder_node` outside C |
 | U2 | `src/unit/`: the record types of `cc.h` and `ast.h`, `Unit`, the options, the making of types and symbols, record layout, `ast-builder`, `unit-records`, and the builtins' ids, names and library kinds.  A C type rule that reports an error stays in C.  C++ and Rust open a `Unit`, not a C context | `codegen` and `rust` compile without C's headers, but for the tree's |
 | U3 | `UnitQueries`, a table in `Unit`: `eval`, `initializer_subobject_find`, `bit_cast_object_read`, `builtin_object_size`, `type_diagnostic_name`.  A unit without a tree has none | `codegen` calls no function of C's |
 | U4 | `frontend/cplusplus/c/` joins the module `cplusplus`; `cc` is gone.  `vtest --check layering` gets the row `unit`, and `codegen` loses `c` | the check holds it |

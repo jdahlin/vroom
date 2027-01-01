@@ -299,17 +299,46 @@ X86Builtins::generic(const char *name, Expression e, Optional<Value> into)
 {
     if (lowering.back_end.target() != vir::Target::X8664linux)
         return none_value;
-    OwnedArray<BackEnd::InstructionOperand> operands;
-    for (Expression argument : e.arguments())
-        operands.append(
-            {.type = type_of(argument.type()), .constant = none_value});
-    auto made =
-        lowering.back_end.generic_stencil(name, operands, *lowering.building);
+    uint32_t count = 0;
+    for ([[maybe_unused]] Expression argument : e.arguments())
+        count++;
+    if (!count)
+        return none_value;
+    auto made = lowering.back_end.generic_stencil(
+        name, type_of((*e.arguments().begin()).type()), count,
+        *lowering.building);
     if (!made)
         return none_value;
     if (made->op.kind != ::codegen::X86Operator::Kind::None)
         return machine_operator(e, made->op, into);
     return stencil(e, *made, into);
+}
+
+/* whether there is such code: what clang says when there is none, and no function */
+bool X86Builtins::is_possible(Expression e, const BackEnd::Stencil &stencil)
+{
+    using Problem = ::codegen::X86StencilCode::Problem;
+    const ::codegen::X86StencilCode &code = stencil.code;
+    const char *name = stencil.name;
+    Context &context = lowering.context;
+    switch (code.problem) {
+    case Problem::None:
+        return true;
+    case Problem::Feature:
+        context.ill_formed(e.where(), "expr.call",
+                           "'{}' needs target feature {}", name, code.feature);
+        break;
+    case Problem::NotConstant:
+        context.ill_formed(e.where(), "expr.call",
+                           "argument to '{}' must be a constant integer", name);
+        break;
+    case Problem::OutOfRange:
+        context.ill_formed(e.where(), "expr.call",
+                           "constant argument to '{}' is out of range", name);
+        break;
+    }
+    lowering.failed = true;
+    return false;
 }
 
 /* the back end's code for a builtin, which reads the operands and writes the
@@ -318,6 +347,8 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
                                         const BackEnd::Stencil &stencil,
                                         Optional<Value> into)
 {
+    if (!is_possible(e, stencil))
+        return b.integer(vir::Type::I32, 0);
     auto rounded = [this](Type type) {
         return (lowering.context.layout(type)->size + 15) & ~uint64_t{15};
     };
@@ -351,7 +382,7 @@ X86Builtins::Value X86Builtins::stencil(Expression e,
         }
         at += rounded(argument.type());
     }
-    b.stencil(stencil.record, block);
+    b.stencil(stencil.code.code, block, stencil.code.constants);
     if (e.type().is_void())
         return b.integer(vir::Type::I32, 0);
     if (is_half(lowering.wide_kind(e.type()))) {

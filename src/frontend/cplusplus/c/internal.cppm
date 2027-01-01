@@ -1164,6 +1164,10 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
 uint32_t builtin_library_call_build(Context *c, const Builtin *b,
                                     AstQualifiedType ft, AstQualifiedType rt,
                                     IdList *args, uint32_t loc);
+/* items in the lists that nodes and records refer to */
+uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count);
+/* whether x86_header_call_build() makes a call of `count` arguments of this name */
+bool x86_header_body_exists(const char *name, uint32_t count);
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc);
 uint32_t builtin_body_apply(Context *c, const frontend::BodyBinding *k,

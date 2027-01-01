@@ -202,8 +202,9 @@ inline constexpr uint16_t VIRBUILD_BLOCK_WRITES = 1,
  * collects.
  */
 inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
-/* an asm instruction's `a`: a builtin call that is clang's code (x86-64,
-   lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
+/* an asm instruction's `a`: no asm statement but a builtin's code.  x86-64: X86StencilCode's
+   number in the other bits, the block's address and the constants the inputs.  WebAssembly: the
+   type of the pointer that __builtin_wasm_test_function_pointer_signature tests */
 inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
 /* the limit of the function being built */
 inline uint32_t virbuild_local_variable_max(const CodegenContext *e)
@@ -319,7 +320,7 @@ CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
                                              const uint32_t *values);
 uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
-uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n);
+uint32_t virbuild_x86_rounding_mode(CodegenContext *e);
 uint32_t virbuild_asm_operands_append(CodegenContext *e,
                                             const uint32_t *words,
                                             const uint32_t *values);

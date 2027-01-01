@@ -2592,15 +2592,23 @@ static vir::Type virbuild_mask_type(cc::Unit *c, cc::AstQualifiedType type)
     return vir::Type::I32;
 }
 
+/* an x86 builtin and the features its code may use: the function's, and those of the function that
+   is copied into it, whose code it is */
+struct X86Builtin {
+    X86BuiltinCall call;
+    X86Features function{}, body{};
+};
+
 /* the stencils on whole vectors that are one instruction of a register
-   (x64_float_builtin_code).  False: not one of them */
+   (x64_float_code).  False: not one of them */
 static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
+                                   const X86Builtin &builtin,
                                    CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
     X86Operator op;
-    if (!x64_float_builtin_code(e, n, &op))
+    if (!x64_float_code(builtin.call, builtin.function, &op))
         return false;
     uint64_t bytes = codegen_type_size(c, x->ty);
     vir::Type wide = vir::Type::I64x2;
@@ -2646,14 +2654,12 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
 
 /* lddqu */
 static bool virbuild_load_builtin(CodegenContext *e, uint32_t n,
+                                  const X86Builtin &builtin,
                                   CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
-    uint32_t fn = e->walk_state->function_symbol;
-    if (e->walk_state->inline_call)
-        fn = e->walk_state->inline_call->function;
-    if (!codegen::x64_load_code(c, n, fn))
+    if (!x64_load_code(builtin.call, builtin.body))
         return false;
     const uint64_t bytes = codegen_type_size(c, x->ty);
     vir::Type type = vir::Type::I64x2;
@@ -2678,15 +2684,13 @@ static bool virbuild_load_builtin(CodegenContext *e, uint32_t n,
 
 /* a load or store of the lanes that a mask names */
 static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
+                                         const X86Builtin &builtin,
                                          CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
-    uint32_t fn = e->walk_state->function_symbol;
-    if (e->walk_state->inline_call)
-        fn = e->walk_state->inline_call->function;
     X86Operator op;
-    if (!codegen::x64_mask_memory_code(c, n, fn, &op))
+    if (!x64_mask_memory_code(builtin.call, builtin.body, &op))
         return false;
     const uint32_t *arg = &c->lists[x->b];
     const uint64_t bytes = codegen_type_size(c, ast_node(c, arg[1])->ty);
@@ -2728,12 +2732,13 @@ static bool virbuild_mask_memory_builtin(CodegenContext *e, uint32_t n,
 /* a builtin whose vectors are of several widths (X86Operator::Kind::Mixed), or
    a vector of any value */
 static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
+                                   const X86Builtin &builtin,
                                    CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
     X86Operator op;
-    if (!x64_mixed_builtin_code(e, n, &op))
+    if (!x64_mixed_code(builtin.call, builtin.function, &op))
         return false;
     auto type_of = [&](cc::AstQualifiedType type) {
         const uint64_t bytes = codegen_type_size(c, type);
@@ -2798,12 +2803,13 @@ static bool virbuild_mixed_builtin(CodegenContext *e, uint32_t n,
 
 /* the gathers: vpgatherdd, vgatherdps, vpgatherdq, vgatherdpd; the scale a constant */
 static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
+                                    const X86Builtin &builtin,
                                     CodegenValue *result)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
     X86Operator op;
-    if (!x64_gather_builtin_code(e, n, &op))
+    if (!x64_gather_code(builtin.call, builtin.function, &op))
         return false;
     const uint32_t *arg = &c->lists[x->b];
     uint64_t bytes = codegen_type_size(c, x->ty);
@@ -2862,27 +2868,66 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
     return true;
 }
 
+/* a stencil()'s asm (FunctionBuilder::stencil): the block's address in rdi, the constants an
+   immediate; the integer and the other registers it clobbers */
+static void virbuild_stencil_append(CodegenContext *e, uint32_t code,
+                                    uint32_t block, uint32_t constants,
+                                    uint32_t integer, uint32_t others)
+{
+    const std::array<uint32_t, 6> words = {
+        0,
+        2,
+        vir_asm_descriptor(0, Rdi, A64AsmOperandRegister),
+        vir_asm_descriptor(1, vir::VirRegisterNone, A64AsmOperandImmediate),
+        integer,
+        others};
+    const std::array<uint32_t, 3> values = {
+        2, block, virbuild_constant_integer(e, vir::Type::I64, constants)};
+    virbuild_insn_append(
+        e, vir::Op::Asm, vir::Type::Void, 0, VIR_ASM_STENCIL | code,
+        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+}
+
 /* a builtin that is clang's code for it (a stencil, tools/gen-x86stencils.py):
    the result and the operands in one frame block at multiples of 16 (the
    result first), its address in rdi, then an asm of the code
    (x64_x86_stencil_append) that clobbers what a call does */
-static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
+static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n,
+                                         const X86Builtin &builtin)
 {
+    using Problem = X86StencilCode::Problem;
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
     const uint32_t *arg = &c->lists[x->b];
-    unsigned count = x->c - 1;
-
-    x64_x86_stencil_check(e, n);
-    uint64_t result_size = 0;
-    if (ast_type_kind(c, x->ty) != cc::AstTypeKind::Void)
-        result_size =
-            (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
+    const X86BuiltinCall &call = builtin.call;
+    const unsigned count = call.count;
+    X86StencilCode code = x64_stencil_code(call, builtin.body);
+    if (code.problem == Problem::Feature)
+        code = x64_stencil_code(call, builtin.function);
+    const char *name = x64_builtin_name(call);
+    switch (code.problem) {
+    case Problem::None:
+        break;
+    case Problem::Feature:
+        codegen_fatal_report(e, x->loc, "'%s' needs target feature %s", name,
+                             code.feature);
+    case Problem::NotConstant:
+        codegen_fatal_report(
+            e, x->loc, "argument to '%s' must be a constant integer", name);
+    case Problem::OutOfRange:
+        codegen_fatal_report(e, x->loc,
+                             "constant argument to '%s' is out of range", name);
+    }
+    const uint32_t in_block = x64_arguments_in_block(call);
+    auto rounded = [](X86Shape shape) {
+        return (static_cast<uint64_t>(shape.bytes) + 15) &
+               ~static_cast<uint64_t>(15);
+    };
+    const uint64_t result_size = rounded(call.result);
     uint64_t size = result_size;
     for (unsigned i = 0; i < count; i++)
-        if (x64_x86_stencil_operand(e, n, i))
-            size += (codegen_type_size(c, ast_node(c, arg[i])->ty) + 15) &
-                    ~static_cast<uint64_t>(15);
+        if (in_block >> i & 1)
+            size += rounded(call.arguments[i].shape);
     if (!size)
         size = 16;
     CodegenLvalue block = {.kind = CodegenLvalueFrame,
@@ -2891,12 +2936,12 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     CodegenLvalue operand = block;
     operand.offset += static_cast<int64_t>(result_size);
     for (unsigned i = 0; i < count; i++) {
-        if (!x64_x86_stencil_operand(e, n, i))
+        if (!(in_block >> i & 1))
             continue;
         cc::AstQualifiedType t = ast_node(c, arg[i])->ty;
         virbuild_walk_initializer_emit(e, &operand, t, arg[i]);
-        operand.offset += static_cast<int64_t>((codegen_type_size(c, t) + 15) &
-                                               ~static_cast<uint64_t>(15));
+        operand.offset +=
+            static_cast<int64_t>(rounded(call.arguments[i].shape));
     }
     int address = virbuild_laddr(e, &block);
     uint32_t value = virbuild_register_read(e, address, vir::Type::Ptr);
@@ -2905,22 +2950,17 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
     uint32_t integer = (1u << Rax) | (1u << Rcx) | (1u << Rdx) | (1u << Rsi) |
                        (1u << Rdi) | (1u << R8) | (1u << R9) | (1u << R10) |
                        (1u << R11);
-    uint32_t words[5] = {
-        0, 1, vir_asm_descriptor(0, Rdi, codegen::A64AsmOperandRegister),
-        integer, UINT32_MAX};
-    std::array<uint32_t, 2> values = {1, value};
-    virbuild_insn_append(
-        e, vir::Op::Asm, vir::Type::Void, 0, codegen::VIR_ASM_STENCIL | n,
-        virbuild_asm_operands_append(e, words, values.data()), 0);
+    virbuild_stencil_append(e, code.code, value, code.constants, integer,
+                            UINT32_MAX);
     if (!result_size)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
 }
 
 /* FLT_ROUNDS on x86-64: the x87 control word's RC (nearest, down, up, zero) as
-   1, 3, 2, 0, as clang reads it.  Its fnstcw is the call n's code, as the
-   builtins that are clang's code: an asm with the address in rdi */
-uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
+   1, 3, 2, 0, as clang reads it.  Its fnstcw is made as the builtins that are
+   clang's code: an asm with the address in rdi */
+uint32_t virbuild_x86_rounding_mode(CodegenContext *e)
 {
     CodegenLvalue word = {.kind = CodegenLvalueFrame,
                           .align = 2,
@@ -2928,12 +2968,7 @@ uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
     int address = virbuild_laddr(e, &word);
     uint32_t pointer = virbuild_register_read(e, address, vir::Type::Ptr);
     virbuild_tfree(e, address);
-    const std::array<uint32_t, 5> words = {
-        0, 1, vir_asm_descriptor(0, Rdi, codegen::A64AsmOperandRegister), 0, 0};
-    const std::array<uint32_t, 2> values = {1, pointer};
-    virbuild_insn_append(
-        e, vir::Op::Asm, vir::Type::Void, 0, VIR_ASM_STENCIL | n,
-        virbuild_asm_operands_append(e, words.data(), values.data()), 0);
+    virbuild_stencil_append(e, x64_rounding_mode_code(), pointer, 0, 0, 0);
     auto constant = [&](uint32_t value) {
         return virbuild_constant_integer(e, vir::Type::I32, value);
     };
@@ -2950,13 +2985,13 @@ uint32_t virbuild_x86_rounding_mode(CodegenContext *e, uint32_t n)
                   constant(3));
 }
 
-/* __builtin_wasm_test_function_pointer_signature: an asm whose code is the call
-   n's, which the lowering writes (arch/wasm/vir/inline-assembly.cpp) */
+/* __builtin_wasm_test_function_pointer_signature: an asm of the pointer's type,
+   whose code the lowering writes (arch/wasm/vir/inline-assembly.cpp) */
 CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    CodegenValue pointer =
-        virbuild_walk_value_emit(e, c->lists[ast_node(c, n)->b]);
+    const uint32_t argument = c->lists[ast_node(c, n)->b];
+    CodegenValue pointer = virbuild_walk_value_emit(e, argument);
     const uint32_t descriptor =
         vir_asm_descriptor(0, 0, codegen::A64AsmOperandRegister);
     const std::array<uint32_t, 6> words = {1, 1, descriptor, descriptor, 0, 0};
@@ -2966,7 +3001,8 @@ CodegenValue virbuild_wasm_function_test(CodegenContext *e, uint32_t n)
     if (pointer.kind == CodegenValueRegister)
         virbuild_tfree(e, pointer.register_number);
     const uint32_t made = virbuild_insn_append(
-        e, vir::Op::Asm, vir::Type::I32, 0, VIR_ASM_STENCIL | n,
+        e, vir::Op::Asm, vir::Type::I32, 0,
+        VIR_ASM_STENCIL | ast_node(c, argument)->ty,
         virbuild_asm_operands_append(e, words.data(), values.data()), 0);
     const int result = virbuild_treg(e);
     virbuild_register_write(e, result, made);
@@ -3060,7 +3096,7 @@ CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
 /* the BMI and LZCNT builtins of general registers, 4 or 8 bytes: the counts of
    zeros (the width for 0), pext, pdep and bzhi */
 static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
-                                  CodegenValue *out)
+                                  const X86Builtin &builtin, CodegenValue *out)
 {
     struct BitsBuiltin {
         const char *name;
@@ -3076,15 +3112,11 @@ static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
     });
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
-    if (x->builtin_id() != cc::BuiltinId::X86Stencil || x->c < 2 || x->c > 3)
-        return false;
     const uint32_t *argument = &c->lists[x->b];
-    const uint32_t count = x->c - 1;
-    const char *name = x64_x86_stencil_name(
-        static_cast<unsigned>(c->ipool[ast_node(c, argument[count])->a]));
-    uint32_t fn = e->walk_state->function_symbol;
-    if (e->walk_state->inline_call)
-        fn = e->walk_state->inline_call->function;
+    const uint32_t count = builtin.call.count;
+    if (!count || count > 2)
+        return false;
+    const char *name = x64_stencil_name(builtin.call);
     vir::Type type = vir::Type::I32;
     if (codegen_type_size(c, x->ty) == 8)
         type = vir::Type::I64;
@@ -3093,7 +3125,7 @@ static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
         if (strncmp(name, of.name, strlen(of.name)) != 0 ||
             codegen_type_size(c, x->ty) < 4 ||
             (of.op == vir::Op::X86 &&
-             !x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_BMI2)))
+             !x86_feature_has(builtin.body, X86_FEATURE_BMI2)))
             continue;
         std::array<uint32_t, 2> value = {};
         for (uint32_t i = 0; i < count; i++) {
@@ -3124,14 +3156,22 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     const cc::Node *x = ast_node(c, n);
     uint32_t code = 0;
     unsigned operands = 0;
+    if (!target_is_x64(c))
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
+    const uint32_t function = e->walk_state->function_symbol;
+    uint32_t inlined = function;
+    if (e->walk_state->inline_call)
+        inlined = e->walk_state->inline_call->function;
+    const X86Builtin builtin{.call = x64_x86_call(e, n),
+                             .function = cc::x86_features_get(c, function),
+                             .body = cc::x86_features_get(c, inlined)};
+    const X86BuiltinCall &call = builtin.call;
 
     CodegenValue whole{};
-    if (target_is_x64(c) && x->builtin_id() == cc::BuiltinId::X86Stencil &&
-        x->c == 3 && !codegen_type_is_vector(c, x->ty) &&
+    if (call.count == 2 && !call.result.is_vector &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
         const uint32_t *arg = &c->lists[x->b];
-        const char *name = x64_x86_stencil_name(
-            static_cast<unsigned>(c->ipool[ast_node(c, arg[2])->a]));
+        const char *name = x64_stencil_name(call);
         if (!strcmp(name, "ia32_ptestz256") ||
             !strcmp(name, "ia32_ptestc256")) {
             const char *mnemonic = "ptestz";
@@ -3154,16 +3194,14 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                                .register_number = (uint8_t)result);
         }
     }
-    if (target_is_x64(c) && (virbuild_float_builtin(e, n, &whole) ||
-                             virbuild_bits_builtin(e, n, &whole) ||
-                             virbuild_mixed_builtin(e, n, &whole) ||
-                             virbuild_load_builtin(e, n, &whole) ||
-                             virbuild_mask_memory_builtin(e, n, &whole) ||
-                             virbuild_gather_builtin(e, n, &whole)))
+    if ((virbuild_float_builtin(e, n, builtin, &whole) ||
+         virbuild_bits_builtin(e, n, builtin, &whole) ||
+         virbuild_mixed_builtin(e, n, builtin, &whole) ||
+         virbuild_load_builtin(e, n, builtin, &whole) ||
+         virbuild_mask_memory_builtin(e, n, builtin, &whole) ||
+         virbuild_gather_builtin(e, n, builtin, &whole)))
         return whole;
-    int crossing = 0;
-    if (target_is_x64(c))
-        crossing = x64_x86_crossing_builtin(e, n);
+    const int crossing = x64_crossing_code(call, builtin.body);
     if (crossing) {
         const uint32_t *argument = &c->lists[x->b];
         CodegenValue v = virbuild_walk_value_emit(e, argument[0]);
@@ -3213,9 +3251,9 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                            .register_number = (uint8_t)virbuild_laddr(e, &out));
     }
     bool count = false;
-    if (target_is_x64(c) && codegen_type_is_vector(c, x->ty) &&
-        x64_x86_halved_code(e, n, &code, &count) &&
-        (count || codegen_type_size(c, x->ty) >= 32)) {
+    if (call.result.is_vector &&
+        x64_halved_code(call, builtin.body, &code, &count) &&
+        (count || call.result.bytes >= 32)) {
         vir::Type wide = virbuild_wide_type(e, codegen_type_size(c, x->ty));
 
         /* (a 64-byte one the function cannot hold whole stays a stencil) */
@@ -3224,11 +3262,8 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
 
     /* vmovmskps of a whole ymm register */
-    if (target_is_x64(c) && x->builtin_id() == cc::BuiltinId::X86Stencil &&
-        x->c == 2 && !codegen_type_is_vector(c, x->ty) &&
-        !strcmp(x64_x86_stencil_name(static_cast<unsigned>(
-                    c->ipool[ast_node(c, c->lists[x->b + 1])->a])),
-                "ia32_movmskps256") &&
+    if (call.count == 1 &&
+        !strcmp(x64_stencil_name(call), "ia32_movmskps256") &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
         uint32_t movmsk = 0;
         if (codegen::x64_x86_operator_code("movmskps", &movmsk)) {
@@ -3247,8 +3282,9 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         }
     }
     /* movmsk and pmovmskb: a 16-byte vector to a general register */
-    if (target_is_x64(c) && !codegen_type_is_vector(c, x->ty) &&
-        x64_x86_builtin_code(e, n, &code, &operands) && operands == 1) {
+    if (!call.result.is_vector &&
+        x64_table_code(call, builtin.body, true, &code, &operands) &&
+        operands == 1) {
         const uint32_t *arg = &c->lists[x->b];
         cc::AstQualifiedType at = ast_node(c, arg[0])->ty;
 
@@ -3270,24 +3306,19 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                                .register_number = (uint8_t)result);
         }
     }
-    if (x->builtin_id() == cc::BuiltinId::X86Stencil && x->c &&
-        e->vir_builder->failure_detail[0] == 0) {
-        /* (-fvir-stats names the builtin a function fails on) */
-        const uint32_t *aa = &c->lists[x->b];
+    /* (-fvir-stats names the builtin a function fails on) */
+    if (x64_stencil_name(call)[0] && e->vir_builder->failure_detail[0] == 0)
         snprintf(e->vir_builder->failure_detail,
                  sizeof e->vir_builder->failure_detail, "%s",
-                 x64_x86_stencil_name(static_cast<unsigned>(
-                     c->ipool[ast_node(c, aa[x->c - 1])->a])));
-    }
-    if (!target_is_x64(c))
-        virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
+                 x64_stencil_name(call));
     /* 16 bytes, or the whole of a 256- or 512-bit register the function may
        use: then every operand as wide as the result; anything else of a
        stencil is clang's code for it */
     uint64_t bytes = codegen_type_size(c, x->ty);
     vir::Type wide = vir::Type::Void;
-    bool whole_registers = codegen_type_is_vector(c, x->ty) &&
-                           x64_x86_builtin_code(e, n, &code, &operands);
+    bool whole_registers =
+        call.result.is_vector &&
+        x64_table_code(call, builtin.body, true, &code, &operands);
     if (bytes == 32 || bytes == 64)
         wide = virbuild_wide_type(e, bytes);
     if (bytes != 16 && wide == vir::Type::Void)
@@ -3300,9 +3331,8 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
             whole_registers = false;
     }
-    if (!whole_registers && (x->builtin_id() == cc::BuiltinId::X86Stencil ||
-                             x->builtin_id() == cc::BuiltinId::X86Instruction))
-        return codegen::virbuild_x86_stencil(e, n);
+    if (!whole_registers && call.is_known())
+        return virbuild_x86_stencil(e, n, builtin);
     if (!whole_registers)
         virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
     for (unsigned i = 0; i < operands; i++) {

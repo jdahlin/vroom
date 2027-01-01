@@ -557,9 +557,9 @@ class FunctionBuilder
        register (`names_r12`: the statement names that register) */
     bool asm_address_is_direct(cc::Unit *c, Value address,
                                bool names_r12) const;
-    /* an x86 builtin's stencil asm (the back end's record of the call), the
-       block of its result and operands at block */
-    void stencil(uint32_t record, Value block);
+    /* an x86 builtin's stencil asm (codegen::X86StencilCode's code and
+       constants), the block of its result and operands at block */
+    void stencil(uint32_t code, Value block, uint32_t constants);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
        here alone (place_alone) */

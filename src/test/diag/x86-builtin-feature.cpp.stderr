@@ -1,0 +1,7 @@
+x86-builtin-feature.cpp:7:10: error: '__builtin_ia32_roundps256' needs target feature avx [expr.call]
+    7 |     *x = __builtin_ia32_roundps256(*x, 1);
+      |          ^
+x86-builtin-feature.cpp:12:10: error: argument to '__builtin_ia32_blendps256' must be a constant integer [expr.call]
+   12 |     *x = __builtin_ia32_blendps256(*x, *y, lanes);
+      |          ^
+2 errors generated.

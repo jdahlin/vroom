@@ -9,18 +9,37 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace cc
-{
-struct Unit;
-} // namespace cc
+#include "arch/x64/x86features.h"
+#include "frontend/x86-builtin-call.h"
 
 namespace codegen
 {
 
-/* whether C AST node n is an x86 builtin that is a stencil or one
-   instruction: in_block, the operands its asm reads from the block (the
-   others are its constants) */
-bool x64_stencil_operands(cc::Unit *c, uint32_t n, uint32_t *in_block);
+using X86BuiltinCall = frontend::X86BuiltinCall;
+using X86Shape = frontend::X86Shape;
+
+/* the name of a builtin that a table has */
+const char *x64_builtin_name(const X86BuiltinCall &call);
+
+/* the arguments, a bit each, that the code of a call reads from its block (the others are
+   constants in it) */
+uint32_t x64_arguments_in_block(const X86BuiltinCall &call);
+
+/* the code of a call as FunctionBuilder::stencil() takes it */
+struct X86StencilCode {
+    enum class Problem : uint8_t {
+        None,
+        Feature,     /* the function lacks the target feature `feature` */
+        NotConstant, /* an argument that is in the code is no constant */
+        OutOfRange,  /* ... is one the code has no form for */
+    };
+    uint32_t code = 0;
+    uint32_t constants = 0; /* a byte each, the first lowest */
+    Problem problem = Problem::None;
+    const char *feature = "";
+};
+X86StencilCode x64_stencil_code(const X86BuiltinCall &call,
+                                X86Features features);
 
 /* a builtin as one x86 operator (vir::Op::X86) on vectors */
 struct X86Operator {
@@ -70,9 +89,9 @@ struct X86Operator {
     }
 };
 
-/* the operator of builtin call n (a C AST node) in function symbol fn; kind
-   None: it is not one, or the function lacks the feature */
-X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn);
+/* the operator of a call in a function with these features; kind None: it is
+   not one, or the function lacks the feature */
+X86Operator x64_operator_of(const X86BuiltinCall &call, X86Features features);
 
 /* the code of the operator named mnemonic; with count >= 0, of the shift by
    that constant */

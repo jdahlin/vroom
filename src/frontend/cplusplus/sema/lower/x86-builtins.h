@@ -64,6 +64,7 @@ class X86Builtins
     Value add_carry(Expression e);
     Value destination(Expression e, Optional<Value> into);
     BackEnd::InstructionType type_of(Type type) const;
+    bool is_possible(Expression e, const BackEnd::Stencil &stencil);
     Value stencil(Expression e, const BackEnd::Stencil &stencil,
                   Optional<Value> into);
     Value mask_memory(Expression e, const ::codegen::X86Operator &op,
