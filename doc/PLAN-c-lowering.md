@@ -2,8 +2,8 @@
 
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
-to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: proposed, nothing is
-written.**  Each piece gets its issue when the plan is approved.
+to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
+L0 is done.**
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
 C's walker (`codegen/walk/`) and what only it uses are gone.  Nothing gets slower: not
@@ -35,12 +35,14 @@ L0, L2 and L3 to L8 are worth having whatever the trial says.  L4 to L8 delete e
 already lets it use a `FunctionBuilder` for a fragment, in five places.  All but L10 can change
 places after L1, except that L8 and the builtins of L6 need L2, and L9 needs them all.
 
-**Smallest first piece: L0.**  It takes away a known difference before the trial measures it.
+L0 takes away a known difference before the trial measures it.  **Done**: zlib as C++ runs 5,260 M instructions
+at `-O2` (6,125 M before it, 5,102 M as C), its text is 79.8 KB (80.8 KB), and compiling costs the same.  zstd does not change.
 
 ## 1. Where it is
 
 `src/frontend/cplusplus/c/lower/`, namespace `cc`, in the table of `vtest --check layering` a row
-of its own, `c/lower`, above `codegen`, as `sema/lower` is.  It reads C's tree, asks
+of its own, `c/lower`, above `codegen`, as `sema/lower` is.  It reads C's tree through a typed
+view for each kind of node (`tree.h`, the one file that knows what `Node`'s `a`, `b` and `c` are), asks
 C's `eval`, and calls `FunctionBuilder`.  The code generator never includes it: it gets a
 function to call, as `translation_unit_run` gets the generator today.
 
@@ -118,7 +120,7 @@ was shared: cycles are the best of three, and differ by a few per cent between r
   instructions from C++ and 21 from C; with subscripts in place of `++` both are 21 [run].  C++ branches on each
   operand only where `makes_no_temporary` (`sema/lower/statements.cpp`) knows every expression in
   the condition, and it does not list `Assigned` and `PostIncrement` [read].  Else the inner `&&` becomes a value,
-  tested again.  How much of zlib's 20 % this is, L0 shows.
+  tested again. It is most of zlib's 20 %: 3 % is left with L0.
 - **zstd at `-O0`** is full of `always_inline` functions with constant arguments.  The walker folds their
   conditions as it copies; the library does not, and neither does clang, whose text is
   1,961 KB.  See "For the owner".
