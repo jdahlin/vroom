@@ -28,7 +28,6 @@
 // compiles are one, starting and ending its server, a job sent and its
 // result read.  A job whose child did not end as the compile alone would
 // have ended is compiled alone, by the caller.
-#include "unit-watch.h"
 #include "vbuild.h"
 #include "port/clock.h"
 #include "port/file.h"
@@ -66,6 +65,7 @@
 #include "frontend/lex/lex.h"
 #include "port/resources.h"
 #include "vroom/header-boundary.h"
+#include "vroom/unit-watch.h"
 
 extern char **environ;
 
@@ -530,7 +530,7 @@ int compile_server(int argc, char **argv)
         server.added_file = added;
         first = 4;
         server.added = true;
-        server.boundary.watch = unit_watch(unit_missed);
+        server.boundary.watch = vroom::unit_watch(unit_missed);
     }
     if (std::strcmp(argv[1], "--compile-server-imports") == 0 && argc > 4) {
         server.boundary.first_lines = argv[3];
