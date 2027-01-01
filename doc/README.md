@@ -65,6 +65,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 - [PLAN-x86-vir.md](PLAN-x86-vir.md): X86 intrinsics through VIR: what is left
 - [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Miscompiles: what went wrong, and what structure would have prevented it
 - [PLAN-own-toolchain.md](PLAN-own-toolchain.md): No GCC and no clang on the machine: headers, startup, helpers, unwinder (steps OT0-OT8)
+- [PLAN-compile-speed.md](PLAN-compile-speed.md): Compile speed: the order of the work, and the gap to clang and FTLC (steps CS1-CS7)
 - [PLAN-std-library.md](PLAN-std-library.md): A C++ standard library of our own, made to compile fast (steps SL0-SL9)
 - [PLAN-debuginfo.md](PLAN-debuginfo.md): Debug information: functions, types, variables
 
