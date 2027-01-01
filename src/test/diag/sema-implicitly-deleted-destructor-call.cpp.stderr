@@ -1,0 +1,79 @@
+sema-implicitly-deleted-destructor-call.cpp:43:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   43 |     a.~Deleted();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:44:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   44 |     b.~Member();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:15:13: note: destructor of 'Member' is implicitly deleted because field 'd' has a deleted destructor
+   15 |     Deleted d;
+      |             ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:45:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   45 |     c.~Base();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:17:15: note: destructor of 'Base' is implicitly deleted because base class 'Private' has an inaccessible destructor
+   17 | struct Base : Private {
+      |               ^
+sema-implicitly-deleted-destructor-call.cpp:46:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   46 |     d.~Array();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:20:12: note: destructor of 'Array' is implicitly deleted because field 'm' has a deleted destructor
+   20 |     Member m[2];
+      |            ^
+sema-implicitly-deleted-destructor-call.cpp:15:13: note: destructor of 'Member' is implicitly deleted because field 'd' has a deleted destructor
+   15 |     Deleted d;
+      |             ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:47:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   47 |     e.~Defaulted();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:23:5: note: explicitly defaulted function was implicitly deleted here
+   23 |     ~Defaulted() = default;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:24:13: note: destructor of 'Defaulted' is implicitly deleted because field 'd' has a deleted destructor
+   24 |     Deleted d;
+      |             ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:48:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   48 |     f.~Variant();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:27:16: note: destructor of 'Variant' is implicitly deleted because variant field 'n' has a non-trivial destructor
+   27 |     NonTrivial n;
+      |                ^
+sema-implicitly-deleted-destructor-call.cpp:49:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   49 |     g.~Anonymous();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:32:20: note: destructor of 'Anonymous' is implicitly deleted because variant field 'n' has a non-trivial destructor
+   32 |         NonTrivial n;
+      |                    ^
+sema-implicitly-deleted-destructor-call.cpp:50:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   50 |     h->~Holds();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:37:7: note: destructor of 'Holds<Deleted>' is implicitly deleted because field 't' has a deleted destructor
+   37 |     T t;
+      |       ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:51:25: warning: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Wdtor-name]
+   51 |     h->Holds<Deleted>::~Holds();
+      |                         ^
+sema-implicitly-deleted-destructor-call.cpp:51:5: error: attempt to use a deleted function [dcl.fct.def.delete]
+   51 |     h->Holds<Deleted>::~Holds();
+      |     ^
+sema-implicitly-deleted-destructor-call.cpp:37:7: note: destructor of 'Holds<Deleted>' is implicitly deleted because field 't' has a deleted destructor
+   37 |     T t;
+      |       ^
+sema-implicitly-deleted-destructor-call.cpp:5:5: note: '~Deleted' has been explicitly marked deleted here
+    5 |     ~Deleted() = delete;
+      |     ^
+1 warning and 9 errors generated.
