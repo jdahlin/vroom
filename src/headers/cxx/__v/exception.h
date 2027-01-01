@@ -2,7 +2,7 @@
 #pragma once
 #include <__v/utility.h>
 #if __cplusplus >= 202002L
-#include <__v/compare.h>
+#include <compare>
 #endif
 
 namespace std

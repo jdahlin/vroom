@@ -84,7 +84,7 @@ template <class _T1, class _T2> struct pair {
           second(static_cast<_Args &&>(__args)...)
     {
     }
-    // (defined in __v/tuple.h: a program that calls it has tuples)
+    // (defined in <tuple>: a program that calls it has tuples)
     template <class... _A1, class... _A2>
     constexpr pair(piecewise_construct_t, tuple<_A1...> __a1,
                    tuple<_A2...> __a2)

@@ -9,22 +9,22 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 | --- | --- |
 | `__v/traits.h` | `<type_traits>`, `size_t` and its like |
 | `__v/utility.h` | `<utility>`, `<initializer_list>`, `integer_sequence`, `pair` |
-| `__v/tuple.h` | `<tuple>` |
+| `<tuple>` | `<tuple>` |
 | `__v/base.h` | what the containers share: errors, growth |
-| `__v/exception.h`, `__v/new.h`, `__v/stdexcept.h` | the headers of their names, and `<typeinfo>` |
-| `__v/iterator.h` | `<iterator>` without the streams' iterators and C++20's concepts |
-| `__v/limits.h`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
+| `__v/exception.h`, `<new>`, `<stdexcept>` | the headers of their names, and `<typeinfo>` |
+| `<iterator>` | `<iterator>` without the streams' iterators and C++20's concepts |
+| `<limits>`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
 | `__v/memory.h` | allocators, and objects in raw storage |
 | `__v/unique_ptr.h`, `__v/shared_ptr.h` | the rest of `<memory>` |
-| `__v/functional.h`, `__v/optional.h`, `__v/variant.h` | the headers of their names |
-| `__v/array.h`, `__v/vector.h`, `__v/deque.h`, `__v/list.h` | the headers of their names; `list.h` has `<forward_list>` too |
-| `__v/bits.h`, `__v/vector_bool.h`, `__v/bitset.h` | sequences of bits |
+| `<functional>`, `<optional>`, `<variant>` | the headers of their names |
+| `<array>`, `<vector>`, `<deque>`, `__v/list.h` | the headers of their names; `list.h` has `<forward_list>` too |
+| `__v/bits.h`, `__v/vector_bool.h`, `<bitset>` | sequences of bits |
 | `__v/node.h` | what the containers of nodes share, and how containers compare |
 | `__v/tree.h`, `__v/hash_table.h` | `<map>` and `<set>`; the unordered ones |
 | `__v/queue.h` | `<queue>` and `<stack>` |
-| `__v/ordered.h`, `__v/algorithm.h`, `__v/numeric.h` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
-| `__v/string_view.h`, `__v/string.h` | the headers of their names, and `hash` |
-| `__v/atomic.h`, `__v/chrono.h`, `__v/system_error.h` | the headers of their names, and `<ratio>` |
+| `__v/ordered.h`, `<algorithm>`, `<numeric>` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
+| `<string_view>`, `<string>` | the headers of their names, and `hash` |
+| `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).

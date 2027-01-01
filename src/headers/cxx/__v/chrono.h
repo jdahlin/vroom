@@ -3,8 +3,8 @@
 // Not here yet: calendars, time zones and their formats (C++20).
 #pragma once
 #include <__v/base.h>
-#include <__v/limits.h>
-#include <__v/string_view.h>
+#include <limits>
+#include <__v/hash.h>
 
 namespace std
 {

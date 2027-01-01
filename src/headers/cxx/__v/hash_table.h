@@ -5,7 +5,7 @@
 // buckets are not templates, and in libv++.a.  One class has what the four containers share.
 #pragma once
 #include <__v/node.h>
-#include <__v/string_view.h>
+#include <__v/hash.h>
 #include <__v/tree.h>
 
 namespace std

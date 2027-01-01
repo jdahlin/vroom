@@ -269,6 +269,6 @@ template <size_t __i, class _Tp> struct tuple_element<__i, const volatile _Tp> {
 } // namespace std
 
 #if __cplusplus >= 202002L
-#include <__v/compare.h>
+#include <compare>
 #endif
 #include <__v/pair.h>

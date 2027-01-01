@@ -4,11 +4,11 @@
 //
 // Not here yet: jthread and stop tokens (C++20), notify_all_at_thread_exit.
 #pragma once
-#include <__v/atomic.h>
+#include <atomic>
 #include <__v/chrono.h>
-#include <__v/functional.h>
+#include <functional>
 #include <__v/shared_ptr.h>
-#include <__v/system_error.h>
+#include <system_error>
 
 namespace std
 {

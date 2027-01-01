@@ -1,7 +1,7 @@
 // Sequences of bits: what bitset and vector<bool> share.
 #pragma once
 #include <__v/memory.h>
-#include <__v/string_view.h>
+#include <__v/hash.h>
 
 namespace std
 {

@@ -1,7 +1,7 @@
 // shared_ptr [util.smartptr].  The counts and what ends them are no template: __owners, in libv++.a.
 #pragma once
 #include <__v/exception.h>
-#include <__v/functional.h>
+#include <functional>
 #include <__v/unique_ptr.h>
 
 namespace std

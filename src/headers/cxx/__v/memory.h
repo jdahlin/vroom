@@ -1,7 +1,7 @@
 // The part of <memory> that containers need [memory.syn]: allocators, and objects made in raw storage.
 #pragma once
-#include <__v/iterator.h>
-#include <__v/new.h>
+#include <iterator>
+#include <new>
 
 namespace std
 {

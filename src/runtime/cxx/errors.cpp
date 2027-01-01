@@ -1,7 +1,7 @@
 // What the library throws, and <stdexcept>'s classes.
 #include <__v/base.h>
-#include <__v/new.h>
-#include <__v/stdexcept.h>
+#include <new>
+#include <stdexcept>
 #include <functional>
 #include <optional>
 #include <variant>

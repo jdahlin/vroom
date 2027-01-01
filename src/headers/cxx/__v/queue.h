@@ -1,8 +1,8 @@
 // <queue> and <stack> [queue.syn], [stack.syn].
 #pragma once
-#include <__v/algorithm.h>
-#include <__v/deque.h>
-#include <__v/vector.h>
+#include <algorithm>
+#include <deque>
+#include <vector>
 
 namespace std
 {
