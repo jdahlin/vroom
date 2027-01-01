@@ -87,6 +87,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
      .names = "exception exception_ptr current_exception rethrow_exception "
               "make_exception_ptr terminate uncaught_exceptions bad_exception "
               "nested_exception throw_with_nested rethrow_if_nested"},
+    {.header = "filesystem", .names = "filesystem"},
     {.header = "forward_list", .names = "forward_list"},
     {.header = "fstream",
      .names = "ifstream ofstream fstream filebuf basic_ifstream "

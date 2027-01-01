@@ -1,0 +1,19 @@
+--- a/tests/FilterResultTest.cpp
++++ b/tests/FilterResultTest.cpp
+@@ -43,6 +43,7 @@
+ #include "tools/EncodeUtils.h"
+ #include "tools/gpu/ContextType.h"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cmath>
+ #include <initializer_list>
+@@ -1232,7 +1233,7 @@
+             }
+             // Verify stats behavior for the current action
+             REPORTER_ASSERT(fRunner,
+-                            find(allowedOffscreenSurfaces.begin(),
++                            std::find(allowedOffscreenSurfaces.begin(),
+                                  allowedOffscreenSurfaces.end(),
+                                  stats.fNumOffscreenSurfaces) != allowedOffscreenSurfaces.end(),
+                             "expected %d or %d, got %d",

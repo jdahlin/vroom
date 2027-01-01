@@ -564,10 +564,38 @@ struct steady_clock {
     static time_point now() noexcept;
 };
 using high_resolution_clock = steady_clock;
+// [time.clock.file]: the clock of <filesystem>'s times, which begins where the system's does
+struct __file_clock {
+    using duration = nanoseconds;
+    using rep = long;
+    using period = nano;
+    using time_point = chrono::time_point<__file_clock>;
+    static constexpr bool is_steady = false;
+    static time_point now() noexcept
+    {
+        return time_point(system_clock::now().time_since_epoch());
+    }
+#if __cplusplus >= 202002L
+    template <class _Dur>
+    static constexpr chrono::time_point<system_clock, _Dur>
+    to_sys(const chrono::time_point<__file_clock, _Dur> &__t) noexcept
+    {
+        return chrono::time_point<system_clock, _Dur>(__t.time_since_epoch());
+    }
+    template <class _Dur>
+    static constexpr chrono::time_point<__file_clock, _Dur>
+    from_sys(const chrono::time_point<system_clock, _Dur> &__t) noexcept
+    {
+        return chrono::time_point<__file_clock, _Dur>(__t.time_since_epoch());
+    }
+#endif
+};
 #if __cplusplus >= 202002L
 template <class _Dur> using sys_time = time_point<system_clock, _Dur>;
 using sys_seconds = sys_time<seconds>;
 using sys_days = sys_time<days>;
+using file_clock = __file_clock;
+template <class _Dur> using file_time = time_point<file_clock, _Dur>;
 #endif
 
 // how long from now until t, in nanoseconds: 0 when it has passed

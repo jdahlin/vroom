@@ -1,3 +1,4 @@
+//% xfail when=opt:1,2,3 why="the allocation that is to throw is left out, as [expr.new] allows"
 //===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
