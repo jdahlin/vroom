@@ -324,7 +324,6 @@ build/linux/src/vtest vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-
 build/linux/src/vtest vcc -j 6   # our own regression tests (src/test/vcc), ~1 s; also gcc, tcc, inline, alias (x86-64 and arm64 Linux, glibc)
 build/linux/src/vtest vcc -j 6 -O 1   # vcc at another level (default -O2; -O2 up the vectorizer)
 build/linux/src/vtest vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
-                                    # VCC_CFLAGS=... reaches only the Python runner (src/scripts/vcc-ctests.py)
 vtest eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; --qemu elsewhere)
 build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept one for one at -O1..-O3 (src/test/volatile, 5 known mismatches listed in suite-volatile.cpp), the `vcc --explain` pages (doc/diag: the wrong example gives the id, the fixed one nothing), vtest's own build and run (src/test/vtest); `vtest --tests -R vir-alloc`: viralloc on each src/test/vir-alloc/*.vir (expected dump, register-count sweep and, with `; MUTANTS: yes`, broken allocations the checker must all catch)
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
@@ -356,7 +355,7 @@ build/linux/src/vtest --check buffers   # no byte or text buffer written by hand
 build/linux/src/vtest --check bytes   # no value stored a byte at a time in a loop, rounded up to a multiple or written as LEB128 by hand: common/bytes.h and common/leb128.h; exceptions in src/bin/vtest/check-bytes.cpp (<1 s)
 build/linux/src/vtest --check hash-tables   # no hash table written by hand (a probe's step, a slot or bucket chosen by a hash): common/hash-table.h has the only ones; the exceptions, each with how many and why, are in src/bin/vtest/check-hash-tables.cpp (<1 s)
 build/linux/src/vtest --check hashes   # no hash function written by hand (the multipliers and seeds of the known ones): common/hash.h; exceptions in src/bin/vtest/check-hashes.cpp (<1 s)
-build/linux/src/vtest --check environment   # no environment variable of our own: only what GCC, clang and the system define, listed in src/bin/vtest/check-environment.cpp, in C++ and CMake; a name that nothing reads any more leaves its list (<1 s)
+build/linux/src/vtest --check environment   # no environment variable of our own: only what GCC, clang and the system define, listed in src/bin/vtest/check-environment.cpp, in C++, CMake, Python and shell; a name that nothing reads any more leaves its list (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.h, syntax-view-declarations.h and dump/syntax-conformance-tables.h current); --suites adds clang's C++ tests (<2 s, ~10 s)
 src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.md from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
@@ -373,8 +372,6 @@ src/tools/gen-explain.py [--check]      # command/clang-explain-pages.h from doc
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
 build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
-src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
-src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order from clang (include/frontend/pp/predef-data-win64.h)
 build/linux/src/vtest arm-headers [-O L]   # the same for src/headers/arm-intrinsics.txt (<arm_neon.h>, <arm_acle.h>), on an arm64 host or with --qemu; digests: src/test/a64intrinsics/header-digests.txt (GCC's headers, taken once)
 build/linux/src/vtest x86-headers [-O L]   # the intrinsics of src/headers/x86-intrinsics.txt through our own headers, from C and C++, one program for each target feature: digests of the results against src/test/x86intrinsics/header-digests.txt (clang's and GCC's headers, taken once); the programs stay in build/vtest-x86-headers-O<L>
@@ -405,7 +402,7 @@ Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 `work/ppref/X.i.th`, keyed by its size and mtime, so a match lexes only our
 side; `--vcc-cmp-nocache` compares in full), `vtest vcc -j 6` (5 s [32 s]: in process, x86-64) and
 `vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
-`NOCACHE=1` rechecks all).  The batch modes share caches across TUs,
+`--no-cache` rechecks all).  The batch modes share caches across TUs,
 so before a commit also run the per-process `cmp` and `run`.  The C
 suites run at `-O2`; a change to code generation also runs them at `-O0`,
 `-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
@@ -427,7 +424,7 @@ src/scripts/vcc-sema.py run -j 6 --bin-dir build/linux/src-asan       # any harn
 src/scripts/vcc-diff.py batch -j 6 --cmp --kernel --bin-dir build/linux/src-tsan   # shared header cache, 6 threads
 ```
 Both variants are `-O1 -g` with their own `obj/`; the normal build is
-unchanged.  `--bin-dir DIR` (or `VCC_BIN=DIR`) picks the tools in every
+unchanged.  `--bin-dir DIR` picks the tools in every
 harness that imports `vcc-diff.py`.  The big reservations (16 GB shared pp
 region, 2 GB arenas, all MAP_NORESERVE) need no special handling; on Linux
 (CI) run ASan with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer is on by
@@ -457,10 +454,10 @@ minus coverage feedback).
   interning, NEON vs a scalar build of lex.c (`lexref.c`), buffer alignment.
 - `fuzz-diag`: control bytes \x01 a source file; random records (spans,
   labels, fix-its, notes, help) through every style and output.
-  `FUZZ_DIAG_PRINT=1` prints them.
+  `--print` prints them.
 - `fuzz-pp`: one in-memory TU served by `lex_file_get_hook`: main `\x01` a.h
   `\x01` b.h `\x01` sys/c.h, leading `\x02` for asm mode.
-  `FUZZ_PP_PRINT=1` prints output and diagnostics.
+  `--print` prints output and diagnostics.
 - `fuzz-unwind` (x86-64 Linux): the contents of a CIE and an FDE, through the unwinder's
   reader of `.eh_frame` (`runtime/linux/unwind.c`).
 ```

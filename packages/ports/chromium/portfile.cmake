@@ -1,5 +1,5 @@
 # Chromium's headless_shell through GN, from the release archive without test data.  GN's args name a toolchain
-# directory whose clang and clang++ are v++ (the vcc build in $VCC_BUILD, default build/linux/src of the checkout).
+# directory whose clang and clang++ are v++ (the vcc build in VCC_BUILD, default build/linux/src of the checkout).
 set(VCPKG_BUILD_TYPE release)
 set(storage https://commondatastorage.googleapis.com)
 vcpkg_download_distfile(ARCHIVE
@@ -69,8 +69,8 @@ endforeach()
 file(CREATE_LINK "${llvm}/lib/clang/23/include" "${toolchain}/lib/clang/23/include" SYMBOLIC)
 file(CREATE_LINK "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-x86_64.a"
      "${toolchain}/lib/clang/23/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a" SYMBOLIC)
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

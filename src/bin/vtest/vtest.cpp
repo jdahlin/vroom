@@ -1872,10 +1872,7 @@ int main(int argc, char **argv)
     /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout */
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
-        return system(
-                   "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "
-                   "sort -V | tail -1)} python3 src/scripts/clangdiag.py "
-                   "names") != 0;
+        return system("python3 src/scripts/clangdiag.py names") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
         return vtest_suite::eh_lsda_snapshot(".");
     if (argc > 1 && !strcmp(argv[1], "msvc-run"))

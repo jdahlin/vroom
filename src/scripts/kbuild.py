@@ -17,7 +17,6 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-KSRC = os.environ.get("VROOM_KSRC", os.path.join(ROOT, "work/linux"))
 LINUX = sys.platform.startswith("linux")
 B = "/opt/homebrew/opt"
 # macOS: GNU tools and LLVM from Homebrew first; Linux: the distro's (the
@@ -28,14 +27,13 @@ PATH = os.environ["PATH"] if LINUX else ":".join(f"{B}/{p}" for p in [
     "llvm/bin", "lld/bin"]) + ":" + os.environ["PATH"]
 HINC = os.path.join(ROOT, "src/scripts/env/host-include")
 # the host-tool prelude papers over Darwin; Linux host tools need nothing
-HOSTCFLAGS = os.environ.get('VROOM_HOSTOPT', '') if LINUX else \
-    f"-I{HINC} -include {HINC}/vroom-prelude.h {os.environ.get('VROOM_HOSTOPT', '')}".rstrip()
+HOSTCFLAGS = "" if LINUX else f"-I{HINC} -include {HINC}/vroom-prelude.h"
 
 
 def build_config(mk, q, a, configs, env):
     subprocess.run(mk + ["allnoconfig"], **q)
-    subprocess.run([os.path.join(KSRC, "scripts/kconfig/merge_config.sh"), "-m", "-O", a.out,
-                    os.path.join(a.out, ".config")] + configs, cwd=KSRC, env=env,
+    subprocess.run([os.path.join(a.source, "scripts/kconfig/merge_config.sh"), "-m", "-O", a.out,
+                    os.path.join(a.out, ".config")] + configs, cwd=a.source, env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     subprocess.run(mk + ["olddefconfig"], **q)
 
@@ -46,6 +44,8 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "work/build-x"))
     ap.add_argument("-j", type=int, default=os.cpu_count())
     ap.add_argument("--kcflags", default="")
+    ap.add_argument("--hostcflags", default="", help="more flags for the host tools")
+    ap.add_argument("--source", default=os.path.join(ROOT, "work/linux"), help="the kernel's source")
     ap.add_argument("--dotconfig", help="ready-made .config; skips allnoconfig/merge/olddefconfig")
     ap.add_argument("--cc", help="CC and HOSTCC (e.g. build/linux/src/vcc)")
     ap.add_argument("--ar", help="AR (e.g. build/src/var)")
@@ -60,8 +60,8 @@ def main():
     env = dict(os.environ, PATH=PATH,
                KBUILD_BUILD_TIMESTAMP="2026-11-01 00:00:00",
                KBUILD_BUILD_USER="vroom", KBUILD_BUILD_HOST="vroom")
-    mk = ["make", "-C", KSRC, f"O={a.out}", "ARCH=arm64", "LLVM=1",
-          f"HOSTCFLAGS={HOSTCFLAGS}"]
+    mk = ["make", "-C", a.source, f"O={a.out}", "ARCH=arm64", "LLVM=1",
+          f"HOSTCFLAGS={HOSTCFLAGS} {a.hostcflags}".rstrip()]
     if a.kcflags:
         mk.append(f"KCFLAGS={a.kcflags}")
     if a.cc:

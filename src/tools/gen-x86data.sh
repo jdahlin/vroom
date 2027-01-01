@@ -1,5 +1,5 @@
 #!/bin/sh
-# gen-x86data.sh   (writes include/frontend/pp/predef-data-x86.h)
+# gen-x86data.sh [CLANG]   (writes include/frontend/pp/predef-data-x86.h)
 #
 # What clang predefines for x86_64-linux-gnu: the macros and their -dD order
 # (the answers to feature-test queries are in
@@ -8,10 +8,10 @@
 # made with; a clang of another version shows in the file's first line.
 # vcc itself never runs clang.
 set -e
-CL=${CLANG:-clang}
+CL=${1:-clang}
 TOOLS=$(dirname "$0")
 D=$TOOLS/../frontend/pp
-T=${KEEP:-$(mktemp -d)}; mkdir -p $T; [ -n "$KEEP" ] || trap "rm -rf $T" EXIT
+T=$(mktemp -d); trap "rm -rf $T" EXIT
 TGT=--target=x86_64-linux-gnu
 # the base table: -O2 without PIE, PIC and CFI, as the aarch64 table (the driver adds those)
 FX="$TGT -std=gnu11 -O2 -fno-PIE -fno-asynchronous-unwind-tables -fno-unwind-tables"

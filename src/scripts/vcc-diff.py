@@ -14,91 +14,26 @@ TUs come from work/build-o0/**/.*.o.cmd (savedcmd_X := ...); each command
 runs in work/build-o0.  The comparison is a token stream (kind, spelling),
 done by vxx itself (it lexes the reference with vcc's lexer).
 
---bin-dir DIR (or VCC_BIN=DIR) runs the tools from DIR instead of build/src,
+--bin-dir DIR runs the tools from DIR instead of build/src,
 e.g. build/src-asan or build/src-tsan (AGENTS.md, "Sanitizers").
-
---win64 (or VCC_WIN64=1): instead of the kernel's TUs, one TU per top-level
-header of the MinGW-w64 sysroot (x86_64-w64-mingw32/include/*.h, those clang
--fsyntax-only accepts; PLAN-win64.md WIN1), plus a few flag variants, compiled
-with --target=x86_64-w64-mingw32 --sysroot=SYSROOT in build/win64-headers
-(references in its ref/).  SYSROOT: winehelp.MINGW_SYSROOT
-($VCC_MINGW_SYSROOT).  Every mode works on them, and so do the harnesses
-that import this module (vcc-sema.py run/layout/warn).
 """
-import glob, hashlib, os, re, shlex, subprocess, sys, tempfile
+import glob, os, re, shlex, subprocess, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from work_dir import work_dir
+from work_dir import build_dir, llvm_bin, work_dir
 LINUX = sys.platform == 'linux'
-BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
 WORK = work_dir()
-KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
-PPREF = os.environ.get('VCC_PPREF') or f"{WORK}/ppref{'-linux' if LINUX else ''}"
-LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-B = KTREE; REF = PPREF
-if '--win64' in sys.argv or os.environ.get('VCC_WIN64') == '1':	# (see win64_tus)
-    B = f'{R}/build/win64-headers'; REF = f'{B}/ref'
-    os.makedirs(REF, exist_ok=True)
-CL = LLVM_BIN + '/clang'
+B = f"{WORK}/build-{'linux' if LINUX else 'o0'}"	# the kernel's tree
+REF = f"{WORK}/ppref{'-linux' if LINUX else ''}"
+CL = llvm_bin() + '/clang'
 
-def bin_dir():
-    """build/src (build/linux/src on Linux), or --bin-dir DIR / VCC_BIN=DIR (removed from sys.argv)"""
-    d = os.environ.get('VCC_BIN', BUILD)
-    if '--bin-dir' in sys.argv:
-        k = sys.argv.index('--bin-dir'); d = sys.argv[k+1]; del sys.argv[k:k+2]
-        # Spawn/forkserver workers import this module after argv was consumed.
-        os.environ['VCC_BIN'] = os.path.abspath(d)
-    return os.path.abspath(d)
-BIN = bin_dir(); VXX = f'{BIN}/vcc'
-
-if '--win64' in sys.argv:
-    sys.argv.remove('--win64')
-    os.environ['VCC_WIN64'] = '1'	# (spawned workers import this module after argv was consumed)
-WIN64 = os.environ.get('VCC_WIN64') == '1'
-WIN64_TARGET = '--target=x86_64-w64-mingw32'
-# a few flag variants of the headers most programs include
-WIN64_VARIANTS = [('windows.h', ['-DUNICODE', '-D_UNICODE']), ('windows.h', ['-DWIN32_LEAN_AND_MEAN', '-O2']),
-                  ('windows.h', ['-D_WIN32_WINNT=0x0601', '-std=gnu99']), ('stdio.h', ['-D__USE_MINGW_ANSI_STDIO=1']),
-                  ('stdlib.h', ['-std=c23']), ('math.h', ['-ffast-math', '-O2']), ('intrin.h', ['-march=haswell']),
-                  ('winsock2.h', ['-municode'])]
-
-def win64_sysroot():
-    """the MinGW-w64 sysroot (llvm-mingw's tree): winehelp.MINGW_SYSROOT ($VCC_MINGW_SYSROOT)"""
-    from winehelp import MINGW_SYSROOT as d
-    if not d or not os.path.isdir(f'{d}/x86_64-w64-mingw32/include'):
-        sys.exit('vcc-diff.py --win64: no MinGW-w64 sysroot (VCC_MINGW_SYSROOT; src/scripts/fetch-testsuites.sh llvm-mingw)')
-    return d
-
-def win64_tus(pat=None):
-    """one TU per top-level sysroot header clang accepts (+ WIN64_VARIANTS), files written into B/hdr"""
-    sr = win64_sysroot()
-    inc = f'{sr}/x86_64-w64-mingw32/include'
-    os.makedirs(f'{B}/hdr', exist_ok=True)
-    # clang's resource headers on both sides: vcc's default for the target is its own
-    # (src/headers/freestanding, x86), parity is with clang's
-    res = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True).stdout.strip()
-    out = []
-    for i, (h, fl) in enumerate([(h, []) for h in sorted(os.listdir(inc)) if h.endswith('.h') and os.path.isfile(f'{inc}/{h}')] + WIN64_VARIANTS):
-        name = h[:-2] + (f'.v{i}' if fl else '')
-        f = f'hdr/{name}.c'
-        if not os.path.exists(f'{B}/{f}'):
-            open(f'{B}/{f}', 'w').write(f'#include <{h}>\n')
-        out.append((f'win64/{name}.o', [WIN64_TARGET, f'--sysroot={sr}', f'-resource-dir={res}'] + fl + [f]))
-    # what clang itself accepts (cached by clang's binary and the sysroot)
-    key = hashlib.sha1(repr((os.stat(CL).st_mtime_ns, sr, os.stat(inc).st_mtime_ns, len(out))).encode()).hexdigest()[:16]
-    acc = f'{B}/accepted-{key}'
-    try:
-        ok = set(open(acc).read().split())
-    except OSError:
-        with Pool(int(os.environ.get('JOBS', 6))) as pool:
-            ok = {o for o, good in pool.map(_win64_accepts, out, chunksize=8) if good}
-        open(acc, 'w').write('\n'.join(sorted(ok)) + '\n')
-    return [t for t in out if t[0] in ok and (not pat or re.search(pat, t[0]))]
-
-def _win64_accepts(t):
-    obj, a = t
-    return obj, subprocess.run([CL, '-fsyntax-only', '-w'] + a, cwd=B, capture_output=True).returncode == 0
+# (sys.argv stays as it is: a worker that is spawned reads it again)
+ARGS = sys.argv[1:]
+BIN = build_dir()
+if '--bin-dir' in ARGS:
+    k = ARGS.index('--bin-dir'); BIN = os.path.abspath(ARGS[k+1]); del ARGS[k:k+2]
+VXX = f'{BIN}/vcc'
 
 def tu_args(cmd):
     """(object, clang args without -c/-E/-o/-MMD) for a C TU, a .S file, or a
@@ -114,8 +49,6 @@ def tu_args(cmd):
     return m.group(1), a
 
 def tus(pat=None):
-    if WIN64:
-        return win64_tus(pat)
     out = []
     cmds = []
     for d, dirs, files in os.walk(B):	# no symlinks: build-o0/source leads to other trees
@@ -209,21 +142,21 @@ def dd(t):
     return obj, 1, '\n'.join(list(difflib.unified_diff(h[0], h[1], 'clang', 'v++', n=0, lineterm=''))[:12])
 
 if __name__ == '__main__':
-    av = [a for a in sys.argv[1:] if a not in ('--kernel', '--cmp')]; j = 6
+    av = [a for a in ARGS if a not in ('--kernel', '--cmp')]; j = 6
     if '-j' in av: k = av.index('-j'); j = int(av[k+1]); del av[k:k+2]
     mode = av[0]; pat = av[1] if len(av) > 1 else None
     if mode == 'args':
         for obj, a in tus(pat): print(shlex.join(a)); break
         sys.exit(0)
     ts = tus(pat)
-    if '--kernel' in sys.argv: ts = [t for t in ts if not t[0].startswith('scripts/')]
+    if '--kernel' in ARGS: ts = [t for t in ts if not t[0].startswith('scripts/')]
     if mode == 'dm': ts = [t for t in ts if t[1][-1].endswith('.c')]	# .S: clang's -dM drops macros
     if mode == 'batch':
         jf = f'{tempfile.gettempdir()}/vcc-batch-{os.getpid()}.jobs'
         try:
             with open(jf, 'w') as f:
                 for obj, a in ts: f.write('\x1f'.join([refname(obj)] + a) + '\n')
-            r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B] + (['--cmp'] if '--cmp' in sys.argv else []))
+            r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B] + (['--cmp'] if '--cmp' in ARGS else []))
         finally:
             os.unlink(jf)
         sys.exit(r.returncode)
@@ -231,6 +164,6 @@ if __name__ == '__main__':
     with Pool(j) as pool:
         res = pool.map({'ref': mkref, 'dm': dm, 'deps': deps, 'hdr': hdr, 'dd': dd, 'text': text, 'textc': textc, 'lines': lines}.get(mode, cmp), ts, chunksize=4)
     bad = [r for r in res if r[1]]
-    for obj, rc, err in bad[:int(os.environ.get('SHOW', 20))]:
+    for obj, rc, err in bad[:20]:
         print(f'--- {obj} (rc {rc})\n{err}')
     print(f'{len(res) - len(bad)}/{len(res)} ok')

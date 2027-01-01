@@ -53,9 +53,8 @@ option sets src/scripts/cxx-pp.py reads), per run:
                bracket inserted) of each test, through the parser only: the
                crash check alone (V5)
 
-clang's side is cached in work/cxx-parse-ref (VCC_PARSE_NOCACHE=1 asks it
+clang's side is cached in work/cxx-parse-ref (remove it to ask
 again), so a run after the first costs about vcc's time.
-VCC_PARSE_UNCHECKED=1 lists the declared names clang has no type for.
 
 Usage: src/scripts/cxx-parse.py [-v] [-j N] [--bin-dir DIR] [--mutate N] [PATTERN...]
 Prints one line per failing run (all with -v) and a summary.
@@ -85,7 +84,7 @@ OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
 sys.path.insert(0, HERE)
 from work_dir import work_dir
 WORK = work_dir()
-SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
+SPEC = f'{WORK}/spec'
 EXAMPLES = os.path.join(SPEC, 'parse-examples')
 TRIPLE = cxxpp.TRIPLE
 TIMEOUT = 20
@@ -119,7 +118,7 @@ def cached(what, clang, test, opts, compute):
     for the same clang and file: kept in work/cxx-parse-ref/, keyed by
     clang's version, what was asked, the options and the file's bytes (not
     those of files it includes: clang's test inputs do not change under
-    it).  VCC_PARSE_NOCACHE=1 asks clang again."""
+    it)."""
     if clang not in CLANG_VERSION:
         CLANG_VERSION[clang] = subprocess.run([clang, '--version'], capture_output=True,
                                               text=True).stdout.split('\n')[0]
@@ -128,7 +127,7 @@ def cached(what, clang, test, opts, compute):
         h.update(part.encode() + b'\1')
     h.update(open(test, 'rb').read())
     path = os.path.join(CACHE, h.hexdigest()[:2], h.hexdigest()[2:] + '.json')
-    if not os.environ.get('VCC_PARSE_NOCACHE') and os.path.exists(path):
+    if os.path.exists(path):
         try:
             return json.load(open(path))
         except ValueError:
@@ -667,8 +666,6 @@ def check_claims(test, opts, clang, vxx, res, error_lines, expression_output='ex
                 declarators['overload'] += 1
             else:
                 declarators['unchecked'] += 1
-                if os.environ.get('VCC_PARSE_UNCHECKED'):
-                    res['fail'].append(('unchecked', f'{row}: {kind} {declared_name}: {probe[0]}'))
         elif same_type and all(re.search(r"is a (private|protected) member", x) for x in same_type):
             # the claim names a type the place of the probe has no access
             # to ([class.access]): not a different type
@@ -730,7 +727,7 @@ def main():
     ap.add_argument('patterns', nargs='*')
     a = ap.parse_args()
     clang = cxxpp.find_clang()
-    vxx = cxxpp.find_vxx(a.bin_dir or os.environ.get('VCC_BIN'))
+    vxx = cxxpp.find_vxx(a.bin_dir)
     resource_include = os.path.join(
         subprocess.run([clang, '-print-resource-dir'], capture_output=True, text=True).stdout.strip(), 'include')
     jobs = []

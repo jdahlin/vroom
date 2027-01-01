@@ -1,4 +1,4 @@
-/* VCC_THREADS=6 exercises independent function prepasses sharing globals. */
+/* -fvcc-threads=6 exercises independent function prepasses sharing globals. */
 /* vcc-threads-same */
 int counter, assigned, array[2];
 double floating;

@@ -5,4 +5,9 @@ src/command/a.cpp:3: reads the environment variable VXX_ADDED
 src/ld/a.cpp:5: reads the environment variable VLD_ADDED
 src/ld/a.cpp:6: reads the environment variable VLD_WRAPPED
 src/ld/a.cpp:10: reads an environment variable whose name is computed
-environment: 6 of our own: a switch is a command-line option, or a CMake cache option
+src/scripts/a.py:5: reads the environment variable PY_ADDED
+src/scripts/a.py:6: reads the environment variable PY_ALSO
+src/scripts/a.py:7: reads an environment variable whose name is computed
+src/scripts/a.sh:4: reads the environment variable DEFAULTED
+src/scripts/a.sh:5: reads the environment variable SH_ADDED
+environment: 11 of our own: a switch is a command-line option, or a CMake cache option

@@ -55,7 +55,7 @@ def work_dir():
 
 
 SOURCE = os.path.join(work_dir(), 'testsuites', 'itanium-abi')
-SPEC = os.environ.get('VCC_SPEC') or os.path.join(work_dir(), 'spec')
+SPEC = os.path.join(work_dir(), 'spec')
 INDEX = os.path.join(SPEC, 'itanium-abi-index.md')
 GRAMMAR = os.path.join(SPEC, 'itanium-abi-grammar.md')
 TEXT = os.path.join(work_dir(), 'itanium-abi')

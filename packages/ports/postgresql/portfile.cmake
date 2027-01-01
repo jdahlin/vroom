@@ -1,4 +1,4 @@
-# PostgreSQL's own configure and make, compiled and linked by v++ (the vcc build in $VCC_BUILD, default
+# PostgreSQL's own configure and make, compiled and linked by v++ (the vcc build in VCC_BUILD, default
 # build/linux/src of the checkout).  Assertions are on, so that a miscompile stops the server instead of passing.
 # `make check-world` starts servers of its own on Unix sockets; it needs bison, flex and perl, and no root.
 set(VCPKG_BUILD_TYPE release)
@@ -7,8 +7,8 @@ vcpkg_download_distfile(ARCHIVE
     FILENAME "postgresql-${VERSION}.tar.bz2"
     SHA512 5855d11be61a594e4dcdfa4ab4de1432caa86a8d50e1b1334ea2989439b46139612c53d00ba6330cba4d7d8b78a9e2176e1a2b6c5454814b5fa49dd54de72eb1)
 vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

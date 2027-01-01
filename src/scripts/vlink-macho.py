@@ -17,12 +17,12 @@ links with the host cc.
 import argparse, atexit, collections, glob, os, platform, random, subprocess, sys, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 LINUX = sys.platform == 'linux'
-BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
+from work_dir import build_dir
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ap = argparse.ArgumentParser()
 ap.add_argument('--base', required=True, help='directory with the base vlink')
-ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
+ap.add_argument('--bin-dir', default=build_dir())
 ap.add_argument('-n', type=int, default=80)
 a = ap.parse_args()
 if platform.system() != 'Darwin':

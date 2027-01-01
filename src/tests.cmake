@@ -377,7 +377,7 @@ set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j 
 
 function(vcc_test name labels)
   vcc_add_test(NAME ${name} COMMAND ${ARGN} WORKING_DIRECTORY "${SRC}/..")
-  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 ENVIRONMENT "VCC_BIN=${OUT}")
+  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800)
   if("${labels}" MATCHES "vtest")
     vcc_test_properties(${name} PROPERTIES RESOURCE_LOCK vtest-directory) # (they share one output directory)
   endif()

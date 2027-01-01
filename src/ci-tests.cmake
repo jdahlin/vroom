@@ -32,7 +32,7 @@ function(ci_test job name guard)
     list(APPEND labels x86)
   endif()
   vcc_test_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
-    ENVIRONMENT "VCC_BUILD=${OUT};ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
   if(is_wide)
     vcc_test_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS} COST 150)
   elseif(body MATCHES "@cores@")
@@ -121,7 +121,7 @@ ci_test(generic clang-builtin-reader "" [=[cd src && cmake --build --preset vcc 
 ci_test(generic builtin-typed-samples "" [=["$BUILD/vtest" builtins -k sample/]=])
 ci_test(generic memory-cells-generated "" [=["$BUILD/vtest" --gen memory-cells --check]=])
 ci_test(generic intrinsics-generated "" [=["$BUILD/vtest" --gen intrinsics --check]=])
-ci_test(generic spec "" [=[VTEST="$BUILD/vtest" sh src/scripts/fetch-testsuites.sh spec]=])
+ci_test(generic spec "" [=[sh src/scripts/fetch-testsuites.sh --vtest "$BUILD/vtest" spec]=])
 ci_test(generic spec-examples "" [=["$BUILD/vtest" --gen parse-examples --check]=])
 ci_test(generic cxx-spec-refs "" [=["$BUILD/vtest" --check spec-refs]=])
 ci_test(generic cxx-spec-refs-selftest "" [=["$BUILD/vtest" --check spec-refs --selftest]=])
@@ -244,7 +244,7 @@ ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 # TODO: #2180 the base is the build under test, so nothing is compared
-ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
+ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD" --bin-dir "$BUILD"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
