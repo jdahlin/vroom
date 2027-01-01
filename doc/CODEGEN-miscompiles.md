@@ -68,6 +68,8 @@ Template:
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 | An instruction with an operand only one of its encodings can hold names that encoding | 2026-12-29 (scalar compare) | open: `vexforms.h` is a list, and a missing row is silent |
+| Which temporaries a reference extends is marked by the analysis, not passed down by the lowering | 2026-12-30 (`?:`) | open |
+| An operand that is evaluated is replaced by its value | 2026-12-30 (`std::nullptr_t`) | open |
 
 ## Entries
 
@@ -138,6 +140,70 @@ Template:
 - **Fix and test**: the operand is converted first (`common::float_of_integer`).  The test fails without it.
 - **Class**: a constant folded by another rule than the instruction's.
 - **Structure**: as for the entry above: `frontend::fold_float_compare` is one function for both front ends.
+
+### 2026-12-30 A volatile member's initializer is dropped, and `++` stores half a complex number: C
+- **Symptom**: `struct S { volatile int a : 3; } s = {v};` in a function had no store of `a` (#1954); `++*p` of a
+  `volatile _Complex float` stored the real part alone where clang stores both (#2007).  `-O1` and up, every target.
+- **Reduced**: `test/volatile/initializer.c`, `test/volatile/wide-values.c`.
+- **Root cause**: an initializer's stores took the qualifier of the whole object, not the member's.  The increment is lowered
+  to an assignment of the part that changes.
+- **Why nothing caught it**: the volatile suite had volatile objects, no volatile member of one that is not.
+- **Fix and test**: `walk_initializer_elements_store_t` asks each element's type; `complex_increment` writes both parts of a
+  volatile object.  The counts of both files differ without it.
+- **Class**: a qualifier that a lowering does not carry.
+- **Structure**: a store is made from an lvalue whose type has the qualifier; no caller sets it beside.
+
+### 2026-12-30 `#pragma pack` inside a struct packs that struct: C
+- **Symptom**: `struct A { char c;` / `#pragma pack(1)` / `int i; };` had size 5, not 8; the other way around a struct
+  begun under `pack(1)` was laid out without it (#1867).  Every level and target.
+- **Reduced**: `test/vcc/pragma-pack-in-struct.c`.
+- **Root cause**: the layout is computed at the closing brace and read the packing in force there.  Clang takes the one where
+  the body starts.
+- **Why nothing caught it**: the tests of the pragma change it between structs.
+- **Fix and test**: `record_body_parse` keeps the value from the opening brace.  The test returns 1 without it.
+- **Class**: state read later than the point it belongs to.
+- **Structure**: `layout_record` is given the packing; it reads no parser state.
+
+### 2026-12-30 A temporary bound through `?:` is destroyed too early
+- **Symptom**: `const T &r = c ? T(1) : T(2);`, and the same through a cast or for a static, left `r` bound to a destroyed
+  object (#1889, #1984).  Every level and target.
+- **Reduced**: `test/cxx/run/class.temporary-extended-through-conditional.cpp`.
+- **Root cause**: whether a temporary's lifetime is the reference's was passed down by each form of expression.  The conditional
+  operator dropped it for its operands, and two casts did not hand it on.
+- **Why nothing caught it**: the run tests of [class.temporary]/6 bind through base subobjects, members and subscripts.
+- **Fix and test**: `extended_address` and `initialize_conditional` pass it on.  The test fails without it.
+- **Class**: a rule of the standard's list of forms with forms left out.
+- **Structure**: the analysis marks the temporaries that are extended, once; the lowering only reads the mark.
+
+### 2026-12-30 A call returning `std::nullptr_t` is made twice when assigned
+- **Symptom**: `p = none();` called `none` twice (#1890).  Every level and target; `sema-nullptr.expect` held the wrong answer.
+- **Reduced**: `test/cxx/run/sema-nullptr.cpp`.
+- **Root cause**: the assignment has already evaluated its right operand when the conversion to a null pointer evaluates
+  its operand for the effects alone; that path did not ask whether the value exists.
+- **Why nothing caught it**: the test's expected status was blessed from vcc's own result.
+- **Fix and test**: `discarded` returns for the operand of the assignment under way.  The test returns 1 without it.
+- **Class**: an expression lowered twice.
+- **Structure**: an operand that is evaluated is replaced by its value, so that no path can lower it again.
+
+### 2026-12-30 An explicitly specialized inline variable is not initialized
+- **Symptom**: `template <> inline int v<int> = f();` never called `f` when nothing in the unit named the variable (#1886).  Every
+  level and target.
+- **Reduced**: `test/cxx/run/temp.expl.spec-inline-variable-initialized.cpp`.
+- **Root cause**: such a variable was skipped as an implicit instantiation is, which exists only where it is used.
+- **Why nothing caught it**: the run tests used the variables they specialized.
+- **Fix and test**: `explicit_variables` keeps one whose initializer has effects.  The test fails without it.
+- **Class**: a definition dropped because nothing names it.
+- **Structure**: none known.
+
+### 2026-12-30 The linker cuts a value that does not fit its field
+- **Symptom**: a 16- or 8-bit relocation, or a 32-bit thread-local offset, of a value out of range was written cut, without an
+  error (#1974).  x86-64, and 16 bits on arm64.
+- **Reduced**: `test/vlink-opts/range/`.
+- **Root cause**: the range was checked type by type, and these types had no check.
+- **Why nothing caught it**: the suites link programs whose values fit.
+- **Fix and test**: the ranges of lld.  The cases `range-*` link without it.
+- **Class**: a narrowing without a check.
+- **Structure**: one function that writes a field from its width and signedness and checks both.
 
 ### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
 - **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.

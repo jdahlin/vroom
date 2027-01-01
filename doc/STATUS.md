@@ -128,10 +128,8 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](https://gi
 The [issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug) have an example each.  Some that give a
 wrong result without a message:
 
-- `vlink` cuts off a value that does not fit in 8 bits (#1974).
 - C: a variable-length array in a struct is laid out wrongly (#1928).
-- Writes to a volatile bit-field of a local struct disappear (#1954), and so does a store that only
-  changes the type of the bytes (#2057).
+- C: a store that only changes the type of the bytes disappears (#2057).
 - `\x{42}` in a C string gives the wrong characters (#1926).
 
 ## Decisions that are open
