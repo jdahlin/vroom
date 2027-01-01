@@ -137,6 +137,15 @@ void TokenStream::resume()
    time, waits for their stores) */
 void TokenStream::read_c(pp::CxxToken &t)
 {
+    if (!embedded_bytes.empty()) [[unlikely]] {
+        t = {};
+        t.token = pp::embed_token(embedded_bytes.data(), next_embedded++,
+                                  embedded_at);
+        t.expansion = t.expansion_end = embedded_at;
+        if (next_embedded == 2 * uint64_t{embedded_bytes.size()} - 1)
+            embedded_bytes.clear();
+        return;
+    }
     if (c_has_ahead) {
         c_has_ahead = false;
         t = c_ahead;
@@ -265,7 +274,7 @@ void TokenStream::note_pragma_changes()
    for the others concerns them */
 bool TokenStream::add_file_token()
 {
-    if (c_has_ahead || pragma_ran ||
+    if (c_has_ahead || pragma_ran || !embedded_bytes.empty() ||
         (follows_modules && modules.in_declaration()))
         return false;
     pp::CxxFileToken next = pp::cxx_file_token(&*c_source);
@@ -288,6 +297,81 @@ bool TokenStream::add_file_token()
     return true;
 }
 
+/* whether what comes after the last token, up to `next`, is one or more whole
+   initializer-clauses of a braced-init-list: a '{' or ',' is before it, a ','
+   or '}' after it, and the innermost bracket around it is a brace */
+bool TokenStream::is_clause_of_braces(const pp::CxxToken &next) const
+{
+    if (next.token.kind != lex::LexTokenComma &&
+        next.token.kind != lex::LexTokenRightBrace)
+        return false;
+    unsigned depth = 0;
+    for (uint32_t i = tokens.size(); i-- > 0;) {
+        const Token &t = tokens[TokenIndex{i}];
+        if (t.kind != TokenKind::OperatorOrPunctuator) {
+            if (i + 1 == tokens.size())
+                return false;
+            continue;
+        }
+        switch (t.op_or_punc) {
+        case PreprocessingOpOrPunc::RightBrace:
+        case PreprocessingOpOrPunc::RightParenthesis:
+        case PreprocessingOpOrPunc::RightBracket:
+            depth++;
+            break;
+        case PreprocessingOpOrPunc::LeftBrace:
+            if (!depth)
+                return true;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::LeftParenthesis:
+        case PreprocessingOpOrPunc::LeftBracket:
+            if (!depth)
+                return false;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::Less: /* (template arguments, maybe) */
+        case PreprocessingOpOrPunc::Semicolon:
+            if (!depth)
+                return false;
+            break;
+        case PreprocessingOpOrPunc::Comma:
+            break;
+        default:
+            if (i + 1 == tokens.size())
+                return false;
+        }
+        if (depth && i + 1 == tokens.size())
+            return false;
+    }
+    return false;
+}
+
+/* OPTIMIZATION: #embed's bytes are one token where they are clauses of a
+   braced-init-list, which is what they are for; elsewhere the tokens that
+   P1967R14 (C++26) says */
+void TokenStream::add_embedded(const pp::CxxToken &run)
+{
+    pp::Ptok bytes = run.token;
+    uint32_t expansion = run.expansion, end = run.expansion_end;
+    pp::CxxToken next = {};
+
+    read_c(next);
+    c_ahead = next;
+    c_has_ahead = true;
+    if (!is_clause_of_braces(next)) {
+        embedded_bytes.resize(bytes.len);
+        memcpy(embedded_bytes.data(), bytes.s, bytes.len);
+        next_embedded = 0;
+        embedded_at = bytes.loc;
+        return;
+    }
+    memcpy(c_spellings.extend(bytes.len), bytes.s, bytes.len);
+    c_token_end.append(c_spellings.size());
+    tokens.append(files.convert_embedded(bytes));
+    note_expansion(expansion, end);
+}
+
 void TokenStream::make_more_c(TokenIndex i)
 {
     OwnedArray<pp::CxxToken> &pieces = c_pieces;
@@ -302,6 +386,10 @@ void TokenStream::make_more_c(TokenIndex i)
         if (pragma_ran) [[unlikely]]
             note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
+        if (kind == pp::PpTokenKindEmbedRun) [[unlikely]] {
+            add_embedded(pieces[0]);
+            continue;
+        }
         /* (what a diagnostic asks spelled_in_system_header of) */
         if (kind == lex::LexTokenLeftParen ||
             (kind == lex::LexTokenIdentifier && pieces[0].expansion &&

@@ -1,0 +1,11 @@
+cxx-embed-too-many.cpp:6:2: warning: #embed is a C23 extension [-Wc23-extensions]
+    6 | #embed "cxx-embed-too-many.cpp" limit(5)
+      |  ^
+cxx-embed-too-many.cpp:6:1: error: excess elements in array initializer [dcl.init.aggr]
+    6 | #embed "cxx-embed-too-many.cpp" limit(5)
+      | ^
+  ...
+   11 | int few = sized<3>();
+      |           - in instantiation of function template specialization 'sized<3>' requested here
+cxx-embed-too-many.cpp:11:11: note: in instantiation of function template specialization 'sized<3>' requested here
+1 warning and 1 error generated.

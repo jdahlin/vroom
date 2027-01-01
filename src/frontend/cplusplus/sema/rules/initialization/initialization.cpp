@@ -497,6 +497,13 @@ Failed InitializationRules::excess_elements(Location at)
                               "excess elements in scalar initializer");
 }
 
+static bool takes_embedded_byte(Expression source, FundamentalType to)
+{
+    return (to == FundamentalType::Char || to == FundamentalType::SignedChar) &&
+           source.kind() == ExpressionKind::Literal &&
+           source.literal_category() == LiteralCategory::Embedded;
+}
+
 /*
  * [dcl.init.list]/7: "A narrowing conversion is an implicit conversion
  *   - from a floating-point type to an integer type, or
@@ -606,6 +613,9 @@ Checked InitializationRules::check_narrowing(Type destination,
         if (!written.high && width <= 64 && !(written.low >> (width - 1)))
             return done;
     }
+    /* [impl.clang]: #embed's bytes are those of a char */
+    if (takes_embedded_byte(source, t))
+        return done;
     if (source.is_value_dependent())
         return done;
     constants.forget_refusals();
@@ -1341,7 +1351,8 @@ void InitializationRules::warn_changed_value(Type destination,
     ConstantValue before = **known;
     ConstantValue after = context.converted_value(before, from, to).value;
     bool to_signed = context.is_signed(to);
-    if (context.same_number(before, from, after, to))
+    if (context.same_number(before, from, after, to) ||
+        takes_embedded_byte(converted.operand(), to))
         return;
     /* (clang takes 0xff and 0377 for the bits of a narrower type) */
     if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&

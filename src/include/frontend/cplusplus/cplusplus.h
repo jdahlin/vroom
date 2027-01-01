@@ -763,6 +763,14 @@ struct Token {
            when not known yet (preprocessing_token::identifier) */
         uint32_t identifier;
     };
+    /* #embed's bytes, two or more, in place of the integer-literals and the
+       commas between them (P1967R14 (C++26)): a string-literal's token, whose
+       code units they are, of a type that none has */
+    bool is_embedded() const
+    {
+        return literal == LiteralKind::StringLiteral &&
+               type() == FundamentalType::UnsignedChar;
+    }
     FundamentalType type() const
     {
         return static_cast<FundamentalType>(literal_type_bits);
@@ -859,6 +867,9 @@ class Lexer
     /* ... into out, a default token */
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                       IdentifierTable &table);
+
+    /* ... for a PpTokenKindEmbedRun */
+    Token convert_embedded(const pp::Ptok &run);
 
     /* ... where c is a token whose kind alone says what it is; else one of
        kind EndOfFile.  (OPTIMIZATION: by value, in two registers: it was
@@ -1274,6 +1285,10 @@ class SourceFiles
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {
         conversion.lex.convert_into(out, pieces, count, identifiers);
+    }
+    Token convert_embedded(const pp::Ptok &run)
+    {
+        return conversion.lex.convert_embedded(run);
     }
     /* Lexer::report */
     void report(const lex::LiteralFindings &findings, SourceLocation at)

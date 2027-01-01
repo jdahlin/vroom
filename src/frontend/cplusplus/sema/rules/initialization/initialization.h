@@ -353,6 +353,9 @@ class InitializationRules
     /* [dcl.init]/1: a braced-init-list's clauses analysed, a BracedList;
        an initializer-clause, that or an expression */
     Analysed<Expression> braced_list(BracedInitList list);
+    void embedded_clauses(SyntaxElement embedded,
+                          ScratchFrame<Expression> *out);
+    Optional<Expression> embedded_array(Type destination, BracedInitList list);
     Analysed<Expression> clause(SyntaxElement written);
     /* [support.initlist]: E of std::initializer_list<E> */
     Optional<Type> initializer_list_element(Type type) const;
