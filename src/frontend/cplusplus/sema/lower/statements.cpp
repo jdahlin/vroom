@@ -309,9 +309,14 @@ static bool makes_no_temporary(Expression e)
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
     case ExpressionKind::Assignment:
+    case ExpressionKind::Assigned:
+    case ExpressionKind::PostIncrement:
     case ExpressionKind::Member:
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
+    case ExpressionKind::Conditional:
+    case ExpressionKind::Comma:
         break;
     default:
         return false;
