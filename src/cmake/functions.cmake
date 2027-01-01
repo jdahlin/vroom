@@ -82,26 +82,16 @@ function(vcc_cxx_module name)
 endfunction()
 
 # The object groups ARGN import the module NAME.  Only such groups are scanned.  ccache does not hash module files by
-# itself, a changed interface would be a hit: it is told of clang's, and other compilers' importers go without it.
+# itself, a changed interface would be a hit: ccache-importer.cmake tells it of clang's, and other compilers' importers go
+# without it.
 function(vcc_cxx_module_users name)
-  set(written "")
-  foreach(file IN LISTS ${name}_interface_SRC)
-    get_filename_component(unit "${file}" NAME_WE)
-    if(NOT unit STREQUAL name)
-      set(unit "${name}-${unit}")
-    endif()
-    list(APPEND written "CMakeFiles/${name}_interface.dir/${unit}.pcm")
-  endforeach()
   foreach(user IN LISTS ARGN)
     target_link_libraries(${user} PRIVATE ${name}_interface)
     vcc_cxx_module_flags(${user})
     set_target_properties(${user} PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES ON)
     if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
-      set_property(TARGET ${user} APPEND PROPERTY VCC_MODULE_FILES ${written})
-      get_target_property(read ${user} VCC_MODULE_FILES)
-      list(JOIN read ":" read)
       set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER
-        "${CMAKE_COMMAND};-E;env;${ccache_sloppiness};CCACHE_EXTRAFILES=${read};${CMAKE_CXX_COMPILER_LAUNCHER}")
+        "${CMAKE_COMMAND};-E;env;${ccache_sloppiness};${CMAKE_COMMAND};-P;${SRC}/cmake/ccache-importer.cmake;--;${CMAKE_CXX_COMPILER_LAUNCHER}")
     else()
       set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER "")
     endif()

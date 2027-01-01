@@ -1137,8 +1137,11 @@ template <auto Items> struct SyntaxPatternReader {
 };
 
 /* the item at a child position fixed by the items before it (all required,
-   one child each) that tells the alternative soonest, a token; -1: none */
-consteval int syntax_pattern_anchor(const auto &items)
+   one child each) that tells the alternative soonest, a token; -1: none.
+   (constexpr: clang 23 writes an uninitialized word to the module file for a
+   consteval call in a template's constexpr variable, and the importers of a
+   file that differs in each build are never ccache's hits) */
+constexpr int syntax_pattern_anchor(const auto &items)
 {
     for (size_t i = 0; i < items.size(); i++) {
         if (items[i].optional)
