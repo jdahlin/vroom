@@ -274,6 +274,7 @@ inline constexpr auto keyword_descriptions = std::to_array<KeywordDescription>({
     {.spelling = "__remove_reference_t", .clang_name = "kw___remove_reference_t", .flags = KeywordFlag::Keycxx},
     {.spelling = "__remove_restrict", .clang_name = "kw___remove_restrict", .flags = KeywordFlag::Keycxx},
     {.spelling = "__remove_volatile", .clang_name = "kw___remove_volatile", .flags = KeywordFlag::Keycxx},
+    {.spelling = "__requires", .clang_name = "kw_requires", .flags = KeywordFlag::Keycxx},
     {.spelling = "__restrict", .clang_name = "kw_restrict", .flags = KeywordFlag::Keyall},
     {.spelling = "__restrict__", .clang_name = "kw_restrict", .flags = KeywordFlag::Keyall},
     {.spelling = "__signed", .clang_name = "kw_signed", .flags = KeywordFlag::Keyall},

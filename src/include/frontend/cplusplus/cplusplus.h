@@ -269,7 +269,8 @@ struct ImplementationDefinedBehavior {
     /* the vendors whose extensions are on (clang and GNU's always, as in
        clang; Microsoft's with -fms-extensions) */
     uint8_t extension_vendors = 1 << static_cast<int>(ExtensionVendor::Gnu) |
-                                1 << static_cast<int>(ExtensionVendor::Clang);
+                                1 << static_cast<int>(ExtensionVendor::Clang) |
+                                1 << static_cast<int>(ExtensionVendor::Vcc);
     /* whether an extension is on */
     bool has(Extension e) const;
 };

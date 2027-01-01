@@ -2,6 +2,8 @@
 #include <__v/base.h>
 #include <__v/new.h>
 #include <__v/stdexcept.h>
+#include <optional>
+#include <variant>
 
 namespace std
 {
@@ -58,6 +60,25 @@ out_of_range::~out_of_range() noexcept = default;
 range_error::~range_error() noexcept = default;
 overflow_error::~overflow_error() noexcept = default;
 underflow_error::~underflow_error() noexcept = default;
+
+bad_optional_access::~bad_optional_access() noexcept = default;
+const char *bad_optional_access::what() const noexcept
+{
+    return "bad optional access";
+}
+bad_variant_access::~bad_variant_access() noexcept = default;
+const char *bad_variant_access::what() const noexcept
+{
+    return "bad variant access";
+}
+void __throw_bad_optional_access()
+{
+    throw bad_optional_access();
+}
+void __throw_bad_variant_access()
+{
+    throw bad_variant_access();
+}
 
 void __throw_length_error(const char *where)
 {

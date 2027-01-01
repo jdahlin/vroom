@@ -206,8 +206,7 @@ NodeIndex Parser::fold_expression()
  */
 NodeIndex Parser::requires_expression()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::Concepts))
-        return beyond_this_step();
+    /* (before C++20 the keyword is [ext:vcc_requires]'s) */
     size_t mark = begin_node();
     TokenIndex first = position;
     FlagSet greater(greater_is_operator, true);

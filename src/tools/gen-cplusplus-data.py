@@ -224,6 +224,8 @@ def keywords(td):
         if spelling in out and entry[1] == 'KeywordFlag::Other':
             continue
         out[spelling] = entry
+    # vroom's own keywords (parser/ext/extension-keywords.h)
+    out['__requires'] = ('kw_requires', 'KeywordFlag::Keycxx')
     version = os.path.basename(td.rstrip('/'))
     lines = [HEADER % f"clang {version}'s TokenKinds.def and TransformTypeTraits.def",
              '#pragma once',

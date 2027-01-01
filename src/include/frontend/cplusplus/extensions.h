@@ -136,6 +136,7 @@ enum class Extension : uint8_t {
     MicrosoftGoto,
     MicrosoftNarrowing,
     MicrosoftInaccessibleDirectBase,
+    VccRequires,
     Count
 };
 
@@ -260,6 +261,9 @@ inline constexpr auto extension_descriptions = std::to_array<ExtensionDescriptio
     {.extension = Extension::MicrosoftGoto, .name = "microsoft_goto", .vendor = ExtensionVendor::Microsoft, .reference = "MSVC (-fms-compatibility): a goto past a variable's initialization is a warning (-Wmicrosoft-goto)"},
     {.extension = Extension::MicrosoftNarrowing, .name = "microsoft_narrowing", .vendor = ExtensionVendor::Microsoft, .reference = "MSVC (-fms-extensions on another target, or -fms-compatibility-version before 19.00): a narrowing conversion in a list initialization is accepted"},
     {.extension = Extension::MicrosoftInaccessibleDirectBase, .name = "microsoft_inaccessible_direct_base", .vendor = ExtensionVendor::Microsoft, .reference = "MSVC (-fms-compatibility): a conversion to a direct base that is also an inherited one, ambiguous, reaches the direct base, with a warning"},
+
+    /* vroom's own, for its library's headers */
+    {.extension = Extension::VccRequires, .name = "vcc_requires", .vendor = ExtensionVendor::Vcc, .reference = "doc/manual/extensions.md: __requires, another spelling of requires, in every edition: a class template whose special member functions are trivial or deleted by its arguments needs no base classes for it before C++20"},
 });
 // clang-format on
 
