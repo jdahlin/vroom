@@ -8,6 +8,7 @@
  * no destructor: job_guarded() is the one place it lands.  All that a stage has to
  * give back is in Compile, which is outside of it.
  */
+#include "image-run.h"
 #include "compile.h"
 
 #include <algorithm>
@@ -575,6 +576,8 @@ static void boundary_reached(void *context, const char **path,
                       .depfile_targets = source.outputs.depfile_targets};
     boundary.reached(boundary.context, boundary, stop);
 
+    if (boundary.exit)
+        pp::diagnostics(compile.unit)->fatal_jump = boundary.exit;
     *definitions = stop.definitions;
     source.outputs.main = boundary.names.output;
     source.outputs.depfile = boundary.names.depfile;
@@ -1125,6 +1128,8 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     if (status == Status::Failed && compile.forgotten && compile.unit)
         forgotten_collect(compile);
     if (compile.unit)
+        compile.result.time_used = pp::names_time_or_main(compile.unit);
+    if (compile.unit)
         pp::pp_close(compile.unit);
     return status;
 }
@@ -1209,6 +1214,8 @@ static CompileResult compile_once(const CompileJob &job, const CompileRun &how,
 CompileResult compile_run(const CompileJob &job, const CompileRun &how,
                           bool &shared_is_whole)
 {
+    if (CompileResult by_image; how.image && image_compile(job, how, by_image))
+        return by_image;
     Storage text;
     List<ForgottenUse> forgotten;
     const bool asks = job.preprocessor.forgotten_headers_included &&

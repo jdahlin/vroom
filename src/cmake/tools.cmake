@@ -5,9 +5,15 @@
 vcc_objects(driver SOURCES bin/driver/process-line.cpp bin/driver/output.cpp)
 vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/debug-bundle.cpp)
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
-vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
+vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp bin/v++/zone-malloc.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
+# at a fixed address, as vrustc below: an image of the analysed library points into the compiler's own data
+# (port/image-zone.h); and every function of the C library is bound before it is made
+set(vxx_fixed "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  set(vxx_fixed -no-pie -Wl,-z,now)
+endif()
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld} ${vxx_fixed})
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
 # vrustc: rustc's command line on the library

@@ -45,6 +45,22 @@ static void threads(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
+static void library_image(Reading &reading, const Argument &argument)
+{
+    reading.command.image_directory =
+        reading.command.storage.text_copy(argument.value);
+}
+
+static void no_library_image(Reading &reading, const Argument & /*argument*/)
+{
+    reading.command.image_directory = "";
+}
+
+static void library_image_told(Reading &reading, const Argument & /*argument*/)
+{
+    reading.command.is_image_told = true;
+}
+
 static void show_time(Reading &reading, const Argument & /*argument*/)
 {
     reading.command.show_time = true;
@@ -139,6 +155,11 @@ static constexpr OptionTable developer_features(
                     "... in NAME alone"),
 
         /* the compile as a whole */
+        Row::equals("std-image", library_image, "DIR",
+                    "Keep vroom's C++ library analysed in DIR"),
+        Row::flag("no-std-image", no_library_image, "Read it from its headers"),
+        Row::flag("std-image-told", library_image_told,
+                  "Say why a compile has no image"),
         Row::flag("vcc-time", show_time, "Show what the command took"),
         Row::equals("vcc-threads", threads, "N", "Let a job use N threads"),
         Row::equals("vcc-fail-walk",
