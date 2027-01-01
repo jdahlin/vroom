@@ -157,6 +157,19 @@ int location_is_in_main_file(const pp::Context *p, uint32_t loc)
            loc - e->location_base <= e->lex_file->size;
 }
 
+/* (by the order the files were entered in: a header that the cache replays
+   has no included_from) */
+bool location_is_precompiled(const pp::Context *p, uint32_t loc)
+{
+    if (!p->options->predef_precompiled ||
+        (p->precompiled_end && loc >= p->precompiled_end))
+        return false;
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    /* (the main file is entered before <built-in>) */
+    return e && e->lex_file != p->files[p->main_file_index].lex_file;
+}
+
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col)
 {

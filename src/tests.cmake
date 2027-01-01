@@ -218,6 +218,29 @@ vcc_add_test(NAME driver-pch-separate-value COMMAND ${OUT}/v++ -std=c++20 -x c++
 vcc_add_test(NAME driver-pch-separate-value-use COMMAND ${OUT}/v++ -std=c++20 -include-pch ${OUT}/pch-separate-value.pch -isystem ${SRC}/test/driver/pch-system -fsyntax-only ${SRC}/test/driver/pch-separate-value.cpp)
 vcc_test_properties(driver-pch-separate-value PROPERTIES LABELS "x86;fast" FIXTURES_SETUP pch-separate-value)
 vcc_test_properties(driver-pch-separate-value-use PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED pch-separate-value)
+# clang accepts a module unit behind a precompiled header, and none behind a declaration of an -include's or its own
+set(pch_module ${OUT}/v++ -std=c++20 -isystem ${SRC}/test/driver/pch-system)
+set(pch_module_use ${pch_module} -Xclang -include-pch -Xclang ${OUT}/pch-module.pch)
+vcc_add_test(NAME driver-pch-module-header COMMAND ${pch_module} -x c++-header ${SRC}/test/driver/pch-module.hh -o ${OUT}/pch-module.pch)
+vcc_add_test(NAME driver-pch-module-interface COMMAND ${pch_module_use} -fmodule-output=${OUT}/behind.pcm -c ${SRC}/test/driver/pch-module.cppm -o ${OUT}/pch-module.o)
+vcc_add_test(NAME driver-pch-module-part COMMAND ${pch_module_use} -fmodule-output=${OUT}/behind.part.pcm -c ${SRC}/test/driver/pch-module-part.cppm -o ${OUT}/pch-module-part.o)
+vcc_add_test(NAME driver-pch-module COMMAND ${pch_module_use} -fmodule-file=behind=${OUT}/behind.pcm -c ${SRC}/test/driver/pch-module-implementation.cpp -o ${OUT}/pch-module-implementation.o)
+vcc_add_test(NAME driver-pch-module-program COMMAND ${pch_module} -fmodule-file=behind=${OUT}/behind.pcm -fmodule-file=behind.part=${OUT}/behind.part.pcm ${SRC}/test/driver/pch-module-main.cpp ${OUT}/pch-module.o ${OUT}/pch-module-part.o ${OUT}/pch-module-implementation.o -o ${OUT}/pch-module)
+vcc_add_test(NAME driver-pch-module-run COMMAND ${OUT}/pch-module)
+vcc_add_test(NAME driver-pch-module-late COMMAND ${pch_module_use} -fsyntax-only ${SRC}/test/driver/pch-module-late.cpp)
+vcc_add_test(NAME driver-include-module COMMAND ${pch_module} -include ${SRC}/test/driver/pch-module.hh -fsyntax-only ${SRC}/test/driver/pch-module-part.cppm)
+vcc_test_properties(driver-pch-module-header PROPERTIES LABELS "x86;fast" FIXTURES_SETUP pch-module)
+vcc_test_properties(driver-pch-module-interface driver-pch-module-part PROPERTIES LABELS "x86;fast"
+  FIXTURES_REQUIRED pch-module FIXTURES_SETUP pch-module-interfaces)
+vcc_test_properties(driver-pch-module PROPERTIES LABELS "x86;fast"
+  FIXTURES_REQUIRED "pch-module;pch-module-interfaces" FIXTURES_SETUP pch-module-objects)
+vcc_test_properties(driver-pch-module-program PROPERTIES LABELS "x86;fast"
+  FIXTURES_REQUIRED "pch-module-interfaces;pch-module-objects" FIXTURES_SETUP pch-module-program)
+vcc_test_properties(driver-pch-module-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED pch-module-program)
+vcc_test_properties(driver-pch-module-late PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED pch-module
+  PASS_REGULAR_EXPRESSION "a module-declaration only at the start of the translation unit")
+vcc_test_properties(driver-include-module PROPERTIES LABELS "x86;fast"
+  PASS_REGULAR_EXPRESSION "a module-declaration only at the start of the translation unit")
 # a named pipe keeps its name, so a quoted include is looked for beside it
 vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   [=[rm -rf "$2" && mkdir -p "$2" && echo 'int beside;' > "$2/beside.h" && mkfifo "$2/main.cpp" || exit 1

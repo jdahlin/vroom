@@ -1140,6 +1140,8 @@ class SourceFiles
     /* where the #include of the file that has `location` is, by the C
        preprocessor (0: the file was not included, or there is none) */
     SourceLocation included_from(SourceLocation location) const;
+    /* it is of a precompiled header that the unit begins with */
+    bool is_precompiled(SourceLocation location) const;
 
     SourceFiles(const ImplementationDefinedBehavior &behavior,
                 DiagnosticConsumer &diagnostics);
