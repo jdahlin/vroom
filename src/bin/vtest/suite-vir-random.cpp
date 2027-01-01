@@ -47,6 +47,9 @@ constexpr std::array<Unreached, 11> unreached = {{
     {.pass = "const-calls", .why = "no function calls floor or its like; vir"},
     {.pass = "byte-order", .why = "no function reverses a value's bytes; vir"},
     {.pass = "fused-chains", .why = "no function has a contracted fma; vir"},
+    {.pass = "constant-questions",
+     .why = "no function asks: what isconst answers may differ behind a pass; "
+            "vir"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
     {.pass = "unused-allocations", .why = "no function allocates memory"},
