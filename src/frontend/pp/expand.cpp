@@ -8,6 +8,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 #include <string_view>
+#include "common/bytes.h"
 #include "common/attributes.h"
 
 module pp;
@@ -88,13 +89,13 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
             &p->temporary_region,
             slots * (sizeof(*a->preexpanded) + 3 * sizeof(uint32_t) + 1)));
 
-        a->preexpanded = reinterpret_cast<const pp::Ptok **>(b);
+        a->preexpanded = common::object_at<const pp::Ptok *>(b);
         a->starts =
-            reinterpret_cast<uint32_t *>(b + slots * sizeof(*a->preexpanded));
+            common::object_at<uint32_t>(b + slots * sizeof(*a->preexpanded));
         a->lengths = a->starts + slots;
         a->preexpanded_lengths = a->lengths + slots;
         a->preexpanded_state =
-            reinterpret_cast<uint8_t *>(a->preexpanded_lengths + slots);
+            common::object_at<uint8_t>(a->preexpanded_lengths + slots);
     }
     pp::token_raw_next(p, &t); /* '(' */
     a->starts[0] = 0;
@@ -192,12 +193,11 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                         if (!depth)
                             break;
                         depth--;
-                    } else if (kd == lex::LexTokenComma && !depth &&
-                               stop_comma) {
-                        break;
-                    } else if (file &&
-                               (v->flags & lex::LexTokenFlagLineStart) &&
-                               kd == lex::LexTokenHash) {
+                    } else if ((kd == lex::LexTokenComma && !depth &&
+                                stop_comma) ||
+                               (file &&
+                                (v->flags & lex::LexTokenFlagLineStart) &&
+                                kd == lex::LexTokenHash)) {
                         break;
                     }
                     if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX)
@@ -540,10 +540,11 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
 
 /* ---------------- token pasting ---------------- */
 
-static const struct {
+struct PunctuatorTableRow {
     const char *s;
     uint8_t k;
-} punctuator_table[] = {
+};
+static const auto punctuator_table = std::to_array<PunctuatorTableRow>({
     {.s = "[", .k = lex::LexTokenLeftSquare},
     {.s = "]", .k = lex::LexTokenRightSquare},
     {.s = "(", .k = lex::LexTokenLeftParen},
@@ -598,7 +599,7 @@ static const struct {
     {.s = "%>", .k = lex::LexTokenRightBrace},
     {.s = "%:", .k = lex::LexTokenHash},
     {.s = "%:%:", .k = lex::LexTokenHashHash},
-};
+});
 
 /* [a-zA-Z0-9_$] and >= 0x80 */
 const common::IndexedTable<uint8_t, 256> identifier_character_table =

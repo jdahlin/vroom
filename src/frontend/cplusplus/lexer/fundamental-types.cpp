@@ -58,7 +58,6 @@ unsigned fundamental_type_width(const ImplementationDefinedBehavior &behavior,
         return 8;
     case FundamentalType::ShortInt:
     case FundamentalType::UnsignedShortInt:
-        return 16;
     case FundamentalType::Char16T:
         return 16;
     case FundamentalType::Char32T:

@@ -21,6 +21,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module codegen;
@@ -234,7 +235,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         }
     }
     if (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, ty)) {
-        const Cstr *s = &c->strs[x->a];
+        const cc::Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
 
@@ -488,7 +489,7 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
 {
     uint64_t o = 0;
     uint32_t ri = 0;
-    const auto *d = reinterpret_cast<const unsigned char *>(e->data.p);
+    const auto *d = common::object_at<const unsigned char>(e->data.p);
 
     codegen_data_relocations_sort(e);
     while (o < size) {
@@ -714,7 +715,7 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     size_t start = b->n;
     uint64_t size = codegen_type_size(c, y.type);
     uint32_t align = codegen_symbol_alignment(c, s);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool zero = false;
 
     if (VSETJMP(e->bail_jump))
@@ -1060,7 +1061,7 @@ static_assert(cc::ast_reference_string(5) ==
 void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
 {
     cc::Unit *c = e->compile_context;
-    const Cstr *s = &c->strs[i];
+    const cc::Cstr *s = &c->strs[i];
     common::Buffer *b = &e->out;
     size_t start = b->n;
     bool nul = false;

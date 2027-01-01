@@ -13,7 +13,7 @@
  * starts threads per pass) and there are only as many sets as jobs that ran
  * at the same time:
  *
- *   static vjob_region_pool pool = VJOB_REGION_POOL_INIT(3);
+ *   static port::JobRegionPool pool = {.n = 3};
  *   vjob_region *r = vjob_region_pool_take(&pool);
  *   char *p = vjob_region_acquire(&r[0], n, "name");	// >= n bytes, all zero
  *   ...
@@ -81,7 +81,7 @@ inline VUSE VRETNONNULL void *job_region_map(size_t n)
         GlobalMemoryStatusEx(&m);
         PROCESS_MEMORY_COUNTERS_EX c = {.cb = sizeof c};
         K32GetProcessMemoryInfo(GetCurrentProcess(),
-                                reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&c),
+                                common::object_at<PROCESS_MEMORY_COUNTERS>(&c),
                                 sizeof c);
         static char why[320];
         snprintf(
@@ -191,12 +191,11 @@ inline void job_region_release(port::JobRegion *r, size_t used)
 /* ---- pools of region sets ---- */
 
 struct JobRegionPool {
-    port::Mutex mu;
-    int n;      /* regions per set */
-    void *free; /* sets handed back: a list through the word before the set */
+    port::Mutex mu = PORT_MUTEX_INIT;
+    int n = 0; /* regions per set */
+    void *free =
+        nullptr; /* sets handed back: a list through the word before the set */
 };
-
-#define VJOB_REGION_POOL_INIT(nreg) {PORT_MUTEX_INIT, (nreg), NULL}
 
 inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
@@ -214,12 +213,12 @@ inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
         if (!s)
             common::out_of_memory();
     }
-    return reinterpret_cast<port::JobRegion *>(s + 1);
+    return common::object_at<port::JobRegion>(s + 1);
 }
 
 inline void job_region_pool_give(port::JobRegionPool *pl, port::JobRegion *r)
 {
-    void **s = reinterpret_cast<void **>(r) - 1;
+    void **s = common::object_at<void *>(r) - 1;
 
     port::mutex_lock(&pl->mu);
     *s = pl->free;

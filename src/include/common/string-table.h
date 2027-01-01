@@ -40,7 +40,7 @@ struct StringRef {
 /* the 8 bytes that end at end, the last one the most significant */
 inline uint64_t string_tail_word(const char *end)
 {
-    return vbytes_load_u64(end - 8);
+    return common::vbytes_load_u64(end - 8);
 }
 
 struct StringTailEntry {

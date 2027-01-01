@@ -102,14 +102,19 @@ AsmLetters asm_letters(bool x64)
 /* x86-64: the register a constraint letter fixes (a b c d S D), -1 none */
 int asm_fixed_letter(bool x64, const char *cs)
 {
-    static const struct {
+    struct FixedRow {
         char letter;
         uint8_t reg;
-    } fixed[] = {
-        {.letter = 'a', .reg = Rax}, {.letter = 'b', .reg = Rbx},
-        {.letter = 'c', .reg = Rcx}, {.letter = 'd', .reg = Rdx},
-        {.letter = 'S', .reg = Rsi}, {.letter = 'D', .reg = Rdi},
-        {.letter = 'A', .reg = Rax}}; /* ("A": rax for 8 bytes or less, as clang) */
+    };
+    static const auto fixed = std::to_array<FixedRow>(
+        {{.letter = 'a', .reg = Rax},
+         {.letter = 'b', .reg = Rbx},
+         {.letter = 'c', .reg = Rcx},
+         {.letter = 'd', .reg = Rdx},
+         {.letter = 'S', .reg = Rsi},
+         {.letter = 'D', .reg = Rdi},
+         {.letter = 'A',
+          .reg = Rax}}); /* ("A": rax for 8 bytes or less, as clang) */
 
     if (!x64)
         return -1;
@@ -160,7 +165,7 @@ void asm_x87_plan(CodegenContext *e, AsmPlan *o, uint32_t address, bool st1,
    it, else st(1) (*st1); true for st(0), where it stays below an output.
    Inputs after i that name "t" or "u" are seen too; an output in st(1) is
    not taken with one */
-bool asm_x87_free_place(CodegenContext *e, const AstAsmStatement *a,
+bool asm_x87_free_place(CodegenContext *e, const cc::AstAsmStatement *a,
                         const AsmPlan *plan, uint32_t i, bool *st1)
 {
     cc::Unit *c = e->compile_context;
@@ -392,7 +397,7 @@ int asm_clobber_float(const char *s, bool *bad)
 
 /* the letters "X" (any operand) stands for with operand k of the statement:
    the place clang gives a value of its type */
-const char *asm_any_letters(CodegenContext *e, const AstAsmStatement *a,
+const char *asm_any_letters(CodegenContext *e, const cc::AstAsmStatement *a,
                             uint32_t k)
 {
     cc::Unit *c = e->compile_context;
@@ -441,7 +446,7 @@ int asm_vector_register_variable(CodegenContext *e, uint32_t en)
     if (ast_node(c, en)->op != cc::AstNodeKind::Variable ||
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
-    const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
+    const cc::Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
     if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
             cc::AstStorageClass::Register ||
         !at->asmname)
@@ -476,7 +481,8 @@ bool asm_constraint_has(const char *written, const char *letters)
    where a register satisfies its constraint: the variable's register is the
    operand's whatever file the constraint asks for ([impl.clang]:
    addVariableConstraints); 0 none, or the constraint's own file */
-char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
+char asm_bound_letter(CodegenContext *e, const cc::AstAsmStatement *a,
+                      uint32_t k)
 {
     cc::Unit *c = e->compile_context;
     const char *written = c->strs[a->ops[k].constraint - 1].s;
@@ -505,7 +511,7 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
    which the lowering sets from the condition) a register, "X" the letters of
    its operand's type, x86-64's "Yz" and the like a letter of the same class.  Those that change are written to buffer, which has
    three characters for each one of theirs and one more per constraint */
-void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
+void asm_constraints_normalize(CodegenContext *e, const cc::AstAsmStatement *a,
                                const char **cons, char *buffer)
 {
     cc::Unit *c = e->compile_context;
@@ -589,7 +595,7 @@ void asm_constraints_normalize(CodegenContext *e, const AstAsmStatement *a,
 /* x86-64: each operand's constraint (cons[i]) in the first of the
    statement's alternatives whose fixed registers (a b c d S D) do not
    collide, as x64_asm picks it; written: them with all alternatives */
-void asm_alternative_choose(CodegenContext *e, const AstAsmStatement *a,
+void asm_alternative_choose(CodegenContext *e, const cc::AstAsmStatement *a,
                             const char *const *written, const char **cons,
                             char *buffer)
 {
@@ -930,7 +936,7 @@ uint8_t asm_vector_register_take(CodegenContext *e, uint32_t *used, bool low)
 
 /* the vector register operand k of the statement is in whatever the others
    take: a register variable's, or x86-64's "Yz", xmm0; -1 none */
-int asm_vector_register_fixed(CodegenContext *e, const AstAsmStatement *a,
+int asm_vector_register_fixed(CodegenContext *e, const cc::AstAsmStatement *a,
                               uint32_t k)
 {
     cc::Unit *c = e->compile_context;
@@ -951,7 +957,7 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
     if (target_is_x64(c)) {
-        const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
+        const cc::Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
 
         if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
                 cc::AstStorageClass::Register ||
@@ -1019,7 +1025,7 @@ bool asm_address_fits(bool x64, const char *cs)
  */
 /* the register outputs of an asm goto, from their slots into their lvalues
    (in the block being built) */
-void asm_goto_outputs_store(CodegenContext *e, const AstAsmStatement *a,
+void asm_goto_outputs_store(CodegenContext *e, const cc::AstAsmStatement *a,
                             const AsmPlan *plan)
 {
     for (uint32_t i = 0; i < a->nout; i++) {
@@ -1057,7 +1063,7 @@ void asm_goto_outputs_store(CodegenContext *e, const AstAsmStatement *a,
 
 /* the input in the register of output o, once the registers are given: one tied to it
    ("0"(x)), or one a letter or a register variable puts there ("=a"(y) : "a"(x)); null: none */
-const AsmPlan *asm_input_in_output(const AstAsmStatement *a,
+const AsmPlan *asm_input_in_output(const cc::AstAsmStatement *a,
                                    const AsmPlan *plan, const AsmPlan *o)
 {
     for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
@@ -1091,7 +1097,7 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
                         const AsmPlan *plan)
 {
     VirbuildContext *context = e->vir_builder;
-    const AstAsmStatement *a = &e->compile_context->asms[index];
+    const cc::AstAsmStatement *a = &e->compile_context->asms[index];
     uint32_t from = context->current_block, fall = virbuild_block_new(e);
 
     values[nv++] = 1 + a->nlabel;
@@ -1246,7 +1252,7 @@ uint64_t asm_constant_bits(Scalar s)
    their own, as every one of a statement whose output is written before its inputs are read: a
    register variable's, v0-v7 or v0-v15 ("x", "y"), an input an output shares, one of several
    outputs (the results of `proj`) */
-static void asm_registers_leave(CodegenContext *e, const AstAsmStatement *a,
+static void asm_registers_leave(CodegenContext *e, const cc::AstAsmStatement *a,
                                 AsmPlan *plan)
 {
     const uint32_t nops = a->nout + a->nin;
@@ -1286,7 +1292,7 @@ static void asm_registers_leave(CodegenContext *e, const AstAsmStatement *a,
 bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
 {
     cc::Unit *c = e->compile_context;
-    const AstAsmStatement *a = &c->asms[index];
+    const cc::AstAsmStatement *a = &c->asms[index];
     uint32_t nops = a->nout + a->nin, used = 0, fixed_used = 0;
     uint32_t clobbered_integer = 0, clobbered_float = 0;
     bool bad = false, x64 = target_is_x64(c);

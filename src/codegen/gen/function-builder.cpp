@@ -132,7 +132,7 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
             return;
         }
         /* (a record on the stack takes whole words) */
-        const uint64_t size = valign_up(p.size, p.stack_unit);
+        const uint64_t size = common::valign_up(p.size, p.stack_unit);
         out.push_back(
             vir::group_word1(static_cast<uint32_t>(size), log2_of(p.align)));
         return;

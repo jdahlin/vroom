@@ -4,6 +4,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -24,7 +25,7 @@ bool record_copy_forward(const RecordCopyScan *s, uint32_t k, uint32_t end,
     uint64_t tb = static_cast<uint64_t>(1) << t, vb = static_cast<uint64_t>(1)
                                                       << v;
     uint32_t j = 0, nrw = 0;
-    static thread_local uint32_t rw[256];
+    static thread_local std::array<uint32_t, 256> rw;
 
     for (j = k + 1; j <= end; j++) {
         const unsigned char *i = records + static_cast<size_t>(j) * s->stride;

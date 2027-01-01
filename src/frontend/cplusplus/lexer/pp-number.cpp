@@ -70,11 +70,12 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
         bool take = false;
 
         /* pp-number digit, pp-number identifier-nondigit, pp-number '.' */
-        if (is_digit(c) || is_nondigit(c) || c == '.')
+        if (is_digit(c) || is_nondigit(c) || c == '.' ||
+            /* pp-number 'e' sign, 'E' sign */
+            ((c == '+' || c == '-') && (previous == 'e' || previous == 'E')))
+            // NOLINTNEXTLINE(bugprone-branch-clone): each form of pp-number, in the grammar's order
             take = true;
-        /* pp-number 'e' sign, 'E' sign, 'p' sign, 'P' sign */
-        else if ((c == '+' || c == '-') && (previous == 'e' || previous == 'E'))
-            take = true;
+        /* pp-number 'p' sign, 'P' sign */
         else if ((c == '+' || c == '-') && (previous == 'p' || previous == 'P'))
             take = behavior.has(
                        LanguageFeature::HexadecimalFloatingPointLiterals) ||

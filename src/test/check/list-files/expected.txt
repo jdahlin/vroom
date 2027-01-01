@@ -1,0 +1,4 @@
+exit 1
+src/test/list.tsv: no .tsv file: put a test's data in the test, a table in a constexpr array
+packages/known_failures.txt: no baseline and no list of known failures: fix what it lists, or mark the test itself (//% xfail)
+doc/lint-baseline.json: no baseline and no list of known failures: fix what it lists, or mark the test itself (//% xfail)

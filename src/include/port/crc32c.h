@@ -1,8 +1,8 @@
 /*
  * CRC32C of 8-byte words, the hash of the identifier table (port/intern.h).
- * On arm64 it is the instruction; on x86-64 the same names call through
+ * On arm64 it is the instruction; on x86-64 the same functions are
  * pointers chosen once at start-up (crc32c.c: a software loop or SSE4.2), with
- * the polynomial of ACLE, so both hosts give the same hash.  vcrc32c_two(h, a, b)
+ * the polynomial of ACLE, so both hosts give the same hash.  crc32c_pair(h, a, b)
  * is two words in one step.
  */
 #ifndef VCC_PORT_CRC32C_H
@@ -18,9 +18,6 @@ namespace port
 extern uint32_t (*crc32cd)(uint32_t, uint64_t);
 extern uint32_t (*crc32cb)(uint32_t, uint8_t);
 extern uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t);
-#define __crc32cd(h, w) port::crc32cd((h), (w))
-#define __crc32cb(h, b) port::crc32cb((h), (b))
-#define vcrc32c_two(h, a, b) port::crc32c_pair((h), (a), (b))
 #else
 } // namespace port
 #include <stdint.h>
@@ -46,9 +43,10 @@ VCC_TARGET_CRC inline uint32_t crc32cb(uint32_t h, uint8_t b)
     __asm__(VCC_ASSEMBLER_CRC "crc32cb %w0, %w0, %w1" : "+r"(h) : "r"(b));
     return h;
 }
-#define __crc32cd(h, w) port::crc32cd((h), (w))
-#define __crc32cb(h, b) port::crc32cb((h), (b))
-#define vcrc32c_two(h, a, b) port::crc32cd(port::crc32cd((h), (a)), (b))
+inline uint32_t crc32c_pair(uint32_t h, uint64_t a, uint64_t b)
+{
+    return crc32cd(crc32cd(h, a), b);
+}
 #endif
 
 } // namespace port

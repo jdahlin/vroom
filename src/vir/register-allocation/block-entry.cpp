@@ -617,7 +617,7 @@ void alloc_block_enter(vir::Allocator *a, uint32_t b)
                          v = ax.regval[r];
                 uint64_t fc = ax.fr[static_cast<size_t>(c)] &
                               a->registers->alloc[static_cast<size_t>(c)] &
-                              a->registers->callee[c],
+                              a->registers->callee[static_cast<size_t>(c)],
                          u = fc & a->used_callee[static_cast<size_t>(c)];
                 uint32_t r2 = 0;
 

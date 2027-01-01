@@ -153,15 +153,13 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
             add_token();
             add_token();
         }
-    } else if (at(StandardKeyword::CoAwait)) {
-        add_token();
     } else if ((at(PreprocessingOpOrPunc::LeftParenthesis) &&
                 at(PreprocessingOpOrPunc::RightParenthesis, 1)) ||
                (at(PreprocessingOpOrPunc::LeftBracket) &&
                 at(PreprocessingOpOrPunc::RightBracket, 1))) {
         add_token();
         add_token();
-    } else if (is_overloadable_operator(t)) {
+    } else if (at(StandardKeyword::CoAwait) || is_overloadable_operator(t)) {
         add_token();
     } else {
         /* conversion-function-id: operator conversion-type-id */

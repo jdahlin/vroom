@@ -470,9 +470,7 @@ void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l, int size,
         if (size == 8 && e->access_is_pointer) {
             /* (what is added to it is then a ptradd: the passes on addresses look for those) */
             ty = vir::Type::Ptr;
-        } else if (size == 8) {
-            ty = vir::Type::I64;
-        } else if (sgn) {
+        } else if (size == 8 || sgn) {
             ty = vir::Type::I64;
         } else {
             ty = vir::Type::I32;
@@ -955,7 +953,7 @@ vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
         feature = X86_FEATURE_AVX512BW;
         type = vir::Type::I64x8;
     }
-    if (!x86_feature_has(
+    if (!x64::x86_feature_has(
             cc::x86_features_get(c, e->walk_state->function_symbol), feature))
         return vir::Type::Void;
     return type;

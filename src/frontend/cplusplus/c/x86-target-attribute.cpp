@@ -17,7 +17,7 @@ namespace cc
 {
 
 /* Preserve effective function features; parse arch before feature overrides. */
-void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
+void x86_target_attribute_parse(Context *c, cc::Attrs *a, uint32_t str,
                                 uint32_t loc)
 {
     if (!str || !target_is_x86_64(c))
@@ -37,7 +37,7 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
     for (size_t at = 0; at < text.size(); at += strlen(&parts[at]) + 1) {
         const char *part = &parts[at];
         if (!strncmp(part, "arch=", 5) &&
-            !x86_cpu_features(part + 5, &features)) {
+            !x64::x86_cpu_features(part + 5, &features)) {
             diag::Info d = {.what = "warning", .loc = loc};
             diag::warning_report(pp::diagnostics(c->p),
                                  diag::warning_of("ignored-attributes"), &d,
@@ -59,7 +59,7 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
             const auto bits = std::to_array<const unsigned>(
                 {X86_FEATURE_X87, X86_FEATURE_MMX, X86_FEATURE_SSE});
             for (auto bit : bits) {
-                x86_feature_apply(&features, bit, false);
+                x64::x86_feature_apply(&features, bit, false);
                 disabled.bits[bit / 64] |= UINT64_C(1) << (bit % 64);
             }
             continue;
@@ -73,9 +73,9 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
                 name = "sse4.1";
             }
         }
-        int bit = x86_feature_find(name);
+        int bit = x64::x86_feature_find(name);
         if (bit < 0 ||
-            !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
+            !x64::x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
             diag::Info d = {.what = "warning", .loc = loc};
             diag::warning_report(pp::diagnostics(c->p),
                                  diag::warning_of("ignored-attributes"), &d,
@@ -84,12 +84,13 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
                                  part);
             valid = false;
         } else {
-            x86_feature_apply(&features, static_cast<unsigned>(bit), enable);
+            x64::x86_feature_apply(&features, static_cast<unsigned>(bit),
+                                   enable);
             x64::feature_mark(&disabled, static_cast<unsigned>(bit), !enable);
         }
     }
     if (valid) {
-        x86_features_finish(&features, disabled);
+        x64::x86_features_finish(&features, disabled);
         a->x86_features = features;
         a->x86_target = 1;
     }

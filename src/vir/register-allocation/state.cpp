@@ -80,9 +80,12 @@ AllocArrays *alloc_thread_arrays()
 
         if (oi->name)
             for (int k = 0; k < 3; k++)
-                if ((oi->operand_kinds[k] >= vir::VirOperandKindT &&
-                     oi->operand_kinds[k] <= vir::VirOperandKindBitc) ||
-                    oi->operand_kinds[k] == vir::VirOperandKindConstv)
+                if ((oi->operand_kinds[static_cast<size_t>(k)] >=
+                         vir::VirOperandKindT &&
+                     oi->operand_kinds[static_cast<size_t>(k)] <=
+                         vir::VirOperandKindBitc) ||
+                    oi->operand_kinds[static_cast<size_t>(k)] ==
+                        vir::VirOperandKindConstv)
                     m |= 1u << k;
         if (vir::op_is_call(op) || op == vir::Op::Ret || op == vir::Op::Br ||
             op == vir::Op::Asm || op == vir::Op::Asmgoto)
@@ -107,11 +110,11 @@ void alloc_value_blocks_build(vir::Allocator *a)
 VFORMAT(2, 3) bool alloc_failure_set(vir::Allocator *a, const char *fmt, ...)
 {
     if (!a->failed) {
-        va_list ap;
+        va_list ap{};
 
         va_start(ap, fmt);
-        vsnprintf(a->out->error_message, sizeof(a->out->error_message), fmt,
-                  ap);
+        vsnprintf(a->out->error_message.data(), sizeof(a->out->error_message),
+                  fmt, ap);
         va_end(ap);
     }
     a->failed = true;

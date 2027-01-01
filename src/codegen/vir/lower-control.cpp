@@ -227,7 +227,7 @@ void virbuild_long_jump(CodegenContext *e, int rbuf)
 }
 /* A nonvolatile register-only CRC32Q has one tied accumulator and one
  * input. Keep both as SSA values so the x86 allocator sees the tie. */
-bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
+bool virbuild_asm_is_crc32q(cc::Unit *c, const cc::AstAsmStatement *a)
 {
     if (!target_is_x64(c) || !a->extended || a->go || a->vol || a->nout != 1 ||
         a->nin != 1 || a->nclob || a->nlabel ||
@@ -286,7 +286,7 @@ bool asm_template_equals(const char *t, const char *want)
    template empty (inputs evaluated, PartitionAlloc's
    asm volatile("" : : "r"(p) : "memory")) or one of asm_barrier_kinds
    (PA_IMMEDIATE_CRASH's int3; ud2) */
-bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
+bool virbuild_asm_barrier(CodegenContext *e, const cc::AstAsmStatement *a)
 {
     cc::Unit *c = e->compile_context;
     bool memory = false;
@@ -342,7 +342,7 @@ bool virbuild_asm_barrier(CodegenContext *e, const AstAsmStatement *a)
 void virbuild_asm(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
-    const AstAsmStatement *a = &c->asms[ast_node(c, n)->a];
+    const cc::AstAsmStatement *a = &c->asms[ast_node(c, n)->a];
     if (virbuild_asm_barrier(e, a))
         return;
     if (codegen::virbuild_asm_operands(e, ast_node(c, n)->a))

@@ -11,6 +11,7 @@
  */
 #include <bit>
 #include <array>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -37,7 +38,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
                         uint32_t ins, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     std::array<char, 300> t;
 
     if (v->error_count++ >= v->error_maximum || !v->output)
@@ -387,8 +388,8 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
     g->head = static_cast<uint32_t *>(g->memory_values);
     g->queue = g->head + f->insn_count;
     g->edge =
-        reinterpret_cast<vir::VerifyExposureEdge *>(g->queue + f->insn_count);
-    g->slots = reinterpret_cast<uint8_t *>(g->edge + nedges);
+        common::object_at<vir::VerifyExposureEdge>(g->queue + f->insn_count);
+    g->slots = common::object_at<uint8_t>(g->edge + nedges);
     memset(g->head, 0xff, heads);
     memset(g->slots, 0, f->slot_count);
     memset(mark, 0, f->insn_count);
@@ -1503,7 +1504,7 @@ static void verify_misc_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
     vir::Context *c = vir::context_get();
-    auto *mark = reinterpret_cast<uint8_t *>(c->auxiliary);
+    auto *mark = common::object_at<uint8_t>(c->auxiliary);
 
     /* F1 */
     if (f->flags & vir::VirFunctionFlagNofp)
@@ -1542,7 +1543,7 @@ static void verify_misc_check(vir::VerifyState *v)
 static void verify_slots_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
-    auto *mark = reinterpret_cast<uint8_t *>(vir::context_get()->auxiliary);
+    auto *mark = common::object_at<uint8_t>(vir::context_get()->auxiliary);
     vir::VerifyExposureGraph graph = {.memory_values = nullptr};
     bool have_slotaddr = false;
 

@@ -52,7 +52,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
 {
     RecordScratch *x = &record_scratch_thread;
     uint32_t base = x->n, nf = 0;
-    Attrs post = {};
+    cc::Attrs post = {};
 
     /* A member's declaration specifiers can recursively define another record
 	 * before reaching the declarator's own stack guard. Do not recover within
@@ -321,7 +321,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
     x->n = base;
 }
 
-void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
+void enum_body_parse(Context *c, uint32_t ti, cc::Attrs *after, uint32_t loc)
 {
     I128 v = -1, mn = 0, mx = 0;
     bool any = false;
@@ -408,7 +408,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
     c->types.tags[ti].flags |= AstRecordFlagBeingDefined;
     while (!token_is(c, lex::LexTokenRightBrace)) {
         uint32_t name = 0, loc2 = 0, s = 0;
-        Attrs ea = {};
+        cc::Attrs ea = {};
 
         if (!token_is(c, lex::LexTokenIdentifier) || token_keyword(tok(c)))
             report_fatal(c, tok(c)->loc, "expected identifier");

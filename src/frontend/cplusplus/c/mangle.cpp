@@ -203,7 +203,7 @@ static uint32_t mangle_overload(Context *c, uint32_t s)
     keep[b.n] = 0;
     uint32_t si = c->nstr++;
     c->strs[si] =
-        VCC_LITERAL(Cstr, keep, (uint32_t)b.n + 1, 1, lex::LexTokenString);
+        VCC_LITERAL(cc::Cstr, keep, (uint32_t)b.n + 1, 1, lex::LexTokenString);
     return si + 1;
 }
 
@@ -211,7 +211,7 @@ static uint32_t mangle_overload(Context *c, uint32_t s)
 void mangle_overload_name_set(Context *c, uint32_t s)
 {
     Sym *y = &c->syms[s];
-    Attrs a{};
+    cc::Attrs a{};
 
     if (y->attrs && c->attr[y->attrs].asmname)
         return;

@@ -6,6 +6,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -83,8 +84,8 @@ static void relocatable_locals_write(void *arg, size_t i)
     if (!o->file_bytes)
         return;
     ld::ElfSymbol *d =
-        reinterpret_cast<ld::ElfSymbol *>(ctx->relocatable.image +
-                                          ctx->relocatable.symtab_offset) +
+        common::object_at<ld::ElfSymbol>(ctx->relocatable.image +
+                                         ctx->relocatable.symtab_offset) +
         ctx->relocatable.local_first_index[i];
     auto idx = static_cast<uint32_t>(ctx->relocatable.local_first_index[i]);
     uint64_t so = ctx->relocatable.local_string_offsets[i];
@@ -139,8 +140,8 @@ static void relocatable_globals_write(void *arg, size_t c)
         uint32_t g = ctx->symbols.order[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         ld::ElfSymbol *d =
-            reinterpret_cast<ld::ElfSymbol *>(ctx->relocatable.image +
-                                              ctx->relocatable.symtab_offset) +
+            common::object_at<ld::ElfSymbol>(ctx->relocatable.image +
+                                             ctx->relocatable.symtab_offset) +
             s->output_index;
         uint64_t so = s->value; /* string offset parked here, see below */
         uint16_t shndx = ld::ShnUndef;
@@ -183,8 +184,8 @@ static void relocatable_input_section_write(void *arg, size_t j)
     if (!is->rela_count)
         return;
     ld::Object *o = ctx->inputs.objects[is->object];
-    ld::ElfRela *d = reinterpret_cast<ld::ElfRela *>(ctx->relocatable.image +
-                                                     r->rela_offset) +
+    ld::ElfRela *d = common::object_at<ld::ElfRela>(ctx->relocatable.image +
+                                                    r->rela_offset) +
                      is->first_dynamic_relocation;
     for (uint32_t k = 0; k < is->rela_count; k++) {
         const ld::ElfRela *rl = &is->rela[k];
@@ -244,8 +245,8 @@ int relocatable_link(ld::Context *ctx)
 
         if (ih && ih->sh_type == ld::ShtGroup) {
             /* a group whose members are kept (a later COMDAT copy is dropped) */
-            const auto *w = reinterpret_cast<const uint32_t *>(io->file_bytes +
-                                                               ih->sh_offset);
+            const auto *w = common::object_at<const uint32_t>(io->file_bytes +
+                                                              ih->sh_offset);
             auto nw = static_cast<uint32_t>(ih->sh_size / 4);
 
             if (nw < 2 ||
@@ -291,7 +292,7 @@ int relocatable_link(ld::Context *ctx)
         }
         common::keep_max(r->alignment, is->alignment);
         is->output_section = ri;
-        r->size = valign_up(r->size, is->alignment);
+        r->size = common::valign_up(r->size, is->alignment);
         is->offset = r->size;
         r->size += is->size;
         is->first_dynamic_relocation = static_cast<uint32_t>(r->rela_count);
@@ -363,12 +364,12 @@ int relocatable_link(ld::Context *ctx)
     uint64_t off = sizeof(ld::ElfFileHeader);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
-        off = valign_up(off, r->alignment);
+        off = common::valign_up(off, r->alignment);
         r->offset = off;
         if (r->type != ld::ShtNobits)
             off += r->size;
     }
-    off = valign_up(off, 8);
+    off = common::valign_up(off, 8);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
         if (!r->rela_count)
@@ -382,7 +383,7 @@ int relocatable_link(ld::Context *ctx)
     off += strsz;
     ctx->relocatable.shstrtab_offset = off;
     off += ctx->relocatable.shstrtab_size;
-    uint64_t shoff_r = valign_up(off, 8);
+    uint64_t shoff_r = common::valign_up(off, 8);
     uint64_t fsize =
         shoff_r + static_cast<uint64_t>(ctx->relocatable.section_header_count) *
                       sizeof(ld::ElfSectionHeader);
@@ -415,7 +416,7 @@ int relocatable_link(ld::Context *ctx)
         const ld::ElfSectionHeader *h =
             &o->section_headers[gs->section_header_index];
         const auto *w =
-            reinterpret_cast<const uint32_t *>(o->file_bytes + h->sh_offset);
+            common::object_at<const uint32_t>(o->file_bytes + h->sh_offset);
         uint32_t *d = static_cast<uint32_t *>(
                      static_cast<void *>(ctx->relocatable.image + g->offset)),
                  n = 0;
@@ -446,7 +447,7 @@ int relocatable_link(ld::Context *ctx)
         g->size = 4 * static_cast<uint64_t>(n);
     }
     {
-        auto *sy = reinterpret_cast<ld::ElfSymbol *>(
+        auto *sy = common::object_at<ld::ElfSymbol>(
             ctx->relocatable.image + ctx->relocatable.symtab_offset);
         for (uint32_t i = 0; i < ctx->relocatable.sections.size(); i++)
             sy[1 + i] = VCC_LITERAL(
@@ -457,10 +458,10 @@ int relocatable_link(ld::Context *ctx)
     ld::phase_time_report(ctx, "-r: copy, relocations, symbols");
 
     /* headers */
-    char *shstr = reinterpret_cast<char *>(ctx->relocatable.image) +
+    char *shstr = common::object_at<char>(ctx->relocatable.image) +
                   ctx->relocatable.shstrtab_offset;
-    auto *shd = reinterpret_cast<ld::ElfSectionHeader *>(
-        ctx->relocatable.image + shoff_r);
+    auto *shd = common::object_at<ld::ElfSectionHeader>(ctx->relocatable.image +
+                                                        shoff_r);
     for (auto &section : ctx->relocatable.sections) {
         ld::RelocatableSection *r = &section;
         strcpy(shstr + r->name_offset, r->name);
@@ -519,8 +520,8 @@ int relocatable_link(ld::Context *ctx)
         ld::ElfSectionHeader, .sh_name = (uint32_t)(shs_shstrtab),
         .sh_type = ld::ShtStrtab, .sh_offset = ctx->relocatable.shstrtab_offset,
         .sh_size = ctx->relocatable.shstrtab_size, .sh_addralign = 1);
-    auto *eh = reinterpret_cast<ld::ElfFileHeader *>(ctx->relocatable.image);
-    memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
+    auto *eh = common::object_at<ld::ElfFileHeader>(ctx->relocatable.image);
+    memcpy(eh->e_ident.data(), "\177ELF\2\1\1", 7);
     eh->e_type = 1;
     if (ctx->inputs.x86) {
         eh->e_machine = 62;

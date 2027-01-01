@@ -1267,8 +1267,8 @@ int run_consistency(const Host &h, const Options &o)
         if (sample_build(row, number++, &s))
             consistency.samples.push_back(s);
     }
-    for (const VfoldRow &row : vfold_spelling_rows)
-        if (row.languages == VFOLD_CXX)
+    for (const frontend::VfoldRow &row : frontend::vfold_spelling_rows)
+        if (row.languages == frontend::VFOLD_CXX)
             consistency.cxx_only_folds.push_back(row.name);
     Collector collector;
     collector.test("arm64");

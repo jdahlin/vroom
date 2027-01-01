@@ -36,16 +36,16 @@ static bool macro_name_before(uint32_t x, uint32_t y)
 static void macro_dump_token(common::Buffer *b, const char *src,
                              const lex::Token *t)
 {
-    char tmp[256];
+    std::array<char, 256> tmp;
 
     if (t->flags & lex::LexTokenFlagSpliced) {
         /* without the line splices, as clang (a long string literal: a heap copy) */
         char *w = static_cast<char *>(
-            t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
+            t->len <= sizeof(tmp) ? tmp.data() : malloc(t->len + 16));
         size_t l = lex::token_spell(src, t, w);
 
         common::buffer_append(b, w, l);
-        if (w != tmp)
+        if (w != tmp.data())
             free(w);
     } else {
         common::buffer_append(b, src + t->off, t->len);

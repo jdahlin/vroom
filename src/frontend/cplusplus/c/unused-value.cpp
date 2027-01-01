@@ -43,7 +43,7 @@ void unused_result_check(Context *c, uint32_t e, bool last)
         if (node_at(c, f)->op == AstNodeKind::Variable &&
             (c->syms[node_at(c, f)->a].flags & AstSymbolFlagWarnUnusedResult)) {
             diag::Span r = node_range(c, e);
-            const Attrs *a = &c->attr[c->syms[node_at(c, f)->a].attrs];
+            const cc::Attrs *a = &c->attr[c->syms[node_at(c, f)->a].attrs];
 
             report_warning(c, diag::warning_of("unused-result"),
                            node_range(c, node_at(c, e)->a).b,

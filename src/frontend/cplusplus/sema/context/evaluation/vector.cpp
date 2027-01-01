@@ -296,15 +296,15 @@ Optional<uint64_t> Evaluator::elementwise(VectorOperator op, Type element,
     case VectorOperator::BitReverse:
     case VectorOperator::LeadingZeros:
     case VectorOperator::TrailingZeros: {
-        VfoldOp of = VfoldOp::Popcount;
+        frontend::VfoldOp of = frontend::VfoldOp::Popcount;
         if (op == VectorOperator::BitReverse)
-            of = VfoldOp::Bitreverse;
+            of = frontend::VfoldOp::Bitreverse;
         else if (op == VectorOperator::LeadingZeros)
-            of = VfoldOp::Clz;
+            of = frontend::VfoldOp::Clz;
         else if (op == VectorOperator::TrailingZeros)
-            of = VfoldOp::Ctz;
+            of = frontend::VfoldOp::Ctz;
         common::UInt128 counted = 0;
-        if (!vfold_integer(of, bits, width, &counted))
+        if (!frontend::vfold_integer(of, bits, width, &counted))
             return none_value;
         return context.integral_value(static_cast<uint64_t>(counted), which);
     }

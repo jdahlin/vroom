@@ -58,7 +58,7 @@ static bool x64_abi_record_is_flexible(cc::Unit *c, cc::AstQualifiedType t)
 
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
-                                 uint64_t off, int cls[2])
+                                 uint64_t off, int *cls)
 {
     const cc::Ctype *x = ast_type(c, t);
     const cc::AstTypeKind k = x->kind;
@@ -187,7 +187,7 @@ static bool x64_abi_classes_are_wide(const int *cls, uint64_t size)
    Track all eightbytes, including union merges and padding, without changing
    the existing two-eightbyte transport classifier. */
 static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
-                                      uint64_t off, int cls[8])
+                                      uint64_t off, int *cls)
 {
     const cc::Ctype *x = ast_type(c, t);
     uint64_t size = codegen_type_size(c, t);
@@ -444,9 +444,9 @@ CodegenLvalue x64_fr(int64_t off)
 /* the bytes of the widest vector register the features give */
 static uint64_t x64_abi_vector_register_bytes(X86Features features)
 {
-    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
-    if (x86_feature_has(features, X86_FEATURE_AVX))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX))
         return 32;
     return 16;
 }
@@ -489,7 +489,8 @@ static bool x64_abi_widths_differ(const WalkArgument *a, bool result,
 static void x64_abi_bool_vector_check(CodegenContext *e, uint64_t size,
                                       bool bool_vector, X86Features features)
 {
-    if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
+    if (bool_vector && size > 32 &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX))
         codegen_fatal_report(e, e->current_location,
                              "x86-64: AVX vector argument or return ABI is not "
                              "supported yet");

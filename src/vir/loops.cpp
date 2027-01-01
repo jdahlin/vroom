@@ -13,6 +13,7 @@
  * sort of the loops, one pass over the blocks.  The scratch is per thread; the result is valid
  * until the next call on that thread.
  */
+#include <array>
 #include <algorithm>
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -24,7 +25,7 @@ namespace vir
 static thread_local struct Lctx {
     vir::Loop *l;
     uint32_t *inner, *stk;
-    uint32_t (*rng)[2];
+    std::array<uint32_t, 2> *rng;
 } loops_thread_arrays;
 
 static void loops_thread_init()
@@ -37,14 +38,14 @@ static void loops_thread_init()
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
     vir::loops_thread_arrays.stk = static_cast<uint32_t *>(
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
-    vir::loops_thread_arrays.rng = static_cast<uint32_t (*)[2]>(
+    vir::loops_thread_arrays.rng = static_cast<std::array<uint32_t, 2> *>(
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 8, "vir: loops"));
 }
 
 bool loops_build(vir::Function *f, vir::Loops *lp)
 {
     uint32_t n = f->block_count, sp = 0, nl = 0;
-    uint32_t (*st)[2] = vir::loops_thread_arrays.rng;
+    std::array<uint32_t, 2> *st = vir::loops_thread_arrays.rng;
 
     vir::loops_thread_init();
     st = vir::loops_thread_arrays.rng;

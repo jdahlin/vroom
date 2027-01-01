@@ -3,6 +3,7 @@
  */
 module;
 
+#include <array>
 #include <stdint.h>
 #include <stdlib.h>
 #include "common/literal.h"
@@ -21,18 +22,18 @@ static constexpr auto X_DEAD_BLOCKS = 256;
 static constexpr auto X_DEAD_EDGES = 1024;
 static constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_FLAGS (UINT64_C(1) << 63)
-#define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)
 
 static thread_local struct {
     EmFlowGraph graph;
     EmFlowLive live;
-    EmFlowEdge edges[X_DEAD_EDGES]{};
-    EmFlowTransfer transfer[X_DEAD_BLOCKS]{};
-    uint32_t start[X_DEAD_BLOCKS + 1]{};
-    struct {
+    std::array<EmFlowEdge, X_DEAD_EDGES> edges{};
+    std::array<EmFlowTransfer, X_DEAD_BLOCKS> transfer{};
+    std::array<uint32_t, X_DEAD_BLOCKS + 1> start{};
+    struct Label {
         uint32_t label, block;
-    } labels[X_DEAD_BLOCKS]{};
+    };
+    std::array<Label, X_DEAD_BLOCKS> labels{};
 } x64_dead_work;
 
 /* Keep this in sync with the implicit printer epilogue: integer/aggregate and
@@ -42,10 +43,10 @@ static thread_local struct {
  */
 static uint64_t x64_dead_exit()
 {
-    return X_DEAD_BIT(Rax) | X_DEAD_BIT(Rdx) | X_DEAD_BIT(Xmm0) |
-           X_DEAD_BIT(Xmm0 + 1) | X_DEAD_BIT(Rsp) | X_DEAD_BIT(Rbp) |
-           X_DEAD_BIT(R12) | X_DEAD_BIT(Rbx) | X_DEAD_BIT(R13) |
-           X_DEAD_BIT(R14) | X_DEAD_BIT(R15);
+    return register_bit(Rax) | register_bit(Rdx) | register_bit(Xmm0) |
+           register_bit(Xmm0 + 1) | register_bit(Rsp) | register_bit(Rbp) |
+           register_bit(R12) | register_bit(Rbx) | register_bit(R13) |
+           register_bit(R14) | register_bit(R15);
 }
 
 static uint64_t x64_dead_use(RecordEffects f)
@@ -91,8 +92,8 @@ void x64_dead_budget(CodegenContext *e, uint32_t budget)
 {
     X64LoweringContext *x = e->x64_context;
     uint32_t n = x->record_count, blocks = 1, labels = 0, edges = 0;
-    uint32_t *start = x64_dead_work.start;
-    EmFlowTransfer *transfer = x64_dead_work.transfer;
+    uint32_t *start = x64_dead_work.start.data();
+    EmFlowTransfer *transfer = x64_dead_work.transfer.data();
 
     /* The normal epilogue contract below does not cover interrupt returns.
 	 * Opaque asm (including valid naked bodies) is rejected by the scan.
@@ -175,8 +176,8 @@ void x64_dead_budget(CodegenContext *e, uint32_t budget)
     }
     if (budget == UINT32_MAX)
         budget = n + 32 * (blocks + edges) + 64;
-    if (!em_flow_build(&x64_dead_work.graph, blocks, x64_dead_work.edges, edges,
-                       true) ||
+    if (!em_flow_build(&x64_dead_work.graph, blocks, x64_dead_work.edges.data(),
+                       edges, true) ||
         !x64_dead_work.graph.valid ||
         !em_flow_liveness(&x64_dead_work.graph, transfer, &x64_dead_work.live,
                           budget) ||

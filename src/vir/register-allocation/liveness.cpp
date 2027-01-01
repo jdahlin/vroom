@@ -560,7 +560,7 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                     ax.rhead[v] = ax.nrng++;
                 } else {
                     a->failed = true;
-                    snprintf(a->out->error_message,
+                    snprintf(a->out->error_message.data(),
                              sizeof(a->out->error_message),
                              "too many loop ranges");
                     return false;

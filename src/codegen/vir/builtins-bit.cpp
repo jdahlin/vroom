@@ -1,6 +1,7 @@
 /* Lower integer bit builtins to VIR. */
 module;
 
+#include <array>
 #include <stdint.h>
 #include "common/literal.h"
 
@@ -83,10 +84,11 @@ CodegenValue virbuild_bitop(CodegenContext *e, cc::BuiltinId bi, int size,
                             CodegenValue a)
 {
     using LowerBitBuiltin = uint32_t (*)(CodegenContext *, vir::Type, uint32_t);
-    static const struct {
+    struct Binding {
         cc::BuiltinId id;
         LowerBitBuiltin lower;
-    } bindings[] = {
+    };
+    static const auto bindings = std::to_array<Binding>({
         {.id = cc::BuiltinId::Clz, .lower = virbuild_count_leading_zeros},
         {.id = cc::BuiltinId::Clzl, .lower = virbuild_count_leading_zeros},
         {.id = cc::BuiltinId::Clzll, .lower = virbuild_count_leading_zeros},
@@ -105,7 +107,7 @@ CodegenValue virbuild_bitop(CodegenContext *e, cc::BuiltinId bi, int size,
         {.id = cc::BuiltinId::Ffs, .lower = codegen::virbuild_find_first_set},
         {.id = cc::BuiltinId::Ffsl, .lower = codegen::virbuild_find_first_set},
         {.id = cc::BuiltinId::Ffsll, .lower = codegen::virbuild_find_first_set},
-    };
+    });
     LowerBitBuiltin lower = nullptr;
     for (auto binding : bindings) {
         if (binding.id == bi) {

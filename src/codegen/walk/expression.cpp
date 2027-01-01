@@ -559,7 +559,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
         cs = codegen_symbol_canonical(c, s);
         codegen_reference_note(e, reference_make(CodegenReferenceSymbol, cs));
         if ((c->syms[cs].flags | c->syms[s].flags) & cc::AstSymbolFlagThread) {
-            const Attrs *ta = codegen_symbol_attributes(c, cs);
+            const cc::Attrs *ta = codegen_symbol_attributes(c, cs);
             const cc::TlsModel model = cc::tls_model_choose(
                 *c->o, ta ? ta->tlsmodel : cc::TlsModel::None,
                 (c->syms[cs].flags &
@@ -2369,6 +2369,22 @@ walk_vector_lane_t(CodegenContext *e, cc::AstQualifiedType t, int r, unsigned i)
     }
 }
 
+/* k as a lane of type t */
+template <class Target>
+static CodegenValue walk_lane_constant_t(CodegenContext *e,
+                                         cc::AstQualifiedType t, int k)
+{
+    cc::Unit *c = e->compile_context;
+
+    if (walk_type_is_wide_t<Target>(c, t))
+        return Target::op_wconst(e, k);
+    if (codegen_type_is_float(c, t))
+        return walk_value_convert_t<Target>(
+            e, codegen_value_constant(k),
+            codegen_type_primitive(cc::AstTypeKind::Int), t);
+    return codegen_value_constant(k);
+}
+
 /*
  * A GNU vector operation, lane by lane through memory (vectors are values by
  * address): a op b, one side may be a scalar; unary (b unused) - ~ !;
@@ -2392,13 +2408,6 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
                        .offset = walk_slot_temporary_t<Target>(
                            e, codegen_type_size(c, rt), 16)};
     /* a constant of a lane type (__int128 and long double lanes are objects, by address) */
-#define WALK_LOWER_KIND(t, k)                                                  \
-    (walk_type_is_wide_t<Target>(c, t) ? Target::op_wconst(e, (k))             \
-     : codegen_type_is_float(c, t)                                             \
-         ? walk_value_convert_t<Target>(                                       \
-               e, codegen_value_constant(k),                                   \
-               codegen_type_primitive(cc::AstTypeKind::Int), t)                \
-         : codegen_value_constant(k))
 
     ra = walk_value_to_register_t<Target>(e, &a);
     if (!unary)
@@ -2413,28 +2422,31 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
         if (unary) {
             if (op == lex::LexTokenExclamation)
                 r = walk_arithmetic_emit_t<Target>(
-                    e, lex::LexTokenMinus, re, WALK_LOWER_KIND(re, 0),
+                    e, lex::LexTokenMinus, re,
+                    walk_lane_constant_t<Target>(e, re, 0),
                     walk_value_convert_t<Target>(
                         e,
                         walk_comparison_value_t<Target>(
                             e, lex::LexTokenEqualEqual, et, x,
-                            WALK_LOWER_KIND(et, 0)),
+                            walk_lane_constant_t<Target>(e, et, 0)),
                         codegen_type_primitive(cc::AstTypeKind::Int), re));
             else if (op == lex::LexTokenMinus)
                 r = codegen_type_is_float(c, et)
                         ? Target::op_fneg(e, et, x)
                         : walk_arithmetic_emit_t<Target>(
-                              e, lex::LexTokenMinus, et, WALK_LOWER_KIND(et, 0),
-                              x);
+                              e, lex::LexTokenMinus, et,
+                              walk_lane_constant_t<Target>(e, et, 0), x);
             else
-                r = walk_arithmetic_emit_t<Target>(e, lex::LexTokenCaret, et, x,
-                                                   WALK_LOWER_KIND(et, -1));
+                r = walk_arithmetic_emit_t<Target>(
+                    e, lex::LexTokenCaret, et, x,
+                    walk_lane_constant_t<Target>(e, et, -1));
         } else {
             CodegenValue y = walk_vector_lane_t<Target>(e, bt, rb, i);
 
             if (walk_operator_is_comparison(op))
                 r = walk_arithmetic_emit_t<Target>(
-                    e, lex::LexTokenMinus, re, WALK_LOWER_KIND(re, 0),
+                    e, lex::LexTokenMinus, re,
+                    walk_lane_constant_t<Target>(e, re, 0),
                     walk_value_convert_t<Target>(
                         e, walk_comparison_value_t<Target>(e, op, et, x, y),
                         codegen_type_primitive(cc::AstTypeKind::Int), re));
@@ -2475,7 +2487,6 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
             }
         }
     }
-#undef WALK_LOWER_KIND
     Target::op_tfree(e, ra);
     if (rb >= 0)
         Target::op_tfree(e, rb);
@@ -3928,6 +3939,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
     if (direct_sym) {
         uint32_t s = direct_sym;
 
+        // NOLINTNEXTLINE(bugprone-branch-clone): the ways to make a call, in the order they are tried
         if (musttail) {
             /* the call itself: nothing folded, inlined or replaced */
             codegen_reference_note(e,
@@ -4000,13 +4012,14 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
             ref = reference_make(
                 CodegenReferenceName,
                 static_cast<uint32_t>(bi)); /* a library function by name */
-        } else if (codegen_memory_function_kind(e, s, static_cast<int>(x->c)) !=
-                       cc::LibraryKind::Other &&
-                   walk_memory_call_inline_t<Target>(
-                       e, n,
-                       codegen_memory_function_kind(e, s,
-                                                    static_cast<int>(x->c)),
-                       &mv)) {
+        } else if (
+            codegen_memory_function_kind(e, s, static_cast<int>(x->c)) !=
+                cc::LibraryKind::Other &&
+            walk_memory_call_inline_t<Target>(
+                e, n,
+                codegen_memory_function_kind(e, s, static_cast<int>(x->c)),
+                // NOLINTNEXTLINE(bugprone-branch-clone): the order they are tried
+                &mv)) {
             if (args != argbuf.data())
                 free(args);
             return mv;
@@ -4021,7 +4034,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
             if (!e->unit->options->vcc_kernel) {
                 const port::Vident *nm = &port::intern_ents[c->syms[s].name];
-                const Attrs *at = codegen_symbol_attributes(c, s);
+                const cc::Attrs *at = codegen_symbol_attributes(c, s);
 
                 const char *selected_4 = nullptr;
                 if (at->errmsg) {
@@ -5336,8 +5349,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             function = e->walk_state->inline_call->function;
         int kind = static_cast<int>(hint[1] & 3);
 
-        if ((hint[0] & 1) && x86_feature_has(cc::x86_features_get(c, function),
-                                             X86_FEATURE_PRFCHW))
+        if ((hint[0] & 1) &&
+            x64::x86_feature_has(cc::x86_features_get(c, function),
+                                 X86_FEATURE_PRFCHW))
             kind = WALK_PREFETCH_WRITE;
         int r = walk_value_to_register_t<Target>(e, &v);
 

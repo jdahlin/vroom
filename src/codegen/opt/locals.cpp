@@ -27,7 +27,7 @@ bool em_local_eligible(CodegenContext *e, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     cc::AstQualifiedType t = y->ty;
 
     return codegen_symbol_is_local_variable(c, s) &&

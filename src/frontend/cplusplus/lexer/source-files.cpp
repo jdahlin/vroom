@@ -95,7 +95,7 @@ bool SourceFile::open(const char *path)
 bool SourceFile::map(int fd, size_t length)
 {
     size_t page = port::page_size();
-    size_t all = valign_up(length + source_file_padding, page);
+    size_t all = common::valign_up(length + source_file_padding, page);
     /* the whole range in zero pages, then the file over its front */
     const void *at = port::file_map_padded(fd, length, all);
     if (!at)

@@ -26,7 +26,7 @@ inline const char *x86_native_intel(unsigned family, unsigned model, X86Features
     cpu = "i486";
     break;
   case 0x5:
-    if (x86_feature_has(features, X86_FEATURE_MMX)) {
+    if (x64::x86_feature_has(features, X86_FEATURE_MMX)) {
       cpu = "pentium-mmx";
       break;
     }
@@ -108,9 +108,9 @@ inline const char *x86_native_intel(unsigned family, unsigned model, X86Features
 
     // Skylake Xeon:
     case 0x55:
-      if (x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
+      if (x64::x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
         cpu = "cooperlake";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
         cpu = "cascadelake";
       } else {
         cpu = "skylake-avx512";
@@ -270,50 +270,50 @@ inline const char *x86_native_intel(unsigned family, unsigned model, X86Features
       // Don't both with Type/Subtype here, they aren't used by the caller.
       // They're used above to keep the code in sync with compiler-rt.
       // TODO detect tigerlake host from model
-      if (x86_feature_has(features, X86_FEATURE_AVX512VP2INTERSECT)) {
+      if (x64::x86_feature_has(features, X86_FEATURE_AVX512VP2INTERSECT)) {
         cpu = "tigerlake";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512VBMI2)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI2)) {
         cpu = "icelake-client";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512VBMI)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI)) {
         cpu = "cannonlake";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
         cpu = "cooperlake";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
         cpu = "cascadelake";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX512VL)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX512VL)) {
         cpu = "skylake-avx512";
-      } else if (x86_feature_has(features, X86_FEATURE_CLFLUSHOPT)) {
-        if (x86_feature_has(features, X86_FEATURE_SHA))
+      } else if (x64::x86_feature_has(features, X86_FEATURE_CLFLUSHOPT)) {
+        if (x64::x86_feature_has(features, X86_FEATURE_SHA))
           cpu = "goldmont";
         else
           cpu = "skylake";
-      } else if (x86_feature_has(features, X86_FEATURE_ADX)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_ADX)) {
         cpu = "broadwell";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX2)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX2)) {
         cpu = "haswell";
-      } else if (x86_feature_has(features, X86_FEATURE_AVX)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_AVX)) {
         cpu = "sandybridge";
-      } else if (x86_feature_has(features, X86_FEATURE_SSE4_2)) {
-        if (x86_feature_has(features, X86_FEATURE_MOVBE))
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSE4_2)) {
+        if (x64::x86_feature_has(features, X86_FEATURE_MOVBE))
           cpu = "silvermont";
         else
           cpu = "nehalem";
-      } else if (x86_feature_has(features, X86_FEATURE_SSE4_1)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSE4_1)) {
         cpu = "penryn";
-      } else if (x86_feature_has(features, X86_FEATURE_SSSE3)) {
-        if (x86_feature_has(features, X86_FEATURE_MOVBE))
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSSE3)) {
+        if (x64::x86_feature_has(features, X86_FEATURE_MOVBE))
           cpu = "bonnell";
         else
           cpu = "core2";
-      } else if (x86_feature_has(features, X86_FEATURE_64BIT)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_64BIT)) {
         cpu = "core2";
-      } else if (x86_feature_has(features, X86_FEATURE_SSE3)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSE3)) {
         cpu = "yonah";
-      } else if (x86_feature_has(features, X86_FEATURE_SSE2)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSE2)) {
         cpu = "pentium-m";
-      } else if (x86_feature_has(features, X86_FEATURE_SSE)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_SSE)) {
         cpu = "pentium3";
-      } else if (x86_feature_has(features, X86_FEATURE_MMX)) {
+      } else if (x64::x86_feature_has(features, X86_FEATURE_MMX)) {
         cpu = "pentium2";
       } else {
         cpu = "pentiumpro";
@@ -322,11 +322,11 @@ inline const char *x86_native_intel(unsigned family, unsigned model, X86Features
     }
     break;
   case 0xf: {
-    if (x86_feature_has(features, X86_FEATURE_64BIT)) {
+    if (x64::x86_feature_has(features, X86_FEATURE_64BIT)) {
       cpu = "nocona";
       break;
     }
-    if (x86_feature_has(features, X86_FEATURE_SSE3)) {
+    if (x64::x86_feature_has(features, X86_FEATURE_SSE3)) {
       cpu = "prescott";
       break;
     }
@@ -390,14 +390,14 @@ inline const char *x86_native_amd(unsigned family, unsigned model, X86Features f
     }
     break;
   case 6:
-    if (x86_feature_has(features, X86_FEATURE_SSE)) {
+    if (x64::x86_feature_has(features, X86_FEATURE_SSE)) {
       cpu = "athlon-xp";
       break;
     }
     cpu = "athlon";
     break;
   case 15:
-    if (x86_feature_has(features, X86_FEATURE_SSE3)) {
+    if (x64::x86_feature_has(features, X86_FEATURE_SSE3)) {
       cpu = "k8-sse3";
       break;
     }

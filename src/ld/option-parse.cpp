@@ -109,14 +109,12 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
     ld::options_reset(ctx);
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
-#define LD_ARGUMENT_IS(name) (!strcmp(a, name))
-#define LD_ARGUMENT_VALUE(name) common::cmdlib_value(name, argc, argv, &i)
         const char *v = nullptr;
         if (a[0] != '-' || !a[1]) {
             ld::input_add(ctx, a, whole);
             continue;
         }
-        if (LD_ARGUMENT_IS("-o") && i + 1 < argc) {
+        if (!strcmp(a, "-o") && i + 1 < argc) {
             ctx->options.output_path = argv[++i];
             continue;
         }
@@ -124,132 +122,129 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.output_path = a + 2;
             continue;
         }
-        if (LD_ARGUMENT_IS("-r") || LD_ARGUMENT_IS("--relocatable") ||
-            LD_ARGUMENT_IS("-i")) {
+        if (!strcmp(a, "-r") || !strcmp(a, "--relocatable") ||
+            !strcmp(a, "-i")) {
             ctx->options.relocatable = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-shared") || LD_ARGUMENT_IS("--shared") ||
-            LD_ARGUMENT_IS("-Bshareable")) {
+        if (!strcmp(a, "-shared") || !strcmp(a, "--shared") ||
+            !strcmp(a, "-Bshareable")) {
             ctx->options.shared = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-Bsymbolic") || LD_ARGUMENT_IS("--Bsymbolic")) {
+        if (!strcmp(a, "-Bsymbolic") || !strcmp(a, "--Bsymbolic")) {
             ctx->options.bsymbolic = true;
             ctx->options.bsymbolic_functions = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("-Bsymbolic-functions") ||
-            LD_ARGUMENT_IS("--Bsymbolic-functions")) {
+        if (!strcmp(a, "-Bsymbolic-functions") ||
+            !strcmp(a, "--Bsymbolic-functions")) {
             ctx->options.bsymbolic = false;
             ctx->options.bsymbolic_functions = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-Bno-symbolic") ||
-            LD_ARGUMENT_IS("--Bno-symbolic")) {
+        if (!strcmp(a, "-Bno-symbolic") || !strcmp(a, "--Bno-symbolic")) {
             ctx->options.bsymbolic = false;
             ctx->options.bsymbolic_functions = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--noinhibit-exec") ||
-            LD_ARGUMENT_IS("-noinhibit-exec")) {
+        if (!strcmp(a, "--noinhibit-exec") || !strcmp(a, "-noinhibit-exec")) {
             ctx->options.noinhibit_exec = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--whole-archive") ||
-            LD_ARGUMENT_IS("-whole-archive")) {
+        if (!strcmp(a, "--whole-archive") || !strcmp(a, "-whole-archive")) {
             whole = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-whole-archive") ||
-            LD_ARGUMENT_IS("-no-whole-archive")) {
+        if (!strcmp(a, "--no-whole-archive") ||
+            !strcmp(a, "-no-whole-archive")) {
             whole = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--start-group") || LD_ARGUMENT_IS("--end-group") ||
-            LD_ARGUMENT_IS("-(") || LD_ARGUMENT_IS("-)"))
+        if (!strcmp(a, "--start-group") || !strcmp(a, "--end-group") ||
+            !strcmp(a, "-(") || !strcmp(a, "-)"))
             continue;
-        if (LD_ARGUMENT_IS("--pic-veneer")) {
+        if (!strcmp(a, "--pic-veneer")) {
             ctx->options.pic_veneers = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--eh-frame-hdr")) {
+        if (!strcmp(a, "--eh-frame-hdr")) {
             ctx->options.eh_frame_header = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-eh-frame-hdr")) {
+        if (!strcmp(a, "--no-eh-frame-hdr")) {
             ctx->options.eh_frame_header = false;
             continue;
         }
         /* (--allow-shlib-undefined: a shared input's own undefined symbols
            are not checked) */
-        if (LD_ARGUMENT_IS("-EL") || LD_ARGUMENT_IS("--no-undefined-version") ||
-            LD_ARGUMENT_IS("--allow-shlib-undefined"))
+        if (!strcmp(a, "-EL") || !strcmp(a, "--no-undefined-version") ||
+            !strcmp(a, "--allow-shlib-undefined"))
             continue;
-        if (LD_ARGUMENT_IS("--no-undefined") || LD_ARGUMENT_IS("-zdefs")) {
+        if (!strcmp(a, "--no-undefined") || !strcmp(a, "-zdefs")) {
             ctx->options.no_undefined = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-X") || LD_ARGUMENT_IS("--discard-locals")) {
+        if (!strcmp(a, "-X") || !strcmp(a, "--discard-locals")) {
             ctx->options.discard_locals = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-x") || LD_ARGUMENT_IS("--discard-all")) {
+        if (!strcmp(a, "-x") || !strcmp(a, "--discard-all")) {
             ctx->options.discard_all = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-S") || LD_ARGUMENT_IS("--strip-debug")) {
+        if (!strcmp(a, "-S") || !strcmp(a, "--strip-debug")) {
             ctx->options.strip_debug = true;
             continue;
         }
         /* (the debug sections and the local symbols go; the globals' .symtab stays,
            which lld drops too: TODO: #1878) */
-        if (LD_ARGUMENT_IS("-s") || LD_ARGUMENT_IS("--strip-all")) {
+        if (!strcmp(a, "-s") || !strcmp(a, "--strip-all")) {
             ctx->options.strip_debug = true;
             ctx->options.discard_all = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-n") || LD_ARGUMENT_IS("--nmagic")) {
+        if (!strcmp(a, "-n") || !strcmp(a, "--nmagic")) {
             ctx->options.nmagic = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-apply-dynamic-relocs")) {
+        if (!strcmp(a, "--no-apply-dynamic-relocs")) {
             ctx->options.no_apply_dynamic_relocations = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--apply-dynamic-relocs")) {
+        if (!strcmp(a, "--apply-dynamic-relocs")) {
             ctx->options.no_apply_dynamic_relocations = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-relax")) {
+        if (!strcmp(a, "--no-relax")) {
             ctx->options.relax = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--gc-sections")) {
+        if (!strcmp(a, "--gc-sections")) {
             ctx->options.garbage_collect_sections = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-gc-sections")) {
+        if (!strcmp(a, "--no-gc-sections")) {
             ctx->options.garbage_collect_sections = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--print-gc-sections")) {
+        if (!strcmp(a, "--print-gc-sections")) {
             ctx->options.print_garbage_collected_sections = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-print-gc-sections")) {
+        if (!strcmp(a, "--no-print-gc-sections")) {
             ctx->options.print_garbage_collected_sections = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--vroom-stubs")) {
+        if (!strcmp(a, "--vroom-stubs")) {
             ctx->options.stubs = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--emit-relocs") || LD_ARGUMENT_IS("-q")) {
+        if (!strcmp(a, "--emit-relocs") || !strcmp(a, "-q")) {
             ctx->options.emit_relocations = true;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("-m")) ||
+        if ((v = common::cmdlib_value("-m", argc, argv, &i)) ||
             (!strncmp(a, "-m", 2) && a[2] && (v = a + 2))) {
             /* lld's AArch64 little-endian emulations */
             if (strcmp(v, "aarch64elf") && strcmp(v, "aarch64linux") &&
@@ -258,8 +253,7 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.machine = strcmp(v, "elf_x86_64") ? 183 : 62;
             continue;
         }
-        if (LD_ARGUMENT_IS("--version") || LD_ARGUMENT_IS("-v") ||
-            LD_ARGUMENT_IS("-V")) {
+        if (!strcmp(a, "--version") || !strcmp(a, "-v") || !strcmp(a, "-V")) {
             /* scripts/ld-version.sh takes the word after "LLD" */
             fputs(ld::version_text, ctx->out);
             if (argc == 2) {
@@ -268,109 +262,107 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             }
             continue;
         }
-        if (LD_ARGUMENT_IS("--help")) {
+        if (!strcmp(a, "--help")) {
             fputs(ld::help_text, ctx->out);
             ctx->finished = true;
             return true;
         }
-        if (LD_ARGUMENT_IS("-static") || LD_ARGUMENT_IS("-Bstatic") ||
-            LD_ARGUMENT_IS("--Bstatic") || LD_ARGUMENT_IS("-dn") ||
-            LD_ARGUMENT_IS("-non_shared")) {
+        if (!strcmp(a, "-static") || !strcmp(a, "-Bstatic") ||
+            !strcmp(a, "--Bstatic") || !strcmp(a, "-dn") ||
+            !strcmp(a, "-non_shared")) {
             ctx->options.static_libraries_only = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("-Bdynamic") || LD_ARGUMENT_IS("--Bdynamic") ||
-            LD_ARGUMENT_IS("-dy") || LD_ARGUMENT_IS("-call_shared")) {
+        if (!strcmp(a, "-Bdynamic") || !strcmp(a, "--Bdynamic") ||
+            !strcmp(a, "-dy") || !strcmp(a, "-call_shared")) {
             ctx->options.static_libraries_only = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("-no-pie") || LD_ARGUMENT_IS("--no-pie")) {
+        if (!strcmp(a, "-no-pie") || !strcmp(a, "--no-pie")) {
             ctx->options.pie = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("-pie") || LD_ARGUMENT_IS("--pie")) {
+        if (!strcmp(a, "-pie") || !strcmp(a, "--pie")) {
             ctx->options.pie = true;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--dynamic-linker")) ||
-            (v = LD_ARGUMENT_VALUE("-dynamic-linker")) ||
-            (v = LD_ARGUMENT_VALUE("-I"))) {
+        if ((v = common::cmdlib_value("--dynamic-linker", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-dynamic-linker", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-I", argc, argv, &i))) {
             ctx->options.dynlinker = v;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-dynamic-linker")) {
+        if (!strcmp(a, "--no-dynamic-linker")) {
             ctx->options.no_dynlinker = true;
             continue;
         }
         /* ld.lld's -O<level> (rustc links its build scripts with -Wl,-O1):
            -O1, lld's default, merges identical mergeable strings, which
            vlink always does; -O2's tail merging of them is not done */
-        if (LD_ARGUMENT_IS("-O0") || LD_ARGUMENT_IS("-O1") ||
-            LD_ARGUMENT_IS("-O2") || LD_ARGUMENT_IS("-O3"))
+        if (!strcmp(a, "-O0") || !strcmp(a, "-O1") || !strcmp(a, "-O2") ||
+            !strcmp(a, "-O3"))
             continue;
-        if (LD_ARGUMENT_IS("--as-needed") || LD_ARGUMENT_IS("-as-needed")) {
+        if (!strcmp(a, "--as-needed") || !strcmp(a, "-as-needed")) {
             ctx->options.as_needed = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-as-needed") ||
-            LD_ARGUMENT_IS("-no-as-needed")) {
+        if (!strcmp(a, "--no-as-needed") || !strcmp(a, "-no-as-needed")) {
             ctx->options.as_needed = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("-E") || LD_ARGUMENT_IS("--export-dynamic") ||
-            LD_ARGUMENT_IS("-export-dynamic")) {
+        if (!strcmp(a, "-E") || !strcmp(a, "--export-dynamic") ||
+            !strcmp(a, "-export-dynamic")) {
             ctx->options.export_dynamic = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-export-dynamic")) {
+        if (!strcmp(a, "--no-export-dynamic")) {
             ctx->options.export_dynamic = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--fatal-warnings")) {
+        if (!strcmp(a, "--fatal-warnings")) {
             ctx->options.fatal_warnings = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--no-fatal-warnings")) {
+        if (!strcmp(a, "--no-fatal-warnings")) {
             ctx->options.fatal_warnings = false;
             continue;
         }
-        if (LD_ARGUMENT_IS("--disable-new-dtags")) {
+        if (!strcmp(a, "--disable-new-dtags")) {
             ctx->options.old_dtags = true;
             continue;
         }
-        if (LD_ARGUMENT_IS("--enable-new-dtags")) {
+        if (!strcmp(a, "--enable-new-dtags")) {
             ctx->options.old_dtags = false;
             continue;
         }
         /* Identical code folding only makes the output smaller, and vld has
          * none: the unfolded link is a correct one.  The other three ask for
          * what vld does anyway. */
-        if (LD_ARGUMENT_IS("--icf=all") || LD_ARGUMENT_IS("--icf=safe") ||
-            LD_ARGUMENT_IS("--icf=none") ||
-            LD_ARGUMENT_IS("--color-diagnostics") ||
-            LD_ARGUMENT_IS("--undefined-version") ||
-            LD_ARGUMENT_IS("--no-call-graph-profile-sort"))
+        if (!strcmp(a, "--icf=all") || !strcmp(a, "--icf=safe") ||
+            !strcmp(a, "--icf=none") || !strcmp(a, "--color-diagnostics") ||
+            !strcmp(a, "--undefined-version") ||
+            !strcmp(a, "--no-call-graph-profile-sort"))
             continue;
-        if ((v = LD_ARGUMENT_VALUE("--hash-style"))) {
+        if ((v = common::cmdlib_value("--hash-style", argc, argv, &i))) {
             if (strcmp(v, "gnu") && strcmp(v, "sysv") && strcmp(v, "both"))
                 ld::error_report(ctx, "unknown --hash-style: %s", v);
             continue;
         }
 
-        if ((v = LD_ARGUMENT_VALUE("--library-path")) ||
-            (v = LD_ARGUMENT_VALUE("-L")) ||
+        if ((v = common::cmdlib_value("--library-path", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-L", argc, argv, &i)) ||
             (!strncmp(a, "-L", 2) && a[2] && (v = a + 2))) {
             path_append(ctx->options.library_directories, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--library")) ||
-            (v = LD_ARGUMENT_VALUE("-l")) ||
+        if ((v = common::cmdlib_value("--library", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-l", argc, argv, &i)) ||
             (!strncmp(a, "-l", 2) && a[2] && (v = a + 2))) {
             ld::library_add(ctx, v, whole);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--format")) ||
-            (v = LD_ARGUMENT_VALUE("-b"))) {
+        if ((v = common::cmdlib_value("--format", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-b", argc, argv, &i))) {
             ctx->options.inputs_are_data = !strcmp(v, "binary");
             if (!ctx->options.inputs_are_data && strcmp(v, "elf") &&
                 strcmp(v, "default"))
@@ -380,37 +372,39 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                                  v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--wrap"))) {
+        if ((v = common::cmdlib_value("--wrap", argc, argv, &i))) {
             path_append(ctx->options.wrapped, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--dynamic-list"))) {
+        if ((v = common::cmdlib_value("--dynamic-list", argc, argv, &i))) {
             path_append(ctx->options.dynamic_lists, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--exclude-libs")) ||
-            (v = LD_ARGUMENT_VALUE("-exclude-libs"))) {
+        if ((v = common::cmdlib_value("--exclude-libs", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-exclude-libs", argc, argv, &i))) {
             path_append(ctx->options.excluded_archives, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol"))) {
+        if ((v = common::cmdlib_value("--export-dynamic-symbol", argc, argv,
+                                      &i))) {
             path_append(ctx->options.dynamic_symbols, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--export-dynamic-symbol-list"))) {
+        if ((v = common::cmdlib_value("--export-dynamic-symbol-list", argc,
+                                      argv, &i))) {
             path_append(ctx->options.dynamic_lists, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--sysroot"))) {
+        if ((v = common::cmdlib_value("--sysroot", argc, argv, &i))) {
             ctx->options.sysroot = v;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--version-script"))) {
+        if ((v = common::cmdlib_value("--version-script", argc, argv, &i))) {
             path_append(ctx->options.version_scripts, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--script")) ||
-            (v = LD_ARGUMENT_VALUE("-T"))) {
+        if ((v = common::cmdlib_value("--script", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-T", argc, argv, &i))) {
             ctx->options.script = v;
             continue;
         }
@@ -418,8 +412,8 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             ctx->options.script = a + 2;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--entry")) ||
-            (v = LD_ARGUMENT_VALUE("-e"))) {
+        if ((v = common::cmdlib_value("--entry", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-e", argc, argv, &i))) {
             ctx->options.entry = v;
             continue;
         }
@@ -429,17 +423,17 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         }
         /* (where a shared input's own dependencies would be searched for:
            they are not read, as in lld, which ignores the option) */
-        if (LD_ARGUMENT_VALUE("-rpath-link") ||
-            LD_ARGUMENT_VALUE("--rpath-link"))
+        if (common::cmdlib_value("-rpath-link", argc, argv, &i) ||
+            common::cmdlib_value("--rpath-link", argc, argv, &i))
             continue;
-        if ((v = LD_ARGUMENT_VALUE("-rpath")) ||
-            (v = LD_ARGUMENT_VALUE("--rpath"))) {
+        if ((v = common::cmdlib_value("-rpath", argc, argv, &i)) ||
+            (v = common::cmdlib_value("--rpath", argc, argv, &i))) {
             ld::run_path_add(ctx, v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("-soname")) ||
-            (v = LD_ARGUMENT_VALUE("--soname")) ||
-            (v = LD_ARGUMENT_VALUE("-h"))) {
+        if ((v = common::cmdlib_value("-soname", argc, argv, &i)) ||
+            (v = common::cmdlib_value("--soname", argc, argv, &i)) ||
+            (v = common::cmdlib_value("-h", argc, argv, &i))) {
             ctx->options.soname = v;
             continue;
         }
@@ -451,11 +445,11 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             }
             continue;
         }
-        if (LD_ARGUMENT_IS("--build-id")) {
+        if (!strcmp(a, "--build-id")) {
             ctx->options.build_id = "fast";
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--orphan-handling"))) {
+        if ((v = common::cmdlib_value("--orphan-handling", argc, argv, &i))) {
             if (!strcmp(v, "place"))
                 ctx->options.orphan_handling = 0;
             else if (!strcmp(v, "warn"))
@@ -466,11 +460,11 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ld::error_report(ctx, "unknown --orphan-handling mode: %s", v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--error-limit"))) {
+        if ((v = common::cmdlib_value("--error-limit", argc, argv, &i))) {
             ctx->diagnostics.error_limit = atoi(v);
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--threads"))) {
+        if ((v = common::cmdlib_value("--threads", argc, argv, &i))) {
             if (atoi(v) > 0) {
                 ld::thread_count = atoi(v);
             } else {
@@ -478,16 +472,16 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             }
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("-Map")) ||
-            (v = LD_ARGUMENT_VALUE("--Map"))) {
+        if ((v = common::cmdlib_value("-Map", argc, argv, &i)) ||
+            (v = common::cmdlib_value("--Map", argc, argv, &i))) {
             ctx->options.map = v;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("--vroom-comment"))) {
+        if ((v = common::cmdlib_value("--vroom-comment", argc, argv, &i))) {
             ctx->options.comment = v;
             continue;
         }
-        if ((v = LD_ARGUMENT_VALUE("-z")) ||
+        if ((v = common::cmdlib_value("-z", argc, argv, &i)) ||
             (!strncmp(a, "-z", 2) && a[2] && (v = a + 2))) {
             if (!strcmp(v, "defs"))
                 ctx->options.no_undefined = true;

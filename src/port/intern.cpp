@@ -39,21 +39,38 @@ namespace port
 static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
               "ids must fit the id-indexed tables");
 
-#define CL8(n) ((n) < 0 ? 0 : (n) > 8 ? 8 : (n))
-#define BM(n)                                                                  \
-    (((1ull << (4 * CL8(n))) << (4 * CL8(n))) - 1) /* the low n (0..8) bytes */
-#define WM(n) {BM(n), BM((n) - 8)}
-const uint64_t intern_wmask[17][2] = {
-    WM(0), WM(1),  WM(2),  WM(3),  WM(4),  WM(5),  WM(6),  WM(7),  WM(8),
-    WM(9), WM(10), WM(11), WM(12), WM(13), WM(14), WM(15), WM(16),
-};
-#undef WM
-#undef BM
-#undef CL8
+/* the low n (0..8) bytes */
+static constexpr uint64_t low_bytes(int n)
+{
+    return n >= 8 ? ~uint64_t{0} : n <= 0 ? 0 : (uint64_t{1} << (8 * n)) - 1;
+}
+const std::array<std::array<uint64_t, 2>, 17> intern_wmask = {
+    {{low_bytes(0), low_bytes(-8)},
+     {low_bytes(1), low_bytes(-7)},
+     {low_bytes(2), low_bytes(-6)},
+     {low_bytes(3), low_bytes(-5)},
+     {low_bytes(4), low_bytes(-4)},
+     {low_bytes(5), low_bytes(-3)},
+     {low_bytes(6), low_bytes(-2)},
+     {low_bytes(7), low_bytes(-1)},
+     {low_bytes(8), low_bytes(0)},
+     {low_bytes(9), low_bytes(1)},
+     {low_bytes(10), low_bytes(2)},
+     {low_bytes(11), low_bytes(3)},
+     {low_bytes(12), low_bytes(4)},
+     {low_bytes(13), low_bytes(5)},
+     {low_bytes(14), low_bytes(6)},
+     {low_bytes(15), low_bytes(7)},
+     {low_bytes(16), low_bytes(8)}}};
 
-struct InternTable {
+/* its entries lie behind it, in the same allocation */
+struct alignas(uint64_t) InternTable {
     uint32_t bits;
-    std::atomic<uint64_t> slot[];
+
+    std::atomic<uint64_t> *slots()
+    {
+        return common::object_at<std::atomic<uint64_t>>(this + 1);
+    }
 };
 
 static std::atomic<port::InternTable *> table;
@@ -90,14 +107,14 @@ uint32_t intern_hash(const char *s, size_t len)
     if (len <= 16) {
         /* as vintern_fast: always two words, zero padded */
         port::intern_words(s, len, &w0, &w1);
-        return vcrc32c_two(h, w0, w1) * 0x9E3779B1u;
+        return port::crc32c_pair(h, w0, w1) * 0x9E3779B1u;
     }
     for (i = 0; i + 8 <= len; i += 8) {
         memcpy(&w, s + i, 8);
-        h = __crc32cd(h, w);
+        h = port::crc32cd(h, w);
     }
     if (i < len)
-        h = __crc32cd(h, tail(s + i, len - i));
+        h = port::crc32cd(h, tail(s + i, len - i));
     /* slot index uses the high bits: mix */
     return h * 0x9E3779B1u;
 }
@@ -156,8 +173,8 @@ static inline uint32_t probe(port::InternTable *t, const char *s, size_t len,
     uint32_t mask = (1u << t->bits) - 1;
 
     for (uint32_t i = hash >> (32 - t->bits);; i = (i + 1) & mask) {
-        uint64_t v =
-            std::atomic_load_explicit(&t->slot[i], std::memory_order_acquire);
+        uint64_t v = std::atomic_load_explicit(&t->slots()[i],
+                                               std::memory_order_acquire);
 
         if (!v) {
             *empty = i;
@@ -181,10 +198,10 @@ static void grow(port::InternTable *t)
     for (uint32_t id = 1; id < count; id++) {
         uint32_t hash = port::intern_ents[id].hash;
         uint32_t i = hash >> (32 - n->bits);
-        while (
-            std::atomic_load_explicit(&n->slot[i], std::memory_order_relaxed))
+        while (std::atomic_load_explicit(&n->slots()[i],
+                                         std::memory_order_relaxed))
             i = (i + 1) & mask;
-        std::atomic_store_explicit(&n->slot[i],
+        std::atomic_store_explicit(&n->slots()[i],
                                    static_cast<uint64_t>(hash) << 32 | id,
                                    std::memory_order_relaxed);
     }
@@ -211,7 +228,7 @@ static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
         port::intern_ents[id] =
             VCC_LITERAL(port::Vident, s, (uint32_t)len, hash, w0, w1);
         std::atomic_store_explicit(&nent, id + 1, std::memory_order_release);
-        std::atomic_store_explicit(&t->slot[empty],
+        std::atomic_store_explicit(&t->slots()[empty],
                                    static_cast<uint64_t>(hash) << 32 | id,
                                    std::memory_order_release);
         if (++table_used * 2 > (1u << t->bits))

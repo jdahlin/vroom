@@ -21,12 +21,14 @@
  * The names (dwarf::DW_*, the header's fields) are the specification's. */
 module;
 
+#include <string_view>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module as;
@@ -247,29 +249,28 @@ int directive_loc(as::Context *a, const char *p, const char *e)
         as::Text w = as::text_first_word(p, e);
         p = w.text + w.length;
         uint64_t v = 0;
-#define AS_DWARF_DIRECTIVE_IS(lit)                                             \
-    (w.length == sizeof lit - 1 && !memcmp(w.text, lit, w.length))
-        if (AS_DWARF_DIRECTIVE_IS("basic_block"))
+        const std::string_view flag(w.text, w.length);
+        if (flag == "basic_block")
             l->flags |= 2;
-        else if (AS_DWARF_DIRECTIVE_IS("prologue_end"))
+        else if (flag == "prologue_end")
             l->flags |= 4;
-        else if (AS_DWARF_DIRECTIVE_IS("epilogue_begin"))
+        else if (flag == "epilogue_begin")
             l->flags |= 8;
-        else if (AS_DWARF_DIRECTIVE_IS("is_stmt")) {
+        else if (flag == "is_stmt") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             if (v > 1)
                 return as::error_report(a, "is_stmt value not 0 or 1");
             l->flags = static_cast<uint8_t>((l->flags & ~1) | v);
-        } else if (AS_DWARF_DIRECTIVE_IS("isa")) {
+        } else if (flag == "isa") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             l->isa = static_cast<uint32_t>(v);
-        } else if (AS_DWARF_DIRECTIVE_IS("discriminator")) {
+        } else if (flag == "discriminator") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             l->discriminator = static_cast<uint32_t>(v);
-        } else if (AS_DWARF_DIRECTIVE_IS("view")) {
+        } else if (flag == "view") {
             p = as::whitespace_skip(p, e);
             while (p < e && *p != ' ' && *p != '\t')
                 p++;
@@ -370,7 +371,7 @@ static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     for (obj::ElfChunk *c = f->head; c; c = c->next) {
         for (uint32_t i = 0; i < c->used;) {
             size_t k = strlen(
-                reinterpret_cast<const char *>(obj::elf_chunk_data(c)) + i);
+                common::object_at<const char>(obj::elf_chunk_data(c)) + i);
             if (k == s.length &&
                 !memcmp(obj::elf_chunk_data(c) + i, s.text, s.length))
                 return off + i;
@@ -501,14 +502,14 @@ void dwarf_line_program_finish(as::Context *a)
     } /* address_size, segment_selector_size */
     size_t header_length_at = b.n;
     b.n += 4;
-    static constexpr uint8_t parameters[] = {
-        1, /* minimum_instruction_length */
-        1, /* maximum_operations_per_instruction */
-        1, /* default_is_stmt */
-        static_cast<uint8_t>(line_base), line_range, opcode_base,
-        /* standard_opcode_lengths, DW_LNS_copy to DW_LNS_set_isa */
-        0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1};
-    memcpy(b.p + b.n, parameters, sizeof parameters);
+    static constexpr auto parameters = std::to_array<uint8_t>(
+        {1, /* minimum_instruction_length */
+         1, /* maximum_operations_per_instruction */
+         1, /* default_is_stmt */
+         static_cast<uint8_t>(line_base), line_range, opcode_base,
+         /* standard_opcode_lengths, DW_LNS_copy to DW_LNS_set_isa */
+         0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1});
+    memcpy(b.p + b.n, parameters.data(), sizeof parameters);
     b.n += sizeof parameters;
     if (a->dwarf_version < 4) {
         memmove(b.p + b.n - sizeof parameters + 1,
@@ -873,11 +874,11 @@ int gen_dwarf_instruction(as::Context *a)
    xrelease, a segment) as an instruction of its own, so the rest has a row of its own one byte on */
 void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
 {
-    static constexpr const char *const split[] = {
-        "rex64", "data16", "addr32", "xacquire", "xrelease", "cs",
-        "ds",    "es",     "fs",     "gs",       "ss"};
+    static constexpr auto split = std::to_array<const char *>(
+        {"rex64", "data16", "addr32", "xacquire", "xrelease", "cs", "ds", "es",
+         "fs", "gs", "ss"});
     int k = 0;
-    for (size_t i = 0; i < sizeof split / sizeof *split && !k; i++)
+    for (size_t i = 0; i < split.size() && !k; i++)
         k = as::text_equals(w, split[i]);
     if (!k || as::whitespace_skip(w.text + w.length, e) >= e ||
         a->dwarf_rows.empty())
@@ -1114,30 +1115,30 @@ void gen_dwarf_finish(as::Context *a)
         sec_offset = dwarf::DW_FORM_data4;
     }
     /* the rest of abbreviation 1, then abbreviation 2 (DW_TAG_label) */
-    static constexpr uint8_t tail[] = {dwarf::DW_AT_name,
-                                       dwarf::DW_FORM_string,
-                                       dwarf::DW_AT_comp_dir,
-                                       dwarf::DW_FORM_string,
-                                       dwarf::DW_AT_producer,
-                                       dwarf::DW_FORM_string,
-                                       dwarf::DW_AT_language,
-                                       dwarf::DW_FORM_data2,
-                                       0,
-                                       0,
-                                       2,
-                                       dwarf::DW_TAG_label,
-                                       0, /* DW_CHILDREN_no */
-                                       dwarf::DW_AT_name,
-                                       dwarf::DW_FORM_string,
-                                       dwarf::DW_AT_decl_file,
-                                       dwarf::DW_FORM_data4,
-                                       dwarf::DW_AT_decl_line,
-                                       dwarf::DW_FORM_data4,
-                                       dwarf::DW_AT_low_pc,
-                                       dwarf::DW_FORM_addr,
-                                       0,
-                                       0,
-                                       0};
+    static constexpr auto tail = std::to_array<uint8_t>({dwarf::DW_AT_name,
+                                                         dwarf::DW_FORM_string,
+                                                         dwarf::DW_AT_comp_dir,
+                                                         dwarf::DW_FORM_string,
+                                                         dwarf::DW_AT_producer,
+                                                         dwarf::DW_FORM_string,
+                                                         dwarf::DW_AT_language,
+                                                         dwarf::DW_FORM_data2,
+                                                         0,
+                                                         0,
+                                                         2,
+                                                         dwarf::DW_TAG_label,
+                                                         0, /* DW_CHILDREN_no */
+                                                         dwarf::DW_AT_name,
+                                                         dwarf::DW_FORM_string,
+                                                         dwarf::DW_AT_decl_file,
+                                                         dwarf::DW_FORM_data4,
+                                                         dwarf::DW_AT_decl_line,
+                                                         dwarf::DW_FORM_data4,
+                                                         dwarf::DW_AT_low_pc,
+                                                         dwarf::DW_FORM_addr,
+                                                         0,
+                                                         0,
+                                                         0});
     b.p[b.n++] = 1; /* abbreviation code */
     b.p[b.n++] = dwarf::DW_TAG_compile_unit;
     b.p[b.n++] = 1; /* DW_CHILDREN_yes */
@@ -1152,7 +1153,7 @@ void gen_dwarf_finish(as::Context *a)
         b.p[b.n++] = dwarf::DW_AT_high_pc;
         b.p[b.n++] = dwarf::DW_FORM_addr;
     }
-    memcpy(b.p + b.n, tail, sizeof tail);
+    memcpy(b.p + b.n, tail.data(), sizeof tail);
     b.n += sizeof tail;
     as::gen_dwarf_put(o, abbrev, &b, nullptr, 0);
     /* .debug_info */
@@ -1216,7 +1217,7 @@ void gen_dwarf_finish(as::Context *a)
     }
     as::gen_dwarf_put(o, info, &b, fx, nfx);
     uint32_t line = as::gen_dwarf_section_new(o, ".debug_line");
-    (reinterpret_cast<obj::ElfFix *>(o->fixes.base))[stmt].v.add =
+    common::object_at<obj::ElfFix>(o->fixes.base)[stmt].v.add =
         obj::elf_sec(o, line)->sym;
 }
 

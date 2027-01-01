@@ -1054,7 +1054,7 @@ static bool receive_message(const MacroProgram &program,
         return false;
     /* (a program that is broken) */
     constexpr uint32_t most = 1U << 30;
-    const uint32_t count = vbytes_load_u32(length.data());
+    const uint32_t count = common::vbytes_load_u32(length.data());
     if (count > most)
         return false;
     to.resize(count);
@@ -1064,7 +1064,7 @@ static bool receive_message(const MacroProgram &program,
 static bool send_message(const MacroProgram &program, const Writer &message)
 {
     std::array<uint8_t, sizeof(uint32_t)> length{};
-    vbytes_store_u32(length.data(), message.bytes.size());
+    common::vbytes_store_u32(length.data(), message.bytes.size());
     return port::connection_send(program.connection, length.data(),
                                  length.size()) &&
            port::connection_send(program.connection, message.bytes.data(),
@@ -1228,7 +1228,7 @@ bool Server::read_result(Reader &said, OwnedArray<Token> &out)
 bool Server::replay(std::string_view messages, OwnedArray<Token> &out)
 {
     while (messages.size() > sizeof(uint32_t)) {
-        const uint32_t size = vbytes_load_u32(messages.data());
+        const uint32_t size = common::vbytes_load_u32(messages.data());
         messages.remove_prefix(sizeof(uint32_t));
         if (size > messages.size())
             return false;
@@ -1300,7 +1300,7 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
     if (!variables_send(program, *user.root()))
         return has_ended();
     std::array<uint8_t, sizeof(uint32_t)> which{};
-    vbytes_store_u32(which.data(), macro.number);
+    common::vbytes_store_u32(which.data(), macro.number);
     if (!port::connection_send(program.connection, which.data(),
                                which.size()) ||
         !send_message(program, input))
@@ -1321,7 +1321,7 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
         }
         if (is_kept && is_needed) {
             std::array<uint8_t, sizeof(uint32_t)> size{};
-            vbytes_store_u32(size.data(), message.size());
+            common::vbytes_store_u32(size.data(), message.size());
             messages.append_range(size);
             messages.append_range(message);
         }

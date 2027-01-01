@@ -91,18 +91,19 @@ static void a64_print_move_immediate(common::Buffer *b, int rd, int x,
         a64_print_move_immediate(b, rd, x, 0);
 }
 
-static constexpr char a64_load_names[2][4][3][8] = {
-    {{"ldrb", "ldrsb", "ldrsb"},
-     {"ldrh", "ldrsh", "ldrsh"},
-     {"ldr", "ldrsw", "ldr"},
-     {"ldr", "ldr", "ldr"}},
-    {{"ldurb", "ldursb", "ldursb"},
-     {"ldurh", "ldursh", "ldursh"},
-     {"ldur", "ldursw", "ldur"},
-     {"ldur", "ldur", "ldur"}},
-};
-static constexpr char a64_store_names[2][4][8] = {
-    {"strb", "strh", "str", "str"}, {"sturb", "sturh", "stur", "stur"}};
+static constexpr std::array<std::array<std::array<std::array<char, 8>, 3>, 4>,
+                            2>
+    a64_load_names = {{{{{{{"ldrb"}, {"ldrsb"}, {"ldrsb"}}},
+                         {{{"ldrh"}, {"ldrsh"}, {"ldrsh"}}},
+                         {{{"ldr"}, {"ldrsw"}, {"ldr"}}},
+                         {{{"ldr"}, {"ldr"}, {"ldr"}}}}},
+                       {{{{{"ldurb"}, {"ldursb"}, {"ldursb"}}},
+                         {{{"ldurh"}, {"ldursh"}, {"ldursh"}}},
+                         {{{"ldur"}, {"ldursw"}, {"ldur"}}},
+                         {{{"ldur"}, {"ldur"}, {"ldur"}}}}}}};
+static constexpr std::array<std::array<std::array<char, 8>, 4>, 2>
+    a64_store_names = {{{{{"strb"}, {"strh"}, {"str"}, {"str"}}},
+                        {{{"sturb"}, {"sturh"}, {"stur"}, {"stur"}}}}};
 
 static inline int a64_print_load_is_wide(const A64Record *i)
 {
@@ -130,10 +131,13 @@ static void a64_print_memory(common::Buffer *b, const A64Record *i)
     }
     common::vtext_char_append(b, '\t');
     if (i->opcode == A64OpSt || i->opcode == A64OpStf)
-        common::vtext_name_append(b, a64_store_names[!scaled][sz]);
+        common::vtext_name_append(
+            b, a64_store_names[!scaled][static_cast<size_t>(sz)].data());
     else
         common::vtext_name_append(
-            b, a64_load_names[!scaled][sz][v ? 0 : i->condition]);
+            b, a64_load_names[!scaled][static_cast<size_t>(sz)]
+                             [v ? 0 : i->condition]
+                                 .data());
     common::vtext_char_append(b, '\t');
     if (v) {
         char selected = 0;
@@ -332,8 +336,15 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
     case A64OpAdcs:
     case A64OpSbcs:
         if (i->condition >= 8) { /* extended register */
-            static constexpr char xn[8][5] = {"uxtb", "uxth", "uxtw", "uxtx",
-                                              "sxtb", "sxth", "sxtw", "sxtx"};
+            static constexpr std::array<std::array<char, 5>, 8> xn = {
+                {{"uxtb"},
+                 {"uxth"},
+                 {"uxtw"},
+                 {"uxtx"},
+                 {"sxtb"},
+                 {"sxth"},
+                 {"sxtw"},
+                 {"sxtx"}}};
             int o = i->condition - 8;
 
             common::vtext_char_append(b, '\t'),
@@ -345,7 +356,8 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
                 common::vtext_string_append(b, ", ");
             a64_register_name_append(b, i->rm, (o & 3) == 3),
                 common::vtext_string_append(b, ", "),
-                common::vtext_string_append(b, xn[o]);
+                common::vtext_string_append(b,
+                                            xn[static_cast<size_t>(o)].data());
             if (i->shift)
                 common::vtext_string_append(b, " #"),
                     common::vtext_unsigned_append(b, i->shift);
@@ -444,7 +456,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
     case A64OpCsneg:
         a64_print_three_registers(b, a64_alu_names[i->opcode], i);
         common::vtext_string_append(b, ", ");
-        common::vtext_name_append(b, a64_condition_names[i->condition]);
+        common::vtext_name_append(b, a64_condition_names[i->condition].data());
         common::vtext_char_append(b, '\n');
         return;
     case A64OpClz:
@@ -492,9 +504,9 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         {
             const char *selected_4 = nullptr;
             if (i->opcode == A64OpStx) {
-                selected_4 = a64_store_names[0][i->size];
+                selected_4 = a64_store_names[0][i->size].data();
             } else {
-                selected_4 = a64_load_names[0][i->size][i->condition];
+                selected_4 = a64_load_names[0][i->size][i->condition].data();
             }
             common::vtext_name_append(b, selected_4);
             common::vtext_char_append(b, '\t');
@@ -573,9 +585,9 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         {
             const char *selected_7 = nullptr;
             if (i->opcode == A64OpStlo) {
-                selected_7 = a64_store_names[0][i->size];
+                selected_7 = a64_store_names[0][i->size].data();
             } else {
-                selected_7 = a64_load_names[0][i->size][i->condition];
+                selected_7 = a64_load_names[0][i->size][i->condition].data();
             }
             common::vtext_string_append(b, selected_7);
             common::vtext_char_append(b, '\t');
@@ -643,7 +655,7 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         return;
     case A64OpBc:
         common::vtext_string_append(b, "\tb.");
-        common::vtext_name_append(b, a64_condition_names[i->condition]);
+        common::vtext_name_append(b, a64_condition_names[i->condition].data());
         common::vtext_char_append(b, '\t');
         a64_print_label(b, fid, i->label);
         common::vtext_char_append(b, '\n');
@@ -764,24 +776,23 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
             return;
         }
         /* ELF: the sequences of obj.c; x0 = the address */
-        static constexpr const char *const seq[4][7] = {
-            {"\tadrp\tx0, :vcc_tlvp:", "\n\tldr\tx0, [x0, :vcc_tlvp_lo12:",
-             "]\n\tldr\tx16, [x0]\n\tblr\tx16\n"},
-            {"\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, :tprel_hi12:",
-             "\n\tadd\tx0, x0, :tprel_lo12_nc:", "\n"},
-            {"\tmrs\tx1, TPIDR_EL0\n\tadrp\tx0, :gottprel:",
-             "\n\tldr\tx0, [x0, :gottprel_lo12:", "]\n\tadd\tx0, x1, x0\n"},
-            {"\tadrp\tx0, :tlsdesc:", "\n\tldr\tx1, [x0, :tlsdesc_lo12:",
-             "]\n\tadd\tx0, x0, :tlsdesc_lo12:", "\n\t.tlsdesccall\t",
-             "\n\tblr\tx1\n\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, x0\n"},
-        };
+        static constexpr std::array<std::array<const char *, 7>, 4> seq = {
+            {{"\tadrp\tx0, :vcc_tlvp:", "\n\tldr\tx0, [x0, :vcc_tlvp_lo12:",
+              "]\n\tldr\tx16, [x0]\n\tblr\tx16\n"},
+             {"\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, :tprel_hi12:",
+              "\n\tadd\tx0, x0, :tprel_lo12_nc:", "\n"},
+             {"\tmrs\tx1, TPIDR_EL0\n\tadrp\tx0, :gottprel:",
+              "\n\tldr\tx0, [x0, :gottprel_lo12:", "]\n\tadd\tx0, x1, x0\n"},
+             {"\tadrp\tx0, :tlsdesc:", "\n\tldr\tx1, [x0, :tlsdesc_lo12:",
+              "]\n\tadd\tx0, x0, :tlsdesc_lo12:", "\n\t.tlsdesccall\t",
+              "\n\tblr\tx1\n\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, x0\n"}}};
         int selected_12 = 0;
         if (i->condition < 4) {
             selected_12 = static_cast<int>(i->condition);
         } else {
             selected_12 = 0;
         }
-        const char *const *q = seq[selected_12];
+        const char *const *q = seq[static_cast<size_t>(selected_12)].data();
 
         for (int k = 0; q[k + 1]; k++) {
             common::vtext_string_append(b, q[k]);

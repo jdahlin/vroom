@@ -641,10 +641,9 @@ Step insn_number(State *state, uint32_t q)
 
                 if (x >= state->value_count)
                     break;
-                if (in.op == vir::Op::Trunc && in.type == vir::Type::I32) {
-                    next = state->resolve(in.a);
-                } else if (in.op == vir::Op::Ext &&
-                           vir::insn_width_log2(in.flags) >= w) {
+                if ((in.op == vir::Op::Trunc && in.type == vir::Type::I32) ||
+                    (in.op == vir::Op::Ext &&
+                     vir::insn_width_log2(in.flags) >= w)) {
                     next = state->resolve(in.a);
                 } else {
                     break;

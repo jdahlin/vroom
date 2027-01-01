@@ -413,7 +413,7 @@ static void expansion_argument_spans(pp::Context *p, diag::Record *k,
 
 static constexpr int PpExpansionArgumentsMax = 16, BacktraceBytes = 240;
 struct Xstr {
-    char s[pp::BacktraceBytes];
+    std::array<char, pp::BacktraceBytes> s;
     uint32_t n;
 };
 
@@ -422,7 +422,7 @@ static void expansion_text_append(Xstr *x, const char *s, uint32_t n)
     if (x->n + n >= pp::BacktraceBytes)
         n = x->n < pp::BacktraceBytes - 1 ? pp::BacktraceBytes - 1 - x->n : 0,
         x->n = pp::BacktraceBytes; /* (too long: dropped) */
-    memcpy(x->s +
+    memcpy(x->s.data() +
                (x->n < pp::BacktraceBytes ? x->n : pp::BacktraceBytes - 1 - n),
            s, n);
     if (x->n < pp::BacktraceBytes)
@@ -472,7 +472,7 @@ static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
             continue;
         }
         if (pi && pi - 1 < na)
-            pp::expansion_text_append(out, a[pi - 1].s, a[pi - 1].n);
+            pp::expansion_text_append(out, a[pi - 1].s.data(), a[pi - 1].n);
         else if (!pi)
             pp::expansion_text_append(out, m->source + m->body[i].off, t->len);
     }
@@ -520,7 +520,8 @@ static bool expansion_help_build(pp::Context *p, diag::Record *k,
                                  const pp::ExpansionFrame *fr, int n,
                                  uint32_t b)
 {
-    Xstr a[2][pp::PpExpansionArgumentsMax], out = {.n = 0};
+    std::array<std::array<Xstr, pp::PpExpansionArgumentsMax>, 2> a;
+    Xstr out = {.n = 0};
     uint32_t na = 0, ix = 0;
     const pp::FileEntry *e = nullptr;
     int cur = 0;
@@ -535,7 +536,8 @@ static bool expansion_help_build(pp::Context *p, diag::Record *k,
             e->lex_file->tok[ix + 1].kind != lex::LexTokenLeftParen)
             return false;
         na = xargs(e->lex_file->tok, e->lex_file->src, ix + 1,
-                   e->lex_file->ntok, nullptr, nullptr, 0, fr[0].m, a[cur]);
+                   e->lex_file->ntok, nullptr, nullptr, 0, fr[0].m,
+                   a[static_cast<size_t>(cur)].data());
     }
     for (int i = 0; i + 1 < n;
          i++) { /* the next level's arguments, from this level's body */
@@ -543,17 +545,19 @@ static bool expansion_help_build(pp::Context *p, diag::Record *k,
 
         if (fr[i + 1].m->kind == pp::PpMacroFunctionLike)
             nn = xargs(fr[i].ft, nullptr, nb + 1, fr[i].m->body_count, &fr[i],
-                       a[cur], na, fr[i + 1].m, a[!cur]);
+                       a[static_cast<size_t>(cur)].data(), na, fr[i + 1].m,
+                       a[!cur].data());
         cur = !cur, na = nn;
     }
-    pp::expansion_text_build(&fr[n - 1], 0, fr[n - 1].m->body_count, a[cur], na,
-                             &out);
+    pp::expansion_text_build(&fr[n - 1], 0, fr[n - 1].m->body_count,
+                             a[static_cast<size_t>(cur)].data(), na, &out);
     if (out.n >= pp::BacktraceBytes || !out.n)
         return false;
     diag::record_help_set(
         &p->diagnostics, k, "the expansion of '%.*s' here: `%.*s`",
         static_cast<int>(port::intern_ents[fr[n - 1].m->name].len),
-        port::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n), out.s);
+        port::intern_ents[fr[n - 1].m->name].s, static_cast<int>(out.n),
+        out.s.data());
     return true;
 }
 

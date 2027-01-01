@@ -32,15 +32,18 @@ class Bytes
     }
     uint16_t u16(uint64_t offset)
     {
-        return has(offset, 2) ? vbytes_load_u16(file.data() + offset) : 0;
+        return has(offset, 2) ? common::vbytes_load_u16(file.data() + offset)
+                              : 0;
     }
     uint32_t u32(uint64_t offset)
     {
-        return has(offset, 4) ? vbytes_load_u32(file.data() + offset) : 0;
+        return has(offset, 4) ? common::vbytes_load_u32(file.data() + offset)
+                              : 0;
     }
     uint64_t u64(uint64_t offset)
     {
-        return has(offset, 8) ? vbytes_load_u64(file.data() + offset) : 0;
+        return has(offset, 8) ? common::vbytes_load_u64(file.data() + offset)
+                              : 0;
     }
     std::string_view part(uint64_t offset, uint64_t size)
     {

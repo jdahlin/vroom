@@ -35,10 +35,11 @@ void *address_space_reserve(size_t n)
 }
 
 /* the builtin macros: process-wide, so equal in every TU */
-static const struct {
+struct BuiltinMacroName {
     const char *n;
     int b;
-} builtin_macro_names[] = {
+};
+static const auto builtin_macro_names = std::to_array<BuiltinMacroName>({
     {.n = "__FILE__", .b = pp::PpBuiltinFile},
     {.n = "__LINE__", .b = pp::PpBuiltinLine},
     {.n = "__COUNTER__", .b = pp::PpBuiltinCounter},
@@ -73,9 +74,10 @@ static const struct {
     {.n = "__is_target_variant_environment",
      .b = pp::PpBuiltinIsTargetVariantEnvironment},
     {.n = "__building_module", .b = pp::PpBuiltinBuildingModule},
-};
+});
 
-static const pp::Macro *builtin_macros[std::size(pp::builtin_macro_names)];
+static std::array<const pp::Macro *, std::size(pp::builtin_macro_names)>
+    builtin_macros;
 
 static void builtin_macros_init()
 {
@@ -87,13 +89,13 @@ static void builtin_macros_init()
         m->kind = pp::PpMacroBuiltin;
         m->builtin = static_cast<uint8_t>(pp::builtin_macro_names[i].b);
         m->name = port::intern_cstr(pp::builtin_macro_names[i].n);
-        m->body = pp::macro_empty_body;
+        m->body = pp::macro_empty_body.data();
         pp::builtin_macros[i] = m;
     }
 }
 
 /* a TU's tables, reused from one TU to the next (pp_open takes a set, pp_close gives it back) */
-static port::JobRegionPool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
+static port::JobRegionPool translation_unit_pool = {.n = 8};
 static thread_local port::JobRegion *translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */

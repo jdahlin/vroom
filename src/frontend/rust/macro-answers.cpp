@@ -40,7 +40,8 @@ void MacroAnswers::read_member(std::string_view text)
     constexpr size_t before = sizeof(key) + sizeof(uint32_t);
     while (text.size() >= before) {
         memcpy(key.data(), text.data(), sizeof(key));
-        const uint32_t size = vbytes_load_u32(text.data() + sizeof(key));
+        const uint32_t size =
+            common::vbytes_load_u32(text.data() + sizeof(key));
         text.remove_prefix(before);
         if (size > text.size())
             return;
@@ -87,7 +88,7 @@ void MacroAnswers::keep(const Key &key, const OwnedArray<uint8_t> &messages)
 {
     kept.append_range(key);
     std::array<uint8_t, sizeof(uint32_t)> size{};
-    vbytes_store_u32(size.data(), messages.size());
+    common::vbytes_store_u32(size.data(), messages.size());
     kept.append_range(size);
     kept.append_range(messages);
 }

@@ -79,34 +79,34 @@ class Image
             fclose(f);
         }
         if (size > 64)
-            header = vbytes_load_u32(&bytes[60]);
+            header = common::vbytes_load_u32(&bytes[60]);
         CHECK(header && header + 264 < size);
     }
     [[nodiscard]] uint16_t machine() const
     {
-        return vbytes_load_u16(&bytes[header + 4]);
+        return common::vbytes_load_u16(&bytes[header + 4]);
     }
     [[nodiscard]] uint32_t entry() const
     {
-        return vbytes_load_u32(&bytes[header + 40]);
+        return common::vbytes_load_u32(&bytes[header + 40]);
     }
     /* data directory `n`: its address, its size */
     [[nodiscard]] std::array<uint32_t, 2> table(uint32_t n) const
     {
         const uint8_t *at = &bytes[header + 136 + 8 * size_t{n}];
-        return {vbytes_load_u32(at), vbytes_load_u32(at + 4)};
+        return {common::vbytes_load_u32(at), common::vbytes_load_u32(at + 4)};
     }
     /* the word at an address, 0 outside every section */
     [[nodiscard]] uint32_t word(uint32_t address) const
     {
-        const uint32_t sections = vbytes_load_u16(&bytes[header + 6]);
+        const uint32_t sections = common::vbytes_load_u16(&bytes[header + 6]);
         for (uint32_t i = 0; i < sections; i++) {
             const uint8_t *s = &bytes[header + 264 + 40 * size_t{i}];
-            const uint32_t from = vbytes_load_u32(s + 12);
-            const uint32_t length = vbytes_load_u32(s + 16);
-            const size_t at = vbytes_load_u32(s + 20) + size_t{address} - from;
+            const uint32_t from = common::vbytes_load_u32(s + 12);
+            const uint32_t length = common::vbytes_load_u32(s + 16);
+            const size_t at = common::vbytes_load_u32(s + 20) + size_t{address} - from;
             if (address >= from && address - from < length && at + 4 <= size)
-                return vbytes_load_u32(&bytes[at]);
+                return common::vbytes_load_u32(&bytes[at]);
         }
         return 0;
     }

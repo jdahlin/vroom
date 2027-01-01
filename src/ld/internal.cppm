@@ -198,7 +198,7 @@ struct Object {
     /* symbol table output */
     uint32_t kept_local_count,
         first_local_output_index; /* kept locals, first output index */
-    uint32_t (*kept_locals)[2];   /* kept locals: symbol index, name length */
+    std::array<uint32_t, 2> *kept_locals;   /* kept locals: symbol index, name length */
     uint64_t local_string_bytes;  /* strtab bytes of kept locals */
     uint64_t string_offset;
     bool mapped;
@@ -324,6 +324,8 @@ struct PendingMember {
     const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
+    uint32_t marker; /* without a path: the shared object's index, or the end
+                        of the archive's lazy candidates from size */
     uint64_t
         ordinal; /* the input's place, and the member's in it (pending_number) */
     bool is_needed; /* an archive's, in the link whatever refers to it */
@@ -1009,6 +1011,16 @@ extern const common::IndexedTable<uint8_t, 256>
 /* link-context.c */
 ld::Context *context_create(FILE *error_stream, port::Dir directory_fd);
 void context_destroy(ld::Context *ctx);
+/* entry *at of .dynamic, whose bytes start at dynamic */
+inline void dynamic_entry_append(uint8_t *dynamic, uint32_t *at, uint64_t tag,
+                                 uint64_t value)
+{
+    uint8_t *entry = dynamic + 16 * static_cast<size_t>((*at)++);
+
+    common::vbytes_store_u64(entry, tag);
+    common::vbytes_store_u64(entry + 8, value);
+}
+
 /* diagnostics.c */
 void error_report(ld::Context *ctx, const char *fmt, ...);
 void warning_report(ld::Context *ctx, const char *fmt, ...);

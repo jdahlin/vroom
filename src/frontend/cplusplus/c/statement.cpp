@@ -30,7 +30,7 @@ uint32_t label_reference(Context *c, uint32_t name, uint32_t loc)
     if (l)
         return l;
     l = c->nlabel++;
-    memset(&c->labels[l], 0, sizeof(Label));
+    memset(&c->labels[l], 0, sizeof(cc::Label));
     c->labels[l].name = name;
     c->labels[l].loc = loc;
     c->labels[l].shadow = 0;
@@ -241,8 +241,9 @@ uint32_t asm_register_word(Context *c, uint32_t word)
     char *kept = static_cast<char *>(heap_allocate(c, length + 16));
     memset(kept, 0, length + 16);
     memcpy(kept, name, length);
-    c->strs[c->nstr++] = VCC_LITERAL(
-        Cstr, kept, static_cast<uint32_t>(length) + 1, 1, lex::LexTokenString);
+    c->strs[c->nstr++] =
+        VCC_LITERAL(cc::Cstr, kept, static_cast<uint32_t>(length) + 1, 1,
+                    lex::LexTokenString);
     return c->nstr;
 }
 
@@ -488,7 +489,7 @@ static void asm_labels_parse(Context *c, IdList *labels, IdList *locs)
 
 /* the output input i of statement a is tied to, by number or by name, -1
    none */
-static int asm_tied_output(Context *c, const AstAsmStatement *a, uint32_t i)
+static int asm_tied_output(Context *c, const cc::AstAsmStatement *a, uint32_t i)
 {
     if (!a->ops[i].constraint)
         return -1;
@@ -545,7 +546,7 @@ static frontend::AssemblyTied asm_tied_operand(Context *c, uint32_t e,
 /* clang's checks of a whole asm statement at loc: what the template names,
    the inputs tied to outputs, the operands' registers against the clobbers.
    printed: room for a flag of each operand */
-static void asm_statement_check(Context *c, const AstAsmStatement *a,
+static void asm_statement_check(Context *c, const cc::AstAsmStatement *a,
                                 uint32_t template_loc, bool *printed)
 {
     const uint32_t operands = a->nout + a->nin;
@@ -651,11 +652,11 @@ static void asm_statement_check(Context *c, const AstAsmStatement *a,
 }
 
 /* locs: the clobbers' locations */
-static void asm_clobber_conflict_check(Context *c, const AstAsmStatement *a,
+static void asm_clobber_conflict_check(Context *c, const cc::AstAsmStatement *a,
                                        const IdList &locs)
 {
     for (uint32_t i = 0; i < a->nout + a->nin; i++) {
-        const AstAsmOperand *o = &a->ops[i];
+        const cc::AstAsmOperand *o = &a->ops[i];
         if (!o->constraint)
             continue;
         const char *reg = asm_operand_register(c, o->expr);
@@ -678,7 +679,7 @@ static void asm_clobber_conflict_check(Context *c, const AstAsmStatement *a,
 uint32_t asm_statement_parse(Context *c, bool toplevel)
 {
     uint32_t loc = tok(c)->loc, ai = c->nasm++, n = 0;
-    AstAsmStatement *a = &c->asms[ai];
+    cc::AstAsmStatement *a = &c->asms[ai];
 
     if (token_keyword(tok(c)) ==
         KW_asm) /* (clang -pedantic: the GNU spelling) */
@@ -774,13 +775,13 @@ uint32_t asm_statement_parse(Context *c, bool toplevel)
     a = &c->asms[ai];
     a->nout = outs.size() / 3;
     a->nin = ins.size() / 3;
-    a->ops = static_cast<AstAsmOperand *>(
-        heap_allocate(c, (a->nout + a->nin + 1) * sizeof(AstAsmOperand)));
+    a->ops = static_cast<cc::AstAsmOperand *>(
+        heap_allocate(c, (a->nout + a->nin + 1) * sizeof(cc::AstAsmOperand)));
     for (uint32_t i = 0; i < a->nout; i++)
-        a->ops[i] = VCC_LITERAL(AstAsmOperand, outs[3 * i], outs[3 * i + 1],
+        a->ops[i] = VCC_LITERAL(cc::AstAsmOperand, outs[3 * i], outs[3 * i + 1],
                                 outs[3 * i + 2]);
     for (uint32_t i = 0; i < a->nin; i++)
-        a->ops[a->nout + i] = VCC_LITERAL(AstAsmOperand, ins[3 * i],
+        a->ops[a->nout + i] = VCC_LITERAL(cc::AstAsmOperand, ins[3 * i],
                                           ins[3 * i + 1], ins[3 * i + 2]);
     /* clang: a symbolic operand name is used once in a statement */
     for (uint32_t i = 1; i < a->nout + a->nin; i++)
@@ -940,7 +941,7 @@ static void compound_statement_item_parse(Context *c, uint32_t loc,
     }
     if (token_is_keyword(c, KW___attribute__) ||
         token_is_keyword(c, KW___attribute) || token_at_standard_attribute(c)) {
-        Attrs a = {};
+        cc::Attrs a = {};
 
         attribute_list_parse(c, &a);
         musttail_attribute_note(c, &a);
@@ -1001,7 +1002,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
             if (!token_is(c, lex::LexTokenIdentifier))
                 report_fatal(c, tok(c)->loc, "expected identifier");
             uint32_t l = c->nlabel++;
-            memset(&c->labels[l], 0, sizeof(Label));
+            memset(&c->labels[l], 0, sizeof(cc::Label));
             c->labels[l].name = tok(c)->id;
             c->labels[l].loc = tok(c)->loc;
             c->labels[l].local = 1;
@@ -1053,7 +1054,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         }
     }
     for (uint32_t i = locals.size(); i-- > 0;) {
-        Label *l = &c->labels[locals[i]];
+        cc::Label *l = &c->labels[locals[i]];
 
         *scope_slot(c, c->ldir.data(), l->name) = l->shadow;
     }
@@ -1088,7 +1089,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
 
     if (token_is_keyword(c, KW___attribute__) ||
         token_is_keyword(c, KW___attribute)) {
-        Attrs a = {};
+        cc::Attrs a = {};
 
         attribute_list_parse(c, &a);
         musttail_attribute_note(c, &a);
@@ -1152,7 +1153,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
     case lex::LexTokenIdentifier:
         if (!kw && token_peek(c, 1)->kind == lex::LexTokenColon) {
             uint32_t l = label_reference(c, t->id, loc), n = 0, s = 0;
-            Attrs la = {};
+            cc::Attrs la = {};
 
             next(c), next(c);
             attribute_list_parse(c, &la);
@@ -1299,7 +1300,7 @@ uint32_t statement_parse(Context *c)
     case lex::LexTokenLeftSquare:
         if (token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
-            Attrs a = {};
+            cc::Attrs a = {};
 
             attribute_list_parse(c, &a);
             musttail_attribute_note(c, &a);
@@ -1643,7 +1644,7 @@ uint32_t statement_parse(Context *c)
         return asm_statement_parse(c, false);
     case KW___attribute__:
     case KW___attribute: {
-        Attrs a = {};
+        cc::Attrs a = {};
 
         attribute_list_parse(c, &a);
         musttail_attribute_note(c, &a);

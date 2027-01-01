@@ -82,8 +82,9 @@ static VCOLD void static_assert_layout_note(Context *c, AstQualifiedType t)
         for (uint32_t a = 64; a && n; a /= 2)
             for (uint32_t i = 0; i < n; i++)
                 if (al[i] == a)
-                    sorted = valign_up(sorted, a) + type_size(c, g->f[i].ty);
-        sorted = valign_up(sorted, g->align);
+                    sorted =
+                        common::valign_up(sorted, a) + type_size(c, g->f[i].ty);
+        sorted = common::valign_up(sorted, g->align);
         if (n && sorted < g->size)
             diag::record_help_set(
                 pp::diagnostics(c->p), d,
@@ -272,7 +273,7 @@ void static_assert_parse(Context *c)
     if (token_accept(c, lex::LexTokenComma)) {
         if (!v && token_kind_is_string(tok(c)->kind)) {
             const uint32_t text = literal_string_parse(c);
-            const Cstr &string = c->strs[node_at(c, text)->a];
+            const cc::Cstr &string = c->strs[node_at(c, text)->a];
             /* (a prefixed one is of wider elements) */
             if (string.esz == 1)
                 snprintf(msg.data(), msg.size(), "%s", string.s);

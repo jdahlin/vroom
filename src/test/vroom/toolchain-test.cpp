@@ -9,6 +9,7 @@
  *   vroom-toolchain-test --show TARGET COMMAND...
  *                                             what this machine has for it
  */
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string_view>
@@ -453,7 +454,7 @@ void finds_visual_studio()
     static constexpr std::string_view target = "x86_64-pc-windows-msvc";
 #define STUDIO "C:/Program Files/Microsoft Visual Studio/"
 #define KITS "C:/Program Files/Windows Kits/10/"
-    static constexpr vroom::GivenFile installed[] = {
+    static constexpr auto installed = std::to_array<vroom::GivenFile>({
         {.path = STUDIO "2022/Community/VC/Tools/MSVC/14.9.1/include/"
                         "vcruntime.h"},
         {.path = STUDIO "2022/BuildTools/VC/Tools/MSVC/14.44.3/include/"
@@ -465,13 +466,13 @@ void finds_visual_studio()
         {.path = KITS "Include/10.0.9.0/shared/winerror.h"},
         {.path = KITS "Include/10.0.9.0/um/windows.h"},
         {.path = KITS "Lib/10.0.9.0/ucrt/x64/ucrt.lib"},
-        {.path = KITS "Lib/10.0.9.0/um/x64/kernel32.lib"}};
+        {.path = KITS "Lib/10.0.9.0/um/x64/kernel32.lib"}});
 #undef STUDIO
 #undef KITS
     vroom::Session session(
         {.system = {.directory = "/work", .given = installed, .disk = false}});
-    static constexpr command::EnvironmentVariable programs[] = {
-        {.name = "ProgramFiles", .value = R"(C:\Program Files\)"}};
+    static constexpr auto programs = std::to_array<command::EnvironmentVariable>({
+        {.name = "ProgramFiles", .value = R"(C:\Program Files\)"}});
     const Prepared found = prepare(session, "clang x.c", target, programs);
     check(found.status == vroom::Status::Ok, "a link has all it needs");
     const vroom::Toolchain &toolchain = *found.value.toolchain;
@@ -485,9 +486,9 @@ void finds_visual_studio()
                    candidate.lacks == "shared/winerror.h";
     check(reasons == 2, "what the newer ones lack");
 
-    static constexpr command::EnvironmentVariable prompt[] = {
+    static constexpr auto prompt = std::to_array<command::EnvironmentVariable>({
         {.name = "INCLUDE", .value = R"(C:\vc\include;C:\sdk\ucrt\;)"},
-        {.name = "LIB", .value = R"(C:\vc\lib)"}};
+        {.name = "LIB", .value = R"(C:\vc\lib)"}});
     const Machine machine("C:/vc/include/a.h C:/sdk/ucrt/a.h C:/vc/lib/a.lib");
     vroom::Session developer({.system = machine.source()});
     const Prepared said = prepare(developer, "clang x.c", target, prompt);

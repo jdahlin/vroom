@@ -242,7 +242,7 @@ class BodyFlow
     void declaration(const Node *x);
     void loop(const Node *x, uint32_t n);
     void switched(const Node *x, uint32_t n);
-    void assembly(const AstAsmStatement *a);
+    void assembly(const cc::AstAsmStatement *a);
     void condition(uint32_t e, uint32_t yes, uint32_t no, FlowBranch kind,
                    uint32_t at);
     void logical(const Node *x, uint32_t e, uint32_t yes, uint32_t no);
@@ -259,11 +259,11 @@ class BodyFlow
     }
     bool returns_twice(const Sym *f) const
     {
-        const Attrs *attributes = symbol_attributes(c, f);
+        const cc::Attrs *attributes = symbol_attributes(c, f);
         std::string_view name(identifier_string(f->name),
                               static_cast<size_t>(identifier_length(f->name)));
         return (attributes &&
-                (attributes->flags & CcAttributeFlagTailReturnsTwice)) ||
+                (attributes->flags & cc::CcAttributeFlagTailReturnsTwice)) ||
                name == "setjmp" || name == "_setjmp" || name == "sigsetjmp" ||
                name == "__sigsetjmp" || name == "vfork";
     }
@@ -643,7 +643,7 @@ void BodyFlow::switched(const Node *x, uint32_t n)
     constant = outer_value;
 }
 
-void BodyFlow::assembly(const AstAsmStatement *a)
+void BodyFlow::assembly(const cc::AstAsmStatement *a)
 {
     for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
         value(a->ops[i].expr);

@@ -12,6 +12,7 @@
  *   lextest core LIST             single thread, files pre-mapped and
  *                                 touched: pure lexing speed of one core
  */
+#include <bit>
 #include <algorithm>
 #include <array>
 #include "common/hash.h"
@@ -32,6 +33,9 @@
 #include "port/performance-counters.h"
 #include "common/span.h"
 #include "common/vector.h"
+
+namespace lextest
+{
 
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
@@ -125,10 +129,11 @@ static void lextest_list_read(const char *list)
     fclose(fp);
 }
 
+/* arg: the worker's number */
 static void *lextest_worker(void *arg)
 {
     port::thread_prefer_interactive();
-    int id = static_cast<int>(reinterpret_cast<intptr_t>(arg));
+    int id = *static_cast<const int *>(arg);
     double c0 = port::thread_cpu_seconds();
     uint64_t b = 0, t = 0;
     size_t i{};
@@ -162,6 +167,7 @@ static void *lextest_worker(void *arg)
 static int lextest_bench(int nthr, const char *list)
 {
     std::array<port::Thread, 256> th;
+    std::array<int, 256> ids;
     double t0{}, wall{}, cpu = 0;
 
     lextest_list_read(list);
@@ -169,10 +175,11 @@ static int lextest_bench(int nthr, const char *list)
     if (lextest_prefetch)
         for (size_t i = 0; i < lextest_paths.size(); i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
-    for (int i = 0; i < nthr; i++)
+    for (int i = 0; i < nthr; i++) {
+        ids[static_cast<size_t>(i)] = i;
         port::thread_start(&th[static_cast<size_t>(i)], 0, false,
-                           lextest_worker,
-                           reinterpret_cast<void *>(static_cast<intptr_t>(i)));
+                           lextest_worker, &ids[static_cast<size_t>(i)]);
+    }
     for (auto entry : common::vspan(th.data(), nthr))
         port::thread_join(entry);
     wall = port::clock_seconds() - t0;
@@ -219,15 +226,17 @@ static int lextest_core(const char *list, int repetitions)
     } else {
         lex::identifiers_not_interned = 0;
     }
-    int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
-    uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
+    int pmc = getenv("PMC") && !port::pmc_init(getenv("PMC"));
+    std::array<uint64_t, PmcN> c0;
+    std::array<uint64_t, PmcN> c1;
+    std::array<uint64_t, PmcN> cb{};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
     uint64_t h = common::fnv1a_seed;
 
     for (int r = 0; r < repetitions; r++) {
         toks = 0;
         if (pmc)
-            pmc_read(c0);
+            port::pmc_read(c0.data());
         v0 = port::performance_now();
         t0 = port::thread_cpu_seconds();
         for (size_t i = 0; i < lextest_paths.size(); i++)
@@ -238,11 +247,12 @@ static int lextest_core(const char *list, int repetitions)
         vbest.ins = std::min(v0.ins, vbest.ins);
         vbest.cyc = std::min(v0.cyc, vbest.cyc);
         if (pmc)
-            pmc_read(c1);
+            port::pmc_read(c1.data());
         if (t0 < best) {
             best = t0;
             for (int j = 0; j < PmcN; j++)
-                cb[j] = c1[j] - c0[j];
+                cb[static_cast<size_t>(j)] =
+                    c1[static_cast<size_t>(j)] - c0[static_cast<size_t>(j)];
         }
     }
     /* untimed: a hash of every token record (src/scripts/vbench.py's correctness check) */
@@ -261,11 +271,12 @@ static int lextest_core(const char *list, int repetitions)
            static_cast<unsigned long long>(vbest.cyc), repetitions,
            static_cast<unsigned long long>(h));
     if (pmc)
-        for (int j = 0; j < pmc_n; j++)
-            printf("  %-28s %14llu  %8.3f /token  %8.4f /byte\n", pmc_names[j],
-                   static_cast<unsigned long long>(cb[j]),
-                   static_cast<double>(cb[j]) / toks,
-                   static_cast<double>(cb[j]) / bytes);
+        for (int j = 0; j < port::pmc_n; j++)
+            printf("  %-28s %14llu  %8.3f /token  %8.4f /byte\n",
+                   port::pmc_names[static_cast<size_t>(j)],
+                   static_cast<unsigned long long>(cb[static_cast<size_t>(j)]),
+                   static_cast<double>(cb[static_cast<size_t>(j)]) / toks,
+                   static_cast<double>(cb[static_cast<size_t>(j)]) / bytes);
     return 0;
 }
 
@@ -312,61 +323,61 @@ static int lextest_identifier_check(const char *list)
 
 static constexpr int OptDump = 1, OptBench = 2, OptIdcheck = 3, OptCore = 4,
                      OptJ = 5, OptR = 6, OptP = 7;
-static constexpr common::CmdlibOption lextest_options[] = {
-    {.id = OptDump,
-     .spelling = "dump",
-     .metavar = "FILE...",
-     .description = "Dump tokens.",
-     .attached = false},
-    {.id = OptBench,
-     .spelling = "bench",
-     .metavar = "LIST",
-     .description = "Benchmark the files in LIST.",
-     .attached = false},
-    {.id = OptIdcheck,
-     .spelling = "idcheck",
-     .metavar = "LIST",
-     .description = "Check identifier spellings.",
-     .attached = false},
-    {.id = OptCore,
-     .spelling = "core",
-     .metavar = "LIST",
-     .description = "Measure single-core lexing (optional trailing REPS).",
-     .attached = false},
-    {.id = OptJ,
-     .spelling = "-j",
-     .metavar = "N",
-     .description = "Benchmark with N threads.",
-     .attached = false},
-    {.id = OptR,
-     .spelling = "-r",
-     .metavar = "N",
-     .description = "Repeat uncached lexing N times.",
-     .attached = false},
-    {.id = OptP,
-     .spelling = "-p",
-     .metavar = nullptr,
-     .description = "Prefetch benchmark inputs.",
-     .attached = false},
-    {.id = 0,
-     .spelling = nullptr,
-     .metavar = nullptr,
-     .description = nullptr,
-     .attached = false}};
+static constexpr auto lextest_options = std::to_array<common::CmdlibOption>(
+    {{.id = OptDump,
+      .spelling = "dump",
+      .metavar = "FILE...",
+      .description = "Dump tokens.",
+      .attached = false},
+     {.id = OptBench,
+      .spelling = "bench",
+      .metavar = "LIST",
+      .description = "Benchmark the files in LIST.",
+      .attached = false},
+     {.id = OptIdcheck,
+      .spelling = "idcheck",
+      .metavar = "LIST",
+      .description = "Check identifier spellings.",
+      .attached = false},
+     {.id = OptCore,
+      .spelling = "core",
+      .metavar = "LIST",
+      .description = "Measure single-core lexing (optional trailing REPS).",
+      .attached = false},
+     {.id = OptJ,
+      .spelling = "-j",
+      .metavar = "N",
+      .description = "Benchmark with N threads.",
+      .attached = false},
+     {.id = OptR,
+      .spelling = "-r",
+      .metavar = "N",
+      .description = "Repeat uncached lexing N times.",
+      .attached = false},
+     {.id = OptP,
+      .spelling = "-p",
+      .metavar = nullptr,
+      .description = "Prefetch benchmark inputs.",
+      .attached = false},
+     {.id = 0,
+      .spelling = nullptr,
+      .metavar = nullptr,
+      .description = nullptr,
+      .attached = false}});
 
-int main(int argc, char **argv)
+static int run(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         port::cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
-                                lextest_options);
+                                lextest_options.data());
         return 0;
     }
 
     /* P cores: E-core timings are meaningless here */
     port::thread_prefer_interactive();
     port::intern_init();
-    int command =
-        common::cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
+    int command = common::cmdlib_match(lextest_options.data(), argc - 1,
+                                       argv + 1, nullptr);
     if (argc >= 3 && command == OptDump) {
         int rc = 0;
 
@@ -378,8 +389,8 @@ int main(int argc, char **argv)
         int nthr = 8, a = 2;
 
         for (;;) {
-            int option = common::cmdlib_match(lextest_options, argc - a - 1,
-                                              argv + a, nullptr);
+            int option = common::cmdlib_match(lextest_options.data(),
+                                              argc - a - 1, argv + a, nullptr);
             if (option == OptJ)
                 nthr = atoi(argv[++a]);
             else if (option == OptR)
@@ -409,4 +420,11 @@ int main(int argc, char **argv)
         stderr,
         "usage: lextest dump FILE... | bench [-j N] LIST | core LIST [REPS]\n");
     return 2;
+}
+
+} // namespace lextest
+
+int main(int argc, char **argv)
+{
+    return lextest::run(argc, argv);
 }

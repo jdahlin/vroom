@@ -364,7 +364,7 @@ static void tell(Unit &unit, common::MessageLevel level, const Place &place,
 
 void Unit::say(const char *format, ...)
 {
-    va_list arguments;
+    va_list arguments{};
     va_start(arguments, format);
     if (messages) {
         common::message_give(*messages, {}, format, arguments);
@@ -455,7 +455,7 @@ std::string_view Unit::architecture() const
 
 void Unit::error(Location at, const char *code, const char *format, ...)
 {
-    va_list arguments;
+    va_list arguments{};
     va_start(arguments, format);
     report(at, code, format, arguments);
     va_end(arguments);

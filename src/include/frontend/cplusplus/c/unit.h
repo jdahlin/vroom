@@ -45,7 +45,7 @@ struct FrameSite {
 };
 /* the AST is its base, so first: the per-node tables stay in reach of a scaled
    load and of ldp */
-struct Unit : Ast {
+struct Unit : cc::Ast {
     uint32_t
         eh_resume_sym{}; /* C++ with exceptions: _Unwind_Resume, what a landing pad ends with (0: none yet) */
     uint32_t eh_end_catch_sym{}, eh_begin_catch_sym{},
@@ -87,7 +87,7 @@ struct Unit : Ast {
     int errors{};
     jmp_buf bail{}; /* where a fatal error in the unit goes */
 };
-static_assert(sizeof(Ast) < 504, "Ast stays within ldp's reach");
+static_assert(sizeof(cc::Ast) < 504, "Ast stays within ldp's reach");
 
 enum class ValueKind : uint8_t { None, Integer, Float, Address, Bitint };
 
@@ -146,7 +146,7 @@ inline X86Features x86_features_get(const Unit *c, uint32_t fn)
     if (c->o->x86_features_set)
         return c->o->x86_features;
     X86Features features = {0};
-    x86_cpu_features("x86-64", &features);
+    x64::x86_cpu_features("x86-64", &features);
     return features;
 }
 

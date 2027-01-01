@@ -16,16 +16,15 @@ extern "C++" {
 namespace codegen
 {
 
-#define X64_REGISTER_BIT(r) (UINT64_C(1) << (r))
 #define X64_GENERAL_ARGUMENT_REGISTERS                                         \
-    (X64_REGISTER_BIT(Rdi) | X64_REGISTER_BIT(Rsi) | X64_REGISTER_BIT(Rdx) |   \
-     X64_REGISTER_BIT(Rcx) | X64_REGISTER_BIT(R8) | X64_REGISTER_BIT(R9))
+    (register_bit(Rdi) | register_bit(Rsi) | register_bit(Rdx) |               \
+     register_bit(Rcx) | register_bit(R8) | register_bit(R9))
 #define X64_FLOAT_ARGUMENT_REGISTERS (UINT64_C(0xff) << Xmm0)
 #define X64_CALL_DEFINED_REGISTERS                                             \
-    (X64_TEMPORARIES | X64_REGISTER_BIT(R11) | (UINT64_C(0xffff) << Xmm0))
+    (X64_TEMPORARIES | register_bit(R11) | (UINT64_C(0xffff) << Xmm0))
 #define X64_CALL_USED_REGISTERS                                                \
     (X64_GENERAL_ARGUMENT_REGISTERS | X64_FLOAT_ARGUMENT_REGISTERS |           \
-     X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(R10) | X64_REGISTER_BIT(Rsp))
+     register_bit(Rax) | register_bit(R10) | register_bit(Rsp))
 #define X64_ALL_REGISTERS ((UINT64_C(1) << (Xmm15 + 1)) - 1)
 #define X_D RecordOperandDefines0
 #define X_U RecordOperandUses1
@@ -36,77 +35,85 @@ namespace codegen
 #define X_MEM (RecordEffectLoad | RecordEffectStore | RecordEffectTrap)
 #define X_CALL_FLAGS                                                           \
     (X_MEM | RecordEffectCall | X_W | RecordEffectFloat | RecordEffectBarrier)
-#define X_DESC(regs_, flags_) {.registers = (regs_), .flags = (flags_)}
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static constexpr auto x64_op_descriptors = common::indexed_table<
     RecordOpDescriptor, X64OpCount>(
-    {{X64OpCmov, X_DESC(X_D | X_U | X_V, X_P | X_R)},
-     {X64OpCmpm, X_DESC(X_U | X_V | RecordOperandUses3,
-                        RecordEffectLoad | RecordEffectTrap | X_W)},
-     {X64OpTestm, X_DESC(X_U | RecordOperandUses3,
-                         RecordEffectLoad | RecordEffectTrap | X_W)},
-     {X64OpAlum, X_DESC(X_D | X_U | X_V | RecordOperandUses3,
-                        RecordEffectLoad | RecordEffectTrap | X_W)},
+    {{X64OpCmov, {.registers = X_D | X_U | X_V, .flags = X_P | X_R}},
+     {X64OpCmpm,
+      {.registers = X_U | X_V | RecordOperandUses3,
+       .flags = RecordEffectLoad | RecordEffectTrap | X_W}},
+     {X64OpTestm,
+      {.registers = X_U | RecordOperandUses3,
+       .flags = RecordEffectLoad | RecordEffectTrap | X_W}},
+     {X64OpAlum,
+      {.registers = X_D | X_U | X_V | RecordOperandUses3,
+       .flags = RecordEffectLoad | RecordEffectTrap | X_W}},
      {X64OpRmw,
-      X_DESC(X_U | X_V | RecordOperandUses3,
-             RecordEffectLoad | RecordEffectStore | RecordEffectTrap | X_W)},
-     {X64OpLdx, X_DESC(X_D | X_U | RecordOperandUses3,
-                       RecordEffectLoad | RecordEffectTrap)},
-     {X64OpStx, X_DESC(X_U | X_V | RecordOperandUses3,
-                       RecordEffectStore | RecordEffectTrap)},
-     {X64OpLabel, X_DESC(0, RecordEffectLabel)},
-     {X64OpMov, X_DESC(X_D | X_U, X_P)},
-     {X64OpMovi, X_DESC(X_D, X_P)},
-     {X64OpFld, X_DESC(X_D, X_P)},
-     {X64OpLd, X_DESC(X_D | X_U, RecordEffectLoad | RecordEffectTrap)},
-     {X64OpSt, X_DESC(X_U | X_V, RecordEffectStore | RecordEffectTrap)},
-     {X64OpSti, X_DESC(X_U, RecordEffectStore | RecordEffectTrap)},
+      {.registers = X_U | X_V | RecordOperandUses3,
+       .flags = RecordEffectLoad | RecordEffectStore | RecordEffectTrap | X_W}},
+     {X64OpLdx,
+      {.registers = X_D | X_U | RecordOperandUses3,
+       .flags = RecordEffectLoad | RecordEffectTrap}},
+     {X64OpStx,
+      {.registers = X_U | X_V | RecordOperandUses3,
+       .flags = RecordEffectStore | RecordEffectTrap}},
+     {X64OpLabel, {.registers = 0, .flags = RecordEffectLabel}},
+     {X64OpMov, {.registers = X_D | X_U, .flags = X_P}},
+     {X64OpMovi, {.registers = X_D, .flags = X_P}},
+     {X64OpFld, {.registers = X_D, .flags = X_P}},
+     {X64OpLd,
+      {.registers = X_D | X_U, .flags = RecordEffectLoad | RecordEffectTrap}},
+     {X64OpSt,
+      {.registers = X_U | X_V, .flags = RecordEffectStore | RecordEffectTrap}},
+     {X64OpSti,
+      {.registers = X_U, .flags = RecordEffectStore | RecordEffectTrap}},
      {X64OpStxi,
-      X_DESC(X_U | RecordOperandUses3, RecordEffectStore | RecordEffectTrap)},
-     {X64OpLea, X_DESC(X_D | X_U, X_P)},
-     {X64OpLeascale, X_DESC(X_D | X_U | X_V, X_P)},
-     {X64OpAdd, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpSub, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpAnd, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpOr, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpXor, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpImul, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpAdc, X_DESC(X_D | X_U | X_V, X_P | X_R | X_W)},
-     {X64OpSbb, X_DESC(X_D | X_U | X_V, X_P | X_R | X_W)},
-     {X64OpAddi, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpSubi, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpAndi, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpOri, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpXori, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpImuli, X_DESC(X_D | X_U, X_P | X_W)},
+      {.registers = X_U | RecordOperandUses3,
+       .flags = RecordEffectStore | RecordEffectTrap}},
+     {X64OpLea, {.registers = X_D | X_U, .flags = X_P}},
+     {X64OpLeascale, {.registers = X_D | X_U | X_V, .flags = X_P}},
+     {X64OpAdd, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpSub, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpAnd, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpOr, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpXor, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpImul, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpAdc, {.registers = X_D | X_U | X_V, .flags = X_P | X_R | X_W}},
+     {X64OpSbb, {.registers = X_D | X_U | X_V, .flags = X_P | X_R | X_W}},
+     {X64OpAddi, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpSubi, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpAndi, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpOri, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpXori, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpImuli, {.registers = X_D | X_U, .flags = X_P | X_W}},
      /* A zero (possibly variable) shift count preserves flags: x64_record_effects. */
-     {X64OpShli, X_DESC(X_D | X_U, X_P | X_R | X_W)},
-     {X64OpShri, X_DESC(X_D | X_U, X_P | X_R | X_W)},
-     {X64OpSari, X_DESC(X_D | X_U, X_P | X_R | X_W)},
+     {X64OpShli, {.registers = X_D | X_U, .flags = X_P | X_R | X_W}},
+     {X64OpShri, {.registers = X_D | X_U, .flags = X_P | X_R | X_W}},
+     {X64OpSari, {.registers = X_D | X_U, .flags = X_P | X_R | X_W}},
      /* (a rotate keeps ZF, SF and PF) */
-     {X64OpRoli, X_DESC(X_D | X_U, X_P | X_R | X_W)},
+     {X64OpRoli, {.registers = X_D | X_U, .flags = X_P | X_R | X_W}},
      {X64OpShl,
       {.registers = X_D | X_U | X_V,
        .flags = X_P | X_R | X_W,
-       .implicit_used = X64_REGISTER_BIT(Rcx)}},
+       .implicit_used = register_bit(Rcx)}},
      {X64OpShr,
       {.registers = X_D | X_U | X_V,
        .flags = X_P | X_R | X_W,
-       .implicit_used = X64_REGISTER_BIT(Rcx)}},
+       .implicit_used = register_bit(Rcx)}},
      {X64OpSar,
       {.registers = X_D | X_U | X_V,
        .flags = X_P | X_R | X_W,
-       .implicit_used = X64_REGISTER_BIT(Rcx)}},
-     {X64OpNeg, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpNot, X_DESC(X_D | X_U, X_P)},
-     {X64OpCmp, X_DESC(X_U | X_V, X_P | X_W)},
-     {X64OpCmpi, X_DESC(X_U, X_P | X_W)},
-     {X64OpBt, X_DESC(X_U, X_P | X_W)},
-     {X64OpTest, X_DESC(X_U, X_P | X_W)},
-     {X64OpTestr, X_DESC(X_U | X_V, X_P | X_W)},
-     {X64OpTesti, X_DESC(X_U, X_P | X_W)},
-     {X64OpSetcc, X_DESC(X_D, X_P | X_R)},
+       .implicit_used = register_bit(Rcx)}},
+     {X64OpNeg, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpNot, {.registers = X_D | X_U, .flags = X_P}},
+     {X64OpCmp, {.registers = X_U | X_V, .flags = X_P | X_W}},
+     {X64OpCmpi, {.registers = X_U, .flags = X_P | X_W}},
+     {X64OpBt, {.registers = X_U, .flags = X_P | X_W}},
+     {X64OpTest, {.registers = X_U, .flags = X_P | X_W}},
+     {X64OpTestr, {.registers = X_U | X_V, .flags = X_P | X_W}},
+     {X64OpTesti, {.registers = X_U, .flags = X_P | X_W}},
+     {X64OpSetcc, {.registers = X_D, .flags = X_P | X_R}},
      {X64OpJmp, {.branch = RecordBranchJump}},
      {X64OpJcc, {.branch = RecordBranchConditional, .flags = X_R}},
      {X64OpCall,
@@ -135,150 +142,173 @@ static constexpr auto x64_op_descriptors = common::indexed_table<
      {X64OpReturn,
       {.branch = RecordBranchReturn,
        .flags = X_MEM | RecordEffectBarrier,
-       .implicit_used = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx) |
-                        X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1)}},
+       .implicit_used = register_bit(Rax) | register_bit(Rdx) |
+                        register_bit(Xmm0) | register_bit(Xmm0 + 1)}},
      {X64OpPush,
       {.registers = X_U,
        .flags = RecordEffectStore | RecordEffectTrap,
-       .implicit_defined = X64_REGISTER_BIT(Rsp),
-       .implicit_used = X64_REGISTER_BIT(Rsp)}},
+       .implicit_defined = register_bit(Rsp),
+       .implicit_used = register_bit(Rsp)}},
      {X64OpPop,
       {.registers = X_D,
        .flags = RecordEffectLoad | RecordEffectTrap,
-       .implicit_defined = X64_REGISTER_BIT(Rsp),
-       .implicit_used = X64_REGISTER_BIT(Rsp)}},
+       .implicit_defined = register_bit(Rsp),
+       .implicit_used = register_bit(Rsp)}},
      {X64OpAdjsp,
       {.flags = X_P | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rsp),
-       .implicit_used = X64_REGISTER_BIT(Rsp)}},
+       .implicit_defined = register_bit(Rsp),
+       .implicit_used = register_bit(Rsp)}},
      {X64OpCqo,
       {.flags = X_P,
-       .implicit_defined = X64_REGISTER_BIT(Rdx),
-       .implicit_used = X64_REGISTER_BIT(Rax)}},
+       .implicit_defined = register_bit(Rdx),
+       .implicit_used = register_bit(Rax)}},
      {X64OpIdiv,
       {.registers = X_U,
        .flags = RecordEffectTrap | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx),
-       .implicit_used = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx)}},
+       .implicit_defined = register_bit(Rax) | register_bit(Rdx),
+       .implicit_used = register_bit(Rax) | register_bit(Rdx)}},
      {X64OpDiv,
       {.registers = X_U,
        .flags = RecordEffectTrap | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx),
-       .implicit_used = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx)}},
+       .implicit_defined = register_bit(Rax) | register_bit(Rdx),
+       .implicit_used = register_bit(Rax) | register_bit(Rdx)}},
      {X64OpMulw,
       {.registers = X_U,
        .flags = X_P | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx),
-       .implicit_used = X64_REGISTER_BIT(Rax)}},
+       .implicit_defined = register_bit(Rax) | register_bit(Rdx),
+       .implicit_used = register_bit(Rax)}},
      {X64OpSmulw,
       {.registers = X_U,
        .flags = X_P | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx),
-       .implicit_used = X64_REGISTER_BIT(Rax)}},
-     {X64OpUd2, X_DESC(0, RecordEffectTrap | RecordEffectBarrier)},
-     {X64OpTls, X_DESC(X_D, RecordEffectLoad | RecordEffectTrap)},
+       .implicit_defined = register_bit(Rax) | register_bit(Rdx),
+       .implicit_used = register_bit(Rax)}},
+     {X64OpUd2,
+      {.registers = 0, .flags = RecordEffectTrap | RecordEffectBarrier}},
+     {X64OpTls,
+      {.registers = X_D, .flags = RecordEffectLoad | RecordEffectTrap}},
      /* dynamic model below */
-     {X64OpGot, X_DESC(X_D, RecordEffectLoad | RecordEffectTrap)},
+     {X64OpGot,
+      {.registers = X_D, .flags = RecordEffectLoad | RecordEffectTrap}},
      {X64OpXchg,
-      X_DESC(X_D | RecordOperandUses0 | X_U, X_MEM | RecordEffectBarrier)},
-     {X64OpXadd, X_DESC(X_D | RecordOperandUses0 | X_U,
-                        X_MEM | RecordEffectBarrier | X_W)},
+      {.registers = X_D | RecordOperandUses0 | X_U,
+       .flags = X_MEM | RecordEffectBarrier}},
+     {X64OpXadd,
+      {.registers = X_D | RecordOperandUses0 | X_U,
+       .flags = X_MEM | RecordEffectBarrier | X_W}},
      {X64OpCmpxchg,
       {.registers = X_U | X_V,
        .flags = X_MEM | RecordEffectBarrier | X_W,
-       .implicit_defined = X64_REGISTER_BIT(Rax),
-       .implicit_used = X64_REGISTER_BIT(Rax)}},
-     {X64OpMfence, X_DESC(0, RecordEffectBarrier)},
+       .implicit_defined = register_bit(Rax),
+       .implicit_used = register_bit(Rax)}},
+     {X64OpMfence, {.registers = 0, .flags = RecordEffectBarrier}},
      {X64OpBlendvb,
       {.flags = X_P,
-       .implicit_defined = X64_REGISTER_BIT(Xmm0 + 1),
-       .implicit_used = X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1) |
-                        X64_REGISTER_BIT(Xmm0 + 2)}},
+       .implicit_defined = register_bit(Xmm0 + 1),
+       .implicit_used = register_bit(Xmm0) | register_bit(Xmm0 + 1) |
+                        register_bit(Xmm0 + 2)}},
      {X64OpPcmpstr,
       {.flags = X_P | X_W,
-       .implicit_used = X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1)}},
+       .implicit_used = register_bit(Xmm0) | register_bit(Xmm0 + 1)}},
      {X64OpRaw,
       {.branch = RecordBranchIndirect,
        .flags = X_MEM | RecordEffectBarrier | X_R | X_W | RecordEffectFloat,
        .implicit_defined = X64_ALL_REGISTERS,
        .implicit_used = X64_ALL_REGISTERS}},
-     {X64OpBarrier, X_DESC(0, RecordEffectLoad | RecordEffectStore |
-                                  RecordEffectBarrier | X_R | X_W)},
-     {X64OpPrologue, X_DESC(0, RecordEffectLoad | RecordEffectStore |
-                                   RecordEffectBarrier | X_R | X_W)},
-     {X64OpLeal, X_DESC(X_D, X_P)},
+     {X64OpBarrier,
+      {.registers = 0,
+       .flags = RecordEffectLoad | RecordEffectStore | RecordEffectBarrier |
+                X_R | X_W}},
+     {X64OpPrologue,
+      {.registers = 0,
+       .flags = RecordEffectLoad | RecordEffectStore | RecordEffectBarrier |
+                X_R | X_W}},
+     {X64OpLeal, {.registers = X_D, .flags = X_P}},
      {X64OpJmpr, {.registers = X_U, .branch = RecordBranchIndirect}},
      {X64OpJmpm,
       {.registers = X_U | RecordOperandUses3,
        .branch = RecordBranchIndirect,
        .flags = RecordEffectLoad}},
-     {X64OpJte, X_DESC(0, RecordEffectBarrier)},
-     {X64OpNamed, X_DESC(0, RecordEffectLabel | RecordEffectBarrier)},
-     {X64OpEhmark, X_DESC(0, RecordEffectLabel | RecordEffectBarrier)},
+     {X64OpJte, {.registers = 0, .flags = RecordEffectBarrier}},
+     {X64OpNamed,
+      {.registers = 0, .flags = RecordEffectLabel | RecordEffectBarrier}},
+     {X64OpEhmark,
+      {.registers = 0, .flags = RecordEffectLabel | RecordEffectBarrier}},
      /* Undefined destination for zero input is conservatively an old value. */
-     {X64OpBsf, X_DESC(X_D | RecordOperandUses0 | X_U, X_P | X_W)},
-     {X64OpPopcnt, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpTzcnt, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpLzcnt, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpBlsr, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpBlsi, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpBlsmsk, X_DESC(X_D | X_U, X_P | X_W)},
-     {X64OpAndn, X_DESC(X_D | X_U | X_V, X_P | X_W)},
-     {X64OpBsr, X_DESC(X_D | RecordOperandUses0 | X_U, X_P | X_W)},
-     {X64OpBswap, X_DESC(X_D | RecordOperandUses0 | X_U, X_P)},
-     {X64OpCrc32, X_DESC(X_D | X_U | X_V, X_P)},
-     {X64OpExt, X_DESC(X_D | X_U, X_P)},
+     {X64OpBsf,
+      {.registers = X_D | RecordOperandUses0 | X_U, .flags = X_P | X_W}},
+     {X64OpPopcnt, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpTzcnt, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpLzcnt, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpBlsr, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpBlsi, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpBlsmsk, {.registers = X_D | X_U, .flags = X_P | X_W}},
+     {X64OpAndn, {.registers = X_D | X_U | X_V, .flags = X_P | X_W}},
+     {X64OpBsr,
+      {.registers = X_D | RecordOperandUses0 | X_U, .flags = X_P | X_W}},
+     {X64OpBswap, {.registers = X_D | RecordOperandUses0 | X_U, .flags = X_P}},
+     {X64OpCrc32, {.registers = X_D | X_U | X_V, .flags = X_P}},
+     {X64OpExt, {.registers = X_D | X_U, .flags = X_P}},
      /* Direction flag is an input even though REP leaves arithmetic flags alone. */
      {X64OpRep,
       {.flags = X_MEM | RecordEffectBarrier | X_R,
-       .implicit_defined = X64_REGISTER_BIT(Rcx) | X64_REGISTER_BIT(Rdi),
-       .implicit_used = X64_REGISTER_BIT(Rcx) | X64_REGISTER_BIT(Rdi)}},
-     {X64OpFadd, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
-                        RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFsub, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
-                        RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFmul, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
-                        RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFdiv, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
-                        RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFxor, X_DESC(X_D | X_U | X_V, X_P)},
-     {X64OpFequal, X_DESC(X_D | RecordOperandUses0 | X_U | X_V,
-                          RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFsqrt, X_DESC(X_D | RecordOperandUses0 | X_U,
-                         RecordEffectFloat | RecordEffectTrap)},
-     {X64OpFcmp, X_DESC(X_U | X_V, RecordEffectFloat | RecordEffectTrap | X_W)},
+       .implicit_defined = register_bit(Rcx) | register_bit(Rdi),
+       .implicit_used = register_bit(Rcx) | register_bit(Rdi)}},
+     {X64OpFadd,
+      {.registers = X_D | RecordOperandUses0 | X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFsub,
+      {.registers = X_D | RecordOperandUses0 | X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFmul,
+      {.registers = X_D | RecordOperandUses0 | X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFdiv,
+      {.registers = X_D | RecordOperandUses0 | X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFxor, {.registers = X_D | X_U | X_V, .flags = X_P}},
+     {X64OpFequal,
+      {.registers = X_D | RecordOperandUses0 | X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFsqrt,
+      {.registers = X_D | RecordOperandUses0 | X_U,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpFcmp,
+      {.registers = X_U | X_V,
+       .flags = RecordEffectFloat | RecordEffectTrap | X_W}},
      {X64OpFsetcc,
       {.registers = X_D,
        .flags = X_P | X_R | X_W,
-       .implicit_defined = X64_REGISTER_BIT(R11),
-       .implicit_used = X64_REGISTER_BIT(R11)}},
-     {X64OpCvti2f, X_DESC(X_D | RecordOperandUses0 | X_U,
-                          RecordEffectFloat | RecordEffectTrap)},
-     {X64OpCvtf2i, X_DESC(X_D | X_U, RecordEffectFloat | RecordEffectTrap)},
-     {X64OpCvtf2f, X_DESC(X_D | RecordOperandUses0 | X_U,
-                          RecordEffectFloat | RecordEffectTrap)},
+       .implicit_defined = register_bit(R11),
+       .implicit_used = register_bit(R11)}},
+     {X64OpCvti2f,
+      {.registers = X_D | RecordOperandUses0 | X_U,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpCvtf2i,
+      {.registers = X_D | X_U, .flags = RecordEffectFloat | RecordEffectTrap}},
+     {X64OpCvtf2f,
+      {.registers = X_D | RecordOperandUses0 | X_U,
+       .flags = RecordEffectFloat | RecordEffectTrap}},
      /* x87 stack and control/status state are not physical GPR/XMM bits. */
      {X64OpX87,
-      X_DESC(X_U, RecordEffectFloat | RecordEffectTrap | RecordEffectBarrier)},
+      {.registers = X_U,
+       .flags = RecordEffectFloat | RecordEffectTrap | RecordEffectBarrier}},
      {X64OpResumeFrame,
       {.flags = RecordEffectBarrier | X_W,
-       .implicit_defined = X64_REGISTER_BIT(R12),
-       .implicit_used = X64_REGISTER_BIT(Rbp)}},
+       .implicit_defined = register_bit(R12),
+       .implicit_used = register_bit(Rbp)}},
      {X64OpProbe,
       {.flags = RecordEffectLoad | RecordEffectStore | RecordEffectTrap |
                 RecordEffectBarrier | X_W,
-       .implicit_used = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rsp)}},
+       .implicit_used = register_bit(Rax) | register_bit(Rsp)}},
      {X64OpFrameaddr,
-      {.registers = X_D,
-       .flags = X_P,
-       .implicit_used = X64_REGISTER_BIT(Rbp)}}});
+      {.registers = X_D, .flags = X_P, .implicit_used = register_bit(Rbp)}}});
 
 static RecordRegisterMask x64_effect_register_mask(unsigned r)
 {
     if (r == X64RegisterFrame)
-        return X64_REGISTER_BIT(Rsp);
+        return register_bit(Rsp);
     if (r <= Xmm15) {
-        return X64_REGISTER_BIT(r);
+        return register_bit(r);
     }
     return 0;
     /* RIP is not a mutable register. */
@@ -356,16 +386,15 @@ RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
          i->opcode == X64OpX87) &&
         i->registers[1] == Rbp && i->offset < 0 &&
         (!e || e->walk_state->frame_alignment > 16))
-        f.used |=
-            X64_REGISTER_BIT(R12); /* printer's realigned local-frame base */
+        f.used |= register_bit(R12); /* printer's realigned local-frame base */
     /* preserve_none: arguments in r12 to r15 too, which the callee need not keep */
     if ((i->opcode == X64OpCall || i->opcode == X64OpCallr) &&
         i->shift == X64CalleePreserveNone) {
-        f.used |= X64_PRESERVE_NONE_WRITTEN & ~X64_REGISTER_BIT(Rbx);
+        f.used |= X64_PRESERVE_NONE_WRITTEN & ~register_bit(Rbx);
         f.defines |= X64_PRESERVE_NONE_WRITTEN;
     } else if (i->opcode == X64OpTailcall && e && e->x64_context &&
                e->x64_context->preserves_none) {
-        f.used |= X64_PRESERVE_NONE_WRITTEN & ~X64_REGISTER_BIT(Rbx);
+        f.used |= X64_PRESERVE_NONE_WRITTEN & ~register_bit(Rbx);
     }
     if (i->opcode == X64OpResumeFrame) {
         if (e && e->walk_state && e->walk_state->frame_alignment <= 16)
@@ -373,17 +402,17 @@ RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
                 RecordEffects,
                 .flags = RecordEffectBarrier); /* printer emits nothing */
         else if (!e || !e->walk_state)
-            f.used |= X64_REGISTER_BIT(
+            f.used |= register_bit(
                 R12); /* unknown alignment may preserve its old value */
     } else if (i->opcode == X64OpPcmpstr) {
-        f.defines |= X64_REGISTER_BIT((i->condition & 1) ? Rcx : Xmm0);
+        f.defines |= register_bit((i->condition & 1) ? Rcx : Xmm0);
         if (!(i->condition & 2))
-            f.used |= X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx);
+            f.used |= register_bit(Rax) | register_bit(Rdx);
     } else if (i->opcode == X64OpTls) {
         if (i->condition == 2) {
             f.defines = X64_CALL_DEFINED_REGISTERS;
             f.used = X64_CALL_USED_REGISTERS &
-                     ~X64_REGISTER_BIT(Rdi); /* descriptor overwrites RDI */
+                     ~register_bit(Rdi); /* descriptor overwrites RDI */
             f.flags = X_CALL_FLAGS;
         } else if (i->condition == 1) {
             f.flags |=
@@ -391,12 +420,12 @@ RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         }
         if (e && target_is_win64(e->compile_context))
             f.defines |=
-                X64_REGISTER_BIT(R11); /* Windows: _tls_index through r11 */
+                register_bit(R11); /* Windows: _tls_index through r11 */
     } else if (i->opcode == X64OpRep) {
         if (i->condition)
-            f.used |= X64_REGISTER_BIT(Rax);
+            f.used |= register_bit(Rax);
         else
-            f.defines |= X64_REGISTER_BIT(Rsi), f.used |= X64_REGISTER_BIT(Rsi);
+            f.defines |= register_bit(Rsi), f.used |= register_bit(Rsi);
     } else if (i->opcode == X64OpX87) {
         switch (i->condition) {
         case X64X87Ldt:

@@ -9,6 +9,8 @@
 #include <string.h>
 /* arch/'s users are not in its namespace yet and keep the prefixed name */
 using X86Features = x64::FeatureSet;
+namespace x64
+{
 inline bool x86_feature_has(X86Features f, unsigned bit)
 {
     return (f.bits[bit / 64] >> (bit % 64)) & 1;
@@ -41,8 +43,6 @@ inline bool x86_features_subset(X86Features need, X86Features have)
             return false;
     return true;
 }
-namespace x64
-{
 /* what enabling (-mF) or disabling (-mno-F) feature `bit` changes besides itself */
 constexpr const FeatureSet &feature_dependency(unsigned bit, bool enable)
 {
@@ -58,7 +58,6 @@ constexpr void feature_mark(FeatureSet *set, unsigned bit, bool present)
     else
         set->bits[bit / 64] &= ~(UINT64_C(1) << (bit % 64));
 }
-} // namespace x64
 /* Frontend aliases expand as ordered primitive feature changes. */
 inline X86Features x86_feature_change(unsigned bit, bool enable)
 {
@@ -103,4 +102,6 @@ inline void x86_features_finish(X86Features *f, X86Features disabled)
             !x86_feature_has(disabled, w.implies))
             f->bits[w.implies / 64] |= UINT64_C(1) << (w.implies % 64);
 }
+} // namespace x64
+
 #endif

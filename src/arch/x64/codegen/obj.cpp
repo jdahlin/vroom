@@ -8,6 +8,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/fail.h"
 #include "common/literal.h"
 #include "../as/operand.h" /* layering: as's own */
@@ -221,9 +222,9 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
 static int x64_encode_instruction(CodegenCommitContext *context,
                                   const char *name, int sz, as::XOp *o, int n)
 {
-    char mn[32];
+    std::array<char, 32> mn;
     size_t k = strlen(name);
-    memcpy(mn, name, k);
+    memcpy(mn.data(), name, k);
     if (sz) {
         if (sz == 8) {
             mn[k++] = 'q';
@@ -236,13 +237,13 @@ static int x64_encode_instruction(CodegenCommitContext *context,
         }
     }
     mn[k] = 0;
-    return as::x64_insn(context->assembler, mn, o, n);
+    return as::x64_insn(context->assembler, mn.data(), o, n);
 }
 
 int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
 {
-    uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
-    const auto *in = reinterpret_cast<const Record *>(p + 8);
+    uint32_t fid = *common::object_at<const uint32_t>(p);
+    const auto *in = common::object_at<const Record>(p + 8);
     const Record *end = in + (n - 8) / sizeof *in;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto integer_op =
@@ -273,8 +274,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
         int sz = i->size, count = 2;
         std::optional<as::X64Op> op;
         const char *mn = nullptr;
-        char name[24];
-        as::XOp o[3];
+        std::array<char, 24> name;
+        std::array<as::XOp, 3> o;
         if (i->opcode == X64OpLabel) {
             if (as::label_define_symbol(
                     context->assembler,
@@ -507,13 +508,13 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_register(&o[1], dst, sz);
             if (as::x64_condition(context->assembler, as::X64ConditionOp::Cmov,
-                                  i->condition, sz, o))
+                                  i->condition, sz, o.data()))
                 return -1;
             continue;
         case X64OpSetcc:
             x64_encode_register(&o[0], i->registers[0], 1);
             if (as::x64_condition(context->assembler, as::X64ConditionOp::Setcc,
-                                  i->condition, 1, o))
+                                  i->condition, 1, o.data()))
                 return -1;
             if (i->shift == X64SetccZeroed)
                 continue;
@@ -639,9 +640,9 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             } else {
                 selected_3 = "sd";
             }
-            snprintf(name, sizeof name, "%s%s", op2[i->opcode - X64OpFadd],
-                     selected_3);
-            mn = name;
+            snprintf(name.data(), sizeof name, "%s%s",
+                     op2[i->opcode - X64OpFadd], selected_3);
+            mn = name.data();
             sz = 0;
             x64_encode_register(&o[0], i->registers[2], 8);
             break;
@@ -663,9 +664,9 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             } else {
                 size_2 = static_cast<int>(o[1].size);
             }
-            if (as::x64_op(context->assembler, *op, size_2, o))
+            if (as::x64_op(context->assembler, *op, size_2, o.data()))
                 return -1;
-        } else if (x64_encode_instruction(context, mn, sz, o, count))
+        } else if (x64_encode_instruction(context, mn, sz, o.data(), count))
             return -1;
     }
     return 0;

@@ -42,13 +42,22 @@ namespace codegen
  */
 
 using RecordRegisterMask = uint64_t;
-#define RB(r) ((RecordRegisterMask)1 << (r))
-#define GPRS (RB(31) - 1)                            /* x0-x30 */
-#define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */
-#define COPYOK ((RB(16) - 1) | (RB(29) - RB(19)))    /* x0-x15, x19-x28 */
-#define CALLW ((RB(19) - 1) | RB(30))                /* x0-x18, lr */
-#define NONE_READ ((RB(8) - 1) | (RB(29) - RB(20)))  /* x0-x7, x20-x28 */
-#define NONE_WRITTEN (RB(29) - RB(19))               /* x19-x28 */
+static constexpr RecordRegisterMask register_bit(auto r)
+{
+    return RecordRegisterMask{1} << r;
+}
+#define GPRS (register_bit(31) - 1) /* x0-x30 */
+#define TEMPS                                                                  \
+    ((register_bit(16) - register_bit(9)) |                                    \
+     (register_bit(29) - register_bit(19))) /* x9-x15, x19-x28 */
+#define COPYOK                                                                 \
+    ((register_bit(16) - 1) |                                                  \
+     (register_bit(29) - register_bit(19)))               /* x0-x15, x19-x28 */
+#define CALLW ((register_bit(19) - 1) | register_bit(30)) /* x0-x18, lr */
+#define NONE_READ                                                              \
+    ((register_bit(8) - 1) |                                                   \
+     (register_bit(29) - register_bit(20)))                /* x0-x7, x20-x28 */
+#define NONE_WRITTEN (register_bit(29) - register_bit(19)) /* x19-x28 */
 
 /* i calls a preserve_none function */
 static bool calls_preserve_none(const A64Record *i)
@@ -210,7 +219,7 @@ static common::AtStartup opt_tables_startup{[] {
     rt[A64OpLdp] = rt[A64OpStp] = rt[A64OpRaw] = rt[A64OpTail] = OpVar;
     xt[A64OpUbfm] = xt[A64OpSbfm] = xt[A64OpMov] = xt[A64OpAndi] = 1;
     for (unsigned r = 0; r < 64; r++)
-        rbt[r] = RB(r);
+        rbt[r] = register_bit(r);
 }};
 
 static inline unsigned roles(const A64Record *i)
@@ -253,7 +262,7 @@ static int brkind_sw(const A64Record *i)
 static inline RecordRegisterMask m(int r)
 {
     if (r < 64) {
-        return RB(r);
+        return register_bit(r);
     }
     return 0;
 }
@@ -286,13 +295,13 @@ VNOINLINE static RecordRegisterMask reads_slow(const A64Record *i, unsigned ro)
         } else if (calls_preserve_none(i)) {
             s |= NONE_READ;
         } else {
-            s |= RB(9) - 1;
+            s |= register_bit(9) - 1;
         }
     }
     if (ro & OpRet)
         s |= retreads;
     if (ro & OpTail)
-        s |= i->condition >= 2 && i->size ? NONE_READ : RB(8) - 1;
+        s |= i->condition >= 2 && i->size ? NONE_READ : register_bit(8) - 1;
     return s;
 }
 
@@ -313,7 +322,9 @@ VNOINLINE static RecordRegisterMask writes_slow(const A64Record *i, unsigned ro)
     if (ro & OpCall)
         s |= CALLW | (calls_preserve_none(i) ? NONE_WRITTEN : 0);
     if (ro & OpTlv)
-        s |= i->condition ? RB(0) | RB(1) | RB(30) : RB(0) | RB(16) | RB(30);
+        s |= i->condition
+                 ? register_bit(0) | register_bit(1) | register_bit(30)
+                 : register_bit(0) | register_bit(16) | register_bit(30);
     return s;
 }
 
@@ -499,7 +510,8 @@ static bool can_rewrite(const A64Record *i, unsigned ro, int t)
         return false;
     /* (an argument of a preserve_none function: the call names no register) */
     const bool jumps = (ro & OpTail) && i->condition >= 2 && i->size;
-    return !((jumps || calls_preserve_none(i)) && (NONE_READ & RB(t)));
+    return !((jumps || calls_preserve_none(i)) &&
+             (NONE_READ & register_bit(t)));
 }
 
 static void rewrite(A64Record *i, unsigned ro, int t, int v)
@@ -517,7 +529,8 @@ static void rewrite(A64Record *i, unsigned ro, int t, int v)
 static bool is_copy(const A64Record *i)
 {
     return i->opcode == A64OpMov && i->size == 1 && i->rd < 64 && i->rn < 64 &&
-           i->rd != i->rn && (COPYOK & RB(i->rd)) && (COPYOK & RB(i->rn));
+           i->rd != i->rn && (COPYOK & register_bit(i->rd)) &&
+           (COPYOK & register_bit(i->rn));
 }
 
 /* Operand policy for the shared transaction. Asm registers live in its text,
@@ -542,7 +555,7 @@ static bool backward(CodegenContext *e, uint32_t k)
     int v = in[k].rd, t = in[k].rn;
     uint32_t b = opt_scratch.blk[k];
 
-    if (!(TEMPS & RB(t)) || (opt_scratch.la[k] & RB(t)))
+    if (!(TEMPS & register_bit(t)) || (opt_scratch.la[k] & register_bit(t)))
         return false;
     for (uint32_t j = k; j-- > opt_scratch.bs[b];) {
         A64Record *i = &in[j];
@@ -555,20 +568,20 @@ static bool backward(CodegenContext *e, uint32_t k)
         if (ro & (OpAll | OpCall))
             return false;
         r = opt_scratch.rr[j], w = opt_scratch.ww[j];
-        if (w & RB(t)) {
+        if (w & register_bit(t)) {
             if (!(ro & RdW) || i->rd != t || (ro & (RdR | RaW | RnW)) ||
-                (w & ~RB(t)))
+                (w & ~register_bit(t)))
                 return false;
-            if (w & RB(v))
+            if (w & register_bit(v))
                 return false;
             i->rd = static_cast<uint8_t>(v);
-            opt_scratch.ww[j] = RB(v);
+            opt_scratch.ww[j] = register_bit(v);
             for (uint32_t q = j; q < k; q++)
-                opt_scratch.la[q] |= RB(v);
+                opt_scratch.la[q] |= register_bit(v);
             in[k].opcode = DELETED;
             return true;
         }
-        if ((r & RB(t)) || ((r | w) & RB(v)))
+        if ((r & register_bit(t)) || ((r | w) & register_bit(v)))
             return false;
     }
     return false;
@@ -716,7 +729,7 @@ static void slots(CodegenContext *e)
 
                     if (r != Zr)
                         for (uint32_t q = a->position; q < k; q++)
-                            opt_scratch.la[q] |= RB(r);
+                            opt_scratch.la[q] |= register_bit(r);
                     a->position = k; /* (r is live up to here now) */
                     load_from_reg(i, r);
                     opt_scratch.ro[k] = static_cast<uint16_t>(roles(i));
@@ -790,9 +803,16 @@ static void slots(CodegenContext *e)
  */
 static constexpr auto XU = 64;
 struct Xf {
-    uint8_t z[64];
-}; /* z[r], then s[r] at z[32 + r] */
-#define XS(f) ((f)->z + 32)
+    std::array<uint8_t, 64> z; /* z[r], then s[r] at z[32 + r] */
+    uint8_t *s()
+    {
+        return z.data() + 32;
+    }
+    const uint8_t *s() const
+    {
+        return z.data() + 32;
+    }
+};
 
 static thread_local struct {
     common::vector<Xf> in; /* per block */
@@ -817,7 +837,7 @@ static inline unsigned xs(const Xf *f, int r)
         return 1;
     }
     if (r < 31) {
-        return XS(f)[r];
+        return f->s()[r];
     }
     return static_cast<unsigned int>(XU);
 }
@@ -1097,7 +1117,7 @@ static inline void xkill(Xf *f, RecordRegisterMask w)
     for (w &= COPYOK; w; w &= w - 1) {
         int r = std::countr_zero(w);
 
-        f->z[r] = XS(f)[r] = XU;
+        f->z[static_cast<size_t>(r)] = f->s()[r] = XU;
     }
 }
 
@@ -1125,10 +1145,10 @@ static void xblock(CodegenContext *e, uint32_t b, Xf *f, uint8_t *red)
             continue;
         if (xt[i->opcode])
             red[k] = static_cast<uint8_t>(xredundant(f, i));
-        if (opt_scratch.ww[k] == RB(rd) && rd < 31 && (COPYOK & RB(rd)) &&
-            xresult(f, i, &z, &s)) {
-            f->z[rd] = static_cast<uint8_t>(z),
-            XS(f)[rd] = static_cast<uint8_t>(s);
+        if (opt_scratch.ww[k] == register_bit(rd) && rd < 31 &&
+            (COPYOK & register_bit(rd)) && xresult(f, i, &z, &s)) {
+            f->z[static_cast<size_t>(rd)] = static_cast<uint8_t>(z),
+            f->s()[rd] = static_cast<uint8_t>(s);
             continue;
         }
         xkill(f, opt_scratch.ww[k]);
@@ -1138,7 +1158,7 @@ static void xblock(CodegenContext *e, uint32_t b, Xf *f, uint8_t *red)
 static void exts(CodegenContext *e)
 {
     uint32_t n = e->record_count, nb = opt_scratch.blk[n - 1] + 1;
-    Xf f;
+    Xf f{};
     bool changed = false;
     uint32_t nc = 0;
 
@@ -1202,8 +1222,10 @@ static void exts(CodegenContext *e)
                     continue;
                 }
                 {
-                    uint8_t up = 0, *tz = t->z,
-                            *fz = f.z; /* (z then s: 64 bytes, vectorized) */
+                    uint8_t
+                        up = 0,
+                        *tz = t->z.data(),
+                        *fz = f.z.data(); /* (z then s: 64 bytes, vectorized) */
 
                     for (int r = 0; r < 64; r++) {
                         uint8_t v = 0;
@@ -1320,7 +1342,7 @@ static void dead(CodegenContext *e)
 
             if (i->opcode == DELETED)
                 continue;
-            if (i->rd < 29 && !(live & RB(i->rd)) && pure(i)) {
+            if (i->rd < 29 && !(live & register_bit(i->rd)) && pure(i)) {
                 i->opcode = DELETED;
                 continue;
             }
@@ -1355,7 +1377,7 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
         if ((w & 0xffc00000u) != 0xd5000000u)
             return false;
         if (d < 31) {
-            *m = RB(d);
+            *m = register_bit(d);
         } else {
             *m = 0;
         } /* msr/mrs/sys: Rt */
@@ -1363,13 +1385,13 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
     }
     /* ldr and str of a z or p register: the base alone is a general one */
     if ((w & 0x9fc0a000u) == 0x85800000u && n < 31) {
-        *m = RB(n);
+        *m = register_bit(n);
         return true;
     }
     if (!fp && (d == 31 || n == 31))
         return false;
-    *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0) | (a < 31 ? RB(a) : 0) |
-         (x < 31 ? RB(x) : 0);
+    *m = (d < 31 ? register_bit(d) : 0) | (n < 31 ? register_bit(n) : 0) |
+         (a < 31 ? register_bit(a) : 0) | (x < 31 ? register_bit(x) : 0);
     return true;
 }
 
@@ -1387,7 +1409,7 @@ uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
 
         if (i->opcode ==
             A64OpJt) { /* (OP_ALL for the clean-ups, which do not follow it; its registers are known) */
-            u |= rbt[i->rd] | RB(16) | RB(17);
+            u |= rbt[i->rd] | register_bit(16) | register_bit(17);
             continue;
         }
         if (i->opcode == A64OpWord &&
@@ -1406,7 +1428,7 @@ uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
                 w &=
                 ~CALLW; /* (a call's own clobbers are not the function's) */
         if (ro & OpAsm)
-            r &= ~(RB(18) | RB(29) | RB(30));
+            r &= ~(register_bit(18) | register_bit(29) | register_bit(30));
         if (i->rn == A64RegisterFrame)
             f |= OpfFrame;
         u |= r | w;
@@ -1425,7 +1447,8 @@ uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
 bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
 {
     const RecordRegisterMask kept =
-        RB(31) - (e->function_is_preserve_none ? RB(29) : RB(19));
+        register_bit(31) -
+        (e->function_is_preserve_none ? register_bit(29) : register_bit(19));
     const A64Record *in = e->records;
 
     rawp = e->raw.p;
@@ -1502,7 +1525,7 @@ static Fdef fclass(const A64Record *d)
 /* x16/x17 are written by records that do not say so (an immediate or an offset that does
  * not encode is built in x17, a far branch or a table goes through x16): a value in one
  * of them is only known to stay there across records that are one plain instruction */
-#define FSCR (RB(16) | RB(17))
+#define FSCR (register_bit(16) | register_bit(17))
 
 /* record i is one instruction of exactly its own registers: it cannot rebuild x16/x17 */
 static bool fplain(const A64Record *i)
@@ -1573,8 +1596,8 @@ static int32_t fdefof(CodegenContext *e, uint32_t k, int r)
     uint32_t lo = opt_scratch.bs[opt_scratch.blk[k]], n = 0;
     bool scr = false; /* a record between may have rebuilt x16/x17 */
 
-    if (r >= 29 ||
-        ((opt_scratch.la[k] & RB(r)) && !(opt_scratch.ww[k] & RB(r))))
+    if (r >= 29 || ((opt_scratch.la[k] & register_bit(r)) &&
+                    !(opt_scratch.ww[k] & register_bit(r))))
         return -1;
     for (uint32_t j = k; j-- > lo && n < 32;) {
         if (in[j].opcode == DELETED)
@@ -1582,13 +1605,14 @@ static int32_t fdefof(CodegenContext *e, uint32_t k, int r)
         n++;
         if (opt_scratch.ro[j] & OP_SLOW)
             return -1;
-        if (opt_scratch.ww[j] & RB(r)) {
-            if (opt_scratch.ww[j] == RB(r) && (!scr || !(RB(r) & FSCR))) {
+        if (opt_scratch.ww[j] & register_bit(r)) {
+            if (opt_scratch.ww[j] == register_bit(r) &&
+                (!scr || !(register_bit(r) & FSCR))) {
                 return static_cast<int32_t>(j);
             }
             return -1;
         }
-        if (opt_scratch.rr[j] & RB(r))
+        if (opt_scratch.rr[j] & register_bit(r))
             return -1;
         scr |= !fplain(&in[j]);
     }
@@ -1607,8 +1631,8 @@ static const A64Record *fwriter(CodegenContext *e, uint32_t k, int r)
         n++;
         if (opt_scratch.ro[j] & OP_SLOW)
             return nullptr;
-        if (opt_scratch.ww[j] & RB(r)) {
-            if (!scr || !(RB(r) & FSCR)) {
+        if (opt_scratch.ww[j] & register_bit(r)) {
+            if (!scr || !(register_bit(r) & FSCR)) {
                 return &e->records[j];
             }
             return nullptr;
@@ -1710,7 +1734,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 if (a >= 31 && a != Zr)
                     continue;
                 if (!fkept(e, static_cast<uint32_t>(d), k,
-                           RB(di->rn) | RB(di->rm)))
+                           register_bit(di->rn) | register_bit(di->rm)))
                     continue;
                 if (di->opcode != A64OpMadd && i->opcode == A64OpSub)
                     continue;
@@ -1729,7 +1753,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
             }
             /* (an extension into w that zero-extends serves an x reader too) */
             if (f.kind == FdNone || !fgpr(f.src) ||
-                !fkept(e, static_cast<uint32_t>(d), k, RB(f.src)) ||
+                !fkept(e, static_cast<uint32_t>(d), k, register_bit(f.src)) ||
                 (di->size != i->size &&
                  (f.kind != FdExt || di->size || (f.opt & 4))))
                 continue;
@@ -1779,7 +1803,8 @@ static bool fold1(CodegenContext *e, uint32_t k)
             ix = di->condition - 8; /* sxtw, uxtw */
         else
             return false;
-        if (!fkept(e, static_cast<uint32_t>(d), k, RB(di->rn) | RB(di->rm)))
+        if (!fkept(e, static_cast<uint32_t>(d), k,
+                   register_bit(di->rn) | register_bit(di->rm)))
             return false;
         if (i->opcode == A64OpLd) {
             i->opcode = A64OpLdx;
@@ -1817,7 +1842,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 !fgpr(f.src) ||
                 !(f.opt & 4 ? v >= INT32_MIN && v <= INT32_MAX
                             : v >= 0 && v <= UINT32_MAX) ||
-                !fkept(e, static_cast<uint32_t>(d), k, RB(f.src)) ||
+                !fkept(e, static_cast<uint32_t>(d), k, register_bit(f.src)) ||
                 in[d].rd == c)
                 continue;
             if (f.opt & 4) {
@@ -1845,10 +1870,10 @@ static bool fold1(CodegenContext *e, uint32_t k)
             lo = static_cast<uint32_t>(d2);
         }
 
-        if (!fkept(e, static_cast<uint32_t>(d), k, RB(f.src)) ||
-            !fkept(e, static_cast<uint32_t>(d2), k, RB(g.src)) ||
+        if (!fkept(e, static_cast<uint32_t>(d), k, register_bit(f.src)) ||
+            !fkept(e, static_cast<uint32_t>(d2), k, register_bit(g.src)) ||
             (opt_scratch.rr[lo == static_cast<uint32_t>(d) ? d2 : d] &
-             RB(in[lo].rd)))
+             register_bit(in[lo].rd)))
             return false;
         /* (the later definition must not read the earlier one's register: it reads its own source) */
         if (in[d].rd == g.src || in[d2].rd == f.src)
@@ -1880,7 +1905,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
 
         if ((f.kind != FdLsr && f.kind != FdAsr) || in[d].size != i->size ||
             f.sh + n > w || !fgpr(f.src) ||
-            !fkept(e, static_cast<uint32_t>(d), k, RB(f.src)))
+            !fkept(e, static_cast<uint32_t>(d), k, register_bit(f.src)))
             return false;
         *i = VCC_LITERAL(A64Record, .opcode = A64OpUbfm, .size = i->size,
                          .rd = i->rd, .rn = (uint8_t)f.src,
@@ -1917,7 +1942,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 return false;
             sg = f.kind == FdExt && (f.opt & 4);
             if (!fkept(e, static_cast<uint32_t>(d), k,
-                       RB(f.kind == FdExt ? f.src : di->rn)))
+                       register_bit(f.kind == FdExt ? f.src : di->rn)))
                 return false;
             int src = 0;
             if (f.kind == FdExt) {
@@ -1945,7 +1970,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
         if ((me.kind == FdLsr || me.kind == FdAsr) && f.kind == FdLsl &&
             me.sh >= f.sh) {
             /* (x << m) >> k: ubfx/sbfx */
-            if (!fkept(e, static_cast<uint32_t>(d), k, RB(f.src)))
+            if (!fkept(e, static_cast<uint32_t>(d), k, register_bit(f.src)))
                 return false;
             i->rn = static_cast<uint8_t>(f.src);
             i->immediate = me.sh - f.sh;
@@ -2114,8 +2139,8 @@ static void fmulk(CodegenContext *e, uint32_t k)
             continue;
         }
         /* the first record in the constant's place: a there already (live through d) */
-        if (!fkept(e, static_cast<uint32_t>(d), k, RB(a)) ||
-            !(opt_scratch.la[d] & RB(a)))
+        if (!fkept(e, static_cast<uint32_t>(d), k, register_bit(a)) ||
+            !(opt_scratch.la[d] & register_bit(a)))
             continue;
         if (sh) { /* add r, a, a, lsl n; lsl d, r, sh */
             in[d] = VCC_LITERAL(A64Record, .opcode = A64OpAdd, .size = i->size,
@@ -2212,7 +2237,9 @@ static void fbswap(CodegenContext *e, uint32_t k)
 {
     A64Record *in = e->records, *i = &in[k];
     std::array<Fbyte, FB_MAX> b;
-    uint32_t ch[FB_CHAIN], first = k, lastld = 0;
+    std::array<uint32_t, FB_CHAIN> ch;
+    uint32_t first = k;
+    uint32_t lastld = 0;
     int nb = 0, nch = 0, n = 0, lg = 0, w = i->size ? 64 : 32;
     int64_t lo = INT64_MAX;
     bool le = true, be = true;
@@ -2221,8 +2248,8 @@ static void fbswap(CodegenContext *e, uint32_t k)
     if (i->opcode != A64OpOrr || i->condition || i->rd >= 29 ||
         i->rn == i->rm || i->rn >= 31 || i->rm >= 31)
         return;
-    if (!fbytes(e, k, i->rn, 0, i->size, b.data(), &nb, ch, &nch) ||
-        !fbytes(e, k, i->rm, i->shift, i->size, b.data(), &nb, ch, &nch))
+    if (!fbytes(e, k, i->rn, 0, i->size, b.data(), &nb, ch.data(), &nch) ||
+        !fbytes(e, k, i->rm, i->shift, i->size, b.data(), &nb, ch.data(), &nch))
         return;
     n = nb;
     if (n != 2 && n != 4 && n != 8)
@@ -2279,12 +2306,12 @@ static void fbswap(CodegenContext *e, uint32_t k)
         if ((opt_scratch.ro[j] & OP_SLOW) || op == A64OpSt || op == A64OpStx ||
             op == A64OpStp || op == A64OpStlo || op == A64OpStf ||
             op == A64OpBl || op == A64OpBlr ||
-            ((opt_scratch.rr[j] | opt_scratch.ww[j]) & RB(i->rd)) ||
-            (j < lastld && (opt_scratch.ww[j] & RB(b[0].base))))
+            ((opt_scratch.rr[j] | opt_scratch.ww[j]) & register_bit(i->rd)) ||
+            (j < lastld && (opt_scratch.ww[j] & register_bit(b[0].base))))
             return;
     }
-    for (auto entry :
-         common::vspan(ch, nch)) /* (a chain load writing the base: the last) */
+    for (auto entry : common::vspan(
+             ch.data(), nch)) /* (a chain load writing the base: the last) */
         if (entry < lastld && in[entry].rd == b[0].base)
             return;
     int rd = i->rd, base = b[0].base, sz = i->size;
@@ -2296,12 +2323,13 @@ static void fbswap(CodegenContext *e, uint32_t k)
 
     if (!le && sgn) {
         for (int q = 0; q < nch && !na; q++)
-            if (ch[static_cast<size_t>(q)] > first && ch[q] < k)
+            if (ch[static_cast<size_t>(q)] > first &&
+                ch[static_cast<size_t>(q)] < k)
                 at[0] = ch[static_cast<size_t>(q)], na = 1;
         if (!na)
             return; /* (cannot happen) */
     }
-    for (auto entry : common::vspan(ch, nch)) {
+    for (auto entry : common::vspan(ch.data(), nch)) {
         in[entry].opcode = DELETED;
         opt_scratch.rr[entry] = opt_scratch.ww[entry] = 0;
     }
@@ -2337,7 +2365,7 @@ static void fbswap(CodegenContext *e, uint32_t k)
         opt_scratch.ww[j] = writes(&in[j], opt_scratch.ro[j]);
     }
     for (uint32_t j = first; j < k; j++)
-        opt_scratch.la[j] |= RB(rd);
+        opt_scratch.la[j] |= register_bit(rd);
 }
 
 static void fold(CodegenContext *e)
@@ -2474,12 +2502,12 @@ static void flags(CodegenContext *e)
             i->label < nl) {
             uint32_t *w = &ls[i->label];
 
-            if (i->opcode == A64OpAdr || lp[i->label] < k || c == NOCMP)
+            if (i->opcode == A64OpAdr || lp[i->label] < k || c == NOCMP ||
+                (*w != NOCMP - 2 && *w != MIXED &&
+                 memcmp(&in[*w], &in[c], sizeof *i)))
                 *w = MIXED;
             else if (*w == NOCMP - 2)
                 *w = c;
-            else if (*w != MIXED && memcmp(&in[*w], &in[c], sizeof *i))
-                *w = MIXED;
         }
         fall = bk == BrNone || bk == BrCond;
         if (!fall)
@@ -2515,10 +2543,10 @@ static void copies(CodegenContext *e)
             continue;
         }
         if (is_copy(&in[k])) {
-            if (!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
-                in[k].rd != 30)
+            if (!(opt_scratch.la[k] & register_bit(in[k].rd)) &&
+                in[k].rd != 29 && in[k].rd != 30)
                 in[k].opcode = DELETED; /* dead */
-            else if (TEMPS & RB(in[k].rd))
+            else if (TEMPS & register_bit(in[k].rd))
                 record_copy_forward(&scan, k,
                                     opt_scratch.be[opt_scratch.blk[k]],
                                     in[k].rd, in[k].rn);

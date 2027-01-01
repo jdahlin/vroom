@@ -1,6 +1,7 @@
 /* SARIF 2.1 output. */
 module;
 
+#include <string_view>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -18,7 +19,7 @@ namespace diag
 
 static void sarif_uri_path_append(common::Buffer *b, const char *s, size_t n)
 {
-    static constexpr char hex[] = "0123456789ABCDEF";
+    static constexpr std::string_view hex = "0123456789ABCDEF";
 
     if (n >= 2 && s[1] == ':' &&
         port::path_is_absolute(s)) { /* C:/dir: file:///C:/dir (RFC 8089) */
@@ -34,9 +35,9 @@ static void sarif_uri_path_append(common::Buffer *b, const char *s, size_t n)
             (c >= '0' && c <= '9') || strchr("-._~/", c))
             common::buffer_append(b, &s[i], 1);
         else {
-            char e[3] = {'%', hex[c >> 4], hex[c & 15]};
+            std::array<char, 3> e = {'%', hex[c >> 4], hex[c & 15]};
 
-            common::buffer_append(b, e, 3);
+            common::buffer_append(b, e.data(), 3);
         }
     }
 }

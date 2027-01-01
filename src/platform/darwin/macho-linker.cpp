@@ -104,7 +104,8 @@ static constexpr uint32_t MhMagic64 = 0xfeedfacf, CpuArm64 = 0x0100000c,
                           RTlvpPageoff12 = 9, RAddend = 10;
 
 struct MachoSectionHeader {
-    char section_name[16], segment_name[16];
+    std::array<char, 16> section_name;
+    std::array<char, 16> segment_name;
     uint64_t address, size;
     uint32_t offset, align, relocations_offset, relocation_count, flags,
         reserved1, reserved2, reserved3;
@@ -152,7 +153,8 @@ constexpr int OrdinalWeakLookup =
 static constexpr int SegText = 0, SegDataConst = 1, SegData = 2,
                      SegLinkedit = 3, MachoSegmentCount = 4;
 struct MachoOutputSection {
-    char segment_name[16], name[16];
+    std::array<char, 16> segment_name;
+    std::array<char, 16> name;
     int segment_index;
     uint32_t flags, align; /* align: bytes */
     uint64_t size, address, file_offset;
@@ -261,7 +263,7 @@ static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
     VFORMAT(2, 3);
 static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
@@ -281,13 +283,13 @@ static uint32_t macho_output_section_get(MachoContext *ctx, const char *seg,
                                          const char *name, uint32_t flags)
 {
     for (uint32_t i = 0; i < ctx->output_sections.size(); i++)
-        if (!strncmp(ctx->output_sections[i].segment_name, seg, 16) &&
-            !strncmp(ctx->output_sections[i].name, name, 16))
+        if (!strncmp(ctx->output_sections[i].segment_name.data(), seg, 16) &&
+            !strncmp(ctx->output_sections[i].name.data(), name, 16))
             return i;
     MachoOutputSection added{};
     MachoOutputSection *o = &added;
-    strncpy(o->segment_name, seg, 16);
-    strncpy(o->name, name, 16);
+    strncpy(o->segment_name.data(), seg, 16);
+    strncpy(o->name.data(), name, 16);
     o->flags = flags;
     o->align = 1;
     uint32_t t = flags & 0xff;
@@ -558,7 +560,7 @@ static bool macho_object_read(MachoContext *ctx, MachoObject *o)
             o->symbols = static_cast<const MachoNlist *>(
                 static_cast<const void *>(b + symoff));
             o->symbol_count = nsyms;
-            o->string_table = reinterpret_cast<const char *>(b) + stroff;
+            o->string_table = common::object_at<const char>(b) + stroff;
             o->string_table_size = strsize;
         } else if (cmd == ld::LcBuildVersion) {
             o->minimum_os_version = macho_u32_load(lc + 12);
@@ -572,14 +574,14 @@ static bool macho_object_read(MachoContext *ctx, MachoObject *o)
                   t == ld::SThreadLocalZerofill;
         if (!zf && static_cast<uint64_t>(x->offset) + x->size > o->size) {
             macho_error_report(ctx, "%s: section %.16s out of range", o->path,
-                               x->section_name);
+                               x->section_name.data());
             return false;
         }
         if (static_cast<uint64_t>(x->relocations_offset) +
                 static_cast<uint64_t>(x->relocation_count) * 8 >
             o->size) {
             macho_error_report(ctx, "%s: relocations of %.16s out of range",
-                               o->path, x->section_name);
+                               o->path, x->section_name.data());
             return false;
         }
     }
@@ -717,15 +719,16 @@ static void macho_page21_store(MachoContext *ctx, uint8_t *loc, uint64_t s,
     if (d < -(1 << 20) || d >= (1 << 20))
         macho_error_report(ctx, "%s: ADRP out of range", path);
     uint32_t ins = macho_u32_load(loc) & ~(0x60000000u | 0x00ffffe0u);
-    vbytes_store_u32(loc, ins | static_cast<uint32_t>(d & 3) << 29 |
-                              static_cast<uint32_t>((d >> 2) & 0x7ffff) << 5);
+    common::vbytes_store_u32(loc, ins | static_cast<uint32_t>(d & 3) << 29 |
+                                      static_cast<uint32_t>((d >> 2) & 0x7ffff)
+                                          << 5);
 }
 static void macho_lo12_store(uint8_t *loc, uint64_t s)
 {
     uint32_t ins = macho_u32_load(loc);
     int sh = macho_load_store_scale(ins);
     uint32_t imm = static_cast<uint32_t>(s & 0xfff) >> sh;
-    vbytes_store_u32(loc, (ins & ~(0xfffu << 10)) | imm << 10);
+    common::vbytes_store_u32(loc, (ins & ~(0xfffu << 10)) | imm << 10);
 }
 
 /* the output address of an address inside the object's section number (from 1);
@@ -769,7 +772,7 @@ static void macho_difference_store(MachoContext *ctx, const MachoObject *o,
     if (value < INT32_MIN || value > INT32_MAX)
         macho_error_report(ctx, "%s: a 4-byte difference is out of range",
                            o->path);
-    vbytes_store_u32(loc, static_cast<uint32_t>(value));
+    common::vbytes_store_u32(loc, static_cast<uint32_t>(value));
 }
 
 /* pass over all relocations: kind 0 scans (stubs, GOT slots, fixups), 1 applies */
@@ -805,7 +808,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                 uint32_t ext = (info >> 27) & 1, type = info >> 28;
                 if (static_cast<int32_t>(a) < 0 || a + (1u << len) > x->size) {
                     macho_error_report(ctx, "%s: relocation outside %.16s",
-                                       o->path, x->section_name);
+                                       o->path, x->section_name.data());
                     continue;
                 }
                 if (type == ld::RAddend) {
@@ -877,7 +880,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if (os->zerofill) {
                         macho_error_report(
                             ctx, "%s: a relocation in zerofill section %.16s",
-                            o->path, x->section_name);
+                            o->path, x->section_name.data());
                         break;
                     }
                     int64_t inplace = 0;
@@ -946,7 +949,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if ((d & 3) || d < -(1ll << 27) || d >= (1ll << 27))
                         macho_error_report(ctx, "%s: branch out of range",
                                            o->path);
-                    vbytes_store_u32(
+                    common::vbytes_store_u32(
                         loc, (macho_u32_load(loc) & 0xfc000000u) |
                                  (static_cast<uint32_t>(d >> 2) & 0x03ffffffu));
                     break;
@@ -1012,7 +1015,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                             break;
                         }
                         uint32_t rt = ins & 0x1f, rn = (ins >> 5) & 0x1f;
-                        vbytes_store_u32(
+                        common::vbytes_store_u32(
                             loc, 0x91000000u | rt | rn << 5 |
                                      static_cast<uint32_t>(
                                          (t.address +
@@ -1043,7 +1046,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                                 break;
                             }
                             uint32_t rt = ins & 0x1f, rn = (ins >> 5) & 0x1f;
-                            vbytes_store_u32(
+                            common::vbytes_store_u32(
                                 loc,
                                 0x91000000u | rt | rn << 5 |
                                     static_cast<uint32_t>(t.address & 0xfff)
@@ -1078,7 +1081,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         8ull * slot;
                     int32_t in_place = 0;
                     memcpy(&in_place, o->file_bytes + x->offset + a, 4);
-                    vbytes_store_u32(
+                    common::vbytes_store_u32(
                         loc, static_cast<uint32_t>(
                                  entry - p + static_cast<uint64_t>(a_value) +
                                  static_cast<uint64_t>(int64_t{in_place})));
@@ -1088,7 +1091,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if (!pass)
                         macho_error_report(
                             ctx, "%s: unsupported relocation type %u in %.16s",
-                            o->path, type, x->section_name);
+                            o->path, type, x->section_name.data());
                 }
             }
         }
@@ -1134,7 +1137,7 @@ static void macho_frames_collect(const MachoObject *o,
 {
     for (uint32_t s = 0; s < o->section_count; s++) {
         const MachoSectionHeader *x = &o->sections[s];
-        if (strncmp(x->section_name, "__eh_frame", 16) != 0)
+        if (strncmp(x->section_name.data(), "__eh_frame", 16) != 0)
             continue;
         const uint8_t *bytes = o->file_bytes + x->offset;
         const auto *relocations = static_cast<const MachoRelocation *>(
@@ -1202,8 +1205,8 @@ static void macho_object_unwind_collect(MachoContext *ctx, uint32_t object)
     bool frames_collected = false;
     for (uint32_t s = 0; s < o->section_count; s++) {
         const MachoSectionHeader *x = &o->sections[s];
-        if (strncmp(x->segment_name, "__LD", 16) != 0 ||
-            strncmp(x->section_name, "__compact_unwind", 16) != 0)
+        if (strncmp(x->segment_name.data(), "__LD", 16) != 0 ||
+            strncmp(x->section_name.data(), "__compact_unwind", 16) != 0)
             continue;
         const uint8_t *bytes = o->file_bytes + x->offset;
         const auto *relocations = static_cast<const MachoRelocation *>(
@@ -1471,11 +1474,12 @@ static uint64_t macho_boundary_address(const MachoContext *ctx,
     uint64_t segment_low = UINT64_MAX;
     for (const MachoOutputSection &os : ctx->output_sections) {
         if (!os.size ||
-            strnlen(os.segment_name, 16) != boundary.segment_length ||
-            strncmp(os.segment_name, boundary.segment, boundary.segment_length))
+            strnlen(os.segment_name.data(), 16) != boundary.segment_length ||
+            strncmp(os.segment_name.data(), boundary.segment,
+                    boundary.segment_length))
             continue;
         common::keep_min(segment_low, os.address);
-        if (boundary.section && strncmp(os.name, boundary.section, 16))
+        if (boundary.section && strncmp(os.name.data(), boundary.section, 16))
             continue;
         common::keep_min(low, os.address);
         common::keep_max(high, os.address + os.size);
@@ -1759,8 +1763,8 @@ static std::string_view macho_debug_section(const MachoObject *o,
 {
     for (const MachoSectionHeader &x :
          common::vspan(o->sections, o->section_count))
-        if (!strncmp(x.segment_name, "__DWARF", 16) &&
-            !strncmp(x.section_name, name, 16))
+        if (!strncmp(x.segment_name.data(), "__DWARF", 16) &&
+            !strncmp(x.section_name.data(), name, 16))
             return ld::text_part({static_cast<const char *>(
                                       static_cast<const void *>(o->file_bytes)),
                                   o->size},
@@ -2398,6 +2402,31 @@ int macho_link(const LinkRequest &request, port::Dir dirfd,
     return macho_link_run(ctx, asked, dirfd);
 }
 
+/* an LC_SEGMENT_64, which its sections follow */
+struct SegmentCommand {
+    const char *name;
+    uint64_t address, size, file_offset, file_size;
+    uint32_t maximum_protection, initial_protection, section_count, flags;
+};
+
+static void segment_command_append(common::Buffer *b, const SegmentCommand &s)
+{
+    std::array<char, 16> name{};
+
+    memcpy(name.data(), s.name, std::min(strlen(s.name), name.size()));
+    common::buffer_value_append<uint32_t>(b, ld::LcSegment64);
+    common::buffer_value_append<uint32_t>(b, 72 + 80 * s.section_count);
+    common::buffer_append(b, name.data(), name.size());
+    common::buffer_value_append<uint64_t>(b, s.address);
+    common::buffer_value_append<uint64_t>(b, s.size);
+    common::buffer_value_append<uint64_t>(b, s.file_offset);
+    common::buffer_value_append<uint64_t>(b, s.file_size);
+    common::buffer_value_append<uint32_t>(b, s.maximum_protection);
+    common::buffer_value_append<uint32_t>(b, s.initial_protection);
+    common::buffer_value_append<uint32_t>(b, s.section_count);
+    common::buffer_value_append<uint32_t>(b, s.flags);
+}
+
 static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
                           port::Dir dirfd)
 {
@@ -2541,18 +2570,18 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             if ((x->flags & 0xff) == ld::SThreadLocalVariables)
                 ctx->has_tlv = true;
             if ((x->flags & ld::SAttrDebug) ||
-                !strncmp(x->segment_name, "__LD", 16) ||
-                !strncmp(x->segment_name, "__DWARF", 16))
+                !strncmp(x->segment_name.data(), "__LD", 16) ||
+                !strncmp(x->segment_name.data(), "__DWARF", 16))
                 continue;
-            if (strncmp(x->segment_name, "__TEXT", 16) &&
-                strncmp(x->segment_name, "__DATA", 16)) {
-                macho_error_report(ctx,
-                                   "%s: section %.16s,%.16s is not supported",
-                                   o->path, x->segment_name, x->section_name);
+            if (strncmp(x->segment_name.data(), "__TEXT", 16) &&
+                strncmp(x->segment_name.data(), "__DATA", 16)) {
+                macho_error_report(
+                    ctx, "%s: section %.16s,%.16s is not supported", o->path,
+                    x->segment_name.data(), x->section_name.data());
                 continue;
             }
-            uint32_t osi = macho_output_section_get(ctx, x->segment_name,
-                                                    x->section_name, x->flags);
+            uint32_t osi = macho_output_section_get(
+                ctx, x->segment_name.data(), x->section_name.data(), x->flags);
             MachoOutputSection *os = &ctx->output_sections[osi];
             uint32_t al = 0;
             if (x->align < 16) {
@@ -2757,20 +2786,22 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
                              (ctx->libraries.size() + ctx->rpaths.size() + 1));
 
     /* layout */
-    uint64_t addr = ctx->image_base + 32 + sizeofcmds + ctx->header_padding,
-             segstart[ld::MachoSegmentCount], segend[ld::MachoSegmentCount],
-             segfile[ld::MachoSegmentCount], segfilesz[ld::MachoSegmentCount];
+    uint64_t addr = ctx->image_base + 32 + sizeofcmds + ctx->header_padding;
+    std::array<uint64_t, ld::MachoSegmentCount> segstart;
+    std::array<uint64_t, ld::MachoSegmentCount> segend;
+    std::array<uint64_t, ld::MachoSegmentCount> segfile;
+    std::array<uint64_t, ld::MachoSegmentCount> segfilesz;
     uint64_t fileoff = 0;
     segstart[ld::SegText] = ctx->image_base;
     segfile[ld::SegText] = 0;
     for (int seg = 0; seg < ld::SegLinkedit; seg++) {
         if (seg > ld::SegText) {
-            segstart[seg] = addr =
+            segstart[static_cast<size_t>(seg)] = addr =
                 common::align_up_power(addr, MACHO_PAGE_SIZE);
-            segfile[seg] = fileoff =
+            segfile[static_cast<size_t>(seg)] = fileoff =
                 common::align_up_power(fileoff, MACHO_PAGE_SIZE);
         }
-        uint64_t fend = segstart[seg];
+        uint64_t fend = segstart[static_cast<size_t>(seg)];
         for (auto entry : common::vspan(order, nord)) {
             MachoOutputSection *os = &ctx->output_sections[entry];
             if (os->segment_index != seg)
@@ -2780,35 +2811,42 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             if (os->zerofill) {
                 os->file_offset = 0;
             } else {
-                os->file_offset = segfile[seg] + (addr - segstart[seg]);
+                os->file_offset = segfile[static_cast<size_t>(seg)] +
+                                  (addr - segstart[static_cast<size_t>(seg)]);
             }
             addr += os->size;
             if (!os->zerofill)
                 fend = addr;
         }
-        segend[seg] = common::align_up_power(addr, MACHO_PAGE_SIZE);
+        segend[static_cast<size_t>(seg)] =
+            common::align_up_power(addr, MACHO_PAGE_SIZE);
         if (seg == ld::SegText) {
-            segend[seg] = common::align_up_power(addr, MACHO_PAGE_SIZE);
-            segfilesz[seg] = segend[seg] - segstart[seg];
+            segend[static_cast<size_t>(seg)] =
+                common::align_up_power(addr, MACHO_PAGE_SIZE);
+            segfilesz[static_cast<size_t>(seg)] =
+                segend[static_cast<size_t>(seg)] -
+                segstart[static_cast<size_t>(seg)];
         } else {
             if (segpresent[static_cast<size_t>(seg)] &&
                 fend > segstart[static_cast<size_t>(seg)]) {
-                segfilesz[seg] = common::align_up_power(fend - segstart[seg],
-                                                        MACHO_PAGE_SIZE);
+                segfilesz[static_cast<size_t>(seg)] = common::align_up_power(
+                    fend - segstart[static_cast<size_t>(seg)], MACHO_PAGE_SIZE);
             } else {
-                segfilesz[seg] = 0;
+                segfilesz[static_cast<size_t>(seg)] = 0;
             }
         }
         if (seg == ld::SegText)
-            fileoff = segfilesz[seg];
-        else if (!segfilesz[seg])
-            segfile[seg] =
+            fileoff = segfilesz[static_cast<size_t>(seg)];
+        else if (!segfilesz[static_cast<size_t>(seg)])
+            segfile[static_cast<size_t>(seg)] =
                 0; /* no bytes in the file: the next segment starts where this one would have */
         else
-            fileoff = segfile[seg] + segfilesz[seg];
+            fileoff = segfile[static_cast<size_t>(seg)] +
+                      segfilesz[static_cast<size_t>(seg)];
         if (!segpresent[static_cast<size_t>(seg)]) {
-            segend[seg] = segstart[seg];
-            addr = segstart[seg];
+            segend[static_cast<size_t>(seg)] =
+                segstart[static_cast<size_t>(seg)];
+            addr = segstart[static_cast<size_t>(seg)];
         }
     }
     segstart[ld::SegLinkedit] = common::align_up_power(addr, MACHO_PAGE_SIZE);
@@ -2888,14 +2926,14 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
     uint64_t cf_off = 0;
     {
         common::Buffer cf = {};
-        uint32_t segidx[ld::MachoSegmentCount +
-                        1]; /* LC_SEGMENT ordinal of each of our segments */
+        std::array<uint32_t, ld::MachoSegmentCount + 1>
+            segidx; /* LC_SEGMENT ordinal of each of our segments */
         uint32_t si = first_segment;
         for (int s = 0; s < ld::MachoSegmentCount; s++) {
             if (segpresent[static_cast<size_t>(s)]) {
-                segidx[s] = si++;
+                segidx[static_cast<size_t>(s)] = si++;
             } else {
-                segidx[s] = MACHO_NONE;
+                segidx[static_cast<size_t>(s)] = MACHO_NONE;
             }
         }
         /* header (28 bytes), padded to 32 */
@@ -2910,7 +2948,8 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
         for (int s = ld::SegDataConst; s <= ld::SegData; s++) {
             if (!segpresent[static_cast<size_t>(s)])
                 continue;
-            uint64_t lo = segstart[s], hi = segend[s];
+            uint64_t lo = segstart[static_cast<size_t>(s)],
+                     hi = segend[static_cast<size_t>(s)];
             uint32_t first = 0;
             while (first < ctx->fixups.size() &&
                    ctx->fixups[first].address < lo)
@@ -2919,7 +2958,8 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
                 continue;
             common::buffer_align(&cf, 4);
             auto info_off = static_cast<uint32_t>(cf.n - starts_off);
-            memcpy(cf.p + seginfo_at + 4 * segidx[s], &info_off, 4);
+            memcpy(cf.p + seginfo_at + 4 * segidx[static_cast<size_t>(s)],
+                   &info_off, 4);
             auto pages = static_cast<uint16_t>((hi - lo) / MACHO_PAGE_SIZE);
             uint32_t sz = 22 + 2 * pages;
             common::buffer_value_append<uint32_t>(&cf, sz);
@@ -3066,26 +3106,9 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
                                       0};
         common::buffer_append(&lc, mh.data(), sizeof mh);
     }
-#define MACHO_SEGMENT_COMMAND_WRITE(name, vmaddr, vmsize, fo, fs, maxp, initp, \
-                                    nsec, fl)                                  \
-    do {                                                                       \
-        char sn[16] = {0};                                                     \
-        strncpy(sn, name, 16);                                                 \
-        common::buffer_value_append<uint32_t>(&lc, ld::LcSegment64);           \
-        common::buffer_value_append<uint32_t>(&lc, 72 + 80 * (nsec));          \
-        common::buffer_append(&lc, sn, 16);                                    \
-        common::buffer_value_append<uint64_t>(&lc, vmaddr);                    \
-        common::buffer_value_append<uint64_t>(&lc, vmsize);                    \
-        common::buffer_value_append<uint64_t>(&lc, fo);                        \
-        common::buffer_value_append<uint64_t>(&lc, fs);                        \
-        common::buffer_value_append<uint32_t>(&lc, maxp);                      \
-        common::buffer_value_append<uint32_t>(&lc, initp);                     \
-        common::buffer_value_append<uint32_t>(&lc, nsec);                      \
-        common::buffer_value_append<uint32_t>(&lc, fl);                        \
-    } while (0)
     if (is_program)
-        MACHO_SEGMENT_COMMAND_WRITE("__PAGEZERO", 0, ctx->image_base, 0, 0, 0,
-                                    0, 0, 0);
+        segment_command_append(&lc,
+                               {.name = "__PAGEZERO", .size = ctx->image_base});
     static std::array<const char *, ld::MachoSegmentCount> segnames = {
         "__TEXT", "__DATA_CONST", "__DATA", "__LINKEDIT"};
     for (int s = 0; s < ld::SegLinkedit; s++) {
@@ -3097,18 +3120,23 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
         } else {
             prot = 3;
         }
-        MACHO_SEGMENT_COMMAND_WRITE(segnames[static_cast<size_t>(s)],
-                                    segstart[static_cast<size_t>(s)],
-                                    segend[s] - segstart[s], segfile[s],
-                                    segfilesz[static_cast<size_t>(s)], prot,
-                                    prot, nsegsecs[static_cast<size_t>(s)],
-                                    s == ld::SegDataConst ? 0x10u : 0u);
+        segment_command_append(
+            &lc, {.name = segnames[static_cast<size_t>(s)],
+                  .address = segstart[static_cast<size_t>(s)],
+                  .size = segend[static_cast<size_t>(s)] -
+                          segstart[static_cast<size_t>(s)],
+                  .file_offset = segfile[static_cast<size_t>(s)],
+                  .file_size = segfilesz[static_cast<size_t>(s)],
+                  .maximum_protection = prot,
+                  .initial_protection = prot,
+                  .section_count = nsegsecs[static_cast<size_t>(s)],
+                  .flags = s == ld::SegDataConst ? 0x10u : 0u});
         for (auto entry : common::vspan(order, nord)) {
             MachoOutputSection *os = &ctx->output_sections[entry];
             if (os->segment_index != s)
                 continue;
-            common::buffer_append(&lc, os->name, 16);
-            common::buffer_append(&lc, os->segment_name, 16);
+            common::buffer_append(&lc, os->name.data(), 16);
+            common::buffer_append(&lc, os->segment_name.data(), 16);
             common::buffer_value_append<uint64_t>(&lc, os->address);
             common::buffer_value_append<uint64_t>(&lc, os->size);
             common::buffer_value_append<uint32_t>(
@@ -3121,13 +3149,8 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             common::buffer_value_append<uint32_t>(&lc, 0);
             common::buffer_value_append<uint32_t>(&lc, os->flags);
             uint32_t selected_2 = 0;
-            if (entry == ctx->stubs_section) {
-                selected_2 = 0;
-            } else if (entry == ctx->got_section) {
+            if (entry == ctx->got_section)
                 selected_2 = ctx->stub_globals.size();
-            } else {
-                selected_2 = 0;
-            }
             common::buffer_value_append<uint32_t>(&lc, selected_2);
             uint32_t selected_3 = 0;
             if (entry == ctx->stubs_section) {
@@ -3139,10 +3162,14 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             common::buffer_value_append<uint32_t>(&lc, 0);
         }
     }
-    MACHO_SEGMENT_COMMAND_WRITE(
-        "__LINKEDIT", segstart[ld::SegLinkedit],
-        common::align_up_power(le_size, MACHO_PAGE_SIZE),
-        segfile[ld::SegLinkedit], le_size, 1, 1, 0, 0);
+    segment_command_append(
+        &lc, {.name = "__LINKEDIT",
+              .address = segstart[ld::SegLinkedit],
+              .size = common::align_up_power(le_size, MACHO_PAGE_SIZE),
+              .file_offset = segfile[ld::SegLinkedit],
+              .file_size = le_size,
+              .maximum_protection = 1,
+              .initial_protection = 1});
     if (ctx->file_type == ld::MhDylib)
         macho_dylib_command_append(&lc, ld::LcIdDylib, ctx->install_name,
                                    ctx->library_version,
@@ -3278,12 +3305,12 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
                            12ull * k,
                  s_value = ctx->output_sections[ctx->got_section].address +
                            8ull * ctx->globals[ctx->stub_globals[k]].got_slot;
-        vbytes_store_u32(p, 0x90000010u);
+        common::vbytes_store_u32(p, 0x90000010u);
         macho_page21_store(ctx, p, s_value, p_value, "<stubs>");
-        vbytes_store_u32(
+        common::vbytes_store_u32(
             p + 4, 0xf9400210u | static_cast<uint32_t>((s_value & 0xfff) >> 3)
                                      << 10);
-        vbytes_store_u32(p + 8, 0xd61f0200u);
+        common::vbytes_store_u32(p + 8, 0xd61f0200u);
     }
     macho_relocations_process(ctx, 1, img);
     macho_unwind_write(ctx, img);
@@ -3318,9 +3345,10 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
         else
             w = next << 51 | uint64_t{f->high} << 36 |
                 ((f->value - ctx->image_base) & ((1ull << 36) - 1));
-        vbytes_store_u64(img + ctx->output_sections[osi].file_offset +
-                             (f->address - ctx->output_sections[osi].address),
-                         w);
+        common::vbytes_store_u64(
+            img + ctx->output_sections[osi].file_offset +
+                (f->address - ctx->output_sections[osi].address),
+            w);
     }
     memcpy(img + segfile[ld::SegLinkedit], le.p, le.n);
     common::buffer_release(&le);
@@ -3340,35 +3368,38 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
     /* ad-hoc linker signature */
     {
         uint8_t *sg = img + segfile[ld::SegLinkedit] + sig_off;
-        vbytes_store_u32_be(sg, 0xfade0cc0);
-        vbytes_store_u32_be(sg + 4, sig_size);
-        vbytes_store_u32_be(sg + 8, 1);
-        vbytes_store_u32_be(sg + 12, 0); /* CSSLOT_CODEDIRECTORY */
-        vbytes_store_u32_be(sg + 16, 20);
+        common::vbytes_store_u32_be(sg, 0xfade0cc0);
+        common::vbytes_store_u32_be(sg + 4, sig_size);
+        common::vbytes_store_u32_be(sg + 8, 1);
+        common::vbytes_store_u32_be(sg + 12, 0); /* CSSLOT_CODEDIRECTORY */
+        common::vbytes_store_u32_be(sg + 16, 20);
         uint8_t *cd = sg + 20;
         uint32_t idlen = static_cast<uint32_t>(strlen(ident)) + 1;
-        vbytes_store_u32_be(cd, 0xfade0c02);
-        vbytes_store_u32_be(cd + 4, cd_size);
-        vbytes_store_u32_be(cd + 8, 0x20400);
-        vbytes_store_u32_be(cd + 12, 0x20002); /* CS_ADHOC | CS_LINKER_SIGNED */
-        vbytes_store_u32_be(cd + 16, 88 + idlen); /* hashOffset */
-        vbytes_store_u32_be(cd + 20, 88);         /* identOffset */
-        vbytes_store_u32_be(cd + 24, 0);          /* nSpecialSlots */
-        vbytes_store_u32_be(cd + 28, nslots);
-        vbytes_store_u32_be(cd + 32, static_cast<uint32_t>(code_limit));
-        cd[36] = 32;                                        /* hashSize */
-        cd[37] = 2;                                         /* SHA-256 */
-        cd[38] = 0;                                         /* platform */
-        cd[39] = 12;                                        /* 4 KiB pages */
-        vbytes_store_u32_be(cd + 40, 0);                    /* spare2 */
-        vbytes_store_u32_be(cd + 44, 0);                    /* scatterOffset */
-        vbytes_store_u32_be(cd + 48, 0);                    /* teamOffset */
-        vbytes_store_u32_be(cd + 52, 0);                    /* spare3 */
-        vbytes_store_u64_be(cd + 56, 0);                    /* codeLimit64 */
-        vbytes_store_u64_be(cd + 64, segfile[ld::SegText]); /* execSegBase */
-        vbytes_store_u64_be(cd + 72, segfilesz[ld::SegText]); /* execSegLimit */
+        common::vbytes_store_u32_be(cd, 0xfade0c02);
+        common::vbytes_store_u32_be(cd + 4, cd_size);
+        common::vbytes_store_u32_be(cd + 8, 0x20400);
+        common::vbytes_store_u32_be(cd + 12,
+                                    0x20002); /* CS_ADHOC | CS_LINKER_SIGNED */
+        common::vbytes_store_u32_be(cd + 16, 88 + idlen); /* hashOffset */
+        common::vbytes_store_u32_be(cd + 20, 88);         /* identOffset */
+        common::vbytes_store_u32_be(cd + 24, 0);          /* nSpecialSlots */
+        common::vbytes_store_u32_be(cd + 28, nslots);
+        common::vbytes_store_u32_be(cd + 32, static_cast<uint32_t>(code_limit));
+        cd[36] = 32;                             /* hashSize */
+        cd[37] = 2;                              /* SHA-256 */
+        cd[38] = 0;                              /* platform */
+        cd[39] = 12;                             /* 4 KiB pages */
+        common::vbytes_store_u32_be(cd + 40, 0); /* spare2 */
+        common::vbytes_store_u32_be(cd + 44, 0); /* scatterOffset */
+        common::vbytes_store_u32_be(cd + 48, 0); /* teamOffset */
+        common::vbytes_store_u32_be(cd + 52, 0); /* spare3 */
+        common::vbytes_store_u64_be(cd + 56, 0); /* codeLimit64 */
+        common::vbytes_store_u64_be(cd + 64,
+                                    segfile[ld::SegText]); /* execSegBase */
+        common::vbytes_store_u64_be(cd + 72,
+                                    segfilesz[ld::SegText]); /* execSegLimit */
         /* CS_EXECSEG_MAIN_BINARY */
-        vbytes_store_u64_be(cd + 80, uint64_t{is_program});
+        common::vbytes_store_u64_be(cd + 80, uint64_t{is_program});
         memcpy(cd + 88, ident, idlen);
         uint8_t *h = cd + 88 + idlen;
         for (uint32_t p = 0; p < nslots; p++) {

@@ -110,7 +110,8 @@ cd src && cmake --workflow --preset x86         # what one CI job runs
 
 An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the marker.
 It is a line in the test, never a row of a list: `vtest --list-xfails [TEXT]` finds them.  No
-`.tsv` files and no baselines of failures or violations (`doc/STYLE.md`, "Files").
+`.tsv` files and no baselines of failures or violations (`doc/STYLE.md`, "Files"):
+`vtest --check list-files` refuses them.
 
 ## Working
 - A change that a user can see updates `doc/manual/` in the same pull request: a new option,

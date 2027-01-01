@@ -19,6 +19,7 @@
 #ifndef VCC_COMMON_LEB128_H
 #define VCC_COMMON_LEB128_H
 
+#include <array>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -121,16 +122,16 @@ inline bool leb128_signed_load(const uint8_t **p, const uint8_t *end,
 
 inline size_t leb128_unsigned_length(uint64_t v)
 {
-    uint8_t scratch[10];
+    std::array<uint8_t, 10> scratch;
 
-    return common::leb128_unsigned_store(scratch, v);
+    return common::leb128_unsigned_store(scratch.data(), v);
 }
 
 inline size_t leb128_signed_length(int64_t v)
 {
-    uint8_t scratch[10];
+    std::array<uint8_t, 10> scratch;
 
-    return common::leb128_signed_store(scratch, v);
+    return common::leb128_signed_store(scratch.data(), v);
 }
 
 } // namespace common

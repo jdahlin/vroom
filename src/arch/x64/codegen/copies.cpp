@@ -19,7 +19,6 @@ extern "C++" {
 namespace codegen
 {
 
-#define X_COPY_BIT(r) (UINT64_C(1) << (r))
 #define X_COPY_DELETED UINT8_C(0xff)
 
 /* Only ordinary explicit GPR reads are rewritable. In particular, CL shifts,
@@ -36,7 +35,6 @@ static unsigned x64_copy_fields(const Record *i)
         return 0;
     }
     case X64OpLdx:
-        return (1u << 1) | (1u << 3);
     case X64OpTestm:
         return (1u << 1) | (1u << 3);
     case X64OpStx:
@@ -104,7 +102,7 @@ static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
     /* A partial write or tied result may read bits not represented by an
 	 * independent operand. Do not redirect that register's identity.
 	 */
-    if (x64_record_effects(e, i).defines & X_COPY_BIT(from))
+    if (x64_record_effects(e, i).defines & register_bit(from))
         return false;
     bool found = false;
     for (unsigned f = 1; f <= 3; f++) {
@@ -114,7 +112,7 @@ static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
                 i->registers[f] = to;
         }
     }
-    if (apply && (x64_record_effects(e, i).used & X_COPY_BIT(from)))
+    if (apply && (x64_record_effects(e, i).used & register_bit(from)))
         VBUG("x64 copies: a record still reads the copy that is taken away");
     return found;
 }
@@ -269,11 +267,11 @@ bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
         return false;
     uint64_t address = 0;
     if (load.registers[1] < Xmm0)
-        address |= X_COPY_BIT(load.registers[1]);
+        address |= register_bit(load.registers[1]);
     if (load.registers[1] == X64RegisterFrame)
-        address |= X_COPY_BIT(Rsp);
+        address |= register_bit(Rsp);
     if (indexed)
-        address |= X_COPY_BIT(load.registers[3]);
+        address |= register_bit(load.registers[3]);
 
     for (uint32_t j = k + 1;
          j < x->record_count && j <= k + load_operand_window; j++) {
@@ -310,7 +308,7 @@ bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
         if (f.branch != RecordBranchNone ||
             (f.flags & (RecordEffectLabel | RecordEffectBarrier |
                         RecordEffectCall | RecordEffectStore)) ||
-            ((f.used | f.defines) & X_COPY_BIT(r)) || (f.defines & address))
+            ((f.used | f.defines) & register_bit(r)) || (f.defines & address))
             return false;
     }
     return false;
@@ -358,19 +356,19 @@ bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     }
     const bool reload = !indexed && load->shift != X64LoadDiesAtReader;
     const bool dies = indexed || load->shift != X64LoadReloads;
-    uint64_t bit = X_COPY_BIT(r);
-    uint64_t frame = X_COPY_BIT(Rbp) | X_COPY_BIT(Rsp);
+    uint64_t bit = register_bit(r);
+    uint64_t frame = register_bit(Rbp) | register_bit(Rsp);
     uint64_t address = 0;
     /* (through any other register: nothing before the reader may write that one) */
     const bool slot = !indexed && (load->registers[1] == Rbp ||
                                    load->registers[1] == X64RegisterFrame);
 
     if (load->registers[1] == X64RegisterFrame)
-        address = X_COPY_BIT(Rsp);
+        address = register_bit(Rsp);
     if (!slot && load->registers[1] != X64RegisterFrame)
-        address = X_COPY_BIT(load->registers[1]);
+        address = register_bit(load->registers[1]);
     if (indexed)
-        address |= X_COPY_BIT(load->registers[3]);
+        address |= register_bit(load->registers[3]);
 
     for (uint32_t j = k + 1;
          j < x->record_count && j <= k + load_operand_window; j++) {
@@ -593,8 +591,8 @@ bool x64_extension_test_fold_at(CodegenContext *e, uint32_t k)
         if (f.branch != RecordBranchNone ||
             (f.flags &
              (RecordEffectLabel | RecordEffectBarrier | RecordEffectCall)) ||
-            ((f.used | f.defines) & X_COPY_BIT(r)) ||
-            (f.defines & X_COPY_BIT(from)))
+            ((f.used | f.defines) & register_bit(r)) ||
+            (f.defines & register_bit(from)))
             return false;
     }
     return false;

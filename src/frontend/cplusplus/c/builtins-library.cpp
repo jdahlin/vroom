@@ -136,8 +136,8 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
         c->o->target != pp::PpWinArm64)
         return 0;
     if (target_is_x86_64(c)
-            ? !x86_feature_has(x86_features_get(c, c->fn),
-                               single ? X86_FEATURE_SSE : X86_FEATURE_SSE2)
+            ? !x64::x86_feature_has(x86_features_get(c, c->fn),
+                                    single ? X86_FEATURE_SSE : X86_FEATURE_SSE2)
             : c->o->general_regs_only) {
         report_error(c, loc, "%s floating point is not supported",
                      "-mgeneral-regs-only:");
@@ -229,8 +229,8 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
             return 0;
     }
     if (target_is_x86_64(c)
-            ? !x86_feature_has(x86_features_get(c, c->fn),
-                               single ? X86_FEATURE_SSE : X86_FEATURE_SSE2)
+            ? !x64::x86_feature_has(x86_features_get(c, c->fn),
+                                    single ? X86_FEATURE_SSE : X86_FEATURE_SSE2)
             : c->o->general_regs_only) {
         report_error(c, loc, "%s floating point is not supported",
                      "-mgeneral-regs-only:");

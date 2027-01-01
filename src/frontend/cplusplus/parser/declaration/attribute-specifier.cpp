@@ -12,6 +12,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <string.h>
 #include <string_view>
@@ -48,11 +49,11 @@ const char *closing_spelling(PreprocessingOpOrPunc op)
  * nomerge, unsafe_buffer_usage and gsl::Owner and gsl::Pointer (analyses),
  * and hints about optimization.
  */
-static constexpr const char *ignored_by_the_parser[] = {
-    "coro_lifetimebound", "coro_disable_lifetimebound", "lifetime_capture_by",
-    "lifetime_capture_by_this", "annotate", "annotate_type",
-    /* -Wunsafe-buffer-usage */
-    "unsafe_buffer_usage", "nomerge", "cold", "hot"};
+static constexpr auto ignored_by_the_parser = std::to_array<const char *>(
+    {"coro_lifetimebound", "coro_disable_lifetimebound", "lifetime_capture_by",
+     "lifetime_capture_by_this", "annotate", "annotate_type",
+     /* -Wunsafe-buffer-usage */
+     "unsafe_buffer_usage", "nomerge", "cold", "hot"});
 
 /* (`checked`: -Wthread-safety reads the attributes it has) */
 bool parser_ignores(const char *name, size_t length, bool checked)

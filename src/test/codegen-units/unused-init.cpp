@@ -35,7 +35,7 @@ namespace
 {
 std::array<Ctype, AstTypeKindCount + 2> types;
 std::array<Sym, 5> symbols;
-std::array<Attrs, 5> attributes;
+std::array<cc::Attrs, 5> attributes;
 std::array<Node, 100> nodes;
 std::array<uint8_t, 5> flags;
 Options options;
@@ -111,8 +111,8 @@ int test_main()
     flags[1]=CodegenSymbolUsed; assert(recipe(literal,64)==EmUnusedKeep); flags[1]=0;
     options.opt=0; assert(recipe(literal,64)==EmUnusedKeep); options.opt=1;
     emit.cleanups_disabled=true; assert(recipe(literal,64)==EmUnusedKeep); emit.cleanups_disabled=false;
-    attributes[3].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep); attributes[3].flags=0;
-    state.top_symbol=4; attributes[4].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep);
+    attributes[3].flags=cc::CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep); attributes[3].flags=0;
+    state.top_symbol=4; attributes[4].flags=cc::CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep);
     state.top_symbol=0; attributes[4].flags=0;
     attributes[1].cleanup=2; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].cleanup=0;
     attributes[1].used=1; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].used=0;

@@ -119,7 +119,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
     cc::AstQualifiedType result = ast_type(c, y->ty)->base;
     int feature = codegen_psabi_feature(c, result);
 
-    if (feature && !x86_feature_has(have, static_cast<unsigned>(feature)))
+    if (feature && !x64::x86_feature_has(have, static_cast<unsigned>(feature)))
         codegen_psabi_report(
             psabi,
             codegen_psabi_location(c, cc::PsabiSiteKind::Result, s, y->loc),
@@ -131,7 +131,8 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
         const cc::Sym *parameter = &c->syms[p];
 
         feature = codegen_psabi_feature(c, parameter->ty);
-        if (feature && !x86_feature_has(have, static_cast<unsigned>(feature))) {
+        if (feature &&
+            !x64::x86_feature_has(have, static_cast<unsigned>(feature))) {
             codegen_psabi_report(
                 psabi,
                 codegen_psabi_location(c, cc::PsabiSiteKind::Parameter, p,
@@ -180,8 +181,8 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
 
         /* one side having the feature is an error, the lowering's */
         if (feature &&
-            !x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
-            !x86_feature_has(callee_has, static_cast<unsigned>(feature))) {
+            !x64::x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
+            !x64::x86_feature_has(callee_has, static_cast<unsigned>(feature))) {
             codegen_psabi_report(psabi, loc, what, t, feature);
             return;
         }
@@ -225,8 +226,8 @@ bool codegen_psabi_site_reportable(CodegenPsabi *psabi, const cc::PsabiSite *r,
     }
     feature = codegen_psabi_feature(c, r->type);
     return feature &&
-           !x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
-           !x86_feature_has(callee_has, static_cast<unsigned>(feature));
+           !x64::x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
+           !x64::x86_feature_has(callee_has, static_cast<unsigned>(feature));
 }
 
 /* the calls a front end noted for function P->function: one warning a call,
@@ -311,7 +312,7 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
         codegen_psabi_walk(psabi, c->lists[x->c]);
         break;
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement *a = &c->asms[x->a];
+        const cc::AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             codegen_psabi_walk(psabi, a->ops[i].expr);

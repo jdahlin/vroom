@@ -1061,7 +1061,8 @@ void function_write(FILE *err, const Shape &shape, const Choices &choices,
     if (!valid && !counts->invalid++) {
         fprintf(err, "virtest: %s: ", shape.name);
         if (error.message[0])
-            fprintf(err, "%u:%u: %s", error.line, error.col, error.message);
+            fprintf(err, "%u:%u: %s", error.line, error.col,
+                    error.message.data());
         fprintf(err, "\n%s%.*s", text.p, static_cast<int>(report.n), report.p);
     }
     vir::unit_free(&unit);

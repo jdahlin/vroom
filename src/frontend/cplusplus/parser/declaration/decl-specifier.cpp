@@ -912,16 +912,15 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (extension == ExtensionKeyword::Int128 ||
-                   extension == ExtensionKeyword::Int64) {
-            /* [ext:gnu_int128], [ext:microsoft_type_keywords] a simple-type-specifier */
-            add_token();
-            facts.has_defining_type_specifier = true;
-        } else if (extension == ExtensionKeyword::Float128 ||
-                   extension == ExtensionKeyword::Float16 ||
-                   extension == ExtensionKeyword::Bfloat16 ||
-                   extension == ExtensionKeyword::Fp16) {
+        } else if (
+            (extension == ExtensionKeyword::Int128 ||
+             extension == ExtensionKeyword::Int64) ||
             /* [ext:gnu_float128], [ext:clang_float16] a simple-type-specifier */
+            (extension == ExtensionKeyword::Float128 ||
+             extension == ExtensionKeyword::Float16 ||
+             extension == ExtensionKeyword::Bfloat16 ||
+             extension == ExtensionKeyword::Fp16)) {
+            /* [ext:gnu_int128], [ext:microsoft_type_keywords] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
         } else if (extension == ExtensionKeyword::Complex) {

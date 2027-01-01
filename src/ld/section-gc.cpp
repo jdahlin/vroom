@@ -31,6 +31,17 @@ static bool section_is_of_unit(const ld::Context *ctx,
     return false;
 }
 
+/* keeps section x and puts it on the work list, if it is not kept yet */
+static void section_mark(const ld::Context *ctx, uint32_t x, uint8_t *live,
+                         uint32_t *work, uint32_t *count)
+{
+    if (x >= ctx->inputs.sections.size() || live[x] ||
+        ctx->inputs.sections[x].kind == ld::LdSectionKindNone)
+        return;
+    live[x] = 1;
+    work[(*count)++] = x;
+}
+
 /* Without --gc-sections only the functions and variables of -flto's units are collected, as clang's and gcc's links
  * drop them, and all else is a root.
  *
@@ -52,15 +63,6 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
     uint32_t symbol_count = std::atomic_load(&ctx->symbols.count);
     auto *referenced = static_cast<uint8_t *>(
         common::allocated(calloc(size_t{symbol_count} + 1, 1)));
-#define LD_SECTION_GARBAGE_MARK(x)                                             \
-    do {                                                                       \
-        uint32_t m_ = (x);                                                     \
-        if (m_ < ctx->inputs.sections.size() && !live[m_] &&                   \
-            ctx->inputs.sections[m_].kind != ld::LdSectionKindNone) {          \
-            live[m_] = 1;                                                      \
-            work[nw++] = m_;                                                   \
-        }                                                                      \
-    } while (0)
 
     for (uint32_t i = 0; i < ctx->inputs.sections.size(); i++) {
         ld::InputSection *is = &ctx->inputs.sections[i];
@@ -91,7 +93,7 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
                         ((ctx->inputs.sections[t].flags & ld::ShfExecinstr) ||
                          ctx->inputs.sections[t].next_group_member))
                         continue;
-                    LD_SECTION_GARBAGE_MARK(t);
+                    section_mark(ctx, t, live, work, &nw);
                 }
             rec.release();
             continue;
@@ -116,13 +118,14 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     (d != LD_NONE && ctx->script.input_descriptions[d].keep);
 
         if (root)
-            LD_SECTION_GARBAGE_MARK(i);
+            section_mark(ctx, i, live, work, &nw);
     }
     uint32_t eg = ld::global_name_find(ctx, entry);
 
     if (eg != LD_NONE &&
         ctx->symbols.globals[eg].state == ld::LdSymbolStateObject)
-        LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[eg].input_section);
+        section_mark(ctx, ctx->symbols.globals[eg].input_section, live, work,
+                     &nw);
     /* lld's isExported: every default or protected definition under -shared or
        --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
        nothing in the executable calls but glibc's own calls reach), and in an
@@ -133,14 +136,16 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
          export_all && g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
             !ld::global_symbol_is_local(ctx, g))
-            LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+            section_mark(ctx, ctx->symbols.globals[g].input_section, live, work,
+                         &nw);
     auto *exported = static_cast<uint8_t *>(
         common::allocated(calloc(size_t{symbol_count} + 1, 1)));
     if (!export_all)
         ld::executable_exports_match(ctx, exported);
     for (uint32_t g = 0; g < symbol_count; g++)
         if (exported[g] && !ld::global_symbol_is_local(ctx, g))
-            LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
+            section_mark(ctx, ctx->symbols.globals[g].input_section, live, work,
+                         &nw);
     free(exported);
     for (bool again = true; again;) {
         while (nw) {
@@ -158,14 +163,15 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     referenced[g] = 1;
 
                     if (gs->state == ld::LdSymbolStateObject)
-                        LD_SECTION_GARBAGE_MARK(gs->input_section);
+                        section_mark(ctx, gs->input_section, live, work, &nw);
                 } else if (ld::symbol_is_in_section(&o->symbols[y]))
-                    LD_SECTION_GARBAGE_MARK(
-                        o->first_input_section +
-                        ld::symbol_section(o, &o->symbols[y]));
+                    section_mark(ctx,
+                                 o->first_input_section +
+                                     ld::symbol_section(o, &o->symbols[y]),
+                                 live, work, &nw);
             }
             if (is->next_group_member)
-                LD_SECTION_GARBAGE_MARK(is->next_group_member - 1);
+                section_mark(ctx, is->next_group_member - 1, live, work, &nw);
         }
         /* SHF_LINK_ORDER: live when the section it links to is */
         again = false;
@@ -180,7 +186,7 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
 
             if (l && l < o->section_header_count &&
                 live[o->first_input_section + l]) {
-                LD_SECTION_GARBAGE_MARK(i);
+                section_mark(ctx, i, live, work, &nw);
                 again = true;
             }
         }
@@ -209,7 +215,6 @@ void sections_garbage_collect(ld::Context *ctx, const char *entry)
                                    (ld::key_load(&s->first_occurrence) >> 32) <
                                        ctx->inputs.objects.size();
     }
-#undef LD_SECTION_GARBAGE_MARK
     free(referenced);
     free(live);
     free(work);

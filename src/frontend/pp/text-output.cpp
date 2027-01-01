@@ -1,6 +1,7 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
 module;
 
+#include <string_view>
 #include <algorithm>
 #include <array>
 #include <ctype.h>
@@ -225,9 +226,7 @@ bool output_line_move(pp::Context *p, uint32_t line, bool req)
         else
             pp::line_marker_write(p, line, "");
         nl = true;
-    } else if (!nl && line - p->output_line == 1)
-        pp::output_newline(p), nl = true;
-    else if (!nl && p->output_column)
+    } else if (!nl && (line - p->output_line == 1 || p->output_column))
         pp::output_newline(p), nl = true;
     if (nl)
         p->output_column = 0, p->directive_on_line = 0;
@@ -542,6 +541,29 @@ VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
             s--;
 }
 
+static void blanks_skip(const char **s, const char *e)
+{
+    while (*s < e && (**s == ' ' || **s == '\t'))
+        ++*s;
+}
+
+/* the word at *s, which is then passed */
+static bool pragma_word_take(const char **s, const char *e,
+                             std::string_view word)
+{
+    const std::string_view rest(*s, static_cast<size_t>(e - *s));
+
+    if (!rest.starts_with(word))
+        return false;
+    if (rest.size() > word.size()) {
+        char next = rest[word.size()];
+        if (next != ' ' && next != '\t' && next != '(' && next != '"')
+            return false;
+    }
+    *s += word.size();
+    return true;
+}
+
 /*
  * #pragma message, GCC warning, GCC error: clang -E prints them from the message they carry (its
  * PragmaMessage callback): the string literals concatenated and decoded, then '\\', '"' and what is
@@ -556,33 +578,24 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
     size_t o = 0;
     bool paren = false, any = false;
 
-#define PM_WS()                                                                \
-    while (s < e && (*s == ' ' || *s == '\t'))                                 \
-    s++
-#define PM_WORD(w)                                                             \
-    (e - s >= (ptrdiff_t)sizeof(w) - 1 && !memcmp(s, w, sizeof(w) - 1) &&      \
-     (e - s == (ptrdiff_t)sizeof(w) - 1 || s[sizeof(w) - 1] == ' ' ||          \
-      s[sizeof(w) - 1] == '\t' || s[sizeof(w) - 1] == '(' ||                   \
-      s[sizeof(w) - 1] == '"') &&                                              \
-     (s += sizeof(w) - 1))
-    PM_WS();
-    if (!PM_WORD("pragma"))
+    blanks_skip(&s, e);
+    if (!pragma_word_take(&s, e, "pragma"))
         return 0;
-    PM_WS();
-    if (PM_WORD("message")) {
+    blanks_skip(&s, e);
+    if (pragma_word_take(&s, e, "message")) {
         kind = "pragma message(\"";
-    } else if (PM_WORD("GCC")) {
-        PM_WS();
-        if (PM_WORD("warning"))
+    } else if (pragma_word_take(&s, e, "GCC")) {
+        blanks_skip(&s, e);
+        if (pragma_word_take(&s, e, "warning"))
             kind = "pragma GCC warning \"";
-        else if (PM_WORD("error"))
+        else if (pragma_word_take(&s, e, "error"))
             kind = "pragma GCC error \"";
         else
             return 0;
     } else {
         return 0;
     }
-    PM_WS();
+    blanks_skip(&s, e);
     if (s < e && *s == '(')
         paren = true, s++;
     o = strlen(kind);
@@ -590,7 +603,7 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
         return 0;
     memcpy(out, kind, o);
     for (;;) {
-        PM_WS();
+        blanks_skip(&s, e);
         if (s >= e || *s != '"')
             break;
         any = true;
@@ -706,18 +719,16 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
             return 0;
         s++;
     }
-    PM_WS();
+    blanks_skip(&s, e);
     if (!any || (paren && (s >= e || *s++ != ')')))
         return 0;
-    PM_WS();
+    blanks_skip(&s, e);
     if (s != e || o + 3 > cap)
         return 0;
     out[o++] = '"';
     if (kind[7] == 'm')
         out[o++] = ')';
     return o;
-#undef PM_WS
-#undef PM_WORD
 }
 
 /* the token as clang -E -P prints it */

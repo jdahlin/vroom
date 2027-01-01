@@ -1,6 +1,7 @@
 /* vcc preprocessor: what the C front end asks of header-cache hits: top-level events, skipping a region */
 module;
 
+#include "common/bytes.h"
 #include <stdint.h>
 
 module pp;
@@ -21,7 +22,7 @@ const pp::Topev *top_events(const pp::Context *p, uint32_t *n)
     if (p->top_events) {
         return p->top_events;
     }
-    return reinterpret_cast<const pp::Topev *>("");
+    return common::object_at<const pp::Topev>("");
 }
 
 uint64_t token_count(const pp::Context *p)

@@ -10,6 +10,7 @@
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 module;
 
+#include "common/bytes.h"
 #include <limits>
 #include <math.h>
 
@@ -146,7 +147,7 @@ static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
                             uint8_t *at, uint32_t type, as::Value v)
 {
     obj::elf_fixup(o, f, off, at, type, v);
-    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
     obj::ElfFrag *fr = obj::elf_frag(o, f);
     uint32_t id = o->nfix - 1;
     if (fr->fix_head == id)
@@ -173,10 +174,11 @@ static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
 
 int directive_reloc(as::Context *a, const char *p, const char *e)
 {
-    static const struct {
+    struct Type {
         const char *n;
         uint32_t t;
-    } types[] = {
+    };
+    static const auto types = std::to_array<Type>({
         {.n = "R_AARCH64_ABS64", .t = RAarch64Abs64},
         {.n = "R_AARCH64_ABS32", .t = RAarch64Abs32},
         {.n = "R_AARCH64_ABS16", .t = RAarch64Abs16},
@@ -190,7 +192,7 @@ int directive_reloc(as::Context *a, const char *p, const char *e)
         {.n = "BFD_RELOC_64", .t = RAarch64Abs64},
         {.n = "BFD_RELOC_32", .t = RAarch64Abs32},
         {.n = "BFD_RELOC_16", .t = RAarch64Abs16},
-    };
+    });
     obj::ElfObj *o = a->object;
     as::Value ov;
     if (as::expression_value_parse(a, &p, e, &ov))
@@ -439,7 +441,6 @@ int string_parse(as::Context *a, const char **pp, const char *e, char *out,
                 c = '\f';
                 break;
             case '"':
-                break;
             case '\\':
                 break;
             case 'x': {
@@ -479,20 +480,21 @@ int directive_ascii(as::Context *a, const char *p, const char *e, int z)
     if (p >= e)
         return 0;
     for (;;) {
-        char sbuf[4096],
-            *buf = sbuf; /* the decoded string is no longer than its source */
+        std::array<char, 4096> sbuf;
+        char *buf =
+            sbuf.data(); /* the decoded string is no longer than its source */
         size_t n = 0;
         if (static_cast<size_t>(e - p) > sizeof sbuf &&
             !(buf = static_cast<char *>(malloc(static_cast<size_t>(e - p)))))
             return as::error_report(a, "out of memory");
         if (as::string_parse(a, &p, e, buf, &n)) {
-            if (buf != sbuf)
+            if (buf != sbuf.data())
                 free(buf);
             return -1;
         }
         obj::elf_data(a->object, a->fragment_current);
         obj::elf_bytes(a->object, a->fragment_current, buf, n);
-        if (buf != sbuf)
+        if (buf != sbuf.data())
             free(buf);
         if (z)
             obj::elf_fill(a->object, a->fragment_current, 1, 0);
@@ -515,7 +517,7 @@ int directive_float(as::Context *a, const char *p, const char *e, int size)
     if (p >= e)
         return 0;
     for (;;) {
-        char buf[128];
+        std::array<char, 128> buf;
         size_t k = 0;
         const char *q = p;
         while (q < e && *q != ',' && *q != ' ' && *q != '\t' &&
@@ -523,7 +525,7 @@ int directive_float(as::Context *a, const char *p, const char *e, int size)
             buf[k++] = *q++;
         buf[k] = 0;
         char *end = nullptr;
-        const char *s = buf;
+        const char *s = buf.data();
         int neg = 0;
         if (*s == '-' || *s == '+')
             neg = *s++ == '-';
@@ -577,11 +579,11 @@ int directive_float(as::Context *a, const char *p, const char *e, int size)
 /* .base64 "..." */
 int directive_base64(as::Context *a, const char *p, const char *e)
 {
-    char buf[4096];
+    std::array<char, 4096> buf;
     size_t n = 0;
     if (static_cast<size_t>(e - p) > sizeof buf)
         return as::error_report(a, "string too long");
-    if (as::string_parse(a, &p, e, buf, &n))
+    if (as::string_parse(a, &p, e, buf.data(), &n))
         return -1;
     if (!n || n % 4)
         return as::error_report(a, "failed to base64 decode string data");

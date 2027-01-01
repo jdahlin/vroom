@@ -395,13 +395,12 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             if (found_dependent || arguments_dependent)
                 qualifier_dependent = true;
         } else if ((kind == NameKind::NotDeclared && (in_class || member)) ||
-                   template_keyword) {
-            /* a member or base class the parser does not know */
-            *known = false;
-        } else if (arguments) {
-            /* (of a function, variable or concept template, which the
+                   template_keyword ||
+                   /* (of a function, variable or concept template, which the
                lookup of a name before :: does not find: whatever the rest
                is, analysis says that it is no class) */
+                   arguments) {
+            /* a member or base class the parser does not know */
             *known = false;
         } else if (!qualified && kind == NameKind::NotDeclared &&
                    names_dependent_base_member(name)) {
@@ -656,16 +655,7 @@ NodeIndex Parser::id_expression(bool member)
             if (template_keyword ||
                 (known && !member && is_template_kind(kind)) ||
                 ((dependent_qualifier || (member && !qualifier)) &&
-                 type_argument_follows())) {
-                template_id_rest(id_mark, id_first,
-                                 SyntaxKind::SimpleTemplateId);
-                if (failed())
-                    return 0;
-            } else if (known && !member && !qualifier &&
-                       (names_template(kind, false, false) ||
-                        (kind == NameKind::NotDeclared &&
-                         undeclared_before_less(name) &&
-                         angle_group_follows_call_with_arguments()))) {
+                 type_argument_follows()) ||
                 /* ([impl.clang] before C++20 a name that lookup found
                    nothing for is one only where a call with arguments
                    follows, which argument-dependent lookup searches: as
@@ -674,6 +664,11 @@ NodeIndex Parser::id_expression(bool member)
                    template if it is an unqualified-id followed by a < and
                    name lookup either finds one or more functions or finds
                    nothing" (P0846R0, C++20) */
+                (known && !member && !qualifier &&
+                 (names_template(kind, false, false) ||
+                  (kind == NameKind::NotDeclared &&
+                   undeclared_before_less(name) &&
+                   angle_group_follows_call_with_arguments())))) {
                 template_id_rest(id_mark, id_first,
                                  SyntaxKind::SimpleTemplateId);
                 if (failed())

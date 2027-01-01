@@ -1,6 +1,7 @@
 /* The type diff: two types with the differing parts marked. */
 module;
 
+#include <array>
 #include <ctype.h>
 #include <stddef.h>
 #include <string.h>
@@ -11,9 +12,10 @@ import :internal;
 
 extern "C++" {
 
-#define DIAG_COLOR_TYPE_OLD                                                    \
-    "\033[0;1;32m" /* type diff: the part only the first type has */
-#define DIAG_COLOR_TYPE_NEW "\033[0;1;35m" /* ... and the second */
+static constexpr const char *COLOR_TYPE_OLD =
+    "\033[0;1;32m"; /* type diff: the part only the first type has */
+static constexpr const char *COLOR_TYPE_NEW =
+    "\033[0;1;35m"; /* ... and the second */
 
 namespace diag
 {
@@ -26,7 +28,8 @@ namespace diag
 void type_diff_render(common::Buffer *b, const diag::Record *d,
                       const char *plain)
 {
-    const char *m = d->msg, *q[4];
+    const char *m = d->msg;
+    std::array<const char *, 4> q;
     int nq = 0;
 
     for (const char *x = m; *x && nq < 5; x++)
@@ -35,7 +38,7 @@ void type_diff_render(common::Buffer *b, const diag::Record *d,
                 nq = 5;
                 break;
             }
-            q[nq++] = x;
+            q[static_cast<size_t>(nq++)] = x;
         }
     if (nq != 4 || !d->compares_types) {
         common::buffer_string_append(b, m);
@@ -62,12 +65,12 @@ void type_diff_render(common::Buffer *b, const diag::Record *d,
                        a[na - suf] == '_'))
             suf--;
         common::buffer_append(b, m, static_cast<size_t>(a - m) + pre);
-        common::buffer_string_append(b, DIAG_COLOR_TYPE_OLD);
+        common::buffer_string_append(b, COLOR_TYPE_OLD);
         common::buffer_append(b, a + pre, na - pre - suf);
         common::buffer_string_append(b, plain);
         common::buffer_append(b, a + na - suf,
                               static_cast<size_t>(c - (a + na - suf)) + pre);
-        common::buffer_string_append(b, DIAG_COLOR_TYPE_NEW);
+        common::buffer_string_append(b, COLOR_TYPE_NEW);
         common::buffer_append(b, c + pre, nc - pre - suf);
         common::buffer_string_append(b, plain);
         common::buffer_string_append(b, c + nc - suf);

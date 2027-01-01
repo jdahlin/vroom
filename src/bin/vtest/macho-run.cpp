@@ -1,22 +1,26 @@
 /* In-process loader for vlink's arm64 Mach-O executables (macho-run.h). */
 #ifdef __APPLE__
 #include "macho-run.h"
+#include "common/bytes.h"
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <dlfcn.h>
-#include <initializer_list>
 #include <fcntl.h>
+#include <initializer_list>
 #include <libkern/OSCacheControl.h>
 #include <mach-o/fixup-chains.h>
 #include <mach-o/loader.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
-#include <sys/time.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 namespace vtest_macho
@@ -28,14 +32,14 @@ namespace
 constexpr uint32_t ChainedImportBytes = 4;
 
 struct Mapped {
-    uint8_t *file;
-    size_t size;
+    uint8_t *file = nullptr;
+    size_t size = 0;
 };
 
 bool file_map(const char *path, Mapped *m)
 {
     int fd = open(path, O_RDONLY);
-    struct stat st;
+    struct stat st = {};
     if (fd < 0 || fstat(fd, &st) || st.st_size < 32) {
         if (fd >= 0)
             close(fd);
@@ -48,15 +52,16 @@ bool file_map(const char *path, Mapped *m)
     return m->file != nullptr;
 }
 
-/* what a test that runs in this process does in place of the process's exit family: the handlers it registered run
-   (last first), then the test ends by a jump back to run_in_process */
+/* what a test that runs in this process does in place of the process's exit
+   family: the handlers it registered run (last first), then the test ends by a
+   jump back to run_in_process */
 struct ExitHandler {
     void (*plain)();
     void (*with_argument)(void *);
     void *argument;
 };
 constexpr size_t exit_handler_limit = 4096;
-ExitHandler exit_handlers[exit_handler_limit];
+std::array<ExitHandler, exit_handler_limit> exit_handlers;
 size_t exit_handler_count;
 sigjmp_buf test_exit;
 volatile int test_exit_code;
@@ -67,7 +72,8 @@ int vtest_atexit(void (*function)())
 {
     if (exit_handler_count == exit_handler_limit)
         return -1;
-    exit_handlers[exit_handler_count++] = {function, nullptr, nullptr};
+    exit_handlers[exit_handler_count++] = {
+        .plain = function, .with_argument = nullptr, .argument = nullptr};
     return 0;
 }
 
@@ -75,7 +81,8 @@ int vtest_cxa_atexit(void (*function)(void *), void *argument, void *)
 {
     if (exit_handler_count == exit_handler_limit)
         return -1;
-    exit_handlers[exit_handler_count++] = {nullptr, function, argument};
+    exit_handlers[exit_handler_count++] = {
+        .plain = nullptr, .with_argument = function, .argument = argument};
     return 0;
 }
 
@@ -99,14 +106,21 @@ struct Override {
     const char *name;
     void *address;
 };
-const Override overrides[] = {
-    {"atexit", reinterpret_cast<void *>(&vtest_atexit)},
-    {"__cxa_atexit", reinterpret_cast<void *>(&vtest_cxa_atexit)},
-    {"exit", reinterpret_cast<void *>(&vtest_exit)},
-    {"_exit", reinterpret_cast<void *>(&vtest_exit)},
-    {"_Exit", reinterpret_cast<void *>(&vtest_exit)},
-    {"quick_exit", reinterpret_cast<void *>(&vtest_exit)},
-};
+/* a function's address, as dlsym gives it */
+template <class Function> void *function_address(Function *function)
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): as dlsym returns one
+    return reinterpret_cast<void *>(function);
+}
+
+const std::array<Override, 6> overrides = {{
+    {.name = "atexit", .address = function_address(vtest_atexit)},
+    {.name = "__cxa_atexit", .address = function_address(vtest_cxa_atexit)},
+    {.name = "exit", .address = function_address(vtest_exit)},
+    {.name = "_exit", .address = function_address(vtest_exit)},
+    {.name = "_Exit", .address = function_address(vtest_exit)},
+    {.name = "quick_exit", .address = function_address(vtest_exit)},
+}};
 
 void *symbol_resolve(const char *name, bool in_process)
 {
@@ -117,25 +131,34 @@ void *symbol_resolve(const char *name, bool in_process)
     return dlsym(RTLD_DEFAULT, name);
 }
 
-/* a mapped image: where it is, its entry and initialisers (run by the caller) */
+/* a mapped image: where it is, its entry and initialisers (run by the caller)
+ */
 struct Loaded {
     uint8_t *base = nullptr;
     size_t total = 0;
     uint8_t *image = nullptr;
     uint64_t entry = 0;
-    void *initializers[64];
+    std::array<void *, 64> initializers{};
     size_t initializer_count = 0;
 };
 
-using Entry = int (*)(int, char **, char **, char **);
+using Entry = int(int, char **, char **, char **);
 
-/* map path and apply its fixups; the initialisers it has are collected, not run.  in_process: exit and atexit are ours */
+/* the code at address, called */
+int entry_call(void *address, int argc, char **argv, char **envp, char **apple)
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): mapped code
+    return reinterpret_cast<Entry *>(address)(argc, argv, envp, apple);
+}
+
+/* map path and apply its fixups; the initialisers it has are collected, not
+ * run.  in_process: exit and atexit are ours */
 bool image_map(const char *path, bool in_process, Loaded *out)
 {
-    Mapped f;
+    Mapped f{};
     if (!file_map(path, &f))
         return false;
-    const auto *header = reinterpret_cast<const mach_header_64 *>(f.file);
+    const auto *header = common::object_at<const mach_header_64>(f.file);
     if (header->magic != MH_MAGIC_64 || header->cputype != CPU_TYPE_ARM64 ||
         header->filetype != MH_EXECUTE)
         return false;
@@ -144,13 +167,13 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     const linkedit_data_command *fixups = nullptr;
     const uint8_t *lc = f.file + sizeof *header;
     for (uint32_t i = 0; i < header->ncmds; i++) {
-        const auto *c = reinterpret_cast<const load_command *>(lc);
+        const auto *c = common::object_at<const load_command>(lc);
         if (c->cmdsize < 8 || lc + c->cmdsize > f.file + f.size)
             return false;
         if (c->cmd == LC_SEGMENT_64) {
-            const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
+            const auto *s = common::object_at<const segment_command_64>(lc);
             const auto *sec =
-                reinterpret_cast<const section_64 *>(lc + sizeof *s);
+                common::object_at<const section_64>(lc + sizeof *s);
             for (uint32_t k = 0; k < s->nsects; k++) {
                 uint32_t type = sec[k].flags & SECTION_TYPE;
                 if (type == S_THREAD_LOCAL_REGULAR ||
@@ -161,19 +184,17 @@ bool image_map(const char *path, bool in_process, Loaded *out)
                     return false; /* (thread-local storage is dyld's: exec it) */
             }
             if (strcmp(s->segname, SEG_PAGEZERO) && s->vmsize) {
-                if (s->vmaddr < low)
-                    low = s->vmaddr;
-                if (s->vmaddr + s->vmsize > high)
-                    high = s->vmaddr + s->vmsize;
+                low = std::min<uint64_t>(low, s->vmaddr);
+                high = std::max<uint64_t>(high, s->vmaddr + s->vmsize);
                 if (!strcmp(s->segname, SEG_TEXT))
                     text_size = s->vmsize;
                 if (s->fileoff + s->filesize > f.size)
                     return false;
             }
         } else if (c->cmd == LC_MAIN) {
-            entry = reinterpret_cast<const entry_point_command *>(lc)->entryoff;
+            entry = common::object_at<const entry_point_command>(lc)->entryoff;
         } else if (c->cmd == LC_DYLD_CHAINED_FIXUPS) {
-            fixups = reinterpret_cast<const linkedit_data_command *>(lc);
+            fixups = common::object_at<const linkedit_data_command>(lc);
         } else if (c->cmd == LC_DYLD_INFO || c->cmd == LC_DYLD_INFO_ONLY ||
                    c->cmd == LC_UNIXTHREAD) {
             return false; /* (not what vlink writes) */
@@ -185,16 +206,17 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         return false;
 
     /* the imports first: nothing is mapped yet when one is missing.  A program
-       that unwinds is exec'd: dyld tells the unwinder where an image's tables are */
-    const auto *fh = reinterpret_cast<const dyld_chained_fixups_header *>(
+     that unwinds is exec'd: dyld tells the unwinder where an image's tables are
+   */
+    const auto *fh = common::object_at<const dyld_chained_fixups_header>(
         f.file + fixups->dataoff);
     if (fh->imports_format != DYLD_CHAINED_IMPORT ||
         fh->imports_offset + fh->imports_count * ChainedImportBytes >
             fixups->datasize)
         return false;
-    const auto *imports = reinterpret_cast<const dyld_chained_import *>(
-        reinterpret_cast<const uint8_t *>(fh) + fh->imports_offset);
-    const char *names = reinterpret_cast<const char *>(fh) + fh->symbols_offset;
+    const auto *imports = common::object_at<const dyld_chained_import>(
+        common::object_at<const uint8_t>(fh) + fh->imports_offset);
+    const char *names = common::object_at<const char>(fh) + fh->symbols_offset;
     void **resolved =
         static_cast<void **>(calloc(fh->imports_count + 1, sizeof(void *)));
     for (uint32_t i = 0; i < fh->imports_count; i++) {
@@ -213,7 +235,7 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         }
     }
 
-    size_t total = static_cast<size_t>(high - low);
+    auto total = static_cast<size_t>(high - low);
     auto *base = static_cast<uint8_t *>(
         mmap(nullptr, total, PROT_READ | PROT_WRITE | PROT_EXEC,
              MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0));
@@ -231,9 +253,9 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     lc = f.file + sizeof *header;
     uint64_t text_address = 0;
     for (uint32_t i = 0; i < header->ncmds; i++) {
-        const auto *c = reinterpret_cast<const load_command *>(lc);
+        const auto *c = common::object_at<const load_command>(lc);
         if (c->cmd == LC_SEGMENT_64) {
-            const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
+            const auto *s = common::object_at<const segment_command_64>(lc);
             if (strcmp(s->segname, SEG_PAGEZERO) && s->vmsize) {
                 memcpy(base + (s->vmaddr - low), f.file + s->fileoff,
                        s->filesize);
@@ -247,15 +269,15 @@ bool image_map(const char *path, bool in_process, Loaded *out)
         base + (text_address - low); /* the mach header, as dyld's slid base */
 
     /* the chains: a rebase adds the image base, a bind is the import's address */
-    const auto *starts = reinterpret_cast<const dyld_chained_starts_in_image *>(
-        reinterpret_cast<const uint8_t *>(fh) + fh->starts_offset);
+    const auto *starts = common::object_at<const dyld_chained_starts_in_image>(
+        common::object_at<const uint8_t>(fh) + fh->starts_offset);
     bool ok = true;
     for (uint32_t i = 0; ok && i < starts->seg_count; i++) {
         if (!starts->seg_info_offset[i])
             continue;
         const auto *seg =
-            reinterpret_cast<const dyld_chained_starts_in_segment *>(
-                reinterpret_cast<const uint8_t *>(starts) +
+            common::object_at<const dyld_chained_starts_in_segment>(
+                common::object_at<const uint8_t>(starts) +
                 starts->seg_info_offset[i]);
         if (seg->pointer_format != DYLD_CHAINED_PTR_64_OFFSET) {
             ok = false;
@@ -265,7 +287,7 @@ bool image_map(const char *path, bool in_process, Loaded *out)
             uint16_t start = seg->page_start[page];
             if (start == DYLD_CHAINED_PTR_START_NONE)
                 continue;
-            auto *slot = reinterpret_cast<uint64_t *>(
+            auto *slot = common::object_at<uint64_t>(
                 image + seg->segment_offset +
                 static_cast<uint64_t>(page) * seg->page_size + start);
             for (;;) {
@@ -276,23 +298,24 @@ bool image_map(const char *path, bool in_process, Loaded *out)
                         ok = false;
                         break;
                     }
-                    *slot = reinterpret_cast<uint64_t>(resolved[ordinal]) +
+                    *slot = std::bit_cast<uint64_t>(resolved[ordinal]) +
                             ((v >> 24) & 0xff);
                 } else {
-                    *slot = reinterpret_cast<uint64_t>(image) +
+                    *slot = std::bit_cast<uint64_t>(image) +
                             (v & 0xfffffffffull) + (((v >> 36) & 0xff) << 56);
                 }
                 if (!next)
                     break;
-                slot = reinterpret_cast<uint64_t *>(
-                    reinterpret_cast<uint8_t *>(slot) + next * 4);
+                slot = common::object_at<uint64_t>(
+                    common::object_at<uint8_t>(slot) + next * 4);
             }
         }
     }
     free(resolved);
     pthread_jit_write_protect_np(1);
     if (!ok)
-        return false; /* (the mapping is left: the caller execs, in a child that is going away) */
+        return false; /* (the mapping is left: the caller execs, in a child that is
+                     going away) */
     sys_icache_invalidate(base, text_size);
 
     out->base = base;
@@ -302,11 +325,11 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     /* initialisers: __mod_init_func pointers and __init_offsets */
     lc = f.file + sizeof *header;
     for (uint32_t i = 0; i < header->ncmds; i++) {
-        const auto *c = reinterpret_cast<const load_command *>(lc);
+        const auto *c = common::object_at<const load_command>(lc);
         if (c->cmd == LC_SEGMENT_64) {
-            const auto *s = reinterpret_cast<const segment_command_64 *>(lc);
+            const auto *s = common::object_at<const segment_command_64>(lc);
             const auto *sec =
-                reinterpret_cast<const section_64 *>(lc + sizeof *s);
+                common::object_at<const section_64>(lc + sizeof *s);
             for (uint32_t k = 0; k < s->nsects; k++) {
                 uint32_t type = sec[k].flags & SECTION_TYPE;
                 uint8_t *where = base + (sec[k].addr - low);
@@ -315,14 +338,13 @@ bool image_map(const char *path, bool in_process, Loaded *out)
                          n < sec[k].size / 8 && out->initializer_count < 64;
                          n++)
                         out->initializers[out->initializer_count++] =
-                            reinterpret_cast<void *>(
-                                reinterpret_cast<uint64_t *>(where)[n]);
+                            common::object_at<void *>(where)[n];
                 } else if (type == S_INIT_FUNC_OFFSETS) {
                     for (uint64_t n = 0;
                          n < sec[k].size / 4 && out->initializer_count < 64;
                          n++)
                         out->initializers[out->initializer_count++] =
-                            image + reinterpret_cast<uint32_t *>(where)[n];
+                            image + common::object_at<uint32_t>(where)[n];
                 }
             }
         }
@@ -331,8 +353,9 @@ bool image_map(const char *path, bool in_process, Loaded *out)
     return true;
 }
 
-/* a test may close or reopen a standard stream (freopen of stdout to a file, then fclose): the next test, in this
-   process, would print to a closed stream.  A closed stream is opened again on its descriptor (append: nothing is
+/* a test may close or reopen a standard stream (freopen of stdout to a file,
+   then fclose): the next test, in this process, would print to a closed stream.
+   A closed stream is opened again on its descriptor (append: nothing is
    truncated) and the stream's descriptor number put back. */
 void stdio_repair(FILE *f, int fd, const char *mode)
 {
@@ -370,9 +393,9 @@ void signals_install()
     if (done)
         return;
     done = true;
-    static char stack[1 << 16];
+    static std::array<char, 1 << 16> stack;
     stack_t ss = {};
-    ss.ss_sp = stack;
+    ss.ss_sp = stack.data();
     ss.ss_size = sizeof stack;
     sigaltstack(&ss, nullptr);
     struct sigaction sa = {};
@@ -388,16 +411,16 @@ void signals_install()
 
 bool image_run(const char *path, char **argv, char **envp)
 {
-    Loaded l;
+    Loaded l{};
     if (!image_map(path, false, &l))
         return false;
     int argc = 0;
     while (argv[argc])
         argc++;
-    char *apple[2] = {argv[0], nullptr};
+    std::array<char *, 2> apple = {argv[0], nullptr};
     for (size_t k = 0; k < l.initializer_count; k++)
-        reinterpret_cast<Entry>(l.initializers[k])(argc, argv, envp, apple);
-    exit(reinterpret_cast<Entry>(l.image + l.entry)(argc, argv, envp, apple));
+        entry_call(l.initializers[k], argc, argv, envp, apple.data());
+    exit(entry_call(l.image + l.entry, argc, argv, envp, apple.data()));
 }
 
 Outcome run_in_process(const char *path, char **argv, char **envp,
@@ -405,14 +428,14 @@ Outcome run_in_process(const char *path, char **argv, char **envp,
                        const char *stdin_path, int timeout_milliseconds,
                        int *code)
 {
-    Loaded l;
+    Loaded l{};
     if (!image_map(path, true, &l))
         return Outcome::NotLoaded;
     signals_install();
     int argc = 0;
     while (argv[argc])
         argc++;
-    char *apple[2] = {argv[0], nullptr};
+    std::array<char *, 2> apple = {argv[0], nullptr};
     fflush(nullptr);
     int out = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     int err = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -438,9 +461,9 @@ Outcome run_in_process(const char *path, char **argv, char **envp,
         exit_handler_count = 0;
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < l.initializer_count; k++)
-            reinterpret_cast<Entry>(l.initializers[k])(argc, argv, envp, apple);
+            entry_call(l.initializers[k], argc, argv, envp, apple.data());
         int result =
-            reinterpret_cast<Entry>(l.image + l.entry)(argc, argv, envp, apple);
+            entry_call(l.image + l.entry, argc, argv, envp, apple.data());
         vtest_exit(result);
     }
     itimerval stop = {};

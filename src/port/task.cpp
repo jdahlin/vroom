@@ -327,7 +327,7 @@ static uint64_t clock_ns()
 }
 
 /* VTASK_SMALL_ITEMS: waking a thread costs about as much as 50 us of work */
-#define VTASK_PROBE_NS 30000u
+static constexpr uint64_t VTASK_PROBE_NS = 30000;
 constexpr auto VTASK_HELPER_NS = 60000u;
 /* a claim of small items: about this much work, and at least this many claims per thread */
 constexpr auto VTASK_CLAIM_NS = 5000u;

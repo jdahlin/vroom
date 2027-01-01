@@ -7,13 +7,18 @@
  */
 #ifndef VCC_PORT_DARWIN_PMC_H
 #define VCC_PORT_DARWIN_PMC_H
+#include <array>
 #include <stdint.h>
 
 inline constexpr int PmcN = 10;
-extern const char *pmc_names[PmcN];
+namespace port
+{
+extern std::array<const char *, PmcN> pmc_names;
 extern int pmc_n;
 /* 0 if counting (root only); events: NULL or "EV1,EV2,..." besides cycles and instructions */
 int pmc_init(const char *events);
-void pmc_read(uint64_t v[PmcN]); /* this thread's counters */
+void pmc_read(uint64_t *v); /* this thread's counters */
+
+} // namespace port
 
 #endif

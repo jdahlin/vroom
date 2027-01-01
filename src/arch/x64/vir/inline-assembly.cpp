@@ -167,7 +167,7 @@ void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 /* flag outputs ("=@cc<cond>"): the condition into the output's register, on
    each way out of the statement before anything changes the flags */
 static void x64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
-                                 const AstAsmStatement *a,
+                                 const cc::AstAsmStatement *a,
                                  const X64AsmOperand *op)
 {
     for (uint32_t k = 0; k < a->nout; k++) {
@@ -203,14 +203,14 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
         context->carry_bit = 0, context->fsetcc_value = 0;
         return;
     }
-    const AstAsmStatement *a = &c->asms[in->a];
+    const cc::AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin, nplus = 0;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     auto *op = VALLOCA(X64AsmOperand, nops + 1);
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
-    uint8_t slot_outputs[vir::REGISTER_CONSTRAINT_MAX],
-        slot_registers[vir::REGISTER_CONSTRAINT_MAX];
+    std::array<uint8_t, vir::REGISTER_CONSTRAINT_MAX> slot_outputs;
+    std::array<uint8_t, vir::REGISTER_CONSTRAINT_MAX> slot_registers;
     uint32_t nslot = 0;
     std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> x87;
     uint32_t nx87 = 0;
@@ -316,16 +316,18 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
        inputs it did not pop (one in st(1) is popped when the asm clobbers
        st(1), as GCC's rules) */
     if (nx87) {
-        bool read[2] = {false, false}, out[2] = {false, false}, popped = false,
-             kept = false;
+        std::array<bool, 2> read = {false, false};
+        std::array<bool, 2> out = {false, false};
+        bool popped = false;
+        bool kept = false;
         int depth = 0;
 
         for (uint32_t k = 0; k < nx87; k++) {
             int st = (x87[k] & VIR_ASM_X87_ST1) != 0;
             if (x87[k] & VIR_ASM_INOUT)
-                out[st] = true;
+                out[static_cast<size_t>(st)] = true;
             else
-                read[st] = true;
+                read[static_cast<size_t>(st)] = true;
             if (x87[k] & VIR_ASM_X87_KEPT)
                 kept = true;
         }

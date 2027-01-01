@@ -10,6 +10,7 @@
  */
 #ifndef VCC_COMMON_FORMAT_H
 #define VCC_COMMON_FORMAT_H
+#include <array>
 #include <bit>
 
 #include <stddef.h>
@@ -20,7 +21,7 @@ namespace common
 
 inline size_t format_unsigned(char *buf, uint64_t v)
 {
-    char t[20];
+    std::array<char, 20> t;
     size_t i = sizeof t, n = 0;
 
     do

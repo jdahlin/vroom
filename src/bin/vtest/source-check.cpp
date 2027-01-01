@@ -153,9 +153,9 @@ CheckRegistration::CheckRegistration(Check *check)
 
 void Context::print(const char *format, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, format);
-    va_list again;
+    va_list again{};
     va_copy(again, ap);
     int n = vsnprintf(nullptr, 0, format, ap);
     va_end(ap);

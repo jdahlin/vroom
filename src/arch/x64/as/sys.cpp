@@ -101,11 +101,12 @@ int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- no operands ---- */
     {
-        static const struct {
+        struct Row {
             const char *n;
-            uint8_t b[4];
+            std::array<uint8_t, 4> b;
             int k;
-        } zero[] = {
+        };
+        static const auto zero = std::to_array<Row>({
             {.n = "retq", .b = {0xc3}, .k = 1},
             {.n = "ret", .b = {0xc3}, .k = 1},
             {.n = "leave", .b = {0xc9}, .k = 1},
@@ -262,12 +263,12 @@ int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "tdcall", .b = {0x66, 0x0f, 0x01, 0xcc}, .k = 4},
             {.n = "seamcall", .b = {0x66, 0x0f, 0x01, 0xcf}, .k = 4},
             {.n = "hreset", .b = {0xf3, 0x0f, 0x3a, 0xf0}, .k = 4},
-        };
+        });
 
         if (!nops)
             for (auto entry : zero)
                 if (!strcmp(mn, entry.n))
-                    return as::x64_raw(a, entry.b, entry.k);
+                    return as::x64_raw(a, entry.b.data(), entry.k);
     }
     return as::X64Next;
 }
@@ -301,10 +302,11 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- system and cache instructions on one memory or register operand (the kernel) ---- */
     {
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t pre, op1, op2, d, w, reg;
-        } sm[] = {
+        };
+        static const auto sm = std::to_array<Row>({
             /* reg: 1 takes a 16-bit register too, 2 stores to one of any size but a byte */
             {.n = "clflush",
              .pre = 0,
@@ -635,7 +637,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
              .d = 6,
              .w = 0,
              .reg = 0},
-        };
+        });
 
         if (nops == 1)
             for (auto entry : sm)
@@ -772,7 +774,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                  (sf == 'w' && acc->size == 2) ||
                  (sf == 'l' && acc->size == 4)) &&
                 (!sf || !mn[l + 1])) {
-                uint8_t b[3];
+                std::array<uint8_t, 3> b;
                 int n = 0;
 
                 if (acc->size == 2)
@@ -781,7 +783,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                     port->reg == 2 && port->size == 2) {
                     b[static_cast<size_t>(n++)] = static_cast<uint8_t>(
                         (out ? 0xee : 0xec) | (acc->size != 1));
-                    return as::x64_raw(a, b, n);
+                    return as::x64_raw(a, b.data(), n);
                 }
                 if (port->kind == as::XkImm && port->hasv && !port->v.add &&
                     !port->v.sub && port->v.c >= -128 && port->v.c <= 255) {
@@ -789,7 +791,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                         (out ? 0xe6 : 0xe4) | (acc->size != 1));
                     b[static_cast<size_t>(n++)] =
                         static_cast<uint8_t>(port->v.c);
-                    return as::x64_raw(a, b, n);
+                    return as::x64_raw(a, b.data(), n);
                 }
             }
         }
@@ -854,7 +856,8 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         if (nops == 1 && o[0].kind == as::XkImm && !o[0].v.add && !o[0].v.sub &&
             (!strcmp(mn, "ret") || !strcmp(mn, "retq") || !strcmp(mn, "lret") ||
              !strcmp(mn, "lretl") || !strcmp(mn, "lretq"))) {
-            uint8_t b[4], n = 0;
+            std::array<uint8_t, 4> b;
+            uint8_t n = 0;
 
             if (!strcmp(mn, "lretq"))
                 b[n++] = 0x48;
@@ -865,7 +868,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             b[n++] = static_cast<uint8_t>(o[0].v.c),
             b[n++] = static_cast<uint8_t>(o[0].v.c >> 8);
-            return as::x64_raw(a, b, n);
+            return as::x64_raw(a, b.data(), n);
         }
         /* xabort $n */
         if (!strcmp(mn, "xabort") && nops == 1 && o[0].kind == as::XkImm &&
@@ -877,11 +880,11 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         /* int $n */
         if (!strcmp(mn, "int") && nops == 1 && o[0].kind == as::XkImm &&
             !o[0].v.add && !o[0].v.sub && o[0].v.c >= -128 && o[0].v.c <= 255) {
-            uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
+            std::array<uint8_t, 2> b = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
             if (o[0].v.c == 3) /* (MC: int $3 is int3) */
                 return as::x64_raw(a, common::text_bytes("\xcc"), 1);
-            return as::x64_raw(a, b, 2);
+            return as::x64_raw(a, b.data(), 2);
         }
     }
     return as::X64Next;

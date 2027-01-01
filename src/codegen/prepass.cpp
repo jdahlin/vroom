@@ -234,14 +234,13 @@ static void codegen_prepass_written_mark(CodegenPrepassState *state, uint32_t n,
 
         if (x->op == cc::AstNodeKind::Comma) {
             n = x->b; /* match the emitters' comma-lvalue addressing */
-        } else if (addr && (x->op == cc::AstNodeKind::PreIncrement ||
-                            x->op == cc::AstNodeKind::PreDecrement)) {
+        } else if ((addr && (x->op == cc::AstNodeKind::PreIncrement ||
+                             x->op == cc::AstNodeKind::PreDecrement)) ||
+                   (x->op == cc::AstNodeKind::Member ||
+                    (x->op == cc::AstNodeKind::Cast &&
+                     (x->cast_kind() == cc::AstCastKind::Nop ||
+                      x->cast_kind() == cc::AstCastKind::ArrayDecay)))) {
             n = x->a; /* &++x (C++: ++x an lvalue): x's address */
-        } else if (x->op == cc::AstNodeKind::Member ||
-                   (x->op == cc::AstNodeKind::Cast &&
-                    (x->cast_kind() == cc::AstCastKind::Nop ||
-                     x->cast_kind() == cc::AstCastKind::ArrayDecay))) {
-            n = x->a;
         } else if (x->op == cc::AstNodeKind::Index) {
             const cc::Node *b = ast_node(c, x->a);
 
@@ -1135,7 +1134,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             state->unit->symbol_flags[state->fn] |= CodegenSymbolNoInline;
 
         if (callee && ((codegen_symbol_attributes(c, callee)->flags &
-                        CcAttributeFlagTailReturnsTwice) ||
+                        cc::CcAttributeFlagTailReturnsTwice) ||
                        codegen_name_returns_twice(c->syms[callee].name))) {
             codegen_prepass_frame_exposed(state);
             state->unit->function_flags[state->fn] |= CodegenNodeCallsSetjmp;
@@ -1204,8 +1203,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                                                  true);
         break;
     case cc::AstNodeKind::StatementExpression:
-        lab = codegen_prepass_node_walk(state, x->a);
-        break;
     case cc::AstNodeKind::CompoundLiteral:
         lab = codegen_prepass_node_walk(state, x->a);
         break;
@@ -1355,12 +1352,11 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                  : 0);
         break;
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement *a = &c->asms[x->a];
+        const cc::AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = 0; i < a->nout + a->nin; i++) {
-            if (i < a->nout)
-                codegen_prepass_written_mark(state, a->ops[i].expr, true);
-            else if (strpbrk(c->strs[a->ops[i].constraint - 1].s, "mQo"))
+            if (i < a->nout ||
+                strpbrk(c->strs[a->ops[i].constraint - 1].s, "mQo"))
                 codegen_prepass_written_mark(state, a->ops[i].expr, true);
             else if (strpbrk(c->strs[a->ops[i].constraint - 1].s, "gVX<>") &&
                      ast_node(c, a->ops[i].expr)->op ==

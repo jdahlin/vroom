@@ -894,7 +894,7 @@ void CoroutineSplit::find_together()
 
 uint64_t CoroutineSplit::take(uint64_t size, uint64_t align)
 {
-    const uint64_t offset = valign_up(frame.size, align);
+    const uint64_t offset = common::valign_up(frame.size, align);
     frame.size = offset + size;
     frame.align = std::max(frame.align, static_cast<uint32_t>(align));
     return offset;
@@ -904,7 +904,7 @@ uint64_t CoroutineSplit::take(uint64_t size, uint64_t align)
 uint64_t CoroutineSplit::place(uint32_t s, uint64_t from) const
 {
     const uint64_t size = f->slot[s].size, align = f->slot[s].align;
-    uint64_t offset = valign_up(from, align);
+    uint64_t offset = common::valign_up(from, align);
     bool is_free = false;
     while (!is_free) {
         is_free = true;
@@ -916,7 +916,8 @@ uint64_t CoroutineSplit::place(uint32_t s, uint64_t from) const
                 slot_at[other] >= offset + size ||
                 offset >= slot_at[other] + f->slot[other].size)
                 continue;
-            offset = valign_up(slot_at[other] + f->slot[other].size, align);
+            offset =
+                common::valign_up(slot_at[other] + f->slot[other].size, align);
             is_free = false;
         }
     }

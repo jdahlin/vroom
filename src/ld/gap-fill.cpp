@@ -15,7 +15,7 @@ namespace ld
 {
 
 /* =fill: lld fills before, between and after the input sections, restarting the pattern per gap */
-static void gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
+static void gap_fill(uint8_t *b, uint64_t n, const uint8_t *f)
 {
     uint64_t i = 0;
     for (; i + 4 < n; i += 4)
@@ -45,7 +45,7 @@ void gap_fills_write(ld::Context *ctx)
         if (!v)
             continue;
         std::array<uint8_t, 4> f{};
-        vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
+        common::vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {

@@ -59,7 +59,7 @@ AstQualifiedType declarator_vector_attribute_apply(Context *c,
 
 /* false when the list did not end in its ')' (the declaration is invalid, clang) */
 static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
-                                            const Attrs *leading = {})
+                                            const cc::Attrs *leading = {})
 {
     IdList ptys, psyms;
     int fl = 0;
@@ -490,7 +490,7 @@ void declarator_parse(Context *c, Declarator *d, bool abstract_ok,
         if (abstract_ok && token_is_declaration_start(c, tok(c))) {
             /* (attributes type ...) starts an abstract function parameter
 			   list, while (attributes *name) still groups a declarator. */
-            Attrs leading = d->at;
+            cc::Attrs leading = d->at;
             memset(&d->at, 0, sizeof d->at);
             if (!declarator_parameter_list_parse(c, &sufs[ns], &leading))
                 d->invalid = true;

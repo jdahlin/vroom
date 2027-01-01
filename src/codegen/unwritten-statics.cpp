@@ -96,7 +96,7 @@ void Scan::node(const cc::Node &x) const
                 lvalue(argument);
         break;
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement &statement = c->asms[x.a];
+        const cc::AstAsmStatement &statement = c->asms[x.a];
         for (uint32_t i = 0; i < statement.nout + statement.nin; i++)
             lvalue(statement.ops[i].expr);
         break;

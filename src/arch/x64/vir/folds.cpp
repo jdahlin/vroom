@@ -70,8 +70,8 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         Axchg: /* (narrower: the instruction at its width, then an extension) */
         return (1 << vir::insn_width_log2(i->flags)) <=
                x64_vir_type_size(i->type);
-    case vir::Op::Popcnt:
-        return true; /* (the target's POPCNT: x64_vir_function_lower checks it) */
+    case vir::Op::
+        Popcnt: /* (the target's POPCNT: x64_vir_function_lower checks it) */
     case vir::Op::Proj:
     case vir::Op::Nop:
     case vir::Op::Bparam:
@@ -148,6 +148,19 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Addc:
     case vir::Op::Subb:
     case vir::Op::Carry:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
         return true;
     case vir::Op::U2f:
         return f->insns[i->a].type == vir::Type::I32 ||
@@ -161,21 +174,6 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Mul:
         return !vec || i->type == vir::Type::I32x4 ||
                i->type == vir::Type::I16x8;
-    case vir::Op::Fext:
-    case vir::Op::Ftrunc:
-        return true;
-    case vir::Op::Add:
-    case vir::Op::Sub:
-    case vir::Op::And:
-    case vir::Op::Or:
-    case vir::Op::Xor:
-    case vir::Op::Fadd:
-    case vir::Op::Fsub:
-    case vir::Op::Fmul:
-    case vir::Op::Fdiv:
-    case vir::Op::Fmin:
-    case vir::Op::Fmax:
-        return true;
     case vir::Op::Vinsert:
     case vir::Op::Vextract:
     case vir::Op::Vjoin:

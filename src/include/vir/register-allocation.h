@@ -21,6 +21,7 @@
 #ifndef VCC_VIR_ALLOC_H
 #define VCC_VIR_ALLOC_H
 
+#include <array>
 #include <concepts>
 #include "common/literal.h"
 #include "common/span.h"
@@ -80,15 +81,14 @@ struct RegisterConstraint {
     uint8_t result;    /* the result's register, VIR_REGISTER_NONE: any */
     uint8_t flags;     /* VFX_* */
     uint8_t pad;
-    uint8_t operands
-        [vir::
-             REGISTER_CONSTRAINT_MAX]; /* per value operand (vir_operand_iterator order): its register, VIR_REGISTER_NONE: any */
+    std::array<uint8_t, vir::REGISTER_CONSTRAINT_MAX>
+        operands; /* per value operand (vir_operand_iterator order): its register, VIR_REGISTER_NONE: any */
     uint32_t
         mem; /* bit i: operand i may be memory or an immediate, so needs no register */
-    uint64_t clobbered
-        [2]; /* registers written after the operands are read (per class, bit = number) */
-    uint64_t edge_clobbered
-        [2]; /* written before: no operand without a fixed register may be in one */
+    std::array<uint64_t, 2>
+        clobbered; /* registers written after the operands are read (per class, bit = number) */
+    std::array<uint64_t, 2>
+        edge_clobbered; /* written before: no operand without a fixed register may be in one */
 };
 
 inline vir::RegisterConstraint fix_none()
@@ -113,11 +113,12 @@ inline bool fix_is_clear(const vir::RegisterConstraint *x)
 }
 
 struct TargetRegisters {
-    uint64_t alloc[2]; /* allocatable registers per class: 0 integer, 1 float */
-    uint64_t callee[2]; /* callee-saved */
+    std::array<uint64_t, 2>
+        alloc; /* allocatable registers per class: 0 integer, 1 float */
+    std::array<uint64_t, 2> callee; /* callee-saved */
     /* allocatable registers that only values of 64 bytes may take (x86-64:
      * zmm16-zmm31, which narrower AVX-512 forms would need VL for) */
-    uint64_t wide[2];
+    std::array<uint64_t, 2> wide;
     /* fixed operands and clobbers of instruction v; *out is cleared (all VIR_REGISTER_NONE) by the caller */
     void (*fixed)(const vir::Function *f, uint32_t v,
                   vir::RegisterConstraint *out, void *ctx);
@@ -146,7 +147,7 @@ struct EdgeMove { /* one step of an edge's sequenced parallel move */
         src; /* VIR_EDIT_MOVE dst <- src (either may be a slot); VIR_EDIT_REMATERIALIZE dst <- constant v; VIR_EDIT_EXCHANGE dst <-> src */
     uint32_t value; /* the value (for a block argument: the argument) */
     uint8_t kind;
-    uint8_t pad[3];
+    std::array<uint8_t, 3> pad;
 };
 struct AllocEdge {
     uint32_t from, to,
@@ -188,7 +189,7 @@ struct AllocOut {
     uint32_t *slot_offsets; /* successor offsets per block, nblk+1 */
     uint8_t *slot_sizes;    /* per spill slot: 4, 8 or 16 (a vector) */
     uint32_t spill_count;
-    uint64_t callee[2]; /* callee-saved registers used */
+    std::array<uint64_t, 2> callee; /* callee-saved registers used */
     uint32_t *
         callee_first; /* per register byte (0-127): the first block that writes it */
     uint32_t
@@ -196,7 +197,7 @@ struct AllocOut {
 				 * blocks it does not dominate were given no callee-saved register when one
 				 * could be avoided.  vir::BLOCK_NONE: none (the function's entry) */
     vir::AllocStatistics statistics;
-    char error_message[160]; /* why vir_alloc returned false */
+    std::array<char, 160> error_message; /* why vir_alloc returned false */
 };
 
 /* tuning and tests */

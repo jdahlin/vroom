@@ -260,11 +260,11 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
         if (auto dropped = ld::dropped_target_value(is, t)) {
             if (type == RX866464 || type == RX8664Dtpoff64) {
-                vbytes_store_u64(loc, *dropped);
+                common::vbytes_store_u64(loc, *dropped);
                 continue;
             }
             if (type == RX866432 || type == RX8664Dtpoff32) {
-                vbytes_store_u32(loc, static_cast<uint32_t>(*dropped));
+                common::vbytes_store_u32(loc, static_cast<uint32_t>(*dropped));
                 continue;
             }
         }
@@ -294,7 +294,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     ctx->symbols
                         .globals[o->global_slots[symi - o->first_global_index]]
                         .tlsgd_index;
-            vbytes_store_u32(
+            common::vbytes_store_u32(
                 loc, static_cast<uint32_t>(
                          ld::input_section_address(ctx, ctx->output.got_section,
                                                    8 * slot) +
@@ -305,26 +305,26 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         case RX8664None:
             break;
         case RX866464:
-            vbytes_store_u64(loc, t.address);
+            common::vbytes_store_u64(loc, t.address);
             if (dyn)
                 ld::dyn_reloc64(ctx, o, is, rl, &t, p, dyn, &nd);
             break;
         case RX8664Pc64:
-            vbytes_store_u64(loc, t.address - p);
+            common::vbytes_store_u64(loc, t.address - p);
             break;
         case RX866432:
             if (t.address > UINT32_MAX)
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range",
                     static_cast<int64_t>(t.address));
-            vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
+            common::vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
             break;
         case RX866432s:
             if (!ld::value_fits_signed(static_cast<int64_t>(t.address), 32))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range",
                     static_cast<int64_t>(t.address));
-            vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
+            common::vbytes_store_u32(loc, static_cast<uint32_t>(t.address));
             break;
         case RX866416:
         case RX8664Pc16: {
@@ -361,7 +361,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             if (!ld::value_fits_signed(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
-            vbytes_store_u32(loc, static_cast<uint32_t>(v));
+            common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Size32:
         case RX8664Size64: {
@@ -375,11 +375,12 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             }
 
             if (type == RX8664Size32)
-                vbytes_store_u32(loc,
-                                 static_cast<uint32_t>(
-                                     sz + static_cast<uint64_t>(rl->r_addend)));
+                common::vbytes_store_u32(
+                    loc, static_cast<uint32_t>(
+                             sz + static_cast<uint64_t>(rl->r_addend)));
             else
-                vbytes_store_u64(loc, sz + static_cast<uint64_t>(rl->r_addend));
+                common::vbytes_store_u64(
+                    loc, sz + static_cast<uint64_t>(rl->r_addend));
             break;
         }
         case RX8664Gotpcrel:
@@ -393,13 +394,14 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                 v = static_cast<int64_t>(t.address - p);
                 if (op == 0x8b) {
                     loc[-2] = 0x8d; /* mov -> lea */
-                    vbytes_store_u32(loc, static_cast<uint32_t>(v));
+                    common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
                 } else if (modrm == 0x15) {
                     loc[-2] = 0x67, loc[-1] = 0xe8; /* addr32 call */
-                    vbytes_store_u32(loc, static_cast<uint32_t>(v));
+                    common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
                 } else {
                     loc[-2] = 0xe9, loc[3] = 0x90; /* jmp, nop */
-                    vbytes_store_u32(loc - 1, static_cast<uint32_t>(v + 1));
+                    common::vbytes_store_u32(loc - 1,
+                                             static_cast<uint32_t>(v + 1));
                 }
             } else if (k == 2) {
                 /* test/binop sym@GOTPCREL(%rip), %reg -> $sym (absolute: the -4 compensated) */
@@ -415,7 +417,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     loc[-2] = 0x81;
                 }
                 loc[-3] = static_cast<uint8_t>((rex & ~0x4) | (rex & 0x4) >> 2);
-                vbytes_store_u32(loc, static_cast<uint32_t>(a));
+                common::vbytes_store_u32(loc, static_cast<uint32_t>(a));
             } else {
                 uint64_t selected_3 = 0;
                 if (symi < o->first_global_index) {
@@ -432,7 +434,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
 
                 v = static_cast<int64_t>(
                     slot + static_cast<uint64_t>(rl->r_addend) - p);
-                vbytes_store_u32(loc, static_cast<uint32_t>(v));
+                common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
             }
             break;
         }
@@ -441,13 +443,13 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             if (type == RX8664Tpoff64) {
-                vbytes_store_u64(loc, static_cast<uint64_t>(v));
+                common::vbytes_store_u64(loc, static_cast<uint64_t>(v));
                 break;
             }
             if (!ld::value_fits_signed(v, 32))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range (TLS offset)", v);
-            vbytes_store_u32(loc, static_cast<uint32_t>(v));
+            common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Dtpoff32:
         case RX8664Dtpoff64:
@@ -460,13 +462,13 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             else
                 v = static_cast<int64_t>(t.address - ctx->layout.tls_start);
             if (type == RX8664Dtpoff64) {
-                vbytes_store_u64(loc, static_cast<uint64_t>(v));
+                common::vbytes_store_u64(loc, static_cast<uint64_t>(v));
                 break;
             }
             if (!ld::value_fits_signed(v, 32))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range (TLS offset)", v);
-            vbytes_store_u32(loc, static_cast<uint32_t>(v));
+            common::vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Gottpoff: {
             if (x64_ld_initial_exec_is_kept(ctx, o, symi)) {
@@ -481,7 +483,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                 uint64_t slot = ld::input_section_address(
                     ctx, ctx->output.got_section, uint64_t{8} * index);
 
-                vbytes_store_u32(
+                common::vbytes_store_u32(
                     loc, static_cast<uint32_t>(
                              slot + static_cast<uint64_t>(rl->r_addend) - p));
                 break;
@@ -517,14 +519,14 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     "R_X86_64_GOTTPOFF must be used in MOVQ or ADDQ "
                     "instructions only",
                     0);
-            vbytes_store_u32(
+            common::vbytes_store_u32(
                 loc, static_cast<uint32_t>(t.address -
                                            ctx->layout.tls_thread_pointer + 4));
             break;
         }
         case RX8664Tlsgd: {
             /* general dynamic -> local-exec: mov %fs:0, %rax; lea x@tpoff(%rax), %rax (lld's relaxTlsGdToLe) */
-            static constexpr uint8_t in[16] = {
+            static constexpr std::array<uint8_t, 16> in = {
                 0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0,
                 0,    0x48, 0x8d, 0x80, 0,    0, 0, 0};
 
@@ -543,13 +545,13 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     ctx, ctx->output.got_section, 8 * im->got_index);
 
                 memcpy(loc - 4, initial_exec.data(), sizeof initial_exec);
-                vbytes_store_u32(loc + 8,
-                                 static_cast<uint32_t>(slot - (p + 12)));
+                common::vbytes_store_u32(
+                    loc + 8, static_cast<uint32_t>(slot - (p + 12)));
                 r++; /* (the call to __tls_get_addr is gone) */
                 break;
             }
-            memcpy(loc - 4, in, sizeof in);
-            vbytes_store_u32(
+            memcpy(loc - 4, in.data(), sizeof in);
+            common::vbytes_store_u32(
                 loc + 8, static_cast<uint32_t>(
                              t.address - ctx->layout.tls_thread_pointer + 4));
             r++; /* (the call to __tls_get_addr is gone) */
@@ -558,9 +560,9 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         case RX8664Tlsld: {
             /* local dynamic -> local-exec: mov %fs:0, %rax, padded with
              * prefixes over lea and call (lld's relaxTlsLdToLe) */
-            static constexpr uint8_t in[13] = {0x66, 0x66, 0x66, 0x66, 0x64,
-                                               0x48, 0x8b, 0x04, 0x25, 0,
-                                               0,    0,    0};
+            static constexpr std::array<uint8_t, 13> in = {
+                0x66, 0x66, 0x66, 0x66, 0x64, 0x48, 0x8b,
+                0x04, 0x25, 0,    0,    0,    0};
             size_t length = 12; /* call rel32 */
 
             if (rl->r_offset + 5 < is->size && loc[4] == 0xff && loc[5] == 0x15)
@@ -573,7 +575,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     ctx, o, is, rl, "malformed TLSLD sequence", 0);
                 break;
             }
-            memcpy(loc - 3, in + (sizeof in - length), length);
+            memcpy(loc - 3, in.data() + (sizeof in - length), length);
             r++; /* (the call to __tls_get_addr is gone) */
             break;
         }

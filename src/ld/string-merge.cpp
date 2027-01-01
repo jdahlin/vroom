@@ -1,6 +1,7 @@
 /* SHF_MERGE sections: splitting into pieces and deduplicating them in 32 parallel shards. */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -61,7 +62,7 @@ static void merge_pieces_split(void *arg, size_t i)
         for (uint64_t p = 0; p < n;) {
             uint64_t q = 0, len = 0;
             if (es == 1) {
-                len = strlen(reinterpret_cast<const char *>(d) + p);
+                len = strlen(common::object_at<const char>(d) + p);
                 q = p + len + 1;
             } else {
                 q = p;
@@ -133,7 +134,7 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
                                d + m->input_offsets[p], len);
                 });
             if (added) {
-                size = valign_up(size, mg->alignment);
+                size = common::valign_up(size, mg->alignment);
                 m->output_offsets[p] = static_cast<uint32_t>(size);
                 size += len;
                 uint64_t piece = common::pair_key(mid, p);
@@ -173,7 +174,7 @@ void merges_finalize(ld::Context *ctx)
         uint64_t off = 0;
         for (int s = 0; s < 32; s++) {
             if (mg->shard_sizes[s])
-                off = valign_up(off, mg->alignment);
+                off = common::valign_up(off, mg->alignment);
             mg->shard_offsets[s] = off;
             off += mg->shard_sizes[s];
         }

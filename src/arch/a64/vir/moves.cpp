@@ -210,11 +210,11 @@ void a64_vir_register_load(A64VirContext *context, uint8_t dst, uint32_t v,
  * that instructions retired minus an unprobed run's is how often that kind executes.
  * Bits: 0 reload, 1 remat, 2 move, 3 store (edits before an instruction); 4 remat, 5 store,
  * 6 reload, 7 move (on an edge).  An upper bound: the nop also stops the record folds. */
-#define A64_VIR_PROBE(bit)                                                     \
-    do {                                                                       \
-        if (context->context->unit->options->vir_aid.probe >> (bit) & 1)       \
-            a64_record_emit_word(context->context, 0xd503201f);                \
-    } while (0)
+static void probe_emit(const A64VirContext *context, unsigned bit)
+{
+    if (context->context->unit->options->vir_aid.probe >> bit & 1)
+        a64_record_emit_word(context->context, 0xd503201f);
+}
 
 /* one allocator edit, before the instruction it is positioned at */
 void vl_edit(A64VirContext *context, const vir::Edit *x)
@@ -227,19 +227,19 @@ void vl_edit(A64VirContext *context, const vir::Edit *x)
     switch (x->kind) {
     case vir::VirEditReload:
         a64_vir_register_reload(context, x->dst, o->slot[x->value], RX16);
-        A64_VIR_PROBE(0);
+        probe_emit(context, 0);
         break;
     case vir::VirEditRematerialize:
         a64_vir_register_rematerialize(context, x->dst, x->value, RX16);
-        A64_VIR_PROBE(1);
+        probe_emit(context, 1);
         break;
     case vir::VirEditMove:
         a64_vir_register_move(context, x->dst, static_cast<uint8_t>(x->src));
-        A64_VIR_PROBE(2);
+        probe_emit(context, 2);
         break;
     case vir::VirEditStore:
         a64_vir_register_spill(context, x->src, o->slot[x->value], RX16);
-        A64_VIR_PROBE(3);
+        probe_emit(context, 3);
         break;
     default:
         a64_vir_fail(context, virbuild_failure(VirbuildFailureSwappedOperands));
@@ -284,7 +284,7 @@ void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
                 a64_vir_register_rematerialize(
                     context, static_cast<uint8_t>(dn), mv->value, t);
             }
-            A64_VIR_PROBE(4);
+            probe_emit(context, 4);
             break;
         case vir::VirEditMove:
             if (ds && ss &&
@@ -317,15 +317,15 @@ void a64_vir_edge_moves_emit(A64VirContext *context, uint32_t g)
             } else if (ds) {
                 a64_vir_register_spill(context, static_cast<uint8_t>(sn), dn,
                                        t);
-                A64_VIR_PROBE(5);
+                probe_emit(context, 5);
             } else if (ss) {
                 a64_vir_register_reload(context, static_cast<uint8_t>(dn), sn,
                                         t);
-                A64_VIR_PROBE(6);
+                probe_emit(context, 6);
             } else {
                 a64_vir_register_move(context, static_cast<uint8_t>(dn),
                                       static_cast<uint8_t>(sn));
-                A64_VIR_PROBE(7);
+                probe_emit(context, 7);
             }
             break;
         case vir::VirEditExchange:

@@ -9,6 +9,7 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -124,7 +125,7 @@ static int passes_run(ld::Context *ctx)
         uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
         if (!b)
             return 1;
-        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
+        ld::script_parse(ctx, common::object_at<const char>(b), n);
         if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
         /* one that lays nothing out: the file is as without it (lld) */

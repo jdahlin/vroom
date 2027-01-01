@@ -76,7 +76,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
         common::bytes_store(p, static_cast<uint64_t>(v), 1);
         return;
     }
-    w = vbytes_load_u32(p);
+    w = common::vbytes_load_u32(p);
     switch (x->type) {
     case RAarch64Jump26:
     case RAarch64Call26:

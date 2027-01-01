@@ -443,7 +443,7 @@ static void x64_append(Lines &lines, const CompileTarget &target)
 {
     for (const auto &row : pp::x86_feature_macros) {
         lines.undefine(row.name);
-        if (x86_features_subset(row.required, target.features))
+        if (x64::x86_features_subset(row.required, target.features))
             lines.define(row.name, row.value);
     }
     for (const char *name : pp::x86_cpu_macro_names)

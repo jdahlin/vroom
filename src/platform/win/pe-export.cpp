@@ -1,3 +1,4 @@
+#include <array>
 #include <algorithm>
 
 /* pe-export.cpp: the PE linker's exports (see the comment below). */
@@ -13,7 +14,7 @@ namespace ld
 
 static bool pe_auto_export_excluded_lib(const char *lib)
 {
-    static constexpr const char *const libs[] = {
+    static constexpr auto libs = std::to_array<const char *>({
         "libgcc",
         "libgcc_s",
         "libstdc++",
@@ -45,8 +46,8 @@ static bool pe_auto_export_excluded_lib(const char *lib)
         "libucrtbase",
         "libucrtapp",
         nullptr,
-    };
-    for (const char *const *l = libs; *l; l++)
+    });
+    for (const char *const *l = libs.data(); *l; l++)
         if (!strcmp(lib, *l))
             return true;
     /* --exclude-libs takes names with or without the extension */
@@ -63,7 +64,7 @@ static bool pe_should_export(ld::PeSymbol *s)
     if ((s->kind != ld::PeSymRegular && s->kind != ld::PeSymCommon) ||
         !s->chunk || !s->file)
         return false;
-    static constexpr const char *const syms[] = {
+    static constexpr auto syms = std::to_array<const char *>({
         "__NULL_IMPORT_DESCRIPTOR",
         "_pei386_runtime_relocator",
         "do_pseudo_reloc",
@@ -73,22 +74,27 @@ static bool pe_should_export(ld::PeSymbol *s)
         "DllEntryPoint",
         "DllMain",
         nullptr,
-    };
-    for (const char *const *e = syms; *e; e++)
+    });
+    for (const char *const *e = syms.data(); *e; e++)
         if (!strcmp(s->name, *e))
             return false;
     for (auto &exclude_symbol : cfg.exclude_symbols)
         if (!strcmp(s->name, exclude_symbol))
             return false;
-    static constexpr const char *const prefixes[] = {
-        "__imp_",     "__IMPORT_DESCRIPTOR_",
-        "__nm_",      "__rtti_",
-        "__builtin_", ".",
-        "__profc_",   "__profd_",
-        "__profvp_",  "_head_",
+    static constexpr auto prefixes = std::to_array<const char *>({
+        "__imp_",
+        "__IMPORT_DESCRIPTOR_",
+        "__nm_",
+        "__rtti_",
+        "__builtin_",
+        ".",
+        "__profc_",
+        "__profd_",
+        "__profvp_",
+        "_head_",
         nullptr,
-    };
-    for (const char *const *p = prefixes; *p; p++)
+    });
+    for (const char *const *p = prefixes.data(); *p; p++)
         if (!strncmp(s->name, *p, strlen(*p)))
             return false;
     size_t n = s->name_len;
@@ -114,13 +120,23 @@ static bool pe_should_export(ld::PeSymbol *s)
                 return true;
         return !pe_auto_export_excluded_lib(base);
     }
-    static constexpr const char *const objs[] = {
-        "crt0.o",     "crt1.o",    "crt1u.o", "crt2.o",  "crt2u.o",
-        "dllcrt1.o",  "dllcrt2.o", "gcrt0.o", "gcrt1.o", "gcrt2.o",
-        "crtbegin.o", "crtend.o",  nullptr,
-    };
+    static constexpr auto objs = std::to_array<const char *>({
+        "crt0.o",
+        "crt1.o",
+        "crt1u.o",
+        "crt2.o",
+        "crt2u.o",
+        "dllcrt1.o",
+        "dllcrt2.o",
+        "gcrt0.o",
+        "gcrt1.o",
+        "gcrt2.o",
+        "crtbegin.o",
+        "crtend.o",
+        nullptr,
+    });
     const char *b = pe_basename(s->file->path);
-    for (const char *const *o = objs; *o; o++)
+    for (const char *const *o = objs.data(); *o; o++)
         if (!strcmp(b, *o))
             return false;
     return true;
@@ -205,10 +221,11 @@ struct PeMiniSection {
     uint32_t chars;
     const uint8_t *data;
     uint32_t size;
-    struct {
+    struct Row {
         uint32_t off, sym;
         uint16_t type;
-    } rel[4];
+    };
+    std::array<Row, 4> rel;
     uint32_t nrel;
 };
 
@@ -225,7 +242,8 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
     common::Buffer strtab = {};
     common::buffer_value_append<uint32_t>(&strtab, 0);
     uint32_t off = CoffFileHeaderSize + nsec * CoffSectionHeaderSize;
-    uint32_t data_off[8], rel_off[8];
+    std::array<uint32_t, 8> data_off;
+    std::array<uint32_t, 8> rel_off;
     for (uint32_t i = 0; i < nsec; i++) {
         data_off[i] = off;
         off += secs[i].size;
@@ -241,15 +259,15 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
     common::buffer_value_append<uint16_t>(out, 0);
     common::buffer_value_append<uint16_t>(out, 0);
     for (uint32_t i = 0; i < nsec; i++) {
-        char nm[8] = {0};
+        std::array<char, 8> nm{};
         size_t selected = 0;
         if (strlen(secs[i].name) < 8) {
             selected = strlen(secs[i].name);
         } else {
             selected = 8;
         }
-        memcpy(nm, secs[i].name, selected);
-        common::buffer_append(out, nm, 8);
+        memcpy(nm.data(), secs[i].name, selected);
+        common::buffer_append(out, nm.data(), 8);
         common::buffer_value_append<uint32_t>(out, 0);
         common::buffer_value_append<uint32_t>(out, 0);
         common::buffer_value_append<uint32_t>(out, secs[i].size);
@@ -284,9 +302,9 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
     for (uint32_t i = 0; i < nsym; i++) {
         size_t n = strlen(syms[i].name);
         if (n <= 8) {
-            char nm[8] = {0};
-            memcpy(nm, syms[i].name, n);
-            common::buffer_append(out, nm, 8);
+            std::array<char, 8> nm{};
+            memcpy(nm.data(), syms[i].name, n);
+            common::buffer_append(out, nm.data(), 8);
         } else {
             common::buffer_value_append<uint32_t>(out, 0);
             common::buffer_value_append<uint32_t>(
@@ -297,10 +315,10 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
         common::buffer_value_append<uint16_t>(
             out, static_cast<uint16_t>(syms[i].sec));
         common::buffer_value_append<uint16_t>(out, 0);
-        uint8_t sc[2] = {syms[i].sclass, 0};
-        common::buffer_append(out, sc, 2);
+        std::array<uint8_t, 2> sc = {syms[i].sclass, 0};
+        common::buffer_append(out, sc.data(), 2);
     }
-    vbytes_store_u32(strtab.p, static_cast<uint32_t>(strtab.n));
+    common::vbytes_store_u32(strtab.p, static_cast<uint32_t>(strtab.n));
     common::buffer_append(out, strtab.p, strtab.n);
     common::buffer_release(&strtab);
 }
@@ -314,7 +332,7 @@ struct PeArMember {
 
 static void pe_ar_header(common::Buffer *b, const char *name, size_t size)
 {
-    char h[61];
+    std::array<char, 61> h;
     /* (the linker members and the long name table have mode 0, as llvm's archive writer) */
     const char *mode = nullptr;
     if (name[0] == '/' && (name[1] == 0 || name[1] == '/')) {
@@ -322,15 +340,15 @@ static void pe_ar_header(common::Buffer *b, const char *name, size_t size)
     } else {
         mode = "644";
     }
-    snprintf(h, sizeof h, "%-16s%-12s%-6s%-6s%-8s%-10zu`\n", name, "0", "0",
-             "0", mode, size);
-    common::buffer_append(b, h, 60);
+    snprintf(h.data(), sizeof h, "%-16s%-12s%-6s%-6s%-8s%-10zu`\n", name, "0",
+             "0", "0", mode, size);
+    common::buffer_append(b, h.data(), 60);
 }
 
 static void pe_be32_put(common::Buffer *b, uint32_t v)
 {
     uint32_t stored = 0;
-    vbytes_store_u32_be(&stored, v);
+    common::vbytes_store_u32_be(&stored, v);
     common::buffer_value_append<uint32_t>(b, stored);
 }
 
@@ -372,29 +390,28 @@ static bool pe_implib_write(const char *path)
         auto *name =
             static_cast<uint8_t *>(pe_memory.allocate_zeroed(dn + (dn & 1)));
         memcpy(name, dll, dn);
-        static constexpr uint8_t dir[20] = {0};
+        static constexpr std::array<uint8_t, 20> dir{};
         uint16_t rva = ImageRelAmd64Addr32nb;
         if (pe_arm64())
             rva = ImageRelArm64Addr32nb;
-        PeMiniSection secs[2] = {
+        std::array<PeMiniSection, 2> secs = {{
             {.name = ".idata$2",
              .chars = ImageScnAlign4bytes | ImageScnCntInitializedData |
                       ImageScnMemRead | ImageScnMemWrite,
-             .data = dir,
+             .data = dir.data(),
              .size = 20,
-             .rel = {{.off = 12, .sym = 2, .type = rva},
-                     {.off = 0, .sym = 3, .type = rva},
-                     {.off = 16, .sym = 4, .type = rva}},
+             .rel = {{{.off = 12, .sym = 2, .type = rva},
+                      {.off = 0, .sym = 3, .type = rva},
+                      {.off = 16, .sym = 4, .type = rva}}},
              .nrel = 3},
             {.name = ".idata$6",
              .chars = ImageScnAlign2bytes | ImageScnCntInitializedData |
                       ImageScnMemRead | ImageScnMemWrite,
              .data = name,
              .size = static_cast<uint32_t>(dn + (dn & 1)),
-             .rel = {{.off = 0}},
              .nrel = 0},
-        };
-        PeMiniSymbol syms[7] = {
+        }};
+        std::array<PeMiniSymbol, 7> syms = {{
             {.name = pe_format("__IMPORT_DESCRIPTOR_%s", base),
              .value = 0,
              .sec = 1,
@@ -423,8 +440,8 @@ static bool pe_implib_write(const char *path)
              .value = 0,
              .sec = 0,
              .sclass = ImageSymClassExternal},
-        };
-        pe_mini_object(&mem.body, secs, 2, syms, 7);
+        }};
+        pe_mini_object(&mem.body, secs.data(), 2, syms.data(), 7);
         mem.syms = static_cast<const char **>(
             pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = syms[0].name;
@@ -435,20 +452,20 @@ static bool pe_implib_write(const char *path)
     {
         mem = {};
         mem.name = dll;
-        static constexpr uint8_t z[20] = {0};
-        PeMiniSection secs[1] = {{.name = ".idata$3",
-                                  .chars = ImageScnAlign4bytes |
-                                           ImageScnCntInitializedData |
-                                           ImageScnMemRead | ImageScnMemWrite,
-                                  .data = z,
-                                  .size = 20,
-                                  .rel = {{.off = 0}},
-                                  .nrel = 0}};
-        PeMiniSymbol syms[1] = {{.name = "__NULL_IMPORT_DESCRIPTOR",
-                                 .value = 0,
-                                 .sec = 1,
-                                 .sclass = ImageSymClassExternal}};
-        pe_mini_object(&mem.body, secs, 1, syms, 1);
+        static constexpr std::array<uint8_t, 20> z{};
+        std::array<PeMiniSection, 1> secs = {
+            {{.name = ".idata$3",
+              .chars = ImageScnAlign4bytes | ImageScnCntInitializedData |
+                       ImageScnMemRead | ImageScnMemWrite,
+              .data = z.data(),
+              .size = 20,
+              .nrel = 0}}};
+        std::array<PeMiniSymbol, 1> syms = {
+            {{.name = "__NULL_IMPORT_DESCRIPTOR",
+              .value = 0,
+              .sec = 1,
+              .sclass = ImageSymClassExternal}}};
+        pe_mini_object(&mem.body, secs.data(), 1, syms.data(), 1);
         mem.syms = static_cast<const char **>(
             pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = "__NULL_IMPORT_DESCRIPTOR";
@@ -459,29 +476,27 @@ static bool pe_implib_write(const char *path)
     {
         mem = {};
         mem.name = dll;
-        static constexpr uint8_t z[8] = {0};
-        PeMiniSection secs[2] = {
+        static constexpr std::array<uint8_t, 8> z{};
+        std::array<PeMiniSection, 2> secs = {{
             {.name = ".idata$5",
              .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |
                       ImageScnMemRead | ImageScnMemWrite,
-             .data = z,
+             .data = z.data(),
              .size = 8,
-             .rel = {{.off = 0}},
              .nrel = 0},
             {.name = ".idata$4",
              .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |
                       ImageScnMemRead | ImageScnMemWrite,
-             .data = z,
+             .data = z.data(),
              .size = 8,
-             .rel = {{.off = 0}},
              .nrel = 0},
-        };
-        PeMiniSymbol syms[1] = {
-            {.name = pe_format("\x7f%s_NULL_THUNK_DATA", base),
-             .value = 0,
-             .sec = 1,
-             .sclass = ImageSymClassExternal}};
-        pe_mini_object(&mem.body, secs, 2, syms, 1);
+        }};
+        std::array<PeMiniSymbol, 1> syms = {
+            {{.name = pe_format("\x7f%s_NULL_THUNK_DATA", base),
+              .value = 0,
+              .sec = 1,
+              .sclass = ImageSymClassExternal}}};
+        pe_mini_object(&mem.body, secs.data(), 2, syms.data(), 1);
         mem.syms = static_cast<const char **>(
             pe_memory.allocate_zeroed(sizeof(char *)));
         mem.syms[0] = syms[0].name;

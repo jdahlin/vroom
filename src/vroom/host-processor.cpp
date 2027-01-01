@@ -44,12 +44,12 @@ HostProcessor host_processor_find(Storage &storage)
         return {};
     common::Owned<common::vector<std::string_view>> features;
     for (const unsigned bit : port::x86_native_known) {
-        if (!x86_feature_has(x86_cli_valid, bit))
+        if (!x64::x86_feature_has(x86_cli_valid, bit))
             continue;
-        if (x86_feature_has(has, bit))
+        if (x64::x86_feature_has(has, bit))
             features.push_back(
                 storage.text_join({"+", x86_feature_names[bit]}));
-        else if (x86_feature_has(lacks, bit))
+        else if (x64::x86_feature_has(lacks, bit))
             features.push_back(
                 storage.text_join({"-", x86_feature_names[bit]}));
     }

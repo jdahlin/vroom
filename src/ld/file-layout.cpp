@@ -69,7 +69,7 @@ static uint64_t segment_offset(const ld::Context *ctx,
                                const ld::ElfProgramHeader &p, uint64_t address,
                                uint64_t off)
 {
-    const uint64_t next = valign_skew(off, p.p_align, address);
+    const uint64_t next = common::valign_skew(off, p.p_align, address);
     const uint64_t same = address - ctx->layout.file_header_address;
 
     if ((p.p_flags & ld::PfX) && ctx->layout.headers_loaded &&
@@ -106,7 +106,7 @@ void file_offsets_assign(ld::Context *ctx)
         else if (os->type == ld::ShtNobits)
             ;
         else if (os->load_segment < 0)
-            off = valign_up(off, os->address_alignment);
+            off = common::valign_up(off, os->address_alignment);
         else {
             ld::OutputSection *f =
                 &ctx->script
@@ -123,11 +123,11 @@ void file_offsets_assign(ld::Context *ctx)
         ld::OutputSection *os = &ctx->script.sections[output_section];
         if (os->flags & ld::ShfAlloc)
             continue;
-        os->offset = valign_up(off, os->address_alignment);
+        os->offset = common::valign_up(off, os->address_alignment);
         off = os->offset + os->size;
     }
     off = ld::emitted_relocations_place(ctx, off);
-    ctx->layout.section_header_offset = valign_up(off, 8);
+    ctx->layout.section_header_offset = common::valign_up(off, 8);
     ctx->layout.file_size = ctx->layout.section_header_offset +
                             (uint64_t{ctx->layout.output_sections.size()} +
                              ctx->output.emitted.size() + 1) *
@@ -174,11 +174,12 @@ void file_offsets_assign(ld::Context *ctx)
             } else {
                 a = 1;
             }
-            ctx->layout.tls_thread_pointer = p->p_vaddr - valign_up(16, a);
+            ctx->layout.tls_thread_pointer =
+                p->p_vaddr - common::valign_up(16, a);
             if (ctx->inputs
                     .x86) /* variant 2: the thread pointer at the block's end */
                 ctx->layout.tls_thread_pointer =
-                    p->p_vaddr + valign_up(p->p_memsz, a);
+                    p->p_vaddr + common::valign_up(p->p_memsz, a);
             ctx->layout.tls_start = p->p_vaddr;
             ctx->layout.has_tls = true;
         }

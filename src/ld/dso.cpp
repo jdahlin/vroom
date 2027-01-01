@@ -14,6 +14,10 @@
  */
 module;
 
+#include "common/bytes.h"
+#include "common/attributes.h"
+#include <bit>
+#include <stdarg.h>
 #include <algorithm>
 #include <ctype.h>
 #include <stddef.h>
@@ -90,21 +94,28 @@ const char *dso_vername(const ld::Dso *d, uint32_t k)
     return nullptr;
 }
 
+VFORMAT(2, 3)
+static bool dso_invalid(ld::Context *ctx, const char *fmt, ...)
+{
+    va_list ap{};
+
+    va_start(ap, fmt);
+    ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
+    va_end(ap);
+    return false;
+}
+
 /* read an ET_DYN input; false (with an error) when it is not a usable one */
 static bool dso_read(ld::Context *ctx, ld::Dso *d)
 {
     const uint8_t *b = d->buf;
     uint64_t n = d->size;
-    const auto *eh = reinterpret_cast<const ld::ElfFileHeader *>(b);
-#define DBAD(...)                                                              \
-    do {                                                                       \
-        ld::error_report(ctx, __VA_ARGS__);                                    \
-        return false;                                                          \
-    } while (0)
+    const auto *eh = common::object_at<const ld::ElfFileHeader>(b);
 
     if (eh->e_machine != 62 && eh->e_machine != 183)
-        DBAD("%s: shared objects are supported for x86-64 and arm64 only",
-             d->path);
+        return dso_invalid(
+            ctx, "%s: shared objects are supported for x86-64 and arm64 only",
+            d->path);
     d->machine = eh->e_machine;
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::ElfSectionHeader) ||
         eh->e_shoff % 8 ||
@@ -112,9 +123,9 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                                static_cast<uint64_t>(eh->e_shnum) *
                                    sizeof(ld::ElfSectionHeader),
                                n))
-        DBAD("%s: invalid section header table", d->path);
+        return dso_invalid(ctx, "%s: invalid section header table", d->path);
     const auto *sh =
-        reinterpret_cast<const ld::ElfSectionHeader *>(b + eh->e_shoff);
+        common::object_at<const ld::ElfSectionHeader>(b + eh->e_shoff);
     uint32_t nsh = eh->e_shnum;
     const ld::ElfSectionHeader *ds = nullptr, *vs = nullptr, *vd = nullptr,
                                *dy = nullptr;
@@ -122,7 +133,9 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
     for (uint32_t s = 0; s < nsh; s++) {
         if (sh[s].sh_type != ld::ShtNobits && sh[s].sh_type != ld::ShtNull &&
             !common::checked_range(sh[s].sh_offset, sh[s].sh_size, n))
-            DBAD("%s: section %u goes past the end of the file", d->path, s);
+            return dso_invalid(ctx,
+                               "%s: section %u goes past the end of the file",
+                               d->path, s);
         if (sh[s].sh_type == sht_dynsym)
             ds = &sh[s];
         else if (sh[s].sh_type == sht_gnu_versym)
@@ -136,21 +149,21 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         return true; /* no symbols: only DT_NEEDED (if any symbol were used) */
     if (ds->sh_offset % 8 || ds->sh_size % sizeof(ld::ElfSymbol) ||
         ds->sh_link >= nsh || sh[ds->sh_link].sh_type != ld::ShtStrtab)
-        DBAD("%s: invalid .dynsym", d->path);
-    d->dsym = reinterpret_cast<const ld::ElfSymbol *>(b + ds->sh_offset);
+        return dso_invalid(ctx, "%s: invalid .dynsym", d->path);
+    d->dsym = common::object_at<const ld::ElfSymbol>(b + ds->sh_offset);
     d->ndsym = static_cast<uint32_t>(ds->sh_size / sizeof(ld::ElfSymbol));
-    d->dstr = reinterpret_cast<const char *>(b) + sh[ds->sh_link].sh_offset;
+    d->dstr = common::object_at<const char>(b) + sh[ds->sh_link].sh_offset;
     d->dstrsz = sh[ds->sh_link].sh_size;
     if (!d->dstrsz || d->dstr[d->dstrsz - 1])
-        DBAD("%s: invalid .dynstr", d->path);
+        return dso_invalid(ctx, "%s: invalid .dynstr", d->path);
     for (uint32_t k = 0; k < d->ndsym; k++)
         if (d->dsym[k].st_name >= d->dstrsz)
-            DBAD("%s: invalid symbol name offset", d->path);
+            return dso_invalid(ctx, "%s: invalid symbol name offset", d->path);
     if (vs) {
         if (vs->sh_offset % 2 ||
             vs->sh_size != static_cast<uint64_t>(d->ndsym) * 2)
-            DBAD("%s: invalid .gnu.version", d->path);
-        d->versym = reinterpret_cast<const uint16_t *>(b + vs->sh_offset);
+            return dso_invalid(ctx, "%s: invalid .gnu.version", d->path);
+        d->versym = common::object_at<const uint16_t>(b + vs->sh_offset);
     }
     if (vd) {
         /* Verdef: version, flags, ndx, cnt (2 each), hash, aux, next (4 each); Verdaux: name, next */
@@ -161,11 +174,12 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
             off = 0;
             for (uint32_t c = 0; c < vd->sh_info && c < 0x8000; c++) {
                 if (!common::checked_range(off, 20, vd->sh_size))
-                    DBAD("%s: invalid .gnu.version_d", d->path);
+                    return dso_invalid(ctx, "%s: invalid .gnu.version_d",
+                                       d->path);
                 const uint8_t *e = b + vd->sh_offset + off;
                 uint16_t ndx = 0;
-                uint32_t aux = vbytes_load_u32(e + 12),
-                         next = vbytes_load_u32(e + 16);
+                uint32_t aux = common::vbytes_load_u32(e + 12),
+                         next = common::vbytes_load_u32(e + 16);
 
                 memcpy(&ndx, e + 4, 2);
                 ndx &= 0x7fff;
@@ -173,11 +187,13 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                     maxndx = std::max<uint32_t>(ndx, maxndx);
                 } else {
                     if (!common::checked_range(off + aux, 8, vd->sh_size))
-                        DBAD("%s: invalid .gnu.version_d", d->path);
-                    uint32_t nm = vbytes_load_u32(e + aux);
+                        return dso_invalid(ctx, "%s: invalid .gnu.version_d",
+                                           d->path);
+                    uint32_t nm = common::vbytes_load_u32(e + aux);
 
                     if (nm >= d->dstrsz)
-                        DBAD("%s: invalid version name", d->path);
+                        return dso_invalid(ctx, "%s: invalid version name",
+                                           d->path);
                     d->vername[ndx] = d->dstr + nm;
                 }
                 if (!next)
@@ -205,7 +221,6 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                 d->soname = d->dstr + val;
         }
     return true;
-#undef DBAD
 }
 
 void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
@@ -218,7 +233,7 @@ void dso_add(ld::Context *ctx, const char *path, const uint8_t *buf,
     d->buf = buf;
     d->size = size;
     d->as_needed = as_needed;
-    if ((reinterpret_cast<uintptr_t>(buf) & 7)) {
+    if ((std::bit_cast<uintptr_t>(buf) & 7)) {
         auto *c = static_cast<uint8_t *>(ld::region_alloc(size));
 
         memcpy(c, buf, size);
@@ -427,7 +442,7 @@ void input_expand(ld::Context *ctx, ld::InputVector *outv, ld::InputArgument in,
         return;
     }
     if (!in.binary && ld::is_input_script(b, n)) {
-        ld::expand_script(ctx, outv, in, reinterpret_cast<const char *>(b), n,
+        ld::expand_script(ctx, outv, in, common::object_at<const char>(b), n,
                           depth);
         ld::region_unmap(b, n); /* (its words were copied) */
         return;

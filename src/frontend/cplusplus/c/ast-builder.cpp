@@ -45,7 +45,7 @@ void ast_builder_floating_environment(Unit *unit)
     unit->floating_environment = true;
 }
 
-Ast *ast_builder_ast(Unit *unit)
+cc::Ast *ast_builder_ast(Unit *unit)
 {
     return unit;
 }
@@ -345,11 +345,11 @@ uint32_t ast_builder_symbol(Unit *unit, AstSymbolKind kind, const char *name,
 }
 
 /* the symbol's attribute record, made at its first use */
-static Attrs *ast_builder_attributes(Context *c, uint32_t s)
+static cc::Attrs *ast_builder_attributes(Context *c, uint32_t s)
 {
     if (!c->syms[s].attrs) {
         c->syms[s].attrs = c->nattr++;
-        memset(&c->attr[c->syms[s].attrs], 0, sizeof(Attrs));
+        memset(&c->attr[c->syms[s].attrs], 0, sizeof(cc::Attrs));
     }
     return &c->attr[c->syms[s].attrs];
 }
@@ -408,7 +408,7 @@ static uint32_t ast_builder_attribute_string(Context *c, const char *name,
 
     memcpy(keep, name, length);
     keep[length] = 0;
-    c->strs[i] = VCC_LITERAL(Cstr, keep, (uint32_t)length + 1, 1,
+    c->strs[i] = VCC_LITERAL(cc::Cstr, keep, (uint32_t)length + 1, 1,
                              (uint8_t)lex::LexTokenString);
     return i + 1;
 }
@@ -571,7 +571,7 @@ void ast_builder_symbol_alias(Unit *unit, uint32_t s, const char *name,
                               size_t length, bool is_ifunc)
 {
     Context *c = context_of(unit);
-    Attrs *attributes = ast_builder_attributes(c, s);
+    cc::Attrs *attributes = ast_builder_attributes(c, s);
     attributes->alias = ast_builder_attribute_string(c, name, length);
     attributes->ifunc = is_ifunc;
 }
@@ -598,7 +598,7 @@ void ast_builder_symbol_wasm_names(Unit *unit, uint32_t s,
                                    std::string_view export_name)
 {
     Context *c = context_of(unit);
-    Attrs *attributes = ast_builder_attributes(c, s);
+    cc::Attrs *attributes = ast_builder_attributes(c, s);
 
     if (import_module.data())
         attributes->import_module = ast_builder_attribute_string(
@@ -800,10 +800,11 @@ void ast_builder_symbol_purity(Unit *unit, uint32_t s, bool is_const)
         pure = 2;
 }
 
-void ast_builder_symbol_preserve(Unit *unit, uint32_t s, AstPreserve preserve)
+void ast_builder_symbol_preserve(Unit *unit, uint32_t s,
+                                 cc::AstPreserve preserve)
 {
     Context *c = context_of(unit);
-    Attrs a = {};
+    cc::Attrs a = {};
 
     a.preserve = preserve;
     attribute_apply_symbol(c, &c->syms[s], &a);
@@ -840,7 +841,7 @@ bool ast_builder_data(const Unit *unit, uint32_t r, RawData *out)
         const uint32_t i = r & ((1u << index_bits) - 1);
         if (r != ast_reference_string(i) || i >= unit->nstr)
             return false;
-        const Cstr &s = unit->strs[i];
+        const cc::Cstr &s = unit->strs[i];
         *out = {.bytes = static_cast<const uint8_t *>(
                     static_cast<const void *>(s.s)),
                 .size = s.n * s.esz,
@@ -1002,9 +1003,9 @@ bool ast_builder_library_builtin(const char *name, size_t length,
 bool ast_builder_symbol_has_x86_feature(const Unit *unit, uint32_t symbol,
                                         const char *name)
 {
-    int bit = x86_feature_find(name);
-    return bit >= 0 && x86_feature_has(x86_features_get(unit, symbol),
-                                       static_cast<unsigned>(bit));
+    int bit = x64::x86_feature_find(name);
+    return bit >= 0 && x64::x86_feature_has(x86_features_get(unit, symbol),
+                                            static_cast<unsigned>(bit));
 }
 
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
@@ -1121,7 +1122,7 @@ uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value)
     return node_integer_new(c, static_cast<I128>(value), t, 0);
 }
 
-static uint32_t ast_builder_string_hash(const Cstr &s)
+static uint32_t ast_builder_string_hash(const cc::Cstr &s)
 {
     return common::hash_bytes(s.s, static_cast<size_t>(s.n) * s.esz) ^
            (static_cast<uint32_t>(s.esz) << 24) ^ s.kind;
@@ -1136,10 +1137,10 @@ uint32_t ast_builder_string_data(Unit *unit, const void *bytes, uint32_t count,
     size_t n = static_cast<size_t>(count) * size;
     char *keep = static_cast<char *>(heap_allocate(c, n));
     memcpy(keep, bytes, n);
-    Cstr made = VCC_LITERAL(Cstr, keep, count, size, kind);
+    cc::Cstr made = VCC_LITERAL(cc::Cstr, keep, count, size, kind);
     auto [i, added] = c->string_index.try_emplace(
         ast_builder_string_hash(made), c->nstr, [&](uint32_t held) {
-            const Cstr &o = c->strs[held];
+            const cc::Cstr &o = c->strs[held];
             return o.n == made.n && o.esz == made.esz && o.kind == made.kind &&
                    !memcmp(o.s, made.s, n);
         });
@@ -1154,7 +1155,7 @@ uint32_t ast_builder_label(Unit *unit, const char *name, size_t length)
     Context *c = context_of(unit);
     uint32_t l = c->nlabel++;
 
-    memset(&c->labels[l], 0, sizeof(Label));
+    memset(&c->labels[l], 0, sizeof(cc::Label));
     c->labels[l].name = ast_builder_identifier(c, name, length);
     return l;
 }
@@ -1173,7 +1174,7 @@ static uint32_t ast_builder_asm_string(Context *c, AstBuilderAsmText text)
 
     memcpy(keep, text.text, text.length);
     keep[text.length] = 0;
-    c->strs[i] = VCC_LITERAL(Cstr, keep, (uint32_t)text.length + 1, 1,
+    c->strs[i] = VCC_LITERAL(cc::Cstr, keep, (uint32_t)text.length + 1, 1,
                              lex::LexTokenString);
     return i + 1;
 }
@@ -1187,7 +1188,7 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
 {
     Context *c = context_of(unit);
     uint32_t ai = c->nasm++;
-    AstAsmStatement *a = &c->asms[ai];
+    cc::AstAsmStatement *a = &c->asms[ai];
 
     memset(a, 0, sizeof(*a));
     a->tmpl = ast_builder_asm_string(c, tmpl);
@@ -1196,8 +1197,8 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
     a->extended = extended;
     a->nout = outputs;
     a->nin = count - outputs;
-    a->ops = static_cast<AstAsmOperand *>(
-        heap_allocate(c, (count + 1) * sizeof(AstAsmOperand)));
+    a->ops = static_cast<cc::AstAsmOperand *>(
+        heap_allocate(c, (count + 1) * sizeof(cc::AstAsmOperand)));
     for (uint32_t i = 0; i < count; i++) {
         uint32_t name = 0;
 
@@ -1205,7 +1206,7 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
             name = ast_builder_identifier(c, operands[i].name.text,
                                           operands[i].name.length);
         a->ops[i] =
-            VCC_LITERAL(AstAsmOperand, name,
+            VCC_LITERAL(cc::AstAsmOperand, name,
                         ast_builder_asm_string(c, operands[i].constraint),
                         operands[i].expr, operands[i].type);
     }
@@ -1236,7 +1237,7 @@ bool ast_builder_exceptions_enabled(Unit *unit)
 bool ast_builder_has_byte_shuffle(Unit *unit, uint32_t s)
 {
     return pp::target_is_x86_64(unit->o->target) &&
-           x86_feature_has(x86_features_get(unit, s), X86_FEATURE_SSSE3);
+           x64::x86_feature_has(x86_features_get(unit, s), X86_FEATURE_SSSE3);
 }
 
 bool ast_builder_has_wasm_feature(const Unit *unit, uint32_t feature)
@@ -1250,9 +1251,9 @@ uint32_t ast_builder_vector_bytes(Unit *unit, uint32_t s)
     if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = x86_features_get(unit, s);
-    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
-    if (x86_feature_has(features, X86_FEATURE_AVX))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX))
         return 32;
     return 16;
 }
@@ -1262,11 +1263,11 @@ uint32_t ast_builder_integer_vector_bytes(Unit *unit, uint32_t s)
     if (!pp::target_is_x86_64(unit->o->target))
         return 16;
     X86Features features = x86_features_get(unit, s);
-    if (x86_feature_has(features, X86_FEATURE_AVX512BW))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512BW))
         return 64;
-    if (x86_feature_has(features, X86_FEATURE_AVX2))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX2))
         return 32;
-    if (x86_feature_has(features, X86_FEATURE_SSE2))
+    if (x64::x86_feature_has(features, X86_FEATURE_SSE2))
         return 16;
     return 0;
 }

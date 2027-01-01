@@ -390,7 +390,7 @@ static void object_make(Compile &compile)
     const size_t size =
         is_macho ? obj::macho_finish(object) : obj::elf_finish(object);
     if (!size || object->has_err)
-        common::job_fail(object->err[0] ? object->err
+        common::job_fail(object->err[0] ? object->err.data()
                                         : "cannot lay out the object");
     compile.main.clear();
     compile.main.resize_for_overwrite(size);

@@ -26,6 +26,7 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "port/job-regions.h"
@@ -75,7 +76,7 @@ void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
                                ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     VLOCK(e->unit->diagnostic_mutex);
     va_start(ap, fmt);
@@ -88,7 +89,7 @@ VFORMAT(3, 4)
 void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     /* (the walk goes on, as clang's, to report the function's other errors;
        the unit's error count keeps its object from being written) */
@@ -107,7 +108,7 @@ VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
                                     const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     if (e->vir_try &&
         !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
@@ -145,7 +146,7 @@ void codegen_string_quote_append(common::Buffer *b, const char *s)
     common::vtext_char_append(b, '"');
 }
 
-static port::JobRegionPool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
+static port::JobRegionPool codegen_context_pool = {.n = 17};
 
 static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
                                  port::JobRegion *r)
@@ -197,8 +198,8 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             static_cast<size_t>(slot_allocation_capacity) *
                 (sizeof(CodegenSlotAllocation) + sizeof(uint32_t)),
             "emit.sla"));
-    e->live_slots = reinterpret_cast<uint32_t *>(e->slot_allocations +
-                                                 slot_allocation_capacity);
+    e->live_slots = common::object_at<uint32_t>(e->slot_allocations +
+                                                slot_allocation_capacity);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
@@ -211,7 +212,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             static_cast<size_t>(e->eh_node_capacity) * sizeof(CodegenEhNode),
         "emit.eh"));
     e->eh_nodes =
-        reinterpret_cast<CodegenEhNode *>(e->eh_sites + e->label_capacity / 2);
+        common::object_at<CodegenEhNode>(e->eh_sites + e->label_capacity / 2);
 }
 
 /* (after the stitch: the chunks point into e->out) */
@@ -514,7 +515,7 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
 bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = y.attributes;
+    const cc::Attrs *a = y.attributes;
 
     if (y.local && !(y.kind == cc::AstSymbolKind::Variable &&
                      y.storage == cc::AstStorageClass::Static && a->used))
@@ -559,7 +560,7 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 VFORMAT(2, 3)
 void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     diag::report_placeless_va(pp::diagnostics(c->p), fmt, ap);
@@ -580,7 +581,7 @@ void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 }
 
 /* the object backend: header text, chunks (items), tail text */
-static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
+static port::JobRegionPool codegen_commit_pool = {.n = 3};
 
 static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
                                  const char *hp, size_t hn, const char *tp,
@@ -655,7 +656,7 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
         codegen_assembler_error_report(c, "assembler: %s",
                                        as::is_failed(context.assembler)
                                            ? as::message_get(context.assembler)
-                                           : context.object->err);
+                                           : context.object->err.data());
         return -1;
     }
     return 0;
@@ -724,7 +725,7 @@ static void codegen_keep_make(CodegenKeep *keep, cc::Unit *c,
 }
 
 /* codegen_unit_round_emit's per-TU tables (E.*) and text buffers */
-static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
+static port::JobRegionPool codegen_round_pool = {.n = 20};
 
 /*
  * Windows x64: the .refptr.NAME pointers the code read (sym_win64_indirect), in symbol order, each
@@ -785,8 +786,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     double t0 = port::clock_seconds(), t1 = 0.0, t2 = 0.0;
     common::Buffer hdr = {};
     int errors = 0;
-    port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
-                    *xr[64];
+    port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool);
+    std::array<port::JobRegion *, 64> xr;
 
     memset(static_cast<void *>(&unit), 0, sizeof(unit));
     static std::atomic<uint64_t> codegen_round_serial;
@@ -963,7 +964,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     for (int i = 0; i < nthr; i++)
         codegen_context_init(
             &ctx[i], &unit,
-            xr[i] = port::job_region_pool_take(&codegen_context_pool));
+            xr[static_cast<size_t>(i)] =
+                port::job_region_pool_take(&codegen_context_pool));
     /* the drain loop on nthr slots, slot i with ctx[i], on the shared pool
 	 * (port/task.cpp): helpers are idle pool threads only, under the process'
 	 * budget, so inside a full v++ --batch the slots run here one after
@@ -1102,7 +1104,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
+        const cc::AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, "\n\t.text\n");
@@ -1165,7 +1167,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 
             /* aliases */
             if (!y.local && codegen_symbol_attributes(c, s)->alias && y.name) {
-                const Attrs *a = codegen_symbol_attributes(c, s);
+                const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
@@ -1369,7 +1371,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         rp_print(&unit);
     port::job_region_release(&er[12], hdr.n);
     for (int i = 0; i < nthr; i++)
-        ecx_free(&ctx[i], xr[i]);
+        ecx_free(&ctx[i], xr[static_cast<size_t>(i)]);
     free(ctx);
     errors = unit.errors;
     if (unit.internal_error)
@@ -1410,7 +1412,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
  * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
-int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
@@ -1430,7 +1431,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     port::Perf v0 = port::performance_now();
     const char *r = getenv("VCC_EMIT_REPEAT");
     int n = r ? atoi(r) : 1, err = 0;
-    static port::JobRegionPool mfpool = VJOB_REGION_POOL_INIT(1);
+    static port::JobRegionPool mfpool = {.n = 1};
     port::JobRegion *mfr = port::job_region_pool_take(&mfpool);
     auto *mf = static_cast<uint8_t *>(
         port::job_region_acquire(mfr, codegen_symbol_count(c) + 64, "emit.mf"));
@@ -1489,11 +1490,5 @@ int codegen_unit_reduce(cc::Unit *c)
                                    nullptr, nullptr, true);
 }
 } // namespace codegen
-
-/* the front end's entry (include/codegen/emit.h) */
-int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
-{
-    return codegen::codegen_unit_emit(c, o);
-}
 
 } // extern "C++"

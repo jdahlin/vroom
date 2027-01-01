@@ -1,6 +1,7 @@
 /* Turning an object's section headers into input sections, and dropping .note.gnu.property. */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -50,8 +51,8 @@ void input_sections_fill(void *arg, size_t i)
             if (h->sh_info < o->section_header_count) {
                 ld::InputSection *t =
                     &ctx->inputs.sections[o->first_input_section + h->sh_info];
-                t->rela = reinterpret_cast<const ld::ElfRela *>(o->file_bytes +
-                                                                h->sh_offset);
+                t->rela = common::object_at<const ld::ElfRela>(o->file_bytes +
+                                                               h->sh_offset);
                 t->rela_count =
                     static_cast<uint32_t>(h->sh_size / sizeof(ld::ElfRela));
             }

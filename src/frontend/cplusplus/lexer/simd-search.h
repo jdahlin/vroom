@@ -17,6 +17,7 @@
 
 #include <bit>
 
+// NOLINTBEGIN(cppcoreguidelines-macro-usage): #if tests them
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
 #define CPLUSPLUS_LEX_NEON 1
@@ -42,6 +43,7 @@
 #ifndef CPLUSPLUS_LEX_SSE2
 #define CPLUSPLUS_LEX_SSE2 0
 #endif
+// NOLINTEND(cppcoreguidelines-macro-usage)
 
 namespace cplusplus
 {
@@ -174,61 +176,103 @@ inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 #if CPLUSPLUS_LEX_AVX2
 typedef __m256i LexVector;
 inline constexpr uint32_t lex_vector_bytes = 32;
-#define LEX_SET1(c) _mm256_set1_epi8(static_cast<char>(c))
-#define LEX_EQ(a, b) _mm256_cmpeq_epi8(a, b)
-#define LEX_OR(a, b) _mm256_or_si256(a, b)
-#define LEX_SUB(a, b) _mm256_sub_epi8(a, b)
-#define LEX_MIN(a, b) _mm256_min_epu8(a, b)
-/* reinterpret_cast: the unaligned load reads the bytes as bytes */
-#define LEX_LOAD(p) _mm256_loadu_si256(reinterpret_cast<const __m256i *>(p))
-#define LEX_MASK(m) static_cast<uint32_t>(_mm256_movemask_epi8(m))
+inline LexVector lex_set1(int c)
+{
+    return _mm256_set1_epi8(static_cast<char>(c));
+}
+inline LexVector lex_eq(LexVector a, LexVector b)
+{
+    return _mm256_cmpeq_epi8(a, b);
+}
+inline LexVector lex_or(LexVector a, LexVector b)
+{
+    return _mm256_or_si256(a, b);
+}
+inline LexVector lex_sub(LexVector a, LexVector b)
+{
+    return _mm256_sub_epi8(a, b);
+}
+inline LexVector lex_min(LexVector a, LexVector b)
+{
+    return _mm256_min_epu8(a, b);
+}
+inline LexVector lex_load(const unsigned char *p)
+{
+    return _mm256_loadu_si256(
+        static_cast<const LexVector *>(static_cast<const void *>(p)));
+}
+inline uint32_t lex_mask(LexVector m)
+{
+    return static_cast<uint32_t>(_mm256_movemask_epi8(m));
+}
 #else
 using LexVector = __m128i;
 inline constexpr uint32_t lex_vector_bytes = 16;
-#define LEX_SET1(c) _mm_set1_epi8(static_cast<char>(c))
-#define LEX_EQ(a, b) _mm_cmpeq_epi8(a, b)
-#define LEX_OR(a, b) _mm_or_si128(a, b)
-#define LEX_SUB(a, b) _mm_sub_epi8(a, b)
-#define LEX_MIN(a, b) _mm_min_epu8(a, b)
-/* reinterpret_cast: the unaligned load reads the bytes as bytes */
-#define LEX_LOAD(p) _mm_loadu_si128(reinterpret_cast<const __m128i *>(p))
-#define LEX_MASK(m) static_cast<uint32_t>(_mm_movemask_epi8(m))
+inline LexVector lex_set1(int c)
+{
+    return _mm_set1_epi8(static_cast<char>(c));
+}
+inline LexVector lex_eq(LexVector a, LexVector b)
+{
+    return _mm_cmpeq_epi8(a, b);
+}
+inline LexVector lex_or(LexVector a, LexVector b)
+{
+    return _mm_or_si128(a, b);
+}
+inline LexVector lex_sub(LexVector a, LexVector b)
+{
+    return _mm_sub_epi8(a, b);
+}
+inline LexVector lex_min(LexVector a, LexVector b)
+{
+    return _mm_min_epu8(a, b);
+}
+inline LexVector lex_load(const unsigned char *p)
+{
+    return _mm_loadu_si128(
+        static_cast<const LexVector *>(static_cast<const void *>(p)));
+}
+inline uint32_t lex_mask(LexVector m)
+{
+    return static_cast<uint32_t>(_mm_movemask_epi8(m));
+}
 #endif
 
 /* the bytes a search stops at, as a bit mask (identifier and blank: the
    bytes it does not stop at, inverted by the caller) */
 inline uint32_t lex_x86_stops(LexStop kind, LexVector v)
 {
-    LexVector zero = LEX_SET1(0);
+    LexVector zero = lex_set1(0);
     switch (kind) {
     case LexStop::LineComment:
-        return LEX_MASK(LEX_OR(
-            LEX_OR(LEX_EQ(v, LEX_SET1('\n')), LEX_EQ(v, LEX_SET1('\r'))),
-            LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\\')), LEX_EQ(v, LEX_SET1('?'))),
-                   LEX_EQ(v, zero))));
+        return lex_mask(lex_or(
+            lex_or(lex_eq(v, lex_set1('\n')), lex_eq(v, lex_set1('\r'))),
+            lex_or(lex_or(lex_eq(v, lex_set1('\\')), lex_eq(v, lex_set1('?'))),
+                   lex_eq(v, zero))));
     case LexStop::BlockComment:
-        return LEX_MASK(LEX_OR(
-            LEX_OR(LEX_EQ(v, LEX_SET1('*')), LEX_EQ(v, LEX_SET1('/'))),
-            LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\\')), LEX_EQ(v, LEX_SET1('?'))),
-                   LEX_EQ(v, zero))));
+        return lex_mask(lex_or(
+            lex_or(lex_eq(v, lex_set1('*')), lex_eq(v, lex_set1('/'))),
+            lex_or(lex_or(lex_eq(v, lex_set1('\\')), lex_eq(v, lex_set1('?'))),
+                   lex_eq(v, zero))));
     case LexStop::LineEnd:
-        return LEX_MASK(
-            LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\n')), LEX_EQ(v, LEX_SET1('\r'))),
-                   LEX_EQ(v, zero)));
+        return lex_mask(
+            lex_or(lex_or(lex_eq(v, lex_set1('\n')), lex_eq(v, lex_set1('\r'))),
+                   lex_eq(v, zero)));
     case LexStop::Identifier: {
-        LexVector lower = LEX_OR(v, LEX_SET1(0x20));
-        LexVector letter = LEX_SUB(lower, LEX_SET1('a'));
-        LexVector digit = LEX_SUB(v, LEX_SET1('0'));
+        LexVector lower = lex_or(v, lex_set1(0x20));
+        LexVector letter = lex_sub(lower, lex_set1('a'));
+        LexVector digit = lex_sub(v, lex_set1('0'));
         /* Unsigned offsets in range are unchanged by clamping. */
-        LexVector letters = LEX_EQ(LEX_MIN(letter, LEX_SET1(25)), letter);
-        LexVector digits = LEX_EQ(LEX_MIN(digit, LEX_SET1(9)), digit);
+        LexVector letters = lex_eq(lex_min(letter, lex_set1(25)), letter);
+        LexVector digits = lex_eq(lex_min(digit, lex_set1(9)), digit);
         LexVector in =
-            LEX_OR(LEX_OR(letters, digits), LEX_EQ(v, LEX_SET1('_')));
-        return ~LEX_MASK(in);
+            lex_or(lex_or(letters, digits), lex_eq(v, lex_set1('_')));
+        return ~lex_mask(in);
     }
     case LexStop::Blank:
-        return ~LEX_MASK(
-            LEX_OR(LEX_EQ(v, LEX_SET1(' ')), LEX_EQ(v, LEX_SET1('\t'))));
+        return ~lex_mask(
+            lex_or(lex_eq(v, lex_set1(' ')), lex_eq(v, lex_set1('\t'))));
     }
     return ~uint32_t{0};
 }
@@ -236,20 +280,13 @@ inline uint32_t lex_x86_stops(LexStop kind, LexVector v)
 inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {
     for (;; at += lex_vector_bytes) {
-        uint32_t m = lex_x86_stops(kind, LEX_LOAD(p + at));
+        uint32_t m = lex_x86_stops(kind, lex_load(p + at));
         if (lex_vector_bytes == 16)
             m &= 0xffff;
         if (m)
             return at + static_cast<uint32_t>(std::countr_zero(m));
     }
 }
-#undef LEX_SET1
-#undef LEX_EQ
-#undef LEX_OR
-#undef LEX_SUB
-#undef LEX_MIN
-#undef LEX_LOAD
-#undef LEX_MASK
 #else
 inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {

@@ -42,7 +42,7 @@ void lazy_body_statistics(char *buf, size_t n)
 bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d)
 {
     const Sym *y = &c->syms[s];
-    const Attrs *a = symbol_attributes(c, y);
+    const cc::Attrs *a = symbol_attributes(c, y);
 
     int off =
         std::atomic_ref(lazy_body_disabled).load(std::memory_order_relaxed);
@@ -252,7 +252,7 @@ void lazy_body_closure(Context *c)
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const LazyFunction *function = &c->lzf[i];
             const Sym *y = &c->syms[function->sym];
-            const Attrs *a = symbol_attributes(c, y);
+            const cc::Attrs *a = symbol_attributes(c, y);
 
             if (function->done ||
                 !((y->flags &

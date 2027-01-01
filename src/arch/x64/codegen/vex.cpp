@@ -5,6 +5,7 @@
  * The rewrite is of the printed text; the user's inline asm is not touched. */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,18 +24,22 @@ static constexpr int X64VexSame = 0, /* the same operands */
     X64VexThree = 1,                 /* the destination also the first source */
     X64VexMerge = 2; /* THREE between registers (movss) or on a load (movlps) */
 
-static const struct {
+struct VexForm {
     const char *name;
     int form;
-} x64_vex_forms[] = {
+};
+static const auto x64_vex_forms = std::to_array<VexForm>({
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_SAME(n) {n, X64VexSame},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_THREE(n) {n, X64VexThree},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_MERGE(n) {n, X64VexMerge},
 #include "arch/x64/vexforms.h"
 #undef VEX_SAME
 #undef VEX_THREE
 #undef VEX_MERGE
-};
+});
 
 /* the form of the instruction name[0, length), -1: it has none */
 static int x64_vex_form(const char *name, size_t length)

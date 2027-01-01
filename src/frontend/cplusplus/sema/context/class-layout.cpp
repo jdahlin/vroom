@@ -327,7 +327,7 @@ bool ClassLayout::place_base(BaseClass base)
         return false;
     uint32_t nvalign = limited(type.nonvirtual_alignment());
     align_to(nvalign);
-    uint64_t start = valign_up(data_bytes(), nvalign);
+    uint64_t start = common::valign_up(data_bytes(), nvalign);
     bool at_start = type.is_empty() && !conflicts(type, 0, false);
     for (const Shared &with : shared_primaries)
         at_start = at_start && !conflicts(with.type, with.offset, false);
@@ -552,7 +552,7 @@ uint64_t ClassLayout::place_wide_bits(uint32_t width)
         needed = 16;
     uint64_t start = 0;
     if (!union_)
-        start = valign_up(data_bytes() * 8, uint64_t{needed} * 8);
+        start = common::valign_up(data_bytes() * 8, uint64_t{needed} * 8);
     end_unit();
     data_bits = std::max(data_bits, start + width);
     size = std::max(size, data_bytes());
@@ -595,7 +595,8 @@ void ClassLayout::finalize()
 {
     /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
     uint64_t covered = std::max(size, data_bytes());
-    uint64_t total = valign_up(std::max(covered, padded_size), alignment);
+    uint64_t total =
+        common::valign_up(std::max(covered, padded_size), alignment);
     /* [ext:gnu_zero_length_array] [impl.clang]: a class of no bytes that
        is not empty (its members are arrays of no elements, or of such
        classes) stays of no bytes */

@@ -31,7 +31,7 @@ bool virbuild_call_returns_twice(CodegenContext *e, const vir::Insn *callee)
         return false;
     s = codegen_symbol_canonical(c, reference_index(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
-            CcAttributeFlagTailReturnsTwice) ||
+            cc::CcAttributeFlagTailReturnsTwice) ||
            codegen_name_returns_twice(SymbolInfo::of(c, s, false).name_id);
 }
 

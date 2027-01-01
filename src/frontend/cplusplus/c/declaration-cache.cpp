@@ -138,16 +138,16 @@ static void *snapshot_array_base(const Context *c, SnapshotTable k, size_t *n)
         *n = c->nfpool * sizeof(double);
         return c->fpool;
     case SnapshotTable::Strings:
-        *n = c->nstr * sizeof(Cstr);
+        *n = c->nstr * sizeof(cc::Cstr);
         return c->strs;
     case SnapshotTable::Labels:
-        *n = c->nlabel * sizeof(Label);
+        *n = c->nlabel * sizeof(cc::Label);
         return c->labels;
     case SnapshotTable::Attributes:
-        *n = c->nattr * sizeof(Attrs);
+        *n = c->nattr * sizeof(cc::Attrs);
         return c->attr;
     case SnapshotTable::AsmStatements:
-        *n = c->nasm * sizeof(AstAsmStatement);
+        *n = c->nasm * sizeof(cc::AstAsmStatement);
         return c->asms;
     case SnapshotTable::ScopeStack:
         *n = c->nsstack * sizeof(uint32_t);
@@ -284,7 +284,7 @@ static void snapshot_locations_translate(SnapshotCoder *k,
         snapshot_location_translate(k, span.e, encodes);
     }
     for (auto &label :
-         image_range<Label>(image, SnapshotTable::Labels, c->nlabel))
+         image_range<cc::Label>(image, SnapshotTable::Labels, c->nlabel))
         snapshot_location_translate(k, label.loc, encodes);
     char *heap =
         static_cast<char *>(image[static_cast<size_t>(SnapshotTable::Heap)]);
@@ -308,9 +308,9 @@ static void snapshot_pointers_translate(SnapshotCoder *k,
          image_range<Tag>(image, SnapshotTable::Tags, c->types.ntag))
         snapshot_pointer_translate(k, tag.f, encodes);
     for (auto &string :
-         image_range<Cstr>(image, SnapshotTable::Strings, c->nstr))
+         image_range<cc::Cstr>(image, SnapshotTable::Strings, c->nstr))
         snapshot_pointer_translate(k, string.s, encodes);
-    for (auto &statement : image_range<AstAsmStatement>(
+    for (auto &statement : image_range<cc::AstAsmStatement>(
              image, SnapshotTable::AsmStatements, c->nasm)) {
         snapshot_pointer_translate(k, statement.ops, encodes);
         snapshot_pointer_translate(k, statement.clob, encodes);

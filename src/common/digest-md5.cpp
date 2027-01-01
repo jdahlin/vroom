@@ -30,7 +30,7 @@ static void md5_block(std::array<uint32_t, 4> &state, const uint8_t *block)
         {{7, 12, 17, 22}, {5, 9, 14, 20}, {4, 11, 16, 23}, {6, 10, 15, 21}}};
     std::array<uint32_t, 16> words{};
     for (uint32_t i = 0; i < 16; i++)
-        words[i] = vbytes_load_u32(block + size_t{4} * i);
+        words[i] = common::vbytes_load_u32(block + size_t{4} * i);
     auto [a, b, c, d] = state;
     for (uint32_t i = 0; i < 64; i++) {
         uint32_t mixed = 0, word = 0;
@@ -80,12 +80,12 @@ void digest_md5(const void *data, size_t len, std::array<uint8_t, 16> &out)
     size_t size = 64;
     if (left >= 56)
         size = 128;
-    vbytes_store_u64(last.data() + size - 8, uint64_t{len} * 8);
+    common::vbytes_store_u64(last.data() + size - 8, uint64_t{len} * 8);
     md5_block(state, last.data());
     if (size == 128)
         md5_block(state, last.data() + 64);
     for (uint32_t i = 0; i < 4; i++)
-        vbytes_store_u32(out.data() + size_t{4} * i, state[i]);
+        common::vbytes_store_u32(out.data() + size_t{4} * i, state[i]);
 }
 
 } // namespace common

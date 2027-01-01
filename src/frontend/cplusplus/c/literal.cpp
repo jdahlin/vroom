@@ -250,7 +250,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
         lim = big ? "65504" : "5.9605E-8";
     else if (kd == AstTypeKind::Float)
         lim = big ? "3.40282347E+38" : "1.40129846E-45";
-    else if (q && float_precision_bits(c, ty) == VSOFTFLOAT_X87_80)
+    else if (q && float_precision_bits(c, ty) == common::VSOFTFLOAT_X87_80)
         lim = big ? "1.18973149535723176502E+4932"
                   : "3.64519953188247460253E-4951";
     else if (q)
@@ -653,7 +653,7 @@ uint32_t literal_string_build(Context *c,
         char *keep = static_cast<char *>(heap_allocate(c, n));
         uint32_t si = c->nstr++;
 
-        c->strs[si] = VCC_LITERAL(Cstr, keep, (uint32_t)(n / (size_t)esz),
+        c->strs[si] = VCC_LITERAL(cc::Cstr, keep, (uint32_t)(n / (size_t)esz),
                                   (uint8_t)esz, (uint8_t)kind);
         AstQualifiedType et =
             esz == 1

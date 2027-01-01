@@ -502,7 +502,7 @@ inline void file_temporary_close(int fd, const char *path)
 inline int dprintf(int fd, const char *format, ...)
 {
     char text[4096];
-    va_list args;
+    va_list args{};
 
     va_start(args, format);
     int n = vsnprintf(text, sizeof text, format, args);

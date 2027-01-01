@@ -5,6 +5,7 @@ module;
 
 #include "port/sync.h"
 
+#include "common/bytes.h"
 #include "common/hash-table.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ struct IncludeAnswer {
 
 static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
 {
-    return reinterpret_cast<const char *>(p + 1);
+    return common::object_at<const char>(p + 1);
 }
 
 char *string_copy(pp::Context *p, const char *s, size_t n)
@@ -102,22 +103,22 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
         return nullptr;
     }
     if (cwd && !port::path_is_absolute(path)) {
-        char abs[8192];
+        std::array<char, 8192> abs;
         size_t cl = strlen(cwd);
 
         if (cl + len + 2 > sizeof(abs))
             return nullptr;
-        memcpy(abs, cwd, cl);
+        memcpy(abs.data(), cwd, cl);
         abs[cl] = '/';
-        memcpy(abs + cl + 1, path, len);
+        memcpy(abs.data() + cl + 1, path, len);
         abs[cl + 1 + len] = 0;
         /* relative -I (meson): the same skip, on the joined path */
-        if (!off && !pp::directory_exists(abs, cl + 1 + len)) {
+        if (!off && !pp::directory_exists(abs.data(), cl + 1 + len)) {
             std::atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
                                            std::memory_order_relaxed);
             return nullptr;
         }
-        return lex::file_get(abs, cl + 1 + len);
+        return lex::file_get(abs.data(), cl + 1 + len);
     }
     f = lex::file_get(path, len);
     return f;
@@ -204,7 +205,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
                    size_t nlen, bool angled, bool next, int32_t *sdir,
                    const char **path, uint32_t *used)
 {
-    char buf[4096];
+    std::array<char, 4096> buf;
     const lex::File *f = nullptr;
     int32_t start = 0;
 
@@ -213,10 +214,10 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
     if (nlen + 2 >= sizeof(buf))
         return nullptr;
     if (port::path_is_absolute(name)) {
-        memcpy(buf, name, nlen);
+        memcpy(buf.data(), name, nlen);
         buf[nlen] = 0;
-        *path = pp::string_copy(p, buf, nlen);
-        return pp::path_try(p->options, buf, nlen);
+        *path = pp::string_copy(p, buf.data(), nlen);
+        return pp::path_try(p->options, buf.data(), nlen);
     }
     if (next && from && from->search_directory < 0)
         next =
@@ -241,11 +242,11 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
             dl =
                 2; /* clang: the includer's directory, "." spelled out (-include's too) */
         if (dl + nlen + 1 < sizeof(buf)) {
-            memcpy(buf, fp, dl);
-            memcpy(buf + dl, name, nlen);
+            memcpy(buf.data(), fp, dl);
+            memcpy(buf.data() + dl, name, nlen);
             buf[dl + nlen] = 0;
-            if ((f = pp::path_try(p->options, buf, dl + nlen))) {
-                *path = pp::string_copy(p, buf, dl + nlen);
+            if ((f = pp::path_try(p->options, buf.data(), dl + nlen))) {
+                *path = pp::string_copy(p, buf.data(), dl + nlen);
                 return f;
             }
         }
@@ -263,16 +264,16 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
 
         if (dl + nlen + 2 >= sizeof(buf))
             continue;
-        memcpy(buf, d, dl);
+        memcpy(buf.data(), d, dl);
         l = dl;
         if (l && buf[l - 1] != '/')
             buf[l++] = '/';
-        memcpy(buf + l, name, nlen);
+        memcpy(buf.data() + l, name, nlen);
         l += nlen;
         buf[l] = 0;
-        if ((f = pp::path_try(p->options, buf, l))) {
+        if ((f = pp::path_try(p->options, buf.data(), l))) {
             *sdir = k;
-            *path = pp::string_copy(p, buf, l);
+            *path = pp::string_copy(p, buf.data(), l);
             *used = static_cast<uint32_t>(k) + 1;
             return f;
         }
@@ -284,14 +285,15 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
 
         for (int k = 0; sl && k < p->options->nfwdirs; k++) {
             int l = snprintf(
-                buf, sizeof(buf), "%s/%.*s.framework/Headers/%.*s",
+                buf.data(), sizeof(buf), "%s/%.*s.framework/Headers/%.*s",
                 p->options->fwdirs[k], static_cast<int>(sl - name), name,
                 static_cast<int>(nlen - static_cast<size_t>(sl - name) - 1),
                 sl + 1);
 
             if (l > 0 && static_cast<size_t>(l) < sizeof(buf) &&
-                (f = pp::path_try(p->options, buf, static_cast<size_t>(l)))) {
-                *path = pp::string_copy(p, buf, static_cast<size_t>(l));
+                (f = pp::path_try(p->options, buf.data(),
+                                  static_cast<size_t>(l)))) {
+                *path = pp::string_copy(p, buf.data(), static_cast<size_t>(l));
                 *sdir = -2;
                 return f;
             }
@@ -301,8 +303,9 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
 }
 
 static constexpr auto PP_INCLUDE_ANSWER_TABLE_BITS = 17;
-static std::atomic<pp::IncludeAnswer *>
-    include_answer_table[1u << PP_INCLUDE_ANSWER_TABLE_BITS];
+static std::array<std::atomic<pp::IncludeAnswer *>,
+                  1u << PP_INCLUDE_ANSWER_TABLE_BITS>
+    include_answer_table;
 static std::atomic<uint32_t> include_answer_count;
 
 static inline bool include_answer_matches(const pp::IncludeAnswer *e,
@@ -463,7 +466,7 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
 {
     uint32_t used = 0, i = 0, sig = p->options_signature, fsig = 0;
     const lex::File *f = nullptr;
-    char kb[4096 + 16];
+    std::array<char, 4096 + 16> kb;
     const char *fp = nullptr;
     size_t dl = 0, kl = 0, kp = 0;
     int32_t mode = 0;
@@ -480,19 +483,19 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
     mode = pp::include_lookup_mode(p, from, angled, next, &fp, &dl);
     if (dl >= 2048)
         goto slow;
-    memcpy(kb, fp, dl);
+    memcpy(kb.data(), fp, dl);
     kb[dl] = 0;
-    memcpy(kb + dl + 1, name, nlen);
+    memcpy(kb.data() + dl + 1, name, nlen);
     kl = dl + 1 + nlen;
     kp = (kl + 8) & ~static_cast<size_t>(7);
-    memset(kb + kl, 0, 8);
+    memset(kb.data() + kl, 0, 8);
     fsig = p->search_path_signatures[p->options->ndirs];
     h = common::hash_combine(
         fsig, static_cast<uint64_t>(sig) << 32 ^
                   (static_cast<uint64_t>(static_cast<uint32_t>(mode)) << 17) ^
                   kl);
     for (size_t j = 0; j < kp; j += 8) {
-        memcpy(&w, kb + j, 8);
+        memcpy(&w, kb.data() + j, 8);
         h = common::hash_combine(h, w);
     }
     ep = lex::vcache_epoch();
@@ -502,7 +505,7 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                                       std::memory_order_acquire);
         if (!e)
             break;
-        if (pp::include_answer_matches(e, h, sig, fsig, mode, kb, kl)) {
+        if (pp::include_answer_matches(e, h, sig, fsig, mode, kb.data(), kl)) {
             if (pp::include_answer_is_valid(p, e))
                 goto hit;
             if (e->epoch != ep &&
@@ -531,11 +534,11 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
         m->used = used, m->used_signature = p->search_path_signatures[used],
         m->search_directory = *sdir, m->f = f;
         m->epoch = ep;
-        memcpy((reinterpret_cast<char *>(m + 1)), kb, kp);
+        memcpy(common::object_at<char>(m + 1), kb.data(), kp);
         m->path = nullptr;
         if (f) {
-            memcpy((reinterpret_cast<char *>(m + 1)) + kp, *path, pl + 1);
-            m->path = (reinterpret_cast<char *>(m + 1)) + kp;
+            memcpy(common::object_at<char>(m + 1) + kp, *path, pl + 1);
+            m->path = common::object_at<char>(m + 1) + kp;
         }
         if (stale && std::atomic_compare_exchange_strong_explicit(
                          stale, &old, m, std::memory_order_acq_rel,
@@ -551,7 +554,8 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                 e = m;
                 break;
             }
-            if (pp::include_answer_matches(e, h, sig, fsig, mode, kb, kl) &&
+            if (pp::include_answer_matches(e, h, sig, fsig, mode, kb.data(),
+                                           kl) &&
                 pp::include_answer_is_valid(p, e))
                 break; /* another thread's: the same answer */
         }
@@ -775,12 +779,12 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
     } else {
         cl = 0;
     }
-    char buf[4096 + 16];
+    std::array<char, 4096 + 16> buf;
 
     if (cl + 1 >= 2048)
         return;
     if (cwd) {
-        memcpy(buf, cwd, cl);
+        memcpy(buf.data(), cwd, cl);
         buf[cl++] = '/';
     }
     for (uint32_t k = 0, depth = 0; k < fi->directive_count; k++) {
@@ -833,11 +837,11 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
             }
 
             if (o + dl + nl < 4096) {
-                memcpy(buf + o, fp, dl);
-                memcpy(buf + o + dl, name, nl);
+                memcpy(buf.data() + o, fp, dl);
+                memcpy(buf.data() + o + dl, name, nl);
                 buf[o + dl + nl] = 0;
-                if (pp::directory_exists(buf, o + dl + nl)) {
-                    lex::file_prefetch(buf, o + dl + nl);
+                if (pp::directory_exists(buf.data(), o + dl + nl)) {
+                    lex::file_prefetch(buf.data(), o + dl + nl);
                     n++;
                 }
             }
@@ -849,13 +853,13 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
 
             if (o + l + nl + 2 >= 4096)
                 continue;
-            memcpy(buf + o, dd, l);
+            memcpy(buf.data() + o, dd, l);
             if (l && dd[l - 1] != '/')
                 buf[o + l++] = '/';
-            memcpy(buf + o + l, name, nl);
+            memcpy(buf.data() + o + l, name, nl);
             buf[o + l + nl] = 0;
-            if (pp::directory_exists(buf, o + l + nl)) {
-                lex::file_prefetch(buf, o + l + nl);
+            if (pp::directory_exists(buf.data(), o + l + nl)) {
+                lex::file_prefetch(buf.data(), o + l + nl);
                 n++;
             }
         }
@@ -1069,7 +1073,7 @@ void module_text_leave(pp::Context *p)
 void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                  int kind, uint32_t loc)
 {
-    char buf[4096];
+    std::array<char, 4096> buf;
     size_t n = 0;
     bool angled = false;
     int32_t sd = 0;
@@ -1135,7 +1139,7 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         bool ok = false;
 
         p->in_directive++;
-        ok = pp::header_name_read(p, buf, sizeof(buf), &n, &angled, &t);
+        ok = pp::header_name_read(p, buf.data(), sizeof(buf), &n, &angled, &t);
         p->in_directive--;
         if (!ok) {
             pp::context_pop_to(p, d);
@@ -1157,10 +1161,10 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         return;
     }
     pp::context_pop_to(p, d);
-    f = pp::include_find(p, c, buf, n, angled,
+    f = pp::include_find(p, c, buf.data(), n, angled,
                          kind == pp::PpDirectiveIncludeNext, &sd, &path, &ie);
     if (!f && p->options->missing_taken) {
-        pp::dependency_add(p, pp::string_copy(p, buf, n), false);
+        pp::dependency_add(p, pp::string_copy(p, buf.data(), n), false);
         return;
     }
     if (!f) {
@@ -1169,7 +1173,7 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
             .what = "fatal error", .loc = floc, .r = common::vspan(&r, 1)};
 
         diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
-                              static_cast<int>(n), buf);
+                              static_cast<int>(n), buf.data());
         if (p->diagnostics.fatal_jump && !p->options->fatal_continue)
             longjmp(*p->diagnostics.fatal_jump, 1);
         return;
@@ -1177,7 +1181,7 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     if (site && ie)
         std::atomic_store_explicit(site, ie, std::memory_order_release);
     /* (its path begins as one beside the file does) */
-    if (p->prefix && port::path_is_absolute(buf)) [[unlikely]]
+    if (p->prefix && port::path_is_absolute(buf.data())) [[unlikely]]
         pp::prefix_path_read(p, floc);
     pp::file_enter(p, f, path, sd);
 }

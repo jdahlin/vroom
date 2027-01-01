@@ -87,7 +87,7 @@ const Operand *operand_named(Lowering *lowering, const char *&p,
     return nullptr;
 }
 
-void template_append(Lowering *lowering, const AstAsmStatement *statement,
+void template_append(Lowering *lowering, const cc::AstAsmStatement *statement,
                      const common::vector<Operand> &operands)
 {
     common::Buffer *out = lowering->out;
@@ -182,7 +182,7 @@ void assembly_lower(Lowering *lowering, uint32_t value)
         return;
     }
     lowering->has_assembly = true;
-    const AstAsmStatement *statement = &lowering->unit->asms[in->a];
+    const cc::AstAsmStatement *statement = &lowering->unit->asms[in->a];
     const uint32_t outputs = f->extra[in->b], inputs = f->extra[in->b + 1];
     common::vector<Operand> operands;
     common::vector<RegisterLocal> registers;

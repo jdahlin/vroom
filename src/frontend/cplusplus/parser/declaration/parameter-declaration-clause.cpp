@@ -8,6 +8,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -332,12 +333,12 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder,
             /* a default argument is a complete-class context
                ([class.mem]/6): not read in the first pass over the
                member-specification (member-declaration.cpp) */
-            static constexpr PreprocessingOpOrPunc stops[] = {
-                PreprocessingOpOrPunc::Comma,
-                PreprocessingOpOrPunc::RightParenthesis,
-                PreprocessingOpOrPunc::Ellipsis};
+            static constexpr auto stops = std::to_array<PreprocessingOpOrPunc>(
+                {PreprocessingOpOrPunc::Comma,
+                 PreprocessingOpOrPunc::RightParenthesis,
+                 PreprocessingOpOrPunc::Ellipsis});
             const TokenIndex skipped = position;
-            const NodeIndex n = unparsed_until(stops, 3);
+            const NodeIndex n = unparsed_until(stops.data(), 3);
             if (deferring && !failed())
                 defer(DeferredKind::DefaultArgument, n, skipped);
         } else if (member_declarator_context) {

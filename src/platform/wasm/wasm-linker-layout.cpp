@@ -888,7 +888,7 @@ void segment_strings_merge(Link *l, uint32_t segment)
     s->size = 0;
     for (uint32_t chunk : chunks) {
         Chunk *c = &l->chunks[chunk];
-        s->size = valign_up(s->size, uint64_t{1} << c->alignment);
+        s->size = common::valign_up(s->size, uint64_t{1} << c->alignment);
         c->output_offset = s->size;
         s->size += c->size;
     }
@@ -967,9 +967,9 @@ void memory_lay_out(Link *l)
     auto stack_place = [&]() {
         if (o.is_pic)
             return; /* the program's */
-        at = valign_up(at, 16);
+        at = common::valign_up(at, 16);
         data_set(l, k->stack_low, at);
-        if (o.stack_size != valign_up(o.stack_size, 16))
+        if (o.stack_size != common::valign_up(o.stack_size, 16))
             error(l, "stack size must be 16-byte aligned");
         at += o.stack_size;
         data_set(l, k->stack_high, at);
@@ -997,7 +997,7 @@ void memory_lay_out(Link *l)
     for (uint32_t i = 0; i < l->segments.size(); i++) {
         OutputSegment *s = &l->segments[i];
         l->static_alignment = std::max(l->static_alignment, s->alignment);
-        at = valign_up(at, uint64_t{1} << s->alignment);
+        at = common::valign_up(at, uint64_t{1} << s->alignment);
         s->start = at;
         at += s->size;
         if (text_starts_with(s->name, ".rodata")) {
@@ -1017,7 +1017,7 @@ void memory_lay_out(Link *l)
     for (const OutputSegment &s : l->segments)
         passive = passive || segment_needs_passive_init(l, s);
     if (o.shared_memory && passive) {
-        at = valign_up(at, 4);
+        at = common::valign_up(at, 4);
         bool inserted = false;
         k->init_memory_flag =
             symbol_insert(l, text_of("__wasm_init_memory_flag"), &inserted);
@@ -1031,14 +1031,14 @@ void memory_lay_out(Link *l)
     if (!o.stack_first)
         stack_place();
     if (k->heap_base != none) {
-        at = valign_up(at, 16);
+        at = common::valign_up(at, 16);
         data_set(l, k->heap_base, at);
     }
     uint64_t limit = uint64_t{1} << 32;
     if (o.is_64)
         limit = uint64_t{1} << 34;
     if (o.initial_heap) {
-        if (o.initial_heap != valign_up(o.initial_heap, page))
+        if (o.initial_heap != common::valign_up(o.initial_heap, page))
             error(l, "initial heap must be %llu-byte aligned",
                   static_cast<unsigned long long>(page));
         if (at > limit || o.initial_heap > limit - at)
@@ -1047,7 +1047,7 @@ void memory_lay_out(Link *l)
         at += o.initial_heap;
     }
     if (o.initial_memory) {
-        if (o.initial_memory != valign_up(o.initial_memory, page))
+        if (o.initial_memory != common::valign_up(o.initial_memory, page))
             error(l, "initial memory must be %llu-byte aligned",
                   static_cast<unsigned long long>(page));
         if (at > o.initial_memory)
@@ -1058,12 +1058,12 @@ void memory_lay_out(Link *l)
                   static_cast<unsigned long long>(limit));
         at = o.initial_memory;
     }
-    at = valign_up(at, page);
+    at = common::valign_up(at, page);
     l->memory_pages = at / page;
     data_set(l, k->heap_end, at);
     uint64_t maximum = 0;
     if (o.max_memory) {
-        if (o.max_memory != valign_up(o.max_memory, page))
+        if (o.max_memory != common::valign_up(o.max_memory, page))
             error(l, "maximum memory must be %llu-byte aligned",
                   static_cast<unsigned long long>(page));
         if (at > o.max_memory)

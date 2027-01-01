@@ -287,8 +287,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (!always && e->reduces_functions && virbuild_inline_always(e, caller))
         return nullptr;
     if (target_is_x64(c) &&
-        !x86_features_subset(cc::x86_features_get(c, s),
-                             cc::x86_features_get(c, caller)))
+        !x64::x86_features_subset(cc::x86_features_get(c, s),
+                                  cc::x86_features_get(c, caller)))
         return nullptr;
     uint32_t max = INLINE_COST_MAX, optimized_max = INLINE_COST_OPTIMIZED_MAX;
     if (virbuild_inline_hinted(c, s, y)) {
@@ -889,7 +889,7 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
 bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
-    char nm[128] = "";
+    std::array<char, 128> nm{};
     bool timed =
         false; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
     uint32_t npass = 0;
@@ -928,7 +928,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             port::performance_subtract(port::performance_now(), t0).ins);
     e->vir_try = false;
     if (m & (VirbuildModeReport | VirbuildModeDump))
-        virbuild_function_name_get(e, s, nm, sizeof nm);
+        virbuild_function_name_get(e, s, nm.data(), sizeof nm);
     c1 = e->unit->vir_statistics ? port::performance_now()
                                  : VCC_LITERAL(port::Perf, 0, 0);
     if (e->vir_failure_reason) {
@@ -942,8 +942,8 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
         if (e->vir_builder->failure_detail[0])
             separator = ": ";
         if (m & VirbuildModeReport)
-            fprintf(stderr, "vir: %s: no: %s%s%s (%llu instructions)\n", nm,
-                    e->vir_failure_reason, separator,
+            fprintf(stderr, "vir: %s: no: %s%s%s (%llu instructions)\n",
+                    nm.data(), e->vir_failure_reason, separator,
                     e->vir_builder->failure_detail,
                     static_cast<unsigned long long>(
                         e->unit->vir_statistics ? c1.ins - c0.ins : 0));
@@ -958,7 +958,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             nerr = vir::verify(&context->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
-                        nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
+                        nm[0] ? nm.data() : "?", nerr, static_cast<int>(b.n),
                         b.p ? b.p : "");
             b.n = 0;
         }
@@ -966,7 +966,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             vir::print_function(&b, nullptr, &context->f);
             const char *selected = nullptr;
             if (nm[0]) {
-                selected = nm;
+                selected = nm.data();
             } else {
                 selected = "?";
             }
@@ -981,20 +981,20 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
         }
         if (m & VirbuildModeReport)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",
-                    nm, context->f.insn_count, context->f.block_count,
+                    nm.data(), context->f.insn_count, context->f.block_count,
                     nerr ? ", INVALID" : "");
         free(b.p);
         if (nerr) {
-            char n[16];
+            std::array<char, 16> n;
 
-            snprintf(n, sizeof n, "%u", nerr);
+            snprintf(n.data(), sizeof n, "%u", nerr);
             e->vir_failure_reason =
                 virbuild_failure(VirbuildFailureVerifierRejected);
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "%u failures", nerr);
             virbuild_failure_note(
                 e, s, virbuild_failure(VirbuildFailureVerifierRejected),
-                VirbuildFailureVerifierRejected, n);
+                VirbuildFailureVerifierRejected, n.data());
         }
         if (!nerr && e->compile_context->o->vir_aid.dump_only)
             return true; /* (-fvir-dump-only: no lowering) */
@@ -1023,7 +1023,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
                 if (e->unit->vir_statistics)
                     e->unit->vir_lowered++;
                 if (m & VirbuildModeReport)
-                    fprintf(stderr, "vir: %s: lowered, %u spills\n", nm,
+                    fprintf(stderr, "vir: %s: lowered, %u spills\n", nm.data(),
                             context->allocation.statistics.spills);
                 return true;
             }
@@ -1031,8 +1031,8 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
             virbuild_failure_note(e, s, why, VirbuildFailureLoweringFailed,
                                   context->failure_detail);
             if (m & VirbuildModeReport)
-                fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm, why,
-                        context->failure_detail[0] ? ": " : "",
+                fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm.data(),
+                        why, context->failure_detail[0] ? ": " : "",
                         context->failure_detail);
         }
     }

@@ -12,6 +12,7 @@
  * *
  * This file is the driver.  The parts are in register-allocation/: state.h has what they share.
  */
+#include <array>
 #include "common/scoped-cleanup.h"
 #include "register-allocation/state.h"
 #include "vir/block-frequency.h"
@@ -241,7 +242,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     }
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
-        uint64_t before[2] = {a->used_callee[0], a->used_callee[1]};
+        std::array<uint64_t, 2> before = {a->used_callee[0], a->used_callee[1]};
 
         a->current_loop = lp->inner[b];
         a->current_depth = ax.eff[b] & 0x7f;
@@ -265,7 +266,8 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                 return false;
         }
         for (int c = 0; c < 2; c++) {
-            uint64_t m = a->used_callee[static_cast<size_t>(c)] & ~before[c];
+            uint64_t m = a->used_callee[static_cast<size_t>(c)] &
+                         ~before[static_cast<size_t>(c)];
 
             while (m) {
                 uint32_t r =

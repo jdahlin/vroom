@@ -30,7 +30,7 @@ class ProgramTest
         vir::unit_init(&unit);
         if (!vir::parse(&unit, text, strlen(text), &error)) {
             printf("selftest: %s: %u:%u: %s\n", name, error.line, error.col,
-                   error.message);
+                   error.message.data());
             is_right = false;
         }
     }

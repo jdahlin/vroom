@@ -35,15 +35,15 @@ static unsigned ref(unsigned h, unsigned long long w, int n) {
 }
 int main(void) {
     unsigned h=~0u; const char *s="123456789";
-    for (int i=0;i<9;i++) h=__crc32cb(h,s[i]);
+    for (int i=0;i<9;i++) h=port::crc32cb(h,s[i]);
     assert((h^~0u)==0xe3069283u);
     unsigned long long x=1;
     for (int i=0;i<10000;i++) {
         x=x*6364136223846793005ull+1;
         h=(unsigned)(x>>32);
-        assert(__crc32cb(h,(unsigned char)x)==ref(h,x,1));
-        assert(__crc32cd(h,x)==ref(h,x,8));
-        assert(vcrc32c_two(h,x,~x)==ref(ref(h,x,8),~x,8));
+        assert(port::crc32cb(h,(unsigned char)x)==ref(h,x,1));
+        assert(port::crc32cd(h,x)==ref(h,x,8));
+        assert(port::crc32c_pair(h,x,~x)==ref(ref(h,x,8),~x,8));
     }
     char text[544]; for (int i=0;i<544;i++) text[i]=(char)(i*13);
     for (int n=0;n<=512;n++) printf("%08x\n",port::intern_hash(text,n));

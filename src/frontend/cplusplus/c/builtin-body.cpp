@@ -691,7 +691,7 @@ uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
         report_error(c, loc, "expression is not a string literal");
         return node_error_new(c, loc);
     }
-    const Cstr *name = &c->strs[node_at(c, m)->a];
+    const cc::Cstr *name = &c->strs[node_at(c, m)->a];
     bool ok = name->esz == 1 && name->n >= 2 && name->n <= 64;
     for (size_t i = 0; ok && i + 1 < name->n; i++) {
         char ch = name->s[i];
@@ -751,7 +751,7 @@ uint32_t thread_pointer_body_build(Context *c, AstQualifiedType result,
 uint32_t flt_rounds_body_build(Context *c, AstQualifiedType result,
                                uint32_t loc)
 {
-    if (!x86_feature_has(x86_features_get(c, c->fn), X86_FEATURE_X87))
+    if (!x64::x86_feature_has(x86_features_get(c, c->fn), X86_FEATURE_X87))
         return node_integer_new(c, 1, result, loc);
     uint32_t e = body_parse(
         c,

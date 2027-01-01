@@ -3,6 +3,7 @@
  * so that the rest of the linker reads one form. */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -79,7 +80,7 @@ ld::ElfSectionHeader *object_copy(const ld::Object *o, uint8_t *copy)
 {
     memcpy(copy, o->file_bytes, o->size);
     return static_cast<ld::ElfSectionHeader *>(static_cast<void *>(
-        copy + (reinterpret_cast<const uint8_t *>(o->section_headers) -
+        copy + (common::object_at<const uint8_t>(o->section_headers) -
                 o->file_bytes)));
 }
 

@@ -26,7 +26,7 @@ void report_at(diag::Engine *engine, uint32_t loc, const char *what,
                const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     diag::report_va(engine, loc, what, fmt, ap);
@@ -37,7 +37,7 @@ void report_extended(diag::Engine *engine, const diag::Info *d, const char *fmt,
                      ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     diag::report_extended_va(engine, d, fmt, ap);

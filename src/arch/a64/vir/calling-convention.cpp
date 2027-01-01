@@ -427,8 +427,8 @@ static constexpr auto A64_VIR_CALLER_SAVED_INTEGER =
 #define A64_VIR_ALLOCATABLE_FLOAT                                              \
     (((1ull << 8) - 1) | ((1ull << 31) - (1ull << 16))) /* v0-v7, v16-v30 */
 
-#define A64_VIR_CALLEE_SAVED_FLOAT_LOW                                         \
-    0xff00ull /* v8-v15: a call keeps their low 64 bits */
+static constexpr uint64_t CALLEE_SAVED_FLOAT_LOW =
+    0xff00; /* v8-v15: a call keeps their low 64 bits */
 
 bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 {
@@ -511,7 +511,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
         if (vir::signature_preserves_none(f->extra[in->b])) {
             x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
-            x->clobbered[1] |= A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+            x->clobbered[1] |= CALLEE_SAVED_FLOAT_LOW;
         }
         /* (an invoke ends its block: its lowering moves the result where it goes, 8.8) */
         if (in->type != vir::Type::Void && in->type != vir::Type::Multi &&
@@ -523,8 +523,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         Setjmp: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
         x->result = vir::register_make(0, 0);
         x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
-        x->clobbered[1] =
-            A64_VIR_ALLOCATABLE_FLOAT | A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+        x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT | CALLEE_SAVED_FLOAT_LOW;
         return;
     case vir::Op::
         Tlsaddr: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
@@ -686,10 +685,10 @@ void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs,
     *r = VCC_LITERAL(vir::TargetRegisters, 0);
     r->alloc[0] = A64_VIR_ALLOCATABLE_INTEGER;
     r->alloc[1] =
-        A64_VIR_ALLOCATABLE_FLOAT | (fcs ? A64_VIR_CALLEE_SAVED_FLOAT_LOW : 0);
+        A64_VIR_ALLOCATABLE_FLOAT | (fcs ? CALLEE_SAVED_FLOAT_LOW : 0);
     r->callee[0] = A64_VIR_ALLOCATABLE_INTEGER & ~A64_VIR_CALLER_SAVED_INTEGER;
     if (fcs) {
-        r->callee[1] = A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+        r->callee[1] = CALLEE_SAVED_FLOAT_LOW;
     } else {
         r->callee[1] = 0;
     }

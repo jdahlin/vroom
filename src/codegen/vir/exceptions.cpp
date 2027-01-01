@@ -282,7 +282,7 @@ void virbuild_eh_pads(CodegenContext *e)
                     all = true;
                     break;
                 }
-                if (h[2 * i] & AST_CATCH_FILTER) {
+                if (h[2 * i] & cc::AST_CATCH_FILTER) {
                     /* a filter's selector is negative */
                     uint32_t sel = virbuild_value_convert(
                         e,

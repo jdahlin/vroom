@@ -848,7 +848,7 @@ static uint32_t function_name_build(Context *c, uint32_t loc)
     memcpy(buf, s, static_cast<size_t>(len));
     buf[len] = 0;
     c->strs[si] =
-        VCC_LITERAL(Cstr, buf, (uint32_t)len + 1, 1, lex::LexTokenString);
+        VCC_LITERAL(cc::Cstr, buf, (uint32_t)len + 1, 1, lex::LexTokenString);
     n = node_new(
         c, AstNodeKind::String,
         type_array(c, ast_qualified_type(AstTypeKind::Char, AstQualifierConst),

@@ -35,7 +35,7 @@ static void declaration_vla_initializer_skip(Context *c)
 
 /* ---------------- declarations ---------------- */
 
-uint32_t attribute_new(Context *c, const Attrs *a)
+uint32_t attribute_new(Context *c, const cc::Attrs *a)
 {
     uint32_t i = c->nattr++;
 
@@ -57,7 +57,7 @@ static void msvc_inline_comdat(Context *c, Sym *y,
 
 /* clang's -Wdeprecated-declarations for a use at loc of name, a: the record */
 VNOINLINE VCOLD void deprecated_use_report(Context *c, uint32_t loc,
-                                           uint32_t name, const Attrs *a,
+                                           uint32_t name, const cc::Attrs *a,
                                            uint32_t dloc)
 {
     if (a->unavail)
@@ -94,13 +94,13 @@ VNOINLINE VCOLD void deprecated_use_report(Context *c, uint32_t loc,
 }
 
 /* a deprecated tag: its record */
-void tag_deprecate(Context *c, uint32_t ti, const Attrs *a)
+void tag_deprecate(Context *c, uint32_t ti, const cc::Attrs *a)
 {
     if (a->depr && !c->types.tags[ti].depr)
         c->types.tags[ti].depr = attribute_new(c, a);
 }
 
-void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
+void attribute_apply_symbol(Context *c, Sym *s, const cc::Attrs *a)
 {
     if (attribute_is_empty(a))
         return; /* (no record: sym_attrs() in emit.c reads attrs 0 as none) */
@@ -160,7 +160,7 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
         s->flags |= AstSymbolFlagNoinline;
     if (a->noinstr)
         s->flags |= AstSymbolFlagNoInstrument;
-    if (a->flags & CcAttributeFlagNodebug)
+    if (a->flags & cc::CcAttributeFlagNodebug)
         s->flags |= AstSymbolFlagNodebug;
     if (a->gnu_inline)
         s->flags |= AstSymbolFlagGnuInline;
@@ -172,7 +172,7 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
 
 /* the asm label a gives s, declared again at loc: clang takes the one the
    first declaration has, or one given before a use */
-static void asm_label_check(Context *c, const Sym *s, const Attrs *a,
+static void asm_label_check(Context *c, const Sym *s, const cc::Attrs *a,
                             uint32_t loc)
 {
     /* (enable_if makes functions that this table keeps as one symbol) */
@@ -196,7 +196,7 @@ static void asm_label_check(Context *c, const Sym *s, const Attrs *a,
 /* the register in `at` of a register variable of type t declared at loc,
    which a global one's must be a reserved register and hold ([impl.clang]) */
 static void register_variable_check(Context *c, AstQualifiedType t, bool file,
-                                    uint32_t loc, Attrs *at)
+                                    uint32_t loc, cc::Attrs *at)
 {
     if (!file) {
         at->asmname = asm_register_word(c, at->asmname);
@@ -221,7 +221,7 @@ static void register_variable_check(Context *c, AstQualifiedType t, bool file,
    record of its own, as another symbol may share s's */
 static void debug_owner_note(Context *c, uint32_t s, uint32_t fn)
 {
-    Attrs a = {};
+    cc::Attrs a = {};
 
     if (c->syms[s].attrs)
         a = c->attr[c->syms[s].attrs];
@@ -254,7 +254,7 @@ uint32_t symbol_global_find(Unit *unit, const char *s)
 uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
                           Declarator *d, AstQualifiedType t, bool file)
 {
-    Attrs at = d->at;
+    cc::Attrs at = d->at;
     uint32_t s = 0, prev = 0;
     bool inherit_type = true;
 
@@ -347,7 +347,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         }
         if (at.depr || at.unused || at.used)
             [[unlikely]] { /* only what a typedef's use needs */
-            Attrs da = {};
+            cc::Attrs da = {};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
             da.unused = at.unused, da.used = at.used;

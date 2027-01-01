@@ -202,7 +202,7 @@ uint32_t LinkExports::Collector::string(uint32_t s)
     if (s >= c->nstr)
         return NONE;
     if (!string_places[s]) {
-        const Cstr &text = c->strs[s];
+        const cc::Cstr &text = c->strs[s];
         out.strings.push_back({.first = out.string_bytes.size(),
                                .count = text.n,
                                .element_size = text.esz,
@@ -223,12 +223,12 @@ bool LinkExports::Collector::is_offered(uint32_t s) const
     if (!f)
         return false;
     const SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs &a = *y.attributes;
+    const cc::Attrs &a = *y.attributes;
     if (y.kind != cc::AstSymbolKind::Function || !symbol_defined_here(y) ||
         (y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce |
                     cc::AstSymbolFlagNoinline)) ||
         a.alias || a.x86_target || a.section || a.noinline || a.interrupt ||
-        a.preserve != AstPreserve{} || codegen_function_is_naked(c, s) ||
+        a.preserve != cc::AstPreserve{} || codegen_function_is_naked(c, s) ||
         (f->flags & vir::VirFunctionFlagVariadic) ||
         c->prebuilt_functions->label_count(s) ||
         c->prebuilt_functions->stays(s))

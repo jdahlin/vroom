@@ -12,6 +12,7 @@
 #include <arm_neon.h>
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): #ifdef tests it
 #define LEX_X86_SIMD 1
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -40,76 +41,77 @@
 namespace lex
 {
 
-static constexpr const char *const token_kind_names[lex::LexTokenKindCount] = {
-    "eof",
-    "raw_identifier",
-    "numeric_constant",
-    "char_constant",
-    "wide_char_constant",
-    "utf8_char_constant",
-    "utf16_char_constant",
-    "utf32_char_constant",
-    "string_literal",
-    "wide_string_literal",
-    "utf8_string_literal",
-    "utf16_string_literal",
-    "utf32_string_literal",
-    "unknown",
-    "l_square",
-    "r_square",
-    "l_paren",
-    "r_paren",
-    "l_brace",
-    "r_brace",
-    "period",
-    "ellipsis",
-    "amp",
-    "ampamp",
-    "ampequal",
-    "star",
-    "starequal",
-    "plus",
-    "plusplus",
-    "plusequal",
-    "minus",
-    "arrow",
-    "minusminus",
-    "minusequal",
-    "tilde",
-    "exclaim",
-    "exclaimequal",
-    "slash",
-    "slashequal",
-    "percent",
-    "percentequal",
-    "less",
-    "lessless",
-    "lessequal",
-    "lesslessequal",
-    "greater",
-    "greatergreater",
-    "greaterequal",
-    "greatergreaterequal",
-    "caret",
-    "caretequal",
-    "pipe",
-    "pipepipe",
-    "pipeequal",
-    "question",
-    "colon",
-    "coloncolon",
-    "semi",
-    "equal",
-    "equalequal",
-    "comma",
-    "hash",
-    "hashhash",
+static constexpr std::array<const char *, lex::LexTokenKindCount>
+    token_kind_names = {
+        "eof",
+        "raw_identifier",
+        "numeric_constant",
+        "char_constant",
+        "wide_char_constant",
+        "utf8_char_constant",
+        "utf16_char_constant",
+        "utf32_char_constant",
+        "string_literal",
+        "wide_string_literal",
+        "utf8_string_literal",
+        "utf16_string_literal",
+        "utf32_string_literal",
+        "unknown",
+        "l_square",
+        "r_square",
+        "l_paren",
+        "r_paren",
+        "l_brace",
+        "r_brace",
+        "period",
+        "ellipsis",
+        "amp",
+        "ampamp",
+        "ampequal",
+        "star",
+        "starequal",
+        "plus",
+        "plusplus",
+        "plusequal",
+        "minus",
+        "arrow",
+        "minusminus",
+        "minusequal",
+        "tilde",
+        "exclaim",
+        "exclaimequal",
+        "slash",
+        "slashequal",
+        "percent",
+        "percentequal",
+        "less",
+        "lessless",
+        "lessequal",
+        "lesslessequal",
+        "greater",
+        "greatergreater",
+        "greaterequal",
+        "greatergreaterequal",
+        "caret",
+        "caretequal",
+        "pipe",
+        "pipepipe",
+        "pipeequal",
+        "question",
+        "colon",
+        "coloncolon",
+        "semi",
+        "equal",
+        "equalequal",
+        "comma",
+        "hash",
+        "hashhash",
 };
 
 const char *token_name(int kind)
 {
     if (kind >= 0 && kind < lex::LexTokenKindCount) {
-        return lex::token_kind_names[kind];
+        return lex::token_kind_names[static_cast<size_t>(kind)];
     }
     return "?";
 }
@@ -150,10 +152,12 @@ extern uint8_t lex_structure_table[128], lex_group_table[64];
 }
 #endif
 #endif
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): x86-simd.S reads it
 LEX_TABLE const uint8_t lex_low_nibble_table[16] = {
     0x26, 0x07, 0x07, 0x07, 0x17, 0x07, 0x07, 0x07,
     0x07, 0x47, 0x83, 0x41, 0x41, 0x81, 0x11, 0x09,
 };
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): x86-simd.S reads it
 LEX_TABLE const uint8_t lex_high_nibble_table[16] = {
     0xc0, 0x00, 0x30, 0x04, 0x01, 0x0a, 0x01, 0x02,
 };
@@ -173,8 +177,9 @@ LEX_TABLE const uint8_t lex_high_nibble_table[16] = {
  *            '%' or '.', bit 7 '+' or '-'
  * Masks whose property is in bit 7 go to lex_mask_pack() as they are.
  */
+// NOLINTNEXTLINE(modernize-avoid-c-arrays): x86-simd.S reads it
 LEX_TABLE_ZEROED uint8_t lex_structure_table[128], lex_group_table[64];
-static uint8_t class_table[128]; /* cltab: the byte classes above */
+static std::array<uint8_t, 128> class_table; /* cltab: the byte classes above */
 
 static void structure_tables_init()
 {
@@ -199,7 +204,7 @@ static void structure_tables_init()
         lex_structure_table[c] = t;
     }
     for (int c = 0; c < 128; c++)
-        lex::class_table[c] =
+        lex::class_table[static_cast<size_t>(c)] =
             lex_low_nibble_table[c & 15] & lex_high_nibble_table[c >> 4];
     lex_group_table['='] = 2;
     lex_group_table['>'] = 4;
@@ -244,7 +249,7 @@ static inline uint64_t lex_mask_pack(uint8x16_t a0, uint8x16_t a1,
  * Blocks [from, to) of the file at s.
  */
 static void lex_bytes_classify(const uint8_t *s, size_t from, size_t to,
-                               uint64_t *m[LEX_MASK_COUNT])
+                               uint64_t **m)
 {
     const uint8x16_t mid = vdupq_n_u8(0x1f), mdg = vdupq_n_u8(0x04);
     const uint8x16_t mws = vdupq_n_u8(0xe0);
@@ -255,7 +260,12 @@ static void lex_bytes_classify(const uint8_t *s, size_t from, size_t to,
     for (size_t b = from; b < to; b++) {
         const uint8_t *q = s + 64 * b;
         const uint8x16x4_t v = vld4q_u8(q);
-        uint8x16_t vn[4], t[4], gn[4], tg[4], c[4], r[4];
+        std::array<uint8x16_t, 4> vn;
+        std::array<uint8x16_t, 4> t;
+        std::array<uint8x16_t, 4> gn;
+        std::array<uint8x16_t, 4> tg;
+        std::array<uint8x16_t, 4> c;
+        std::array<uint8x16_t, 4> r;
 
         /* the next byte of each lane */
         vn[0] = v.val[1], vn[1] = v.val[2], vn[2] = v.val[3];
@@ -267,28 +277,28 @@ static void lex_bytes_classify(const uint8_t *s, size_t from, size_t to,
 			 * and rematerialized ~60 instructions per block.
 			 */
             const uint8_t *tp = lex_structure_table, *gp = lex_group_table,
-                          *cp = lex::class_table;
-            uint8x16_t hv[4];
+                          *cp = lex::class_table.data();
+            std::array<uint8x16_t, 4> hv;
 
             __asm__("" : "+r"(tp), "+r"(gp), "+r"(cp));
-            for (int k = 0; k < 4; k++)
+            for (size_t k = 0; k < 4; k++)
                 hv[k] = vsubq_u8(v.val[k], k64); /* 64..127 -> 0..63 */
             const uint8x16x4_t t0 = vld1q_u8_x4(tp), t1 = vld1q_u8_x4(tp + 64);
 
-            for (int k = 0; k < 4; k++)
+            for (size_t k = 0; k < 4; k++)
                 t[k] = vqtbx4q_u8(vqtbl4q_u8(t0, v.val[k]), t1, hv[k]);
             const uint8x16x4_t c0 = vld1q_u8_x4(cp), c1 = vld1q_u8_x4(cp + 64);
 
-            for (int k = 0; k < 4; k++)
+            for (size_t k = 0; k < 4; k++)
                 c[k] = vqtbx4q_u8(vqtbl4q_u8(c0, v.val[k]), c1, hv[k]);
             const uint8x16x4_t g = vld1q_u8_x4(gp);
 
-            for (int k = 0; k < 4; k++)
+            for (size_t k = 0; k < 4; k++)
                 gn[k] = vqtbl4q_u8(g, vn[k]), tg[k] = vandq_u8(t[k], gn[k]);
         }
 #define MASK(j, expr)                                                          \
     do {                                                                       \
-        for (int k = 0; k < 4; k++)                                            \
+        for (size_t k = 0; k < 4; k++)                                         \
             r[k] = (expr);                                                     \
         m[j][b] = lex_mask_pack(r[0], r[1], r[2], r[3]);                       \
     } while (0)
@@ -326,15 +336,14 @@ static inline size_t lex_comment_end_find(const char *s, size_t p)
                      bs = vdupq_n_u8('\\');
 
     for (;; p += 16) {
-        uint8x16_t v = vld1q_u8((const uint8_t *)s + p),
-                   w = vld1q_u8((const uint8_t *)s + p + 1);
+        uint8x16_t v = vld1q_u8(common::object_at<const uint8_t>(s) + p),
+                   w = vld1q_u8(common::object_at<const uint8_t>(s) + p + 1);
         uint64_t m = lex_nibbles_first_index(
             vorrq_u8(vandq_u8(vceqq_u8(v, star), vceqq_u8(w, sl)),
                      vorrq_u8(vceqq_u8(v, bs), vceqzq_u8(v))));
 
         if (m)
-            return p +
-                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
+            return p + static_cast<size_t>(std::countr_zero(m) >> 2);
     }
 }
 
@@ -344,13 +353,12 @@ static inline size_t lex_line_end_find(const char *s, size_t p)
     const uint8x16_t nl = vdupq_n_u8('\n'), cr = vdupq_n_u8('\r');
 
     for (;; p += 16) {
-        uint8x16_t v = vld1q_u8((const uint8_t *)s + p);
+        uint8x16_t v = vld1q_u8(common::object_at<const uint8_t>(s) + p);
         uint64_t m = lex_nibbles_first_index(
             vorrq_u8(vorrq_u8(vceqq_u8(v, nl), vceqq_u8(v, cr)), vceqzq_u8(v)));
 
         if (m)
-            return p +
-                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
+            return p + static_cast<size_t>(std::countr_zero(m) >> 2);
     }
 }
 
@@ -361,14 +369,13 @@ static inline size_t lex_quote_find(const char *s, size_t p, uint8_t q)
                      cr = vdupq_n_u8('\r');
 
     for (;; p += 16) {
-        uint8x16_t v = vld1q_u8((const uint8_t *)s + p);
+        uint8x16_t v = vld1q_u8(common::object_at<const uint8_t>(s) + p);
         uint8x16_t hit = vorrq_u8(vorrq_u8(vceqq_u8(v, vq), vceqq_u8(v, bs)),
                                   vcleq_u8(v, cr));
         uint64_t m = lex_nibbles_first_index(hit);
 
         if (m)
-            return p +
-                   (size_t)(std::countr_zero(static_cast<uint64_t>(m)) >> 2);
+            return p + static_cast<size_t>(std::countr_zero(m) >> 2);
     }
 }
 
@@ -384,7 +391,7 @@ static inline size_t lex_quote_find(const char *s, size_t p, uint8_t q)
 /* Portable fallback; also independent searches for the scalar oracle. */
 
 static void lex_bytes_classify(const uint8_t *s, size_t from, size_t to,
-                               uint64_t *m[LEX_MASK_COUNT])
+                               uint64_t **m)
 {
     for (size_t b = from; b < to; b++) {
         const uint8_t *q = s + 64 * b;
@@ -484,7 +491,7 @@ static void simd_init_x86()
     if (cap && !strcmp(cap, "scalar"))
         return;
     if (!port::x86_native_features(&features, &disabled, &cpu) ||
-        !x86_feature_has(features, X86_FEATURE_AVX2))
+        !x64::x86_feature_has(features, X86_FEATURE_AVX2))
         return;
     lex::lex_bytes_classify = lex_bytes_classify_avx2;
     lex::lex_comment_end_find = lex_comment_end_find_avx2;
@@ -492,9 +499,9 @@ static void simd_init_x86()
     lex::lex_quote_find = lex_quote_find_avx2;
     if (cap && !strcmp(cap, "avx2"))
         return;
-    if (x86_feature_has(features, X86_FEATURE_AVX512F) &&
-        x86_feature_has(features, X86_FEATURE_AVX512BW) &&
-        x86_feature_has(features, X86_FEATURE_AVX512VBMI))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F) &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX512BW) &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI))
         lex::lex_bytes_classify = lex_bytes_classify_avx512;
 }
 #endif
@@ -510,23 +517,26 @@ static constexpr int LexClassOther = 0, LexClassWhitespace = 1,
                      LexClassDoubleQuote = 10, LexClassBackslash = 11,
                      LexClassHighBit = 12;
 
-static uint8_t byte_class_table[256];
-static uint8_t identifier_byte_table[256];
+static std::array<uint8_t, 256> byte_class_table;
+static std::array<uint8_t, 256> identifier_byte_table;
 
 /* fast path classes and punctuator table */
 static constexpr int LexFastIdentifier = 0, LexFastNumber = 1,
                      LexFastPunctuator = 2, LexFastSlow = 3;
 static constexpr int LexPunctuatorAlternative = 1 << 11,
                      LexPunctuatorSlow = 1 << 12;
-static uint8_t fast_class_table[256];
-static uint8_t
-    punctuator_row_table[256]; /* row in ptab, 0 = not a punctuator */
-static uint16_t punctuator_table[27][256]; /* kind | len << 8 | PT_* */
-static struct {
+static std::array<uint8_t, 256> fast_class_table;
+static std::array<uint8_t, 256>
+    punctuator_row_table; /* row in ptab, 0 = not a punctuator */
+static std::array<std::array<uint16_t, 256>, 27>
+    punctuator_table; /* kind | len << 8 | PT_* */
+struct PunctuatorAlternativeTableRow {
     uint8_t c, kind, len;
-} punctuator_alternative_table[lex::LexTokenKindCount];
-static uint8_t punctuator_kind_table
-    [1 << 16]; /* punctuator kind by its first two bytes (LE) */
+};
+static std::array<PunctuatorAlternativeTableRow, lex::LexTokenKindCount>
+    punctuator_alternative_table;
+static std::array<uint8_t, 1 << 16>
+    punctuator_kind_table; /* punctuator kind by its first two bytes (LE) */
 
 static void tables_init()
 {
@@ -547,10 +557,10 @@ static void tables_init()
             k = lex::LexClassHighBit;
         if (c && strchr("[](){}.&*+-~!/%<>^|?:;=,#", c))
             k = lex::LexClassPunctuator;
-        lex::identifier_byte_table[c] = k == lex::LexClassIdentifier ||
-                                        k == lex::LexClassLiteralPrefix ||
-                                        k == lex::LexClassDigit;
-        lex::byte_class_table[c] = k;
+        lex::identifier_byte_table[static_cast<size_t>(c)] =
+            k == lex::LexClassIdentifier || k == lex::LexClassLiteralPrefix ||
+            k == lex::LexClassDigit;
+        lex::byte_class_table[static_cast<size_t>(c)] = k;
     }
     lex::byte_class_table[' '] = lex::byte_class_table['\t'] =
         lex::byte_class_table['\v'] = lex::byte_class_table['\f'] =
@@ -562,11 +572,12 @@ static void tables_init()
     lex::byte_class_table['"'] = lex::LexClassDoubleQuote;
     lex::byte_class_table['\\'] = lex::LexClassBackslash;
 
-    static constexpr char pch[] = "[](){}~?;,.&|+-*^=!#:<>%/";
-    static const struct {
+    static constexpr std::string_view pch = "[](){}~?;,.&|+-*^=!#:<>%/";
+    struct Row {
         char a, b;
         uint8_t kind;
-    } two[] = {
+    };
+    static const auto two = std::to_array<Row>({
         {.a = '&', .b = '&', .kind = lex::LexTokenAmpersandAmpersand},
         {.a = '&', .b = '=', .kind = lex::LexTokenAmpersandEqual},
         {.a = '|', .b = '|', .kind = lex::LexTokenPipePipe},
@@ -592,8 +603,8 @@ static void tables_init()
         {.a = '%', .b = '=', .kind = lex::LexTokenPercentEqual},
         {.a = '%', .b = '>', .kind = lex::LexTokenRightBrace},
         {.a = '/', .b = '=', .kind = lex::LexTokenSlashEqual},
-    };
-    static constexpr uint8_t one[] = {
+    });
+    static constexpr auto one = std::to_array<uint8_t>({
         lex::LexTokenLeftSquare,  lex::LexTokenRightSquare,
         lex::LexTokenLeftParen,   lex::LexTokenRightParen,
         lex::LexTokenLeftBrace,   lex::LexTokenRightBrace,
@@ -607,25 +618,27 @@ static void tables_init()
         lex::LexTokenColon,       lex::LexTokenLess,
         lex::LexTokenGreater,     lex::LexTokenPercent,
         lex::LexTokenSlash,
-    };
+    });
 
     for (unsigned char &c : lex::fast_class_table)
         c = lex::LexFastSlow;
     for (int c = 0; c < 256; c++)
-        if (lex::identifier_byte_table[c]) {
+        if (lex::identifier_byte_table[static_cast<size_t>(c)]) {
             if (c >= '0' && c <= '9') {
-                lex::fast_class_table[c] = lex::LexFastNumber;
+                lex::fast_class_table[static_cast<size_t>(c)] =
+                    lex::LexFastNumber;
             } else {
-                lex::fast_class_table[c] = lex::LexFastIdentifier;
+                lex::fast_class_table[static_cast<size_t>(c)] =
+                    lex::LexFastIdentifier;
             }
         }
-    for (int i = 0; pch[i]; i++) {
+    for (size_t i = 0; i < pch.size(); i++) {
         auto c = static_cast<uint8_t>(pch[i]);
 
         lex::fast_class_table[c] = lex::LexFastPunctuator;
         lex::punctuator_row_table[c] = static_cast<uint8_t>(i + 1);
         for (int d = 0; d < 256; d++)
-            lex::punctuator_table[i + 1][d] =
+            lex::punctuator_table[i + 1][static_cast<size_t>(d)] =
                 static_cast<uint16_t>(one[i] | 1 << 8);
         lex::punctuator_table[i + 1]['\\'] |=
             lex::LexPunctuatorSlow; /* maybe a splice */
@@ -661,12 +674,16 @@ static void tables_init()
     lex::punctuator_table[lex::punctuator_row_table['%']][':'] |=
         lex::LexPunctuatorSlow;
     for (int d = '0'; d <= '9'; d++)
-        lex::punctuator_table[lex::punctuator_row_table['.']][d] |=
-            lex::LexPunctuatorSlow;
+        lex::punctuator_table[lex::punctuator_row_table['.']]
+                             [static_cast<size_t>(d)] |= lex::LexPunctuatorSlow;
     for (int c = 0; c < 256; c++)
         for (int d = 0; d < 256; d++)
-            lex::punctuator_kind_table[c | d << 8] = static_cast<uint8_t>(
-                lex::punctuator_table[lex::punctuator_row_table[c]][d] & 0xff);
+            lex::punctuator_kind_table[static_cast<size_t>(c | d << 8)] =
+                static_cast<uint8_t>(
+                    lex::punctuator_table
+                        [lex::punctuator_row_table[static_cast<size_t>(c)]]
+                        [static_cast<size_t>(d)] &
+                    0xff);
     /*
 	 * The structural loop takes every token's kind from ktab: a token
 	 * starting with an identifier character is an identifier or (digit) a
@@ -674,17 +691,18 @@ static void tables_init()
 	 */
     for (int c = 0; c < 256; c++)
         for (int d = 0; d < 256; d++) {
-            if (lex::identifier_byte_table[c]) {
+            if (lex::identifier_byte_table[static_cast<size_t>(c)]) {
                 if (c >= '0' && c <= '9') {
-                    lex::punctuator_kind_table[c | d << 8] =
-                        lex::LexTokenNumber;
+                    lex::punctuator_kind_table[static_cast<size_t>(
+                        c | d << 8)] = lex::LexTokenNumber;
                 } else {
-                    lex::punctuator_kind_table[c | d << 8] =
-                        lex::LexTokenIdentifier;
+                    lex::punctuator_kind_table[static_cast<size_t>(
+                        c | d << 8)] = lex::LexTokenIdentifier;
                 }
             }
             if (c == '.' && d >= '0' && d <= '9')
-                lex::punctuator_kind_table[c | d << 8] = lex::LexTokenNumber;
+                lex::punctuator_kind_table[static_cast<size_t>(c | d << 8)] =
+                    lex::LexTokenNumber;
         }
 }
 
@@ -735,23 +753,22 @@ thread_local IdentifierCharacters dialect_characters;
 /* C11 annex D: characters allowed in identifiers */
 static bool character_is_c11_identifier(uint32_t c, bool first)
 {
-    static constexpr uint32_t r[][2] = {
-        {0xa8, 0xa8},     {0xaa, 0xaa},     {0xad, 0xad},     {0xaf, 0xaf},
-        {0xb2, 0xb5},     {0xb7, 0xba},     {0xbc, 0xbe},     {0xc0, 0xd6},
-        {0xd8, 0xf6},     {0xf8, 0xff},     {0x100, 0x167f},  {0x1681, 0x180d},
-        {0x180f, 0x1fff}, {0x200b, 0x200d}, {0x202a, 0x202e}, {0x203f, 0x2040},
-        {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2460, 0x24ff},
-        {0x2776, 0x2793}, {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007},
-        {0x3021, 0x302f}, {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d},
-        {0xfd40, 0xfdcf}, {0xfdf0, 0xfe44}, {0xfe47, 0xfffd},
-    };
+    static constexpr std::array<std::array<uint32_t, 2>, 31> r = {
+        {{0xa8, 0xa8},     {0xaa, 0xaa},     {0xad, 0xad},     {0xaf, 0xaf},
+         {0xb2, 0xb5},     {0xb7, 0xba},     {0xbc, 0xbe},     {0xc0, 0xd6},
+         {0xd8, 0xf6},     {0xf8, 0xff},     {0x100, 0x167f},  {0x1681, 0x180d},
+         {0x180f, 0x1fff}, {0x200b, 0x200d}, {0x202a, 0x202e}, {0x203f, 0x2040},
+         {0x2054, 0x2054}, {0x2060, 0x206f}, {0x2070, 0x218f}, {0x2460, 0x24ff},
+         {0x2776, 0x2793}, {0x2c00, 0x2dff}, {0x2e80, 0x2fff}, {0x3004, 0x3007},
+         {0x3021, 0x302f}, {0x3031, 0x303f}, {0x3040, 0xd7ff}, {0xf900, 0xfd3d},
+         {0xfd40, 0xfdcf}, {0xfdf0, 0xfe44}, {0xfe47, 0xfffd}}};
 
     if (first && ((c >= 0x300 && c <= 0x36f) || (c >= 0x1dc0 && c <= 0x1dff) ||
                   (c >= 0x20d0 && c <= 0x20ff) || (c >= 0xfe20 && c <= 0xfe2f)))
         return false;
     if (c >= 0x10000)
         return c <= 0xeffff && (c & 0xffff) <= 0xfffd;
-    for (const auto *i : r)
+    for (const auto &i : r)
         if (c >= i[0] && c <= i[1])
             return true;
     return false;
@@ -824,7 +841,7 @@ UniversalCharacterName universal_character_name(const char *s, size_t n)
  */
 static size_t identifier_extended_length(const char *s, size_t p, bool first)
 {
-    const uint8_t *u = reinterpret_cast<const uint8_t *>(s) + p;
+    const uint8_t *u = common::object_at<const uint8_t>(s) + p;
     const IdentifierCharacters allowed = lex::identifier_characters;
     uint32_t c = 0;
     size_t n = 0;
@@ -1059,7 +1076,7 @@ static inline uint64_t mask_window(const uint64_t *m, size_t p)
 {
     uint64_t x = 0;
 
-    memcpy(&x, reinterpret_cast<const char *>(m) + (p >> 3), 8);
+    memcpy(&x, common::object_at<const char>(m) + (p >> 3), 8);
     return x >> (p & 7);
 }
 
@@ -1072,50 +1089,52 @@ static VNOINLINE size_t literal_prefixed_end(const char *s, size_t n, size_t st,
                                              size_t p, unsigned *fl,
                                              unsigned *kind)
 {
-    static const struct {
-        char s[4];
+    struct Row {
+        std::array<char, 4> s;
         uint8_t sq, dq;
-    } pf[] = {
-        {.s = "L",
+    };
+    static const auto pf = std::to_array<Row>({
+        {.s = {"L"},
          .sq = lex::LexTokenWideCharacter,
          .dq = lex::LexTokenWideString},
-        {.s = "u",
+        {.s = {"u"},
          .sq = lex::LexTokenUtf16Character,
          .dq = lex::LexTokenUtf16String},
-        {.s = "U",
+        {.s = {"U"},
          .sq = lex::LexTokenUtf32Character,
          .dq = lex::LexTokenUtf32String},
-        {.s = "u8", .sq = 0, .dq = lex::LexTokenUtf8String},
-        {.s = "R", .sq = 0, .dq = lex::LexTokenString},
-        {.s = "LR", .sq = 0, .dq = lex::LexTokenWideString},
-        {.s = "uR", .sq = 0, .dq = lex::LexTokenUtf16String},
-        {.s = "UR", .sq = 0, .dq = lex::LexTokenUtf32String},
-        {.s = "u8R", .sq = 0, .dq = lex::LexTokenUtf8String},
-    };
+        {.s = {"u8"}, .sq = 0, .dq = lex::LexTokenUtf8String},
+        {.s = {"R"}, .sq = 0, .dq = lex::LexTokenString},
+        {.s = {"LR"}, .sq = 0, .dq = lex::LexTokenWideString},
+        {.s = {"uR"}, .sq = 0, .dq = lex::LexTokenUtf16String},
+        {.s = {"UR"}, .sq = 0, .dq = lex::LexTokenUtf32String},
+        {.s = {"u8R"}, .sq = 0, .dq = lex::LexTokenUtf8String},
+    });
     size_t q = s[p] == '\\' ? lex::splices_skip(s, p) : p, l = 0, a = 0, b = 0,
            bad = 0;
     auto qc = static_cast<uint8_t>(s[q]);
-    char pre[8];
+    std::array<char, 8> pre;
 
     if (qc != '"' && qc != '\'')
         return 0;
     if (p - st <= 3 && !(*fl & lex::LexTokenFlagSpliced)) {
-        memcpy(pre, s + st, p - st);
+        memcpy(pre.data(), s + st, p - st);
         l = p - st;
     } else if (p - st < 64) {
-        char tmp[64];
+        std::array<char, 64> tmp;
         lex::Token tt = {.off = static_cast<uint32_t>(st),
                          .len = static_cast<uint32_t>(p - st),
                          .flags = lex::LexTokenFlagSpliced};
 
-        l = lex::token_spell(s, &tt, tmp);
+        l = lex::token_spell(s, &tt, tmp.data());
         if (l <= 3)
-            memcpy(pre, tmp, l);
+            memcpy(pre.data(), tmp.data(), l);
         else
             l = 0;
     }
-    for (unsigned i = 0; l && i < std::size(pf); i++) {
-        if (strlen(pf[i].s) != l || memcmp(pf[i].s, pre, l))
+    for (unsigned i = 0; l && i < pf.size(); i++) {
+        if (strlen(pf[i].s.data()) != l ||
+            memcmp(pf[i].s.data(), pre.data(), l))
             continue;
         if (qc == '"' && pre[l - 1] == 'R') {
             a = lex::raw_string_end(s, n, q, &bad);
@@ -1152,18 +1171,18 @@ static VNOINLINE size_t literal_prefixed_end(const char *s, size_t n, size_t st,
 static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
                                                   size_t p)
 {
-    char tmp[4096];
+    std::array<char, 4096> tmp;
     lex::Token tt = {.off = static_cast<uint32_t>(st),
                      .len = static_cast<uint32_t>(p - st),
                      .flags = lex::LexTokenFlagSpliced};
     size_t l = 0;
     if (p - st < sizeof(tmp)) {
-        l = lex::token_spell(s, &tt, tmp);
+        l = lex::token_spell(s, &tt, tmp.data());
     } else {
         l = 0;
     }
 
-    return port::intern_copy(tmp, l);
+    return port::intern_copy(tmp.data(), l);
 }
 
 /*
@@ -1175,9 +1194,9 @@ static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
                                          uint32_t ni)
 {
     for (uint32_t i = 0; i < ni; i++) {
-        auto *k = reinterpret_cast<lex::Token *>(
-            reinterpret_cast<char *>(out) +
-            (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
+        auto *k = common::object_at<lex::Token>(
+            common::object_at<char>(out) +
+            (il[i] - static_cast<uint32_t>(std::bit_cast<uintptr_t>(out))));
 
         k->id = port::intern_fast(ic, s + k->off, k->len);
     }
@@ -1188,10 +1207,10 @@ static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
  * holding the end gets nothing but X past it.  Returns the new end.
  */
 static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
-                              size_t to, uint64_t *m[LEX_MASK_COUNT])
+                              size_t to, uint64_t **m)
 {
     common::keep_min(to, nblk);
-    lex::lex_bytes_classify(reinterpret_cast<const uint8_t *>(s), from, to, m);
+    lex::lex_bytes_classify(common::object_at<const uint8_t>(s), from, to, m);
     if (from <= (n >> 6) && (n >> 6) < to) {
         for (int j = 0; j < LEX_MASK_COUNT; j++)
             if (j != LEX_MASK_HANDLER)
@@ -1204,11 +1223,11 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
     return to;
 }
 
+// NOLINTBEGIN(cppcoreguidelines-macro-usage): parts of lex(), which jump to its labels and change its variables
 /* a token with a splice before its first character starts at the splice */
 #define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LexTokenFlagSpliced : 0)))
 
 /* the byte handlers: one id per label (a switch, since MSVC has no computed goto) */
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list of labels
 #define LEX_HANDLERS(X)                                                        \
     X(nul)                                                                     \
     X(high)                                                                    \
@@ -1330,7 +1349,7 @@ static void lex_statistics_dump()
         else if (fl & lex::LexTokenFlagSpliced)                                \
             i_ = lex::identifier_dirty_intern(s, st, p);                       \
         else if (gap == st)                                                    \
-            il[ni++] = (uint32_t)(uintptr_t)t;                                 \
+            il[ni++] = (uint32_t)std::bit_cast<uintptr_t>(t);                  \
         else                                                                   \
             i_ = port::intern_fast(ic, s + st, p - st);                        \
         t->off = (uint32_t)gap;                                                \
@@ -1343,6 +1362,7 @@ static void lex_statistics_dump()
         gap = p;                                                               \
         NEXT();                                                                \
     } while (0)
+// NOLINTEND(cppcoreguidelines-macro-usage)
 
 /* [lex.header]/2: whether the // or slash-star at `p` is in the <...> of an
    #include or a __has_include, and begins no comment ([impl.clang]).  The
@@ -1386,11 +1406,11 @@ static VNOINLINE bool in_header_name(const char *s, size_t p,
 static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                               void *lex_scratch, bool digraphs)
 {
-    static uint8_t disp[256];
+    static std::array<uint8_t, 256> disp;
     size_t nb = n / 64 + 3, nblk = n / 64 + 1, p = 0, st = 0, q = 0, a = 0,
            b = 0, bad = 0;
-    uint64_t *m[LEX_MASK_COUNT];
-    uint32_t *il = reinterpret_cast<uint32_t *>(
+    std::array<uint64_t *, LEX_MASK_COUNT> m;
+    uint32_t *il = common::object_at<uint32_t>(
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
@@ -1409,10 +1429,11 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
         static port::Mutex lock = PORT_MUTEX_INIT;
 
         port::mutex_lock(&lock);
-        static const struct {
+        struct Row {
             const char *chars;
             LexHandler label;
-        } map[] = {
+        };
+        static const auto map = std::to_array<Row>({
             {.chars = "[", .label = LexHandler_lsquare},
             {.chars = "]", .label = LexHandler_rsquare},
             {.chars = "(", .label = LexHandler_lparen},
@@ -1444,25 +1465,24 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
             {.chars = "LuUR", .label = LexHandler_prefix},
             {.chars = "0123456789", .label = LexHandler_digit},
             {.chars = " \t\v\f\n\r", .label = LexHandler_space},
-        };
+        });
 
         /*
 		 * Re-check under the lock: a second initialization would
 		 * briefly point '"', '/', '\\' ... at l_other while another
 		 * thread is already lexing with the table.
 		 */
-        if (!std::atomic_load_explicit(
-                reinterpret_cast<std::atomic<uint8_t> *>(&disp[0]),
+        if (!std::atomic_ref<uint8_t>(disp[0]).load(
                 std::memory_order_relaxed)) {
             port::once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
             for (int c = 1; c < 256; c++) {
                 if (c >= 0x80) {
-                    disp[c] = LexHandler_high;
-                } else if (lex::identifier_byte_table[c]) {
-                    disp[c] = LexHandler_ident;
+                    disp[static_cast<size_t>(c)] = LexHandler_high;
+                } else if (lex::identifier_byte_table[static_cast<size_t>(c)]) {
+                    disp[static_cast<size_t>(c)] = LexHandler_ident;
                 } else {
-                    disp[c] = LexHandler_other;
+                    disp[static_cast<size_t>(c)] = LexHandler_other;
                 }
             }
             for (auto i : map)
@@ -1475,7 +1495,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
     }
 
     for (int i = 0; i < LEX_MASK_COUNT; i++)
-        m[i] =
+        m[static_cast<size_t>(i)] =
             static_cast<uint64_t *>(lex_scratch) + static_cast<size_t>(i) * nb;
     /*
 	 * Masks are computed lazily, CHUNK blocks ahead of the window, so the
@@ -1483,25 +1503,27 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 * the handlers skip them with NEON searches.
 	 */
     size_t cl_end = 0; /* blocks [.., cl_end) are classified */
-#define CHUNK 8
+    constexpr size_t CHUNK = 8;
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): changes cl_end, in the loop that is measured
 #define ENSURE(w)                                                              \
     do {                                                                       \
         if (w >= cl_end) [[unlikely]] {                                        \
             size_t f_ = (w) - 1 > cl_end && (w) > 0 ? (w) - 1 : cl_end;        \
-            cl_end = lex::blocks_classify(s, n, nblk, f_, f_ + CHUNK, m);      \
+            cl_end =                                                           \
+                lex::blocks_classify(s, n, nblk, f_, f_ + CHUNK, m.data());    \
         }                                                                      \
     } while (0)
 
     if (lex::identifiers_not_interned == 2) [[unlikely]] {
-        lex::blocks_classify(s, n, nblk, 0, nb, m);
+        lex::blocks_classify(s, n, nblk, 0, nb, m.data());
         return 0;
     }
     for (size_t i = nblk; i < nb; i++)
         for (int j = 0; j < LEX_MASK_COUNT; j++) {
             if (j == LEX_MASK_HANDLER) {
-                m[j][i] = ~0ull;
+                m[static_cast<size_t>(j)][i] = ~0ull;
             } else {
-                m[j][i] = 0;
+                m[static_cast<size_t>(j)][i] = 0;
             }
         }
 
@@ -1560,7 +1582,7 @@ fast:
             selected = 64;
         }
         const unsigned lim = selected; /* <= valid */
-        const uint8_t *kt = lex::punctuator_kind_table;
+        const uint8_t *kt = lex::punctuator_kind_table.data();
 
 #if defined(__aarch64__)
         __asm__(""
@@ -1574,8 +1596,9 @@ fast:
 #if defined(__x86_64__)
         uint64_t rs = s_value, re = b_value & ~((w_value << 1) | 1);
 #else
-        uint64_t rs = vbits_reverse_u64(s_value);
-        uint64_t re = vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
+        uint64_t rs = common::vbits_reverse_u64(s_value);
+        uint64_t re =
+            common::vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
 #endif
         unsigned pend = fl;
         lex::Token *const t0 = t;
@@ -1594,7 +1617,7 @@ fast:
             }
             const unsigned e = selected_2;
 #else
-            const unsigned e = (unsigned)std::countl_zero(re);
+            const auto e = static_cast<unsigned>(std::countl_zero(re));
 #endif
 
             if (e >= lim)
@@ -1624,7 +1647,7 @@ fast:
             /* Keep clang from introducing a second induction variable. */
             __asm__("" : "+r"(t));
 #endif
-            il[ni] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(t));
+            il[ni] = static_cast<uint32_t>(std::bit_cast<uintptr_t>(t));
             ni += kind2 == lex::LexTokenIdentifier;
             t++;
 
@@ -1758,7 +1781,7 @@ l_high:
         p = lex::identifier_end(s, p + q, &fl);
         EMIT_IDENT();
     }
-    p += lex::utf8_length(reinterpret_cast<const uint8_t *>(s) + p);
+    p += lex::utf8_length(common::object_at<const uint8_t>(s) + p);
     EMIT(lex::LexTokenUnknown);
 l_other:
     p++;
@@ -2267,7 +2290,7 @@ bool file_bytes_restore(const lex::File *f, const uint32_t *line_ends,
 
 /* open + read: the file's bytes in this thread's arena, false if unreadable */
 static bool source_read(const char *path, const char **src, size_t *size,
-                        uint64_t id[4])
+                        uint64_t *id)
 {
     port::FileStat st{};
     int fd = 0;
@@ -2457,14 +2480,14 @@ const lex::File *file_dollars_split(const lex::File *f)
     return split;
 }
 
-static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
+static bool file_load(lex::File *f, const char *path, uint64_t *sm)
 {
     const char *src = nullptr;
     size_t size = 0;
 
-    uint64_t id[4];
+    std::array<uint64_t, 4> id;
 
-    if (!lex::source_read(path, &src, &size, id))
+    if (!lex::source_read(path, &src, &size, id.data()))
         return false;
     f->dev = id[0];
     f->ino = id[1];
@@ -2478,9 +2501,9 @@ static bool file_load(lex::File *f, const char *path, uint64_t sm[2])
 /* benchmarking: lex path as lex_file_get() would, without the cache (leaks) */
 int file_load_uncached(const char *path, lex::File *f)
 {
-    uint64_t sm[2];
+    std::array<uint64_t, 2> sm;
 
-    return lex::file_load(f, path, sm);
+    return lex::file_load(f, path, sm.data());
 }
 
 /*
@@ -2503,12 +2526,12 @@ struct CacheEntry {
         dead; /* found changed: later lookups skip it (the file is read again) */
     std::atomic<int>
         racy; /* modified just before it was read: checked at every lookup (below) */
-    uint64_t sm[2]; /* size and mtime (ns) of the file as read */
+    std::array<uint64_t, 2> sm; /* size and mtime (ns) of the file as read */
 };
 
 static inline const char *cache_path(const lex::CacheEntry *p)
 {
-    return reinterpret_cast<const char *>(p + 1);
+    return common::object_at<const char>(p + 1);
 }
 
 /*
@@ -2579,9 +2602,9 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
             memset(static_cast<void *>(mine), 0, sizeof(*mine));
             mine->hash = h;
             mine->len = static_cast<uint32_t>(len);
-            memcpy((reinterpret_cast<char *>(mine + 1)), path, len);
-            (reinterpret_cast<char *>(mine + 1))[len] = 0;
-            mine->f.path = (reinterpret_cast<char *>(mine + 1));
+            memcpy(common::object_at<char>(mine + 1), path, len);
+            common::object_at<char>(mine + 1)[len] = 0;
+            mine->f.path = common::object_at<char>(mine + 1);
             std::atomic_store_explicit(&mine->state, st0,
                                        std::memory_order_relaxed);
             std::atomic_store_explicit(&mine->epoch, lex::vcache_epoch(),
@@ -2704,14 +2727,15 @@ static bool raw_string_next(const char *s, size_t n, size_t *i, size_t *from,
 
 const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings)
 {
-    static constexpr char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
+    static constexpr std::string_view from = "=/'()!<>-";
+    static constexpr std::string_view to = "#\\^[]|{}~";
     const char *s = f->src,
                *q = static_cast<const char *>(memmem(s, f->size, "??", 2));
     size_t n = f->size, o = 0;
     char *b = nullptr;
     lex::File *nf = nullptr;
 
-    while (q && (q + 2 >= s + n || !strchr(from, q[2]) || !q[2]))
+    while (q && (q + 2 >= s + n || !strchr(from.data(), q[2]) || !q[2]))
         q = static_cast<const char *>(
             q + 1 < s + n
                 ? memmem(q + 1, static_cast<size_t>(s + n - q - 1), "??", 2)
@@ -2729,8 +2753,9 @@ const lex::File *file_trigraphs_replace(const lex::File *f, bool raw_strings)
         if (i >= raw_to && raw_to < n)
             lex::raw_string_next(s, n, &scan, &raw, &raw_to);
         if ((i < raw || i >= raw_to) && s[i] == '?' && i + 2 < n &&
-            s[i + 1] == '?' && s[i + 2] && (t = strchr(from, s[i + 2]))) {
-            b[o++] = to[t - from];
+            s[i + 1] == '?' && s[i + 2] &&
+            (t = strchr(from.data(), s[i + 2]))) {
+            b[o++] = to[static_cast<size_t>(t - from.data())];
             i += 2;
         } else {
             b[o++] = s[i];
@@ -2965,7 +2990,7 @@ const lex::File *file_get(const char *path, size_t len)
 
     if (ins) {
         lex::entry_loading = e;
-        bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
+        bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm.data());
 
         lex::cache_entry_publish(e, ok);
         if (ok) {
@@ -3012,7 +3037,7 @@ const lex::File *file_get(const char *path, size_t len)
                                    lex::LexCacheLoading)) {
             /* not reached by the I/O threads yet: do it here */
             lex::entry_loading = e;
-            bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
+            bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm.data());
 
             lex::cache_entry_publish(e, ok);
             if (ok) {
@@ -3072,9 +3097,9 @@ static void *prefetch_thread_run(void *arg)
             const char *src = nullptr;
             size_t size = 0;
 
-            uint64_t id[4];
+            std::array<uint64_t, 4> id;
 
-            if (lex::source_read(lex::cache_path(e), &src, &size, id)) {
+            if (lex::source_read(lex::cache_path(e), &src, &size, id.data())) {
                 e->f.dev = id[0];
                 e->f.ino = id[1];
                 e->f.modified = id[3];

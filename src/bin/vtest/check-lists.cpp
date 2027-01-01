@@ -1,6 +1,7 @@
 /*
- * vtest --check tsv-files: no tab separated file in src/, packages/ and doc/ (doc/STYLE.md, "Files").  What is known of
- * a test is in the test, and a table is a constexpr array.
+ * vtest --check list-files: no tab separated file, no baseline and no list of known failures in src/, packages/ and
+ * doc/ (doc/STYLE.md, "Files").  What is known of a test is in the test, a table is a constexpr array, and a check's
+ * findings are fixed before the check is on.
  *
  * vtest --list-xfails [TEXT...] (--check xfails): every expected failure a test declares, `file:line: marker`; with
  * TEXT only the lines that contain one of them: an issue (#2136), a directory, a target (win64).
@@ -16,10 +17,23 @@ namespace vtest_check
 namespace
 {
 
-/* ---- tsv-files ---- */
+/* ---- list-files ---- */
 
-/* the .tsv files below DIRECTORY, printed; how many */
-int tsv_files_report(Context &c, const char *directory)
+/* the name of a file that lists what fails, whatever its format */
+bool name_is_of_failures(const char *name)
+{
+    for (const char *part : {"baseline", "known-fail", "known_fail",
+                             "expected-fail", "expected_fail"})
+        if (strcasestr(name, part))
+            return true;
+    for (const char *stem : {"xfail.", "xfails.", "skips.", "skiplist."})
+        if (starts_with(name, stem))
+            return true;
+    return false;
+}
+
+/* the list files below DIRECTORY, printed; how many */
+int list_files_report(Context &c, const char *directory)
 {
     int found = 0;
     port::DirList entries(c.path(directory));
@@ -32,11 +46,16 @@ int tsv_files_report(Context &c, const char *directory)
         struct stat st = {};
         if (lstat(c.path(relative), &st) == 0 && S_ISDIR(st.st_mode)) {
             /* (this check's own fixture) */
-            if (strcmp(relative, "src/test/check/tsv-files") != 0)
-                found += tsv_files_report(c, relative);
+            if (strcmp(relative, "src/test/check/list-files") != 0)
+                found += list_files_report(c, relative);
         } else if (ends_with(name, ".tsv")) {
             c.print("%s: no .tsv file: put a test's data in the test, a table "
                     "in a constexpr array",
+                    relative);
+            found++;
+        } else if (name_is_of_failures(name)) {
+            c.print("%s: no baseline and no list of known failures: fix what "
+                    "it lists, or mark the test itself (//%% xfail)",
                     relative);
             found++;
         }
@@ -44,11 +63,11 @@ int tsv_files_report(Context &c, const char *directory)
     return found;
 }
 
-int run_tsv_files(Context &c)
+int run_list_files(Context &c)
 {
     int found = 0;
     for (const char *directory : {"src", "packages", "doc"})
-        found += tsv_files_report(c, directory);
+        found += list_files_report(c, directory);
     return verdict(found > 0);
 }
 
@@ -128,11 +147,11 @@ int run_xfails(Context &c)
     return 0;
 }
 
-Check tsv_files = {.name = "tsv-files",
-                   .about = "no .tsv file: a test's data is in the test, a "
-                            "table in a constexpr array",
-                   .run = run_tsv_files};
-CheckRegistration register_tsv_files(&tsv_files);
+Check list_files = {.name = "list-files",
+                    .about = "no .tsv file, no baseline, no list of known "
+                             "failures: a test says it itself",
+                    .run = run_list_files};
+CheckRegistration register_list_files(&list_files);
 
 Check xfails = {.name = "xfails",
                 .about = "the expected failures the tests declare "

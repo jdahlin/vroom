@@ -61,8 +61,8 @@ static int a64_vir_integer_compare_flags(A64VirContext *context,
         context->carry_value = vir::BLOCK_NONE;
         return context->carry_condition;
     }
-    return a64_vir_integer_condition_codes[a64_vir_integer_compare_lower(
-        context, in)];
+    return a64_vir_integer_condition_codes[static_cast<size_t>(
+        a64_vir_integer_compare_lower(context, in))];
 }
 
 /* axchg, axadd: the old value to res.  An operand outside a register is made in x14 (the

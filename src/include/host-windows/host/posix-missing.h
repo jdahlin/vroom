@@ -99,7 +99,7 @@ inline tm *localtime_r(const time_t *t, tm *out)
 
 inline int vasprintf(char **out, const char *format, va_list args)
 {
-    va_list again;
+    va_list again{};
     va_copy(again, args);
     int n = vsnprintf(nullptr, 0, format, again);
     va_end(again);

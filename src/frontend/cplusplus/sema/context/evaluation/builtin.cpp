@@ -212,7 +212,7 @@ Evaluated Evaluator::searched(Expression call, Search search)
 }
 
 /* [impl.clang]: fmin, fmax and the *_num forms (fold_float_extremum) */
-Evaluated Evaluator::extremum(Expression call, VfoldOp op)
+Evaluated Evaluator::extremum(Expression call, frontend::VfoldOp op)
 {
     std::array<common::UInt128, 2> x = {};
     uint32_t i = 0;
@@ -243,16 +243,19 @@ Evaluated Evaluator::nan_of(Expression call)
    do not have */
 struct Float128Builtin {
     const char *library;
-    VfoldOp op;
+    frontend::VfoldOp op;
 };
 static constexpr std::array float128_builtins = {
-    Float128Builtin{.library = "fabsf128", .op = VfoldOp::Fabs},
-    Float128Builtin{.library = "copysignf128", .op = VfoldOp::Copysign},
-    Float128Builtin{.library = "nanf128", .op = VfoldOp::Nan},
-    Float128Builtin{.library = "fminf128", .op = VfoldOp::Fmin},
-    Float128Builtin{.library = "fmaxf128", .op = VfoldOp::Fmax},
-    Float128Builtin{.library = "fminimum_numf128", .op = VfoldOp::FminimumNum},
-    Float128Builtin{.library = "fmaximum_numf128", .op = VfoldOp::FmaximumNum},
+    Float128Builtin{.library = "fabsf128", .op = frontend::VfoldOp::Fabs},
+    Float128Builtin{.library = "copysignf128",
+                    .op = frontend::VfoldOp::Copysign},
+    Float128Builtin{.library = "nanf128", .op = frontend::VfoldOp::Nan},
+    Float128Builtin{.library = "fminf128", .op = frontend::VfoldOp::Fmin},
+    Float128Builtin{.library = "fmaxf128", .op = frontend::VfoldOp::Fmax},
+    Float128Builtin{.library = "fminimum_numf128",
+                    .op = frontend::VfoldOp::FminimumNum},
+    Float128Builtin{.library = "fmaximum_numf128",
+                    .op = frontend::VfoldOp::FmaximumNum},
 };
 
 /* [impl.clang]: a call of a C library function's builtin, by the operation
@@ -260,54 +263,55 @@ static constexpr std::array float128_builtins = {
 Optional<Evaluated> Evaluator::library_builtin(Expression call)
 {
     const BuiltinDescriptor &builtin = *call.called().builtin_descriptor();
-    const VfoldRow *row =
-        vfold_find(builtin.spelling, strlen(builtin.spelling));
-    VfoldOp op = VfoldOp::None;
-    if (row && (row->languages & VFOLD_CXX))
+    const frontend::VfoldRow *row =
+        frontend::vfold_find(builtin.spelling, strlen(builtin.spelling));
+    frontend::VfoldOp op = frontend::VfoldOp::None;
+    if (row && (row->languages & frontend::VFOLD_CXX))
         op = row->op;
     for (const Float128Builtin &wider : float128_builtins)
         if (strcmp(builtin.library, wider.library) == 0)
             op = wider.op;
     bool copies = strcmp(builtin.library, "wmemcpy") == 0;
     bool moves = strcmp(builtin.library, "wmemmove") == 0;
-    bool reads = copies || moves || op == VfoldOp::Strchr ||
-                 op == VfoldOp::Wcschr || op == VfoldOp::Memchr ||
-                 op == VfoldOp::Wmemchr || op == VfoldOp::Memcmp ||
-                 op == VfoldOp::Wmemcmp || op == VfoldOp::Wcscmp ||
-                 op == VfoldOp::Wcsncmp || op == VfoldOp::Wcslen;
+    bool reads =
+        copies || moves || op == frontend::VfoldOp::Strchr ||
+        op == frontend::VfoldOp::Wcschr || op == frontend::VfoldOp::Memchr ||
+        op == frontend::VfoldOp::Wmemchr || op == frontend::VfoldOp::Memcmp ||
+        op == frontend::VfoldOp::Wmemcmp || op == frontend::VfoldOp::Wcscmp ||
+        op == frontend::VfoldOp::Wcsncmp || op == frontend::VfoldOp::Wcslen;
     /* (lowering's fold calls nothing) */
     if (reads && folding())
         return violated(Violation::None, call);
     if (copies || moves)
         return copied_bytes(call, moves, true);
     switch (op) {
-    case VfoldOp::Fmin:
-    case VfoldOp::Fmax:
-    case VfoldOp::FminimumNum:
-    case VfoldOp::FmaximumNum:
+    case frontend::VfoldOp::Fmin:
+    case frontend::VfoldOp::Fmax:
+    case frontend::VfoldOp::FminimumNum:
+    case frontend::VfoldOp::FmaximumNum:
         return extremum(call, op);
-    case VfoldOp::Fabs:
+    case frontend::VfoldOp::Fabs:
         return signed_magnitude(call, BuiltinId::Fabs);
-    case VfoldOp::Copysign:
+    case frontend::VfoldOp::Copysign:
         return signed_magnitude(call, BuiltinId::CopySign);
-    case VfoldOp::Nan:
+    case frontend::VfoldOp::Nan:
         return nan_of(call);
-    case VfoldOp::Memcmp:
+    case frontend::VfoldOp::Memcmp:
         return compared_elements(call, false, true, true);
-    case VfoldOp::Memchr:
+    case frontend::VfoldOp::Memchr:
         return searched(call, Search::Bytes);
-    case VfoldOp::Strchr:
-    case VfoldOp::Wcschr:
+    case frontend::VfoldOp::Strchr:
+    case frontend::VfoldOp::Wcschr:
         return searched(call, Search::String);
-    case VfoldOp::Wmemchr:
+    case frontend::VfoldOp::Wmemchr:
         return searched(call, Search::Elements);
-    case VfoldOp::Wmemcmp:
+    case frontend::VfoldOp::Wmemcmp:
         return compared_elements(call, false, true, false);
-    case VfoldOp::Wcscmp:
+    case frontend::VfoldOp::Wcscmp:
         return compared_elements(call, true, false, false);
-    case VfoldOp::Wcsncmp:
+    case frontend::VfoldOp::Wcsncmp:
         return compared_elements(call, true, true, false);
-    case VfoldOp::Wcslen:
+    case frontend::VfoldOp::Wcslen:
         return searched(call, Search::Length);
     default:
         break;

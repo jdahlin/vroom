@@ -30,10 +30,12 @@
  *
  * Errors are recorded in o->err (first one wins) and never abort.
  */
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "common/hash-table.h"
 #include "common/attributes.h"
 #include "port/job-regions.h"
@@ -74,7 +76,7 @@ struct ElfChunk {
 
 inline uint8_t *elf_chunk_data(obj::ElfChunk *p)
 {
-    return reinterpret_cast<uint8_t *>(p + 1);
+    return common::object_at<uint8_t>(p + 1);
 }
 
 struct ElfFrag {
@@ -181,7 +183,7 @@ struct ElfObj {
     int has_addrsig{};   /* .addrsig: write .llvm_addrsig */
     bool
         macho_subsections{}; /* .subsections_via_symbols: MH_SUBSECTIONS_VIA_SYMBOLS */
-    char err[256]{};
+    std::array<char, 256> err{};
     int has_err{};
     uint16_t
         machine{}; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */
@@ -244,15 +246,15 @@ uint32_t elf_subsection(obj::ElfObj *o, uint32_t sec,
 uint32_t elf_split(obj::ElfObj *o, uint32_t frag);
 inline obj::ElfSec *elf_sec(obj::ElfObj *o, uint32_t s)
 {
-    return reinterpret_cast<obj::ElfSec *>(o->secs.base) + s;
+    return common::object_at<obj::ElfSec>(o->secs.base) + s;
 }
 inline obj::ElfFrag *elf_frag(obj::ElfObj *o, uint32_t f)
 {
-    return reinterpret_cast<obj::ElfFrag *>(o->frags.base) + f;
+    return common::object_at<obj::ElfFrag>(o->frags.base) + f;
 }
 inline obj::ElfSym *elf_symp(obj::ElfObj *o, uint32_t s)
 {
-    return reinterpret_cast<obj::ElfSym *>(o->syms.base) + s;
+    return common::object_at<obj::ElfSym>(o->syms.base) + s;
 }
 
 /* the object writers (ELF, Mach-O, COFF): section s's laid-out bytes (its frags at their bases) to d */
@@ -271,6 +273,7 @@ inline void elf_section_bytes_copy(obj::ElfObj *o, uint32_t s, uint8_t *d)
 
 /* ... and every fixup in layout order (section, frag, fixup): `for` heads, the body follows;
    I names the fixup's index in FX, the fixup array (ElfFix *)o->fixes.base */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the heads of three loops
 #define ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)                                     \
     for (uint32_t elf_s_ = 1; elf_s_ < (o)->nsec; elf_s_++)                    \
         for (uint32_t elf_f_ = elf_s_; elf_f_;                                 \

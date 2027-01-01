@@ -170,7 +170,7 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
         report_error(c, loc, "expression is not a string literal");
         return node_error_new(c, loc);
     }
-    const Cstr *text = &c->strs[node_at(c, m)->a];
+    const cc::Cstr *text = &c->strs[node_at(c, m)->a];
     bool is = b->id == BuiltinId::CpuIs;
     const X86CpuQuery *q = x86_cpu_query(text->s, is);
     if (!q) {

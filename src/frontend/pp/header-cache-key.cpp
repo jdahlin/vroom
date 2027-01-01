@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
 module;
 
+#include <bit>
 #include <string_view>
 #include <array>
 #include <atomic>
@@ -21,8 +22,9 @@ static constexpr auto PP_HEADER_CACHE_KEY_TABLE_BITS = 16;
 
 namespace pp
 {
-static std::atomic<pp::HeaderCacheKey *>
-    header_cache_key_table[1u << PP_HEADER_CACHE_KEY_TABLE_BITS];
+static std::array<std::atomic<pp::HeaderCacheKey *>,
+                  1u << PP_HEADER_CACHE_KEY_TABLE_BITS>
+    header_cache_key_table;
 size_t header_cache_memory_limit;
 
 /*
@@ -150,14 +152,14 @@ pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 {
     size_t sl = strlen(spath);
     uint64_t h = common::hash_combine(
-        common::hash_combine(0, reinterpret_cast<uintptr_t>(f)),
+        common::hash_combine(0, std::bit_cast<uintptr_t>(f)),
         static_cast<uint64_t>(sig) << 40 |
             static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
             static_cast<uint64_t>(sys) << 15 | nfile);
 
     h = common::hash_combine(h, port::intern_hash(spath, sl));
     return common::atomic_table_get(
-        pp::header_cache_key_table, PP_HEADER_CACHE_KEY_TABLE_BITS, h,
+        pp::header_cache_key_table.data(), PP_HEADER_CACHE_KEY_TABLE_BITS, h,
         1u << PP_HEADER_CACHE_KEY_TABLE_BITS,
         [&](const pp::HeaderCacheKey *e) {
             return e->hash == h && e->f == f && e->signature == sig &&

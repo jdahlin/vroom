@@ -44,17 +44,23 @@ static const char *x64_intel_word_end(const char *p, const char *e)
 /* "dword ptr" and its kin at *pp: the bytes, *pp past them; 0 for none */
 static int x64_intel_size_parse(const char **pp, const char *e)
 {
-    static const struct {
+    struct Size {
         const char *word;
         int bytes;
-    } sizes[] = {
-        {.word = "byte", .bytes = 1},     {.word = "word", .bytes = 2},
-        {.word = "dword", .bytes = 4},    {.word = "qword", .bytes = 8},
-        {.word = "xmmword", .bytes = 16}, {.word = "ymmword", .bytes = 32},
-        {.word = "zmmword", .bytes = 64}, {.word = "tbyte", .bytes = 10},
-        {.word = "fword", .bytes = 6},    {.word = "xword", .bytes = 10},
-        {.word = "mmword", .bytes = 8},
     };
+    static const auto sizes = std::to_array<Size>({
+        {.word = "byte", .bytes = 1},
+        {.word = "word", .bytes = 2},
+        {.word = "dword", .bytes = 4},
+        {.word = "qword", .bytes = 8},
+        {.word = "xmmword", .bytes = 16},
+        {.word = "ymmword", .bytes = 32},
+        {.word = "zmmword", .bytes = 64},
+        {.word = "tbyte", .bytes = 10},
+        {.word = "fword", .bytes = 6},
+        {.word = "xword", .bytes = 10},
+        {.word = "mmword", .bytes = 8},
+    });
     const char *p = *pp, *q = x64_intel_word_end(p, e);
 
     for (const auto &size : sizes) {

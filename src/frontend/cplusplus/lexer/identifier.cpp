@@ -47,31 +47,39 @@ namespace cplusplus
  * changes programs that are ill-formed without it (a character of neither
  * XID property is a preprocessing token of its own, [lex.pptoken]/1).
  */
-static constexpr CodePointRange mathematical_notation_start_ranges[] = {
-    {.first = 0x2202, .last = 0x2202},   {.first = 0x2207, .last = 0x2207},
-    {.first = 0x221E, .last = 0x221E},   {.first = 0x1D6C1, .last = 0x1D6C1},
-    {.first = 0x1D6DB, .last = 0x1D6DB}, {.first = 0x1D6FB, .last = 0x1D6FB},
-    {.first = 0x1D715, .last = 0x1D715}, {.first = 0x1D735, .last = 0x1D735},
-    {.first = 0x1D74F, .last = 0x1D74F}, {.first = 0x1D76F, .last = 0x1D76F},
-    {.first = 0x1D789, .last = 0x1D789}, {.first = 0x1D7A9, .last = 0x1D7A9},
-    {.first = 0x1D7C3, .last = 0x1D7C3},
-};
-static constexpr CodePointRange mathematical_notation_continue_ranges[] = {
-    {.first = 0x00B2, .last = 0x00B3}, {.first = 0x00B9, .last = 0x00B9},
-    {.first = 0x2070, .last = 0x2070}, {.first = 0x2074, .last = 0x207E},
-    {.first = 0x2080, .last = 0x208E},
-};
+static constexpr auto mathematical_notation_start_ranges =
+    std::to_array<CodePointRange>({
+        {.first = 0x2202, .last = 0x2202},
+        {.first = 0x2207, .last = 0x2207},
+        {.first = 0x221E, .last = 0x221E},
+        {.first = 0x1D6C1, .last = 0x1D6C1},
+        {.first = 0x1D6DB, .last = 0x1D6DB},
+        {.first = 0x1D6FB, .last = 0x1D6FB},
+        {.first = 0x1D715, .last = 0x1D715},
+        {.first = 0x1D735, .last = 0x1D735},
+        {.first = 0x1D74F, .last = 0x1D74F},
+        {.first = 0x1D76F, .last = 0x1D76F},
+        {.first = 0x1D789, .last = 0x1D789},
+        {.first = 0x1D7A9, .last = 0x1D7A9},
+        {.first = 0x1D7C3, .last = 0x1D7C3},
+    });
+static constexpr auto mathematical_notation_continue_ranges =
+    std::to_array<CodePointRange>({
+        {.first = 0x00B2, .last = 0x00B3},
+        {.first = 0x00B9, .last = 0x00B9},
+        {.first = 0x2070, .last = 0x2070},
+        {.first = 0x2074, .last = 0x207E},
+        {.first = 0x2080, .last = 0x208E},
+    });
 
 static bool is_mathematical_notation(uint32_t code_point, bool first)
 {
-    return code_point_in(mathematical_notation_start_ranges,
-                         sizeof mathematical_notation_start_ranges /
-                             sizeof *mathematical_notation_start_ranges,
+    return code_point_in(mathematical_notation_start_ranges.data(),
+                         mathematical_notation_start_ranges.size(),
                          code_point) ||
            (!first &&
-            code_point_in(mathematical_notation_continue_ranges,
-                          sizeof mathematical_notation_continue_ranges /
-                              sizeof *mathematical_notation_continue_ranges,
+            code_point_in(mathematical_notation_continue_ranges.data(),
+                          mathematical_notation_continue_ranges.size(),
                           code_point));
 }
 
@@ -80,10 +88,11 @@ static bool is_mathematical_notation(uint32_t code_point, bool first)
  * invisible (clang's list, Lexer.cpp): a warning, since the identifier is
  * well-formed but unlikely to be meant.  0: invisible.
  */
-static constexpr struct Homoglyph {
+struct Homoglyph {
     uint32_t code_point;
     char looks_like;
-} homoglyphs[] = {
+};
+static constexpr auto homoglyphs = std::to_array<Homoglyph>({
     {.code_point = 0x00AD, .looks_like = 0},
     {.code_point = 0x01C3, .looks_like = '!'},
     {.code_point = 0x037E, .looks_like = ';'},
@@ -133,10 +142,10 @@ static constexpr struct Homoglyph {
     {.code_point = 0xFF5C, .looks_like = '|'},
     {.code_point = 0xFF5D, .looks_like = '}'},
     {.code_point = 0xFF5E, .looks_like = '~'},
-};
+});
 
 /* the code point as clang names it in a diagnostic: <U+XXXX> */
-size_t format_code_point(uint32_t code_point, char out[12])
+size_t format_code_point(uint32_t code_point, char *out)
 {
     return static_cast<size_t>(snprintf(out, 12, "%04X", code_point));
 }

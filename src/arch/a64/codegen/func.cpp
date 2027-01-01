@@ -102,72 +102,112 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
         e, (static_cast<size_t>(e->record_count) +
             2 * static_cast<size_t>(ncs) + 8 + 2 * A64PreservedVectorPairs) *
                sizeof(A64Record)));
-#define PUT(...) (in[n++] = VCC_LITERAL(A64Record, __VA_ARGS__))
     memcpy(in, e->records, static_cast<size_t>(pre) * sizeof(A64Record));
     n = pre;
     if (!(ctor & 8)) {
         if (a64_frame_shape.is_stack_pointer_leaf) {
-            PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
-                .immediate = a64_frame_shape.frame_size);
+            in[n++] = A64Record{.opcode = A64OpSubi,
+                                .size = 1,
+                                .rd = Sp,
+                                .rn = Sp,
+                                .immediate = a64_frame_shape.frame_size};
         } else {
-            PUT(.opcode = A64OpStp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
-                .condition = 1, .immediate = -16);
-            PUT(.opcode = A64OpMov, .size = 1, .rd = RFp, .rn = Sp);
+            in[n++] = A64Record{.opcode = A64OpStp,
+                                .size = 1,
+                                .rd = RFp,
+                                .rn = Sp,
+                                .ra = RLr,
+                                .condition = 1,
+                                .immediate = -16};
+            in[n++] =
+                A64Record{.opcode = A64OpMov, .size = 1, .rd = RFp, .rn = Sp};
             if (e->frame_alignment > 16) { /* sp = (sp - frame) & -falign */
-                PUT(.opcode = A64OpSubi, .size = 1, .rd = RX16, .rn = Sp,
-                    .immediate = total - 16);
-                PUT(.opcode = A64OpAndi, .size = 1, .rd = Sp, .rn = RX16,
-                    .immediate = -(int64_t)e->frame_alignment);
+                in[n++] = A64Record{.opcode = A64OpSubi,
+                                    .size = 1,
+                                    .rd = RX16,
+                                    .rn = Sp,
+                                    .immediate = total - 16};
+                in[n++] = A64Record{.opcode = A64OpAndi,
+                                    .size = 1,
+                                    .rd = Sp,
+                                    .rn = RX16,
+                                    .immediate = -(int64_t)e->frame_alignment};
             } else if (total > 16) {
-                PUT(.opcode = A64OpSubi, .size = 1, .rd = Sp, .rn = Sp,
-                    .immediate = total - 16);
+                in[n++] = A64Record{.opcode = A64OpSubi,
+                                    .size = 1,
+                                    .rd = Sp,
+                                    .rn = Sp,
+                                    .immediate = total - 16};
             }
         }
     }
     for (int k = 0; k + 1 < ncs; k += 2)
-        PUT(.opcode = A64OpStp, .size = 1, .rd = (uint8_t)cs[k],
-            .rn = (uint8_t)a64_frame_save_base(), .ra = (uint8_t)cs[k + 1],
-            .immediate = a64_frame_save_offset(csave, k));
+        in[n++] = A64Record{.opcode = A64OpStp,
+                            .size = 1,
+                            .rd = (uint8_t)cs[k],
+                            .rn = (uint8_t)a64_frame_save_base(),
+                            .ra = (uint8_t)cs[k + 1],
+                            .immediate = a64_frame_save_offset(csave, k)};
     if (ncs & 1)
-        PUT(.opcode = A64OpSt, .size = 3, .rd = (uint8_t)cs[ncs - 1],
-            .rn = (uint8_t)a64_frame_save_base(),
-            .immediate = a64_frame_save_offset(csave, ncs - 1));
+        in[n++] = A64Record{.opcode = A64OpSt,
+                            .size = 3,
+                            .rd = (uint8_t)cs[ncs - 1],
+                            .rn = (uint8_t)a64_frame_save_base(),
+                            .immediate = a64_frame_save_offset(csave, ncs - 1)};
     for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
-        PUT(.opcode = A64OpWord,
-            .immediate = a64_preserved_pair_word(false, p, csave));
+        in[n++] =
+            A64Record{.opcode = A64OpWord,
+                      .immediate = a64_preserved_pair_word(false, p, csave)};
     if (ctor & 4)
-        PUT(.opcode = A64OpMov, .size = 1, .rd = A64_REGISTER_FRAME_BASE,
-            .rn = Sp);
+        in[n++] = A64Record{.opcode = A64OpMov,
+                            .size = 1,
+                            .rd = A64_REGISTER_FRAME_BASE,
+                            .rn = Sp};
     memcpy(in + n, e->records + rest,
            static_cast<size_t>(e->record_count - rest) * sizeof(A64Record));
     n += e->record_count - rest;
     for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
-        PUT(.opcode = A64OpWord,
-            .immediate = a64_preserved_pair_word(true, p, csave));
+        in[n++] =
+            A64Record{.opcode = A64OpWord,
+                      .immediate = a64_preserved_pair_word(true, p, csave)};
     for (int k = 0; k + 1 < ncs; k += 2)
-        PUT(.opcode = A64OpLdp, .size = 1, .rd = (uint8_t)cs[k],
-            .rn = (uint8_t)a64_frame_save_base(), .ra = (uint8_t)cs[k + 1],
-            .immediate = a64_frame_save_offset(csave, k));
+        in[n++] = A64Record{.opcode = A64OpLdp,
+                            .size = 1,
+                            .rd = (uint8_t)cs[k],
+                            .rn = (uint8_t)a64_frame_save_base(),
+                            .ra = (uint8_t)cs[k + 1],
+                            .immediate = a64_frame_save_offset(csave, k)};
     if (ncs & 1)
-        PUT(.opcode = A64OpLd, .size = 3, .rd = (uint8_t)cs[ncs - 1],
-            .rn = (uint8_t)a64_frame_save_base(),
-            .immediate = a64_frame_save_offset(csave, ncs - 1));
+        in[n++] = A64Record{.opcode = A64OpLd,
+                            .size = 3,
+                            .rd = (uint8_t)cs[ncs - 1],
+                            .rn = (uint8_t)a64_frame_save_base(),
+                            .immediate = a64_frame_save_offset(csave, ncs - 1)};
     if (!(ctor & 8)) {
         if (a64_frame_shape.is_stack_pointer_leaf) {
-            PUT(.opcode = A64OpAddi, .size = 1, .rd = Sp, .rn = Sp,
-                .immediate = a64_frame_shape.frame_size);
+            in[n++] = A64Record{.opcode = A64OpAddi,
+                                .size = 1,
+                                .rd = Sp,
+                                .rn = Sp,
+                                .immediate = a64_frame_shape.frame_size};
         } else {
             if (!a64_frame_shape.no_move)
-                PUT(.opcode = A64OpMov, .size = 1, .rd = Sp, .rn = RFp);
-            PUT(.opcode = A64OpLdp, .size = 1, .rd = RFp, .rn = Sp, .ra = RLr,
-                .condition = 2, .immediate = 16);
+                in[n++] = A64Record{
+                    .opcode = A64OpMov, .size = 1, .rd = Sp, .rn = RFp};
+            in[n++] = A64Record{.opcode = A64OpLdp,
+                                .size = 1,
+                                .rd = RFp,
+                                .rn = Sp,
+                                .ra = RLr,
+                                .condition = 2,
+                                .immediate = 16};
         }
     }
     if (tail)
-        PUT(.opcode = A64OpTail, .condition = 1, .reference = tail);
+        in[n++] =
+            A64Record{.opcode = A64OpTail, .condition = 1, .reference = tail};
     else
-        PUT(.opcode = A64OpRet);
-#undef PUT
+        in[n++] = A64Record{.opcode = A64OpRet};
     /* give back the unused room, then the inline asm text */
     b->n -=
         (static_cast<size_t>(e->record_count) + 2 * static_cast<size_t>(ncs) +
@@ -535,7 +575,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     int ncs = 0;
     int32_t csave = 0;
     int64_t locals = 0, outs = 0, total = 0;
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     uint32_t align = 4;
 
     bool bp = e->frame_alignment > 16 && e->dynamic_frame, leaf = false;
@@ -634,26 +674,26 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             cs[static_cast<size_t>(ncs++)] = r;
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
-    AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
+    cc::AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
     a64_frame_shape.vector_save_bytes = 0;
     a64_frame_shape.first_saved_vector = 8;
-    if (preserve != AstPreserve::Nothing) {
+    if (preserve != cc::AstPreserve::Nothing) {
         int first = 9;
         int last = 15;
-        if (preserve == AstPreserve::Thread) {
+        if (preserve == cc::AstPreserve::Thread) {
             first = 1;
             last = 14;
         }
         for (int r = first; r <= last; r++)
-            if (preserve != AstPreserve::Thread || r != 9)
+            if (preserve != cc::AstPreserve::Thread || r != 9)
                 cs[static_cast<size_t>(ncs++)] = r;
         leaf = false;
         a64_frame_shape.is_stack_pointer_leaf = false;
     }
-    if (preserve == AstPreserve::All) {
+    if (preserve == cc::AstPreserve::All) {
         a64_frame_shape.vector_save_bytes = 32 * 12;
-    } else if (preserve == AstPreserve::Thread) {
+    } else if (preserve == cc::AstPreserve::Thread) {
         a64_frame_shape.vector_save_bytes = 32 * A64PreservedVectorPairs;
         a64_frame_shape.first_saved_vector = 0;
     } else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
@@ -700,7 +740,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         if (e->records[k].opcode == A64OpNop &&
             e->records[k].condition == A64NopPrologue) {
             if (!leaf && !bp && !e->dynamic_frame && e->frame_alignment <= 16 &&
-                preserve == AstPreserve::Nothing &&
+                preserve == cc::AstPreserve::Nothing &&
                 !(e->unit->options->cfi && !target_is_darwin(c)) && !windows &&
                 a64_function_is_frameless(e, k))
                 kpro = k;
@@ -805,7 +845,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         .frame_size = a64_frame_shape.frame_size,
         .moves_stack_pointer = !a64_frame_shape.no_move,
     };
-    if (preserve == AstPreserve::Nothing && e->saves_d8_d15) {
+    if (preserve == cc::AstPreserve::Nothing && e->saves_d8_d15) {
         windows_frame.vector_pairs = 4;
         windows_frame.vector_bytes = 8;
     }

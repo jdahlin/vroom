@@ -42,6 +42,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -395,9 +396,9 @@ void Parser::skipped_initializer()
         unparsed_group();
     } else {
         add_token();
-        static constexpr PreprocessingOpOrPunc stops[] = {
-            PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Semicolon};
-        unparsed_until(stops, 2);
+        static constexpr auto stops = std::to_array<PreprocessingOpOrPunc>(
+            {PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Semicolon});
+        unparsed_until(stops.data(), 2);
     }
     if (deferring && !failed()) {
         pending.resize(mark);

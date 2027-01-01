@@ -192,11 +192,11 @@ static void compile_predefines(const CompileOptions *o, PreprocessorOptions &pp)
         const char *next = end;
         if (eol)
             next = eol + 1;
-        static constexpr char define[] = "#define ";
-        const char *name = s + sizeof define - 1;
+        static constexpr std::string_view define = "#define ";
+        const char *name = s + define.size();
         bool own =
             s < builtin_end && name < next &&
-            !memcmp(s, define, sizeof define - 1) &&
+            !memcmp(s, define.data(), define.size()) &&
             (!strncmp(name, "__STDC", 6) || !strncmp(name, "__cplusplus ", 12));
         /* the driver's built-in macros in "<built-in>", the command
            line's -D, -U and -include in "<command line>", as clang
@@ -1010,7 +1010,7 @@ static void pass_preprocess_configure(const CompileOptions *o, pp::Context *p,
 int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
 {
     if (!o->edition)
-        return cc::translation_unit_run(p, co, codegen_unit_emit) != 0;
+        return cc::translation_unit_run(p, co, codegen::codegen_unit_emit) != 0;
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
         co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&

@@ -103,8 +103,10 @@ VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
    path is another to each file that spells it otherwise.  MSVC has no such
    macro) */
 #ifdef __FILE_NAME__
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the line of its caller
 #define VBUG(message) common::vbug(__FILE_NAME__, __LINE__, (message))
 #else
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the line of its caller
 #define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
 #endif
 #define VCHECK(condition)                                                      \

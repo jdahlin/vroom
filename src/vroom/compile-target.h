@@ -63,7 +63,7 @@ struct CompileTarget {
     }
     bool has(unsigned x86_feature) const
     {
-        return x86_feature_has(features, x86_feature);
+        return x64::x86_feature_has(features, x86_feature);
     }
 };
 

@@ -96,7 +96,7 @@ static char *pe_strdup(const char *s)
 static char *pe_format(const char *fmt, ...) VFORMAT(1, 2);
 static char *pe_format(const char *fmt, ...)
 {
-    va_list ap, aq;
+    va_list ap{}, aq{};
     va_start(ap, fmt);
     va_copy(aq, ap);
     int n = vsnprintf(nullptr, 0, fmt, ap);
@@ -124,7 +124,7 @@ static VFORMAT(2, 0) void pe_say(common::MessageLevel level, const char *fmt,
 static void pe_error(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_error(const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     if (pe_error_count++ < 20) {
         pe_say(common::MessageLevel::Error, fmt, ap);
@@ -142,7 +142,7 @@ static void pe_error(const char *fmt, ...)
 static void pe_warn(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_warn(const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     if (cfg.fatal_warnings)
         pe_error_count++;
@@ -158,7 +158,7 @@ static void pe_log(const char *fmt, ...)
 {
     if (!cfg.verbose)
         return;
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     fprintf(pe_err_stream, "%s: ", pe_prog);
     vfprintf(pe_err_stream, fmt, ap);
@@ -320,9 +320,9 @@ bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
         int fd = port::file_open_read_at(dirfd, a);
         if (fd < 0)
             return false;
-        uint8_t m[4] = {0};
+        std::array<uint8_t, 4> m{};
         bool r =
-            port::file_read_bytes(fd, m, 4) == 4 &&
+            port::file_read_bytes(fd, m.data(), 4) == 4 &&
             ((m[0] == 0x64 && m[1] == 0x86) || (m[0] == 0x64 && m[1] == 0xaa));
         port::file_close(fd);
         return r;

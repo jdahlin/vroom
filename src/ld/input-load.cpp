@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -37,7 +38,7 @@ void inputs_load(ld::Context *ctx)
         size_t n = ctx->options.inputs[i].size;
         const uint8_t *b = ctx->options.inputs[i].buf;
         if (n >= sizeof(ld::ElfFileHeader) && !memcmp(b, "\177ELF\2\1", 6) &&
-            (reinterpret_cast<const ld::ElfFileHeader *>(b))->e_type == 3 &&
+            common::object_at<const ld::ElfFileHeader>(b)->e_type == 3 &&
             !ctx->options.relocatable) {
             if (ctx->options.inputs[i].static_only) {
                 ld::error_report(
@@ -48,9 +49,7 @@ void inputs_load(ld::Context *ctx)
             ld::dso_add(ctx, p, b, n, ctx->options.inputs[i].as_needed);
             if (lazy && ctx->dso.dsos.size() > before)
                 ctx->inputs.pending.push_back(VCC_LITERAL(
-                    ld::PendingMember,
-                    .file_bytes = (const uint8_t *)(uintptr_t)before,
-                    .size = SIZE_MAX));
+                    ld::PendingMember, .size = SIZE_MAX, .marker = before));
             continue;
         }
         if (common::archive_format_detect(b, n) !=
@@ -68,11 +67,10 @@ void inputs_load(ld::Context *ctx)
                 }
                 ctx->inputs.pending.resize(before);
                 /* an input marker: the archive's members are read here */
-                ctx->inputs.pending.push_back(VCC_LITERAL(
-                    ld::PendingMember, .path = NULL,
-                    .file_bytes = (const uint8_t *)(uintptr_t)
-                                      ctx->inputs.lazy_candidates.size(),
-                    .size = c0));
+                ctx->inputs.pending.push_back(
+                    VCC_LITERAL(ld::PendingMember, .path = NULL, .size = c0,
+                                .marker = static_cast<uint32_t>(
+                                    ctx->inputs.lazy_candidates.size())));
                 continue;
             }
             const uint32_t before = ctx->inputs.pending.size();
@@ -89,14 +87,11 @@ void inputs_load(ld::Context *ctx)
             if (ctx->inputs.pending[i].path)
                 ld::lazy_object_add(ctx, ctx->inputs.pending[i]);
             else if (ctx->inputs.pending[i].size == SIZE_MAX)
-                ld::lazy_dso_add(
-                    ctx, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
-                             ctx->inputs.pending[i].file_bytes)));
+                ld::lazy_dso_add(ctx, ctx->inputs.pending[i].marker);
             else
                 ld::lazy_archive_process(
                     ctx, static_cast<uint32_t>(ctx->inputs.pending[i].size),
-                    static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
-                        ctx->inputs.pending[i].file_bytes)));
+                    ctx->inputs.pending[i].marker);
         ld::wrapped_symbols_extract(ctx);
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }

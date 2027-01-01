@@ -11,6 +11,7 @@
  * the open .def (a->coff_symbol_definition), reset by as_begin. */
 module;
 
+#include <string_view>
 #include <limits>
 #include <array>
 #include <stddef.h>
@@ -700,12 +701,12 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
 {
     obj::ElfObj *o = a->object;
     const char *bad = nullptr;
-#define SEH_IS(x) (d.length == sizeof(x) - 1 && !memcmp(d.text, x, d.length))
+    const std::string_view directive(d.text, d.length);
     int arm64_result = 0;
     if (o->machine == obj::EmAarch64 &&
         as::coff_seh_arm64(a, d, p, e, &arm64_result))
         return arm64_result;
-    if (SEH_IS("proc")) {
+    if (directive == "proc") {
         as::Text n{};
         if (as::coff_identifier(a, &p, e, &n))
             return -1;
@@ -718,7 +719,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
         return as::coff_seh_result(
             a, obj::coff_seh_proc(o, y, as::label_temporary_define(a)));
     }
-    if (SEH_IS("handler")) {
+    if (directive == "handler") {
         as::Text n{};
         int unwind = 0, except = 0;
         if (as::coff_identifier(a, &p, e, &n))
@@ -749,38 +750,38 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
             a, obj::coff_seh_handler(o, as::symbol_intern(a, n.text, n.length),
                                      unwind, except));
     }
-    if ((SEH_IS("endproc") || SEH_IS("endprologue") || SEH_IS("handlerdata") ||
-         SEH_IS("startepilogue") || SEH_IS("endepilogue") ||
-         SEH_IS("endfunclet") || SEH_IS("unwindv2start") ||
-         SEH_IS("splitchained")) &&
+    if ((directive == "endproc" || directive == "endprologue" ||
+         directive == "handlerdata" || directive == "startepilogue" ||
+         directive == "endepilogue" || directive == "endfunclet" ||
+         directive == "unwindv2start" || directive == "splitchained") &&
         as::coff_end_check(a, p, e))
         return -1;
     if ((bad = obj::coff_seh_check(o)))
         return as::error_report(a, "%s", bad);
-    if (SEH_IS("endproc")) {
+    if (directive == "endproc") {
         uint32_t s = 0;
         if ((bad = obj::coff_seh_end(o, as::label_temporary_define(a), &s)))
             return as::error_report(a, "%s", bad);
         as::fragment_switch(a, s);
         return 0;
     }
-    if (SEH_IS("handlerdata")) {
+    if (directive == "handlerdata") {
         uint32_t s = 0;
         if ((bad = obj::coff_seh_handler_data(o, &s)))
             return as::error_report(a, "%s", bad);
         as::fragment_switch(a, s);
         return 0;
     }
-    if (SEH_IS("endprologue"))
+    if (directive == "endprologue")
         return as::coff_seh_result(
             a, obj::coff_seh_end_prologue(o, as::label_temporary_define(a)));
-    if (SEH_IS("startepilogue") || SEH_IS("endepilogue"))
+    if (directive == "startepilogue" || directive == "endepilogue")
         return as::coff_seh_result(
-            a, obj::coff_seh_epilogue(o, SEH_IS("startepilogue"),
+            a, obj::coff_seh_epilogue(o, directive == "startepilogue",
                                       as::label_temporary_define(a)));
-    if (SEH_IS("endfunclet") || SEH_IS("unwindv2start"))
+    if (directive == "endfunclet" || directive == "unwindv2start")
         return 0; /* (nothing in version 1 for x86-64) */
-    if (SEH_IS("unwindversion")) {
+    if (directive == "unwindversion") {
         int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v) ||
             as::coff_end_check(a, p, e))
@@ -793,10 +794,10 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
         return as::error_report(
             a, "Unsupported version specified in .seh_unwindversion");
     }
-    if (SEH_IS("splitchained"))
+    if (directive == "splitchained")
         return as::error_report(
             a, "unsupported: .seh_splitchained (chained unwind information)");
-    if (SEH_IS("stackalloc")) {
+    if (directive == "stackalloc") {
         int64_t v = 0;
         if (as::expression_absolute_parse(a, &p, e, &v) ||
             as::coff_end_check(a, p, e))
@@ -806,7 +807,7 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
                    o, as::label_temporary_define(a),
                    static_cast<uint64_t>(static_cast<uint32_t>(v))));
     }
-    if (SEH_IS("pushframe")) {
+    if (directive == "pushframe") {
         int code = 0;
         p = as::whitespace_skip(p, e);
         if (p < e && *p == '@') {
@@ -822,17 +823,18 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
             a,
             obj::coff_seh_push_frame(o, as::label_temporary_define(a), code));
     }
-    int xmm = SEH_IS("savexmm");
-    if (SEH_IS("pushreg") || SEH_IS("setframe") || SEH_IS("savereg") || xmm) {
+    int xmm = directive == "savexmm";
+    if (directive == "pushreg" || directive == "setframe" ||
+        directive == "savereg" || xmm) {
         unsigned reg = 0;
         int64_t off = 0;
         if (as::coff_seh_register(a, &p, e, xmm, &reg))
             return -1;
-        if (!SEH_IS("pushreg")) {
+        if (directive != "pushreg") {
             p = as::whitespace_skip(p, e);
             if (p >= e || *p != ',')
                 return as::error_report(
-                    a, SEH_IS("setframe")
+                    a, directive == "setframe"
                            ? "you must specify a stack pointer offset"
                            : "you must specify an offset on the stack");
             p++;
@@ -846,15 +848,15 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
                 a, ".seh_%.*s with an extended register requires unwind v3",
                 static_cast<int>(d.length), d.text);
         uint32_t label = as::label_temporary_define(a);
-        if (SEH_IS("pushreg"))
+        if (directive == "pushreg")
             return as::coff_seh_result(a,
                                        obj::coff_seh_push_reg(o, label, reg));
-        if (SEH_IS("setframe"))
+        if (directive == "setframe")
             return as::coff_seh_result(
                 a, obj::coff_seh_set_frame(
                        o, label, reg,
                        static_cast<uint64_t>(static_cast<uint32_t>(off))));
-        if (SEH_IS("savereg"))
+        if (directive == "savereg")
             return as::coff_seh_result(
                 a, obj::coff_seh_save_reg(
                        o, label, reg,
@@ -864,7 +866,6 @@ static int coff_seh(as::Context *a, as::Text d, const char *p, const char *e)
                    o, label, reg,
                    static_cast<uint64_t>(static_cast<uint32_t>(off))));
     }
-#undef SEH_IS
     return as::error_report(a, "unknown directive");
 }
 
@@ -875,65 +876,65 @@ int directive_coff(as::Context *a, as::Text w, const char *p, const char *e,
 {
     const char *d = w.text + 1;
     size_t n = w.length - 1;
-#define IS(x) (n == sizeof(x) - 1 && !memcmp(d, x, n))
+    const std::string_view directive(d, n);
     if (n > 4 && !memcmp(d, "seh_", 4)) {
         *rc = as::coff_seh(a, VCC_LITERAL(as::Text, d + 4, (uint32_t)(n - 4)),
                            p, e);
         return 1;
     }
-    if (IS("def")) {
+    if (directive == "def") {
         *rc = as::coff_symbol_definition(a, 'd', p, e);
         return 1;
     }
-    if (IS("scl")) {
+    if (directive == "scl") {
         *rc = as::coff_symbol_definition(a, 's', p, e);
         return 1;
     }
-    if (IS("type")) {
+    if (directive == "type") {
         *rc = as::coff_symbol_definition(a, 't', p, e);
         return 1;
     }
-    if (IS("endef")) {
+    if (directive == "endef") {
         *rc = as::coff_symbol_definition(a, 'e', p, e);
         return 1;
     }
-    if (IS("section")) {
+    if (directive == "section") {
         *rc = as::coff_section(a, p, e, 0);
         return 1;
     }
-    if (IS("pushsection")) {
+    if (directive == "pushsection") {
         *rc = as::coff_section(a, p, e, 1);
         return 1;
     }
-    if (IS("linkonce")) {
+    if (directive == "linkonce") {
         *rc = as::coff_linkonce(a, p, e);
         return 1;
     }
-    if (IS("secrel32")) {
+    if (directive == "secrel32") {
         *rc = as::coff_symbol_reference(a, p, e, 4, RVccCoffSecrel32, 1);
         return 1;
     }
-    if (IS("secidx")) {
+    if (directive == "secidx") {
         *rc = as::coff_symbol_reference(a, p, e, 2, RVccCoffSection, 0);
         return 1;
     }
-    if (IS("symidx")) {
+    if (directive == "symidx") {
         *rc = as::coff_symbol_reference(a, p, e, 4, RVccCoffSymidx, 0);
         return 1;
     }
-    if (IS("rva")) {
+    if (directive == "rva") {
         *rc = as::coff_rva(a, p, e);
         return 1;
     }
-    if (IS("weak")) {
+    if (directive == "weak") {
         *rc = as::coff_weak(a, p, e, 3);
         return 1;
     } /* IMAGE_WEAK_EXTERN_SEARCH_ALIAS */
-    if (IS("weak_anti_dep")) {
+    if (directive == "weak_anti_dep") {
         *rc = as::coff_weak(a, p, e, 4);
         return 1;
     } /* IMAGE_WEAK_EXTERN_ANTI_DEPENDENCY */
-    if (IS("file")) {
+    if (directive == "file") {
         const char *q = as::whitespace_skip(p, e);
         if (q < e &&
             *q ==
@@ -956,16 +957,18 @@ int directive_coff(as::Context *a, as::Text w, const char *p, const char *e,
         return 0;
     }
     /* ELF's directives: unknown in MC's COFF parser */
-    if (IS("size") || IS("hidden") || IS("protected") || IS("internal") ||
-        IS("local") || IS("symver") || IS("weakref") || IS("ident") ||
-        IS("subsection") || IS("previous") || IS("rodata") ||
-        IS("tlsdesccall") || IS("variant_pcs") ||
-        ((IS("inst") || IS("ltorg") || IS("pool")) &&
+    if (directive == "size" || directive == "hidden" ||
+        directive == "protected" || directive == "internal" ||
+        directive == "local" || directive == "symver" ||
+        directive == "weakref" || directive == "ident" ||
+        directive == "subsection" || directive == "previous" ||
+        directive == "rodata" || directive == "tlsdesccall" ||
+        directive == "variant_pcs" ||
+        ((directive == "inst" || directive == "ltorg" || directive == "pool") &&
          a->object->machine == obj::EmX8664)) {
         *rc = as::error_report(a, "unknown directive");
         return 1;
     }
-#undef IS
     return 0;
 }
 

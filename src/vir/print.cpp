@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <ctype.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
@@ -59,7 +60,7 @@ VFORMAT(2, 3)
 static void print_append_format(vir::PrintState *p, const char *fmt, ...)
 {
     std::array<char, 512> t;
-    va_list ap;
+    va_list ap{};
     int n = 0;
 
     va_start(ap, fmt);
@@ -126,7 +127,7 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
 static void print_string_append(vir::PrintState *p, const char *s)
 {
     common::buffer_append(p->buffer, "\"", 1);
-    for (const auto *c = reinterpret_cast<const unsigned char *>(s); *c; c++) {
+    for (const auto *c = common::object_at<const unsigned char>(s); *c; c++) {
         if (*c == '"' || *c == '\\')
             vir::print_append_format(p, "\\%c", *c);
         else if (*c == '\n')
@@ -348,6 +349,7 @@ static void print_value_append(vir::PrintState *p, uint32_t v, bool typed)
 {
     const vir::Function *f = p->function;
 
+    // NOLINTNEXTLINE(bugprone-branch-clone): v is an index only after the first test
     if (v >= f->insn_count) {
         vir::print_append_format(p, "v?%u", v);
     } else if (vir::opcode_is_constant(f->insns[v].op)) {
@@ -525,8 +527,7 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " allocation");
         break;
     case vir::Op::Barrier:
-        if (fl < sizeof vir::barrier_kind_names /
-                     sizeof *vir::barrier_kind_names &&
+        if (fl < vir::barrier_kind_names.size() &&
             *vir::barrier_kind_names[fl]) {
             vir::print_append(p, " ");
             vir::print_append(p, vir::barrier_kind_names[fl]);

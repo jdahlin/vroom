@@ -1,6 +1,7 @@
 /* vcc code generator: instruction records, byte buffers, immediates, register names */
 module;
 
+#include <array>
 #include <stdint.h>
 
 module codegen;
@@ -12,9 +13,21 @@ extern "C++" {
 namespace codegen
 {
 
-const char a64_condition_names[][8] = {"eq", "ne", "hs", "lo", "mi",
-                                       "pl", "vs", "vc", "hi", "ls",
-                                       "ge", "lt", "gt", "le", "al"};
+const std::array<std::array<char, 8>, 15> a64_condition_names = {{{"eq"},
+                                                                  {"ne"},
+                                                                  {"hs"},
+                                                                  {"lo"},
+                                                                  {"mi"},
+                                                                  {"pl"},
+                                                                  {"vs"},
+                                                                  {"vc"},
+                                                                  {"hi"},
+                                                                  {"ls"},
+                                                                  {"ge"},
+                                                                  {"lt"},
+                                                                  {"gt"},
+                                                                  {"le"},
+                                                                  {"al"}}};
 
 /* ---------------- immediates ---------------- */
 

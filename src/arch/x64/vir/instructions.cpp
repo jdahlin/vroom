@@ -557,24 +557,26 @@ void x64_vir_x87_result_move(X64VirContext *context, uint32_t signature,
     if (vir::group_kind(w0) != vir::VirGroupReg ||
         !(vir::group_flags(w0) & vir::GROUP_X87))
         return;
-    static constexpr const char *const text[2][2] = {
-        {"\tsubq\t$16, %rsp\n\tfstpt\t(%rsp)\n\tmovups\t(%rsp), "
-         "%xmm0\n\taddq\t$16, %rsp\n",
-         "\tsubq\t$32, %rsp\n\tfstpt\t(%rsp)\n\tfstpt\t16(%rsp)\n"
-         "\tmovups\t(%rsp), %xmm0\n\tmovups\t16(%rsp), %xmm1\n"
-         "\taddq\t$32, %rsp\n"},
-        {"\tsubq\t$16, %rsp\n\tmovups\t%xmm0, (%rsp)\n\tfldt\t(%rsp)\n"
-         "\taddq\t$16, %rsp\n",
-         "\tsubq\t$32, %rsp\n\tmovups\t%xmm0, (%rsp)\n"
-         "\tmovups\t%xmm1, 16(%rsp)\n\tfldt\t16(%rsp)\n\tfldt\t(%rsp)\n"
-         "\taddq\t$32, %rsp\n"}};
+    static constexpr std::array<std::array<const char *, 2>, 2> text = {
+        {{"\tsubq\t$16, %rsp\n\tfstpt\t(%rsp)\n\tmovups\t(%rsp), "
+          "%xmm0\n\taddq\t$16, %rsp\n",
+          "\tsubq\t$32, %rsp\n\tfstpt\t(%rsp)\n\tfstpt\t16(%rsp)\n"
+          "\tmovups\t(%rsp), %xmm0\n\tmovups\t16(%rsp), %xmm1\n"
+          "\taddq\t$32, %rsp\n"},
+         {"\tsubq\t$16, %rsp\n\tmovups\t%xmm0, (%rsp)\n\tfldt\t(%rsp)\n"
+          "\taddq\t$16, %rsp\n",
+          "\tsubq\t$32, %rsp\n\tmovups\t%xmm0, (%rsp)\n"
+          "\tmovups\t%xmm1, 16(%rsp)\n\tfldt\t16(%rsp)\n\tfldt\t(%rsp)\n"
+          "\taddq\t$32, %rsp\n"}}};
     int pieces = 0;
     if (vir::group_piece_count(w0) == 2)
         pieces = 1;
     int direction = 0;
     if (to_x87)
         direction = 1;
-    x64_vir_text_append(context, text[direction][pieces]);
+    x64_vir_text_append(
+        context,
+        text[static_cast<size_t>(direction)][static_cast<size_t>(pieces)]);
 }
 
 /* the memory operand (r) */

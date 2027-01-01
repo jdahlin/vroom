@@ -205,6 +205,16 @@ static int macro_argument_parse_plain(const char **pp, const char *e,
     return 1;
 }
 
+/* keeps n bytes of the expansion at text, the last pushed on the stack */
+static void expansion_truncate(as::Context *a, const char *text, size_t n)
+{
+    const auto *bytes =
+        static_cast<const uint8_t *>(static_cast<const void *>(text));
+
+    vregion_truncate(&a->expansion_text,
+                     static_cast<size_t>(bytes - a->expansion_text.base) + n);
+}
+
 static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
                                 int vararg, as::Text *out)
 {
@@ -291,8 +301,7 @@ static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
     }
     if (depth)
         return as::error_report(a, "unbalanced parentheses in argument");
-    vregion_truncate(&a->expansion_text,
-                     (size_t)((uint8_t *)buf - a->expansion_text.base) + n);
+    expansion_truncate(a, buf, n);
     *pp = p;
     *out = VCC_LITERAL(as::Text, buf, (uint32_t)n);
     return 0;
@@ -459,8 +468,9 @@ static char *unsigned_format(char *o, uint32_t v)
 static inline void text_copy_overrun(char *o, const char *s, size_t n)
 {
 #ifdef __aarch64__
-    if (n <= 16 && ((uintptr_t)s & 4095) <= 4096 - 16) {
-        vst1q_u8((uint8_t *)o, vld1q_u8((const uint8_t *)s));
+    if (n <= 16 && (std::bit_cast<uintptr_t>(s) & 4095) <= 4096 - 16) {
+        vst1q_u8(common::object_at<uint8_t>(o),
+                 vld1q_u8(common::object_at<const uint8_t>(s)));
         return;
     }
 #endif
@@ -664,15 +674,8 @@ int macro_invoke(as::Context *a, as::Macro *m, const char *p, const char *e)
             if (m->params[k].default_value.length &&
                 !(set[k] && args[k].length))
                 args[k] = m->params[k].default_value;
-            else if (m->params[k].is_required && !set[k])
-                return as::error_report(
-                    a,
-                    "missing value for required parameter "
-                    "'%.*s' in macro '%.*s'",
-                    static_cast<int>(m->params[k].name.length),
-                    m->params[k].name.text, static_cast<int>(m->name.length),
-                    m->name.text);
-            else if (m->params[k].is_required && !args[k].length)
+            else if ((m->params[k].is_required && !set[k]) ||
+                     (m->params[k].is_required && !args[k].length))
                 return as::error_report(
                     a,
                     "missing value for required parameter "
@@ -697,8 +700,7 @@ int macro_invoke(as::Context *a, as::Macro *m, const char *p, const char *e)
         as::template_expand_bound(m->body, common::vspan(args.data(), np)), 8));
     size_t n = as::template_expand(a, o, m->body.text, tt, args.data(),
                                    m->invocation_count);
-    vregion_truncate(&a->expansion_text,
-                     (size_t)((uint8_t *)o - a->expansion_text.base) + n);
+    expansion_truncate(a, o, n);
     a->macro_instance_count++;
     m->invocation_count++;
     return as::frame_push(a, o, n, as::AsFrameMacro, mark);
@@ -730,8 +732,7 @@ int directive_rept(as::Context *a, const char *p, const char *e)
     size_t n = 0;
     for (int64_t i = 0; i < cnt; i++)
         n += as::template_expand(a, o + n, body.text, t, nullptr, 0);
-    vregion_truncate(&a->expansion_text,
-                     (size_t)((uint8_t *)o - a->expansion_text.base) + n);
+    expansion_truncate(a, o, n);
     if (as::frame_push(a, o, n, as::AsFrameLoop, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;
@@ -796,8 +797,7 @@ int directive_irp(as::Context *a, const char *p, const char *e, int chars)
     size_t n = 0;
     for (const auto &val : common::vspan(vals.data(), nv))
         n += as::template_expand(a, o + n, body.text, t, &val, 0);
-    vregion_truncate(&a->expansion_text,
-                     (size_t)((uint8_t *)o - a->expansion_text.base) + n);
+    expansion_truncate(a, o, n);
     if (as::frame_push(a, o, n, as::AsFrameLoop, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;

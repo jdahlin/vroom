@@ -35,8 +35,8 @@ measured after it.
 | locals declared empty and set later | 470 | done |
 | `goto` | 32 | done, and checked |
 
-No source check leaves `c/` out any more, and the lint baselines have no row for
-it: new code there is held to what the C++ side's is.
+No source check leaves `c/` out any more, and the
+lint check has no findings in it: new code there is held to what the C++ side's is.
 
 ## Benchmark at each replacement
 

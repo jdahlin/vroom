@@ -44,7 +44,7 @@ static uint32_t pragma_weak_identifier_string(Context *c, uint32_t id)
     memcpy(k, s, static_cast<size_t>(l));
     memset(k + l, 0, 16);
     c->strs[c->nstr++] =
-        VCC_LITERAL(Cstr, k, (uint32_t)l + 1, 1, lex::LexTokenString);
+        VCC_LITERAL(cc::Cstr, k, (uint32_t)l + 1, 1, lex::LexTokenString);
     return c->nstr; /* (attrs hold index + 1) */
 }
 
@@ -52,7 +52,7 @@ static uint32_t pragma_weak_identifier_string(Context *c, uint32_t id)
 static void pragma_weak_alias(Context *c, uint32_t t, uint32_t alias,
                               uint32_t loc)
 {
-    Attrs at = {};
+    cc::Attrs at = {};
     uint32_t a = symbol_file_scope_find(c, alias);
 
     at.weak = 1;
@@ -131,7 +131,7 @@ static void pragma_extname_apply(Context *c, Sym *y, uint32_t name)
             kind, identifier_length(y->name), identifier_string(y->name));
         return;
     }
-    Attrs at = {};
+    cc::Attrs at = {};
     at.asmname = pragma_weak_identifier_string(c, name);
     attribute_apply_symbol(c, y, &at);
 }

@@ -32,7 +32,7 @@ static uint16_t machine_of_inputs(const ld::Context *ctx)
         if (input.binary || input.size < sizeof header)
             continue;
         memcpy(&header, input.buf, sizeof header);
-        if (!memcmp(header.e_ident, "\177ELF\2\1", 6))
+        if (!memcmp(header.e_ident.data(), "\177ELF\2\1", 6))
             return header.e_machine;
     }
     return 0;
@@ -55,7 +55,7 @@ static void binary_input_wrap(ld::InputArgument &input, uint16_t machine)
     const size_t strings_size =
         section_names.size() + suffixes.size() * name_size;
     const size_t symbols_at =
-        valign_up(sizeof(ld::ElfFileHeader) + sizeof sections, 8);
+        common::valign_up(sizeof(ld::ElfFileHeader) + sizeof sections, 8);
     const size_t data_at = symbols_at + sizeof symbols;
     const size_t strings_at = data_at + input.size;
     const size_t total = strings_at + strings_size;
@@ -96,7 +96,7 @@ static void binary_input_wrap(ld::InputArgument &input, uint16_t machine)
         .sh_offset = strings_at, .sh_size = strings_size, .sh_addralign = 1);
 
     ld::ElfFileHeader header{};
-    memcpy(header.e_ident, "\177ELF\2\1\1", 7);
+    memcpy(header.e_ident.data(), "\177ELF\2\1\1", 7);
     header.e_type = 1;
     header.e_machine = machine;
     header.e_version = 1;

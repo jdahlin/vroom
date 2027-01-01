@@ -4,6 +4,7 @@
  */
 module;
 
+#include <array>
 #include <string_view>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,14 +29,14 @@ struct DumpDescription {
     const char *what;
 };
 
-static constexpr DumpDescription dump_descriptions[] = {
+static constexpr auto dump_descriptions = std::to_array<DumpDescription>({
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): a row of CPLUSPLUS_DUMPS
 #define X(identifier, name, phase, what) {name, DumpPhase::phase, what},
     CPLUSPLUS_DUMPS(X)
 #undef X
-};
+});
 
-static constexpr size_t dump_description_count =
-    sizeof dump_descriptions / sizeof *dump_descriptions;
+static constexpr size_t dump_description_count = dump_descriptions.size();
 
 } // namespace
 

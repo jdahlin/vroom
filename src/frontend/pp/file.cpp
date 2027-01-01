@@ -7,6 +7,7 @@ module;
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module pp;
@@ -137,7 +138,7 @@ static inline bool token_starts_directive(const lex::Token *t)
                   "token header layout");
     uint16_t tag = 0;
     memcpy(&tag,
-           reinterpret_cast<const unsigned char *>(t) +
+           common::object_at<const unsigned char>(t) +
                offsetof(lex::Token, kind),
            sizeof tag);
     if constexpr (std::endian::native == std::endian::big)

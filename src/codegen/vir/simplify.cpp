@@ -163,7 +163,7 @@ virbuild_host_string_bytes(const void *host, uint32_t reference, uint64_t *size)
 
     if (reference_kind(reference) != CodegenReferenceString)
         return nullptr;
-    const Cstr *str = &e->compile_context->strs[reference_index(reference)];
+    const cc::Cstr *str = &e->compile_context->strs[reference_index(reference)];
 
     if (str->esz != 1)
         return nullptr;

@@ -16,7 +16,7 @@ namespace cc
 static bool function_is_naked(const Context *c, uint32_t s)
 {
     uint32_t attributes = c->syms[s].attrs;
-    return attributes && (c->attr[attributes].flags & CcAttributeFlagNaked);
+    return attributes && (c->attr[attributes].flags & cc::CcAttributeFlagNaked);
 }
 
 /* __attribute__((naked)): a body of assembly alone, and register variables
@@ -156,7 +156,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         }
     }
     for (uint32_t l = first_label; l < c->nlabel; l++) {
-        Label *lb = &c->labels[l];
+        cc::Label *lb = &c->labels[l];
 
         if (!lb->defined && !lb->local)
             report_error(c, lb->loc, "use of undeclared label '%.*s'",

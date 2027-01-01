@@ -14,6 +14,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include <utility>
+#include "common/bytes.h"
 #include "common/fail.h"
 
 module as;
@@ -105,7 +106,7 @@ static int x64_legacy_gpr(const char *b, size_t n, as::XOp *o)
 
 int x64_regname(const char *s, size_t n, as::XOp *o)
 {
-    char b[16];
+    std::array<char, 16> b;
 
     if (n >= sizeof b)
         return -1;
@@ -116,11 +117,11 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
     o->cls = as::XrGpr;
     o->hi8 = 0;
     o->needrex = 0;
-    if (!x64_legacy_gpr(b, n, o))
+    if (!x64_legacy_gpr(b.data(), n, o))
         return 0;
     if (b[0] == 'r' && as::char_is_digit(static_cast<unsigned char>(b[1]))) {
-        int r = atoi(b + 1);
-        const char *t = b + 1;
+        int r = atoi(b.data() + 1);
+        const char *t = b.data() + 1;
 
         while (as::char_is_digit(static_cast<unsigned char>(*t)))
             t++;
@@ -148,9 +149,9 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
         o->size = 8;
         return 0;
     }
-    if ((!strncmp(b, "xmm", 3) || !strncmp(b, "ymm", 3)) &&
+    if ((!strncmp(b.data(), "xmm", 3) || !strncmp(b.data(), "ymm", 3)) &&
         as::char_is_digit(static_cast<unsigned char>(b[3]))) {
-        int r = atoi(b + 3);
+        int r = atoi(b.data() + 3);
 
         if (r > 31)
             return -1;
@@ -158,7 +159,7 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
         o->size = b[0] == 'y' ? 32 : 16;
         return 0;
     }
-    if (n == 4 && !strncmp(b, "tmm", 3) && b[3] >= '0' && b[3] <= '7') {
+    if (n == 4 && !strncmp(b.data(), "tmm", 3) && b[3] >= '0' && b[3] <= '7') {
         o->cls = as::XrTile, o->reg = static_cast<uint8_t>(b[3] - '0');
         o->size = 0;
         return 0;
@@ -168,24 +169,24 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
         o->size = 8;
         return 0;
     }
-    if (!strncmp(b, "zmm", 3) &&
+    if (!strncmp(b.data(), "zmm", 3) &&
         as::char_is_digit(static_cast<unsigned char>(b[3]))) {
         char *end = nullptr;
-        long r = strtol(b + 3, &end, 10);
+        long r = strtol(b.data() + 3, &end, 10);
         if (*end || r > 31)
             return -1;
         o->cls = as::XrZmm, o->reg = static_cast<uint8_t>(r), o->size = 64;
         return 0;
     }
-    if (!strcmp(b, "rip")) {
+    if (!strcmp(b.data(), "rip")) {
         o->cls = as::XrRip;
         return 0;
     }
-    if ((!strncmp(b, "cr", 2) || !strncmp(b, "db", 2) ||
-         !strncmp(b, "dr", 2)) &&
+    if ((!strncmp(b.data(), "cr", 2) || !strncmp(b.data(), "db", 2) ||
+         !strncmp(b.data(), "dr", 2)) &&
         as::char_is_digit(static_cast<unsigned char>(b[2]))) {
-        int r = atoi(b + 2);
-        const char *t = b + 2;
+        int r = atoi(b.data() + 2);
+        const char *t = b.data() + 2;
 
         while (as::char_is_digit(static_cast<unsigned char>(*t)))
             t++;
@@ -195,31 +196,31 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
         o->reg = static_cast<uint8_t>(r), o->size = 8;
         return 0;
     }
-    if (!strcmp(b, "fs")) {
+    if (!strcmp(b.data(), "fs")) {
         o->cls = as::XrSeg, o->reg = 0x64;
         return 0;
     }
-    if (!strcmp(b, "es")) {
+    if (!strcmp(b.data(), "es")) {
         o->cls = as::XrSeg, o->reg = 0x26;
         return 0;
     }
-    if (!strcmp(b, "ds")) {
+    if (!strcmp(b.data(), "ds")) {
         o->cls = as::XrSeg, o->reg = 0x3e;
         return 0;
     }
-    if (!strcmp(b, "cs")) {
+    if (!strcmp(b.data(), "cs")) {
         o->cls = as::XrSeg, o->reg = 0x2e;
         return 0;
     }
-    if (!strcmp(b, "ss")) {
+    if (!strcmp(b.data(), "ss")) {
         o->cls = as::XrSeg, o->reg = 0x36;
         return 0;
     }
-    if (!strcmp(b, "gs")) {
+    if (!strcmp(b.data(), "gs")) {
         o->cls = as::XrSeg, o->reg = 0x65;
         return 0;
     }
-    if (!strcmp(b, "st")) {
+    if (!strcmp(b.data(), "st")) {
         o->cls = as::XrSt, o->reg = 0;
         return 0;
     }
@@ -374,10 +375,11 @@ int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
         q++;
     }
     if (at) {
-        static const struct {
+        struct Mod {
             const char *n;
             uint8_t m;
-        } mods[] = {
+        };
+        static const auto mods = std::to_array<Mod>({
             {.n = "plt", .m = as::XmPlt},
             {.n = "gotpcrel", .m = as::XmGotpcrel},
             {.n = "tpoff", .m = as::XmTpoff},
@@ -389,7 +391,7 @@ int x64_expr(as::Context *a, const char **pp, const char *e, as::Value *v,
             {.n = "got", .m = as::XmGot},
             {.n = "imgrel", .m = as::XmImgrel},
             {.n = "secrel32", .m = as::XmSecrel},
-        };
+        });
         const char *m = at + 1, *me = m;
         const char *x = p;
 
@@ -573,13 +575,13 @@ static void x64_field_store(uint8_t *dst, uint64_t value, int width)
         *dst = static_cast<uint8_t>(value);
         break;
     case 2:
-        vbytes_store_u16(dst, static_cast<uint16_t>(value));
+        common::vbytes_store_u16(dst, static_cast<uint16_t>(value));
         break;
     case 4:
-        vbytes_store_u32(dst, static_cast<uint32_t>(value));
+        common::vbytes_store_u32(dst, static_cast<uint32_t>(value));
         break;
     case 8:
-        vbytes_store_u64(dst, value);
+        common::vbytes_store_u64(dst, value);
         break;
     default:
         VBUG("unhandled operand size");
@@ -843,13 +845,9 @@ int x64_emit(as::Context *a, as::XForm *f)
                     disp8 = disp / f->tuple;
                 }
             }
-            if (dsym) {
-                md = 2;
-            } else if (base < 0) {
+            if (!dsym && (base < 0 || (disp == 0 && (base & 7) != 5))) {
                 md = 0;
-            } else if (disp == 0 && (base & 7) != 5) {
-                md = 0;
-            } else if (as::fits8(disp8)) {
+            } else if (!dsym && as::fits8(disp8)) {
                 md = 1;
             } else {
                 md = 2;
@@ -1071,19 +1069,31 @@ int x64_raw(as::Context *a, const uint8_t *b, int n)
 
 /* ---------------------------------------------------------------- mnemonics */
 
-static constexpr const char *const ccn[16][3] = {
-    {"o"},        {"no"},       {"b", "c", "nae"}, {"ae", "nb", "nc"},
-    {"e", "z"},   {"ne", "nz"}, {"be", "na"},      {"a", "nbe"},
-    {"s"},        {"ns"},       {"p", "pe"},       {"np", "po"},
-    {"l", "nge"}, {"ge", "nl"}, {"le", "ng"},      {"g", "nle"},
-};
+static constexpr std::array<std::array<const char *, 3>, 16> ccn = {
+    {{"o"},
+     {"no"},
+     {"b", "c", "nae"},
+     {"ae", "nb", "nc"},
+     {"e", "z"},
+     {"ne", "nz"},
+     {"be", "na"},
+     {"a", "nbe"},
+     {"s"},
+     {"ns"},
+     {"p", "pe"},
+     {"np", "po"},
+     {"l", "nge"},
+     {"ge", "nl"},
+     {"le", "ng"},
+     {"g", "nle"}}};
 
 /* the condition a suffix names, -1 for none */
 int x64_cc(const char *s)
 {
     for (int i = 0; i < 16; i++)
-        for (int k = 0; k < 3 && ccn[i][k]; k++)
-            if (!strcmp(s, ccn[i][k]))
+        for (int k = 0;
+             k < 3 && ccn[static_cast<size_t>(i)][static_cast<size_t>(k)]; k++)
+            if (!strcmp(s, ccn[static_cast<size_t>(i)][static_cast<size_t>(k)]))
                 return i;
     return -1;
 }
@@ -1287,12 +1297,12 @@ int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
         off = obj::elf_frag(a->object, fr)->size;
         p = obj::elf_grow(a->object, fr, 5);
         p[0] = 0xe8;
-        vbytes_store_u32(p + 1, 0);
+        common::vbytes_store_u32(p + 1, 0);
         target.c -= 4;
         obj::elf_fixup(a->object, fr, off + 1, p + 1, RX8664Plt32, target);
         if (mod == as::XmPlt)
-            (reinterpret_cast<obj::ElfFix *>(
-                a->object->fixes.base))[a->object->nfix - 1]
+            common::object_at<obj::ElfFix>(
+                a->object->fixes.base)[a->object->nfix - 1]
                 .pad = 1; /* sym@PLT: never resolved in place (MC) */
         return 0;
     }
@@ -1324,9 +1334,10 @@ int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m)
 
 int x64_x87r(as::Context *a, int op, int base, int i)
 {
-    uint8_t b[2] = {static_cast<uint8_t>(op), static_cast<uint8_t>(base + i)};
+    std::array<uint8_t, 2> b = {static_cast<uint8_t>(op),
+                                static_cast<uint8_t>(base + i)};
 
-    return as::x64_raw(a, b, 2);
+    return as::x64_raw(a, b.data(), 2);
 }
 
 /* whether o is what a string instruction addresses by reg, %rsi (6) or %rdi
@@ -1418,7 +1429,7 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
                                 size_t wn)
 {
     std::array<char, 32> mn;
-    as::XOp o[4];
+    std::array<as::XOp, 4> o;
     int nops = 0;
 
     if (wn >= sizeof mn)
@@ -1493,7 +1504,7 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
     }
     if (!a->register_aliases.empty()) {
         /* register aliases (name = %reg) written out as their registers */
-        static thread_local char rb[4096];
+        static thread_local std::array<char, 4096> rb;
         size_t n = 0;
         int sub = 0;
 
@@ -1523,7 +1534,7 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
                     } else {
                         selected = 0;
                     }
-                    memcpy(rb + n, q, selected);
+                    memcpy(rb.data() + n, q, selected);
                     n += static_cast<size_t>(t - q);
                 }
                 q = t;
@@ -1532,7 +1543,7 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
             rb[n++] = *q++;
         }
         if (sub)
-            p = rb, e = rb + n;
+            p = rb.data(), e = rb.data() + n;
     }
     int memory_size = 0;
 
@@ -1540,11 +1551,12 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
         if (nops == 4)
             return as::error_report(a, "too many operands");
         if (a->x64_intel_syntax) {
-            if (as::x64_intel_operand(a, &p, e, &o[nops], &memory_size))
+            if (as::x64_intel_operand(a, &p, e, &o[static_cast<size_t>(nops)],
+                                      &memory_size))
                 return -1;
-        } else if (x64_operand(a, &p, e, &o[nops]))
+        } else if (x64_operand(a, &p, e, &o[static_cast<size_t>(nops)]))
             return -1;
-        as::XOp *op = &o[nops++];
+        as::XOp *op = &o[static_cast<size_t>(nops++)];
         p = as::whitespace_skip(p, e);
         if (p < e && *p == '{') {
             const char *q = p;
@@ -1563,28 +1575,43 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
             return as::error_report(a, "unexpected token in argument list");
     }
     if (a->x64_intel_syntax &&
-        as::x64_intel_convert(a, mn.data(), sizeof mn, o, nops, memory_size))
+        as::x64_intel_convert(a, mn.data(), sizeof mn, o.data(), nops,
+                              memory_size))
         return -1;
     if (nops) {
-        int string = x64_string_operands(a, mn.data(), common::vspan(o, nops));
+        int string =
+            x64_string_operands(a, mn.data(), common::vspan(o.data(), nops));
         if (string != as::X64Next)
             return string;
     }
-    return as::x64_insn(a, mn.data(), o, nops);
+    return as::x64_insn(a, mn.data(), o.data(), nops);
 }
 
-static int (*const x64_families[])(as::Context *, char *, as::XOp *, int) = {
-    as::x64_i_crdr,  as::x64_i_zero, as::x64_i_jump, as::x64_i_setcc,
-    as::x64_i_x87,   as::x64_i_sse,  as::x64_i_avx,  as::x64_i_sse4,
-    as::x64_i_ssepk, as::x64_i_bits, as::x64_i_sys,  as::x64_i_x87ar,
-    as::x64_i_tile,  as::x64_i_bmi,  as::x64_i_int,  as::x64_i_movx,
-};
+using X64Family = int(as::Context *, char *, as::XOp *, int);
+static constexpr auto x64_families = std::to_array<X64Family *>({
+    as::x64_i_crdr,
+    as::x64_i_zero,
+    as::x64_i_jump,
+    as::x64_i_setcc,
+    as::x64_i_x87,
+    as::x64_i_sse,
+    as::x64_i_avx,
+    as::x64_i_sse4,
+    as::x64_i_ssepk,
+    as::x64_i_bits,
+    as::x64_i_sys,
+    as::x64_i_x87ar,
+    as::x64_i_tile,
+    as::x64_i_bmi,
+    as::x64_i_int,
+    as::x64_i_movx,
+});
 
 static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops);
 
 static int x64_family_assemble(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    size_t count = sizeof x64_families / sizeof *x64_families;
+    size_t count = x64_families.size();
 
     for (size_t i = 0; i < count; i++) {
         /* the last reports what none knew: derived VEX forms come first */
@@ -1646,21 +1673,25 @@ static bool x64_vex_derived_widths(std::string_view name,
 
 static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 {
-    static const struct {
+    struct Form {
         const char *name;
         bool three, merge;
-    } forms[] = {
+    };
+    static const auto forms = std::to_array<Form>({
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_SAME(n) {n, false, false},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_THREE(n) {n, true, false},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_MERGE(n) {n, false, true},
 #include "arch/x64/vexforms.h"
 #include "common/fail.h"
 #undef VEX_SAME
 #undef VEX_THREE
 #undef VEX_MERGE
-    };
+    });
     const char *name = mn + 1;
-    size_t k = 0, count = sizeof forms / sizeof *forms;
+    size_t k = 0, count = forms.size();
 
     if (*mn != 'v')
         return as::X64Next;

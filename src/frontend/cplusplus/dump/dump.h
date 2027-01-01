@@ -17,6 +17,7 @@ namespace cplusplus
 {
 
 /* X(identifier, name, phase, what it writes) */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list, for an enum and its table
 #define CPLUSPLUS_DUMPS(X)                                                     \
     X(Selftest, "selftest", None,                                              \
       "the tables no rule uses yet, and the claims' encoding (no input "       \
@@ -52,6 +53,7 @@ namespace cplusplus
 enum class DumpPhase { None, Preprocessing, Parsing, Analysis };
 
 enum class DumpOutput : uint32_t {
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): a row of CPLUSPLUS_DUMPS
 #define X(identifier, name, phase, what) identifier,
     CPLUSPLUS_DUMPS(X)
 #undef X

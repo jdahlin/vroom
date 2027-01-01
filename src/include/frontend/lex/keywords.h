@@ -9,6 +9,7 @@
 
 #include "port/intern.h"
 
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list of names
 #define KEYWORDS(X)                                                                                                                                                                          \
         X(auto) X(break) X(case) X(char) X(const) X(continue) X(default) X(do) \
 	X(double) X(else) X(enum) X(extern) X(float) X(for) X(goto) X(if) \

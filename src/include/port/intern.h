@@ -12,6 +12,7 @@
  * frontend/lex/keywords.h), in order, so the preprocessor and parser can switch
  * on them.
  */
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -64,28 +65,31 @@ namespace port
 {
 
 /* identifier ids are below 1 << VINTERN_ID_BITS: tables indexed by id are sized by it */
-#define VINTERN_ID_BITS 23
+inline constexpr unsigned VINTERN_ID_BITS = 23;
 
 inline constexpr auto VINTERN_CACHE_BITS = 11;
+struct InternCacheEntry {
+    uint64_t w0, w1;
+    uint32_t _hash, id;
+    uint64_t _pad;
+};
 struct InternCache {
-    struct {
-        uint64_t w0, w1;
-        uint32_t _hash, id;
-        uint64_t _pad;
-    } e[1u << VINTERN_CACHE_BITS];
+    std::array<InternCacheEntry, 1u << VINTERN_CACHE_BITS> e;
 };
 
 port::InternCache *intern_local();
 
 #ifdef VLEX_STATS
 extern unsigned long vlex_stat[512];
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): nothing without VLEX_STATS
 #define VI_STAT(i) (vlex_stat[310 + (i)]++)
 #else
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): nothing without VLEX_STATS
 #define VI_STAT(i) ((void)0)
 #endif
 
 /* vintern_wmask[len]: the bytes of the first 16 kept for len <= 16 */
-extern const uint64_t intern_wmask[17][2];
+extern const std::array<std::array<uint64_t, 2>, 17> intern_wmask;
 
 /* vintern_words for len <= 16: two loads and a mask from a table */
 inline VALWAYS_INLINE void intern_words16(const char *s, size_t len,
@@ -122,7 +126,7 @@ inline VALWAYS_INLINE uint32_t intern_fast(port::InternCache *c, const char *s,
         return port::intern_long(s, len);
     }
     port::intern_words16(s, len, &w0, &w1);
-    h = vcrc32c_two((uint32_t)len, w0, w1) * 0x9E3779B1u;
+    h = port::crc32c_pair(static_cast<uint32_t>(len), w0, w1) * 0x9E3779B1u;
     {
         decltype(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
 

@@ -71,7 +71,7 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         if (open.character != '{')
             return 0;
         q += open.extent;
-        char name[128];
+        std::array<char, 128> name;
         size_t length = 0;
         for (;;) {
             TranslationCharacter t = peek(q);
@@ -85,11 +85,11 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         }
         uint32_t value = UINT32_MAX;
         if (length)
-            value = lex::code_point_of_unicode_name(name, length);
+            value = lex::code_point_of_unicode_name(name.data(), length);
         if (issue) {
             if (value == UINT32_MAX)
                 diagnostics.issue(DiagnosticId::ErrInvalidUcnName, at)
-                    .text(name, length);
+                    .text(name.data(), length);
             else if (!behavior.has(
                          LanguageFeature::NamedUniversalCharacterNames))
                 diagnostics.issue(DiagnosticId::ExtDelimitedEscapeSequence, at)
@@ -167,15 +167,18 @@ uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
  */
 bool is_unicode_white_space(uint32_t code_point)
 {
-    static constexpr CodePointRange white_space[] = {
-        {.first = 0x0085, .last = 0x0085}, {.first = 0x00A0, .last = 0x00A0},
-        {.first = 0x1680, .last = 0x1680}, {.first = 0x180E, .last = 0x180E},
-        {.first = 0x2000, .last = 0x200A}, {.first = 0x2028, .last = 0x2029},
-        {.first = 0x202F, .last = 0x202F}, {.first = 0x205F, .last = 0x205F},
+    static constexpr auto white_space = std::to_array<CodePointRange>({
+        {.first = 0x0085, .last = 0x0085},
+        {.first = 0x00A0, .last = 0x00A0},
+        {.first = 0x1680, .last = 0x1680},
+        {.first = 0x180E, .last = 0x180E},
+        {.first = 0x2000, .last = 0x200A},
+        {.first = 0x2028, .last = 0x2029},
+        {.first = 0x202F, .last = 0x202F},
+        {.first = 0x205F, .last = 0x205F},
         {.first = 0x3000, .last = 0x3000},
-    };
-    return code_point_in(white_space, sizeof white_space / sizeof *white_space,
-                         code_point);
+    });
+    return code_point_in(white_space.data(), white_space.size(), code_point);
 }
 
 } // namespace cplusplus

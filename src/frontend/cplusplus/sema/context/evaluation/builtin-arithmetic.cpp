@@ -23,30 +23,30 @@ namespace cplusplus::sema
 
 /* [impl.clang]: the operation of frontend/builtin-fold.h's vfold_integer a
    builtin is */
-static Optional<VfoldOp> integer_operation_of(BuiltinId id)
+static Optional<frontend::VfoldOp> integer_operation_of(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
-        return VfoldOp::Clz;
+        return frontend::VfoldOp::Clz;
     case BuiltinId::Ctz:
     case BuiltinId::Ctzg:
-        return VfoldOp::Ctz;
+        return frontend::VfoldOp::Ctz;
     case BuiltinId::Ffs:
-        return VfoldOp::Ffs;
+        return frontend::VfoldOp::Ffs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
-        return VfoldOp::Popcount;
+        return frontend::VfoldOp::Popcount;
     case BuiltinId::Parity:
-        return VfoldOp::Parity;
+        return frontend::VfoldOp::Parity;
     case BuiltinId::Clrsb:
-        return VfoldOp::Clrsb;
+        return frontend::VfoldOp::Clrsb;
     case BuiltinId::Bswap:
     case BuiltinId::Bswapg:
-        return VfoldOp::Bswap;
+        return frontend::VfoldOp::Bswap;
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
-        return VfoldOp::Bitreverse;
+        return frontend::VfoldOp::Bitreverse;
     default:
         return none_value;
     }
@@ -62,58 +62,59 @@ static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
 {
     common::UInt128 made = 0;
     if (auto operation = integer_operation_of(id)) {
-        if (!vfold_integer(*operation, x, width, &made))
+        if (!frontend::vfold_integer(*operation, x, width, &made))
             return none_value;
         return made;
     }
     switch (id) {
     case BuiltinId::RotateLeft:
-        return vfold_rotate(x, width, count, 0);
+        return frontend::vfold_rotate(x, width, count, 0);
     case BuiltinId::RotateRight:
-        return vfold_rotate(x, width, count, 1);
+        return frontend::vfold_rotate(x, width, count, 1);
     case BuiltinId::StdcRotateLeft:
-        return vfold_rotate_by(x, width, count, count_negative, false);
+        return frontend::vfold_rotate_by(x, width, count, count_negative,
+                                         false);
     case BuiltinId::StdcRotateRight:
-        return vfold_rotate_by(x, width, count, count_negative, true);
+        return frontend::vfold_rotate_by(x, width, count, count_negative, true);
     default:
         return none_value;
     }
 }
 
 /* [impl.clang]: ... of its fold_float_class or fold_float_compare */
-static Optional<VfoldOp> float_operation_of(BuiltinId id)
+static Optional<frontend::VfoldOp> float_operation_of(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::IsNan:
-        return VfoldOp::Isnan;
+        return frontend::VfoldOp::Isnan;
     case BuiltinId::IsInf:
-        return VfoldOp::Isinf;
+        return frontend::VfoldOp::Isinf;
     case BuiltinId::IsInfSign:
-        return VfoldOp::IsinfSign;
+        return frontend::VfoldOp::IsinfSign;
     case BuiltinId::IsFinite:
-        return VfoldOp::Isfinite;
+        return frontend::VfoldOp::Isfinite;
     case BuiltinId::IsNormal:
-        return VfoldOp::Isnormal;
+        return frontend::VfoldOp::Isnormal;
     case BuiltinId::IsSubnormal:
-        return VfoldOp::Issubnormal;
+        return frontend::VfoldOp::Issubnormal;
     case BuiltinId::IsZero:
-        return VfoldOp::Iszero;
+        return frontend::VfoldOp::Iszero;
     case BuiltinId::IsSignaling:
-        return VfoldOp::Issignaling;
+        return frontend::VfoldOp::Issignaling;
     case BuiltinId::Signbit:
-        return VfoldOp::Signbit;
+        return frontend::VfoldOp::Signbit;
     case BuiltinId::IsGreater:
-        return VfoldOp::Isgreater;
+        return frontend::VfoldOp::Isgreater;
     case BuiltinId::IsGreaterEqual:
-        return VfoldOp::Isgreaterequal;
+        return frontend::VfoldOp::Isgreaterequal;
     case BuiltinId::IsLess:
-        return VfoldOp::Isless;
+        return frontend::VfoldOp::Isless;
     case BuiltinId::IsLessEqual:
-        return VfoldOp::Islessequal;
+        return frontend::VfoldOp::Islessequal;
     case BuiltinId::IsLessGreater:
-        return VfoldOp::Islessgreater;
+        return frontend::VfoldOp::Islessgreater;
     case BuiltinId::IsUnordered:
-        return VfoldOp::Isunordered;
+        return frontend::VfoldOp::Isunordered;
     default:
         return none_value;
     }

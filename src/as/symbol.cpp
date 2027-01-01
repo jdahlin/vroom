@@ -12,6 +12,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module as;
@@ -136,7 +137,9 @@ int directive_type(as::Context *a, const char *p, const char *e)
     int ty = 0;
     if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
         ty = obj::SttFunc;
-    else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT"))
+    else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT") ||
+             /* (MC writes STT_COMMON as OBJECT) */
+             as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
         ty = obj::SttObject;
     else if (as::text_equals(t, "notype") || as::text_equals(t, "STT_NOTYPE"))
         ty = obj::SttNotype;
@@ -145,8 +148,6 @@ int directive_type(as::Context *a, const char *p, const char *e)
     else if (as::text_equals(t, "gnu_indirect_function") ||
              as::text_equals(t, "STT_GNU_IFUNC"))
         ty = obj::SttGnuIfunc;
-    else if (as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
-        ty = obj::SttObject; /* MC: STT_COMMON is written as OBJECT */
     else if (as::text_equals(t, "gnu_unique_object")) {
         ty = obj::SttObject;
         obj::elf_bind(a->object, y, 10);
@@ -252,7 +253,7 @@ void symver_finish(as::Context *a)
             /* only referenced through the alias: weak */
             if (!t->reg && !(t->flags & obj::EsymBindset))
                 t->bind = obj::StbWeak;
-            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
             for (uint32_t k = 0; k < o->nfix; k++) {
                 if (fx[k].v.add == yo) {
                     fx[k].v.add = yv;
@@ -317,7 +318,7 @@ void symver_finish(as::Context *a)
         }
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
-            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
             for (auto &elffix : common::vspan(fx, o->nfix)) {
                 if (elffix.v.add == yo)
                     elffix.v.add = yv;

@@ -1,6 +1,8 @@
 /* vcc preprocessor: header cache: may an #include be a region, and does an entry's recorded input match this TU */
 module;
 
+#include <array>
+#include <bit>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -116,7 +118,7 @@ static bool header_cache_children_valid(pp::Context *p,
 
         if (!lex_character_next && !k->exclusion_count) {
             uint32_t h =
-                common::hash_u64(reinterpret_cast<uintptr_t>(k->e) >> 4) >> 20;
+                common::hash_u64(std::bit_cast<uintptr_t>(k->e) >> 4) >> 20;
 
             if (p->child_verdicts[h].e == k->e &&
                 p->child_verdicts[h].gen == p->child_verdict_generation) {
@@ -153,7 +155,7 @@ static bool header_cache_tree_valid(pp::Context *p,
 
 bool header_cache_entry_is_valid(pp::Context *p, const pp::HeaderCacheEntry *e)
 {
-    pp::HeaderCacheExclusionSet xs[PP_HEADER_CACHE_LEVEL_MAX + 1];
+    std::array<pp::HeaderCacheExclusionSet, PP_HEADER_CACHE_LEVEL_MAX + 1> xs;
 
     if (e->include_level >= 0 && e->include_level != p->file_context_count)
         return false;
@@ -181,22 +183,22 @@ bool header_cache_entry_is_valid(pp::Context *p, const pp::HeaderCacheEntry *e)
     if (e->lookup_count && pp::header_cache_search_directories_differ(p, e) &&
         !pp::header_cache_lookups_match(p, e))
         return false;
-    if (!pp::header_cache_children_valid(p, e, xs, 0))
+    if (!pp::header_cache_children_valid(p, e, xs.data(), 0))
         return false; /* (before the costly counter-name lookups) */
     for (uint32_t i = 0; i < e->counter_name_read_count; i++) {
         const pp::HeaderCacheCounterNameRead *r = &e->counter_name_reads[i];
-        char b[4096 + 40];
-        int dl =
-            pp::unsigned_format(b + r->off, p->counter_value + r->relative);
+        std::array<char, 4096 + 40> b;
+        int dl = pp::unsigned_format(b.data() + r->off,
+                                     p->counter_value + r->relative);
         size_t n = r->off + static_cast<size_t>(dl) +
                    (r->len - r->off - r->digit_length);
         uint32_t id = 0;
 
-        memcpy(b, r->s, r->off);
-        memcpy(b + r->off + dl, r->s + r->off + r->digit_length,
+        memcpy(b.data(), r->s, r->off);
+        memcpy(b.data() + r->off + dl, r->s + r->off + r->digit_length,
                r->len - r->off - r->digit_length);
-        memset(b + n, 0, 16);
-        id = port::intern_find(b, n, port::intern_hash(b, n));
+        memset(b.data() + n, 0, 16);
+        id = port::intern_find(b.data(), n, port::intern_hash(b.data(), n));
         if (id && pp::macro_table_get(p, id))
             return false;
     }

@@ -38,7 +38,7 @@ bool error(Module *m, const char *fmt, ...)
         used = snprintf(m->error, m->error_capacity, "line %u: ", m->line);
     if (used < 0 || static_cast<size_t>(used) >= m->error_capacity)
         used = 0;
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     vsnprintf(m->error + used, m->error_capacity - static_cast<size_t>(used),
               fmt, ap);

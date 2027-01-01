@@ -46,7 +46,7 @@ static int a64_asm_vector_register_letter(cc::Unit *c, cc::AstQualifiedType t)
    and its labels (labels[k] for operand nops + k) substituted, appended to
    rb: the direct emitter's (a64_asm_emit) and VIR's (arch/a64/vir) */
 void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
-                             const AstAsmStatement *a, uint32_t loc,
+                             const cc::AstAsmStatement *a, uint32_t loc,
                              const A64AsmOperand *op, const uint32_t *labels)
 {
     cc::Unit *c = e->compile_context;
@@ -118,7 +118,7 @@ void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
-                        const Label *lb = &c->labels[a->labels[k]];
+                        const cc::Label *lb = &c->labels[a->labels[k]];
 
                         if (port::intern_ents[lb->name].len == len &&
                             !memcmp(port::intern_ents[lb->name].s, p + 1, len))

@@ -54,7 +54,7 @@ static void error_count(Link *l)
 
 void error(Link *l, const char *format, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, format);
     if (l->errors < error_limit)
         report(l, "error", format, ap);
@@ -64,7 +64,7 @@ void error(Link *l, const char *format, ...)
 
 void warning(Link *l, const char *format, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, format);
     if (l->options.fatal_warnings) {
         if (l->errors < error_limit)
@@ -93,8 +93,8 @@ Text text_copy(Link *l, const char *text, size_t n)
 
 Text text_format(Link *l, const char *format, ...)
 {
-    va_list ap;
-    va_list again;
+    va_list ap{};
+    va_list again{};
     va_start(ap, format);
     va_copy(again, ap);
     int n = vsnprintf(nullptr, 0, format, ap);

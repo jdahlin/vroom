@@ -213,10 +213,9 @@ static uint32_t pointer_relocation(bool x86, uint32_t size, bool relative)
 /* the .cfi_ directives: https://sourceware.org/binutils/docs/as/CFI-directives.html */
 int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
 {
-#define AS_CFI_DIRECTIVE_IS(lit)                                               \
-    (w.length == sizeof(lit) - 1 && !memcmp(w.text, lit, w.length))
+    const std::string_view directive(w.text, w.length);
     p = as::whitespace_skip(p, e);
-    if (AS_CFI_DIRECTIVE_IS("cfi_sections")) {
+    if (directive == "cfi_sections") {
         int eh = 0, dbg = 0;
         while (p < e) {
             const char *s = p;
@@ -236,7 +235,7 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
         a->cfi_eh_frame_selected = !eh;
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_startproc")) {
+    if (directive == "cfi_startproc") {
         if (a->in_frame_description)
             return as::error_report(
                 a, "starting new .cfi frame before finishing the previous one");
@@ -262,19 +261,18 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
                                 "this directive must appear between "
                                 ".cfi_startproc and .cfi_endproc directives");
     as::FrameDescription *f = &a->frame_descriptions.back();
-    if (AS_CFI_DIRECTIVE_IS("cfi_endproc")) {
+    if (directive == "cfi_endproc") {
         f->end = as::label_temporary_define(a);
         a->in_frame_description = 0;
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_signal_frame")) {
+    if (directive == "cfi_signal_frame") {
         f->is_signal = 1;
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_personality") ||
-        AS_CFI_DIRECTIVE_IS("cfi_lsda")) {
+    if (directive == "cfi_personality" || directive == "cfi_lsda") {
         /* .cfi_personality ENCODING, SYMBOL and .cfi_lsda ENCODING, SYMBOL */
-        int is_lsda = AS_CFI_DIRECTIVE_IS("cfi_lsda");
+        int is_lsda = directive == "cfi_lsda";
         int64_t enc = 0;
         as::Value v;
         if (as::expression_absolute_parse(a, &p, e, &enc))
@@ -305,26 +303,25 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
             f->personality = v;
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_b_key_frame")) {
+    if (directive == "cfi_b_key_frame") {
         f->uses_b_key = 1;
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_return_column"))
+    if (directive == "cfi_return_column")
         return as::cfi_register_parse(a, &p, e, &f->return_address_register);
-    if (AS_CFI_DIRECTIVE_IS("cfi_remember_state")) {
+    if (directive == "cfi_remember_state") {
         as::cfi_instruction_push(a, as::AsCfiRemember);
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_restore_state")) {
+    if (directive == "cfi_restore_state") {
         as::cfi_instruction_push(a, as::AsCfiRestoreState);
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_negate_ra_state") ||
-        AS_CFI_DIRECTIVE_IS("cfi_window_save")) {
+    if (directive == "cfi_negate_ra_state" || directive == "cfi_window_save") {
         as::cfi_instruction_push(a, as::AsCfiNegateRa);
         return 0;
     }
-    if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
+    if (directive == "cfi_escape") {
         auto *b = static_cast<uint8_t *>(common::region_push(
             &a->definitions, static_cast<size_t>(e - p) + 1, 8));
         uint32_t n = 0;
@@ -345,44 +342,39 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
     int64_t off = 0;
     uint32_t r1 = 0, r2 = 0;
     uint8_t op = 0;
-    if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_offset") ||
-        AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")) {
+    if (directive == "cfi_def_cfa_offset" ||
+        directive == "cfi_adjust_cfa_offset") {
         if (as::expression_absolute_parse(a, &p, e, &off))
             return -1;
-        op = AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")
-                 ? as::AsCfiAdjust
-                 : as::AsCfiDefCfaOffset;
-    } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register") ||
-               AS_CFI_DIRECTIVE_IS("cfi_restore") ||
-               AS_CFI_DIRECTIVE_IS("cfi_undefined") ||
-               AS_CFI_DIRECTIVE_IS("cfi_same_value")) {
+        op = directive == "cfi_adjust_cfa_offset" ? as::AsCfiAdjust
+                                                  : as::AsCfiDefCfaOffset;
+    } else if (directive == "cfi_def_cfa_register" ||
+               directive == "cfi_restore" || directive == "cfi_undefined" ||
+               directive == "cfi_same_value") {
         if (as::cfi_register_parse(a, &p, e, &r1))
             return -1;
-        op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register")
-                 ? as::AsCfiDefCfaRegister
-             : AS_CFI_DIRECTIVE_IS("cfi_restore")   ? as::AsCfiRestore
-             : AS_CFI_DIRECTIVE_IS("cfi_undefined") ? as::AsCfiUndefined
-                                                    : as::AsCfiSame;
-    } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa") ||
-               AS_CFI_DIRECTIVE_IS("cfi_offset") ||
-               AS_CFI_DIRECTIVE_IS("cfi_rel_offset") ||
-               AS_CFI_DIRECTIVE_IS("cfi_register")) {
+        op = directive == "cfi_def_cfa_register" ? as::AsCfiDefCfaRegister
+             : directive == "cfi_restore"        ? as::AsCfiRestore
+             : directive == "cfi_undefined"      ? as::AsCfiUndefined
+                                                 : as::AsCfiSame;
+    } else if (directive == "cfi_def_cfa" || directive == "cfi_offset" ||
+               directive == "cfi_rel_offset" || directive == "cfi_register") {
         if (as::cfi_register_parse(a, &p, e, &r1))
             return -1;
         p = as::whitespace_skip(p, e);
         if (p >= e || *p != ',')
             return as::error_report(a, "expected comma");
         p++;
-        if (AS_CFI_DIRECTIVE_IS("cfi_register")) {
+        if (directive == "cfi_register") {
             if (as::cfi_register_parse(a, &p, e, &r2))
                 return -1;
             op = as::AsCfiRegister;
         } else {
             if (as::expression_absolute_parse(a, &p, e, &off))
                 return -1;
-            op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa")  ? as::AsCfiDefCfa
-                 : AS_CFI_DIRECTIVE_IS("cfi_offset") ? as::AsCfiOffset
-                                                     : as::AsCfiRelOffset;
+            op = directive == "cfi_def_cfa"  ? as::AsCfiDefCfa
+                 : directive == "cfi_offset" ? as::AsCfiOffset
+                                             : as::AsCfiRelOffset;
         }
     } else
         return as::error_report(a, "unknown directive '.%.*s'",

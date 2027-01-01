@@ -107,7 +107,7 @@ static int script_operator_precedence(const char *op)
 }
 /* peek an operator token (longest match of << >> <= >= == != && || op= and
  * the single-character operators); returns length or 0 */
-int script_operator_peek(ld::Context *ctx, char out[4])
+int script_operator_peek(ld::Context *ctx, char *out)
 {
     ld::script_whitespace_skip(ctx);
     auto left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);

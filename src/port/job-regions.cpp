@@ -2,6 +2,7 @@
  * The debug mode of the job regions (job-regions.h): VCC_VMREG_CHECK and
  * VCC_VMREG_STATS.  The table of per-region counters is one per process.
  */
+#include <array>
 #include <atomic>
 #include "port/sync.h"
 #include <stdio.h>
@@ -16,21 +17,24 @@ namespace port
 
 int job_region_debug_mode = -1; /* bit 0 check, bit 1 stats */
 
-static struct {
+struct JobRegionDebugTableRow {
     const char *name;
     unsigned long long res, puts, bad;
-} job_region_debug_table[64];
+};
+static std::array<JobRegionDebugTableRow, 64> job_region_debug_table;
 static port::Mutex job_region_debug_mutex = PORT_MUTEX_INIT;
 
 static void job_region_debug_report()
 {
-    for (int i = 0; i < 64 && port::job_region_debug_table[i].name; i++)
+    for (int i = 0;
+         i < 64 && port::job_region_debug_table[static_cast<size_t>(i)].name;
+         i++)
         fprintf(stderr,
                 "vmreg %-14s %6llu puts, %9.1f MB resident at put, %llu bad\n",
-                port::job_region_debug_table[i].name,
-                port::job_region_debug_table[i].puts,
-                port::job_region_debug_table[i].res / 1e6,
-                port::job_region_debug_table[i].bad);
+                port::job_region_debug_table[static_cast<size_t>(i)].name,
+                port::job_region_debug_table[static_cast<size_t>(i)].puts,
+                port::job_region_debug_table[static_cast<size_t>(i)].res / 1e6,
+                port::job_region_debug_table[static_cast<size_t>(i)].bad);
 }
 
 int job_region_debug_init()
@@ -92,14 +96,16 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
     }
     free(vec);
     port::mutex_lock(&port::job_region_debug_mutex);
-    for (i = 0; i < 63 && port::job_region_debug_table[i].name &&
-                strcmp(port::job_region_debug_table[i].name, r->name);
+    for (i = 0;
+         i < 63 && port::job_region_debug_table[static_cast<size_t>(i)].name &&
+         strcmp(port::job_region_debug_table[static_cast<size_t>(i)].name,
+                r->name);
          i++)
         ;
-    port::job_region_debug_table[i].name = r->name;
-    port::job_region_debug_table[i].res += res;
-    port::job_region_debug_table[i].puts++;
-    port::job_region_debug_table[i].bad += bad;
+    port::job_region_debug_table[static_cast<size_t>(i)].name = r->name;
+    port::job_region_debug_table[static_cast<size_t>(i)].res += res;
+    port::job_region_debug_table[static_cast<size_t>(i)].puts++;
+    port::job_region_debug_table[static_cast<size_t>(i)].bad += bad;
     port::mutex_unlock(&port::job_region_debug_mutex);
     if (bad && (std::atomic_ref(port::job_region_debug_mode)
                     .load(std::memory_order_relaxed) &

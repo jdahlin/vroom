@@ -2,6 +2,7 @@
  * helpers and prototypes its files share.  One unity TU with codegen, or file by file. */
 module;
 
+#include <array>
 #include <bit>
 #include <stdint.h>
 #include "common/attributes.h"
@@ -283,9 +284,9 @@ inline bool a64_vir_value_is_folded(const A64VirContext *context,
 struct A64VirChain;
 
 extern thread_local A64VirThreadState a64_vir_thread_state_instance;
-extern const uint8_t a64_vir_integer_condition_codes[10];
-extern const int8_t a64_vir_float_condition_codes[8];
-extern const uint8_t a64_vir_condition_swapped[10];
+extern const std::array<uint8_t, 10> a64_vir_integer_condition_codes;
+extern const std::array<int8_t, 8> a64_vir_float_condition_codes;
+extern const std::array<uint8_t, 10> a64_vir_condition_swapped;
 
 VNORETURN VCOLD void a64_vir_fail(A64VirContext *context,
                                         const char *why);

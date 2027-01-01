@@ -1,6 +1,7 @@
 /* JSON lines. */
 module;
 
+#include <string_view>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -40,7 +41,7 @@ namespace diag
 
 void json_string_append(common::Buffer *b, const char *s, size_t n)
 {
-    static constexpr char hex[] = "0123456789abcdef";
+    static constexpr std::string_view hex = "0123456789abcdef";
 
     common::buffer_string_append(b, "\"");
     for (size_t i = 0; i < n; i++) {
@@ -55,9 +56,10 @@ void json_string_append(common::Buffer *b, const char *s, size_t n)
         else if (c == '\t')
             common::buffer_string_append(b, "\\t");
         else if (c < 0x20 || c == 0x7f) {
-            char e[6] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 15]};
+            std::array<char, 6> e = {'\\', 'u',         '0',
+                                     '0',  hex[c >> 4], hex[c & 15]};
 
-            common::buffer_append(b, e, 6);
+            common::buffer_append(b, e.data(), 6);
         } else
             common::buffer_append(b, &s[i], 1);
     }

@@ -12,6 +12,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module obj;
@@ -36,9 +37,9 @@ void elf_error(obj::ElfObj *o, const char *fmt, ...)
     if (o->has_err)
         return;
     o->has_err = 1;
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
-    vsnprintf(o->err, sizeof o->err, fmt, ap);
+    vsnprintf(o->err.data(), sizeof o->err, fmt, ap);
     va_end(ap);
 }
 
@@ -637,19 +638,18 @@ static void mapsym(obj::ElfObj *o, uint32_t frag, const char *n)
 /* x86-64 nops as MC's writeNopData: the longest of up to 10 bytes, repeated */
 void elf_x86_nops(uint8_t *p, uint64_t n)
 {
-    static constexpr uint8_t nop[11][10] = {
-        {0},
-        {0x90},
-        {0x66, 0x90},
-        {0x0f, 0x1f, 0x00},
-        {0x0f, 0x1f, 0x40, 0x00},
-        {0x0f, 0x1f, 0x44, 0x00, 0x00},
-        {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
-        {0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00},
-        {0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
-        {0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
-        {0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
-    };
+    static constexpr std::array<std::array<uint8_t, 10>, 11> nop = {
+        {{0},
+         {0x90},
+         {0x66, 0x90},
+         {0x0f, 0x1f, 0x00},
+         {0x0f, 0x1f, 0x40, 0x00},
+         {0x0f, 0x1f, 0x44, 0x00, 0x00},
+         {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
+         {0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00},
+         {0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+         {0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+         {0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}}};
     while (n) {
         uint64_t k = 0;
         if (n > 10) {
@@ -658,7 +658,7 @@ void elf_x86_nops(uint8_t *p, uint64_t n)
             k = n;
         }
 
-        memcpy(p, nop[k], k);
+        memcpy(p, nop[k].data(), k);
         p += k, n -= k;
     }
 }
@@ -701,7 +701,7 @@ void elf_fixup_value(obj::ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
     x->v = *v;
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     if (f->fix_tail)
-        (reinterpret_cast<obj::ElfFix *>(o->fixes.base))[f->fix_tail].next = id;
+        common::object_at<obj::ElfFix>(o->fixes.base)[f->fix_tail].next = id;
     else
         f->fix_head = id;
     f->fix_tail = id;

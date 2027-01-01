@@ -22,6 +22,9 @@
 #include <string.h>
 #include <type_traits>
 
+namespace common
+{
+
 /* v as stored in little-endian (big-endian) byte order, and back */
 template <class T> inline T vbytes_little_(T v)
 {
@@ -76,12 +79,22 @@ VBYTES_ACCESS_(32)
 VBYTES_ACCESS_(64)
 #undef VBYTES_ACCESS_
 
-namespace common
-{
 /* text as the bytes it is made of: opcode bytes written as a string literal, a file's text */
 inline const uint8_t *text_bytes(const char *text)
 {
     return static_cast<const uint8_t *>(static_cast<const void *>(text));
+}
+
+/* the T at p: of a mapped file, of a record written as bytes, or what lies
+   behind a header in one allocation.  The one place that says what raw bytes
+   are; p is aligned for a T */
+template <class T> const T *object_at(const void *p)
+{
+    return static_cast<const T *>(p);
+}
+template <class T> T *object_at(void *p)
+{
+    return static_cast<T *>(p);
 }
 
 /* the low n bytes of v, of any unsigned type (past its last: zeros) */
@@ -102,8 +115,6 @@ template <class T> constexpr T align_up_power(T v, std::type_identity_t<T> a)
     return (v + a - 1) & ~(a - 1);
 }
 
-} // namespace common
-
 constexpr uint64_t valign_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
@@ -119,5 +130,7 @@ constexpr uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)
     skew %= a;
     return (v + a - 1 - skew) / a * a + skew;
 }
+
+} // namespace common
 
 #endif

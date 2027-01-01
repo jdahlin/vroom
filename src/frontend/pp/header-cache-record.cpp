@@ -6,6 +6,7 @@ module;
 #include <atomic>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 
@@ -133,7 +134,7 @@ void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
 static inline bool memory_is_translation_unit(const pp::Context *p,
                                               const char *s)
 {
-    const auto *u = reinterpret_cast<const uint8_t *>(s);
+    const auto *u = common::object_at<const uint8_t>(s);
 
     return (u >= p->temporary_region.base &&
             u < p->temporary_region.base + p->temporary_region.cap) ||
@@ -218,36 +219,37 @@ static inline bool header_cache_level_wrote(pp::Context *p, uint32_t id)
             pp::PpHeaderCacheTouchWrite);
 }
 
+/* excludes id of a child's reads when the innermost level wrote it and no outer
+   child excludes it already */
+static void header_cache_child_exclusion_add(pp::Context *p,
+                                             pp::HeaderCacheExclusionRun *xs,
+                                             int count, uint32_t id)
+{
+    pp::Recording *r = &p->recording;
+
+    if (!pp::header_cache_level_wrote(p, id) ||
+        (count && pp::header_cache_child_exclusion_has(xs, count, id)))
+        return;
+    if (r->child_exclusion_count < PP_HEADER_CACHE_CHILD_EXCLUSION_MAX)
+        r->child_exclusions[r->child_exclusion_count++] = id;
+    else
+        pp::header_cache_region_reject(p, __LINE__);
+}
+
 /* e's reads (all of them, as inputs) that the innermost level wrote already: into rec.child_exclusions */
 static void header_cache_child_exclusions_collect(
     pp::Context *p, const pp::HeaderCacheEntry *e,
     pp::HeaderCacheExclusionRun *xs, int lex_character_next)
 {
-    pp::Recording *r = &p->recording;
-
-#define KX(id)                                                                 \
-    do {                                                                       \
-        uint32_t id_ = (id);                                                   \
-        if (pp::header_cache_level_wrote(p, id_) &&                            \
-            !(lex_character_next && pp::header_cache_child_exclusion_has(      \
-                                        xs, lex_character_next, id_))) {       \
-            if (r->child_exclusion_count <                                     \
-                PP_HEADER_CACHE_CHILD_EXCLUSION_MAX)                           \
-                r->child_exclusions[r->child_exclusion_count++] = id_;         \
-            else                                                               \
-                pp::header_cache_region_reject(p, __LINE__);                   \
-        }                                                                      \
-    } while (0)
     for (const pp::HeaderCacheRead *x :
          pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
-        KX(x->id);
+        header_cache_child_exclusion_add(p, xs, lex_character_next, x->id);
     for (const uint32_t *x :
          pp::header_cache_elements<uint32_t>(e->undefined_reads))
-        KX(*x);
+        header_cache_child_exclusion_add(p, xs, lex_character_next, *x);
     for (const pp::HeaderCacheRead *x :
          pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads))
-        KX(x->id);
-#undef KX
+        header_cache_child_exclusion_add(p, xs, lex_character_next, x->id);
     for (uint32_t i = 0; i < e->child_count; i++) {
         int m = lex_character_next;
 

@@ -25,8 +25,11 @@ void text_char_repeat(common::Buffer *b, char c, int n)
 }
 
 /* clang's colours (TextDiagnostic.cpp) */
-#define DIAG_COLOR_RESET "\033[0m"
-#define DIAG_COLOR_BOLD "\033[1m"
+static constexpr const char *COLOR_RESET = "\033[0m";
+static constexpr const char *COLOR_BOLD = "\033[1m";
+static constexpr const char *COLOR_RESET_BOLD = "\033[0m\033[1m";
+static constexpr const char *COLOR_CARET = "\033[0;1;32m"; /* bold green */
+static constexpr const char *COLOR_FIXIT = "\033[0;32m";   /* green */
 static const char *dcolor(const char *what)
 {
     switch (what[0]) {
@@ -41,8 +44,6 @@ static const char *dcolor(const char *what)
         return "\033[0;1;30m"; /* note: bold black */
     }
 }
-#define DIAG_COLOR_CARET "\033[0;1;32m" /* bold green */
-#define DIAG_COLOR_FIXIT "\033[0;32m"   /* green */
 
 /* "In file included from" for each level of loc's include stack, outermost first */
 static void include_stack_render(diag::Engine *engine, common::Buffer *b,
@@ -202,10 +203,10 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
     if (cl->n) {
         clang_gutter_render(engine, b, width);
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_CARET);
+            common::buffer_string_append(b, COLOR_CARET);
         common::buffer_append(b, cl->p, cl->n);
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_RESET);
+            common::buffer_string_append(b, COLOR_RESET);
         common::buffer_string_append(b, "\n");
     }
 }
@@ -307,10 +308,10 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
             if (anyfix) {
                 clang_gutter_render(engine, b, width);
                 if (engine->color)
-                    common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+                    common::buffer_string_append(b, COLOR_FIXIT);
                 common::buffer_append(b, fl.p, fl.n);
                 if (engine->color)
-                    common::buffer_string_append(b, DIAG_COLOR_RESET);
+                    common::buffer_string_append(b, COLOR_RESET);
                 common::buffer_string_append(b, "\n");
             }
             goto after_fix;
@@ -337,7 +338,7 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
     if (has && !note)
         engine->last_file = e.index + 1;
     if (engine->color)
-        common::buffer_string_append(b, DIAG_COLOR_BOLD);
+        common::buffer_string_append(b, COLOR_BOLD);
     if (engine->options->diag_nolocation || d->loc == UINT32_MAX)
         ; /* "fatal error: too many errors emitted" has no location */
     else if (has &&
@@ -354,11 +355,9 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
     common::buffer_string_append(b, what);
     common::buffer_string_append(b, ": ");
     if (engine->color)
-        common::buffer_string_append(
-            b, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
+        common::buffer_string_append(b, note ? COLOR_RESET : COLOR_RESET_BOLD);
     if (engine->color && engine->options->diag_style != diag::StyleClang)
-        diag::type_diff_render(
-            b, d, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
+        diag::type_diff_render(b, d, note ? COLOR_RESET : COLOR_RESET_BOLD);
     else
         common::buffer_string_append(b, d->msg);
     if (engine->options->diag_noflag) {
@@ -393,7 +392,7 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
     if (engine->track)
         diag::report_site_text(b, d->track);
     if (engine->color)
-        common::buffer_string_append(b, DIAG_COLOR_RESET);
+        common::buffer_string_append(b, COLOR_RESET);
     common::buffer_string_append(b, "\n");
     *file = e;
     return has && !engine->options->diag_nocaret && !d->no_snippet &&

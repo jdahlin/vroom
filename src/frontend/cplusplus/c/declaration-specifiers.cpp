@@ -550,7 +550,7 @@ declaration_specifiers_clash_report(Context *c, const DeclarationSpecifiers *ds,
                 : "struct");
     next(c);
     if (kw == KW_struct || kw == KW_union || kw == KW_enum) {
-        Attrs a = {};
+        cc::Attrs a = {};
 
         attribute_list_parse(c, &a);
         if (token_is(c, lex::LexTokenIdentifier) && !token_keyword(tok(c)))
@@ -963,7 +963,7 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
                                : kw == KW_union ? AstTypeKind::Union
                                                 : AstTypeKind::Enum;
             uint32_t loc = t->loc, name = 0, ti = 0;
-            Attrs pre = {}, post = {};
+            cc::Attrs pre = {}, post = {};
 
             if (base && !have_named) [[unlikely]] {
                 declaration_specifiers_clash_report(c, ds, base);

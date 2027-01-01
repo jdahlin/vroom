@@ -542,7 +542,7 @@ bool Lowering::ignores_parameters(const CallShape &shape) const
 Value Lowering::block_slot(uint64_t size, uint32_t alignment, Type type,
                            FunctionBuilder &b)
 {
-    uint64_t at = valign_up(block_bytes, alignment);
+    uint64_t at = common::valign_up(block_bytes, alignment);
     block_bytes = at + size;
     return b.slot(size, alignment, static_cast<int64_t>(at), slot_holds(type));
 }

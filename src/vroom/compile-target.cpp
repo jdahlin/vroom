@@ -97,15 +97,15 @@ static bool x86_cpu_find(std::string_view name, X86Features &features)
 {
     for (const auto &row : x86_cpus)
         if (name == row.name)
-            return x86_cpu_features(row.name, &features);
+            return x64::x86_cpu_features(row.name, &features);
     return false;
 }
 
 /* turns `bit` and what follows from it on or off, over what was said before */
 static void x86_feature_set(CompileTarget &found, unsigned bit, bool is_on)
 {
-    x86_feature_apply(&found.features, bit, is_on);
-    const X86Features changed = x86_feature_change(bit, is_on);
+    x64::x86_feature_apply(&found.features, bit, is_on);
+    const X86Features changed = x64::x86_feature_change(bit, is_on);
     X86Features &more = is_on ? found.on : found.off;
     X86Features &less = is_on ? found.off : found.on;
     for (unsigned word = 0; word < X86_FEATURE_WORDS; word++) {
@@ -156,7 +156,7 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
         name.remove_prefix(!name.empty());
         const int bit = x86_feature_of(name);
         if (bit < 0 ||
-            !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
+            !x64::x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
             return refuse(diagnostics, Status::Failed, "unsupported-by-target",
                           {"unknown processor feature", ": '", word, "'"});
         if (!is_said_again(target.features, i))
@@ -169,7 +169,7 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
         x86_feature_set(found, X86_FEATURE_SSE, false);
     }
     found.raw = found.features;
-    x86_features_finish(&found.features, found.disabled);
+    x64::x86_features_finish(&found.features, found.disabled);
     return Status::Ok;
 }
 
@@ -394,7 +394,7 @@ bool processor_feature_known(Architecture architecture, std::string_view name)
     case Architecture::X64: {
         const int bit = x86_feature_of(name);
         return bit >= 0 &&
-               x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit));
+               x64::x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit));
     }
     case Architecture::Wasm32:
     case Architecture::Wasm64:

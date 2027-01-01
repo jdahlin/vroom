@@ -34,10 +34,11 @@ bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
            !e->unit->options->instrument &&
            !codegen_symbol_attributes(e->compile_context, fn)->interrupt &&
            codegen_symbol_attributes(e->compile_context, fn)->preserve ==
-               AstPreserve::Nothing &&
+               cc::AstPreserve::Nothing &&
            !(codegen_symbol_attributes(e->compile_context, fn)->flags &
-             (CcAttributeFlagTailDisable | CcAttributeFlagTailReturnsTwice |
-              CcAttributeFlagOptnone));
+             (cc::CcAttributeFlagTailDisable |
+              cc::CcAttributeFlagTailReturnsTwice |
+              cc::CcAttributeFlagOptnone));
 }
 
 /* function s may be a sibling call's target (as for its attributes) */
@@ -52,7 +53,8 @@ bool em_tail_target_ok(CodegenContext *e, uint32_t s)
         codegen_symbol_attributes(c, s)->ifunc ||
         codegen_symbol_attributes(c, s)->interrupt ||
         (codegen_symbol_attributes(c, s)->flags &
-         (CcAttributeFlagTailReturnsTwice | CcAttributeFlagTailNotCalled)))
+         (cc::CcAttributeFlagTailReturnsTwice |
+          cc::CcAttributeFlagTailNotCalled)))
         return false;
     return !em_tail_returns_twice(e, s);
 }
@@ -66,7 +68,7 @@ bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
     if (target->kind != cc::AstSymbolKind::Function)
         return false;
     return (codegen_symbol_attributes(c, s)->flags &
-            CcAttributeFlagTailReturnsTwice) ||
+            cc::CcAttributeFlagTailReturnsTwice) ||
            codegen_name_returns_twice(target->name);
 }
 

@@ -1,3 +1,4 @@
+#include <array>
 #include <algorithm>
 
 /* pe-options.cpp: the PE linker's GNU ld command line (see the comment below). */
@@ -181,7 +182,7 @@ static uint16_t pe_inputs_machine()
         std::array<uint8_t, 2> bytes{};
         const bool is_read = port::file_read_bytes(fd, bytes.data(), 2) == 2;
         port::file_close(fd);
-        const uint16_t machine = vbytes_load_u16(bytes.data());
+        const uint16_t machine = common::vbytes_load_u16(bytes.data());
         if (is_read && (machine == ImageFileMachineAmd64 ||
                         machine == ImageFileMachineArm64))
             return machine;
@@ -334,7 +335,7 @@ static void pe_def_file_read(const char *path)
         if (semi)
             *semi = 0;
         /* tokens: words, '=', '@N' */
-        const char *tok[16];
+        std::array<const char *, 16> tok;
         int nt = 0;
         for (char *p = line; *p && nt < 16;) {
             while (*p == ' ' || *p == '\t' || *p == '\r')
@@ -342,7 +343,7 @@ static void pe_def_file_read(const char *path)
             if (!*p)
                 break;
             if (*p == '=') {
-                tok[nt++] = "=";
+                tok[static_cast<size_t>(nt++)] = "=";
                 p++;
                 continue;
             }
@@ -355,7 +356,8 @@ static void pe_def_file_read(const char *path)
                 while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '=')
                     p++;
             char c = *p;
-            tok[nt++] = pe_strndup(b, static_cast<size_t>(p - b));
+            tok[static_cast<size_t>(nt++)] =
+                pe_strndup(b, static_cast<size_t>(p - b));
             if (c == '"')
                 p++;
         }
@@ -385,27 +387,30 @@ static void pe_def_file_read(const char *path)
         ld::PeExport e = {.name = nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
-        if (k + 1 < nt && !strcmp(tok[k], "=")) {
-            e.symbol_name = tok[k + 1];
+        if (k + 1 < nt && !strcmp(tok[static_cast<size_t>(k)], "=")) {
+            e.symbol_name = tok[static_cast<size_t>(k + 1)];
             k += 2;
         }
         for (; k < nt; k++) {
-            if (tok[k][0] == '@') {
+            if (tok[static_cast<size_t>(k)][0] == '@') {
                 uint64_t v = 0;
-                if (pe_parse_u64(tok[k] + 1, &v) && v && v < 0x10000)
+                if (pe_parse_u64(tok[static_cast<size_t>(k)] + 1, &v) && v &&
+                    v < 0x10000)
                     e.ordinal = static_cast<uint16_t>(v);
                 else
-                    pe_error("%s: invalid ordinal: %s", path, tok[k]);
-            } else if (!strcasecmp(tok[k], "NONAME"))
+                    pe_error("%s: invalid ordinal: %s", path,
+                             tok[static_cast<size_t>(k)]);
+            } else if (!strcasecmp(tok[static_cast<size_t>(k)], "NONAME"))
                 e.no_name = true;
-            else if (!strcasecmp(tok[k], "DATA"))
+            else if (!strcasecmp(tok[static_cast<size_t>(k)], "DATA"))
                 e.data = true;
-            else if (!strcasecmp(tok[k], "CONSTANT"))
+            else if (!strcasecmp(tok[static_cast<size_t>(k)], "CONSTANT"))
                 e.constant = true;
-            else if (!strcasecmp(tok[k], "PRIVATE"))
+            else if (!strcasecmp(tok[static_cast<size_t>(k)], "PRIVATE"))
                 e.private_ = true;
             else
-                pe_error("%s: invalid export attribute: %s", path, tok[k]);
+                pe_error("%s: invalid export attribute: %s", path,
+                         tok[static_cast<size_t>(k)]);
         }
         if (strchr(e.symbol_name, '.') && e.symbol_name != e.name)
             e.forward_to = e.symbol_name; /* NAME = DLL.FUNC */
@@ -421,7 +426,7 @@ static const char *pe_with_sysroot(const char *p)
 }
 
 /* options lld's MinGW driver accepts and ignores */
-static constexpr const char *const pe_ignored_flags[] = {
+static constexpr auto pe_ignored_flags = std::to_array<const char *>({
     "start-group",
     "end-group",
     "(",
@@ -450,8 +455,8 @@ static constexpr const char *const pe_ignored_flags[] = {
     "no-allow-shlib-undefined",
     "pic-executable",
     nullptr,
-};
-static constexpr const char *const pe_ignored_values[] = {
+});
+static constexpr auto pe_ignored_values = std::to_array<const char *>({
     "plugin",
     "plugin-opt",
     "threads",
@@ -466,7 +471,7 @@ static constexpr const char *const pe_ignored_values[] = {
     "hash-style",
     "dependent-load-flag",
     nullptr,
-};
+});
 
 static bool pe_subsystem_parse(const char *s)
 {
@@ -478,10 +483,11 @@ static bool pe_subsystem_parse(const char *s)
         selected = strlen(s);
     }
     char *n = pe_strndup(s, selected);
-    static const struct {
+    struct Row {
         const char *name;
         uint16_t v;
-    } tab[] = {
+    };
+    static const auto tab = std::to_array<Row>({
         {.name = "windows", .v = ImageSubsystemWindowsGui},
         {.name = "console", .v = ImageSubsystemWindowsCui},
         {.name = "native", .v = ImageSubsystemNative},
@@ -494,7 +500,7 @@ static bool pe_subsystem_parse(const char *s)
         {.name = "efi_runtime_driver", .v = ImageSubsystemEfiRuntimeDriver},
         {.name = "boot_application", .v = ImageSubsystemWindowsBootApplication},
         {.name = "xbox", .v = ImageSubsystemXbox},
-    };
+    });
     for (char *c = n; *c; c++)
         *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
     for (auto i : tab)
@@ -514,11 +520,12 @@ static bool pe_subsystem_parse(const char *s)
 }
 
 /* the options that set one bool of cfg */
-static const struct {
+struct BoolOption {
     const char *name;
     bool *field;
     bool value;
-} pe_bool_options[] = {
+};
+static const auto pe_bool_options = std::to_array<BoolOption>({
     {.name = "gc-sections", .field = &cfg.gc, .value = true},
     {.name = "no-gc-sections", .field = &cfg.gc, .value = false},
     {.name = "verbose", .field = &cfg.verbose, .value = true},
@@ -567,7 +574,7 @@ static const struct {
     {.name = "no-demangle", .field = &cfg.demangle, .value = false},
     {.name = "fatal-warnings", .field = &cfg.fatal_warnings, .value = true},
     {.name = "no-fatal-warnings", .field = &cfg.fatal_warnings, .value = false},
-};
+});
 
 static bool pe_bool_option(const char *a)
 {
@@ -853,24 +860,26 @@ static bool pe_options_parse(int argc, char **argv)
         }
         /* things lld implements that this linker does not (yet): a clear error */
         {
-            static constexpr const char *const unsupported_values[] = {
-                "wrap",
-                "defsym",
-                "delayload",
-                "pdb",
-                "reproduce",
-                "Xlink",
-                "guard-cf",
-                "guard-longjmp",
-                "version-script",
-                "retain-symbols-file",
-                "dependency-file",
-                "lto-emit-asm",
-                "use-temp-file",
-                nullptr,
-            };
+            static constexpr auto unsupported_values =
+                std::to_array<const char *>({
+                    "wrap",
+                    "defsym",
+                    "delayload",
+                    "pdb",
+                    "reproduce",
+                    "Xlink",
+                    "guard-cf",
+                    "guard-longjmp",
+                    "version-script",
+                    "retain-symbols-file",
+                    "dependency-file",
+                    "lto-emit-asm",
+                    "use-temp-file",
+                    nullptr,
+                });
             bool done = false;
-            for (const char *const *u = unsupported_values; *u && !done; u++)
+            for (const char *const *u = unsupported_values.data(); *u && !done;
+                 u++)
                 if ((v = pe_value(argc, argv, &i, *u))) {
                     const char *selected = nullptr;
                     if (a[1] == '-') {
@@ -892,9 +901,11 @@ static bool pe_options_parse(int argc, char **argv)
                 continue;
         }
         bool ignored = false;
-        for (const char *const *f = pe_ignored_flags; *f && !ignored; f++)
+        for (const char *const *f = pe_ignored_flags.data(); *f && !ignored;
+             f++)
             ignored = pe_flag(a, *f);
-        for (const char *const *f = pe_ignored_values; *f && !ignored; f++)
+        for (const char *const *f = pe_ignored_values.data(); *f && !ignored;
+             f++)
             ignored = pe_value(argc, argv, &i, *f) != nullptr;
         if (ignored)
             continue;

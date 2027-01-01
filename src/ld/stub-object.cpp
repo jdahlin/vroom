@@ -4,6 +4,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -39,13 +40,16 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     auto *b = static_cast<uint8_t *>(ld::region_alloc(
         sizeof(ld::ElfFileHeader) + 5 * sizeof(ld::ElfSectionHeader) +
         (n + 2) * sizeof(ld::ElfSymbol) + strsz + 64 + datasz));
-    auto *eh = reinterpret_cast<ld::ElfFileHeader *>(b);
+    auto *eh = common::object_at<ld::ElfFileHeader>(b);
     auto *sh =
-        reinterpret_cast<ld::ElfSectionHeader *>(b + sizeof(ld::ElfFileHeader));
-    auto *sy = reinterpret_cast<ld::ElfSymbol *>(sh + 5);
-    char *str = reinterpret_cast<char *>(sy + n + 2);
+        common::object_at<ld::ElfSectionHeader>(b + sizeof(ld::ElfFileHeader));
+    auto *sy = common::object_at<ld::ElfSymbol>(sh + 5);
+    char *str = common::object_at<char>(sy + n + 2);
     char *shstr = str + strsz;
-    memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
+    const size_t names_offset = sizeof(ld::ElfFileHeader) +
+                                5 * sizeof(ld::ElfSectionHeader) +
+                                (n + 2) * sizeof(ld::ElfSymbol) + strsz;
+    memcpy(eh->e_ident.data(), "\177ELF\2\1\1", 7);
     eh->e_type = 1;
     if (ctx->inputs.x86) {
         eh->e_machine = 62;
@@ -58,20 +62,19 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     /* shstr: "\0.text\0.data\0.symtab\0" in a small separate buffer */
     memcpy(shstr, "\0.text\0.data\0.symtab\0.strtab\0", 30);
     sh[1] = VCC_LITERAL(ld::ElfSectionHeader, .sh_name = 22,
-                        .sh_type = ld::ShtStrtab,
-                        .sh_offset = (uint64_t)(shstr - (char *)b),
+                        .sh_type = ld::ShtStrtab, .sh_offset = names_offset,
                         .sh_size = 30, .sh_addralign = 1);
     sh[2] = VCC_LITERAL(
         ld::ElfSectionHeader, .sh_name = 1, .sh_type = ld::ShtProgbits,
         .sh_flags = ld::ShfAlloc | ld::ShfExecinstr, .sh_addralign = 4);
-    sh[3] = VCC_LITERAL(ld::ElfSectionHeader, .sh_name = 7,
-                        .sh_type = ld::ShtProgbits,
-                        .sh_flags = ld::ShfAlloc | ld::ShfWrite,
-                        .sh_offset = (uint64_t)(shstr + 32 - (char *)b),
-                        .sh_size = datasz, .sh_addralign = 16);
+    sh[3] = VCC_LITERAL(
+        ld::ElfSectionHeader, .sh_name = 7, .sh_type = ld::ShtProgbits,
+        .sh_flags = ld::ShfAlloc | ld::ShfWrite, .sh_offset = names_offset + 32,
+        .sh_size = datasz, .sh_addralign = 16);
     sh[4] = VCC_LITERAL(
         ld::ElfSectionHeader, .sh_name = 13, .sh_type = ld::ShtSymtab,
-        .sh_offset = (uint64_t)((uint8_t *)sy - b),
+        .sh_offset =
+            sizeof(ld::ElfFileHeader) + 5 * sizeof(ld::ElfSectionHeader),
         .sh_size = (n + 2) * sizeof(ld::ElfSymbol), .sh_link = 1, .sh_info = 2,
         .sh_addralign = 8, .sh_entsize = sizeof(ld::ElfSymbol));
     /* the symbol strtab shares section 1 in the real object; here it's separate memory */
@@ -92,7 +95,7 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     auto *o = static_cast<ld::Object *>(ld::region_alloc(sizeof(ld::Object)));
     o->path = "<vroom-stubs>";
     o->file_bytes = b;
-    o->size = static_cast<size_t>(reinterpret_cast<uint8_t *>(shstr) + 32 +
+    o->size = static_cast<size_t>(common::object_at<uint8_t>(shstr) + 32 +
                                   datasz - b);
     o->section_headers = sh;
     o->section_header_count = 5;

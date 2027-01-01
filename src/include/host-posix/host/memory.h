@@ -5,6 +5,7 @@
  * is one of its two implementations (include/host-windows/host/memory.h is
  * the other).  Pages are mapped lazily and not charged until touched.
  */
+#include "common/bytes.h"
 #include <bit>
 #include <stddef.h>
 #include <stdint.h>
@@ -30,6 +31,7 @@ inline void *memory_map(size_t n)
 /* without MAP_FIXED_NOREPLACE (Darwin) `at` is only a hint, which never
    replaces a mapping; the check of the result below rejects another address */
 #ifndef MAP_FIXED_NOREPLACE
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the system's name, a macro elsewhere
 #define MAP_FIXED_NOREPLACE 0
 #endif
 
@@ -119,7 +121,7 @@ inline void memory_advise_huge(void *p, size_t n)
 inline void memory_residency(void *p, size_t n, unsigned char *vec)
 {
 #ifdef __APPLE__
-    mincore(p, n, reinterpret_cast<char *>(vec));
+    mincore(p, n, common::object_at<char>(vec));
 #else
     mincore(p, n, vec);
 #endif

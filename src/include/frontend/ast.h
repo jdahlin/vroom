@@ -21,6 +21,9 @@
 using I128 = common::Int128;
 using U128 = common::UInt128;
 
+namespace cc
+{
+
 struct Cstr {      /* a string literal */
     const char *s; /* bytes, element size each, zero terminated */
     uint32_t n;    /* elements, terminator included */
@@ -37,8 +40,6 @@ struct Label {
     uint8_t addr_taken;
 };
 
-namespace cc
-{
 /* a table's memory from the translation unit's heap, never given back */
 struct HeapTableAllocator {
     cc::Unit *context;
@@ -51,7 +52,6 @@ struct HeapTableAllocator {
 };
 using HeapIndex =
     common::BasicHashIndex<common::IndexSlot, cc::HeapTableAllocator>;
-} // namespace cc
 
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
 inline constexpr uint32_t CcAttributeFlagTailReturnsTwice = 1u << 0;
@@ -190,8 +190,6 @@ struct AstAsmStatement {
  * The types of a unit: what a back end needs to ask a type's size, layout and
  * members (codegen_type_*), apart from the nodes and symbols.
  */
-namespace cc
-{
 struct AstTypeTable {
     cc::Ctype *ty;
     uint32_t nty;
@@ -200,7 +198,6 @@ struct AstTypeTable {
     cc::Tag *tags;
     uint32_t ntag;
 };
-} // namespace cc
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.
@@ -243,4 +240,7 @@ struct Ast {
         *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */
     uint32_t nusym{};
 };
+
+} // namespace cc
+
 #endif

@@ -96,17 +96,17 @@ bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = nullptr;
-    const Attrs *a = nullptr;
+    const cc::Attrs *a = nullptr;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         (e->unit->symbol_flags[s] & CodegenSymbolUsed))
         return false;
     /* fn is supplied by the backend/selector; top also protects an optnone
 	 * caller while a different function body is being inlined. */
-    if ((fn &&
-         (codegen_symbol_attributes(c, fn)->flags & CcAttributeFlagOptnone)) ||
+    if ((fn && (codegen_symbol_attributes(c, fn)->flags &
+                cc::CcAttributeFlagOptnone)) ||
         (e->top_symbol && (codegen_symbol_attributes(c, e->top_symbol)->flags &
-                           CcAttributeFlagOptnone)))
+                           cc::CcAttributeFlagOptnone)))
         return false;
     y = &c->syms[s];
     a = codegen_symbol_attributes(c, s);

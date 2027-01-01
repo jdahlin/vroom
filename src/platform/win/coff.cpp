@@ -22,12 +22,14 @@
  */
 module;
 
+#include <string_view>
 #include <optional>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "obj/obj.h"
 
@@ -42,8 +44,8 @@ namespace obj
 
 static constexpr int CoffEntrySection = 0, CoffEntrySymbol = 1,
                      CoffEntryWeakDefault = 2, CoffEntryFile = 3;
-#define COFF_RELOC_SECTION                                                     \
-    0x80000000u /* CoffRelocation.target: a section's symbol */
+static constexpr uint32_t COFF_RELOC_SECTION =
+    0x80000000u; /* CoffRelocation.target: a section's symbol */
 static constexpr auto COFF_SECTIONS_MAX =
     65279; /* beyond: /bigobj, not written */
 
@@ -273,7 +275,7 @@ static void coff_arm64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
                               "information yet");
             return;
         }
-        word = vbytes_load_u32(x->p);
+        word = common::vbytes_load_u32(x->p);
         common::bytes_store(x->p, word | static_cast<uint32_t>(v >> 2), 4);
         return;
     case RVccCoffImgrel32:
@@ -287,12 +289,12 @@ static void coff_arm64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
         x->type = RVccAbs8;
         break;
     case RAarch64TlsleAddTprelHi12:
-        word = vbytes_load_u32(x->p);
+        word = common::vbytes_load_u32(x->p);
         word |= (static_cast<uint32_t>(v >> 12) & 0xfff) << 10;
         common::bytes_store(x->p, word, 4);
         return;
     case RAarch64TlsleAddTprelLo12Nc:
-        word = vbytes_load_u32(x->p);
+        word = common::vbytes_load_u32(x->p);
         word |= (static_cast<uint32_t>(v) & 0xfff) << 10;
         common::bytes_store(x->p, word, 4);
         return;
@@ -304,7 +306,7 @@ static void coff_arm64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
             obj::elf_error(o, "an offset of over 1 MB from a symbol");
             return;
         }
-        word = vbytes_load_u32(x->p);
+        word = common::vbytes_load_u32(x->p);
         word |= (static_cast<uint32_t>(v) & 3) << 29 |
                 (static_cast<uint32_t>(v >> 2) & 0x7ffff) << 5;
         common::bytes_store(x->p, word, 4);
@@ -406,7 +408,7 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
             return;
         }
         w->symidx[w->symidx_count++] = static_cast<uint32_t>(
-            x - reinterpret_cast<obj::ElfFix *>(o->fixes.base));
+            x - common::object_at<obj::ElfFix>(o->fixes.base));
         return;
     }
     if (b) {
@@ -579,7 +581,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         }
     }
     /* the registered symbols, in order */
-    uint32_t *regs = reinterpret_cast<uint32_t *>(o->regs.base),
+    uint32_t *regs = common::object_at<uint32_t>(o->regs.base),
              weak_defaults = 0;
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t id = regs[r];
@@ -860,7 +862,7 @@ size_t coff_finish(obj::ElfObj *o)
         &o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
     w->symidx = static_cast<uint32_t *>(
         common::region_push(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
-    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     coff_resolve(o, w, &fx[i]);
     if (o->has_err)
@@ -959,7 +961,7 @@ static void coff_section_name(uint8_t *p, const obj::ElfSec *se,
         memcpy(p, t.data(), static_cast<size_t>(k));
         return;
     }
-    static constexpr char b64[] =
+    static constexpr std::string_view b64 =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     p[0] = p[1] = '/';
     for (int i = 0; i < 6; i++)
