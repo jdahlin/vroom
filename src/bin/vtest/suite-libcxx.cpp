@@ -11,6 +11,9 @@
  *
  * NAME.compile.pass.cpp is only compiled, and NAME.compile.fail.cpp is not to compile.  A test that fails has a
  * directive of ours in its first line, `//% xfail bug=#123`, with `when=std:20` when it fails in that edition only.
+ *
+ * The programs are for an ordinary user: no limit on threads and no file's mode holds for root, which a container's
+ * jobs are, so root runs them as `nobody`.
  */
 #include "check.h"
 #include "collector.h"
@@ -224,6 +227,14 @@ bool is_for(const char *text, int edition)
     return true;
 }
 
+constexpr uid_t Nobody = 65534;
+
+/* whether the one who runs the programs has PATH now */
+bool is_handed_over(const char *path)
+{
+    return geteuid() != 0 || chown(path, Nobody, Nobody) == 0;
+}
+
 /* builds and runs it: null, or what went wrong */
 char *failure_of(const LibcxxTest &test, char *directory)
 {
@@ -273,15 +284,23 @@ char *failure_of(const LibcxxTest &test, char *directory)
                 text_format("%s/%.*s", test.directory,
                             static_cast<int>(part.size()), part.data());
             char *to = text_format("%s/%s", directory, strrchr(from, '/') + 1);
-            if (!port::file_copy(from, to))
+            if (!port::file_copy(from, to) || !is_handed_over(to))
                 return text_format("run: it has no %s", from);
         }
     char *log = text_format("%s/log", directory);
     const int fd = port::file_create(log);
-    std::array<char *, 2> command = {image, nullptr};
+    if (!is_handed_over(directory))
+        return text_format("run: cannot give %s to nobody", directory);
+    common::vector<char *> command;
+    if (geteuid() == 0)
+        for (const char *word : {"/usr/bin/setpriv", "--reuid=65534",
+                                 "--regid=65534", "--clear-groups"})
+            command.push_back(text_dup(word));
+    command.push_back(image);
+    command.push_back(nullptr);
     port::ChildProcess child;
     port::ChildExit end;
-    const bool started = port::process_start(image, command.data(), &child,
+    const bool started = port::process_start(command[0], command.data(), &child,
                                              directory, -1, fd, fd);
     port::file_close(fd);
     if (!started)
