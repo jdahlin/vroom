@@ -1,7 +1,7 @@
 /*
  * The CPU and feature macros of x86-64 (x86features) and arm64 (a64features, the same with its own fixture,
  * src/test/a64features): `v++ -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
- * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are baseline.txt;
+ * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are macros.txt;
  * taken once from clang, build-identity macros left out).  Covers every CPU name, ordered enable/disable pairs on four
  * CPUs and every command-line feature on and off in both orders.  The cases run on the pool's threads in one process: the
  * regression test of the shared canonical macros keeping their -dM parameter tokens (they pointed into a job's buffer).
@@ -66,7 +66,7 @@ void load(Context *c)
 {
     size_t n = 0;
     char *text = file_text(
-        text_format("%s/src/test/%s/baseline.txt", c->root, c->name), &n);
+        text_format("%s/src/test/%s/macros.txt", c->root, c->name), &n);
     split_lines(text, &c->baseline);
     text = file_text(
         text_format("%s/src/test/%s/expected.txt", c->root, c->name), &n);
