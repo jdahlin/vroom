@@ -43,14 +43,7 @@ uint32_t dead_values_remove(vir::Function *f)
     uint32_t *uses = f->scratch, *stack = vir::context_get()->auxiliary,
              count = 0, removed = 0;
 
-    for (uint32_t v = 0; v < f->insn_count; v++)
-        uses[v] = 0;
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-            uses[*o]++;
-    }
+    vir::uses_count(f, uses);
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
         if (!uses[v] && value_removable(f, v))
             stack[count++] = v;

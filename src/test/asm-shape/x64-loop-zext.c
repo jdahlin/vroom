@@ -4,7 +4,7 @@
  * not know it and widened it again (`movl %r8d, %r8d`); now every value a br passes
  * in counts (arch/x64/vir/folds.cpp, x64_vir_value_upper_half_is_clear).  `last` is
  * crc_word's (z_crc_t)data: eight `>> 8` leave the high half zero
- * (vir::value_leading_zero_bits).
+ * (vir::value_possible_bits).
  *
  * TARGET: x86_64-linux-gnu
  * NO-MATCH: braid: \tmovl\t%(e\w\w|r\d+d), %\1\n

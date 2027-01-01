@@ -87,7 +87,7 @@ class X64Arguments
 
   private:
     bool group_is_stacked();
-    /* the integer argument registers, and the i-th */
+    /* the integer argument registers, and the next free one */
     uint32_t general_registers() const;
     uint8_t general_register(bool is_small);
     bool skip_empty_groups();
@@ -220,10 +220,9 @@ int x64_vir_register_number(uint8_t r);
 int x64_vir_type_size(vir::Type t);
 void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v);
 int64_t x64_vir_constant_bits(const vir::Insn *i);
+/* signature `sig`, a preserve_none one, is not variadic and has a register for everything it passes */
+bool x64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig);
 /* finds the places of the function's own parameters, once */
-/* signature `sig`, a preserve_none one, is variadic or passes something on the stack
-   for want of a register */
-bool x64_vir_preserve_none_overflows(const vir::Function *f, uint32_t sig);
 void x64_vir_parameters_place(VirbuildContext *builder,
                                     X64VirContext *context);
 /* where param instruction i's value comes in */

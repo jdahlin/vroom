@@ -54,6 +54,18 @@ struct BlockCopy {
             debug_value_make(f->debug_values[i], of(f->debug_values[i].value));
     }
 
+    /* the block's instructions from `from` on but its last, which the caller makes, in the open block */
+    void body_make(uint32_t from)
+    {
+        const uint32_t last = old.first + old.insn_count - 1;
+
+        for (uint32_t v = from; v < last; v++) {
+            debug_values_make(v);
+            value[v - old.first] = ed->insert(renamed(v), v);
+        }
+        debug_values_make(last);
+    }
+
     void debug_value_make(vir::DebugValue d, uint32_t v) const
     {
         vir::Function *f = ed->f;

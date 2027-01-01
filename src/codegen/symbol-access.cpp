@@ -74,8 +74,10 @@ bool codegen_symbol_has_local_name(cc::Unit *c, uint32_t s)
         return false;
     s = codegen_symbol_canonical(c, s);
     const SymbolInfo y = SymbolInfo::of(c, s, false);
-    /* (one of several definitions is chosen by its shown name) */
-    return symbol_is_shown(c, y) && codegen::symbol_defined_here(y) &&
+    /* (one of several definitions is chosen by its shown name.  A variable keeps its name, as with clang and
+       GCC: a program that reaches it directly has the one copy that there is) */
+    return y.kind == cc::AstSymbolKind::Function && symbol_is_shown(c, y) &&
+           codegen::symbol_defined_here(y) &&
            !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce |
                         cc::AstSymbolFlagComdat | cc::AstSymbolFlagThread)) &&
            !y.attributes->alias && !y.attributes->ifunc;

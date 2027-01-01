@@ -1641,17 +1641,12 @@ static bool narrow_value_compare(State *state, const vir::Insn &in, uint32_t cc,
     const vir::Function *f = state->f;
     const uint32_t value = state->resolve(in.a);
     const vir::Type type = f->insns[value].type;
-    unsigned bits = 0;
 
-    if (cc > 9 || in.flags & ~15u)
+    if (cc > 9 || in.flags & ~15u ||
+        (type != vir::Type::I32 && type != vir::Type::I64))
         return false;
-    if (type == vir::Type::I32)
-        bits = static_cast<unsigned>(
-            std::bit_width(vir::value_possible_bits(f, value, 4)));
-    else if (type == vir::Type::I64)
-        bits = 64 - vir::value_leading_zero_bits(f, value, 4);
-    else
-        return false;
+    const auto bits = static_cast<unsigned>(
+        std::bit_width(vir::value_possible_bits(f, value, 4)));
     /* (from 0 to `most` signed and unsigned order are one, so an ordered compare that both ends answer
        alike has that answer) */
     if (bits >= 8 * vir::type_size(type))

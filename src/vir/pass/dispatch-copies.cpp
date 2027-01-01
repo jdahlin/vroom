@@ -77,14 +77,10 @@ bool leads_to_dispatch(vir::Function *f, uint32_t b, uint32_t dispatch)
 
 /* `ways[b]` is 0 for a block that has a value another block reads: every way to that one leads through b (a loop's
    first operation), and with a copy none would */
-void read_elsewhere_exclude(vir::Function *f, common::vector<uint32_t> &ways)
+void read_elsewhere_exclude(vir::Function *f,
+                            const common::vector<uint32_t> &block_of,
+                            common::vector<uint32_t> &ways)
 {
-    common::Owned<common::vector<uint32_t>> block_of;
-
-    block_of.resize(f->insn_count);
-    for (uint32_t b = 0; b < f->block_count; b++)
-        for (uint32_t i = 0; i < f->blocks[b].insn_count; i++)
-            block_of[f->blocks[b].first + i] = b;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = 0; i < f->blocks[b].insn_count; i++) {
             vir::Insn in = f->insns[f->blocks[b].first + i];
@@ -93,6 +89,38 @@ void read_elsewhere_exclude(vir::Function *f, common::vector<uint32_t> &ways)
                 if (*o < f->insn_count && block_of[*o] != b)
                     ways[block_of[*o]] = 0;
         }
+}
+
+/* the block that the end of block b gets a copy of, 0: none */
+uint32_t copied_at(vir::Function *f, uint32_t b, uint32_t dispatch,
+                   const common::vector<uint32_t> &ways)
+{
+    const uint32_t jump = vir::block_terminator(f, b);
+
+    if (!jump || f->insns[jump].op != vir::Op::Br ||
+        (f->blocks[b].flags & vir::VirBlockFlagCold))
+        return 0;
+    const uint32_t to = f->insns[jump].a;
+    /* (the last way left has the block) */
+    if (to == b || ways[to] < 2 || !leads_to_dispatch(f, to, dispatch))
+        return 0;
+    return to;
+}
+
+/* a debugger finds no value of a copied block in another one: which of the copies ran is not known there */
+void debug_values_forget(vir::Function *f,
+                         const common::vector<uint32_t> &block_of,
+                         const common::vector<uint8_t> &copied)
+{
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+
+        if (d.value < f->constant_count || !copied[block_of[d.value]] ||
+            block_of[d.before] == block_of[d.value])
+            continue;
+        d.value = 0;
+        d.constant = vir::Insn{};
+    }
 }
 
 /* block `to` behind the parameters, at the end of the open block instead of `jump` to it */
@@ -106,11 +134,7 @@ void dispatch_make(vir::Editor &ed, uint32_t jump, uint32_t to)
 
     for (uint32_t i = 0; i < old.parameter_count; i++)
         copy.value[i] = f->extra[f->insns[jump].c + i];
-    for (uint32_t v = old.first + old.parameter_count; v < last; v++) {
-        copy.debug_values_make(v);
-        copy.value[v - old.first] = ed.insert(copy.renamed(v), v);
-    }
-    copy.debug_values_make(last);
+    copy.body_make(old.first + old.parameter_count);
     vir::Insn in = f->insns[last];
     const uint32_t count = f->blocks[in.a].parameter_count;
     for (uint32_t i = 0; i < count; i++)
@@ -139,25 +163,35 @@ bool dispatch_copies_run(vir::Function *f, vir::PassContext *ctx)
     ways.resize(blocks);
     for (uint32_t b = 0; b < blocks; b++)
         ways[b] = f->blocks[b].predecessor_count;
-    read_elsewhere_exclude(f, ways);
+    common::Owned<common::vector<uint32_t>> block_of;
+    block_of.resize(f->insn_count);
+    for (uint32_t b = 0; b < blocks; b++)
+        for (uint32_t i = 0; i < f->blocks[b].insn_count; i++)
+            block_of[f->blocks[b].first + i] = b;
+    read_elsewhere_exclude(f, block_of, ways);
+
+    common::Owned<common::vector<uint8_t>> copied;
+    bool any = false;
+    copied.resize(blocks);
+    for (uint32_t b = 0; b < blocks; b++)
+        if (const uint32_t to = copied_at(f, b, dispatch, ways)) {
+            copied[to] = 1;
+            any = true;
+        }
+    if (!any)
+        return false;
+    debug_values_forget(f, block_of, copied);
 
     vir::Editor ed(f);
     for (uint32_t b = 0; b < blocks; b++) {
-        const vir::Block old = f->blocks[b];
+        const uint32_t to = copied_at(f, b, dispatch, ways);
+        if (!to)
+            continue;
+        const uint32_t first = f->blocks[b].first;
         const uint32_t jump = vir::block_terminator(f, b);
-
-        if (!jump || f->insns[jump].op != vir::Op::Br ||
-            (old.flags & vir::VirBlockFlagCold))
-            continue;
-        const uint32_t to = f->insns[jump].a;
-        /* (the last way left has the block) */
-        if (to == b || ways[to] < 2 ||
-            f->blocks[to].first >= ed.old_insn_count ||
-            !leads_to_dispatch(f, to, dispatch))
-            continue;
         ways[to]--;
         ed.block_restart(b);
-        for (uint32_t v = old.first; v < jump; v++)
+        for (uint32_t v = first; v < jump; v++)
             ed.copy(v);
         dispatch_make(ed, jump, to);
     }

@@ -5,8 +5,7 @@
  * FLAGS: -fPIC -fno-semantic-interposition
  * MATCH: calls: bl\s+\.Lshown\$local
  * MATCH: jumps: b\s+\.Lshown\$local
- * MATCH: reads: :lo12:\.Lvariable\$local
- * NO-MATCH: reads: :got
+ * MATCH: reads: :got_lo12:variable
  * MATCH: calls_weak: bl\s+may_be_replaced
  */
 int variable = 4;

@@ -645,6 +645,14 @@ void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
 /* callee (a symbol's address) returns twice: setjmp and the like */
 bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee);
+/* the preserve_none convention in a function: is it one, does it or a call in it have that convention, and has
+   each such signature the registers it needs (`fits`, the target's) */
+struct PreserveNoneUse {
+    bool is_function = false, is_used = false, fits = true;
+};
+PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
+                                           bool (*fits)(const vir::Function *,
+                                                        uint32_t));
 /* why no call of f may be a sibling call (NULL: those in tail position can that no escape of an address in the frame
    comes before, tail_calls_until); d: one byte per instruction, 1 where the instruction is already known to be an
    address in the frame */

@@ -555,17 +555,17 @@ uint32_t virbuild_pass_row(const char *name)
     return row;
 }
 
-/* the instructions left of s when what it calls is inlined and it is
-   optimized, up to the passes that make values of its slots and simplify
-   them, and selects of its diamonds (a minimum is one instruction): a small
-   vector or iterator class's functions are ten times that as the front end
-   builds them */
 struct OptimizedCost {
     uint32_t size =
         UINT32_MAX; /* vir::inline_optimized_cost; UINT32_MAX: it could not be compiled */
     uint32_t time = UINT32_MAX; /* vir::expected_time */
 };
 
+/* the instructions left of s when what it calls is inlined and it is
+   optimized, up to the passes that make values of its slots and simplify
+   them, and selects of its diamonds (a minimum is one instruction): a small
+   vector or iterator class's functions are ten times that as the front end
+   builds them */
 static OptimizedCost virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
     uint32_t made = 0;

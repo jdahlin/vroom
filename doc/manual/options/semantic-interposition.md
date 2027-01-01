@@ -1,34 +1,30 @@
 # Direct calls in a library: `-fno-semantic-interposition`
 
-On Linux, a program can replace a function of a shared library with its own. A library built with `-fPIC` allows for that: it reaches even its own functions and variables through a table. `-fno-semantic-interposition` promises that nobody replaces them, and the library then uses them directly.
+On Linux, a program can replace a function of a shared library with its own. A library built with `-fPIC` allows for that: it calls even its own functions through a table. `-fno-semantic-interposition` promises that nobody replaces them, and the library then calls them directly.
 
 ```cpp
-int table[64];
+[[gnu::noinline]] int digit(char c) { return c - '0'; }
 
-int entry(int i) { return table[i & 63]; }
+int number(const char *text) { return 10 * digit(text[0]) + digit(text[1]); }
 ```
 
 ```sh
-v++ -O2 -fPIC -fno-semantic-interposition -c table.cpp
+v++ -O2 -fPIC -fno-semantic-interposition -c number.cpp
 ```
 
-By default, `entry` looks up the address of `table` first:
+By default, `number` calls `digit` through the table:
 
 ```asm
-andl	$63, %edi
-movq	table@GOTPCREL(%rip), %rcx
-movl	(%rcx,%rdi,4), %eax
+callq	_Z5digitc@PLT
 ```
 
-With the option, it knows where `table` is:
+With the option, it calls `digit` directly:
 
 ```asm
-andl	$63, %edi
-leaq	.Ltable$local(%rip), %rcx
-movl	(%rcx,%rdi,4), %eax
+callq	.L_Z5digitc$local
 ```
 
-Programs that use the library see the same symbols as before. A program that does replace one of them only changes its own calls, and the library keeps using the original.
+Programs that use the library see the same symbols as before. A program that does replace one of the functions only changes its own calls, and the library keeps using the original. Variables aren't affected, because a program can have the library's variable in its own memory.
 
 ## When functions really are replaced
 

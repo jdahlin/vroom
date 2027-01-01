@@ -883,7 +883,7 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
         return !(i->b >> 31);
     case vir::Op::Trunc: /* (the register keeps the i64: its high half) */
         return f->insns[i->a].op == vir::Op::Crc32c64 || /* CRC32Q clears it */
-               vir::value_leading_zero_bits(f, i->a, 24) >= 32;
+               !(vir::value_possible_bits(f, i->a, 24) >> 32);
     case vir::Op::Load:
     case vir::Op::Ext:
         return !(i->flags & vir::VirInsnFlagMs);

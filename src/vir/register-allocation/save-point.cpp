@@ -181,7 +181,8 @@ static bool alloc_returns_without_frame(vir::Allocator *a, uint32_t from)
 void alloc_saving_calls_choose(vir::Allocator *a, uint8_t *saves)
 {
     const vir::Function *f = a->function;
-    const uint32_t frame = a->save_point;
+    /* (linear: the frame is made at the entry, whatever needs it) */
+    const uint32_t frame = a->linear ? 0 : a->save_point;
     uint32_t above = frame;
     bool any = false;
 

@@ -270,13 +270,9 @@ static void alloc_check_clobbers_apply(vir::AllocChecker *c,
 static void alloc_check_kept_apply(vir::AllocChecker *c, uint32_t i,
                                    uint32_t *st)
 {
-    const vir::AllocKept *first = c->out->kept;
-    const vir::AllocKept *end = first + c->out->kept_count;
-    const vir::AllocKept *kept = std::lower_bound(
-        first, end, i,
-        [](const vir::AllocKept &k, uint32_t call) { return k.call < call; });
+    const vir::AllocKept *kept = vir::alloc_kept_find(c->out, i);
 
-    if (kept == end || kept->call != i)
+    if (!kept)
         return;
     vir::RegisterConstraint lost = vir::fix_none();
     for (size_t cl = 0; cl < 2; cl++)

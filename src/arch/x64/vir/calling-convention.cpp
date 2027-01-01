@@ -143,18 +143,18 @@ X64Argument X64Arguments::next()
     return out;
 }
 
-bool x64_vir_preserve_none_overflows(const vir::Function *f, uint32_t sig)
+bool x64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig)
 {
     if (vir::signature_is_variadic(f->extra[sig]))
-        return true;
+        return false;
     X64Arguments arguments(f, sig, false);
     while (arguments.more()) {
         const X64Argument word = arguments.next();
         /* (a record in memory is on the stack in any convention) */
         if (word.reg == vir::VirRegisterNone && !word.object_size)
-            return true;
+            return false;
     }
-    return false;
+    return true;
 }
 
 void x64_vir_parameters_place(VirbuildContext *builder, X64VirContext *context)

@@ -149,23 +149,6 @@ bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
     return answer(b, kind, name, length) != 0;
 }
 
-/* clang's calling conventions vcc does not have: preserve_none,
-   preserve_most and preserve_all on a target without them
-   (claims_preserve_most), so that a header takes its portable branch */
-static bool convention_not_had(const ImplementationDefinedBehavior &b,
-                               const char *name, size_t length)
-{
-    if (length > 7 && !memcmp(name, "clang::", 7))
-        name += 7, length -= 7;
-    if (b.claims_preserve_most)
-        return false;
-    if (length == 13 && !memcmp(name, "preserve_none", 13))
-        return true;
-    if (length == 13 && !memcmp(name, "preserve_most", 13))
-        return true;
-    return length == 12 && !memcmp(name, "preserve_all", 12);
-}
-
 bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length)
 {
@@ -177,8 +160,7 @@ bool gnu_attribute_known_to_clang(const ImplementationDefinedBehavior &b,
 int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                           const char *name, size_t length)
 {
-    if (target_without_musttail(b, "musttail", name, length) ||
-        convention_not_had(b, name, length))
+    if (target_without_musttail(b, "musttail", name, length))
         return 0;
     return frontend::attribute_answer(frontend::AttributeQuery::Gnu,
                                       {name, length}, b.target);
@@ -343,8 +325,7 @@ int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
     auto query = frontend::AttributeQuery::Cxx;
     if (c_attribute)
         query = frontend::AttributeQuery::C;
-    if (target_without_musttail(b, "clang::musttail", operand, length) ||
-        convention_not_had(b, operand, length))
+    if (target_without_musttail(b, "clang::musttail", operand, length))
         return 0;
     return frontend::attribute_answer(query, {operand, length}, b.target);
 }
@@ -400,7 +381,6 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     if (b.x86_64 && o->x86_features)
         b.x86_features = *o->x86_features;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
-    b.claims_preserve_most = !pp::target_is_windows(o->target);
 
     size_t length = strlen(operand);
     if (!strcmp(query, "__has_builtin"))

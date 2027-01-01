@@ -195,12 +195,7 @@ bool unused_allocations_run(vir::Function *f, vir::PassContext *ctx)
     pass.memory = lists;
     pass.uses = pass.memory + values;
     pass.kept = kept;
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-            pass.uses[*o]++;
-    }
+    vir::uses_count(f, pass.uses);
     if (!pass.find())
         return false;
     pass.follow();

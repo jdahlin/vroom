@@ -1,7 +1,7 @@
 /*
  * field-masks: bits put into a word one field after another take one mask of its old value.
  *
- *     a = x & ~3; b = a & ~28; c = b | (k << 2 & 28)       a = x & ~(3 | 28 | 32 | 64)
+ *     a = x & ~3; b = a & ~28; c = b | (k << 2 & 28)       a = x & ~(3 | 28 | 64)
  *     d = c | 32; e = d & ~64; r = e | (s << 6 & 64)   =>  b = a | (k << 2 & 28)
  *                                                          c = b | (s << 6 & 64); r = c | 32
  *
@@ -64,48 +64,9 @@ struct FieldMasks {
     }
 
     /* the bits of v that may be set */
-    uint64_t possible(uint32_t v, uint32_t depth = 0) const
+    uint64_t possible(uint32_t v) const
     {
-        const vir::Insn &in = f->insns[v];
-        const uint64_t all = bits_of(in.type);
-        uint64_t k = 0;
-
-        if (constant(v, &k))
-            return k;
-        if (depth == KNOWN_DEPTH_MAX)
-            return all;
-        switch (in.op) {
-        case vir::Op::And:
-            return possible(in.a, depth + 1) & possible(in.b, depth + 1);
-        case vir::Op::Or:
-        case vir::Op::Xor:
-            return possible(in.a, depth + 1) | possible(in.b, depth + 1);
-        case vir::Op::Shl:
-            if (constant(in.b, &k) && k < 64)
-                return possible(in.a, depth + 1) << k & all;
-            return all;
-        case vir::Op::Lshr:
-            if (constant(in.b, &k) && k < 64)
-                return possible(in.a, depth + 1) >> k;
-            return all;
-        case vir::Op::Trunc:
-            return possible(in.a, depth + 1) & all;
-        case vir::Op::Icmp:
-        case vir::Op::Fcmp:
-            return 1;
-        case vir::Op::Ext:
-            if (is_conversion(in))
-                return possible(in.a, depth + 1) & converted_bits(in);
-            return all;
-        case vir::Op::Load:
-            if ((in.flags & vir::VirInsnFlagMs) ||
-                vir::insn_width_log2(in.flags) == 3)
-                return all;
-            k = (uint64_t{1} << (8U << vir::insn_width_log2(in.flags))) - 1;
-            return k & all;
-        default:
-            return all;
-        }
+        return vir::value_possible_bits(f, v, KNOWN_DEPTH_MAX);
     }
 
     /* v goes on with the chain of its one reader */
@@ -278,13 +239,12 @@ bool field_masks_run(vir::Function *f, vir::PassContext *ctx)
 {
     /* (an unread copy of a value would count as a second reader) */
     vir::dead_values_remove(f);
-    const SumTrees counted = {.f = f, .uses = f->scratch};
     const FieldMasks masks = {.f = f, .uses = f->scratch};
     thread_local std::array<Chain, CHAINS_MAX> chains;
     std::array<uint32_t, CHAINS_MAX> roots = {};
     uint32_t count = 0;
 
-    counted.uses_count();
+    vir::uses_count(f, f->scratch);
     /* the last of a chain comes first; what it goes through starts none */
     for (uint32_t b = f->block_count; b-- > 0;) {
         const vir::Block &k = f->blocks[b];

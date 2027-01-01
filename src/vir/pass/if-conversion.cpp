@@ -246,7 +246,6 @@ struct Pass {
             case vir::Op::Lshr:
             case vir::Op::Ashr:
             case vir::Op::Ext:
-            case vir::Op::Iconst:
             case vir::Op::Trunc:
             case vir::Op::I2p:
             case vir::Op::P2i:
@@ -267,8 +266,8 @@ struct Pass {
             if (resolve(f->insns[q].a) == cond ||
                 resolve(f->insns[q].b) == cond)
                 return false;
-            /* (constants move out of the block, and a compare is made in the whole register) */
-            if (op == vir::Op::Iconst || op == vir::Op::Trunc ||
+            /* (a compare is made in the whole register) */
+            if (op == vir::Op::Trunc ||
                 (op == vir::Op::Ext &&
                  f->insns[resolve(f->insns[q].a)].op == vir::Op::Icmp))
                 continue;

@@ -19,6 +19,7 @@
  * until the next call of the same function on that thread.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "vir/loops.h"
@@ -26,10 +27,15 @@
 namespace vir
 {
 
+/* the blocks from a loop's head to its last */
+struct OpenRange {
+    uint32_t head, end;
+};
+
 struct LoopArrays {
     vir::Loop *l;
     uint32_t *inner, *stk;
-    uint32_t (*rng)[2];
+    OpenRange *open_ranges;
     /* cycles_find: when a block was reached (from 1; 0: not yet), the edge to follow next, the blocks
        on the way, those without a cycle yet, and the result */
     uint32_t *reached, *edge, *way, *open, *cycle;
@@ -48,7 +54,7 @@ static void arrays_init(LoopArrays &t)
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
     t.stk = static_cast<uint32_t *>(
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
-    t.rng = static_cast<uint32_t (*)[2]>(
+    t.open_ranges = static_cast<OpenRange *>(
         port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 8, "vir: loops"));
     for (uint32_t **array : {&t.reached, &t.edge, &t.way, &t.open, &t.cycle})
         *array = static_cast<uint32_t *>(port::vreserve(
@@ -100,13 +106,25 @@ static void cycles_find(const vir::Function *f, LoopArrays &t)
     }
 }
 
+/* the innermost open range is a loop */
+static void range_close(LoopArrays &t, uint32_t *count, uint32_t *loops)
+{
+    OpenRange *open = t.open_ranges;
+    const uint32_t at = --*count;
+
+    t.l[(*loops)++] =
+        VCC_LITERAL(vir::Loop, open[at].head, open[at].end, vir::BLOCK_NONE, 0);
+    if (at)
+        common::keep_max(open[at - 1].end, open[at].end);
+}
+
 static bool ranges_build(vir::Function *f, vir::Loops *lp, LoopArrays &t,
                          bool only_cycles)
 {
     uint32_t n = f->block_count, sp = 0, nl = 0;
 
     arrays_init(t);
-    uint32_t (*st)[2] = t.rng;
+    OpenRange *open = t.open_ranges;
     lp->loops = t.l;
     lp->inner = t.inner;
     lp->count = 0;
@@ -115,7 +133,7 @@ static bool ranges_build(vir::Function *f, vir::Loops *lp, LoopArrays &t,
     if (only_cycles)
         cycles_find(f, t);
     /* phase 1: per head (in block order, so ranges arrive sorted by start) the largest
-	 * back-edge source; the open ranges that end before it go on to it, as they hold b */
+	 * back-edge source; a range that ends gives its end to the one around it, which goes on to it */
     for (uint32_t b = 0; b < n; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t e = vir::BLOCK_NONE;
@@ -129,22 +147,12 @@ static bool ranges_build(vir::Function *f, vir::Loops *lp, LoopArrays &t,
         }
         if (e == vir::BLOCK_NONE)
             continue;
-        while (sp && st[sp - 1][1] < b) {
-            sp--;
-            t.l[nl++] = VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1],
-                                    vir::BLOCK_NONE, 0);
-        }
-        for (uint32_t outer = sp; outer-- > 0 && st[outer][1] < e;)
-            st[outer][1] = e;
-        st[sp][0] = b;
-        st[sp][1] = e;
-        sp++;
+        while (sp && open[sp - 1].end < b)
+            range_close(t, &sp, &nl);
+        open[sp++] = {.head = b, .end = e};
     }
-    while (sp) {
-        sp--;
-        t.l[nl++] =
-            VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1], vir::BLOCK_NONE, 0);
-    }
+    while (sp)
+        range_close(t, &sp, &nl);
     std::sort(t.l, t.l + nl, [](const vir::Loop &x, const vir::Loop &y) {
         return x.head < y.head;
     });

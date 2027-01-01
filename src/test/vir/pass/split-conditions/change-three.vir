@@ -1,7 +1,7 @@
 ; PASSES: canon,split-conditions
 ; CHANGES: yes
 ; EQUIV: @f 3 4 ; @f 5 4 ; @f -3 0 ; @f 0 0 ; @f 7 1
-; the second condition is two itself: another round
+; the second condition is two itself: a block for each
 vir 1
 target x86_64-linux
 sig %s = (int, int) -> int
@@ -44,4 +44,4 @@ b4:
   v5:i64 = mul v0, 3
   ret v5
 }
-; pass split-conditions @f: changed, 10 instructions
+; pass split-conditions @f: changed, 8 instructions

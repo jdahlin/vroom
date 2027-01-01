@@ -16,7 +16,8 @@
  *
  * Cost: per block, a look at each variable and each register; per point, only the locations
  * the walk wrote since the last one, and of the variables those whose value left or came to
- * one of them (kept in a list per value).  Only with -g.
+ * one of them (kept in a list per value).  A call that saves registers itself looks at every
+ * variable.  Only with -g.
  */
 #include <algorithm>
 #include <utility>
@@ -372,24 +373,11 @@ void debug_location_written(Tracker *t, uint32_t l, uint32_t before,
                 debug_run_open(t, v, point, state);
 }
 
-/* the registers that call i saves itself, null: it does not */
-const vir::AllocKept *debug_call_kept(const Tracker *t, uint32_t i)
-{
-    const vir::AllocKept *end = t->out->kept + t->out->kept_count;
-    const vir::AllocKept *kept = std::lower_bound(
-        static_cast<const vir::AllocKept *>(t->out->kept), end, i,
-        [](const vir::AllocKept &k, uint32_t call) { return k.call < call; });
-
-    if (kept == end || kept->call != i)
-        return nullptr;
-    return kept;
-}
-
 /* call i is about to run (Instruction), or has run (After) */
 void debug_call_registers(Tracker *t, uint32_t i, vir::ObservePoint k,
                           uint32_t point, const uint32_t *state)
 {
-    const vir::AllocKept *kept = debug_call_kept(t, i);
+    const vir::AllocKept *kept = vir::alloc_kept_find(t->out, i);
 
     if (!kept)
         return;

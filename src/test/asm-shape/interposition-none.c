@@ -1,5 +1,6 @@
-/* -fno-semantic-interposition: a shared library reaches what it defines and shows itself, by a local label, as clang.  What
- * the linker chooses among several, what is elsewhere and an address in data keep the shown name.
+/* -fno-semantic-interposition: a shared library calls the functions it defines and shows itself, by a local label, as
+ * clang.  A variable keeps its shown name: a program that reaches it directly has a copy, which the library must use too.  So do
+ * what the linker chooses among several, what is elsewhere and an address in data.
  *
  * Why: CPython's configure asks for it on Linux (--enable-optimizations), for libpython's calls of its own functions, each
  * of which went through a stub and the offset table.
@@ -9,8 +10,7 @@
  * FLAGS: -fPIC -fno-semantic-interposition
  * MATCH: calls: call\w*\s+\.Lshown\$local
  * MATCH: jumps: jmp\w*\s+\.Lshown\$local
- * MATCH: reads: \.Lvariable\$local\(%rip\)
- * NO-MATCH: reads: GOTPCREL
+ * MATCH: reads: variable@GOTPCREL
  * MATCH: takes_address: \.Lshown\$local\(%rip\)
  * MATCH: calls_weak: may_be_replaced@PLT
  * MATCH: reads_elsewhere: elsewhere@GOTPCREL

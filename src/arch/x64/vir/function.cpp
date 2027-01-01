@@ -200,30 +200,37 @@ static void vx_target_order_adjust(void *ctx)
             !l->context->walk_state->stack_pointer_needed);
 }
 
-/* whether what is written so far goes to the label (asking for one is no jump: the way may have become a return) */
-static bool x64_label_is_used(const X64LoweringContext *x, uint32_t label)
-{
-    for (const Record &r : common::vspan(x->records, x->record_count))
-        if (r.label == label && r.opcode != X64OpLabel)
-            return true;
-    return false;
-}
-
 /* the end of the code that has the frame: the edge blocks, and the copies of the returns that run without */
 static void vx_frame_blocks_end(X64VirContext *l)
 {
     vx_edge_blocks(l);
     if (l->save_point == vir::BLOCK_NONE)
         return;
-    for (uint32_t b = 0; b < l->function->block_count; b++)
-        if (l->copy_labels[b] &&
-            x64_label_is_used(l->context->x64_context, l->copy_labels[b])) {
+    /* (asking for a label is no jump: the way may have become a return) */
+    const X64LoweringContext *x = l->context->x64_context;
+    common::Owned<common::vector<uint8_t>> used;
+    uint32_t noted = 0;
+    for (uint32_t b = 0; b < l->function->block_count; b++) {
+        if (!l->copy_labels[b])
+            continue;
+        for (; noted < x->record_count; noted++) {
+            const Record &r = x->records[noted];
+            /* (a record of no jump has other things in the field) */
+            if (!r.label || r.label > l->context->walk_state->label_count ||
+                r.opcode == X64OpLabel)
+                continue;
+            if (r.label >= used.size())
+                used.resize(size_t{r.label} + 1);
+            used[r.label] = 1;
+        }
+        if (l->copy_labels[b] < used.size() && used[l->copy_labels[b]]) {
             x64_label(l->context, l->copy_labels[b]);
             l->block_current = b;
             l->drv.mark_depth++;
             virbuild_lower_block(&l->drv, b);
             l->drv.mark_depth--;
         }
+    }
 }
 
 static void vx_target_after_blocks(void *ctx)
@@ -552,11 +559,14 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
 static bool frame_may_be_walked(vir::Function *f)
 {
     common::Owned<common::vector<uint8_t>> derived;
-    bool again =
-        true; /* a parameter of a block in front of the jump to it is derived too */
+    /* a parameter of a block in front of the jump to it is derived too, which takes another round */
+    constexpr uint32_t ROUNDS_MAX = 8;
+    bool again = true;
 
     derived.resize(f->insn_count);
-    while (again) {
+    for (uint32_t round = 0; again; round++) {
+        if (round == ROUNDS_MAX)
+            return true;
         again = false;
         for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
             vir::Insn &in = f->insns[v];
@@ -692,19 +702,12 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     }
     /* preserve_none: the callee keeps rbp alone.  A caller of one, of another convention, saves
        what its own caller expects back. */
-    const bool none = vir::signature_preserves_none(f->extra[f->signature]);
-    bool calls_none = false;
-    bool none_fits =
-        !none || (!ms && !x64_vir_preserve_none_overflows(f, f->signature));
-    for (const auto &insn : common::vspan(f->insns, f->insn_count))
-        if (vir::op_is_call(insn.op) &&
-            vir::signature_preserves_none(f->extra[insn.b])) {
-            calls_none = true;
-            none_fits =
-                none_fits && !x64_vir_preserve_none_overflows(f, insn.b);
-        }
+    const PreserveNoneUse preserve_none =
+        virbuild_preserve_none_use(f, x64_vir_preserve_none_fits);
+    const bool none = preserve_none.is_function;
     /* (r12 is the base of a realigned frame, and an argument) */
-    if (!none_fits || (realigned && (none || calls_none))) {
+    if (!preserve_none.fits || (none && ms) ||
+        (realigned && preserve_none.is_used)) {
         *why = virbuild_failure(VirbuildFailurePreserveNone);
         return false;
     }
@@ -853,7 +856,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
        variable's: a callee-saved register costs its save and restore beside the two moves
        (ackermann's M - 1 across the inner Ack) */
     if (e->unit->options->opt == 0 && !x64_vir_context.has_returns_twice &&
-        !ms && !none && !calls_none && x64_vir_function_has_no_asm(f))
+        !ms && !preserve_none.is_used && x64_vir_function_has_no_asm(f))
         regs.alloc[0] &= ~cs;
     vir::AllocOptions options = {.private_spills =
                                      x64_vir_context.has_returns_twice,
@@ -1050,9 +1053,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         vir::group_kind(f->extra[f->signature + 1]) == vir::VirGroupSret;
     const uint32_t result_pointer_record = e->x64_context->record_count;
     int result_pointer = Rdi;
-    if (ms)
-        result_pointer = Rcx;
     if (result_in_memory) {
+        result_pointer = X64Arguments(f, f->signature, ms).next().reg;
         const CodegenLvalue at = {.kind = CodegenLvalueFrame};
         x64_record_emit_memory(e, X64OpSt, 8, result_pointer, &at, false);
     }
@@ -1109,7 +1111,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
                                 &e->x64_context->record_count);
 
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
-    if (calls_none && !none)
+    if (preserve_none.is_used && !none)
         context->allocation.callee[0] |= X64_PRESERVE_NONE_WRITTEN;
     if (builtin_setjmp && !none) {
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);

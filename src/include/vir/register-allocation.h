@@ -218,6 +218,9 @@ struct AllocOut {
     char error_message[160]; /* why vir_alloc returned false */
 };
 
+/* the registers that call i saves itself, null: it does not */
+const AllocKept *alloc_kept_find(const AllocOut *out, uint32_t i);
+
 /* tuning and tests */
 struct AllocOptions {
     uint64_t pool; /* live-in pool limit in words (0: the reservation) */

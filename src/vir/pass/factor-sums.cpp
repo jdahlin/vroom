@@ -41,7 +41,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
         {}; /* (root, block) */
     uint32_t tree_count = 0;
 
-    sums.uses_count();
+    vir::uses_count(f, f->scratch);
     /* the roots, last first (a root claims its interior nodes before they are looked at) */
     for (uint32_t b = f->block_count; b-- > 0;) {
         for (uint32_t v = f->blocks[b].first + f->blocks[b].insn_count;

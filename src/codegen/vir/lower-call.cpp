@@ -2298,6 +2298,7 @@ void virbuild_ecx_free(CodegenContext *e)
     context->lowering_slots.release(), context->lowering_spills.release(),
         context->lowering_labels.release(), context->lowering_uses.release(),
         context->lowering_saves.release(), context->lowering_jumps.release(),
+        context->tail_calls_until.release(),
         context->lowering_edge_labels.release(),
         context->lowering_edge_written.release(),
         context->lowering_layout.release();

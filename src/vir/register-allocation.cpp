@@ -21,6 +21,16 @@ namespace vir
 
 /* an invoke's `proj`s are the first instructions of its normal successor,
    which only it reaches: that block need not be laid out next */
+const AllocKept *alloc_kept_find(const AllocOut *out, uint32_t i)
+{
+    const AllocKept *end = out->kept + out->kept_count;
+    const AllocKept *kept = std::lower_bound(
+        static_cast<const AllocKept *>(out->kept), end, i,
+        [](const AllocKept &k, uint32_t call) { return k.call < call; });
+
+    return kept != end && kept->call == i ? kept : nullptr;
+}
+
 static bool alloc_invoke_proj_first(const vir::Function *f, uint32_t i)
 {
     uint32_t c = f->insns[i].a;

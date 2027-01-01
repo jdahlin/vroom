@@ -242,9 +242,6 @@ struct ImplementationDefinedBehavior {
        clang::musttail: on x86-64 Linux, where Skia's and skcms's stages were
        checked to compile to jumps */
     bool claims_musttail = false;
-    /* [ext:gnu_attributes] whether the target has preserve_most and
-       preserve_all (not Windows x64 or WebAssembly) */
-    bool claims_preserve_most = true;
     /* [temp.explicit]/12 [impl.clang]: an explicit instantiation
        declaration does not stop an inline function's implicit
        instantiation; clang emits one only when optimizing (to inline it):

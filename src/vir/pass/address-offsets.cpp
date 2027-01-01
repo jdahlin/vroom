@@ -62,12 +62,7 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t found = 0;
     int64_t k = 0;
 
-    memset(uses, 0, f->insn_count * sizeof *uses);
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-            uses[*o]++;
-    }
+    vir::uses_count(f, uses);
     /* uses: those that are no such index */
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block &block = f->blocks[b];

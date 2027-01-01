@@ -31,6 +31,6 @@ It's worth trying for a program made of many C files that share variables. CPyth
 
 ## When a shared library has the variable
 
-The program still works. When it starts, the system copies the variable into the program, and the library uses that copy. This fails for a library that was built to use its own variable directly, for example with [`-fno-semantic-interposition`](semantic-interposition.md) or protected visibility: then the two no longer see the same variable. Leave the option out for a program that uses variables of such a library.
+The program still works. When it starts, the system copies the variable into the program, and the library uses that copy. This fails for a library that was built to use its own variable directly, for example with protected [visibility](visibility.md): then the two no longer see the same variable. Leave the option out for a program that uses variables of such a library.
 
 The option changes nothing in code for shared libraries (`-fPIC`). `-fno-direct-access-external-data` is the default, and also makes a program at a [fixed address](pie.md) look up the variables.

@@ -1436,7 +1436,7 @@ uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
 bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
 {
     const RecordRegisterMask kept =
-        RB(31) - (e->is_preserve_none ? RB(29) : RB(19));
+        RB(31) - (e->function_is_preserve_none ? RB(29) : RB(19));
     const A64Record *in = e->records;
 
     rawp = e->raw.p;

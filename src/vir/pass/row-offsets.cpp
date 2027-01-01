@@ -83,15 +83,7 @@ bool row_offsets_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t first = blocks;
     Row row = {};
 
-    for (uint32_t v = 0; v < f->insn_count; v++)
-        uses[v] = 0;
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        for (const uint32_t *o = nullptr;
-             (o = vir::operand_iterator_next(&it));)
-            uses[*o]++;
-    }
+    vir::uses_count(f, uses);
     for (uint32_t b = 0; b < blocks && first == blocks; b++) {
         const vir::Block &k = f->blocks[b];
         for (uint32_t i = k.first; i < k.first + k.insn_count; i++)

@@ -1014,9 +1014,9 @@ static bool x64_end_is_reached(const CodegenContext *e)
     return false;
 }
 
-/* whether code that has the frame follows record k, a return or a tail call */
+/* whether code that has the frame follows record k, a return or a tail call; `at_entry`: all code has it */
 static bool x64_frame_goes_on(const CodegenContext *e, uint32_t k,
-                              bool end_reached)
+                              bool end_reached, bool at_entry)
 {
     const X64LoweringContext *context = e->x64_context;
 
@@ -1024,7 +1024,7 @@ static bool x64_frame_goes_on(const CodegenContext *e, uint32_t k,
         return true;
     for (k++; k < context->record_count; k++)
         if (context->records[k].opcode != X64OpLabel)
-            return context->records[k].opcode != X64OpFrameless;
+            return at_entry || context->records[k].opcode != X64OpFrameless;
     return false;
 }
 
@@ -1860,15 +1860,17 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 x64_return_append(e, b);
                 break;
             }
-            x64_return_in_body_append(e, b, s, frame, cfi,
-                                      epilogue_has_rows &&
-                                          x64_frame_goes_on(e, k, end_reached));
+            x64_return_in_body_append(
+                e, b, s, frame, cfi,
+                epilogue_has_rows &&
+                    x64_frame_goes_on(e, k, end_reached, at_entry));
             break;
         case X64OpTailcall:
-            x64_tail_call_append(e, b, i, s, frame, cfi,
-                                 epilogue_has_rows &&
-                                     x64_frame_goes_on(e, k, end_reached),
-                                 wsaves, framed);
+            x64_tail_call_append(
+                e, b, i, s, frame, cfi,
+                epilogue_has_rows &&
+                    x64_frame_goes_on(e, k, end_reached, at_entry),
+                wsaves, framed);
             break;
         case X64OpCall:
             if (target_is_win64(c) &&

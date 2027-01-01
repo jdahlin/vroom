@@ -71,6 +71,39 @@ Template:
 
 ## Entries
 
+### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
+- **Symptom**: a program sets a variable of a shared library, and the library's own functions read the old value.  x86-64 and
+  arm64, every level, with `-fPIC -fno-semantic-interposition` (CPython's `--enable-shared`).
+- **Reduced**: library `int var = 3; int get(void) { return var; }`, program without `-fPIC` `var = 5; return get();`: 3, with
+  clang and gcc 5.
+- **Root cause**: the option was taken to be about every symbol.  A copy relocation moves a variable into the program whatever
+  the library was promised; only a function stays where it is.
+- **Why nothing caught it**: the shape test asked for the wrong code; no test ran a program with such a library.
+- **Fix and test**: `codegen_symbol_has_local_name` takes functions alone; `asm-shape/interposition-none.c` and `-a64.c` (`reads`),
+  which fail without it.
+- **Class**: new: a promise about one kind of symbol used for another.
+- **Structure**: none known.
+
+### 2027-01-01 A `preserve_none` function returns its first argument, not the address of its result
+- **Symptom**: `%rax` is `%rdi` after a call of a `preserve_none` function that returns a large structure.  x86-64, every level.
+- **Reduced**: `asm-shape/x64-preserve-none-result.c`.
+- **Root cause**: the register of the address was written down twice, in the walk over the arguments and as `%rdi` in the prologue.
+- **Why nothing caught it**: the ABI test returns such a structure, but neither its callers by clang nor ours read `%rax` after the call.
+- **Fix and test**: the prologue asks `X64Arguments`; the test fails without it.
+- **Class**: new: one fact of a convention in two places.
+- **Structure**: each place of a convention is asked of the one walk that knows it.
+
+### 2027-01-01 `field-masks` keeps bits that a later mask clears
+- **Symptom**: a word of bit-fields with a wrong bit, where an i32 is shifted by its width or more.  Seen in VIR alone: C leaves
+  such a shift undefined.
+- **Reduced**: `vir/pass/field-masks/keep-never-shift-past-width.vir`.
+- **Root cause**: the pass had its own copy of the question which bits of a value may be set, without VIR's rule that a count is
+  taken modulo the width.
+- **Why nothing caught it**: no fixture had such a shift, and the random programs did not find one.
+- **Fix and test**: one `value_possible_bits` (`vir/facts.cpp`) for 32 and 64 bits; the test fails without the count's check.
+- **Class**: new: a fact about values computed twice.
+- **Structure**: what is known of a value is in `vir/facts.cpp` alone.
+
 ### 2026-12-31 Rust: a constant named as an argument has the value of another one
 - **Symptom**: with `const A: usize = 3; const B: usize = 5;` a `Size<B>` is a `Size<3>`, at every level: a wrong number, or
   valid code refused with "expected `Me<4>`, found `Me<N>`".

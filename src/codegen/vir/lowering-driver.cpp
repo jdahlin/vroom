@@ -433,11 +433,29 @@ void virbuild_lower_body(VirbuildLowering *d)
         t->after_blocks(d->ctx);
 }
 
+PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
+                                           bool (*fits)(const vir::Function *,
+                                                        uint32_t))
+{
+    PreserveNoneUse use;
+
+    use.is_function = vir::signature_preserves_none(f->extra[f->signature]);
+    use.is_used = use.is_function;
+    use.fits = !use.is_function || fits(f, f->signature);
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (vir::op_is_call(in.op) &&
+            vir::signature_preserves_none(f->extra[in.b])) {
+            use.is_used = true;
+            use.fits = use.fits && fits(f, in.b);
+        }
+    return use;
+}
+
 /* what an escape in a block reaches: every block behind it, from its first instruction on */
 static void virbuild_escapes_spread(const vir::Function *f,
                                     common::vector<uint32_t> &until)
 {
-    common::vector<uint32_t> waiting;
+    common::Owned<common::vector<uint32_t>> waiting;
 
     for (uint32_t b = 0; b < f->block_count; b++)
         if (until[b] != UINT32_MAX)

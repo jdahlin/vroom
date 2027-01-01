@@ -1,0 +1,38 @@
+; PASSES: field-masks
+; CHANGES: no
+; EQUIV: @f 255 7 ; @f 0 6 ; @f -1 2
+; a shift by 33 is one by 1: the value put in has bit 2, which the next mask clears
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = shl v3, 33
+  v5:i32 = and v2, -3
+  v6:i32 = or v5, v4
+  v7:i32 = and v6, -5
+  v8:i64 = ext.4u v7
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = shl v3, 33
+  v5:i32 = and v2, -3
+  v6:i32 = or v5, v4
+  v7:i32 = and v6, -5
+  v8:i64 = ext.4u v7
+  ret v8
+}

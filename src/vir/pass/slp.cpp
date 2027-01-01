@@ -83,11 +83,7 @@ uint32_t *slp_begin(Slp *slp, vir::Function *f)
         static_cast<uint32_t *>(calloc(f->insn_count, sizeof(uint32_t)));
     if (!uses)
         return nullptr;
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        while (const uint32_t *o = vir::operand_iterator_next(&it))
-            uses[*o]++;
-    }
+    vir::uses_count(f, uses);
     slp->uses = uses;
     slp->escaped = vir::alias::slots_escaping(f);
     return uses;

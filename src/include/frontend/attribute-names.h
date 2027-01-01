@@ -718,6 +718,11 @@ constexpr int64_t attribute_answer(AttributeQuery query,
        the attribute is known without it too) */
     if (name == "musttail" && (target == 4 || target == 5))
         return 0;
+    /* (Windows and WebAssembly, targets 3 to 6: vcc does not have these conventions there, where the
+       attribute is an error, so a header takes its portable branch) */
+    if (target >= 3 && (name == "preserve_none" || name == "preserve_most" ||
+                        name == "preserve_all"))
+        return 0;
     if (name == "external_source_symbol")
         return 20230206;
     return 1;

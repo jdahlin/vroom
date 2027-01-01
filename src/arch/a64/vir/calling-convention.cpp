@@ -279,7 +279,7 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
             }
             if (vir::group_align_log2(w1) >= 4) {
                 al = 16;
-                if (!darwin && (ngr & 1) && in_registers)
+                if (!none && !darwin && (ngr & 1) && in_registers)
                     ngr++;
             }
             if (in_registers && ngr + n <= registers) {

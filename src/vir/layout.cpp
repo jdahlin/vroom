@@ -412,10 +412,11 @@ uint32_t layout_order(vir::Function *f, const vir::Loops *lp,
     }
     for (uint32_t p = 0; p < colds; p++)
         order[hot + p] = cold[p];
-    for (uint32_t p = 0; p < n; p++)
-        position[order[p]] = p;
-    if (reorder)
+    if (reorder) {
+        for (uint32_t p = 0; p < n; p++)
+            position[order[p]] = p;
         hot = SeldomLast(state, position).place(f, hot);
+    }
     for (uint32_t p = 0; p < n; p++)
         position[order[p]] = p;
     return hot;
