@@ -425,8 +425,7 @@ bool FormatCallClient::report(const frontend::FormatFinding &finding)
     diag::Fixit fix = {
         .b = marked[0].b, .e = marked[0].e, .s = finding.fix, .app = 0};
     auto fixes = common::vspan(&fix, *finding.fix ? 1 : 0);
-    /* (the message is formatted here: its id by the text it came from) */
-    diag::next_id = diag::format_id_find(finding.message);
+    diag::next_id = finding.id;
     bool on = false;
     if (source.isvia && !whole) {
         /* clang: the warning at the argument (or the format argument), the

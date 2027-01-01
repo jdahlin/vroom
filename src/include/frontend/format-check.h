@@ -21,6 +21,8 @@ namespace frontend
    specification's bytes [begin, end) are marked beside it */
 struct FormatFinding {
     static constexpr uint32_t none = UINT32_MAX;
+    /* clang's name of it */
+    const char *id = "";
     const char *group = "format";
     const char *message = "";
     uint32_t begin = 0;

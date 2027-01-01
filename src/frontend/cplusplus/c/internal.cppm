@@ -1295,25 +1295,9 @@ inline bool target_is_windows(const Unit *c)
     return pp::target_is_windows(c->o->target);
 }
 void attribute_merge(Attrs *to, const Attrs *from);
-/* flow.c: reach.c */
-struct ReachState {
-    Context *c;
-    uint8_t *lab; /* label reached, from first */
-    uint32_t first, nlab;
-    bool changed;
-    bool brk, cont; /* the innermost loop/switch: reached by break/continue */
-    bool sw_in;     /* the innermost switch: its condition reached */
-    bool sw_const;  /* ... with a constant condition */
-    I128 sw_val;
-    bool sw_hit;         /* ... that some case matches */
-    bool live_ret, fake; /* a reachable return; a reachable noreturn call */
-};
-int reach_condition_constant(ReachState *f, uint32_t n);
-bool reach_is_noreturn(ReachState *f, uint32_t e);
-bool reach_case_matches(ReachState *f, uint32_t n, I128 v);
-bool reach_has_default(ReachState *f, uint32_t n);
-int reach_body_falls_off(Context *c, uint32_t body, uint32_t first_label);
-void uninitialized_check(Context *c, uint32_t body, uint32_t first_label);
+/* flow-warnings.cpp: -Wreturn-type, -Winvalid-noreturn, -Wuninitialized */
+void flow_warn(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
+               uint32_t first_label, bool returns_value);
 /* fmt.c */
 uint32_t format_check_attribute(Context *c, uint32_t fs);
 uint32_t typedef_sugar_expression(Context *c, uint32_t n);
@@ -1405,9 +1389,6 @@ void translation_unit_parse(Context *c);
 uint32_t instrument_functions(Context *c, uint32_t fn, uint32_t body);
 void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0);
 void function_body_fold(Context *c, uint32_t sym0, uint32_t node0);
-void return_type_check(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
-                       uint32_t lab0, int k);
-bool switch_is_enum_covered(Context *c, const Node *sw);
 /* type-name.c, layout-check.c */
 const char *tyname(Context *c, AstQualifiedType t);
 void layout_check(Context *c);

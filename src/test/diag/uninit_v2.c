@@ -1,4 +1,3 @@
-/* diag-differs: flow.c misses -Wsometimes-uninitialized in these shapes (#2173) */
 /* D8.5: -Wuninitialized and -Wsometimes-uninitialized: the definite use, the edge that
    leaves the variable uninitialized ('if', '&&', '?:', a loop's exit, a case), the fix-it
    by type (0, 0.0, '\0', NULL), its own initialization; what is not tracked */

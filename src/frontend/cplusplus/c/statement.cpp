@@ -798,6 +798,8 @@ uint32_t asm_statement_parse(Context *c, bool toplevel)
         heap_allocate(c, (clob.size() + 1) * sizeof(uint32_t)));
     std::ranges::copy(clob, a->clob);
     a->nlabel = labs.size();
+    if (a->nlabel)
+        c->uv_any |= (c->uv_any & 1) << 3; /* (as a goto) */
     a->labels = static_cast<uint32_t *>(
         heap_allocate(c, (labs.size() + 1) * sizeof(uint32_t)));
     std::ranges::copy(labs, a->labels);
@@ -1422,7 +1424,7 @@ uint32_t statement_parse(Context *c)
             statement_for_semicolon_expect(c, cnd);
             c->for_head = false;
             if (!token_is(c, lex::LexTokenRightParen))
-                step = expr(c);
+                c->cnd++, step = expr(c), c->cnd--;
             token_expect_close(c, lex::LexTokenRightParen, open, step);
         }
         recovery_pop(c, &r);
@@ -1621,6 +1623,7 @@ uint32_t statement_parse(Context *c)
             uint32_t e = conversion_decay(c, expr(c));
 
             token_expect_semicolon(c, "after goto statement");
+            c->uv_any |= (c->uv_any & 1) << 3; /* (as another goto) */
             return statement_new(c, AstNodeKind::GotoIndirect, loc, e, 0, 0);
         }
         if (!token_is(c, lex::LexTokenIdentifier))

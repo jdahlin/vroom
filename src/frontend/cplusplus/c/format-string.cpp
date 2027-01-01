@@ -125,7 +125,8 @@ class Checker
     bool read_amount(Amount &amount);
     bool read();
     void read_length();
-    bool warn(const char *group, uint32_t byte, const char *message);
+    /* about the specification */
+    bool warn(FormatFinding finding);
     Next unknown_conversion();
     Next check_amount(const Amount &amount, bool is_precision);
     void check_flags();
@@ -220,7 +221,10 @@ bool Checker::read()
     if (ended()) {
         s.end = at;
         if (client.is_written(s.begin, s.end))
-            warn("format", s.begin, "incomplete format specifier");
+            warn({.id = "warn_printf_incomplete_specifier",
+                  .group = "format",
+                  .message = "incomplete format specifier",
+                  .byte = s.begin});
         return false;
     }
     s.conversion_at = at;
@@ -229,13 +233,11 @@ bool Checker::read()
     return s.conversion != 0 && client.is_written(s.begin, s.end);
 }
 
-bool Checker::warn(const char *group, uint32_t byte, const char *message)
+bool Checker::warn(FormatFinding finding)
 {
-    return client.report({.group = group,
-                          .message = message,
-                          .begin = s.begin,
-                          .end = s.end,
-                          .byte = byte});
+    finding.begin = s.begin;
+    finding.end = s.end;
+    return client.report(finding);
 }
 
 /* (clang takes its argument as used: without "n$", the first) */
@@ -251,7 +253,10 @@ Checker::Next Checker::unknown_conversion()
     else
         snprintf(message.data(), message.size(),
                  "invalid conversion specifier '%c'", c);
-    warn("format-invalid-specifier", s.conversion_at, message.data());
+    warn({.id = "warn_format_invalid_conversion",
+          .group = "format-invalid-specifier",
+          .message = message.data(),
+          .byte = s.conversion_at});
     uint32_t argument = 0;
     if (s.position != none)
         argument = s.position;
@@ -292,7 +297,10 @@ Checker::Next Checker::check_amount(const Amount &amount, bool is_precision)
         snprintf(message.data(), message.size(),
                  "'%s' specified field %s is missing a matching 'int' argument",
                  written, what);
-        warn("format", byte, message.data());
+        warn({.id = "warn_printf_asterisk_missing_arg",
+              .group = "format",
+              .message = message.data(),
+              .byte = byte});
         return Next::Stop;
     }
     use(argument);
@@ -310,7 +318,8 @@ Checker::Next Checker::check_amount(const Amount &amount, bool is_precision)
     snprintf(message.data(), message.size(),
              "field %s should have type 'int', but argument has type %s", what,
              type.data());
-    client.report({.group = "format",
+    client.report({.id = "warn_printf_asterisk_wrong_type",
+                   .group = "format",
                    .message = message.data(),
                    .begin = s.begin,
                    .end = s.end,
@@ -328,9 +337,13 @@ void Checker::check_flags()
         uint32_t byte = s.width.begin;
         if (s.width.star != none)
             byte++;
-        warn("format", byte,
-             "field width used with 'n' conversion specifier, resulting in "
-             "undefined behavior");
+        warn(
+            {.id = "warn_printf_nonsensical_optional_amount",
+             .group = "format",
+             .message =
+                 "field width used with 'n' conversion specifier, resulting in "
+                 "undefined behavior",
+             .byte = byte});
     }
     if (s.has_precision() &&
         !std::string_view("diouxXbBaAeEfFgGsDOU").contains(c)) {
@@ -341,7 +354,10 @@ void Checker::check_flags()
                  "precision used with '%c' conversion specifier, resulting in "
                  "undefined behavior",
                  c);
-        warn("format", byte, message.data());
+        warn({.id = "warn_printf_nonsensical_optional_amount",
+              .group = "format",
+              .message = message.data(),
+              .byte = byte});
     }
     char plain = c;
     if (c == 'C')
@@ -355,14 +371,21 @@ void Checker::check_flags()
                  "flag '%c' results in undefined behavior with '%c' conversion "
                  "specifier",
                  flag_character(flag)[0], c);
-        warn("format", s.flags[flag], message.data());
+        warn({.id = "warn_printf_nonsensical_flag",
+              .group = "format",
+              .message = message.data(),
+              .byte = s.flags[flag]});
     }
     if (s.has(Space) && s.has(Plus))
-        warn("format", s.flags[Space],
-             "flag ' ' is ignored when flag '+' is present");
+        warn({.id = "warn_printf_ignored_flag",
+              .group = "format",
+              .message = "flag ' ' is ignored when flag '+' is present",
+              .byte = s.flags[Space]});
     if (s.has(Zero) && s.has(Minus))
-        warn("format", s.flags[Zero],
-             "flag '0' is ignored when flag '-' is present");
+        warn({.id = "warn_printf_ignored_flag",
+              .group = "format",
+              .message = "flag '0' is ignored when flag '-' is present",
+              .byte = s.flags[Zero]});
 }
 
 void Checker::check_length()
@@ -378,7 +401,11 @@ void Checker::check_length()
              static_cast<int>(s.length.size()), s.length.data(), s.conversion);
     bool long_long = (s.length == "L" || s.length == "q") &&
                      std::string_view("diouxXbBnDOU").contains(s.conversion);
-    if (warn("format", s.length_at, message.data()) && long_long)
+    if (warn({.id = "warn_format_nonsensical_length",
+              .group = "format",
+              .message = message.data(),
+              .byte = s.length_at}) &&
+        long_long)
         client.suggest_long_long(s.length_at);
 }
 
@@ -500,7 +527,8 @@ void Checker::mismatch(uint32_t argument, const FormatOperand &operand,
     snprintf(message.data(), message.size(),
              "format specifies type %s but the argument has %stype %s",
              answer.expected.data(), underlying, type.data());
-    client.report({.group = "format",
+    client.report({.id = "warn_format_conversion_argument_type_mismatch",
+                   .group = "format",
                    .message = message.data(),
                    .begin = s.begin,
                    .end = s.end,
@@ -517,8 +545,10 @@ Checker::Next Checker::check_argument()
         argument = next_argument++;
     if (argument >= call.arguments) {
         if (!positional)
-            warn("format-insufficient-args", s.conversion_at,
-                 "more '%' conversions than data arguments");
+            warn({.id = "warn_printf_insufficient_data_args",
+                  .group = "format-insufficient-args",
+                  .message = "more '%' conversions than data arguments",
+                  .byte = s.conversion_at});
         return Next::Stop;
     }
     use(argument);
@@ -533,7 +563,8 @@ Checker::Next Checker::check_argument()
                  "using '%.*s' format specifier, but argument has boolean "
                  "value",
                  static_cast<int>(s.end - s.begin), call.text.data() + s.begin);
-        client.report({.group = "format",
+        client.report({.id = "warn_format_bool_as_character",
+                       .group = "format",
                        .message = message.data(),
                        .begin = s.begin,
                        .end = s.end,
@@ -558,9 +589,13 @@ Checker::Next Checker::check()
     if (order == Order::Unknown)
         order = mine;
     if (order != mine) {
-        warn("format", s.conversion_at,
-             "cannot mix positional and non-positional arguments in format "
-             "string");
+        warn(
+            {.id = "warn_format_mix_positional_nonpositional_args",
+             .group = "format",
+             .message =
+                 "cannot mix positional and non-positional arguments in format "
+                 "string",
+             .byte = s.conversion_at});
         return Next::Stop;
     }
     if (check_amount(s.width, false) == Next::Stop ||
@@ -590,7 +625,8 @@ void Checker::run()
     for (uint32_t i = 0; i < call.arguments; i++) {
         if (used[i / 64] >> (i % 64) & 1)
             continue;
-        client.report({.group = "format-extra-args",
+        client.report({.id = "warn_printf_data_arg_not_used",
+                       .group = "format-extra-args",
                        .message = "data argument not used by format string",
                        .begin = 0,
                        .end = static_cast<uint32_t>(call.text.size()),

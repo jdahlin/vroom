@@ -37,7 +37,9 @@ return_type.c:18:51: warning: non-void function does not return a value [-Wretur
       = help: 'g10' returns 'int': end it with a return statement
 return_type.c:19:41: warning: non-void function does not return a value in all control paths [-Wreturn-type]
    19 | int g11(int x) { x ? abort() : (void)0; }
-      |                                         ^
+      |                  ~                      ^ (2) 'g11' ends here without a return
+      |                  |
+      |                  (1) 'x' is false
       = help: 'g11' returns 'int': end it with a return statement
 return_type.c:21:35: warning: non-void function does not return a value [-Wreturn-type]
    21 | int g13(int x) { if (0) return 1; }

@@ -648,7 +648,8 @@ char *slug_make(const char *format, const common::vector<char *> &used)
     }
 }
 
-/* the ids the sources set themselves: `->id = "name"` */
+/* the ids the sources set themselves: `->id = "name"`, `next_id = "name"`, and
+   `.id = "name"` of a finding both front ends' code makes */
 void explicit_ids(Context &c, common::vector<char *> *ids)
 {
     for (int i = 0; i < std::ssize(c.tree); i++) {
@@ -658,7 +659,8 @@ void explicit_ids(Context &c, common::vector<char *> *ids)
             continue;
         const char *end = f.text + f.size;
         for (const char *p = f.text; p + 8 < end; p++) {
-            if (memcmp(p, "->id = \"", 8))
+            if (memcmp(p, "->id = \"", 8) && memcmp(p, "t_id = \"", 8) &&
+                memcmp(p, "{.id = \"", 8))
                 continue;
             const char *w = p + 8;
             const char *e = word_end(w, end);
