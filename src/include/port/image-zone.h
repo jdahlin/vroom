@@ -76,6 +76,9 @@ inline void *(*zone_reserve)(size_t bytes) = nullptr;
 [[nodiscard]] const char *zone_write(const char *path, const void *about,
                                      size_t about_size, const void *stack_used);
 
+/* ... `about` alone, where nothing can be written: it says why */
+bool zone_refuse(const char *path, const void *about, size_t about_size);
+
 /* A file of zone_write, opened: about its content, which is there until it is
    loaded or closed */
 struct ZoneFile {

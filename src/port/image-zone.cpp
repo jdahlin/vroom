@@ -61,6 +61,7 @@ constexpr size_t hole_pages = 8;
 
 struct FileHead {
     uint64_t magic;
+    uint64_t file_size; /* (one that was cut short has pages that fault) */
     uint64_t about_size;
     uint64_t data_words, thread_words, stretches;
 };
@@ -381,11 +382,12 @@ const char *zone_write(const char *path, const void *about, size_t about_size,
     if (!is_read)
         return "cannot read /proc/self/pagemap";
 
-    const FileHead head = {.magic = file_magic,
-                           .about_size = about_size,
-                           .data_words = data.size(),
-                           .thread_words = thread.size(),
-                           .stretches = stretches.size()};
+    FileHead head = {.magic = file_magic,
+                     .file_size = 0,
+                     .about_size = about_size,
+                     .data_words = data.size(),
+                     .thread_words = thread.size(),
+                     .stretches = stretches.size()};
     const size_t about_room = common::align_up_power(about_size, 8);
     size_t offset = sizeof head + about_room +
                     (data.size() + thread.size()) * sizeof(Word) +
@@ -400,6 +402,7 @@ const char *zone_write(const char *path, const void *about, size_t about_size,
         s.offset = offset;
         offset += s.size;
     }
+    head.file_size = offset;
 
     common::OwnedBuffer text;
     common::buffer_format_append(text.get(), "%s.%d", path, getpid());
@@ -430,6 +433,29 @@ const char *zone_write(const char *path, const void *about, size_t about_size,
     return "cannot write the file";
 }
 
+bool zone_refuse(const char *path, const void *about, size_t about_size)
+{
+    const FileHead head = {.magic = file_magic,
+                           .file_size = sizeof head + about_size,
+                           .about_size = about_size,
+                           .data_words = 0,
+                           .thread_words = 0,
+                           .stretches = 0};
+    common::OwnedBuffer text;
+    common::buffer_format_append(text.get(), "%s.%d", path, getpid());
+    const int file =
+        open(text.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (file < 0)
+        return false;
+    bool is_written = write_at(file, &head, sizeof head, 0) &&
+                      write_at(file, about, about_size, sizeof head);
+    is_written = close(file) == 0 && is_written;
+    if (is_written && rename(text.data(), path) == 0)
+        return true;
+    unlink(text.data());
+    return false;
+}
+
 bool zone_file_open(const char *path, ZoneFile &file)
 {
     file.descriptor = open(path, O_RDONLY | O_CLOEXEC);
@@ -449,7 +475,8 @@ bool zone_file_open(const char *path, ZoneFile &file)
     FileHead head = {};
     if (file.bytes)
         memcpy(&head, file.bytes, sizeof head);
-    if (head.magic != file_magic || head.about_size > file.size - sizeof head) {
+    if (head.magic != file_magic || head.file_size != file.size ||
+        head.about_size > file.size - sizeof head) {
         zone_file_close(file);
         return false;
     }
@@ -524,6 +551,11 @@ void zone_release(void * /*p*/)
 size_t zone_bytes_of(const void * /*p*/)
 {
     return 0;
+}
+bool zone_refuse(const char * /*path*/, const void * /*about*/,
+                 size_t /*about_size*/)
+{
+    return false;
 }
 const char *zone_write(const char * /*path*/, const void * /*about*/,
                        size_t /*about_size*/, const void * /*stack_used*/)
