@@ -2,7 +2,9 @@
  * fields.cpp: the fields of the slots, by what reads and writes them.
  *
  * Accesses that overlap are a group, which becomes one value or several (Group):
- *   - integers within 8 bytes, written whole as well as in parts, are one mixed field
+ *   - integers within 8 bytes, written whole as well as in parts, are one mixed field, unless what is
+ *     written whole is a constant or was put together of two halves (an object zeroed in one store, whose
+ *     fields a loop then counts in: a merge at every step would be all that is left of it)
  *     (std::optional's engaged byte, stored as a byte and copied as a word; a pair's second int
  *     read from a copy of the pair, Stockfish's ExtMove): its carrier is i64 if it spans more
  *     than 4 bytes, else i32; a narrower store at byte d of it merges in as
@@ -181,14 +183,19 @@ struct Group {
                 return false;
         return true;
     }
-    /* two of the accesses write the same bytes */
+    /* two of the accesses write the same bytes, and the wider one is best kept whole: it is read,
+       or what it stores is not taken apart for nothing */
     bool is_written_twice() const
     {
         for (uint32_t i = 0; i < count; i++)
-            for (uint32_t k = 0; k < i; k++)
-                if (at(i).written && at(k).written &&
-                    vir::alias::overlap(at(i).range, at(k).range))
+            for (uint32_t k = 0; k < i; k++) {
+                const Field &a = at(i), &b = at(k);
+                const Field &wider = a.range.size > b.range.size ? a : b;
+                if (a.written && b.written &&
+                    (wider.written_solid || wider.read) &&
+                    vir::alias::overlap(a.range, b.range))
                     return true;
+            }
         return false;
     }
     /* the first access's bytes are one value, and the others parts of it */
@@ -377,6 +384,23 @@ static bool is_zero(const vir::Insn &in)
     return in.op == vir::Op::Iconst && !in.b && !in.c;
 }
 
+/* the parts of integer v are there without a shift or a mask: a constant, or two halves put together */
+static bool is_in_parts(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if (in.op == vir::Op::Iconst)
+        return true;
+    if (in.op != vir::Op::Or || in.type != vir::Type::I64)
+        return false;
+    const vir::Insn *low = &f->insns[in.a], *high = &f->insns[in.b];
+    if (low->op == vir::Op::Shl)
+        std::swap(low, high);
+    return low->op == vir::Op::Ext && !(low->flags & vir::VirInsnFlagMs) &&
+           high->op == vir::Op::Shl &&
+           f->insns[high->b].op == vir::Op::Iconst && f->insns[high->b].b == 32;
+}
+
 uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
 {
     uint32_t nf = 0, nm = 0;
@@ -435,6 +459,9 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         if (in->op == vir::Op::Store) {
             used = f->insns[in->b].type;
             g.written = true;
+            g.written_solid |= !is_in_parts(f, in->b);
+        } else {
+            g.read = true;
         }
         g.stays |= (in->flags & vir::VirInsnFlagVol) != 0;
         g.has_double |= used == vir::Type::F64;

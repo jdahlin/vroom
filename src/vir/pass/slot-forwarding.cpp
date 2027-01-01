@@ -24,6 +24,18 @@
  *     itself when the load is only a call's argument word, as a call takes either),
  *     the pointer of a stored p2i (a class with a pointer in it, copied as integers).
  *
+ * A copy of a slot whose bytes the table has, every one, is a store of each value (from -O2): a
+ * small class made on the stack for a call that is inlined and copies it on, as in push_back(P{a, b}).
+ * The copy reads several fields at once, which the processor cannot do before the stores of the
+ * fields have reached the cache, some 15 cycles.
+ *
+ *     store.4 $s, v0                     store.4 $s, v0
+ *     store.4 $s+4, v1              =>   store.4 $s+4, v1
+ *     memcpy p, $s, 8                    store.4 p, v0
+ *                                        store.4 p+4, v1
+ *
+ * The slot's own stores stay when its address escapes (to the call that makes the vector larger).
+ *
  * A p2i whose value is only call arguments is its pointer too: the walker's call words are i64,
  * and promotion reads a stored pointer back as one.
  *
@@ -31,6 +43,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <bit>
 #include "../vir-internal.h"
 #include "port/reserve.h"
 #include "vir/alias.h"
@@ -76,6 +89,15 @@ enum class CallUses : uint8_t {
 
 constexpr uint32_t ENTRIES_MAX = 64; /* per table: the oldest goes beyond it */
 constexpr uint64_t POOL_BYTES = 1ull << 32;
+constexpr uint32_t COPIES_MAX = 256; /* of a function */
+constexpr uint32_t COPY_STORES_MAX = 8;
+
+/* a memcpy that becomes stores, by offset */
+struct Copy {
+    uint32_t insn = 0, count = 0;
+    std::array<uint32_t, COPY_STORES_MAX> value = {};
+    std::array<uint8_t, COPY_STORES_MAX> offset = {}, width_log2 = {};
+};
 
 struct State {
     uint8_t *escaped; /* per slot */
@@ -90,6 +112,7 @@ struct State {
 };
 
 thread_local State state;
+thread_local std::array<Copy, COPIES_MAX> copies;
 
 /* *p reserved unless an earlier job already did (one that failed between two reservations
    leaves the rest unset, for the next job on the thread) */
@@ -244,6 +267,46 @@ void pointer_bitcasts_split(vir::Function *f, vir::PassContext *ctx)
     ed.finish();
 }
 
+/* each copy becomes its stores */
+void copies_replace(vir::Function *f, uint32_t copy_count)
+{
+    vir::Editor ed(f);
+    uint32_t next = 0;
+
+    for (uint32_t b = 0; b < f->block_count && next < copy_count; b++) {
+        const vir::Block old = f->blocks[b];
+        const uint32_t end = old.first + old.insn_count;
+
+        if (copies[next].insn < old.first || copies[next].insn >= end)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t i = old.first; i < end; i++) {
+            if (next == copy_count || copies[next].insn != i) {
+                ed.copy(i);
+                continue;
+            }
+            const Copy &copy = copies[next++];
+            const vir::Insn in = f->insns[i];
+            for (uint32_t k = 0; k < copy.count; k++) {
+                uint32_t align = vir::insn_align_log2(in.flags);
+                if (copy.offset[k])
+                    align = std::min<uint32_t>(
+                        align, static_cast<uint32_t>(
+                                   std::countr_zero(copy.offset[k])));
+                ed.insert(vir::Insn{.op = vir::Op::Store,
+                                    .type = vir::Type::Void,
+                                    .flags = static_cast<uint16_t>(
+                                        copy.width_log2[k] | align << 4),
+                                    .a = vir::address_past(ed, ed.resolve(in.a),
+                                                           copy.offset[k], i),
+                                    .b = ed.resolve(resolve(copy.value[k]))},
+                          i);
+            }
+        }
+    }
+    ed.finish();
+}
+
 class Table
 {
   public:
@@ -288,6 +351,30 @@ class Table
                 entries[i].range.size == r.size)
                 return &entries[i];
         return nullptr;
+    }
+    /* the stores that memcpy i is, of the slot bytes r; false: not every byte is known, or one store
+       has all of them */
+    bool copy_find(const vir::alias::SlotRange &r, uint32_t i, Copy *copy) const
+    {
+        *copy = Copy{.insn = i};
+        for (uint64_t at = 0; at < r.size;) {
+            const Entry *next = nullptr;
+            for (uint32_t k = 0; k < size && !next; k++)
+                if (!entries[k].zero_bytes && entries[k].range.slot == r.slot &&
+                    entries[k].range.offset ==
+                        r.offset + static_cast<int64_t>(at))
+                    next = &entries[k];
+            if (!next || copy->count == COPY_STORES_MAX ||
+                next->range.size > r.size - at)
+                return false;
+            copy->value[copy->count] = next->value;
+            copy->offset[copy->count] = static_cast<uint8_t>(at);
+            copy->width_log2[copy->count] =
+                static_cast<uint8_t>(std::countr_zero(next->range.size));
+            copy->count++;
+            at += next->range.size;
+        }
+        return copy->count > 1;
     }
     /* whether a zero fill still holds 0 in every byte of r */
     bool zero(const vir::alias::SlotRange &r) const
@@ -338,11 +425,12 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     using vir::slot_forwarding::Entry;
     using vir::slot_forwarding::state;
     uint64_t pool_used = 0, removed = 0, zeros = 0;
+    uint32_t copy_count = 0;
     std::array<Entry, vir::slot_forwarding::ENTRIES_MAX> scratch;
 
     /* what there is to do: a load of a slot (forwarding), a pointer stored (its loads may be
        call words) or a p2i */
-    bool slot_loads = false, pointer_words = false;
+    bool slot_loads = false, pointer_words = false, slot_copies = false;
     uint32_t any_slot = 0;
     int64_t any_offset = 0;
 
@@ -352,12 +440,15 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         if (in.op == vir::Op::Load &&
             vir::alias::slot_address(f, in.a, &any_slot, &any_offset))
             slot_loads = true;
+        else if (in.op == vir::Op::Memcpy &&
+                 vir::alias::slot_address(f, in.b, &any_slot, &any_offset))
+            slot_copies = ctx->simplifies_after && !ctx->for_size;
         else if (in.op == vir::Op::P2i ||
                  (in.op == vir::Op::Store &&
                   f->insns[in.b].type == vir::Type::Ptr))
             pointer_words = true;
     }
-    if (!slot_loads && !pointer_words)
+    if (!slot_loads && !pointer_words && !slot_copies)
         return false;
     if (!vir::cfg_build(f))
         return false;
@@ -438,6 +529,18 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 removed++;
                 continue;
             }
+            vir::alias::SlotRange from = {};
+            int64_t copied = 0;
+            if (slot_copies && vir::alias::memcpy_length(f, in, &copied) &&
+                copy_count < vir::slot_forwarding::COPIES_MAX &&
+                vir::alias::slot_address(f, in->b, &from.slot, &from.offset) &&
+                !(f->slot[from.slot].flags & vir::VirSlotFlagPinned) &&
+                copied <= vir::slot_forwarding::ZERO_FILL_BYTES_MAX) {
+                from.size = static_cast<uint64_t>(copied);
+                if (t.copy_find(from, i,
+                                &vir::slot_forwarding::copies[copy_count]))
+                    copy_count++;
+            }
             bool slot = vir::alias::slot_access(f, in, &r);
             bool vol = in->flags & vir::VirInsnFlagVol;
 
@@ -500,7 +603,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 state.pool[pool_used++] = t.entries[i];
         }
     }
-    if (!removed && !zeros)
+    if (!removed && !zeros && !copy_count)
         return false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         uint32_t *p = nullptr;
@@ -511,7 +614,9 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         while ((p = vir::operand_iterator_next(&it)))
             *p = vir::slot_forwarding::resolve(*p);
     }
-    ctx->changes += removed + zeros;
+    ctx->changes += removed + zeros + copy_count;
+    if (copy_count)
+        vir::slot_forwarding::copies_replace(f, copy_count);
     if (zeros) {
         if (!vir::canon(f))
             return true;
