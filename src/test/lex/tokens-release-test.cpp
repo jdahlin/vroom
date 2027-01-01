@@ -114,6 +114,28 @@ int main(int argc, char **argv)
         remove(changed_path);
         remove(fifo_path);
     }
+    {
+        /* a file with digit separators: its copy with other tokens has the
+           cached file's own bytes, and they come back for the copy too */
+        FILE *out = fopen(kept_path, "wb");
+        if (!out)
+            return fail("the file with separators is not written");
+        for (int i = 0; i < 600; i++)
+            fprintf(out, "int separated_%d = 1'000;\n", i);
+        if (fclose(out))
+            return fail("the file with separators is not written");
+        const lex::File *plain = lex::file_get(kept_path, strlen(kept_path));
+        if (!plain)
+            return fail("the file with separators is not read");
+        const lex::File *joined = lex::file_digit_separators_join(plain, {});
+        if (joined == plain)
+            return fail("the separators were not joined");
+        lex::cache_contents_release();
+        if (!lex::file_bytes_need(joined) || joined->text_lost ||
+            memcmp(joined->src, "int separated_0 = 1'000;\n", 25) != 0)
+            return fail("the bytes of a file with separators were lost");
+        remove(kept_path);
+    }
     /* its bytes went too, and are read again from the file */
     const char *text_at = first->src;
     lex::file_bytes_need(first);

@@ -1,0 +1,14 @@
+{
+  "name": "index-cpp-tests",
+  "version-date": "2026-12-30",
+  "description": "index-cpp, 350 C++17 programs in one source file, each checked against a checksum: built at -O0 to -O3 and run",
+  "homepage": "https://github.com/kostya/index-cpp",
+  "license": "MIT",
+  "supports": "linux",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    }
+  ]
+}
