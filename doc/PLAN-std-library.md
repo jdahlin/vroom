@@ -51,7 +51,7 @@ that counts its own headers too.
 A third library, chosen with `-stdlib=vroom`.  The default does not change until SL9.
 
 ### Binary interface: our own
-Proposed: everything is in an inline namespace of ours (`std::__v1`), with our own layouts and our own run-time library.
+Decided by the owner, 2027-01-01: everything is in an inline namespace of ours (`std::__v1`), with our own layouts and our own run-time library.
 A call into an object built with libc++ that passes a `std::string` then fails to link, instead of crashing.  (A `std` type that is only
 returned, or a member of a class, is not in the symbol's name and is not caught.)
 
@@ -180,9 +180,8 @@ more than half of libc++'s instructions there, or LLVM's files gain under 5 %, t
 - **The back end is next.**  With the minimal library, 65 % of index-cpp's `-O0` instructions come after the front end.
 
 ## For the owner to decide
-1. **Our own binary interface**, which rules out prebuilt C++ libraries?  Proposed: yes.
-2. **C++17 as the oldest edition?**  Proposed: yes; C++11 and C++14 would bring back the old forms of every constraint.
-3. **May a program see names it did not include** once there is an image?  Proposed: yes, with a warning that names the
+1. **C++17 as the oldest edition?**  Proposed: yes; C++11 and C++14 would bring back the old forms of every constraint.
+2. **May a program see names it did not include** once there is an image?  Proposed: yes, with a warning that names the
    missing header.  It is conforming, and it builds programs like index-cpp; the warning keeps them portable.  The danger is a program with
    `using namespace std` and a name of its own such as `size` or `byte`, which becomes ambiguous; there the name that was not
    included has to lose.

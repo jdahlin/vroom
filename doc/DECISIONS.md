@@ -33,6 +33,13 @@ move here.  Change a row only when the owner changes the decision.
 | 2026-12-30 | One front end for C and C++: the old C code goes into `frontend/cplusplus`, is adopted, adjusted or replaced by common routines, with SQLite measured at each replacement | started: [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md) |
 | 2026-12-29 | Link-time optimization, as good as gcc's, clang's and MSVC's; CPython is the first program | started: [PLAN-lto.md](PLAN-lto.md) |
 
+## The C++ standard library
+
+| Date | Decision | Today |
+|---|---|---|
+| 2027-01-01 | Our own headers are to replace libc++'s, made to compile fast.  They follow the standard strictly and use every freedom it leaves for speed; common things may move into the compiler as extensions | planned: [PLAN-std-library.md](PLAN-std-library.md) |
+| 2027-01-01 | The library has its own binary interface, not libc++'s: a C++ library with `std` types in its interface has to be built with ours | planned |
+
 ## Rules from finished plans
 
 Written in plans that were followed; the plans do not say who set them.
