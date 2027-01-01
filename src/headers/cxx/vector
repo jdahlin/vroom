@@ -40,7 +40,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
 
     // [vector.cons].  Where a constructor makes objects, another one is done before: when one throws, ~vector ends what
     // is there, [first, last), and no guard is needed
-    _VXX_CONSTEXPR20 vector() noexcept(noexcept(_Al())) : __a()
+    _VXX_CONSTEXPR20 vector() noexcept(__is_nothrow_constructible(_Al)) : __a()
     {
     }
     _VXX_CONSTEXPR20 explicit vector(const _Al &__al) noexcept : __a(__al)
@@ -112,8 +112,17 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     _VXX_CONSTEXPR20 ~vector()
     {
         if (__first) {
-            __end_at(__first);
-            __give_back();
+            if constexpr (!__is_plain<_Al> || !__is_trivially_destructible(_Tp))
+                __end_at(__first);
+            if constexpr (__is_storage_plain)
+                if (!__builtin_is_constant_evaluated()) {
+                    __builtin_operator_delete(
+                        __first, static_cast<size_t>(__limit - __first) *
+                                     sizeof(_Tp));
+                    return;
+                }
+            if constexpr (__asks_allocator)
+                __give_back();
         }
     }
 
@@ -489,14 +498,12 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         __is_plain<_Al> && __is_trivially_copyable(_Tp) && __is_pointer(_It) &&
         __is_same(__remove_cv(__remove_pointer(_It)), _Tp);
 
-    _VXX_CONSTEXPR20 _Tp *__new(size_t __n)
-    {
-        if constexpr (__is_plain<_Al>)
-            return __a.allocate(__n);
-        else
-            return __v1::__to_address(
-                allocator_traits<_Al>::allocate(__a, __n));
-    }
+    // whether the storage is what operator new gives without an alignment: nobody sees an allocator asked for it.  (In a
+    // constant expression only std::allocator may ask for it, [expr.const])
+    static constexpr bool __is_storage_plain =
+        __is_plain<_Al> && alignof(_Tp) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+    static constexpr bool __asks_allocator =
+        !__is_storage_plain || __cplusplus >= 202002L;
     _VXX_CONSTEXPR20 void __give_back() noexcept
     {
         if constexpr (__is_pointer(pointer))
@@ -510,10 +517,21 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     {
         if (!__n)
             return;
-        if (__n > max_size())
-            __v1::__throw_length_error("vector");
-        __first = __last = __new(__n);
-        __limit = __first + __n;
+        if constexpr (__is_storage_plain)
+            if (!__builtin_is_constant_evaluated()) {
+                if (__n > __most)
+                    __v1::__throw_length_error("vector");
+                __first = __last = static_cast<_Tp *>(
+                    __builtin_operator_new(__n * sizeof(_Tp)));
+                __limit = __first + __n;
+                return;
+            }
+        if constexpr (__asks_allocator) {
+            if (__n > max_size())
+                __v1::__throw_length_error("vector");
+            __first = __last = __v1::__allocate(__a, __n);
+            __limit = __first + __n;
+        }
     }
     _VXX_CONSTEXPR20 void __free() noexcept
     {

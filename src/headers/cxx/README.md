@@ -77,3 +77,5 @@ than it should be is a fault of the compiler to look into, not something to live
 9. An iterator of elements that lie side by side is a pointer, which costs no class.  `++v.begin()` is then ill-formed, and
    programs write it, so the compiler takes `++` and `--` of a pointer that one of our functions returns.
 10. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.
+    The standard deleter is not called either: `__deletes_plainly<_Dp>`.  Both are false for a program's specialization, and
+    the deleter's for a class that only its deleter may delete.

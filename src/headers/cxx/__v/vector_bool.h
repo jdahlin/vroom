@@ -91,7 +91,7 @@ template <class _Al> class vector<bool, _Al>
     using reverse_iterator = __v1::reverse_iterator<iterator>;
     using const_reverse_iterator = __v1::reverse_iterator<const_iterator>;
 
-    _VXX_CONSTEXPR20 vector() noexcept(noexcept(_Al())) : __a()
+    _VXX_CONSTEXPR20 vector() noexcept(__is_nothrow_constructible(_Al)) : __a()
     {
     }
     _VXX_CONSTEXPR20 explicit vector(const _Al &__al) noexcept : __a(__al)

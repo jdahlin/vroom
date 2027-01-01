@@ -256,7 +256,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class deque
     using const_reverse_iterator = __v1::reverse_iterator<const_iterator>;
 
     // [deque.cons]
-    deque() noexcept(noexcept(_Al())) : __a()
+    deque() noexcept(__is_nothrow_constructible(_Al)) : __a()
     {
     }
     explicit deque(const _Al &__al) noexcept : __a(__al)

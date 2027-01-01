@@ -369,7 +369,7 @@ union __target {
 struct __target_type {
     // a copy of what is in `from` to `to`; without a `to`, the end of it
     void (*__manage)(__target *__to, __target *__from);
-    const void *(*__type)() noexcept; // its type_info
+    const void *__type; // its type_info
 };
 template <class _Fn>
 inline constexpr bool __is_held =
@@ -391,19 +391,16 @@ template <class _Fn> void __manage_target(__target *__to, __target *__from)
             delete __f;
     }
 }
-template <class _Fn> const void *__type_of_target() noexcept
-{
-#ifdef __cpp_rtti
-    return &typeid(_Fn);
-#else
-    return nullptr;
-#endif
-}
 template <class _Fn>
 inline constexpr __target_type __target_of = {
     (__is_held<_Fn> && __is_trivially_copyable(_Fn)) ? nullptr
                                                      : &__manage_target<_Fn>,
-    &__type_of_target<_Fn>};
+#ifdef __cpp_rtti
+    &typeid(_Fn)
+#else
+    nullptr
+#endif
+};
 
 template <class> class function;
 template <class _Tp> inline constexpr bool __is_function_object = false;
@@ -534,7 +531,7 @@ template <class _Rp, class... _Args> class function<_Rp(_Args...)>
 #ifdef __cpp_rtti
     const type_info &target_type() const noexcept
     {
-        return __of ? *static_cast<const type_info *>(__of->__type())
+        return __of ? *static_cast<const type_info *>(__of->__type)
                     : typeid(void);
     }
     template <class _Tp> _Tp *target() noexcept

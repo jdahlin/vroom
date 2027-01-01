@@ -17,6 +17,8 @@ inline constexpr bool __only_qualifies =
     (!__is_class(_Ep) || __is_same(__remove_cv(_Up), __remove_cv(_Ep)));
 
 template <class _Tp> struct default_delete {
+    using __primary =
+        void; // (not a program's specialization, [namespace.std]/2)
     constexpr default_delete() noexcept = default;
     template <class _Up, enable_if_t<__is_convertible(_Up *, _Tp *), int> = 0>
     _VXX_CONSTEXPR20 default_delete(const default_delete<_Up> &) noexcept
@@ -42,6 +44,18 @@ template <class _Tp> struct default_delete<_Tp[]> {
                       "the type is complete [unique.ptr.dltr.dflt1]/4");
         delete[] __p;
     }
+};
+
+// whether a deleter is the standard's own for one object, and what it does can be done without it: a class may have made
+// it a friend, for a destructor or an operator delete that is private
+template <class _Dp, class = void>
+inline constexpr bool __deletes_plainly = false;
+template <class _Tp>
+inline constexpr bool __deletes_plainly<
+    default_delete<_Tp>, typename default_delete<_Tp>::__primary> =
+    __requires(_Tp * __p)
+{
+    delete __p;
 };
 
 template <class _Tp, class _Dp, class = void> struct __pointer_of {
@@ -168,13 +182,19 @@ template <class _Tp, class _Dp = default_delete<_Tp>> class unique_ptr
                                              : __is_convertible(_Ep2, _Dp)),
                     int> = 0>
     _VXX_CONSTEXPR20 unique_ptr(unique_ptr<_Up, _Ep2> &&__x) noexcept
-        : __p(__x.release()), __d(static_cast<_Ep2 &&>(__x.__d))
+        : __p(__x.__p), __d(static_cast<_Ep2 &&>(__x.__d))
     {
+        __x.__p = typename unique_ptr<_Up, _Ep2>::pointer();
     }
     _VXX_CONSTEXPR20 ~unique_ptr()
     {
-        if (__p != nullptr)
+        if constexpr (__deletes_plainly<_Dp>) {
+            static_assert(sizeof(_Ep) > 0,
+                          "the type is complete [unique.ptr.dltr.dflt]/4");
+            delete __p;
+        } else if (__p != nullptr) {
             __d(__p);
+        }
     }
     _VXX_CONSTEXPR20 unique_ptr &operator=(unique_ptr &&__x) noexcept
     {
