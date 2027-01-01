@@ -1,2 +1,9 @@
 #pragma once
 #include <__v/chrono.h>
+#if __cplusplus >= 202002L
+#include <__v/time_text.h>
+#define _VXX_HAS_TIME
+#ifdef _VXX_HAS_FORMAT
+#include <__v/time_formatter.h>
+#endif
+#endif

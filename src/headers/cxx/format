@@ -692,6 +692,9 @@ template <class _Ch>
 void __format_one(__format_sink<_Ch> &, const __format_value<_Ch> &,
                   const __format_spec &, const __format_value<_Ch> *__args,
                   size_t, const locale *);
+// the value of a width or precision that is an argument
+template <class _Ch>
+int __format_size_of(const __format_value<_Ch> *__args, size_t, int __index);
 template <class _Ch>
 void __format_all(__format_sink<_Ch> &, basic_string_view<_Ch>,
                   basic_format_args<basic_format_context<__format_out<_Ch>, _Ch>>,
@@ -1024,4 +1027,8 @@ _VXX_FORMAT(wchar_t, wformat_string, wformat_context)
 
 } // namespace __v1
 } // namespace std
+#define _VXX_HAS_FORMAT
+#ifdef _VXX_HAS_TIME
+#include <__v/time_formatter.h>
+#endif
 #endif

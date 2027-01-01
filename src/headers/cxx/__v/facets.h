@@ -162,7 +162,7 @@ void __read_time(basic_streambuf<_Ch> &, const locale &, __iostate &, ::tm *,
                  const _Ch *, const _Ch *);
 template <class _Ch>
 void __write_time(basic_streambuf<_Ch> &, const ::tm *, char __format,
-                  char __modifier);
+                  char __modifier, void *__names = nullptr);
 
 template <class _Ch, class _It = istreambuf_iterator<_Ch>>
 class time_get : public locale::facet, public time_base

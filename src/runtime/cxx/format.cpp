@@ -450,7 +450,7 @@ static void put_real(__format_sink<Ch> &s, Real v, const __format_spec &f,
 
 // the value of a width or a precision that is an argument [format.string.std]/7
 template <class Ch>
-static int size_of(const __format_value<Ch> *args, size_t n, int i)
+int __format_size_of(const __format_value<Ch> *args, size_t n, int i)
 {
     if (static_cast<size_t>(i) >= n)
         __throw_format_error("a width or precision has an index that no "
@@ -489,9 +489,9 @@ void __format_one(__format_sink<Ch> &s, const __format_value<Ch> &v,
 {
     __format_spec f = spec;
     if (f.__width_arg >= 0)
-        f.__width = size_of(args, n, f.__width_arg);
+        f.__width = __format_size_of(args, n, f.__width_arg);
     if (f.__precision_arg >= 0)
-        f.__precision = size_of(args, n, f.__precision_arg);
+        f.__precision = __format_size_of(args, n, f.__precision_arg);
     const auto integer = [&](auto x) {
         using Word = conditional_t<(sizeof x > 8), unsigned __int128,
                                    unsigned long long>;
@@ -700,6 +700,7 @@ size_t __vformatted_size(wstring_view f, wformat_args a, const locale *l)
 }
 
 #define INSTANCES(Ch)                                                          \
+    template int __format_size_of(const __format_value<Ch> *, size_t, int);    \
     template void __format_one(                                                \
         __format_sink<Ch> &, const __format_value<Ch> &,                       \
         const __format_spec &, const __format_value<Ch> *, size_t,             \

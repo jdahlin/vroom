@@ -23,6 +23,7 @@
 #include <array>
 #include <ctype.h>
 #include <host/posix.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,19 @@ namespace
 {
 
 constexpr std::array<const char *, 2> Editions = {"17", "20"};
+
+/* whether the system has a locale (LOCPATH=DIR adds those that localedef has made there) */
+bool has_locale(std::string_view name)
+{
+    std::array<char, 64> text = {};
+    if (name.size() >= text.size())
+        return false;
+    memcpy(text.data(), name.data(), name.size());
+    const locale_t l = newlocale(LC_ALL_MASK, text.data(), nullptr);
+    if (l)
+        freelocale(l);
+    return l != nullptr;
+}
 
 /* what holds here, beside the edition */
 constexpr std::array<std::string_view, 9> Features = {
@@ -61,7 +75,6 @@ class Condition
 {
     std::string_view text_;
     int edition_;
-    bool has_english_;
 
     void blanks()
     {
@@ -104,8 +117,11 @@ class Condition
             return at_least ? edition == 3 || edition <= edition_
                             : edition == edition_;
         }
-        if (name == "locale.en_US.UTF-8")
-            return has_english_;
+        constexpr std::string_view Locale = "locale.";
+        if (name.starts_with(Locale)) {
+            name.remove_prefix(Locale.size());
+            return has_locale(name);
+        }
         for (const std::string_view feature : Features)
             if (matches(name, feature))
                 return true;
@@ -150,8 +166,8 @@ class Condition
     }
 
   public:
-    Condition(std::string_view text, int edition, bool has_english)
-        : text_(text), edition_(edition), has_english_(has_english)
+    Condition(std::string_view text, int edition)
+        : text_(text), edition_(edition)
     {
     }
     bool value()
@@ -203,7 +219,6 @@ struct LibcxxRun {
     char *support = nullptr;
     char *scratch = nullptr;
     Options options;
-    bool has_english = false;
     common::vector<LibcxxTest> tests;
 } suite;
 
@@ -214,14 +229,12 @@ bool is_for(const char *text, int edition)
         for (const char *at = text; next_rule(&at, key, &list);)
             while (!list.empty()) {
                 const std::string_view part = take_part(&list);
-                if (part == "*" ||
-                    Condition(part, edition, suite.has_english).value())
+                if (part == "*" || Condition(part, edition).value())
                     return false;
             }
     for (const char *at = text; next_rule(&at, "REQUIRES", &list);)
         while (!list.empty())
-            if (!Condition(take_part(&list), edition, suite.has_english)
-                     .value())
+            if (!Condition(take_part(&list), edition).value())
                 return false;
     return true;
 }
@@ -326,7 +339,6 @@ int run_libcxx(const Host &h, const Options &o)
         return collector_run("libcxx", collector, judge, nullptr, o, true);
     }
     suite.options = o;
-    suite.has_english = !access("/usr/lib/locale/en_US.utf8", R_OK);
     char *root = text_format("%s/src/test/libcxx", h.source_root);
     suite.support = text_format("%s/support", root);
     const char *out = o.out_directory;

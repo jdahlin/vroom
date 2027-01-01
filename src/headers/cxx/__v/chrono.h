@@ -104,7 +104,7 @@ template <class _Rep, class _Period>
 inline constexpr bool __is_duration<duration<_Rep, _Period>> = true;
 
 template <class _Rep>
-struct treat_as_floating_point : bool_constant<__is_floating_point(_Rep)> {};
+struct treat_as_floating_point : is_floating_point<_Rep> {};
 template <class _Rep>
 inline constexpr bool treat_as_floating_point_v =
     treat_as_floating_point<_Rep>::value;
@@ -487,7 +487,7 @@ constexpr common_type_t<_D1, _D2> operator-(const time_point<_Clock, _D1> &__x,
     return __x.time_since_epoch() - __y.time_since_epoch();
 }
 template <class _To, class _Clock, class _Dur>
-constexpr time_point<_Clock, _To>
+constexpr enable_if_t<__is_duration<_To>, time_point<_Clock, _To>>
 time_point_cast(const time_point<_Clock, _Dur> &__t)
 {
     return time_point<_Clock, _To>(
