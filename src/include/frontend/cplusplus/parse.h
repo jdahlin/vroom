@@ -1534,6 +1534,61 @@ enum class DeclaratorForm : uint8_t {
  * diagnostic is issued) or, when it uses grammar a later step of
  * doc/PLAN-cxx-parse.md writes, kept as an unparsed node.
  */
+/* the regions of explicit and partial specializations of class templates, by
+   their template and by themselves: each template-id asks for one */
+class SpecializationRegions
+{
+  public:
+    struct Region {
+        ScopeIndex primary;
+        ScopeIndex region;
+        TokenIndex first;
+        TokenIndex end;
+        Optional<uint32_t> older = none_value; /* of the same template */
+    };
+    void append(Region made)
+    {
+        auto at = static_cast<uint32_t>(regions.size());
+        made.older = kept_in(newest, made.primary.index());
+        regions.append(made);
+        newest.insert_or_assign(made.primary.index(), at);
+        by_region.insert_or_assign(made.region.index(), at);
+    }
+    /* `primary`'s, the newest first */
+    Optional<const Region &> newest_of(ScopeIndex primary) const
+    {
+        return at(kept_in(newest, primary.index()));
+    }
+    Optional<const Region &> older_than(const Region &r) const
+    {
+        return at(r.older);
+    }
+    /* the template whose specialization has `region`, else `region` */
+    ScopeIndex template_of(ScopeIndex region) const
+    {
+        if (auto r = at(kept_in(by_region, region.index())))
+            return r->primary;
+        return region;
+    }
+    void clone_from(const SpecializationRegions &other)
+    {
+        regions.clone_from(other.regions);
+        newest.clone_from(other.newest);
+        by_region.clone_from(other.by_region);
+    }
+
+  private:
+    Optional<const Region &> at(Optional<uint32_t> i) const
+    {
+        if (!i)
+            return none_value;
+        return regions[*i];
+    }
+    OwnedArray<Region> regions;
+    unordered_map<uint32_t, uint32_t> newest; /* by the scopes' numbers */
+    unordered_map<uint32_t, uint32_t> by_region;
+};
+
 class Parser
 {
   public:
@@ -2502,13 +2557,8 @@ class Parser
        class template defined so far, with the tokens of its template-id:
        an out-of-class member definition's declarator-id C<args>::m names a
        member of that class, not of the primary template ([class.mfct]/1) */
-    struct SpecializationRegion {
-        ScopeIndex primary;
-        ScopeIndex region;
-        TokenIndex first;
-        TokenIndex end;
-    };
-    OwnedArray<SpecializationRegion> specialization_regions;
+    using SpecializationRegion = SpecializationRegions::Region;
+    SpecializationRegions specialization_regions;
     bool same_template_id_token(const SpecializationRegion &r, TokenIndex a,
                                 TokenIndex b);
     bool same_template_id(const SpecializationRegion &r, TokenIndex b,

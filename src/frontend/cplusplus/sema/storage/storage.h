@@ -884,7 +884,7 @@ struct Storage {
         /* OPTIMIZATION: a bit for each name `names` has here
            (names_first): most lookups in a scope find nothing, and are
            answered without a probe of the unit's table */
-        uint32_t names_present = 0;
+        uint64_t names_present = 0;
     };
     /* [stmt.label]: a label of a function, or of a block that declares it
        with __label__ */
