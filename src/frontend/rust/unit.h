@@ -25,6 +25,9 @@ struct SourceText {
     /* ... and what it was like (library-image.h) */
     int64_t size = 0;
     timespec modified{};
+    void note_file(const char *at);
+    /* it is still that */
+    bool is_as_noted(const char *directory) const;
     /* where its lines begin, once a place in it was asked for */
     List<uint32_t> lines;
 };
@@ -170,7 +173,8 @@ struct NameEntry {
        writes items (late-bodies.cpp), if that is known */
     const MacroRules *last_macro = nullptr;
     std::optional<bool> writes_items;
-    bool is_crate = false; /* of --extern */
+    std::optional<bool> writes_outside; /* ... that matter outside of a body */
+    bool is_crate = false;              /* of --extern */
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -232,6 +236,13 @@ bool file_mapped(const char *directory, const char *path,
 
 class MacroAnswers;
 
+/* which body it is of those that macros made of the same text.  They are counted
+   as the crate's items are read, so it is the same whatever body is read first */
+struct BodyPlace {
+    uint64_t inside = 0; /* in this process */
+    uint64_t number = 0; /* for the symbols of all; 0: it is the only one */
+};
+
 class Unit
 {
   public:
@@ -249,6 +260,21 @@ class Unit
         if (is_matching)
             return outside;
         return pool;
+    }
+    /* what the tokens of the crate that is read are in, which are given back
+       when it has been.  What is needed of them then is kept (parse_crate) */
+    Pool *texts = nullptr;
+    List<Token> text(const OwnedArray<Token> &tokens)
+    {
+        if (texts && !is_matching)
+            return texts->list(tokens);
+        return pool.list(tokens);
+    }
+    List<Token> kept(const List<Token> &tokens)
+    {
+        if (texts)
+            return pool.list(tokens.items, tokens.count);
+        return tokens;
     }
     /* by their bases */
     OwnedArray<SourceText> sources;
@@ -280,7 +306,8 @@ class Unit
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
     bool has_implementables = false;
-    OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
+    OwnedArray<MacroProgram *> macro_programs; /* (macro-server.h) */
+    OwnedArray<SourceText> program_files;      /* ... which files they are */
     MacroAnswers *answers = nullptr;           /* ... or have run, or null */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
@@ -448,8 +475,12 @@ class Unit
     const Definitions *extern_named(const Module *scope, Name name) const;
     /* of a block with items, for their symbols.  The library's follows from its
        place alone: it is the same whatever is read before it */
-    uint64_t block_number(const Module &block);
+    uint64_t block_number(const Module &block, const BodyPlace &in);
     uint32_t blocks_numbered = 0;
+    /* a body that begins at `at`, in the body `outer` */
+    BodyPlace place_body(const BodyPlace &outer, Location at);
+    uint64_t number_of_place(uint64_t number, Location at) const;
+    OwnedMap<uint64_t, uint32_t> bodies_at;
     OwnedSet<uint64_t> library_blocks;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
@@ -673,6 +704,8 @@ void intern_keywords(Unit &unit);
 bool is_keyword(Name name);
 /* f's own body, if it is not read yet */
 void read_body(Unit &unit, Function &f);
+/* c's own value, if it is not read yet; null: it has none */
+Expression *read_value(Unit &unit, Constant &c);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 /* how a source's tokens are read */
 struct Tokenizing {
@@ -698,6 +731,10 @@ void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 void collect_items(Unit &unit);
+/* ... of the crates that are there before the program's own */
+void name_crates(Unit &unit);
+/* those of a body that is read late (LateItems) */
+void collect_late_items(Unit &unit);
 /* the functions of each `reuse Trait::*;`, once names are bound
    (parse-delegation.cpp) */
 void expand_delegations(Unit &unit);

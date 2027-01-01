@@ -533,9 +533,9 @@ Type *Checker::for_element(Expression *e)
     if (is_open || (program.into_iterator_trait &&
                     !program.satisfies(t, *program.iterator_trait) &&
                     program.satisfies(t, *program.into_iterator_trait))) {
-        e->helpers[0] =
+        e->add_more(unit.pool).helpers[0] =
             instance(program.method_of(*program.into_iterator_trait, 0, t));
-        t = settled(program.signature_of(e->helpers[0]).result);
+        t = settled(program.signature_of(e->more().helpers[0]).result);
     }
     const Trait &iterator = *program.iterator_trait;
     if (!is_open &&

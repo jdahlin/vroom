@@ -190,6 +190,7 @@ void Parser::delegate_all(const Delegates &of, const Path &prefix)
     all->visibility = of.visibility;
     all->has_block = at(TokenKind::LeftBrace);
     all->block = unread({});
+    all->block.tokens = unit.kept(tokens);
     if (all->has_block)
         skip_tree();
     else

@@ -197,6 +197,14 @@ bool may_have_twin(const Impl &i);
 /* whether e, a field of something, is v's field i */
 bool names_field(const Variant &v, uint32_t i, const Expression &e);
 
+/* an impl, or a function of one, and what the types that it is for have in
+   common (Program::head_of) */
+struct ImplEntry {
+    uint64_t head = 0;
+    Impl *impl = nullptr;
+    Function *function = nullptr;
+};
+
 /* an object has fewer bytes, as rustc has it: a size computed from this one
    does not wrap */
 inline constexpr uint64_t largest_object = uint64_t{1} << 61;
@@ -573,6 +581,24 @@ class Program
     }
     /* an impl of no trait, for t */
     bool match_self(Impl &i, Type *t, List<Type *> &arguments);
+    /* (impl-index.cpp) */
+    static uint64_t head_of(const Type &t);
+    static bool may_be_for_head(ImplEntry &entry, uint64_t head);
+    /* the functions of a name, the oldest first */
+    struct ImplEntries {
+        List<ImplEntry> room;
+        uint32_t count = 0;
+        List<ImplEntry> all() const
+        {
+            return {.items = room.items, .count = count};
+        }
+    };
+    struct Methods {
+        ImplEntries of_impls, of_traits;
+        bool has_wrapped = false; /* one is_wrapped() */
+        const Function *newest = nullptr;
+    };
+    const Methods &methods_named(Name name);
 
     /* ---- trait objects (objects.cpp) ---- */
     /* the types of the trait and its supertraits that `dyn` names */
@@ -672,6 +698,18 @@ class Program
     TraitRef constant_owner(const TraitRef &from, Name name, Constant *&out);
     bool constant_is(const TraitRef &of, const Constant &c,
                      const TypeBinding &binding, const Environment &in);
+    /* ---- the impls that may be for a type (impl-index.cpp) ---- */
+
+    struct TraitImpls {
+        ImplEntries impls;
+        const Impl *newest = nullptr;
+    };
+    OwnedMap<const Trait *, TraitImpls> impls_by_trait;
+    OwnedMap<uint32_t, Methods> methods_by_name;
+    static uint64_t head_of(const Impl &i);
+    void add_entries(ImplEntries &to, const OwnedArray<ImplEntry> &made);
+    List<ImplEntry> impls_of(const Trait &trait);
+
     void find_forms(Impl &i, const Environment &in);
     void make_forms(Impl &i);
     static bool may_be_header(const Impl &i, const TraitRef &wanted);

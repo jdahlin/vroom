@@ -414,8 +414,8 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
         trait = program.call_mutable_trait;
     else if (e->calls_by == Use::Move)
         trait = program.call_trait;
-    if (e->async_call)
-        trait = e->async_call;
+    if (e->more().async_call)
+        trait = e->more().async_call;
     OwnedArray<Type *> elements;
     for (const Expression *item : e->items)
         elements.push_back(used_type(item));
@@ -444,7 +444,7 @@ Value FunctionLowering::call_callable(Expression *e, Value into)
     const std::array<Type *, 2> of = {t, tuple};
     Type *called =
         types.definition(trait->functions[0], unit.pool.list(of.data(), 2));
-    if (e->async_call && !program.implementation_of(called))
+    if (e->more().async_call && !program.implementation_of(called))
         return call_function(called, arguments.data(), into);
     if (!t->is(Type::Kind::Object))
         called = program.implementation_of(called);
@@ -706,10 +706,10 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
 {
     if (e->variant)
         return evaluate_parts(e, into);
-    if (e->assembly)
+    if (e->more().assembly)
         return evaluate_assembly(*e, into);
     if (!e->callee) {
-        if (e->async_call)
+        if (e->more().async_call)
             return call_callable(e, into);
         const Type *t = e->left->type;
         for (uint32_t i = 0; i < e->peeled; i++)

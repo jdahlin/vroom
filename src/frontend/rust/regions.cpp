@@ -368,11 +368,11 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     const uint32_t count = c.parameters.count;
     ClosureRegions made{.of = &c, .result = fresh(c.result)};
     OwnedArray<RegionType> parameters;
-    const bool is_written = e.parameters.count == count;
+    const bool is_written = e.more().parameters.count == count;
     const uint32_t binds = new_binder();
     made.own_binder = binds;
     OwnedArray<RegionName> binder;
-    add_binder(e.binder, binds, binder);
+    add_binder(e.more().binder, binds, binder);
     unit.quiet++;
     if (c.bound && c.bound->last().arguments[0]->elements.count == count) {
         const PathSegment &last = c.bound->last();
@@ -415,8 +415,9 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
         made.binder = binds;
         for (uint32_t i = 0; i < count; i++) {
             Type *t = c.parameters[i];
-            if (is_written && e.parameters[i].type) {
-                parameters.push_back(convert(*e.parameters[i].type, t, own));
+            if (is_written && e.more().parameters[i].type) {
+                parameters.push_back(
+                    convert(*e.more().parameters[i].type, t, own));
             } else {
                 RegionType left_out = fresh(t);
                 if (c.has_wanted)
@@ -450,7 +451,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     }
     /* (|x: &'a u8| where one of any lifetime is asked for) */
     for (uint32_t i = 0; is_written && i < count; i++) {
-        const Parameter &p = e.parameters[i];
+        const Parameter &p = e.more().parameters[i];
         if (!p.type || parameters[i].regions.empty())
             continue;
         const RegionType written = convert(*p.type, c.parameters[i], in);
@@ -478,7 +479,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
             .object = in.object,
             .is_body = true};
         const RegionType written = convert(*e.annotation, c.result, own);
-        if (e.has_binder)
+        if (e.more().has_binder)
             made.result = written;
         const RegionType found = made.result;
         relate(written, found, e.annotation->at, Cause::Other);

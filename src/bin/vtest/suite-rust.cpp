@@ -34,7 +34,7 @@
  * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
  * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
  * what it is told of an error; and crates that are compiled once, whose objects a
- * program is linked with.  Its case macros-once, a crate whose macros are not run
+ * program is linked with, or kept as they were read.  Its case macros-once, a crate whose macros are not run
  * again for who uses it, needs the library of 1.101 (--sysroot=DIR among the
  * --vflags).
  *
@@ -551,7 +551,70 @@ bool linked_verify(const char *base, const char *tests, char **detail)
         *detail = text_dup("the crate between has no object that is used");
         return false;
     }
-    return program_says(directory, "linked", "1 12 7 20\nthing\n", detail);
+    return program_says(
+        directory, "linked",
+        "1 12 7 20\n1 102 13\n1 1 2 2\n1 2 3 1\n1 2 14 20 5\nthing\n", detail);
+}
+
+/* the crate `used` in the directory, whose text says so, and app.rs with it:
+   which file then has the crates as they were read, and 0 after an error */
+uint64_t kept_compile(const char *directory, const char *tests,
+                      const char *says, char **detail)
+{
+    const char *output = text_format("%s/kept.output", directory);
+    const char *source = text_format("%s/used.rs", directory);
+    if (says) {
+        const char *text = text_format("pub const SIZE: &str = \"%s\";\n"
+                                       "pub fn answer() -> u32 { 42 }\n",
+                                       says);
+        const int fd = port::file_create(source);
+        const bool is_written = port::file_write_all(fd, text, strlen(text));
+        port::file_close(fd);
+        if (!is_written || run_compiler({"-Zno-library", "--crate-type=lib",
+                                         "--emit=metadata,link", "--out-dir",
+                                         directory, source},
+                                        output, "vrustc")) {
+            *detail = file_text(output, nullptr);
+            return 0;
+        }
+    }
+    if (run_compiler({"-Zno-library", "--edition=2021", "--extern",
+                      text_format("used=%s/libused.rlib", directory),
+                      text_format("-Cincremental=%s/kept", directory),
+                      text_format("%s/app.rs", tests), "-o",
+                      text_format("%s/app", directory)},
+                     output, "vrustc")) {
+        *detail = file_text(output, nullptr);
+        return 0;
+    }
+    port::FileStat st{};
+    if (port::path_stat(text_format("%s/kept/app.crates", directory), &st)) {
+        *detail = text_dup("the crates are not kept");
+        return 0;
+    }
+    return st.st_ino;
+}
+
+/* -Cincremental=DIR: a crate is read again when it has changed, not before */
+bool kept_verify(const char *base, const char *tests, char **detail)
+{
+    if (!is_at_fixed_address(built_compiler("vrustc")))
+        return true; /* (a compiler that has no images) */
+    const char *slash = strrchr(base, '/');
+    const char *directory =
+        text_format("%.*s", static_cast<int>(slash - base), base);
+    const uint64_t first = kept_compile(directory, tests, "one", detail);
+    if (!first || !program_says(directory, "app", "one 42\n", detail))
+        return false;
+    const uint64_t second = kept_compile(directory, tests, nullptr, detail);
+    if (!second || !program_says(directory, "app", "one 42\n", detail))
+        return false;
+    if (first != second)
+        *detail = text_dup("the crates are read again without a change");
+    const uint64_t third = kept_compile(directory, tests, "two", detail);
+    if (!third || !program_says(directory, "app", "two 42\n", detail))
+        return false;
+    return !*detail;
 }
 
 /* --sysroot=DIR of the --vflags, for once_verify */
@@ -605,6 +668,14 @@ void collect_rust_cargo(const Host &h, const Options &o, Collected *out)
                  .render_argument = dir,
                  .checks = check_silent,
                  .verify = linked_verify});
+        const char *app = text_format("%s/app.rs", dir);
+        collector.test("kept-crates")
+            .source(app)
+            .probe({.argv = {"v++", "-fsyntax-only", "--crate-type=lib", used},
+                    .expectation = "",
+                    .render_argument = dir,
+                    .checks = check_silent,
+                    .verify = kept_verify});
         const char *asks = text_format("%s/asks.rs", dir);
         library_given = nullptr;
         for (const char *flag : o.vflags)

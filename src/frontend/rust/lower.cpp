@@ -2104,9 +2104,9 @@ void FunctionLowering::run_closure(const SignatureTypes &signature)
         first = 1;
     }
     for (uint32_t i = 0; i < c.parameters.count; i++) {
-        keep_parameter(c.expression->parameters[i].pattern, c.parameters[i],
-                       received[first + i]);
-        bind_owned(c.expression->parameters[i].pattern, c.parameters[i],
+        keep_parameter(c.expression->more().parameters[i].pattern,
+                       c.parameters[i], received[first + i]);
+        bind_owned(c.expression->more().parameters[i].pattern, c.parameters[i],
                    received[first + i]);
     }
     Value v = evaluate(c.expression->left, result_address);

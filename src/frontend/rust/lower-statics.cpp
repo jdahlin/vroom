@@ -448,12 +448,13 @@ bool CrateLowering::data_has(Type *t, uint64_t at, const cc::RawData &data,
    function it is in */
 Symbol CrateLowering::block_symbol(Expression &e)
 {
-    if (!e.is_evaluated || e.evaluated_for != instance) {
-        e.evaluated = evaluated(*e.left, e.type);
-        e.evaluated_for = instance;
-        e.is_evaluated = true;
+    ExpressionMore &made = e.add_more(program.unit.pool);
+    if (!made.is_evaluated || made.evaluated_for != instance) {
+        made.evaluated = evaluated(*e.left, e.type);
+        made.evaluated_for = instance;
+        made.is_evaluated = true;
     }
-    return e.evaluated;
+    return made.evaluated;
 }
 
 /* the data of the constant that e names or is; 0: it is none, or one that has

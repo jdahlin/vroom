@@ -6,6 +6,7 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2814,12 +2815,16 @@ UnreadBody Parser::unread(UnreadBody made) const
 
 void Parser::read_later(UnreadBody made)
 {
+    if (made.kind != UnreadBody::Kind::Items)
+        made.place = unit.place_body(body_place, current.at);
     bodies.push_back(unread(made));
 }
 
-/* c's value, up to the semicolon: read later if it calls a macro */
+/* c's value, up to the semicolon: read later if it calls a macro, and if it is
+   long, as it may not be used (is_read_late) */
 void Parser::value_of(Constant *c)
 {
+    constexpr uint32_t most = 8;
     const uint32_t from = position;
     bool calls = false;
     while (!at(TokenKind::Semicolon) && !at(TokenKind::End) &&
@@ -2834,7 +2839,8 @@ void Parser::value_of(Constant *c)
     }
     const uint32_t end = position;
     go_to(from);
-    if (!calls || failed) {
+    const bool is_long = end - from > most && !c->is_block;
+    if ((!calls && !is_long) || failed) {
         const uint32_t start = position;
         c->value = expression();
         check_parentheses(start, c->value, Enclosed::Assigned);
@@ -5107,7 +5113,7 @@ List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how)
         if (made[i].kind == TokenKind::Dyn &&
             (!may_begin_bound(made[i + 1]) || (i && names(made[i - 1]))))
             made[i].kind = TokenKind::Identifier;
-    return unit.pool.list(made);
+    return unit.text(made);
 }
 
 Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
@@ -5132,7 +5138,7 @@ Parser::Parser(Unit &crate_unit, OwnedArray<UnreadBody> &function_bodies,
       bodies(function_bodies), source(0), scope(body.scope), outer(nullptr),
       tokens(body.tokens), current(tokens[body.position]),
       position(body.position), depth(body.depth), textual(body.textual),
-      nested(body.nested), expansions(body.expansions),
+      nested(body.nested), expansions(body.expansions), body_place(body.place),
       allows_overflow(body.allows_overflow)
 {
 }
@@ -5215,7 +5221,10 @@ void Parser::constant_value(Constant &of)
     if (scope->in_core)
         lenient = &refusal;
     is_last = true;
+    const uint32_t start = position;
     of.value = expression();
+    if (!failed)
+        check_parentheses(start, of.value, Enclosed::Assigned);
     if (refusal.refused) {
         of.value = make(Expression::Kind::Block, of.at);
         of.value->block = unit.pool.make<Block>();
@@ -5283,8 +5292,12 @@ bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root)
     return of.crate_attribute();
 }
 
+/* What refers to the tokens afterwards has its own: a macro_rules!, a type's
+   constant as it is written, a body that is read late and a glob delegation */
 void parse_crate(Unit &unit, uint32_t source, Module *root)
 {
+    Pool texts;
+    Pool *const around = std::exchange(unit.texts, &texts);
     OwnedArray<UnreadBody> bodies;
     Parser file(unit, bodies, source, root, nullptr);
     file.beside = file.inside = directory_of(unit, unit.sources[source].path);
@@ -5295,16 +5308,39 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     if (!unit.is_cut)
         read_late_items(unit, bodies);
     read_bodies(unit, bodies);
+    unit.texts = around;
+    unit.without_conflict = nullptr; /* (another text may come there) */
+}
+
+static void read_now(Unit &unit, const UnreadBody &from)
+{
+    std::optional<LateItems> items;
+    if (from.has_items)
+        items.emplace(unit);
+    OwnedArray<UnreadBody> bodies;
+    Parser of(unit, bodies, from);
+    if (from.constant)
+        of.constant_value(*from.constant);
+    else
+        of.function_body(*from.into, from.function, from.contract);
+    read_bodies(unit, bodies);
+    if (items)
+        collect_late_items(unit);
 }
 
 void read_body(Unit &unit, Function &f)
 {
-    const UnreadBody *from = std::exchange(f.unread, nullptr);
-    if (!from)
-        return;
-    OwnedArray<UnreadBody> bodies;
-    Parser(unit, bodies, *from).function_body(*from->into, &f, from->contract);
-    read_bodies(unit, bodies);
+    if (f.constant)
+        read_value(unit, *f.constant);
+    if (const UnreadBody *from = std::exchange(f.unread, nullptr))
+        read_now(unit, *from);
+}
+
+Expression *read_value(Unit &unit, Constant &c)
+{
+    if (const UnreadBody *from = std::exchange(c.unread, nullptr))
+        read_now(unit, *from);
+    return c.value;
 }
 
 /* (a body's own functions add theirs) */
@@ -5317,12 +5353,13 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
             continue;
         if (body.kind == UnreadBody::Kind::Function && body.function &&
             is_read_late(unit, body)) {
-            auto *kept = unit.pool.make<UnreadBody>();
-            *kept = body;
-            body.function->unread = kept;
+            body.function->unread = kept_body(unit, body);
         } else if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);
+        else if (body.kind == UnreadBody::Kind::Constant &&
+                 is_read_late(unit, body))
+            body.constant->unread = kept_body(unit, body);
         else if (body.kind == UnreadBody::Kind::Constant)
             Parser(unit, bodies, body).constant_value(*body.constant);
     }

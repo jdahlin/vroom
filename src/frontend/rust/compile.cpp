@@ -802,8 +802,9 @@ static bool read_library_crates(Unit &unit, const CompileOptions &options)
     return true;
 }
 
-/* the crate, and those it uses, as modules, parsed, and their names bound */
-static bool read_program(Unit &unit, const CompileOptions &options)
+/* what is there before the crate itself: what its options say, and the crates
+   that it uses */
+static bool read_used(Unit &unit, const CompileOptions &options)
 {
     unit.root->edition = options.edition;
     for (std::string_view rest = options.paths; !rest.empty();)
@@ -827,6 +828,13 @@ static bool read_program(Unit &unit, const CompileOptions &options)
     unit.first_source = unit.sources.size();
     if (!read_externals(unit, options, externals))
         return false;
+    name_crates(unit);
+    return true;
+}
+
+/* the crate parsed, and the names of all bound */
+static bool read_program(Unit &unit, const CompileOptions &options)
+{
     uint32_t &source = unit.main_source;
     bool is_there = true;
     for (std::string_view left = options.attributes; !left.empty();) {
@@ -872,7 +880,7 @@ static bool read_program(Unit &unit, const CompileOptions &options)
 
 /* (a library's image has another compilation's) */
 static void use_options(Unit &unit, const CompileOptions &options,
-                        const cc::Options &code)
+                        const cc::Options &code, bool has_crates)
 {
     unit.directory = options.directory;
     unit.target = code.target;
@@ -882,8 +890,11 @@ static void use_options(Unit &unit, const CompileOptions &options,
     unit.is_test = options.is_test;
     unit.is_built = code.emit != 0;
     unit.made_part = options.part;
-    unit.checks.clear();
-    unit.checks.push_back(options.checks);
+    /* (the crates that are there have theirs) */
+    if (!has_crates) {
+        unit.checks.clear();
+        unit.checks.push_back(options.checks);
+    }
     unit.debug_format = options.debug_format;
     unit.messages = options.messages;
     unit.errfd = options.errfd;
@@ -926,23 +937,40 @@ static void define_mark(const Unit &unit, const CompileOptions &options,
     object.define_data(name, byte, 1, true, true);
 }
 
-int compile(const CompileOptions &options, pp::Context *p,
+/* the texts that what is read of the options refers to, in the unit's memory */
+static void keep_texts(Unit &unit, CompileOptions &options)
+{
+    for (std::string_view *text : {&options.configuration, &options.externals,
+                                   &options.levels, &options.paths})
+        *text = {unit.pool.text(text->data(), text->size(), "", 0, ""),
+                 text->size()};
+}
+
+int compile(const CompileOptions &given, pp::Context *p,
             const cc::Options *code)
 {
+    CompileOptions options = given;
     LibraryImage image(options, code->target);
     Unit &unit = image.unit();
-    use_options(unit, options, *code);
+    use_options(unit, options, *code, image.has_crates());
+    if (image.keeps_crates())
+        keep_texts(unit, options);
     const bool has_library =
         image.is_loaded() || read_library_crates(unit, options);
     if (!image.finish(has_library && !unit.errors) ||
-        !read_levels(unit, options.levels))
+        (!image.has_crates() && !read_levels(unit, options.levels)))
         return 1;
     /* (what the library's text asks for is in it) */
     MacroAnswers answers(LibraryObject::identity_of(unit, options),
                          options.macro_answers != nullptr);
     answers.read(options.directory, options.crate_objects);
     unit.answers = &answers;
-    bool is_read = has_library && read_program(unit, options);
+    bool is_read = has_library;
+    if (is_read && !image.has_crates()) {
+        is_read = read_used(unit, options);
+        image.keep_crates(is_read && !unit.errors);
+    }
+    is_read = is_read && read_program(unit, options);
     end_macros(unit);
     if (is_read && options.macro_answers)
         answers.write(*options.macro_answers);

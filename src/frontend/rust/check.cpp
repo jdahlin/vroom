@@ -385,7 +385,7 @@ bool Checker::check_constant(Constant &c)
 
 bool Checker::check_value(Constant &c, const Environment &in)
 {
-    if (c.state == Constant::State::Checked || !c.value)
+    if (c.state == Constant::State::Checked || !read_value(unit, c))
         return true;
     if (c.state == Constant::State::Checking) {
         unit.error(c.at, "E0391", "cycle detected when evaluating `%.*s`",
@@ -3037,9 +3037,10 @@ void Checker::erase()
             e->adjusted = types.erase(e->adjusted);
         if (e->callee)
             e->callee = types.erase(e->callee);
-        for (Type *&helper : e->helpers)
-            if (helper)
-                helper = types.erase(helper);
+        if (e->its_more)
+            for (Type *&helper : e->its_more->helpers)
+                if (helper)
+                    helper = types.erase(helper);
         for (DereferenceStep &step : e->steps)
             if (step.callee)
                 step.callee = types.erase(step.callee);
@@ -3055,7 +3056,7 @@ void Checker::erase()
     for (Expression *e : expressions) {
         /* f() of an F: Fn() that stands for a function or references to one */
         if (e->kind != Expression::Kind::Call || e->callee || e->variant ||
-            e->async_call)
+            e->more().async_call)
             continue;
         Expression *f = e->left;
         uint32_t count = 0;
@@ -3352,9 +3353,10 @@ bool Checker::finish(uint32_t errors_before)
             e->adjusted = revealed(e->adjusted);
         if (e->callee)
             e->callee = revealed(e->callee);
-        for (Type *&helper : e->helpers)
-            if (helper)
-                helper = revealed(helper);
+        if (e->its_more)
+            for (Type *&helper : e->its_more->helpers)
+                if (helper)
+                    helper = revealed(helper);
         for (DereferenceStep &step : e->steps)
             if (step.callee)
                 step.callee = revealed(step.callee);

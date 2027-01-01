@@ -570,6 +570,9 @@ rust::CompileOptions rust_options(const CompileJob &job,
     const char *library_image = nullptr;
     if (!asked->library_image.empty())
         library_image = storage.text_copy(asked->library_image).data();
+    const char *crates_image = nullptr;
+    if (!asked->crates_image.empty())
+        crates_image = storage.text_copy(asked->crates_image).data();
     const char *library_object = nullptr;
     if (!asked->library_object.empty())
         library_object = storage.text_copy(asked->library_object).data();
@@ -583,6 +586,7 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .directory = storage.text_copy(job.place.directory).data(),
             .sysroot = sysroot,
             .library_image = library_image,
+            .crates_image = crates_image,
             .library_object = library_object,
             .crate_objects = kept_text(storage, objects),
             .part = static_cast<rust::MadePart>(asked->part),

@@ -165,7 +165,7 @@ void Checker::make_constructor(Expression *e)
     e->kind = Expression::Kind::Closure;
     e->is_constant = e->is_constructor = true;
     e->variant = nullptr;
-    e->parameters = unit.pool.list(parameters);
+    e->add_more(unit.pool).parameters = unit.pool.list(parameters);
     e->left = call;
 }
 
@@ -234,11 +234,13 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
     Function *chosen = nullptr;
     TraitRef from;
     OwnedArray<const Trait *> found;
-    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
+    const List<ImplEntry> all = program.methods_named(s.name).of_traits.all();
+    for (uint32_t n = all.count; n-- > 0;) {
+        Function *const f = all[n].function;
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
             continue;
-        if (!f->trait || is_passed_over(*f))
+        if (is_passed_over(*f))
             continue;
         TraitRef bound = program.open_ref(*f->trait, parameter);
         const Bound *by = nullptr;
@@ -280,12 +282,17 @@ Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
         return of_bound;
     Function *chosen = nullptr;
     List<Type *> chosen_arguments;
-    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
+    const uint64_t head = Program::head_of(*of);
+    const List<ImplEntry> all = program.methods_named(s.name).of_impls.all();
+    for (uint32_t n = all.count; n-- > 0;) {
+        if (!Program::may_be_for_head(all.items[n], head))
+            continue;
+        Function *const f = all.items[n].function;
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
             continue;
         List<Type *> arguments;
-        if (f->impl && program.match_self(*f->impl, of, arguments)) {
+        if (program.match_self(*f->impl, of, arguments)) {
             if (!sees(environment.module, f->visibility)) {
                 private_method = f;
                 continue;
@@ -328,13 +335,15 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     /* (`T: Display` is a bound of T, and says nothing of another type: its
        items come after those of a trait that is there by its name) */
     bool is_by_bound = false;
-    for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
+    const List<ImplEntry> all = program.methods_named(s.name).of_traits.all();
+    for (uint32_t n = all.count; n-- > 0;) {
+        Function *const f = all[n].function;
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
             continue;
         /* (f.call(args) is not stable Rust) */
-        if (!f->trait || (f->trait->marker == Marker::Callable &&
-                          !environment.module->root()->has_fn_traits))
+        if (f->trait->marker == Marker::Callable &&
+            !environment.module->root()->has_fn_traits)
             continue;
         if (mode == SelfMode::Value &&
             f->trait == program.into_iterator_trait && was_borrowed(of))
@@ -818,7 +827,7 @@ Type *Checker::call_async(Expression *e, uint32_t count, Type *t)
         const Bound *by = nullptr;
         if (program.match_bounds(callable, true, by) != Match::One)
             continue;
-        e->async_call = trait;
+        e->add_more(unit.pool).async_call = trait;
         e->calls_by = static_cast<Use>(use);
         e->peeled = count;
         check_arguments(e, TypeTable::known(callable.arguments[1])->arguments,
@@ -969,7 +978,8 @@ Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
     Expression *callee = e->left;
-    e->async_call = nullptr;
+    if (e->more().async_call)
+        e->add_more(unit.pool).async_call = nullptr;
     if (callee->kind == Expression::Kind::Path) {
         take_constant(*e);
         expressions.push_back(callee);
@@ -999,15 +1009,16 @@ Type *Checker::check_call(Expression *e, Type *expected)
         if (t->function->is_unsafe &&
             (!t->function->was_safe ||
              environment.module->root()->edition >= 2024) &&
-            !e->assembly)
+            !e->more().assembly)
             require_unsafe(e->at, "call to unsafe function");
-        if (e->assembly && e->assembly->kind == Assembly::Kind::Inline)
+        if (e->more().assembly &&
+            e->more().assembly->kind == Assembly::Kind::Inline)
             require_unsafe(e->at, "use of inline assembly");
         require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
-        if (e->assembly)
+        if (e->more().assembly)
             check_assembly_constants(*e);
         /* (f(exit): that it gives nothing is known before what is wanted) */
         if (TypeTable::known(signature.result)->is(Type::Kind::Unknown) &&
@@ -1057,7 +1068,7 @@ Type *Checker::check_call(Expression *e, Type *expected)
 /* a pointer as a `const` operand is not stable */
 void Checker::check_assembly_constants(const Expression &e)
 {
-    for (const AssemblyOperand &o : e.assembly->operands) {
+    for (const AssemblyOperand &o : e.more().assembly->operands) {
         if (o.kind != AssemblyOperand::Kind::Constant)
             continue;
         const Expression &value = *e.items[0]->items[o.input];
@@ -1075,11 +1086,7 @@ void Checker::check_assembly_constants(const Expression &e)
    dereferences to */
 Type *Checker::find_wrapped(Type *t, const PathSegment &s, bool of_trait)
 {
-    bool is_there = false;
-    for (const Function *f = unit.entry(s.name).first_method; f;
-         f = f->same_name)
-        is_there = is_there || (f->has_self && program.is_wrapped(*f));
-    if (!is_there)
+    if (!program.methods_named(s.name).has_wrapped)
         return nullptr;
     const Module &root = *environment.module->root();
     const bool by_traits = unit.has_feature(root, "arbitrary_self_types");

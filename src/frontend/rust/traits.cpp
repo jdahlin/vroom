@@ -2147,7 +2147,12 @@ Match Program::search_among(const TraitRef &wanted, bool commits,
     const Module *own_crate = nullptr;
     if (checker)
         own_crate = checker->crate();
-    for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
+    const uint64_t head = head_of(*self);
+    const List<ImplEntry> all = impls_of(*wanted.trait);
+    for (uint32_t n = all.count; n-- > 0;) {
+        if (!may_be_for_head(all.items[n], head))
+            continue;
+        Impl *const i = all.items[n].impl;
         /* (what is not known in a crate, one that it does not load does not
            decide) */
         if (is_open && own_crate &&

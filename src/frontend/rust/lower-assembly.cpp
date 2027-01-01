@@ -198,8 +198,9 @@ static const Expression *only_assembly(const Function &f)
     while (e && e->kind == Expression::Kind::Block && e->is_unsafe)
         e = e->block->tail;
     if (f.body->statements.count > 1 ||
-        (f.body->tail && f.body->statements.count) || !e || !e->assembly ||
-        e->assembly->kind == Assembly::Kind::Inline)
+        (f.body->tail && f.body->statements.count) || !e ||
+        !e->more().assembly ||
+        e->more().assembly->kind == Assembly::Kind::Inline)
         return nullptr;
     return e;
 }
@@ -244,7 +245,7 @@ void CrateLowering::write_assembly(const Type &definition)
         append(out, ",@function\n");
         append_symbol(out, program.unit, name);
         append(out, ":\n");
-        assembly_text(*e->assembly, *e->items[0], nullptr, 0, out);
+        assembly_text(*e->more().assembly, *e->items[0], nullptr, 0, out);
         append(out, "\n.size ");
         append_symbol(out, program.unit, name);
         append(out, ",.-");
@@ -252,7 +253,7 @@ void CrateLowering::write_assembly(const Type &definition)
         out.push_back('\n');
         append(out, ".text\n");
     } else {
-        assembly_text(*e->assembly, *e->items[0], nullptr, 0, out);
+        assembly_text(*e->more().assembly, *e->items[0], nullptr, 0, out);
     }
     object.file_assembly({out.data(), out.size()});
 }
@@ -262,8 +263,9 @@ class AssemblyLowering
 {
   public:
     AssemblyLowering(FunctionLowering &of, const Expression &e)
-        : lowering(of), call(e), assembly(*e.assembly), given(*e.items[0]),
-          b(of.b), is_arm(of.unit.architecture() == "aarch64"),
+        : lowering(of), call(e), assembly(*e.more().assembly),
+          given(*e.items[0]), b(of.b),
+          is_arm(of.unit.architecture() == "aarch64"),
           target(of.crate.object.target())
     {
     }

@@ -26,10 +26,21 @@ const MacroRules *Parser::attribute_macro(MacroRule::Use use)
          !at(TokenKind::SelfValue) && !at(TokenKind::Super)))
         return nullptr;
     const Stream before = here();
-    const Path *name = path(true);
     const MacroRules *m = nullptr;
-    if (!failed)
-        m = find_macro(unit, *name, textual);
+    if (at(TokenKind::Identifier) &&
+        ahead(1).kind != TokenKind::PathSeparator) {
+        /* (not of the pool: each line of a doc comment is #[doc = ""]) */
+        PathSegment one{.name = current.name, .at = current.at};
+        const Path name{.at = current.at,
+                        .scope = scope,
+                        .segments = {.items = &one, .count = 1}};
+        m = find_macro(unit, name, textual);
+        advance();
+    } else {
+        const Path *name = path(true);
+        if (!failed)
+            m = find_macro(unit, *name, textual);
+    }
     if (m && m->program && m->use == use)
         return m;
     if (m)
@@ -127,7 +138,7 @@ void Parser::restore_derives(const List<Token> &item, const List<Token> &given,
     const TypeItem of = next_type(unit, item, at);
     if (!of.name || given.empty())
         return;
-    const List<Token> all = unit.pool.list(made);
+    const List<Token> all = unit.text(made);
     at = 0;
     TypeItem found = next_type(unit, all, at);
     while (found.name && found.name != of.name)
@@ -179,7 +190,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
     go_back(outside);
     delimiter.kind = TokenKind::End;
     call.push_back(delimiter);
-    tokens = unit.pool.list(call);
+    tokens = unit.text(call);
     go_to(0);
     OwnedArray<Token> made;
     if (!expand_rules(*by.macro, by.use, tokens.count - 1, by.at, made)) {
@@ -187,7 +198,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
         return false;
     }
     restore_derives(tokens, unit.pool.list(before), made);
-    tokens = unit.pool.list(made);
+    tokens = unit.text(made);
     go_to(0);
     nest();
     return true;

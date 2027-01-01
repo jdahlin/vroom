@@ -118,8 +118,9 @@ struct Span {
 };
 
 struct MacroProgram {
+    const char *path = nullptr; /* (with a slash) */
     port::ChildProcess process;
-    int connection = -1;
+    int connection = -1; /* -1: it has not been started */
     Module *crate = nullptr;
     /* whose variables it has */
     List<Variable> variables;
@@ -1069,6 +1070,58 @@ static bool send_message(const MacroProgram &program, const Writer &message)
                                  message.bytes.size());
 }
 
+/* the list of its macros, from a program that says it is one of macros.  Any
+   other says something else, or nothing until it is given up */
+static bool receive_list(const MacroProgram &program, OwnedArray<uint8_t> &list)
+{
+    constexpr uint32_t longest = 20; /* seconds */
+    static constexpr std::string_view greeting = "macros-2";
+    port::connection_limit(program.connection, longest);
+    /* (as long as the answer, for one that says what it is told) */
+    const std::array<uint8_t, greeting.size()> begins{};
+    std::array<char, greeting.size()> answer{};
+    if (!port::connection_send(program.connection, begins.data(),
+                               begins.size()) ||
+        !port::connection_receive(program.connection, answer.data(),
+                                  answer.size()) ||
+        std::string_view(answer.data(), answer.size()) != greeting ||
+        !receive_message(program, list))
+        return false;
+    port::connection_limit(program.connection, 0);
+    /* a kind, and a name that ends in a zero byte, each.  'h' and 'u' are of
+       the macro before them */
+    bool is_name = false, is_right = true, has_macro = false;
+    for (const uint8_t c : list) {
+        if (is_name) {
+            is_name = c != 0;
+            continue;
+        }
+        const bool is_macro = c == 'a' || c == 'b' || c == 'd';
+        has_macro = has_macro || is_macro;
+        is_right = is_right && (is_macro || c == 'e' ||
+                                (has_macro && (c == 'h' || c == 'u')));
+        is_name = true;
+    }
+    return is_right && !is_name;
+}
+
+/* the program, started.  false: it cannot be, which is said */
+static bool start_program(Unit &unit, MacroProgram &program,
+                          OwnedArray<uint8_t> &list)
+{
+    if (!port::process_start_connected(program.path, unit.directory,
+                                       &program.process, &program.connection)) {
+        unit.say("couldn't run `%s`", program.path);
+        return false;
+    }
+    if (receive_list(program, list))
+        return true;
+    unit.say("`%s` is no program of procedural macros "
+             "(--crate-type=proc-macro makes one)",
+             program.path);
+    return false;
+}
+
 /* what env::var() has as a macro runs is of the crate that calls it */
 static bool variables_send(MacroProgram &program, const Module &user)
 {
@@ -1240,6 +1293,9 @@ bool Server::run(List<Token> first, List<Token> given, uint32_t call_length,
     }
     const bool is_kept =
         answers && answers->is_kept() && user.root() == unit.root;
+    if (OwnedArray<uint8_t> list;
+        program.connection < 0 && !start_program(unit, program, list))
+        return false;
     if (!variables_send(program, *user.root()))
         return has_ended();
     std::array<uint8_t, sizeof(uint32_t)> which{};
@@ -1286,41 +1342,6 @@ bool call_macro(Unit &unit, const Module &user, const MacroRules &m,
     return Server(unit, user, m, call).run(first, given, length, out);
 }
 
-/* the list of its macros, from a program that says it is one of macros.  Any
-   other says something else, or nothing until it is given up */
-static bool receive_list(const MacroProgram &program, OwnedArray<uint8_t> &list)
-{
-    constexpr uint32_t longest = 20; /* seconds */
-    static constexpr std::string_view greeting = "macros-2";
-    port::connection_limit(program.connection, longest);
-    /* (as long as the answer, for one that says what it is told) */
-    const std::array<uint8_t, greeting.size()> begins{};
-    std::array<char, greeting.size()> answer{};
-    if (!port::connection_send(program.connection, begins.data(),
-                               begins.size()) ||
-        !port::connection_receive(program.connection, answer.data(),
-                                  answer.size()) ||
-        std::string_view(answer.data(), answer.size()) != greeting ||
-        !receive_message(program, list))
-        return false;
-    port::connection_limit(program.connection, 0);
-    /* a kind, and a name that ends in a zero byte, each.  'h' and 'u' are of
-       the macro before them */
-    bool is_name = false, is_right = true, has_macro = false;
-    for (const uint8_t c : list) {
-        if (is_name) {
-            is_name = c != 0;
-            continue;
-        }
-        const bool is_macro = c == 'a' || c == 'b' || c == 'd';
-        has_macro = has_macro || is_macro;
-        is_right = is_right && (is_macro || c == 'e' ||
-                                (has_macro && (c == 'h' || c == 'u')));
-        is_name = true;
-    }
-    return is_right && !is_name;
-}
-
 bool start_macros(Unit &unit, const char *path, Module *root)
 {
     auto *program = unit.pool.make<MacroProgram>();
@@ -1330,18 +1351,18 @@ bool start_macros(Unit &unit, const char *path, Module *root)
     /* (a name without a slash is looked for among the programs) */
     if (!strchr(path, '/'))
         run = unit.pool.text("./", 2, path, strlen(path), "");
-    if (!port::process_start_connected(run, unit.directory, &program->process,
-                                       &program->connection)) {
-        unit.say("couldn't run `%s`", path);
-        return false;
-    }
+    program->path = run;
     unit.macro_programs.push_back(program);
-    if (!receive_list(*program, list)) {
-        unit.say("`%s` is no program of procedural macros "
-                 "(--crate-type=proc-macro makes one)",
-                 path);
+    if (!start_program(unit, *program, list))
         return false;
-    }
+    SourceText file{.path = run};
+    std::array<char, 4096> joined{};
+    const char *directory = unit.directory;
+    if (!directory)
+        directory = ".";
+    if (port::vpath_join(directory, run, joined.data(), joined.size()))
+        file.note_file(joined.data());
+    unit.program_files.push_back(file);
     const List<uint8_t> all = unit.pool.list(list);
     std::string_view rest(
         static_cast<const char *>(static_cast<const void *>(all.items)),
@@ -1392,10 +1413,21 @@ bool start_macros(Unit &unit, const char *path, Module *root)
 void end_macros(Unit &unit)
 {
     for (MacroProgram *program : unit.macro_programs) {
+        if (program->connection < 0)
+            continue;
         port::connection_close(program->connection);
         port::process_kill(&program->process);
     }
     unit.macro_programs.clear();
+}
+
+void forget_macros(Unit &unit)
+{
+    for (MacroProgram *program : unit.macro_programs) {
+        program->process = {};
+        program->connection = -1;
+        program->variables = {};
+    }
 }
 
 } // namespace rust

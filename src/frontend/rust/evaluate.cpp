@@ -869,7 +869,7 @@ bool is_number(const Type &t)
 
 Evaluation Program::evaluate_constant(Constant &c, Bits &bits)
 {
-    if (c.is_static || !c.value)
+    if (c.is_static || !read_value(unit, c))
         return Evaluation::NotConstant;
     Type *type = constant_type(c);
     if (c.is_evaluating) {

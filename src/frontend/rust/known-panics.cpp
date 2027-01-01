@@ -65,7 +65,7 @@ bool PanicCheck::is_fixed(const Expression &e) const
 {
     switch (e.kind) {
     case Kind::Integer:
-        return !e.offset;
+        return !e.more().offset;
     case Kind::Float:
     case Kind::Bool:
     case Kind::Character:

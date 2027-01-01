@@ -202,12 +202,18 @@ range of addresses (`library-memory.h`), and the next compilation maps it there,
 copy on write.  It is made again for another compiler, for other options that the
 library's text can see (`LibraryImage::find_identity`: a new one of those has to be
 added there) and when one of the files has changed.  A file that is new, where
-`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 500 MB for 1.101's library.
+`mod a;` found `a/mod.rs` before, is not noticed.  FILE is 420 MB for 1.101's library.
 
 It needs a compiler linked at a fixed address, which is `vrustc` on Linux.  `v++` is not,
 so that its addresses stay random; nor are the sanitizer builds, macOS's and Windows's, or a
 program that has the compiler in it (`vtest`).  One compilation of a process at a time has
 an image.  Elsewhere the option does nothing: the library is read.
+
+`-Cincremental=DIR`, which cargo gives for the crates of the project itself, keeps the crates that
+such a crate uses as well: `DIR/CRATE.crates` is the image of the library with them behind it, made
+of the same options, files and programs of macros (`LibraryImage::keep_crates`).  A program of
+macros is started again only when one of its macros is called.  An edit of a crate that another
+one of the project uses makes the file of that one again.
 
 ### The library's object
 
@@ -316,12 +322,20 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
-| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 18 s, 5.6 GB | 1.0 s (incremental) |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 2 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 3.6 GB; 7 s, 2.8 GB with the crates kept | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
-the program does not use.  Of the 18 s most is reading the packages' sources again, which take
-5 GB as syntax: half of it tokens, a quarter `Expression`, which is 528 bytes.
+the program does not use.  Of the 17 s 7 are reading the packages' sources again, which
+`-Cincremental` saves, for a file of 2.4 GB.  A body with items of its own is read when it is used,
+as others are, but for one with an impl that may matter outside of it, and so is the value of a
+constant or static that is longer than 8 tokens (`late-bodies.cpp`).  The
+packages' tokens are given back when a package has been read, and what few expressions have is
+beside them (`ExpressionMore`): an `Expression` is 352 bytes.
+
+An impl or a method is looked for in a list by what its type is (`impl-index.cpp`), not in all of
+the program's.  Of the 7 s 45 % are checking and lowering what the crate uses, 29 % generating
+its code, 7 % the link, and no function is more than 3 %.
 
 Open:
 - The library's image and object are made by hand, and named by options.

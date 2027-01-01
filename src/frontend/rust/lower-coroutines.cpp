@@ -275,7 +275,7 @@ void FunctionLowering::run_coroutine()
         Type *t = c.parameters[0];
         const Value given = slot_of(t);
         store(t, given, load(t, resumption.given));
-        bind_owned(c.expression->parameters[0].pattern, t, given);
+        bind_owned(c.expression->more().parameters[0].pattern, t, given);
     }
     if (drops_in_place) {
         drop_in_place();
@@ -669,11 +669,11 @@ Value FunctionLowering::evaluate_await(Expression *e, Value into)
     if (form_of(e->type) == Form::Memory && !into.id)
         into = slot_of(e->type);
     Value v, future;
-    if (e->helpers[0]) {
-        t = program.lowered_signature(e->helpers[0]).result;
+    if (e->more().helpers[0]) {
+        t = program.lowered_signature(e->more().helpers[0]).result;
         future = slot_of(t);
         v = evaluate(e->left);
-        v = call_function(e->helpers[0], &v, future);
+        v = call_function(e->more().helpers[0], &v, future);
     } else {
         future = slot_of(t);
         v = evaluate(e->left, future);
