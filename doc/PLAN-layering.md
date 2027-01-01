@@ -96,7 +96,7 @@ two differ.
 
 `codegen` above `c` is how it is, not how it should stay: `codegen` reads C's AST.
 C's walker is to be rewritten onto `codegen/gen/`, as C++ and Rust are (`DECISIONS.md`,
-2026-12-08); then `codegen` drops below every front end.  This plan does not wait
+2026-12-08, [PLAN-c-lowering.md](PLAN-c-lowering.md)); then `codegen` drops below every front end.  This plan does not wait
 for it and does nothing it would undo.
 
 ## Steps

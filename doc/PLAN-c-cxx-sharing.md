@@ -209,7 +209,9 @@ An option that both languages obey is in `cc::Options`, `pp::Opts` or
 
 ## What the code generator asks of C
 
-The design of step 5.  Nothing of it is written yet.
+The design of step 5.  Nothing of it is written yet.  Decided by the owner 2027-01-01: C's
+lowering comes first ([PLAN-c-lowering.md](PLAN-c-lowering.md), #2158), which has U1 as its piece
+L2; U2 to U4 come after it, or after its trial (L1) if that stops it.
 
 Today the code generator is above the module `cc`, and `cc` is all of C: 40,500 lines
 of parser and analysis.  So C cannot be in `cplusplus`, which is above the code
@@ -242,14 +244,11 @@ Each is a pull request.  U1 and U3 do not need each other; U2 comes after U1, U4
 
 **The tree's header.**  The walker reads nodes as long as it is there, so `Node` and
 `AstNodeKind` go to `unit/c-tree.h`, included only by C and by the files that read
-them.  When C's walker is on `codegen/gen/` (#2158), that header, `UnitQueries` and the
+them.  When C's walker is gone (L10 of PLAN-c-lowering.md), that header, `UnitQueries` and the
 30 readers are C's or gone.
 
 **Not chosen:**
 
-- *The walker first* (#2158).  It would leave no tree to move, but it replaces over
-  11,000 lines of walker and much of `codegen/vir/lower-*.cpp`, and C's code must stay as good at every
-  level.  U1 to U4 are not in its way and are not undone by it.
 - *Constant evaluation into `unit`.*  It would take the builtins' rules, object
   representation and the diagnostics with it: most of C's analysis.
 - *Functions that `codegen` declares and C defines.*  The layering check sees includes, not
