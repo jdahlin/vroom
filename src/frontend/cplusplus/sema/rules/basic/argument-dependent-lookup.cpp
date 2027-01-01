@@ -61,6 +61,34 @@ ArgumentDependentLookup::ArgumentDependentLookup(
             if (member.as_template())
                 associate_member(member);
     }
+    /* [ext:vcc_iterator_lookup]: programs write sort(v.begin(), v.end()),
+       which finds std::sort where a vector's iterator is a class of std.
+       Ours is a pointer.  (Added here: the scratch frames are a stack) */
+    if (!unqualified.empty() || context.errors_trapped())
+        return;
+    bool is_of_pointers = false;
+    for (Expression argument : arguments)
+        is_of_pointers = is_of_pointers || argument.type().as_pointer();
+    if (!is_of_pointers)
+        return;
+    last_resort = namespaces.size();
+    if (auto library = library_of_ours(context))
+        NameLookup::associated_namespace(*library, namespaces);
+}
+
+Optional<Scope> ArgumentDependentLookup::library_of_ours(Context &context)
+{
+    for (Declaration outer :
+         context.lookup_in(context.global_scope(), context.name_of("std"))) {
+        auto std_ = outer.as_namespace();
+        if (!std_)
+            continue;
+        for (Declaration inner :
+             context.lookup_in(std_->members(), context.name_of("__v1")))
+            if (auto ours = inner.as_namespace(); ours && ours->is_inline())
+                return std_->members();
+    }
+    return none_value;
 }
 
 /* the function template specialization that a template-id names, alone of
@@ -656,12 +684,14 @@ Optional<Declaration> ArgumentDependentLookup::next()
                 if (found_before(Declaration(*hidden)))
                     continue;
                 found_in(befriending->members());
+                found_one = true;
                 return Declaration(*hidden);
             }
             befriending = none_value;
         }
         while (at == LookupResult().end()) {
-            if (searched == namespaces.size())
+            if (searched == namespaces.size() ||
+                (searched == last_resort && found_one))
                 return none_value;
             Scope region = namespaces[searched++];
             if (region.kind() == ScopeKind::Class) {
@@ -715,6 +745,7 @@ Optional<Declaration> ArgumentDependentLookup::next()
             continue;
         if ((d.as_function() || d.as_template()) && !found_before(d)) {
             found_in(namespaces[searched - 1]);
+            found_one = true;
             return d;
         }
     }

@@ -479,26 +479,16 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     return increment_values(context.location(op), how, *operand);
 }
 
-/* [ext:vcc_iterator_increment]: a pointer that a function of vroom's library
-   returns.  Its iterators are pointers, for which ++v.begin() is ill-formed,
-   and programs write that: iterators of other libraries are classes */
-static bool is_iterator_of_ours(const Context &context, Expression e)
+/* [ext:vcc_iterator_increment]: a pointer that a function returns, with
+   vroom's library.  Its iterators are pointers, for which ++v.begin() is
+   ill-formed, and programs write that, of their own classes' begin() too:
+   iterators of other libraries are classes */
+static bool is_iterator_of_ours(Context &context, Expression e)
 {
-    if ((e.kind() != ExpressionKind::Call &&
-         e.kind() != ExpressionKind::MemberCall) ||
-        e.is_lvalue() || !e.type().as_pointer())
-        return false;
-    Scope region = e.called().scope();
-    while (auto owner = region.owner()) {
-        if (auto in = owner->as_namespace()) {
-            size_t n = 0;
-            const char *name = context.spelling(in->name(), &n);
-            return in->is_inline() && std::string_view(name, n) == "__v1" &&
-                   declared_in_std(*in);
-        }
-        region = owner->scope();
-    }
-    return false;
+    return (e.kind() == ExpressionKind::Call ||
+            e.kind() == ExpressionKind::MemberCall) &&
+           !e.is_lvalue() && e.type().as_pointer() &&
+           ArgumentDependentLookup::library_of_ours(context);
 }
 
 /* [expr.pre.incr], [expr.post.incr] of an analysed operand (`how`:

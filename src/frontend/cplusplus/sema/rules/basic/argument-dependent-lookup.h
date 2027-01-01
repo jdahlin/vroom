@@ -57,6 +57,10 @@ class ArgumentDependentLookup
        alone, which unqualified lookup has searched */
     static bool associates_only(Type type, Scope region);
 
+    /* the namespace std when its library is vroom's own, whose iterators are
+       pointers (src/headers/cxx/README.md) */
+    static Optional<Scope> library_of_ours(Context &context);
+
   private:
     static Analysed<LookupResult> found_in(NameLookup &lookup,
                                            Optional<Scope> qualified, Name name,
@@ -116,6 +120,10 @@ class ArgumentDependentLookup
     IndexSet<DeclarationIndex> met;
     OwnedArray<Declaration> c_language{};
     bool compared = false;
+    /* [ext:vcc_iterator_lookup]: those of `namespaces` from here on are
+       searched only when the others have nothing */
+    uint32_t last_resort = UINT32_MAX;
+    bool found_one = false;
     /* of an associated class searched now, the next friend to look at */
     Optional<Class> befriending;
     Optional<FriendIndex> friend_at;

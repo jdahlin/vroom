@@ -31,6 +31,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/queue.h` | `<queue>` and `<stack>` |
 | `__v/ordered.h`, `<algorithm>`, `<numeric>` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
+| `__v/memory_order.h` | `memory_order`, for `<atomic>` and `<memory>` |
 | `<cxxabi.h>` | the C++ ABI's run-time functions, `abi::__cxa_demangle` among them |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
@@ -74,6 +75,8 @@ than it should be is a fault of the compiler to look into, not something to live
 7. A header that is not finished leaves out the part, so that its use is an error.  Nothing is declared and not defined.
 8. A container guards itself: a constructor that makes objects delegates to one that does not, so `~vector` ends what is
    there when one throws.  No guard classes.
-9. An iterator of elements that lie side by side is a pointer, which costs no class.  `++v.begin()` is then ill-formed, and
-   programs write it, so the compiler takes `++` and `--` of a pointer that one of our functions returns.
+9. An iterator of elements that lie side by side is a pointer, which costs no class.  Programs count on a class of `std`, so
+   the compiler, with this library, takes `++` and `--` of a pointer that any function returns (`++v.begin()`), and looks in
+   `std` for an unqualified call that has a pointer among its arguments and finds nothing else (`sort(v.begin(), v.end())`).
+   That lookup is not made where a failure only takes a candidate away (SFINAE, a constraint).
 10. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.
