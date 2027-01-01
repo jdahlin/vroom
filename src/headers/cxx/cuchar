@@ -1,12 +1,13 @@
 // -*- C++ -*-
 // <cuchar>: <uchar.h> in namespace std.
 #pragma once
+#include <__v/size.h> // (one declaration of std::size_t, whichever header is first)
 #include <uchar.h>
 
 namespace std
 {
 inline namespace __v1
 {
-using ::mbstate_t, ::size_t, ::mbrtoc16, ::c16rtomb, ::mbrtoc32, ::c32rtomb;
+using ::mbstate_t, ::mbrtoc16, ::c16rtomb, ::mbrtoc32, ::c32rtomb;
 } // namespace __v1
 } // namespace std

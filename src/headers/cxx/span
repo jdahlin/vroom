@@ -62,6 +62,7 @@ class span : __extent_of<__extent>
     _Ep *__p = nullptr;
 
   public:
+    using __borrowed_view_type = span;
     using element_type = _Ep;
     using value_type = __remove_cv(_Ep);
     using size_type = size_t;
