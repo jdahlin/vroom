@@ -17,6 +17,18 @@ function(vcc_objects name)
   add_dependencies(${name} builtin-registrations)
 endfunction()
 
+# HEADER is precompiled for the C++ files of the object group `group`.  ccache takes a compile with a precompiled header
+# only when told that what it cannot see in one, macros and __DATE__, does not matter (the header's own file is hashed);
+# clang's has the time of each file it read, without which two builds make the same one.
+function(vcc_precompile_header group header)
+  target_precompile_headers(${group} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${header}>")
+  if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
+    target_compile_options(${group} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
+    set_target_properties(${group} PROPERTIES CXX_COMPILER_LAUNCHER
+      "${CMAKE_COMMAND};-E;env;CCACHE_SLOPPINESS=pch_defines,time_macros;${CMAKE_CXX_COMPILER_LAUNCHER}")
+  endif()
+endfunction()
+
 # GCC 15 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
 # module gives them, and on some of its own modules unless it reads them whole ("Bad file data").  It also warns of the
 # [[nodiscard]] of a class template whose specialization two partitions made.

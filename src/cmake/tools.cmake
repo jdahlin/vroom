@@ -81,7 +81,7 @@ target_include_directories(vtest_vir PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 vcc_objects(vtest_main SOURCES ${vtest_files})
 # (nearly all include it: parsed once, and the C library's headers in one order,
 # which their declarations go by, so that vbuild --share-headers can share)
-target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
+vcc_precompile_header(vtest_main "${SRC}/bin/vtest/suite.h")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files vxx_in_process vxx_program driver ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
