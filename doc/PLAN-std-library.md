@@ -180,6 +180,16 @@ User instructions, one core, x86-64, C++17, commit 0f5541ee28 (libc++ 23, libstd
 | Stockfish, front end of 23 files | 12.22 G | 40.03 G | 37.91 G |
 | Stockfish, instructions of `bench 16 1 10` | 20.83 G | 20.75 G | 20.13 G |
 
+CPU time on one core, the whole compile to objects, best of two or three on a shared machine, 2027-01-01 (branch
+`library/complete`; Stockfish is 23 files without its AVX2 flags; clang++ is the installed 23.1.6, with libstdc++):
+
+| | v++, vroom | v++, libc++ | v++, libstdc++ | clang++ |
+|---|---|---|---|---|
+| index-cpp, `-O0` | 1.04 s | 2.66 s | 3.09 s | 8.72 s |
+| index-cpp, `-O2` | 2.96 s | 4.76 s | 4.83 s | |
+| Stockfish, `-O0` | 1.59 s | 4.67 s | 4.64 s | 8.84 s |
+| Stockfish, `-O2` | 2.15 s | 4.68 s | 4.37 s | 13.90 s |
+
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
 
 ### What an image saves

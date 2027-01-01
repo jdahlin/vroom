@@ -1,7 +1,7 @@
 // -*- C++ -*-
 // <sstream> [sstream.syn].
 //
-// An allocator of a program's own is an error of the linker yet: the members are in libv++.a for std::allocator.
+// The members are in libv++.a for char and wchar_t, and in <__v/string_streams.h> for all else.
 #pragma once
 #include <istream>
 
@@ -61,14 +61,69 @@ class basic_stringbuf : public basic_streambuf<_Ch, _Tr>
     {
         return __s.get_allocator();
     }
+    explicit basic_stringbuf(const _Al &__a)
+        : basic_stringbuf(__mode_in | __mode_out, __a)
+    {
+    }
+    basic_stringbuf(__openmode, const _Al &);
+    basic_stringbuf(basic_stringbuf &&, const _Al &);
+    template <class _Al2>
+    basic_stringbuf(const basic_string<_Ch, _Tr, _Al2> &__x, const _Al &__a)
+        : basic_stringbuf(__x, __mode_in | __mode_out, __a)
+    {
+    }
+    template <class _Al2>
+    basic_stringbuf(const basic_string<_Ch, _Tr, _Al2> &__x, __openmode __o,
+                    const _Al &__a)
+        : basic_stringbuf(__o, __a)
+    {
+        str(_String(__x.data(), __x.size(), __a));
+    }
+    template <class _Al2>
+        requires(!__is_same(_Al, _Al2))
+    explicit basic_stringbuf(const basic_string<_Ch, _Tr, _Al2> &__x,
+                             __openmode __o = __mode_in | __mode_out)
+        : basic_stringbuf(__x, __o, _Al())
+    {
+    }
+    template <class _Al2>
+        requires(!__is_same(_Al, _Al2))
+    void str(const basic_string<_Ch, _Tr, _Al2> &__x)
+    {
+        str(_String(__x.data(), __x.size(), get_allocator()));
+    }
+    template <class _Al2>
+        requires requires(_Al2 &__a) { __a.allocate(size_t()); }
+    basic_string<_Ch, _Tr, _Al2> str(const _Al2 &__a) const
+    {
+        return basic_string<_Ch, _Tr, _Al2>(view(), __a);
+    }
+    _String __take() // str() &&
+    {
+        __s.resize(static_cast<size_t>(__end() - __s.data()));
+        _String __x = static_cast<_String &&>(__s);
+        __s.clear();
+        __start();
+        return __x;
+    }
 #endif
     basic_stringbuf(const basic_stringbuf &) = delete;
     basic_stringbuf(basic_stringbuf &&);
     basic_stringbuf &operator=(const basic_stringbuf &) = delete;
     basic_stringbuf &operator=(basic_stringbuf &&);
     ~basic_stringbuf() override;
+#if __cplusplus >= 202002L
+    void swap(basic_stringbuf &) noexcept(
+        allocator_traits<_Al>::propagate_on_container_swap::value ||
+        allocator_traits<_Al>::is_always_equal::value);
+    _String str() &&
+    {
+        return __take();
+    }
+#else
     void swap(basic_stringbuf &);
-    _String str() const;
+#endif
+    _String str() const &; // (in every edition: libv++.a has one)
     void str(const _String &);
 
   protected:
@@ -82,30 +137,77 @@ class basic_stringbuf : public basic_streambuf<_Ch, _Tr>
 };
 template <class _Ch, class _Tr, class _Al>
 void swap(basic_stringbuf<_Ch, _Tr, _Al> &__x,
-          basic_stringbuf<_Ch, _Tr, _Al> &__y)
+          basic_stringbuf<_Ch, _Tr, _Al> &__y) noexcept(noexcept(__x.swap(__y)))
 {
     __x.swap(__y);
 }
 
 // [istringstream], [ostringstream], [stringstream]
 #if __cplusplus >= 202002L
-#define _VXX_STREAM20(__name, _MODE)                                           \
+#define _VXX_STREAM20(__name, _Base, _MODE, _ALWAYS)                           \
+    __name(__openmode __m, const _Al &__a)                                     \
+        : _Base<_Ch, _Tr>(__builtin_addressof(__b)), __b(__m | (_ALWAYS), __a) \
+    {                                                                          \
+    }                                                                          \
     explicit __name(_String &&__x, __openmode __m = _MODE) : __name(__m)       \
     {                                                                          \
         __b.str(static_cast<_String &&>(__x));                                 \
     }                                                                          \
+    template <class _Al2>                                                      \
+    __name(const basic_string<_Ch, _Tr, _Al2> &__x, const _Al &__a)            \
+        : __name(__x, _MODE, __a)                                              \
+    {                                                                          \
+    }                                                                          \
+    template <class _Al2>                                                      \
+    __name(const basic_string<_Ch, _Tr, _Al2> &__x, __openmode __m,            \
+           const _Al &__a)                                                     \
+        : __name(__m, __a)                                                     \
+    {                                                                          \
+        __b.str(_String(__x.data(), __x.size(), __a));                         \
+    }                                                                          \
+    template <class _Al2>                                                      \
+        requires(!__is_same(_Al, _Al2))                                        \
+    explicit __name(const basic_string<_Ch, _Tr, _Al2> &__x,                   \
+                    __openmode __m = _MODE)                                    \
+        : __name(__x, __m, _Al())                                              \
+    {                                                                          \
+    }                                                                          \
     void str(_String &&__x)                                                    \
     {                                                                          \
         __b.str(static_cast<_String &&>(__x));                                 \
+    }                                                                          \
+    template <class _Al2>                                                      \
+        requires(!__is_same(_Al, _Al2))                                        \
+    void str(const basic_string<_Ch, _Tr, _Al2> &__x)                          \
+    {                                                                          \
+        __b.str(__x);                                                          \
+    }                                                                          \
+    template <class _Al2>                                                      \
+        requires requires(_Al2 &__a) { __a.allocate(size_t()); }               \
+    basic_string<_Ch, _Tr, _Al2> str(const _Al2 &__a) const                    \
+    {                                                                          \
+        return __b.str(__a);                                                   \
+    }                                                                          \
+    _String str() const &                                                      \
+    {                                                                          \
+        return __b.str();                                                      \
+    }                                                                          \
+    _String str() &&                                                           \
+    {                                                                          \
+        return __b.__take();                                                   \
     }                                                                          \
     basic_string_view<_Ch, _Tr> view() const noexcept                          \
     {                                                                          \
         return __b.view();                                                     \
     }
 #else
-#define _VXX_STREAM20(__name, _MODE)
+#define _VXX_STREAM20(__name, _Base, _MODE, _ALWAYS)                           \
+    _String str() const&                                                       \
+    {                                                                          \
+        return __b.str();                                                      \
+    }
 #endif
-#define _VXX_STREAM(__name, _Base, _MODE)                                      \
+#define _VXX_STREAM(__name, _Base, _MODE, _ALWAYS) \
     template <class _Ch, class _Tr, class _Al>                                 \
     class __name : public _Base<_Ch, _Tr>                                      \
     {                                                                          \
@@ -125,7 +227,7 @@ void swap(basic_stringbuf<_Ch, _Tr, _Al> &__x,
         __name();                                                              \
         explicit __name(__openmode);                                           \
         explicit __name(const _String &, __openmode = _MODE);                  \
-        _VXX_STREAM20(__name, _MODE)                                           \
+        _VXX_STREAM20(__name, _Base, _MODE, _ALWAYS)                                          \
         __name(const __name &) = delete;                                       \
         __name(__name &&);                                                     \
         __name &operator=(const __name &) = delete;                            \
@@ -134,11 +236,8 @@ void swap(basic_stringbuf<_Ch, _Tr, _Al> &__x,
         void swap(__name &);                                                   \
         basic_stringbuf<_Ch, _Tr, _Al> *rdbuf() const                          \
         {                                                                      \
-            return const_cast<basic_stringbuf<_Ch, _Tr, _Al> *>(&__b);         \
-        }                                                                      \
-        _String str() const                                                    \
-        {                                                                      \
-            return __b.str();                                                  \
+            return const_cast<basic_stringbuf<_Ch, _Tr, _Al> *>(            \
+                __builtin_addressof(__b));         \
         }                                                                      \
         void str(const _String &__x)                                           \
         {                                                                      \
@@ -150,11 +249,14 @@ void swap(basic_stringbuf<_Ch, _Tr, _Al> &__x,
     {                                                                          \
         __x.swap(__y);                                                         \
     }
-_VXX_STREAM(basic_istringstream, basic_istream, __mode_in)
-_VXX_STREAM(basic_ostringstream, basic_ostream, __mode_out)
-_VXX_STREAM(basic_stringstream, basic_iostream, __mode_in | __mode_out)
+_VXX_STREAM(basic_istringstream, basic_istream, __mode_in, __mode_in)
+_VXX_STREAM(basic_ostringstream, basic_ostream, __mode_out, __mode_out)
+_VXX_STREAM(basic_stringstream, basic_iostream, __mode_in | __mode_out,
+            __openmode())
 #undef _VXX_STREAM
 #undef _VXX_STREAM20
 
 } // namespace __v1
 } // namespace std
+#pragma vroom contains std: basic_stringbuf basic_istringstream basic_ostringstream basic_stringstream
+#include <__v/string_streams.h>
