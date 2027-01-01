@@ -13,6 +13,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <utility>
 
 module cplusplus;
 
@@ -546,21 +547,39 @@ TemplateRules::deduced_specialization(Template of,
         return specialization_anew(of, deduced, own, called_with);
     DeducedFunctions::Key key{
         .of = of.index(), .given = *kept_by, .arguments = given.span()};
-    if (auto before = context.deduced_functions.find(key)) {
+    uint32_t findings = context.substituted_types.current_findings();
+    if (auto before = context.deduced_functions.find(key, findings);
+        before.known) {
+        if (!before.made)
+            return Optional<Function>();
         auto convert = non_dependent_convert(of, called_with, true);
         if (!convert)
             return convert.failure();
         if (!*convert)
             return Optional<Function>();
-        return context.declaration(*before).as_function();
+        return context.declaration(*before.made).as_function();
     }
     OwnedArray<TemplateArgument> copied;
     for (TemplateArgument argument : given)
         copied.append(argument);
     key.arguments = {copied.data(), copied.size()};
+    uint32_t errors = context.errors();
+    uint32_t explained = context.constraint_failures.deductions;
+    bool unconverted = std::exchange(argument_unconverted, false);
     auto made = specialization_anew(of, deduced, own, called_with);
-    if (made && *made && !context.deduced_functions.find(key))
-        context.deduced_functions.add(key, Declaration(**made).index());
+    unconverted = std::exchange(argument_unconverted, unconverted);
+    if (!made)
+        return made;
+    Optional<DeclarationIndex> found;
+    if (*made)
+        found = Declaration(**made).index();
+    /* (a failure that is an error, or is told of, each time; one of the
+       call's arguments is theirs) */
+    else if (unconverted || context.errors() != errors ||
+             context.constraint_failures.deductions != explained ||
+             findings != context.substituted_types.current_findings())
+        return made;
+    context.deduced_functions.keep(key, found, findings);
     return made;
 }
 
@@ -714,8 +733,10 @@ TemplateRules::specialization_anew(Template of,
     auto convert = non_dependent_convert(of, called_with, true);
     if (!convert)
         return convert.failure();
-    if (!*convert)
+    if (!*convert) {
+        argument_unconverted = true;
         return Optional<Function>();
+    }
     auto valid = obligations_hold(of, found.span());
     if (!valid)
         return valid.failure();
@@ -1221,7 +1242,7 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
         return deduce_type(p, a, deduced);
     auto pattern = named.unqualified().as_dependent_specialization();
     auto derived = actual.unqualified().as_class();
-    if (!pattern || !derived)
+    if (!pattern || !derived || (!context.watch() && derived->bases().empty()))
         return deduce_type(p, a, deduced);
     OwnedArray<Deduced> before;
     for (Deduced d : deduced)

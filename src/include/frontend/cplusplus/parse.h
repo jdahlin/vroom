@@ -229,6 +229,12 @@ class TokenStream
     /* the tokens of macro arguments, where the invocation is not a system
        header's (in_macro_body), in token order */
     OwnedArray<TokenIndex> argument_tokens;
+    /* the macro invocation met last */
+    struct Invocation {
+        uint32_t at = UINT32_MAX;
+        bool in_system_header = false;
+    };
+    Invocation last_invocation;
     bool in_order(const OwnedArray<TokenIndex> &listed, TokenIndex i) const;
     void note_argument(pp::CxxToken &t);
     /* the tokens at which source_files::layout_pragma changed, and what it

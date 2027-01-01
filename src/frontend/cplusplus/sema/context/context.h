@@ -2727,6 +2727,26 @@ class Context : public Diagnostics
         std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
+    /* [temp.deduct.type]/8: whether types asked about lately name a
+       template parameter of `depth` in a deduced context, each in the place
+       its hash gives */
+    struct DeducedContext {
+        StoredType type;
+        uint16_t depth = 0;
+        uint16_t count = 0; /* of the parameters there */
+        Optional<bool> names_parameter;
+    };
+    std::array<DeducedContext, 512> deduced_contexts{};
+    /* [temp.constr.order]/2: whether the first of two constraints, asked
+       about lately, is the more constrained, by the same */
+    struct ConstraintsOrdered {
+        ExpressionIndex first;
+        ExpressionIndex second;
+        uint16_t first_depth = 0;
+        uint16_t second_depth = 0;
+        Optional<bool> before;
+    };
+    std::array<ConstraintsOrdered, 256> constraints_ordered{};
     DeducedFunctions deduced_functions;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had

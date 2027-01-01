@@ -651,6 +651,11 @@ Analysed<Template> SpecializationRules::partial_specialization(
 bool TemplateRules::names_undeduced(Type p,
                                     const ScratchFrame<Deduced> &deduced) const
 {
+    bool specified = false;
+    for (Deduced d : deduced)
+        specified = specified || d.explicit_;
+    if (!specified)
+        return names_parameter(p, deduced.size());
     OwnedArray<bool> used;
     for (uint32_t i = 0; i < deduced.size(); i++)
         used.append(false);
@@ -663,6 +668,30 @@ bool TemplateRules::names_undeduced(Type p,
         undeduced = undeduced || (used[i] && !known);
     }
     return undeduced;
+}
+
+/* ... of any, none of `count` being specified */
+bool TemplateRules::names_parameter(Type p, uint32_t count) const
+{
+    StoredType stored = p.stored();
+    Context::DeducedContext &known =
+        context.deduced_contexts[stored.hashed() %
+                                 context.deduced_contexts.size()];
+    if (known.names_parameter && known.type == stored && known.depth == depth &&
+        known.count == count)
+        return *known.names_parameter;
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i < count; i++)
+        used.append(false);
+    deducible(context, p, depth, used);
+    bool any = false;
+    for (bool parameter : used)
+        any = any || parameter;
+    known = {.type = stored,
+             .depth = depth,
+             .count = static_cast<uint16_t>(count),
+             .names_parameter = any};
+    return any;
 }
 
 /* `const T &` of T = int & is no int's: such a parameter is not deduced

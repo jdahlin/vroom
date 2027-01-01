@@ -1461,6 +1461,9 @@ void Context::publish(DeclarationIndex made)
         named = !using_->resolved && !using_->constructors;
     if (named)
         chain_name(record.scope, record.name, made);
+    /* (a call in a type may choose another function) */
+    if (storage.scopes[record.scope].kind == ScopeKind::Namespace)
+        substituted_types.found_otherwise();
     Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -2836,6 +2839,8 @@ void Context::deduce_return_type(Function function, Type deduced)
     rare_record(function).declared_return = record.return_type;
     record.return_type = deduced.stored();
     return_type = deduced;
+    if (!Declaration(function).instantiated_from())
+        substituted_types.found_otherwise();
 }
 
 void Context::complete_variable_type(Variable variable, Type completed)
