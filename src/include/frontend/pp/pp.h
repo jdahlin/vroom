@@ -102,7 +102,9 @@ struct Opts : diag::Options {
     int has_epoch{}; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
     long long epoch{};
     int trigraphs{}; /* strict -std (not c23) or -trigraphs: ??x replaced before lexing */
-    int c89{};                /* -std=c89/-ansi: strict C89 lexing */
+    int c89{}; /* -std=c89/-ansi: strict C89 lexing */
+    bool
+        no_gnu_library{}; /* -std=cNN, not gnuNN: GNU's library functions are no builtins */
     int no_digraphs{};        /* strict C89/C90, excluding amendment1 (C94) */
     int no_universal_names{}; /* C89, GNU's too: \u and \U name no character */
     int dump_defines{};       /* -dD: #define/#undef in the -E text */
@@ -185,6 +187,11 @@ constexpr bool target_is_windows(int target)
 {
     return target == PpWin64 || target == PpWinArm64;
 }
+
+/* clang's answer to __has_builtin(name) in C for the target, by the table;
+   without GNU's extensions (`gnu`) its library functions are not had */
+enum class BuiltinAnswer : uint8_t { Unknown, NotHad, Had };
+BuiltinAnswer reference_builtin(std::string_view name, int target, bool gnu);
 
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
 extern int (*builtin_known)(const char *name);

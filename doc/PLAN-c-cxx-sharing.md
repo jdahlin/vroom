@@ -104,6 +104,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | "Did you mean": clang's search for the closest name (`frontend/spelling.h`), and the headers of the library's names (`c/libnames.h`, with the 169 functions it lacked).  C++ suggests for the first time, for a name alone or in a namespace, class or enumeration; C suggests nothing when two names are as close, as clang | +480 | 403.8 to 404.1 (development build) | 1,745.0 to 1,744.9 (development build) |
 | Where the members of a record go (`frontend/record-placement.h`): bit-fields, `packed`, `aligned`, `#pragma pack` and `ms_struct`.  C++ adds its bases and empty subobjects, and so has `ms_struct`, `-mms-bitfields` and the bit-fields of MinGW, which it refused.  28,308 random records are clang's | +66 | 404.1 to 404.0 (development build) | 1,744.9 to 1,745.0 (development build) |
 | Integers of any size (`common/big-integer.h`, which C++ had): C's constants of `_BitInt` beyond 128 bits, their conversions, literals and overflow.  Its messages have decimal numbers, as clang's.  12,000 random constants are clang's | -339 | 404.0 to 403.5 (development build) | 1,745.2 to 1,745.0 (development build) |
+| `__has_builtin`: one table of clang's answers for each target (`frontend/pp/feature-answers.h`); C++'s own has only what C does not answer the same.  C++ now knows the C library's functions as builtins, and no longer claims arm64's on WebAssembly; GNU's functions are builtins in the GNU modes only, in C too | -235 | 403.5 to 403.4 (dev build) | 1,745.1 to 1,745.0 (dev build) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -150,7 +151,6 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 
 | What | C / C++ | How |
 |---|---|---|
-| C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done |
 | Builtin rules | | done: see "Builtins, reviewed" |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

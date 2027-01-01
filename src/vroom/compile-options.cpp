@@ -311,6 +311,7 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.c23 = standard == 23;
         options.c89 = standard == 89 && !c->gnu_extensions;
         options.no_universal_names = standard == 89;
+        options.no_gnu_library = !c->gnu_extensions;
         options.no_digraphs = options.c89 && c->standard == CStandard::C89;
     } else if (const auto *cxx =
                    std::get_if<CxxOptions>(&job.source.language)) {
