@@ -48,6 +48,7 @@ struct Program {
 struct ImageSuite {
     char *compiler = nullptr;
     char *programs = nullptr;
+    char *headers = nullptr;
     char *scratch = nullptr;
     Options options;
     common::vector<Program> cases; /* then those of the file */
@@ -317,11 +318,34 @@ char *judge_writable()
     return judge_replaced("image-writable", false);
 }
 
+/* __v/all.h has each header of the library, but <cassert>, which is read anew
+   each time, and the empty <ciso646>; those of C are behind theirs of C++ */
+char *judge_all_headers()
+{
+    const char *text =
+        file_text(text_format("%s/__v/all.h", suite.headers), nullptr);
+    DIR *directory = opendir(suite.headers);
+    if (!text || !directory)
+        return text_dup("cannot read the headers");
+    char *wrong = nullptr;
+    while (const dirent *entry = readdir(directory)) {
+        const std::string_view name(entry->d_name);
+        if (name.contains('.') || name == "__v" || name == "cassert" ||
+            name == "ciso646")
+            continue;
+        if (!strstr(text, text_format("#include <%s>", entry->d_name)))
+            wrong = text_format("<%s> is not in it", entry->d_name);
+    }
+    closedir(directory);
+    return wrong;
+}
+
 struct FileCase {
     const char *name;
     char *(*judge)();
 };
 constexpr std::array file_cases = {
+    FileCase{.name = "image-all-headers", .judge = judge_all_headers},
     FileCase{.name = "image-used", .judge = judge_used},
     FileCase{.name = "image-not-included", .judge = judge_not_included},
     FileCase{.name = "image-debug", .judge = judge_debug},
@@ -348,6 +372,7 @@ int run_std_image(const Host &h, const Options &o)
     }
     suite.options = o;
     suite.programs = text_format("%s/src/test/cxx-library", h.source_root);
+    suite.headers = text_format("%s/src/headers/cxx", h.source_root);
     char *self = own_executable();
     if (!self)
         return 2;
