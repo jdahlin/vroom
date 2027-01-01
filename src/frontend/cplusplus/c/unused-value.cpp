@@ -263,7 +263,7 @@ void unused_set_only_check(Context *c, uint32_t e)
         (comp &&
          (ast_type_qualifiers(node_at(c, v)->ty) & AstQualifierVolatile)))
         return;
-    if (c->syms[node_at(c, v)->a].nref &&
+    if (c->syms[node_at(c, v)->a].depth && c->syms[node_at(c, v)->a].nref &&
         c->syms[node_at(c, v)->a].nref != 0xffff)
         c->syms[node_at(c, v)->a].nref--;
 }

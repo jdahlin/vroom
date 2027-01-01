@@ -2,6 +2,13 @@
 # fsub and fdiv, whose names AT&T syntax swaps; then the AT&T forms they share
 	.intel_syntax noprefix
 	.text
+	and ecx, 1&2+3
+	mov eax, [rbp + 1 + 1<<1]
+	mov eax, 8>>1+1
+	mov eax, 9-4&2
+	mov eax, 1|1^1
+	mov eax, 1<<2&12>>1
+	.long 1+1<<1&4
 	mov ecx, [rax][rbx*4]
 	mov ecx, [rax][4]
 	mov ecx, [4][rax]

@@ -28,11 +28,26 @@ int in_block(void)
     extern int block_c;
     return block_c;
 }
+/* no use before the pragma: an operand of sizeof, and a function that is made
+   after everything else (#1983) */
+int late_c(void);
+static int deferred(void)
+{
+    return late_c();
+}
+int size = sizeof(late_c());
+#pragma redefine_extname late_c SYMBOL(before)
+int uses_late(void)
+{
+    return late_c() + deferred();
+}
 int before(void);
 int declared(void);
 extern int variable;
 int main(void)
 {
     printf("%d %d %d %d %d\n", before(), declared(), variable, defined(), in_block());
+    if (uses_late() != 2)
+        return 2;
     return before() != before_c() || &variable != &variable_c;
 }

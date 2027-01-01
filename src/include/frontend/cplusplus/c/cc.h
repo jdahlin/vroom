@@ -376,7 +376,7 @@ struct Sym {
     AstSymbolKind kind;
     AstStorageClass sc;
     uint16_t
-        nref; /* local variable: references minus discarded assignments (clang's RefsMinusAssignments) */
+        nref; /* local variable: references minus discarded assignments (clang's RefsMinusAssignments); at file scope: evaluated references from code that is emitted whether or not something refers to it */
     uint32_t flags;
     AstQualifiedType ty;
     uint32_t align; /* aligned() on the declaration, bytes (0: none) */

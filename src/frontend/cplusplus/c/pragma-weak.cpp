@@ -107,11 +107,12 @@ static bool pragma_weak_is_function_or_variable(const Sym *y)
 }
 
 /* the symbol of y is made after the pragma: clang's code generator has not
-   named one that is neither defined nor used */
+   named one that is neither defined nor used in the code emitted so far (a
+   static or inline function's comes at the end) */
 static bool pragma_weak_symbol_is_open(const Sym *y)
 {
     return y->sc != AstStorageClass::Static &&
-           !(y->flags & (AstSymbolFlagDefined | AstSymbolFlagReferenced));
+           !(y->flags & AstSymbolFlagDefined) && !y->nref;
 }
 
 /* #pragma redefine_extname: y's symbol is named `name`, unless y has a label */
