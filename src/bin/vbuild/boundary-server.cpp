@@ -330,11 +330,10 @@ bool receive(Request *request, bool waits)
         return false;
     if (n < 0 || (message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)))
         _exit(3);
-    for (struct cmsghdr *c = CMSG_FIRSTHDR(&message); c;
-         c = CMSG_NXTHDR(&message, c)) {
-        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS ||
-            c->cmsg_len != CMSG_LEN(2 * sizeof(int)))
-            continue;
+    /* (there is room for one: what ask() sends) */
+    const struct cmsghdr *c = CMSG_FIRSTHDR(&message);
+    if (c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS &&
+        c->cmsg_len == CMSG_LEN(2 * sizeof(int))) {
         int fds[2];
         std::memcpy(fds, CMSG_DATA(c), sizeof fds);
         request->output = fds[0];

@@ -42,7 +42,8 @@ static CodegenValue walk_bitfield_big_load_t(CodegenContext *e,
                                              cc::AstQualifiedType t);
 template <class Target>
 void walk_bitfield_initialize_t(CodegenContext *e, const CodegenLvalue *l,
-                                cc::AstQualifiedType t, uint32_t init);
+                                cc::AstQualifiedType t, uint32_t init,
+                                bool is_volatile);
 template <class Target>
 static CodegenValue walk_bitfield_load_t(CodegenContext *e,
                                          const CodegenLvalue *l,
@@ -158,7 +159,8 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
 template <class Target>
 static void
 walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
-                                  cc::AstQualifiedType ty, uint32_t init);
+                                  cc::AstQualifiedType ty, uint32_t init,
+                                  bool written_whole);
 template <class Target>
 void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
                              cc::AstQualifiedType t, uint32_t init);

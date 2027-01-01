@@ -1,3 +1,4 @@
+//% xfail bug=#2323 when=os:emscripten
 /* the loads and stores of the lanes a mask has: no other lane's memory is touched */
 typedef bool M4 __attribute__((ext_vector_type(4)));
 typedef int V4 __attribute__((ext_vector_type(4)));

@@ -549,8 +549,10 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                     return "the frame's address";
                 /* (an address in the frame like a slot's, of no slot known: CPython's check for too deep a recursion
                    reads it, on ways of its own) */
-                if (x.op == vir::Op::Frameaddr && !d[i])
-                    ch = d[i] = 1;
+                if (x.op == vir::Op::Frameaddr && !d[i]) {
+                    d[i] = 1;
+                    ch = true;
+                }
                 if (x.op == vir::Op::Setjmp)
                     return "a call that returns twice";
                 if (x.op == vir::Op::Alloca || x.op == vir::Op::Stackrestore)

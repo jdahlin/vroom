@@ -136,7 +136,7 @@ struct ElfSec {
     uint32_t
         linksym; /* ... and the symbol named (one section per symbol, as MC) */
     uint32_t
-        unique; /* COFF ".section ..., unique, N": N + 1 (never found by name alone), 0 none */
+        unique; /* ".section ..., unique, N": N + 1 (never found by name alone), 0 none */
     uint32_t
         older; /* the section made before it with its name and group, 0 none */
 };
@@ -252,10 +252,12 @@ VFORMAT(2, 3) void elf_error(obj::ElfObj *o, const char *fmt, ...);
 uint32_t elf_section(obj::ElfObj *o, const char *name, uint32_t len,
                      uint32_t type, uint64_t flags, uint32_t entsize,
                      uint32_t group_sym);
-/* a SHF_LINK_ORDER section linked to section linksec: one per (name, group, linksec), as MC */
+/* ... with SHF_LINK_ORDER and linked to section linksec, or of ",unique,N" (unique is N + 1): one per
+ * (name, group, linksym, unique), as MC */
 uint32_t elf_section_lo(obj::ElfObj *o, const char *name, uint32_t len,
                         uint32_t type, uint64_t flags, uint32_t entsize,
-                        uint32_t group, uint32_t linksec, uint32_t linksym);
+                        uint32_t group, uint32_t linksec, uint32_t linksym,
+                        uint32_t unique = 0);
 uint32_t elf_find_section(obj::ElfObj *o, const char *name, uint32_t len,
                           uint32_t group_sym);
 /* a new section even when one of the name exists */

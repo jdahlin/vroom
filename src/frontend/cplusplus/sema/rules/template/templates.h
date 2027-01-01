@@ -499,6 +499,10 @@ class TemplateRules
         return complete(type);
     }
     Checked complete(Class c);
+    /* OPTIMIZATION: PendingMembers: the members of a specialization that wait
+       for a lookup of their name, those of this one, or all */
+    void declare_waiting(Class made, Name name);
+    void declare_waiting(Class made);
     /* [over.match.class.deduct]/1 (class-deduction.cpp): whether the
        constructor that `guide` is of, and its obligations, hold with
        `arguments`; `given`, the arguments that are no defaults */
@@ -863,6 +867,8 @@ class TemplateRules
                               Class made, OwnedArray<InstantiatedBase> &bases);
     Checked instantiate_members(Substitution &substitution, Class pattern,
                                 Class made);
+    uint64_t names_waiting(Class pattern);
+    uint64_t names_waiting(Class pattern, Class made);
     void keep_default_initializers(Class made);
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,

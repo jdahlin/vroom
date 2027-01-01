@@ -346,8 +346,12 @@ void Lowering::explicit_variables(Optional<Location> at)
         if (!v || !v->is_defined() || symbols[v->index()] ||
             context.is_other_units(*v))
             continue;
+        /* ([temp.expl.spec]/14: one declared inline is an ordinary inline
+           variable: made where it is used, unless its initialization or
+           destruction does something) */
         if (v->explicitly() == Explicitly::Specialized &&
-            object_linkage(*v) == ObjectLinkage::Vague && !asked_of(*v).used)
+            is_vague(object_linkage(*v)) && !asked_of(*v).used &&
+            !initialized_with_effects(*v))
             continue;
         if (at && !context.precedes(v->definition_where(), *at))
             return;
@@ -473,6 +477,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
+    block_bytes = 0;
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */
@@ -2408,8 +2413,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
                "lowering an expression nested deeper than the stack allows");
         return;
     }
-    /* (evaluated already: a conditional's common operand) */
-    if (common && common->operand == e)
+    /* (evaluated already: a conditional's common operand, an assignment's
+       right one) */
+    if ((common && common->operand == e) ||
+        (assignment && assignment->operand == e))
         return;
     switch (e.kind()) {
     case ExpressionKind::Call:
@@ -3848,6 +3855,14 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
         (glvalue.kind() == ExpressionKind::Assignment &&
          glvalue.assigned_object().type().as_atomic()))
         return read_atomic(glvalue, scalar, b);
+    /* [expr.pre.incr]/1: the updated object's value: of a volatile one, what
+       was stored, as clang (after E1 op= E2 it is read again) */
+    if (glvalue.kind() == ExpressionKind::Assignment &&
+        glvalue.is_increment() && glvalue.type().is_volatile() &&
+        !glvalue.type().as_vector() && !is_wide(glvalue.type())) {
+        (void)address(glvalue, b);
+        return last_stored.value_or(Value{});
+    }
     if (auto field = designated_bit_field(glvalue))
         return bit_field_value(*field, address(glvalue, b),
                                glvalue.type().is_volatile(), b);
@@ -3969,7 +3984,7 @@ void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 }
 
 /* [expr.cond]/6 of a class: the chosen operand initializes the object */
-void Lowering::initialize_conditional(Expression e, Value at,
+void Lowering::initialize_conditional(Expression e, Value at, bool extended,
                                       FunctionBuilder &b,
                                       Optional<BaseSubobject> base,
                                       bool overlapping)
@@ -3977,7 +3992,7 @@ void Lowering::initialize_conditional(Expression e, Value at,
     Restore<Optional<CommonState>> restore(common, common);
     share_common(e, b);
     if (auto chosen = chosen_operand(e)) {
-        initialize_object(*chosen, at, false, b, base, overlapping);
+        initialize_object(*chosen, at, extended, b, base, overlapping);
         return;
     }
     ConditionalPaths paths = begin_conditional(e, b);
@@ -3987,7 +4002,7 @@ void Lowering::initialize_conditional(Expression e, Value at,
         if (arm.type().is_void())
             discarded(arm, b);
         else
-            initialize_object(arm, at, false, b, base, overlapping);
+            initialize_object(arm, at, extended, b, base, overlapping);
         end_conditional_arm(paths, first, b);
     }
 }
@@ -4839,6 +4854,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                                         .old_left = old_left});
         Value value = expression(e.assigned_value(), b);
         store_bit_field(*field, unit, value, is_volatile, b);
+        if (e.is_increment() && is_volatile)
+            last_stored = extended(object.type(), field->bit_width(), value, b);
         return unit;
     }
     /* [expr.ass]/1: "The right operand is sequenced before the left
@@ -4862,6 +4879,7 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                                     .old_left = old_left});
     Value value = expression(e.assigned_value(), b);
     b.store(access, value);
+    last_stored = value;
     return access.address;
 }
 

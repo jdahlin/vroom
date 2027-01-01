@@ -501,6 +501,12 @@ SourceLocation SourceFiles::included_from(SourceLocation location) const
     return pp::location_included_from(&*c_preprocessor, c_location(location));
 }
 
+bool SourceFiles::is_precompiled(SourceLocation location) const
+{
+    return c_preprocessor &&
+           pp::location_is_precompiled(&*c_preprocessor, c_location(location));
+}
+
 SourcePosition SourceFiles::position(SourceLocation location) const
 {
     if (c_preprocessor) {

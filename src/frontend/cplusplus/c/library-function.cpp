@@ -348,6 +348,13 @@ uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
                                                : "__powitf2";
             if (c->o->microsoft_abi)
                 lib = frontend::microsoft_library_function(lib);
+            /* [impl.clang]: macOS has exp10 by its reserved name alone */
+            if (c->o->target == pp::PpDarwin) {
+                if (!strcmp(lib, "exp10"))
+                    lib = "__exp10";
+                else if (!strcmp(lib, "exp10f"))
+                    lib = "__exp10f";
+            }
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep = static_cast<char *>(heap_allocate(c, ll + pre + 1));
             Attrs a{};

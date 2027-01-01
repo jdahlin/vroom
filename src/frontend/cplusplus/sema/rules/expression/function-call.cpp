@@ -1490,6 +1490,10 @@ Checked ExpressionRules::call_arguments(
             continue;
         }
         context.lambda_without_packs = false;
+        if (context.is_embedded(argument)) {
+            InitializationRules(context).embedded_clauses(argument, out);
+            continue;
+        }
         checks.begin();
         auto analysed = InitializationRules(context).clause(argument);
         if (analysed)

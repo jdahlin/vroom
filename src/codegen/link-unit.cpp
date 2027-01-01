@@ -179,7 +179,8 @@ class LinkSymbols
     void clear_symbols();
 
   private:
-    static constexpr uint8_t Referred = 1, Emitted = 2;
+    /* Folded: a function whose call in an initial value is a constant (strlen("a")); the code does not refer to it */
+    static constexpr uint8_t Referred = 1, Emitted = 2, Folded = 4;
     cc::Unit *c;
     CodegenContext *saves;
     common::vector<uint8_t> seen;
@@ -210,7 +211,7 @@ class LinkSymbols
         if (!s || s >= codegen_symbol_count(c))
             return;
         s = codegen_symbol_canonical(c, s);
-        if (seen[s])
+        if (seen[s] & (Referred | Emitted))
             return;
         seen[s] |= Referred;
         if (defines(SymbolInfo::of(c, s, false)))
@@ -232,8 +233,21 @@ class LinkSymbols
         }
     }
     void function(const vir::Function &f);
+    void folded_call(const cc::Node &call);
     void initializer(uint32_t n);
 };
+
+/* the function is kept for its name, which says what the call's value is */
+void LinkSymbols::folded_call(const cc::Node &call)
+{
+    const cc::Node *callee = &c->nodes[call.a];
+    while (callee->op == cc::AstNodeKind::Cast ||
+           callee->op == cc::AstNodeKind::Address)
+        callee = &c->nodes[callee->a];
+    if (callee->op == cc::AstNodeKind::Variable &&
+        callee->a < codegen_symbol_count(c))
+        seen[callee->a] |= Folded;
+}
 
 /* what the initial value n of one of C's variables names */
 void LinkSymbols::initializer(uint32_t n)
@@ -275,6 +289,13 @@ void LinkSymbols::initializer(uint32_t n)
     case cc::AstNodeKind::Address:
     case cc::AstNodeKind::Dereference:
         initializer(x.a);
+        break;
+    case cc::AstNodeKind::Call:
+        folded_call(x);
+        [[fallthrough]];
+    case cc::AstNodeKind::Builtin:
+        for (uint32_t i = 0; i < x.c; i++)
+            initializer(c->lists[x.b + i]);
         break;
     default:
         break;
@@ -362,7 +383,7 @@ void LinkSymbols::print(common::Buffer *out)
         common::vtext_string_append(out, "\n\t.text\n");
     }
     for (uint32_t s = 1; s < codegen_symbol_count(c); s++) {
-        if (!seen[s])
+        if (!(seen[s] & (Referred | Emitted)))
             continue;
         const SymbolInfo y = SymbolInfo::of(c, s, false);
         const bool here = seen[s] & Emitted;

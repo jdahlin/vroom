@@ -68,11 +68,12 @@ NodeIndex Parser::translation_unit()
 void Parser::translation_unit_declarations()
 {
     /* the second alternative: a module unit ([module.unit]), from C++20 */
-    if (tokens.files.behavior.has(LanguageFeature::Modules) &&
-        (at_module_declaration() ||
-         (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
-          at(PreprocessingOpOrPunc::Semicolon, 1))))
-        module_unit_rest(!at_module_declaration());
+    bool has_modules = tokens.files.behavior.has(LanguageFeature::Modules);
+    if (has_modules && (at_module_declaration() || at_global_module_fragment()))
+        module_unit();
+    else if (has_modules && !at_end() &&
+             tokens.files.is_precompiled(tokens.location(position)))
+        precompiled_unit_declarations();
     else
         declaration_seq(false);
 }

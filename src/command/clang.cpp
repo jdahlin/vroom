@@ -33,7 +33,8 @@ using vroom::Severity;
    function reads words: -Xclang W and -Xpreprocessor W are W, and -Wp,A,B is A
    and B, where -MD's value is a file, as the preprocessor has it */
 static void words_expand(common::VspanRange<const std::string_view> words,
-                         List<std::string_view> &expanded)
+                         List<std::string_view> &expanded,
+                         List<std::string_view> &front_end_words)
 {
     for (size_t i = 0; i < words.size(); i++) {
         const std::string_view word = words[i];
@@ -41,6 +42,7 @@ static void words_expand(common::VspanRange<const std::string_view> words,
         /* (without one it stays, and has a row that misses its value) */
         if (i && holds_next && i + 1 < words.size()) {
             expanded.push_back(words[++i]);
+            front_end_words.push_back(words[i]);
             continue;
         }
         if (!i || !word.starts_with("-Wp,")) {
@@ -681,8 +683,8 @@ ParsedCommand parse(const CommandLine &line)
     ParsedCommand command;
     List<std::string_view> given_words, words;
     command_begin(command, line, given_words);
-    words_expand(given_words, words);
     Reading reading(command);
+    words_expand(given_words, words, reading.front_end_words);
     if (words.size() > 3 && words[1] == module_scan_word && words[2] == "--") {
         reading.scans_modules = true;
         words.erase(words.begin(), words.begin() + 3);

@@ -45,11 +45,13 @@ bool module_file_write(const CompileJob &job, std::string_view text,
                        List<uint8_t> &to)
 {
     const auto &cxx = *std::get_if<CxxOptions>(&job.source.language);
+    const PrecompiledHeader &header = job.preprocessor.precompiled;
+    const bool precompiled = !header.path.empty() && !header.replaced;
     common::Buffer file = {};
     const bool is_module = cplusplus::module_file_make(
         {.edition = cxx_standard_number(cxx.standard),
          .gnu = cxx.gnu_extensions},
-        text, file);
+        text, precompiled, file);
     bytes_give(file, to);
     return is_module;
 }

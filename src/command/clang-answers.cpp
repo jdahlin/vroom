@@ -3,7 +3,9 @@
  *
  * CMake, Meson and libtool read these texts, so they are clang's to the letter.
  */
+#include <array>
 #include <initializer_list>
+#include <optional>
 
 #include "clang-explain-pages.h"
 #include "command/clang.h"
@@ -107,6 +109,61 @@ vroom::Status inputs_check(const vroom::Invocation &invocation,
                                {"no such file or directory: '", path, "'"});
     }
     return status;
+}
+
+/* the precompiled header of v++'s beside `header`; or empty */
+static std::string_view precompiled_beside(std::string_view header,
+                                           vroom::Files &files,
+                                           vroom::Storage &storage)
+{
+    for (const std::string_view suffix :
+         std::to_array<std::string_view>({".pch", ".gch"})) {
+        const std::string_view path = storage.text_join({header, suffix});
+        if (!files.exists(path))
+            continue;
+        /* (a directory of them cannot be read, and is none) */
+        vroom::Status status = vroom::Status::Ok;
+        vroom::Diagnostics unread;
+        const std::optional<std::string_view> text =
+            files.read(path, status, unread);
+        if (text && text->starts_with(vroom::precompiled_header_line))
+            return path;
+    }
+    return {};
+}
+
+void precompiled_header_find(ParsedCommand &command, vroom::Files &files,
+                             vroom::Diagnostics &diagnostics)
+{
+    vroom::Invocation &invocation = *command.invocation();
+    vroom::PreprocessorOptions &options = invocation.preprocessor;
+    if (!options.precompiled.path.empty() || options.precompiled.replaced)
+        return;
+    bool is_first = true;
+    for (const std::string_view header : command.first_headers) {
+        const std::string_view path =
+            precompiled_beside(header, files, invocation.storage);
+        if (!path.empty() && is_first) {
+            options.precompiled.path = path;
+        } else if (!path.empty() && !invocation.diagnostics.warnings_off) {
+            diagnostics.add({.severity = vroom::Severity::Warning,
+                             .id = "warn_drv_pch_not_first_include",
+                             .message = invocation.storage.text_join(
+                                 {"precompiled header '", path,
+                                  "' was ignored because '-include ", header,
+                                  "' is not first '-include'"})});
+        }
+        is_first = false;
+    }
+    if (options.precompiled.path.empty())
+        return;
+    /* (by its text's place: one behind -Xclang may have the same) */
+    common::Owned<common::vector<vroom::MacroAction>> actions;
+    for (const vroom::MacroAction &action : options.actions)
+        if (action.text.data() != command.first_headers[0].data())
+            actions.push_back(action);
+    options.actions =
+        invocation.storage.array_copy<vroom::MacroAction>(actions);
 }
 
 /* ---- a link as ld's command ---- */

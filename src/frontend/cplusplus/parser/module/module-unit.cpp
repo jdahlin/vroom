@@ -48,6 +48,12 @@ bool Parser::at_private_module_fragment()
            at(StandardKeyword::Private, 2);
 }
 
+bool Parser::at_global_module_fragment()
+{
+    return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
+           at(PreprocessingOpOrPunc::Semicolon, 1);
+}
+
 /*
  * [module.unit]/1:
  *
@@ -272,9 +278,9 @@ NodeIndex Parser::export_declaration()
  * The declarations of the global module fragment end at the
  * module-declaration, those of the purview at module : private ;.
  */
-NodeIndex Parser::module_unit_rest(bool global_fragment)
+void Parser::module_unit()
 {
-    if (global_fragment) {
+    if (at_global_module_fragment()) {
         size_t mark = begin_node();
         TokenIndex first = position;
         add_token();
@@ -283,8 +289,43 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         finish_node(SyntaxKind::GlobalModuleFragment, mark, first);
         /* no module-declaration: the declarations run to the end */
         if (!at_module_declaration())
-            return 0;
+            return;
     }
+    module_purview();
+}
+
+/*
+ * [impl.clang] The declarations of a precompiled header that the unit begins
+ * with, and the rest: the unit's first own token may still begin a module
+ * unit, whose global module fragment they are then at the start of.
+ */
+void Parser::precompiled_unit_declarations()
+{
+    size_t mark = begin_node();
+    TokenIndex first = position;
+    while (!at_end() && tokens.files.is_precompiled(tokens.location(position)))
+        declaration();
+    bool has_fragment = at_global_module_fragment();
+    bool is_module = has_fragment || at_module_declaration();
+    if (has_fragment) {
+        position++;
+        position++; /* module ; is in the middle of the fragment: no child */
+    }
+    while (is_module && !at_end() && !at_module_declaration())
+        declaration();
+    if (!is_module || at_end())
+        declarations_to_end();
+    if (position != first)
+        finish_node(SyntaxKind::DeclarationSeq, mark, first);
+    if (!is_module)
+        return;
+    finish_node(SyntaxKind::GlobalModuleFragment, mark, first);
+    if (at_module_declaration())
+        module_purview();
+}
+
+void Parser::module_purview()
+{
     recover_declaration(&Parser::module_declaration);
     declaration_seq_until(ModulePartEnd::PrivateFragment);
     if (at_private_module_fragment()) {
@@ -299,7 +340,6 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
             declaration_seq_until(ModulePartEnd::TranslationUnit);
         finish_node(SyntaxKind::PrivateModuleFragment, mark, first);
     }
-    return 0;
 }
 
 /* declarations until what ends this part of the module unit (a second

@@ -79,6 +79,8 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* the first token of [from, to) that is not of a precompiled header */
+    Location behind_precompiled(TokenIndex from, TokenIndex to) const;
     /* SourceFiles::prefix_file of `at` */
     Optional<const char *> prefix_file(TokenIndex at) const;
     void prefix_declared_in_scope(TokenIndex at) const;
@@ -389,6 +391,8 @@ class SourceReader
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);
+    /* Token::is_embedded */
+    bool is_embedded(SyntaxElement clause) const;
     Type integer_literal_type(SyntaxElement literal);
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);

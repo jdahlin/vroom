@@ -330,14 +330,18 @@ static int walk_lvalue_address_get_t(CodegenContext *e, const CodegenLvalue *d)
     return Target::op_laddr(e, d);
 }
 
-/* the elements of init stored into the (already zeroed) object at d */
+/* the elements of init stored into the (already zeroed) object at d; written_whole: volatile stores of
+   the whole object follow, so that of a volatile member is none here */
 template <class Target>
-static void
-walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
-                                  cc::AstQualifiedType ty, uint32_t init)
+static void walk_initializer_elements_store_t(CodegenContext *e,
+                                              const CodegenLvalue *d,
+                                              cc::AstQualifiedType ty,
+                                              uint32_t init, bool written_whole)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, init);
+    const bool is_volatile = !written_whole && (cc::ast_type_qualifiers(ty) &
+                                                cc::AstQualifierVolatile) != 0;
 
     if (!init || x->op == cc::AstNodeKind::Zero)
         return;
@@ -357,11 +361,13 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
                     if (codegen_type_is_bool_vector(c, ty)) {
                         el.offset += static_cast<int64_t>(k / 8);
                         el.is_bitfield = 1, el.width = 1, el.bit_offset = k % 8;
-                        walk_bitfield_initialize_t<Target>(e, &el, et, vi);
+                        walk_bitfield_initialize_t<Target>(e, &el, et, vi,
+                                                           is_volatile);
                         continue;
                     }
                     codegen_lvalue_advance(&el, k * es);
-                    walk_initializer_elements_store_t<Target>(e, &el, et, vi);
+                    walk_initializer_elements_store_t<Target>(e, &el, et, vi,
+                                                              written_whole);
                 }
             }
             return;
@@ -385,10 +391,14 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
                     el.is_signed = codegen_type_is_signed(c, f->ty);
                     el.record_offset = d->offset;
                     el.record_size = r->size;
-                    walk_bitfield_initialize_t<Target>(e, &el, f->ty, v[i]);
+                    walk_bitfield_initialize_t<Target>(
+                        e, &el, f->ty, v[i],
+                        !written_whole && (cc::ast_type_qualifiers(f->ty) &
+                                           cc::AstQualifierVolatile) != 0);
                     continue;
                 }
-                walk_initializer_elements_store_t<Target>(e, &el, f->ty, v[i]);
+                walk_initializer_elements_store_t<Target>(e, &el, f->ty, v[i],
+                                                          written_whole);
             }
         }
         return;
@@ -433,7 +443,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
         }
         if (codegen_type_is_vector(c, ty))
             codegen_copied_vector_set(e, ty, v.align_log2, d->align);
-        WalkVolatileCopy source(e, walk_volatile_object(c, init), false);
+        WalkVolatileCopy access(e, walk_volatile_object(c, init), is_volatile);
         Target::op_copy(e, rd, rs, bytes);
         e->copied_vector = 0;
         Target::op_tfree(e, rs);
@@ -444,7 +454,9 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
         CodegenValue v = walk_value_emit_t<Target>(e, init);
         int r = walk_value_to_register_t<Target>(e, &v);
 
+        e->volatile_untag_depth += is_volatile;
         Target::op_store(e, r, d, walk_type_size_t<Target>(c, ty));
+        e->volatile_untag_depth -= is_volatile;
         Target::op_tfree(e, r);
     }
 }
@@ -472,7 +484,7 @@ void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
         if (x->op == cc::AstNodeKind::Initializer ||
             x->op == cc::AstNodeKind::Zero || x->op == cc::AstNodeKind::String)
             Target::op_zero(e, rd, codegen_type_size(c, t));
-        walk_initializer_elements_store_t<Target>(e, d, t, init);
+        walk_initializer_elements_store_t<Target>(e, d, t, init, is_volatile);
         if (is_volatile && e->unit->options->opt) {
             /* a volatile object is written by volatile stores, once: over what was made of
                it, whose stores and zeros may go (at -O0 none does) */

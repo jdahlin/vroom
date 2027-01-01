@@ -1322,12 +1322,15 @@ static void walk_lvalue_store_register_t(CodegenContext *e,
 
 template <class Target>
 void walk_bitfield_initialize_t(CodegenContext *e, const CodegenLvalue *l,
-                                cc::AstQualifiedType t, uint32_t init)
+                                cc::AstQualifiedType t, uint32_t init,
+                                bool is_volatile)
 {
     CodegenValue v = walk_value_emit_t<Target>(e, init);
     int r = walk_value_to_register_t<Target>(e, &v);
 
+    e->volatile_untag_depth += is_volatile;
     walk_bitfield_store_t<Target>(e, l, t, r);
+    e->volatile_untag_depth -= is_volatile;
     Target::op_tfree(e, r);
 }
 
@@ -7161,7 +7164,7 @@ template void walk_array_elements_clear_t<VirbuildWalkTarget>(CodegenContext *e,
                                                               uint32_t s);
 template void walk_bitfield_initialize_t<VirbuildWalkTarget>(
     CodegenContext *e, const CodegenLvalue *l, cc::AstQualifiedType t,
-    uint32_t init);
+    uint32_t init, bool is_volatile);
 template void walk_condition_emit_t<VirbuildWalkTarget>(CodegenContext *e,
                                                         uint32_t n,
                                                         bool jump_if,

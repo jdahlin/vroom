@@ -768,7 +768,8 @@ analyse_translation_unit(const CompileOptions *o, pp::Context *p,
         *parse.parser, reporter,
         {.statistics = tokens.files.behavior.analysis_statistics,
          .errfd = o->errfd,
-         .spelling_limit = pp::option_spell_limit(p)});
+         .spelling_limit = pp::option_spell_limit(p),
+         .describes_types = co->debug != 0});
     LeadingPart leading = {.path = o->path};
     PrefixReached reached = {.options = o, .tokens = tokens};
     if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,

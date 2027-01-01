@@ -1,8 +1,9 @@
 // arm64's sizeless SVE types by value: arguments and results in z and p
 // registers, those past the registers by address, across calls that do not
 // keep them, through pointers to functions, at every vector length the
-// processor has.  A processor without SVE has nothing to run.
-#ifdef __aarch64__
+// processor has.  A processor without SVE has nothing to run, nor has macOS,
+// whose 64-bit lanes are long long and which has no getauxval() or prctl().
+#if defined __aarch64__ && defined __linux__
 extern "C" int printf(const char *, ...);
 extern "C" unsigned long getauxval(unsigned long);
 extern "C" int prctl(int, ...);

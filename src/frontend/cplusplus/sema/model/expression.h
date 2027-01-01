@@ -494,6 +494,7 @@ enum class LiteralCategory : uint8_t {
     Boolean,
     Floating,
     Pointer,
+    Embedded,    /* a byte of #embed's: an integer-literal */
     Initialized, /* [dcl.init]/8: no literal: T() of scalar type T */
 };
 
@@ -943,6 +944,8 @@ class Expression : public Handle<ExpressionIndex>
        operand" */
     Expression assigned_operand() const;
     Optional<BinaryOperator> compound_operator() const;
+    /* the Assignment is ++E or --E ([expr.pre.incr]) */
+    bool is_increment() const;
     /* the clauses of the braced-init-list a Construct or an Aggregate was
        written with, T{...} */
     Optional<uint32_t> written_clauses() const;

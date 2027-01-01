@@ -32,6 +32,7 @@ namespace pp
 enum {
     PpTokenKindDirectiveLine = lex::
         LexTokenKindCount, /* a line to pass through: s = "pragma ...", "ident ..." */
+    PpTokenKindEmbedRun, /* #embed's bytes, s[0, len): embed_runs() */
 };
 
 enum {
@@ -120,6 +121,8 @@ struct Opts : diag::Options {
     int markers{}; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl{},
         predef_incl{}; /* ... and its -imacros/-include part */
+    unsigned
+        predef_precompiled{}; /* where the #includes that stand for a precompiled header end; 0: none */
     int imacros{};
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
@@ -319,6 +322,15 @@ void token_next(pp::Context *p, pp::Ptok *t);
  * brackets that pp_token_next with pp_temporary_hold(p, 1) ... (p, 0).
  */
 void temporary_hold(pp::Context *p, int on);
+/* #embed gives one token, PpTokenKindEmbedRun, instead of an integer literal
+   a byte with commas between them; its bytes are kept as a made spelling is
+   (temporary_hold) */
+void embed_runs(pp::Context *p, bool on);
+/* of a file of n bytes, the first being b[0], the i-th of those 2 n - 1
+   tokens; loc: the directive's */
+Ptok embed_token(const uint8_t *b, uint64_t i, uint32_t loc);
+/* whether s is the spelling of one of them */
+bool embed_spells(const char *s);
 /*
  * -E: the whole TU as clang -E -P prints it (instead of pp_token_next), with the
  * header cache (VXX_NOHC=1: off).  *out stays valid until pp_close.
@@ -350,6 +362,8 @@ int location_is_in_system_header(const pp::Context *p, uint32_t loc);
 bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
+/* ... of a precompiled header (Opts::predef_precompiled) */
+bool location_is_precompiled(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */
 uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* the line table of every file entered, made now: what a location's line

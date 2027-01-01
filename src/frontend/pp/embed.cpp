@@ -33,7 +33,7 @@ struct EmbedParameters {
     uint32_t line_end; /* #embed: where its line ends */
 };
 
-/* the spelling of n (0..255): pp_embed_digit_spellings[4 n] */
+/* the spelling of n (0..255): pp_embed_digit_spellings[4 n]; a ',' after them */
 static std::array<char, 256 * 4 + 16> embed_digit_spellings;
 static port::Once embed_digits_once = PORT_ONCE_INIT;
 
@@ -41,6 +41,7 @@ static void embed_digits_init()
 {
     for (int i = 0; i < 256; i++)
         snprintf(pp::embed_digit_spellings.data() + 4 * i, 4, "%d", i);
+    pp::embed_digit_spellings[size_t{4} * 256] = ',';
 }
 
 /* a bracket not closed yet, and the one that closes it */
@@ -434,6 +435,32 @@ static void embed_range_compute(uint64_t sz, const pp::EmbedParameters *m,
         *n = m->limit;
 }
 
+void embed_runs(pp::Context *p, bool on)
+{
+    p->embed_runs = on;
+}
+
+Ptok embed_token(const uint8_t *b, uint64_t i, uint32_t loc)
+{
+    port::once(&pp::embed_digits_once, pp::embed_digits_init);
+    if (i % 2)
+        return VCC_LITERAL(pp::Ptok, pp::embed_digit_spellings.data() + 4 * 256,
+                           1, 0, loc, lex::LexTokenComma, 0, 0);
+    const char *digits =
+        pp::embed_digit_spellings.data() + size_t{4} * b[i / 2];
+
+    return VCC_LITERAL(pp::Ptok, digits, (uint32_t)strlen(digits), 0, loc,
+                       lex::LexTokenNumber,
+                       (uint8_t)(i ? lex::LexTokenFlagSpaceBefore : 0), 0);
+}
+
+bool embed_spells(const char *s)
+{
+    return s >= pp::embed_digit_spellings.data() &&
+           s < pp::embed_digit_spellings.data() +
+                   pp::embed_digit_spellings.size();
+}
+
 /* #embed: the file's bytes as a comma-separated list of integer literals */
 void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                uint32_t loc, uint32_t nloc)
@@ -450,7 +477,6 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     uint64_t ob = 0, on = 0;
     port::FileMapping raw_{};
 
-    port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
         diag::Info di = {.what = "warning", .loc = nloc};
 
@@ -511,6 +537,26 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     if (p->recording
             .level_count) /* the header cache does not record #embed's bytes: the open regions are not cached */
         p->recording.uncacheable_levels = p->recording.level_count;
+    /* (a macro's argument is made of tokens) */
+    if (p->embed_runs && on > 1 && on <= UINT32_MAX && !m.prefix_count &&
+        !m.suffix_count && !p->collecting_arguments) {
+        auto *bytes =
+            static_cast<char *>(common::region_alloc(&p->temporary_region, on));
+        auto *run = static_cast<pp::Ptok *>(
+            common::region_alloc(&p->temporary_region, sizeof(pp::Ptok)));
+
+        memcpy(bytes, raw_.p + ob, on);
+        port::file_unmap(&raw_);
+        *run = {.s = bytes,
+                .len = static_cast<uint32_t>(on),
+                .id = 0,
+                .loc = loc,
+                .kind = pp::PpTokenKindEmbedRun,
+                .flags = pp::PpTokenFlagFromMacro,
+                .ctr = 0};
+        pp::context_tokens_push(p, run, 1, 0, 0, 0);
+        return;
+    }
     {
         uint64_t nt = 0;
         if (on) {
@@ -536,19 +582,9 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
 
             if (p->options->cxx)
                 made = pp::PpTokenFlagFromMacro;
-            for (uint64_t i = 0; i < on; i++) {
-                unsigned char v = raw_.p[ob + i];
-
-                if (i) {
-                    *w++ = VCC_LITERAL(pp::Ptok, ",", 1, 0, loc,
-                                       lex::LexTokenComma, made, 0);
-                }
-                *w++ = VCC_LITERAL(
-                    pp::Ptok, pp::embed_digit_spellings.data() + 4 * v,
-                    (uint32_t)strlen(pp::embed_digit_spellings.data() + 4 * v),
-                    0, loc, lex::LexTokenNumber,
-                    (uint8_t)((i ? lex::LexTokenFlagSpaceBefore : 0) | made),
-                    0);
+            for (uint64_t i = 0; i < 2 * on - 1; i++) {
+                *w = pp::embed_token(raw_.p + ob, i, loc);
+                w++->flags |= made;
             }
             w[-1].flags |= pp::PpTokenFlagEmbedEnd;
             if (m.suffix_count)

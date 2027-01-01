@@ -18,3 +18,9 @@ struct F { unsigned a : 3; I w : 125; };
 /* ld 2 st 0 */ void cast_void(volatile struct P *s) { (void)(struct P)*s; }
 /* ld 2 st 0 */ long cast_member(volatile struct P *s) { return ((struct P)*s).a; }
 /* ld 2 st 0 */ long comma_member(volatile struct P *s) { return (0, *s).a; }
+/* (both parts are written.  A float complex is read whole, in one access; clang reads its parts) */
+typedef _Complex float D;
+/* ld 1 st 2 */ void complex_increment(volatile D *s) { ++*s; }
+/* ld 1 st 2 */ void complex_post_increment(volatile D *s) { (*s)++; }
+/* ld 1 st 2 */ float complex_decrement_value(volatile D *s) { return __real__(--*s); }
+/* ld 2 st 2 */ double complex_double_decrement(volatile C *s) { return __real__((*s)--); }

@@ -963,6 +963,9 @@ struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
+    /* where the locations behind a precompiled header's begin, 0: it is still
+       being read, or there is none */
+    uint32_t precompiled_end;
     /* LaterMain::definitions as a file, or null: no dependency */
     const lex::File *later_definitions;
     pp::PermanentVector<pp::UnusedMacro> unused_macros;
@@ -1041,6 +1044,7 @@ struct Context {
     uint8_t line_start_name_active, directive_on_line, comment_starts_line;
     /* cmt_sol: -C, an empty expansion began the line: a comment next starts it */ /* edir: a directive was printed on this line (clang's EmittedDirectiveOnThisLine) */
     uint32_t output_line;
+    bool embed_runs; /* pp::embed_runs() */
     uint8_t embed_space_pending, embed_tail;
     /* -E after #embed: pending, tokens were suffix()/if_empty() */ /* -E: the previous token was #embed's last byte */
     uint8_t output_text_mode;

@@ -15,7 +15,7 @@
               ((type)(b ? (yes) : (no)) > (type)2) * 7 +                           \
               ((type)(a == b ? (no) : (yes)) == (type)(yes));
 #define ONE(yes, no)                                                           \
-    FUNCTIONS(char, c, yes, no)                                                \
+    FUNCTIONS(signed char, c, yes, no)                                         \
     FUNCTIONS(unsigned char, u, yes, no)                                       \
     FUNCTIONS(short, s, yes, no)                                               \
     FUNCTIONS(int, i, yes, no)                                                 \

@@ -26,8 +26,6 @@
 namespace vroom
 {
 
-static constexpr std::string_view first_line = "VROOMPCH 1\n";
-
 struct InputState {
     int64_t size = 0, time = 0;
     uint64_t digest = 0;
@@ -198,7 +196,7 @@ void precompiled_header_write(const CompileJob &job, const HeaderLayers &layers,
                               Storage &storage, Bytes &bytes)
 {
     const std::string_view directory = job.place.directory;
-    add(bytes, first_line.data(), first_line.size());
+    add(bytes, precompiled_header_line.data(), precompiled_header_line.size());
     for (const Need &need : needs_of(job, storage))
         entry_add(bytes, "need",
                   storage.text_join({need.name, "=", need.value}));
@@ -409,9 +407,9 @@ Status precompiled_header_read(const CompileJob &job, Files &files,
         return reading.refuse("err_fe_pch_file_not_found",
                               {"PCH file '", reading.path, "' not found"},
                               Severity::Fatal);
-    if (!text->starts_with(first_line))
+    if (!text->starts_with(precompiled_header_line))
         return reading.none();
-    text->remove_prefix(first_line.size());
+    text->remove_prefix(precompiled_header_line.size());
     return entries_read(reading, *text, layers);
 }
 

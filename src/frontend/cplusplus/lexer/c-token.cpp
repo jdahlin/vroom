@@ -401,6 +401,24 @@ void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
     out = concatenate({.pieces = fields.data(), .c_first = *pieces}, count);
 }
 
+Token Lexer::convert_embedded(const pp::Ptok &run)
+{
+    Token out;
+
+    out.kind = TokenKind::Literal;
+    out.literal = LiteralKind::StringLiteral;
+    out.set_type(FundamentalType::UnsignedChar);
+    out.preprocessing_kind = PreprocessingTokenKind::StringLiteral;
+    out.after_white_space = true;
+    out.extent = 1;
+    out.location = run.loc;
+    uint32_t first = add_code_units(run.s, run.len);
+    LiteralValue &value = add_value(out);
+    value.string_offset = first;
+    value.string_length = run.len;
+    return out;
+}
+
 } // namespace cplusplus
 
 } // extern "C++"

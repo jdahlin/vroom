@@ -204,6 +204,13 @@ Optional<BinaryOperator> Expression::compound_operator() const
     return a.op;
 }
 
+bool Expression::is_increment() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Assignment)
+        .assignment.is_increment;
+}
+
 ConversionKind Expression::conversion() const
 {
     return home->expressions[slot]

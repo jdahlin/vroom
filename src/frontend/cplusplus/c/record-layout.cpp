@@ -71,17 +71,26 @@ static uint32_t layout_field_place(Context *c,
     return alignment;
 }
 
-/* fa[i]/fp[i]: per-field aligned() and packed attributes */
-void layout_record(Context *c, Tag *r, const uint32_t *fa, const uint8_t *fp)
+/* the largest alignment of a member, in bytes, that #pragma pack or -fpack-struct
+   allows here (0: any) */
+uint32_t packing_current(const Context *c)
+{
+    if (c->npack && c->pack[c->npack - 1])
+        return c->pack[c->npack - 1];
+    return static_cast<uint32_t>(c->o->packing);
+}
+
+/* pack: packing_current() where the record's body starts; fa[i]/fp[i]: per-field
+   aligned() and packed attributes */
+void layout_record(Context *c, Tag *r, uint32_t pack, const uint32_t *fa,
+                   const uint8_t *fp)
 {
     /* clang's RecordDecl::isMsStruct: ms_struct, #pragma ms_struct on or -mms-bitfields (Windows'
 	   default), unless gcc_struct */
     bool ms = !(r->flags & AstRecordFlagGccStruct) &&
               ((r->flags & AstRecordFlagMsStruct) || c->o->ms_bitfields);
     frontend::RecordPlacement record((r->flags & AstRecordFlagUnion) != 0, ms,
-                                     static_cast<uint32_t>(c->o->packing));
-    if (c->npack && c->pack[c->npack - 1])
-        record.limit = c->pack[c->npack - 1];
+                                     pack);
     uint32_t alignment = 1;
     bool too_large = false;
     for (uint32_t i = 0; i < r->nfield; i++) {

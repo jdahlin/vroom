@@ -295,6 +295,9 @@ enum class MacroListing : uint8_t {
     Only    /* the macros defined at the end, and nothing else */
 };
 
+/* what the file of a precompiled header begins with */
+inline constexpr std::string_view precompiled_header_line = "VROOMPCH 1\n";
+
 /* A precompiled header that stands for the start of the source */
 struct PrecompiledHeader {
     std::string_view path; /* empty: none */

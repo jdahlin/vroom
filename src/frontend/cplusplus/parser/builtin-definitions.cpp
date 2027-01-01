@@ -179,12 +179,32 @@ static void define(const frontend::LaneBuiltin &row,
 /* the builtins of both tables, those of lanes behind the others */
 static constexpr size_t bodies = frontend::body_bindings.size();
 
-static const char *function_name(size_t builtin)
+constexpr const char *function_name(size_t builtin)
 {
     if (builtin < bodies)
         return frontend::body_bindings[builtin].spelling;
     return frontend::lane_builtins[builtin - bodies].name;
 }
+
+/* a name with zeros behind it: interning reads up to 16 bytes from its start
+   and up to 7 behind its end (port/intern.h) */
+struct PaddedName {
+    std::array<char, 64> text;
+    size_t length;
+};
+
+static constexpr auto padded_names = [] {
+    std::array<PaddedName, bodies + frontend::lane_builtins.size()> names{};
+    for (size_t k = 0; k < names.size(); k++) {
+        const std::string_view name = function_name(k);
+        /* (one without room for the zeros does not compile) */
+        names[k].text.at(name.size() + 7) = 0;
+        for (size_t i = 0; i < name.size(); i++)
+            names[k].text[i] = name[i];
+        names[k].length = name.size();
+    }
+    return names;
+}();
 
 static bool is_defined(size_t builtin,
                        const ImplementationDefinedBehavior &behavior)
@@ -206,7 +226,8 @@ bool TokenStream::enter_builtins(TokenIndex at)
     };
     OwnedArray<Named> spelled;
     for (size_t k = 0; k < builtins_given.size(); k++) {
-        const std::string_view name = function_name(k);
+        const std::string_view name{padded_names[k].text.data(),
+                                    padded_names[k].length};
         if (builtins_given[k] || !is_defined(k, files.behavior) ||
             !port::intern_find(name.data(), name.size(),
                                port::intern_hash(name.data(), name.size())))

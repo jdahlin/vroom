@@ -122,7 +122,7 @@ int directive_section(as::Context *a, const char *p, const char *e, int push)
         return -1;
     uint32_t type = 0;
     uint64_t flags = 0;
-    uint32_t entsize = 0, group = 0, linksec = 0, linksym = 0;
+    uint32_t entsize = 0, group = 0, linksec = 0, linksym = 0, unique = 0;
     int have_flags = 0, comdat = 0;
     int64_t sub = 0;
     p = as::whitespace_skip(p, e);
@@ -240,11 +240,40 @@ int directive_section(as::Context *a, const char *p, const char *e, int push)
                         group = as::symbol_intern(a, g.text, g.length);
                         p = as::whitespace_skip(p, e);
                         if (p < e && *p == ',') {
-                            as::Text c = as::text_trim(p + 1, e);
-                            if (!as::text_equals(c, "comdat"))
+                            p = as::whitespace_skip(p + 1, e);
+                            as::Text c{};
+                            if (as::name_parse(a, &p, e, &c) ||
+                                !as::text_equals(c, "comdat"))
                                 return as::error_report(a, "expected 'comdat'");
                             comdat = 1;
+                            p = as::whitespace_skip(p, e);
                         }
+                    }
+                    /* ,unique,N: a section of its own for each N */
+                    if (p < e && *p == ',') {
+                        p = as::whitespace_skip(p + 1, e);
+                        as::Text u{};
+                        if (as::name_parse(a, &p, e, &u) ||
+                            !as::text_equals(u, "unique"))
+                            return as::error_report(a, "expected 'unique'");
+                        p = as::whitespace_skip(p, e);
+                        if (p >= e || *p != ',')
+                            return as::error_report(a, "expected comma");
+                        p++;
+                        int64_t id = 0;
+                        if (as::expression_absolute_parse(a, &p, e, &id))
+                            return -1;
+                        if (id < 0)
+                            return as::error_report(
+                                a, "unique id must be positive");
+                        if (id >= static_cast<int64_t>(UINT32_MAX))
+                            return as::error_report(a,
+                                                    "unique id is too large");
+                        unique = static_cast<uint32_t>(id) + 1;
+                        p = as::whitespace_skip(p, e);
+                        if (p < e)
+                            return as::error_report(
+                                a, "expected end of directive");
                     }
                 }
             }
@@ -297,14 +326,9 @@ int directive_section(as::Context *a, const char *p, const char *e, int push)
     }
     if ((flags & obj::ShfGroup) && !group)
         return as::error_report(a, "expected group name");
-    uint32_t s = 0;
-    if (linksec) {
-        s = obj::elf_section_lo(a->object, name.text, name.length, type, flags,
-                                entsize, group, linksec, linksym);
-    } else {
-        s = obj::elf_section(a->object, name.text, name.length, type, flags,
-                             entsize, group);
-    }
+    uint32_t s =
+        obj::elf_section_lo(a->object, name.text, name.length, type, flags,
+                            entsize, group, linksec, linksym, unique);
     if (group) {
         obj::elf_reg(a->object, group);
         obj::elf_sec(a->object, s)->comdat = static_cast<uint8_t>(comdat);

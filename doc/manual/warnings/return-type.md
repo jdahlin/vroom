@@ -43,4 +43,6 @@ Take this one seriously. A caller that uses the missing value gets whatever happ
 
 This warning is on by default, and `-Wno-return-type` turns it off.
 
+In C++, a call of a function that does nothing but `throw` counts as one that doesn't return, if the function is defined before the call and isn't virtual or a function template. For any other function, declare it `[[noreturn]]`.
+
 In C++, `v++` doesn't know that a call doesn't return if it goes through a parameter or a `typedef` declared `noreturn`. Put `__builtin_unreachable();` after such a call.

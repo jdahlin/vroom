@@ -125,7 +125,8 @@ static int condition_value(Context *c, uint32_t n)
         const Sym *y = &c->syms[x->a];
 
         if (y->kind == AstSymbolKind::Variable &&
-            (ast_type_qualifiers(y->ty) & AstQualifierConst) && y->body &&
+            (ast_type_qualifiers(y->ty) & AstQualifierConst) &&
+            !(ast_type_qualifiers(y->ty) & AstQualifierVolatile) && y->body &&
             type_is_integer(c, y->ty) && eval(c, y->body, &v) &&
             v.kind == ValueKind::Integer)
             return v.i != 0;

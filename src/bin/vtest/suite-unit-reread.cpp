@@ -11,6 +11,7 @@
 #include <elf.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
 #include <sys/stat.h>
 
 namespace vtest_suite
@@ -162,13 +163,23 @@ char *judge(void *context, const Instance &instance)
    clang's, on a host without them */
 bool is_left_out(const char *path, bool has_intrinsics)
 {
+    constexpr std::string_view include = "#include \"../../vcc/";
     size_t size = 0;
     char *text = file_text(path, &size);
     if (!text)
         return true;
-    const bool is_out = strstr(text, "cxx-run-") || strstr(text, "//%") ||
-                        (!has_intrinsics && (strstr(text, "mmintrin.h>") ||
-                                             strstr(text, "x86intrin.h>")));
+    bool is_out = strstr(text, "cxx-run-") || strstr(text, "//%") ||
+                  (!has_intrinsics && (strstr(text, "mmintrin.h>") ||
+                                       strstr(text, "x86intrin.h>")));
+    /* (a program that is one of C's: what that one includes) */
+    if (const char *shared = strstr(text, include.data()); shared && !is_out) {
+        const char *name = shared + include.size();
+        is_out = is_left_out(
+            text_format("%.*s/../../vcc/%.*s",
+                        static_cast<int>(strrchr(path, '/') - path), path,
+                        static_cast<int>(strcspn(name, "\"")), name),
+            has_intrinsics);
+    }
     free(text);
     return is_out;
 }

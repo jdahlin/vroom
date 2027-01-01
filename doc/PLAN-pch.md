@@ -8,7 +8,8 @@ no faster.  The two things that made it faster are gone: vccd's workers (2026-12
 and a memory image, which never reached the tree.  Sharing a header's analysis was
 what `vbuild --shared-prefix` did, until 2026-12-25 ([PLAN-cxx-prefix.md](PLAN-cxx-prefix.md)).
 
-No test covers PCH: `src/test/pch` holds cases that no suite reads.  Either a vtest
+The tests `driver-pch-*` of `src/tests.cmake` cover a header with its own `-isystem` and
+one before a module unit.  `src/test/pch` holds cases that no suite reads: either a vtest
 suite runs them or the feature goes (#2115).
 
 clang's `.pch` format is neither read nor written.
@@ -43,8 +44,13 @@ clang's `.pch` format is neither read nor written.
   `-fpch-instantiate-templates`, `-fno-pch-timestamp`,
   `-fpch-validate-input-files-content`, `-building-pch-with-obj`.
   `-fno-validate-pch` skips the mtime check; sizes are always checked.
+- A module unit may begin behind the PCH, as with clang: the header's declarations are in its
+  global module fragment, also in its module file.  Behind an `-include` that declares
+  something, `module` is an error, as with clang.  The preprocessor knows which tokens are the
+  PCH's (`pp::location_is_precompiled`).
 - Implicit PCH: the first `-include F` with `F.pch`/`F.gch` beside it uses it
-  (an unusable file is skipped silently, as clang); a later `-include F` with
+  (one of another compiler is skipped silently, where clang refuses it, and so is one
+  beside the F of `-Xclang -include F`, as with clang); a later `-include F` with
   such a file warns `precompiled header '...' was ignored because '-include F' is
   not first '-include'`.  Chained: `-include-pch P` while building writes a
   `parent` block, so the new file includes P's header first.

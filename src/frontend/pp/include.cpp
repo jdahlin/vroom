@@ -874,6 +874,12 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c = nullptr;
 
     sys = pp::include_system_kind(p, sdir);
+    /* an -include behind the precompiled header */
+    if (from && from->lex_file == p->builtin_file && !p->precompiled_end &&
+        from->index &&
+        from->lexed_tokens[from->index - 1].off >=
+            p->options->predef_precompiled)
+        p->precompiled_end = p->next_location_base;
     if (p->prefix && from && f != p->builtin_file) [[unlikely]]
         pp::prefix_included(p, from, f, path, sys, sdir);
     /* (the main file is entered whatever a prefix has defined or marked) */

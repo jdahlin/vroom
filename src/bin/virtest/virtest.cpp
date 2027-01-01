@@ -399,7 +399,7 @@ static int virtest_selftest()
                                           {.first = 6, .insn_count = 1}}};
         std::array<uint32_t, 64> extra = {};
         vir::Function guarded = {
-            .insns = ins.data(), .extra = extra.data(), .blocks = blk.data()};
+            .insns = ins.data(), .blocks = blk.data(), .extra = extra.data()};
         guarded.insn_count = 7;
         guarded.constant_count = 1;
         guarded.extra_count = 1;

@@ -800,7 +800,7 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
                           overlapping);
         return;
     case ExpressionKind::Conditional:
-        initialize_conditional(initializer, at, b, base, overlapping);
+        initialize_conditional(initializer, at, extended, b, base, overlapping);
         return;
     default:
         refuse(initializer.where(), "dcl.init",

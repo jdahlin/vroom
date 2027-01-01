@@ -1,0 +1,11 @@
+spell_checking_limit.c:4:22: error: use of undeclared identifier 'countr'; did you mean 'counter'?
+    3 | int counter;
+      |     - 'counter' declared here
+    4 | int f(void) { return countr; }
+      |                      ^~~~~~
+      |                      counter
+spell_checking_limit.c:3:5: note: 'counter' declared here
+spell_checking_limit.c:5:22: error: use of undeclared identifier 'countar'
+    5 | int g(void) { return countar; }
+      |                      ^~~~~~~
+2 errors generated.

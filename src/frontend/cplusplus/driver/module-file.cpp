@@ -19,6 +19,7 @@ namespace cplusplus
 {
 
 static constexpr std::string_view magic = "VCCPCM 1\n";
+static constexpr std::string_view module_keyword = "__preprocessed_module";
 
 /* the first line of `text`, which is taken off it */
 static std::string_view take_line(std::string_view &text)
@@ -73,7 +74,7 @@ bool module_line_next(std::string_view &text, ModuleLine &line,
         line.exported = take_prefix(rest, "export ");
         while (line.exported && take_prefix(rest, " ")) {
         }
-        if (take_prefix(rest, "__preprocessed_module"))
+        if (take_prefix(rest, module_keyword))
             line.kind = ModuleLineKind::Module;
         else if (take_prefix(rest, "__preprocessed_import"))
             line.kind = ModuleLineKind::Import;
@@ -111,19 +112,45 @@ static bool append_module_name(std::string_view text, common::Buffer &out)
     return importable;
 }
 
-bool module_file_make(const ModuleFileOptions &options, std::string_view text,
-                      common::Buffer &file)
+/* the keyword of `module;` in a unit's text; npos: it has none */
+static size_t fragment_keyword(std::string_view text)
 {
+    for (size_t at = text.find(module_keyword); at != text.npos;
+         at = text.find(module_keyword, at + 1)) {
+        bool is_first = !at || text[at - 1] == '\n';
+        size_t next = text.find_first_not_of(' ', at + module_keyword.size());
+        if (is_first && next != text.npos && text[next] == ';')
+            return at;
+    }
+    return text.npos;
+}
+
+bool module_file_make(const ModuleFileOptions &options, std::string_view text,
+                      bool precompiled, common::Buffer &file)
+{
+    /* (the unit's own `module;` goes, and its line stays) */
+    static constexpr std::string_view fragment = "__preprocessed_module ;\n";
+    std::string_view before, header, rest = text;
+    if (precompiled) {
+        before = fragment;
+        size_t at = fragment_keyword(text);
+        if (at != text.npos) {
+            header = {text.data(), at};
+            rest.remove_prefix(text.find(';', at) + 1);
+        }
+    }
     std::array<char, 64> line;
     common::buffer_append(&file, magic.data(), magic.size());
     snprintf(line.data(), line.size(), "language %d %d\nmodule ",
              options.edition, static_cast<int>(options.gnu));
     common::buffer_string_append(&file, line.data());
-    if (!append_module_name(text, file))
+    if (!append_module_name(rest, file))
         return false;
-    snprintf(line.data(), line.size(), "\ntext %zu\n", text.size());
+    snprintf(line.data(), line.size(), "\ntext %zu\n",
+             before.size() + header.size() + rest.size());
     common::buffer_string_append(&file, line.data());
-    common::buffer_append(&file, text.data(), text.size());
+    for (std::string_view part : {before, header, rest})
+        common::buffer_append(&file, part.data(), part.size());
     return true;
 }
 

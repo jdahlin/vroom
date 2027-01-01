@@ -759,6 +759,14 @@ that must be complete; member function bodies are instantiated when used;
 nesting is limited to 1024 ([temp.inst]/16); an instantiation wanted only
 by a member never used reports nothing.
 
+The declarations of a specialization's members are instantiated with it,
+with one exception: of a class template in a system header, a name whose
+members are all ordinary member functions, member function templates or
+typedefs gets them at the first lookup of it
+(`TemplateRules::names_waiting`, `declare_waiting`; `ScopeRecord::names_pending`
+is what a lookup tests).  Naming a `std::vector<P>` cost 1,330 k instructions
+with the whole class and costs 755 k so (libc++'s 4,520 k and 2,633 k).
+
 **Lowering and mangling.**  An instantiated function is a `Function` with a
 body, lowered from the used-inline worklist (a COMDAT, as an inline
 function).  The mangler adds template-args (`I...E`), template parameters

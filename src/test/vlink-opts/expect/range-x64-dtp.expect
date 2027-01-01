@@ -1,0 +1,1 @@
+error: range/x64-dtp.o:(.text+0x3): relocation 21 out of range (TLS offset) (value 0xfffffff8)

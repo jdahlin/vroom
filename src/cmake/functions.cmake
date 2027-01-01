@@ -1,7 +1,12 @@
 # vcc_objects() and vcc_tool().  After flags.cmake.
 # The library headers most files include: precompiled with clang for each group of eight files or more, 18 % of the
-# instructions of a build from scratch.  Headers of vcc's own are in module files.  Not with v++, which takes no `module;`
-# after a precompiled header.  A file still includes what it uses: v++, GCC and cl compile it without these.
+# instructions of a build from scratch.  Headers of vcc's own are in module files.  Not with v++, which reads the header
+# again at each use (doc/PLAN-pch.md): building itself so took 7 % more instructions.  A file still includes what it
+# uses: v++, GCC and cl compile it without these.
+# Not with libc++ (macOS) either: with them and a module, clang 23 finds no operator== for std::string_view in
+# arch/wasm/vir/function.cpp.
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(_LIBCPP_VERSION "version" vcc_libcxx)
 set(standard_headers "<algorithm$<ANGLE-R>" "<array$<ANGLE-R>" "<atomic$<ANGLE-R>" "<optional$<ANGLE-R>"
   "<string_view$<ANGLE-R>" "<stdio.h$<ANGLE-R>" "<stdlib.h$<ANGLE-R>" "<string.h$<ANGLE-R>")
 # What ccache has to be told to take a file with a precompiled header: vcc_precompile_header()
@@ -29,7 +34,7 @@ function(vcc_objects name)
   endif()
   add_dependencies(${name} builtin-registrations)
   list(LENGTH A_SOURCES count)
-  if(vcc_clang AND NOT vcc_self_hosted AND count GREATER_EQUAL 8)
+  if(vcc_clang AND NOT vcc_self_hosted AND NOT vcc_libcxx AND count GREATER_EQUAL 8)
     foreach(header IN LISTS standard_headers)
       vcc_precompile_header(${name} "${header}")
     endforeach()
