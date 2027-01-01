@@ -338,6 +338,9 @@ The cycles did not follow: +0.2% (0.2) over 24 layouts of the functions.  `cp` w
 loop, which an order of the functions leaves as it is: luck of the placement, not the code.  Of the 25 M that `js` has left against gcc, some 6 are `PyUnicode_New`'s (gcc has a path of its own for
 ASCII, and writes the bit-fields of a new string with one store of a byte; v++ loads, masks and merges them).
 
+With main of 2027-01-01 merged and the branch reviewed: the same instructions and cycles (-0.0%, standard error 0.2%, 24 layouts, two rounds), and gcc takes 0.8% (0.2%) more
+cycles in the same run: 4.4% and 3.4% more in `nb` and `ob`, 1.6% (0.8%) fewer in `js`, within about one standard error in the other three.
+
 Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
 
 Tried and left out:
