@@ -322,16 +322,20 @@ A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 
 
 | | objects only where all have one | those that there are | and macros' answers | rustc |
 | --- | --- | --- | --- | --- |
-| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 12 s | 1 min 14 s |
-| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 3.6 GB; 9 s, 2.8 GB with the crates kept | 1.0 s (incremental) |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 2 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 17 s, 3.6 GB; 7 s, 2.8 GB with the crates kept | 1.0 s (incremental) |
 
 18 of the packages have no object, as the front end refuses a generic function of theirs that
 the program does not use.  Of the 17 s 7 are reading the packages' sources again, which
-`-Cincremental` saves, for a file of 2.3 GB.  A body with items of its own is read when it is used,
+`-Cincremental` saves, for a file of 2.4 GB.  A body with items of its own is read when it is used,
 as others are, but for one with an impl that may matter outside of it, and so is the value of a
 constant or static that is longer than 8 tokens (`late-bodies.cpp`).  The
 packages' tokens are given back when a package has been read, and what few expressions have is
 beside them (`ExpressionMore`): an `Expression` is 352 bytes.
+
+An impl or a method is looked for in a list by what its type is (`impl-index.cpp`), not in all of
+the program's.  Of the 7 s 45 % are checking and lowering what the crate uses, 29 % generating
+its code, 7 % the link, and no function is more than 3 %.
 
 Open:
 - The library's image and object are made by hand, and named by options.

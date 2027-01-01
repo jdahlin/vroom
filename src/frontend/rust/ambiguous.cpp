@@ -257,9 +257,11 @@ void check_ambiguous(Unit &unit)
 {
     AmbiguousNames names(unit);
     for (const MacroCall &call : unit.macro_calls)
-        names.check(call);
+        if (call.path->scope->is_compiled(unit.root))
+            names.check(call);
     for (const Import *i : unit.imports)
-        names.check(*i);
+        if (i->in->is_compiled(unit.root))
+            names.check(*i);
 }
 
 } // namespace rust

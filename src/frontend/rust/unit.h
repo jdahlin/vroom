@@ -731,6 +731,8 @@ void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 void collect_items(Unit &unit);
+/* ... of the crates that are there before the program's own */
+void name_crates(Unit &unit);
 /* those of a body that is read late (LateItems) */
 void collect_late_items(Unit &unit);
 /* the functions of each `reuse Trait::*;`, once names are bound

@@ -227,8 +227,11 @@ Match Program::search_auto(const TraitRef &wanted, Type *t, bool commits)
         refused = {};
         return Match::None;
     }
-    for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait)
-        if (is_header_of(*i, wanted)) {
+    const uint64_t head = head_of(*TypeTable::known(wanted.self()));
+    const List<ImplEntry> all = impls_of(*wanted.trait);
+    for (uint32_t n = all.count; n-- > 0;)
+        if (may_be_for_head(all.items[n], head) &&
+            is_header_of(*all.items[n].impl, wanted)) {
             FoundImpl found;
             return find_impl(wanted, commits, found);
         }

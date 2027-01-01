@@ -826,7 +826,10 @@ static bool read_used(Unit &unit, const CompileOptions &options)
         if (Module *known = crate_on_demand(unit, unit.intern("proc_macro")))
             define_crate(unit, unit.externs, "proc_macro", known);
     unit.first_source = unit.sources.size();
-    return read_externals(unit, options, externals);
+    if (!read_externals(unit, options, externals))
+        return false;
+    name_crates(unit);
+    return true;
 }
 
 /* the crate parsed, and the names of all bound */

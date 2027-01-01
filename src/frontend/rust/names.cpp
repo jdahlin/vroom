@@ -525,6 +525,9 @@ class Collector
     {
     }
     void run();
+    /* the names of the crates that the program uses: which of their impls count
+       is known with the program */
+    void name_crates();
     /* what a body has that is read late */
     void run_late();
 
@@ -1162,7 +1165,8 @@ void Collector::resolve_imports()
     for (Import *i : open)
         if (!i->all && !i->is_resolved && !imports_macro(unit, *i))
             import(*i);
-    unit.refused_imports.clear();
+    if (!first)
+        unit.refused_imports.clear();
     for (Import *i : open)
         report(*i);
     for (const Import *i : open)
@@ -1251,6 +1255,17 @@ void Collector::run()
     add_impls();
 }
 
+void Collector::name_crates()
+{
+    const uint32_t first_trait = done.traits;
+    name_items();
+    keep_traits(first_trait);
+    resolve_imports();
+    done.imports = unit.imports.size();
+    for (uint32_t i = first_trait; i < unit.traits.size(); i++)
+        check_supertraits(unit.traits[i], 0);
+}
+
 void Collector::run_late()
 {
     name_items();
@@ -1283,6 +1298,12 @@ void Collector::add_impls()
 void collect_late_items(Unit &unit)
 {
     Collector(unit).run_late();
+}
+
+void name_crates(Unit &unit)
+{
+    if (unit.delegates_all.empty())
+        Collector(unit).name_crates();
 }
 
 void collect_items(Unit &unit)
