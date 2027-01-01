@@ -689,6 +689,10 @@ class Declaration : public Handle<DeclarationIndex>
     /* ... where they are kept, for a question that reads a field or two of
        them: good until an entity is given attributes (none: nothing asked) */
     Optional<const SymbolAttributes &> kept_attributes() const;
+    /* ... with those of what a function or variable is instantiated from, and
+       of a function template specialization's template; its own come last */
+    SymbolAttributes attributes_with_patterns() const;
+    void merge_attributes_with_patterns(SymbolAttributes &into) const;
     /* ... of it or of what it is instantiated from */
     bool asks(SymbolRequest request) const;
     /* OPTIMIZATION: a variable or data member no attribute is written on,

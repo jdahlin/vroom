@@ -1614,6 +1614,29 @@ SymbolAttributes Declaration::symbol_attributes() const
     return {};
 }
 
+/* OPTIMIZATION: lowering asks this at every use of a function, and nearly none
+   has attributes: one record for the whole chain, and no copy of an empty one */
+void Declaration::merge_attributes_with_patterns(SymbolAttributes &into) const
+{
+    if (auto pattern = instantiated_from())
+        pattern->merge_attributes_with_patterns(into);
+    /* (a member template of a class template's specialization has a pattern
+       that is instantiated itself) */
+    if (auto f = as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                pattern->merge_attributes_with_patterns(into);
+    if (auto own = kept_attributes())
+        into.merge(*own);
+}
+
+SymbolAttributes Declaration::attributes_with_patterns() const
+{
+    SymbolAttributes asked;
+    merge_attributes_with_patterns(asked);
+    return asked;
+}
+
 bool Declaration::asks(SymbolRequest request) const
 {
     if (auto own = kept_attributes(); own && own->asks(request))

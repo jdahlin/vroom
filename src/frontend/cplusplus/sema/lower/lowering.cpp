@@ -3038,17 +3038,7 @@ void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
    this translation unit, or another's */
 SymbolAttributes Lowering::asked_of(Declaration entity) const
 {
-    SymbolAttributes asked;
-    if (auto pattern = entity.instantiated_from())
-        asked = asked_of(*pattern);
-    /* (a member template of a class template's specialization has a pattern
-       that is instantiated itself) */
-    if (auto f = entity.as_function())
-        if (auto made = f->specialization())
-            if (auto pattern = made->of().pattern())
-                asked.merge(asked_of(*pattern));
-    asked.merge(entity.symbol_attributes());
-    return asked;
+    return entity.attributes_with_patterns();
 }
 
 void Lowering::give_visibility(Symbol made, SymbolVisibility v)
