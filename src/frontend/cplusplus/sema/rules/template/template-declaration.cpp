@@ -1038,6 +1038,7 @@ static Checked explicitly_instantiated_class(Context &context, Class c,
                      Type::of_class(c));
     if (!made)
         return made.failure();
+    templates.declare_waiting(c);
     /* (each member's errors are its own) */
     Failures failed;
     for (Declaration member : c.members())

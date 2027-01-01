@@ -1044,6 +1044,10 @@ class Context : public Diagnostics
         const Context &context;
     };
     const WatchedText watched_text{*this};
+    void declares_waiting(PendingMembers &rules)
+    {
+        storage.pending_members = rules;
+    }
     void watched_by(PrefixWatch &watch)
     {
         storage.watch = watch;
@@ -1767,6 +1771,20 @@ class Context : public Diagnostics
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
     /* a member-declaration of `of` failed */
+    /* OPTIMIZATION: TemplateRules::names_waiting's answer for `pattern`, and
+       the names of `made` whose members wait for a lookup */
+    Optional<uint64_t> names_waiting(Class pattern);
+    void names_wait(Class pattern, uint64_t names);
+    void members_wait(Class made, uint64_t names);
+    uint64_t waiting_members(Class made) const;
+    /* ... the names whose declaration began, or failed */
+    struct WaitingName {
+        DeclarationIndex of;
+        Name name;
+    };
+    OwnedArray<WaitingName> waiting_tried;
+    /* -g: the debug information describes the members of its classes */
+    bool describes_types = false;
     void lose_member(Class of)
     {
         get_record(of).lost_members = true;

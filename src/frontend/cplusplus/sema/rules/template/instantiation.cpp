@@ -2830,6 +2830,65 @@ static bool is_static_assert(Declaration member)
                 .is(SyntaxKind::GnuAttribute);
 }
 
+/* OPTIMIZATION: whether nothing but a lookup of its name asks for a member
+   of a specialization.  (What iterates the members asks for its data
+   members, special member functions, virtual functions, conversion functions
+   and defaulted comparisons, and for member classes and enumerations.) */
+static bool waits_for_lookup(Declaration member)
+{
+    Name name = member.name();
+    if (!name.is_identifier() && !name.is_operator())
+        return false;
+    if (name == Name(0) ||
+        name == Name::operator_of(PreprocessingOpOrPunc::Equal))
+        return false;
+    if (member.as_type_alias())
+        return true;
+    if (auto t = member.as_template())
+        return t->templated() == DeclarationKind::Function &&
+               !t->first_partial() && !t->partial_of();
+    auto function = member.as_function();
+    return function && !function->is_virtual() && !function->is_defaulted() &&
+           !function->is_defaulted_later() && !member.symbol_attributes().used;
+}
+
+/* a bit for each name of `pattern` whose members all wait */
+uint64_t TemplateRules::names_waiting(Class pattern)
+{
+    if (auto known = context.names_waiting(pattern))
+        return *known;
+    uint64_t waiting = 0;
+    uint64_t others = 0;
+    for (Declaration member : pattern.members()) {
+        uint64_t bit = member.name().bit();
+        /* (the debug information describes a class's typedefs in order) */
+        bool described = context.describes_types && member.as_type_alias();
+        if (waits_for_lookup(member) && !described)
+            waiting |= bit;
+        else
+            others |= bit;
+    }
+    waiting &= ~others;
+    /* ([impl.clang]: the closure types of its members' declarations are
+       numbered in the members' order) */
+    if (context.last_closure_in(pattern))
+        waiting = 0;
+    context.names_wait(pattern, waiting);
+    return waiting;
+}
+
+/* ... of `made`: none where a member the program wrote may be ill-formed,
+   which is an error of the class's instantiation, or may override a base's
+   virtual function ([class.virtual]/2) */
+uint64_t TemplateRules::names_waiting(Class pattern, Class made)
+{
+    if (context.watch() || made.is_polymorphic() || made.scope().is_block() ||
+        made.explicitly() != Explicitly::No ||
+        !context.in_system_header(pattern.where()))
+        return 0;
+    return names_waiting(pattern);
+}
+
 /* [temp.inst]/3: "The implicit instantiation of a class template
    specialization causes the implicit instantiation of the declarations, but
    not of the definitions, ... of the class member functions, member classes,
@@ -2852,7 +2911,11 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
     Failures failed;
     bool lost_base = made.has_lost_members();
     Optional<Location> previous;
+    uint64_t waiting = names_waiting(pattern, made);
+    context.members_wait(made, waiting);
     for (Declaration member : pattern.members()) {
+        if (waiting & member.name().bit())
+            continue;
         /* (an inherited constructor: made from the specialization's own
            using-declaration, below; an implicit member, declared where
            the pattern's own members needed it: the specialization has
@@ -2901,6 +2964,75 @@ Checked TemplateRules::instantiate_members(Substitution &substitution,
         !used)
         return used;
     return done;
+}
+
+/* OPTIMIZATION: the members of `made` of this name, which waited for the
+   lookup that asks */
+void TemplateRules::declare_waiting(Class made, Name name)
+{
+    /* (another name may have the bit of one that waits) */
+    auto pattern = made.instantiation_pattern();
+    if (!pattern)
+        return;
+    auto first = LookupResult::in((*pattern).members(), name).first();
+    if (!first || !waits_for_lookup(*first))
+        return;
+    /* (a lookup of the name from its own declaration finds what there is so
+       far, as it does in an instantiation in order; one whose declaration
+       failed is not tried again) */
+    Context::WaitingName asked{.of = made.index(), .name = name};
+    for (const Context::WaitingName &one : context.waiting_tried)
+        if (one.of == asked.of && one.name == asked.name)
+            return;
+    uint32_t tried = context.waiting_tried.size();
+    context.waiting_tried.append(asked);
+    Diagnostics::Reported outside_immediate_context(context);
+    ImmediateAccess immediate(context);
+    LinkageSpecified linkage(context, false, false);
+    DefinitionApart apart(context);
+    InstantiationUnit written_in(context, (*pattern).where());
+    Substitution substitution(context, (*pattern).where());
+    (void)enclose(made, substitution);
+    EnteredScope body(context, made.members());
+    Restore<Context::UsedBy> used_by(
+        context.used_by,
+        {.entity = Declaration(made), .region = made.members()});
+    Restore<bool> empty(substitution.empty_arrays, true);
+    Restore<bool> hard(substitution.diagnoses_failures, true);
+    ClosureIndex closures = context.next_closure();
+    bool failed = false;
+    for (Declaration member : LookupResult::in((*pattern).members(), name)) {
+        Restore<Location> of_member(substitution.point, member.where());
+        if (instantiate_member(substitution, made, member))
+            continue;
+        failed = true;
+        if (!member.as_function())
+            context.member_name_refused(made, name);
+    }
+    context.closures_written_in(closures, made, 0);
+    if (made.explicitly() == Explicitly::InstantiatedElsewhere)
+        for (Declaration member : LookupResult::in(made.members(), name))
+            Specializations(context).instantiated_elsewhere(member);
+    if (failed)
+        return;
+    /* (those begun within it that failed stay) */
+    uint32_t last = context.waiting_tried.size() - 1;
+    context.waiting_tried[tried] = context.waiting_tried[last];
+    context.waiting_tried.resize(last);
+}
+
+/* ... all that wait, for what needs every member: an explicit
+   instantiation ([temp.explicit]/10) */
+void TemplateRules::declare_waiting(Class made)
+{
+    uint64_t waiting = context.waiting_members(made);
+    auto pattern = made.instantiation_pattern();
+    if (!waiting || !pattern)
+        return;
+    for (Declaration member : (*pattern).members())
+        if (waiting & member.name().bit())
+            (void)context.lookup_in(made.members(), member.name());
+    context.members_wait(made, 0);
 }
 
 /* [class.mem]/10: the default member initializers, the template's until an

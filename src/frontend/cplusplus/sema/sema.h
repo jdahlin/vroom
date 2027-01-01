@@ -50,6 +50,8 @@ class Analysis
         int errfd = 2;
         /* pp::option_spell_limit */
         int spelling_limit = 0;
+        /* -g: the unit's debug information describes its types */
+        bool describes_types = false;
     };
     /* of what `parser` parses; diagnostics go to the sink as each is made,
        with the severities the parser's diagnostics were given */
