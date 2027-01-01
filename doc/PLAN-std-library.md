@@ -1,6 +1,7 @@
 # A C++ standard library of our own
 
-Status (2027-01-01): a proposal; nothing is built.  Steps SL0 to SL9 get an issue each when the owner has agreed to the plan.
+Status (2027-01-01): index-cpp and Stockfish build and run with it; the headers that exist are listed in
+`src/headers/cxx/README.md`.  The order of the work is that of the projects ("Steps").
 
 **Goal** (the owner, 2027-01-01): headers that replace libc++'s, made to compile fast, as FTLC's are.  They follow the
 standard; where it leaves a choice, we take the fast one.  Common things may move into the compiler, as extensions
@@ -48,7 +49,7 @@ that counts its own headers too.
 
 ## What it is
 
-A third library, chosen with `-stdlib=vroom`.  The default does not change until SL9.
+A third library, chosen with `-stdlib=vroom`.  The default does not change until the owner says so.
 
 ### Performance decides
 
@@ -73,7 +74,7 @@ returned, or a member of a class, is not in the symbol's name and is not caught.
 - The cost: every C++ library of a program must be built with ours.  vcpkg builds them from source, so our projects can
   do it.  A prebuilt C++ library with `std` types in its interface can't be used; C libraries can.
 - `type_info`, `exception`, `bad_alloc`, `bad_cast` and the others that the Itanium ABI's run time makes or catches stay
-  outside the inline namespace, as in libc++.  libc++abi can therefore serve until SL8.
+  outside the inline namespace, as in libc++.  libc++abi can therefore serve for now.
 
 ### Shape of the headers
 - **Few files.**  A public header is a few lines that include one to three internal ones; `<vector>` opens at most
@@ -132,9 +133,9 @@ Most trait builtins exist (`__is_constructible`, `__remove_cvref`, `__make_signe
 
 ### Includes that programs forgot
 index-cpp does not compile with libc++: it uses `ostringstream` and never includes `<sstream>`, which libstdc++ happens to
-bring.  Lean headers will meet this often.  The program is at fault, but it has to build:
-- the error names the header to include;
-- with the image, names of the whole library can be visible at no cost.  Whether they are is a question for the owner (below).
+bring.  Lean headers meet this often.  The program is at fault, but it has to build: after a compile failed, the unit is
+compiled again with the headers it forgot, and `-Wmissing-include` names them (`src/vroom/forgotten-headers.h`).  A unit
+with its includes pays nothing; index-cpp pays 1.2 G instructions for the first try.
 
 ## How it is written
 As in [PLAN-own-toolchain.md](PLAN-own-toolchain.md): from the standard, citing `[label]/paragraph`, and not from libc++'s,
@@ -150,28 +151,36 @@ For scale: libc++'s top-level headers are 88,507 lines, and FTLC's library, with
 
 ## Steps
 
-Each header is finished whole: every member, every edition from C++17, every test of it.
+The owner, 2027-01-01: not libc++'s tests first, but the projects: index-cpp, Stockfish, LLVM, Boost.  A header is written
+when the next project needs it, and then whole.  Speed is part of each step, not a step behind them: a header that is
+written is measured.
 
-| Step | What | Done when |
+| Step | What | State |
 |---|---|---|
-| SL0 | **The measure**: `-stdlib=vroom`, an empty library, and `vtest std-library`, which runs libc++'s own tests (the `llvm-tests` port has them) against our headers by directory.  Instructions of index-cpp, LLVM, ada, harfbuzz and Stockfish recorded for libc++ | the suite runs and says "not written" for everything |
-| SL1 | **Core**: `<type_traits>`, `<concepts>`, `<utility>`, `<tuple>`, `<compare>`, `<initializer_list>`, `<new>`, `<limits>`, `<bit>`, the C headers' `<c...>` | libc++'s tests of them pass; `<type_traits>` alone under 3 ms |
-| SL2 | **Memory and values**: `<memory>`, `<optional>`, `<variant>`, `<expected>`, `<any>`, `<functional>`, `<atomic>`, `<exception>`, `<stdexcept>` | the same |
-| SL3 | **Sequences**: `<iterator>`, `<vector>`, `<string>`, `<string_view>`, `<array>`, `<span>`, `<deque>`, `<list>`, `<algorithm>`, `<numeric>` | the same; seven-header file under 30 ms; **the decision point below** |
-| SL4 | **Associative**: `<map>`, `<set>`, `<unordered_*>`, the adaptors, `<bitset>` | index-cpp's containers all ours |
-| SL5 | **Threads and time**: `<mutex>`, `<thread>`, `<condition_variable>`, `<future>`, `<chrono>` without time zones | Stockfish needs only streams |
-| SL6 | **Text**: `<charconv>`, `<locale>`, the streams, `<format>`, `<print>` | index-cpp and Stockfish build, run and pass their tests |
-| SL7 | **The image**: the library analysed when vroom is built, mapped at the first `#include` | a file that includes seven headers compiles in under 10 ms |
-| SL8 | **The rest**: `<ranges>` views, `<filesystem>`, `<random>`, `<regex>`, `<coroutine>`, time zones, `import std`; our own C++ ABI run time in libc++abi's place | LLVM, Skia and V8 build with it and pass their tests |
-| SL9 | **The default** where nothing prebuilt is in the way | the owner decides |
+| index-cpp | containers, algorithms, strings, streams, threads, the C headers | builds; 349 of 350 checks pass.  The last one depends on where `std::sort` puts equal elements (with `std::stable_sort` it passes) |
+| Stockfish | nothing that index-cpp did not need | builds; `bench` searches the same nodes as with libc++ |
+| LLVM | `<future>`, `<random>` | #2332 |
+| Boost | `<complex>`, `<any>`, `<typeindex>`, `<charconv>`, `<memory_resource>` and others | #2333 |
+| Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
+| A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
+| libc++'s tests | its tests of the standard, by directory | #2335 |
+| The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | not begun |
+| The rest | `<ranges>`, `<format>`, `<filesystem>`, `<regex>`, `<coroutine>`, time zones, `import std`; our own C++ ABI run time | not begun |
+| The default | where nothing prebuilt is in the way | the owner decides |
 
-SL4 and SL5 are independent of each other.  SL7 needs SI1 to SI3 of the image plan (`doc/PLAN-std-image.md` on
-`hack/fast-sema`), and can start when SL1 is done.  Its hardest step, SI8 (hiding what was not included), is not
-needed for conformance here.  Extensions are tried within the step whose header wants them.
+### Where it stands
+User instructions, one core, x86-64, C++17, commit 0f5541ee28 (libc++ 23, libstdc++ 15):
 
-**Decision point after SL3.**  A full library costs more than the minimal one: allocators, `constexpr`, exception guarantees.
-What is still missing then is taken from libc++ in a copy of index-cpp cut down to what SL1 to SL3 cover.  If the front end takes
-more than half of libc++'s instructions there, or LLVM's files gain under 5 %, the work stops and the reasons are written here.
+| | vroom | libc++ | libstdc++ |
+|---|---|---|---|
+| index-cpp, front end | 5.86 G | 15.17 G | 20.64 G |
+| index-cpp, `-O0 -c` | 14.23 G | 32.45 G | 37.69 G |
+| index-cpp, `-O2 -c` | 38.18 G | 57.45 G | 58.75 G |
+| index-cpp, memory of `-O0 -c` | 210 MB | 398 MB | 378 MB |
+| Stockfish, front end of 23 files | 12.22 G | 40.03 G | 37.91 G |
+| Stockfish, instructions of `bench 16 1 10` | 20.83 G | 20.75 G | 20.13 G |
+
+index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
 
 ## Tests
 - **libc++'s suite**, from the port, at `-O0` and `-O2`, hardened and not, in every edition from C++17.  Tests of its internals
@@ -183,8 +192,8 @@ more than half of libc++'s instructions there, or LLVM's files gain under 5 %, t
 - **Compile speed**: the instructions of every header alone are recorded, so a header that grows is seen.
 
 ## Risks
-- **Size.**  The streams, locales, `format` and `chrono` are most of the work and little of the gain.  The order above puts the
-  gain first, but the library is of use to a whole program only after SL6.
+- **Size.**  The streams, locales, `format` and `chrono` are most of the work and little of the gain.  What is written of them is what
+  the projects use.
 - **Two libraries in one process.**  A plugin or a prebuilt library may bring libc++ along.  The inline namespace keeps them
   apart, but for the types outside it, where two `type_info`s must still compare equal by name.
 - **Code written for libc++ or libstdc++**: tests of `_LIBCPP_VERSION` and `__GLIBCXX__`, forward declarations of `std` names.
@@ -194,7 +203,7 @@ more than half of libc++'s instructions there, or LLVM's files gain under 5 %, t
 
 ## For the owner to decide
 1. **C++17 as the oldest edition?**  Proposed: yes; C++11 and C++14 would bring back the old forms of every constraint.
-2. **May a program see names it did not include** once there is an image?  Proposed: yes, with a warning that names the
+2. **May a program see names it did not include without a second compile**, once there is an image?  Proposed: yes, with a warning that names the
    missing header.  It is conforming, and it builds programs like index-cpp; the warning keeps them portable.  The danger is a program with
    `using namespace std` and a name of its own such as `size` or `byte`, which becomes ambiguous; there the name that was not
    included has to lose.
