@@ -45,7 +45,7 @@ extern "C++" {
 namespace diag
 {
 
-enum { SnippetLinesMax = 12, MarksMax = 32, ContextLines = 5 };
+static constexpr int SnippetLinesMax = 12, MarksMax = 32, ContextLines = 5;
 
 struct Mark {
     uint32_t b, e;   /* offsets in the file */

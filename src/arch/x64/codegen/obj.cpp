@@ -3,6 +3,7 @@
 module;
 
 #include <array>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -245,18 +246,19 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
     const Record *end = in + (n - 8) / sizeof *in;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto integer_op =
-        common::indexed_table<as::X64Op, X64OpCount>({{X64OpAdd, as::X64oAdd},
-                                                      {X64OpAddi, as::X64oAdd},
-                                                      {X64OpSub, as::X64oSub},
-                                                      {X64OpSubi, as::X64oSub},
-                                                      {X64OpAnd, as::X64oAnd},
-                                                      {X64OpAndi, as::X64oAnd},
-                                                      {X64OpOr, as::X64oOr},
-                                                      {X64OpOri, as::X64oOr},
-                                                      {X64OpXor, as::X64oXor},
-                                                      {X64OpXori, as::X64oXor},
-                                                      {X64OpAdc, as::X64oAdc},
-                                                      {X64OpSbb, as::X64oSbb}});
+        common::indexed_table<as::X64Op, X64OpCount>(
+            {{X64OpAdd, as::X64Op::Add},
+             {X64OpAddi, as::X64Op::Add},
+             {X64OpSub, as::X64Op::Sub},
+             {X64OpSubi, as::X64Op::Sub},
+             {X64OpAnd, as::X64Op::And},
+             {X64OpAndi, as::X64Op::And},
+             {X64OpOr, as::X64Op::Or},
+             {X64OpOri, as::X64Op::Or},
+             {X64OpXor, as::X64Op::Xor},
+             {X64OpXori, as::X64Op::Xor},
+             {X64OpAdc, as::X64Op::Adc},
+             {X64OpSbb, as::X64Op::Sbb}});
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto shift =
         common::indexed_table<const char *, (X64OpSar) + 1>(
@@ -268,7 +270,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
              {X64OpShr, "shr"},
              {X64OpSar, "sar"}});
     for (const Record *i = in; i != end; i++) {
-        int sz = i->size, count = 2, op = -1;
+        int sz = i->size, count = 2;
+        std::optional<as::X64Op> op;
         const char *mn = nullptr;
         char name[24];
         as::XOp o[3];
@@ -318,7 +321,7 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             mn = "mov";
             if (!x64_register_is_xmm(i->registers[0]) &&
                 !x64_register_is_xmm(i->registers[1]))
-                op = as::X64oMov;
+                op = as::X64Op::Mov;
             if (x64_register_is_xmm(i->registers[0]) &&
                 x64_register_is_xmm(i->registers[1])) {
                 mn = "movaps";
@@ -368,25 +371,25 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
                     dst_size = 4;
                 }
                 if (sz == dst_size) {
-                    op = as::X64oMov;
+                    op = as::X64Op::Mov;
                 } else if (i->condition) {
-                    op = as::X64oMovsx;
+                    op = as::X64Op::Movsx;
                 } else {
-                    op = as::X64oMovzx;
+                    op = as::X64Op::Movzx;
                 }
             }
             break;
         case X64OpSti:
             dst = -1; /* memory destination */
             mn = "mov";
-            op = as::X64oMov;
+            op = as::X64Op::Mov;
             x64_encode_immediate(&o[0], codegen::x64_store_immediate(i));
             x64_encode_memory(&o[1], context, i);
             break;
         case X64OpStxi:
             dst = -1; /* memory destination */
             mn = "mov";
-            op = as::X64oMov;
+            op = as::X64Op::Mov;
             x64_encode_immediate(&o[0],
                                  codegen::x64_indexed_store_immediate(i));
             x64_encode_memory(&o[1], context, i);
@@ -398,7 +401,7 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_memory(&o[1], context, i);
             if (!x64_register_is_xmm(i->registers[2]))
-                op = as::X64oMov;
+                op = as::X64Op::Mov;
             if (x64_register_is_xmm(i->registers[2])) {
                 if (sz == 4) {
                     mn = "movss";
@@ -411,11 +414,11 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             }
             break;
         case X64OpLea:
-            op = as::X64oLea;
+            op = as::X64Op::Lea;
             x64_encode_memory(&o[0], context, i);
             break;
         case X64OpLeascale:
-            op = as::X64oLea;
+            op = as::X64Op::Lea;
             o[0] = VCC_LITERAL(as::XOp, .kind = as::XkMem,
                                .base = (int8_t)i->registers[1],
                                .index = (int8_t)i->registers[2],
@@ -479,7 +482,7 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             break;
         case X64OpCmp:
         case X64OpCmpi:
-            op = as::X64oCmp;
+            op = as::X64Op::Cmp;
             dst = i->registers[1];
             if (i->opcode == X64OpCmpi)
                 x64_encode_immediate(&o[0], i->immediate);
@@ -487,13 +490,13 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
                 x64_encode_register(&o[0], i->registers[2], sz);
             break;
         case X64OpTest:
-            op = as::X64oTest;
+            op = as::X64Op::Test;
             dst = i->registers[1];
             x64_encode_register(&o[0], dst, sz);
             break;
         case X64OpTestr:
         case X64OpTesti:
-            op = as::X64oTest;
+            op = as::X64Op::Test;
             dst = i->registers[1];
             if (i->opcode == X64OpTesti)
                 x64_encode_immediate(&o[0], i->immediate);
@@ -503,23 +506,23 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
         case X64OpCmov:
             x64_encode_register(&o[0], i->registers[2], sz);
             x64_encode_register(&o[1], dst, sz);
-            if (as::x64_condition(context->assembler, as::X64oCmov,
+            if (as::x64_condition(context->assembler, as::X64ConditionOp::Cmov,
                                   i->condition, sz, o))
                 return -1;
             continue;
         case X64OpSetcc:
             x64_encode_register(&o[0], i->registers[0], 1);
-            if (as::x64_condition(context->assembler, as::X64oSetcc,
+            if (as::x64_condition(context->assembler, as::X64ConditionOp::Setcc,
                                   i->condition, 1, o))
                 return -1;
             if (i->shift == X64SetccZeroed)
                 continue;
             dst_size = 4;
-            op = as::X64oMovzx;
+            op = as::X64Op::Movzx;
             sz = 1;
             break;
         case X64OpLeal:
-            op = as::X64oLea;
+            op = as::X64Op::Lea;
             sz = 8;
             o[0] = VCC_LITERAL(
                 as::XOp, .kind = as::XkMem, .base = 16, .index = -1, .scale = 1,
@@ -653,15 +656,14 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
         }
         if (count >= 2 && dst >= 0)
             x64_encode_register(&o[1], dst, dst_size);
-        if (op >= 0) {
+        if (op) {
             int size_2 = 0;
             if (sz) {
                 size_2 = sz;
             } else {
                 size_2 = static_cast<int>(o[1].size);
             }
-            if (as::x64_op(context->assembler, static_cast<as::X64Op>(op),
-                           size_2, o))
+            if (as::x64_op(context->assembler, *op, size_2, o))
                 return -1;
         } else if (x64_encode_instruction(context, mn, sz, o, count))
             return -1;

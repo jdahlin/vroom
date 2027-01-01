@@ -152,7 +152,7 @@ bool LibraryObject::read_member(std::string_view file)
     while (!is_read && common::archive_member_next(&cursor, &member)) {
         if (!member.header_valid || (member.has_data && !member.data_fits))
             return false;
-        if (member.kind == common::VarchiveMemberFile && member.has_data) {
+        if (member.kind == common::ArchiveMemberKind::File && member.has_data) {
             /* (in the archive it begins at any even place) */
             OwnedArray<uint64_t> aligned;
             aligned.resize(member.size / sizeof(uint64_t) + 1);
@@ -175,7 +175,7 @@ bool LibraryObject::read_path(const char *directory, const char *path,
     const std::string_view text(
         static_cast<const char *>(static_cast<const void *>(file.p)), file.n);
     if (common::archive_format_detect(text.data(), text.size()) ==
-        common::VarchiveFormatRegular)
+        common::ArchiveFormat::Regular)
         is_object = read_member(text);
     else
         is_object = read(text);

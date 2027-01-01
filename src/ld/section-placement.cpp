@@ -144,15 +144,12 @@ void section_commit(ld::Context *ctx, ld::OutputSection *os,
  * then writable with RELRO (TLS first) before the rest and bss last; -1 for
  * non-allocated.  Orphans go next to the section whose rank shares the most
  * leading bits (lld getRankProximity) */
-enum {
-    LdOrphanRankWrite = 1 << 14,
-    LdOrphanRankExecuteWrite = 1 << 13,
-    LdOrphanRankExecute = 1 << 12,
-    LdOrphanRankReadOnlyData = 1 << 11,
-    LdOrphanRankNotRelro = 1 << 9,
-    LdOrphanRankNotTls = 1 << 8,
-    LdOrphanRankBss = 1 << 7
-};
+static constexpr int LdOrphanRankWrite = 1 << 14,
+                     LdOrphanRankExecuteWrite = 1 << 13,
+                     LdOrphanRankExecute = 1 << 12,
+                     LdOrphanRankReadOnlyData = 1 << 11,
+                     LdOrphanRankNotRelro = 1 << 9, LdOrphanRankNotTls = 1 << 8,
+                     LdOrphanRankBss = 1 << 7;
 /* lld isRelroSection's names (an array's too: of mixed types, it is PROGBITS) */
 bool section_name_is_relro(const char *name)
 {

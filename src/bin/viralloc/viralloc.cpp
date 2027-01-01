@@ -542,16 +542,8 @@ uint32_t viralloc_mutants_run(vir::Function *f, const vir::Unit *u,
 }
 } // namespace
 
-enum {
-    OptRegs = 1,
-    OptX86,
-    OptSweep,
-    OptBless,
-    OptQuiet,
-    OptPool,
-    OptMutate,
-    OptTime
-};
+static constexpr int OptRegs = 1, OptX86 = 2, OptSweep = 3, OptBless = 4,
+                     OptQuiet = 5, OptPool = 6, OptMutate = 7, OptTime = 8;
 static const auto viralloc_options = std::to_array<const common::CmdlibOption>(
     {{.id = OptRegs,
       .spelling = "--regs",

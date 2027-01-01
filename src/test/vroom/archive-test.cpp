@@ -179,7 +179,7 @@ void thin_names()
             check(port::file_map(path, &mapping, &information), "it is there");
             common::archive_cursor_init(&cursor, mapping.p, mapping.n);
             while (common::archive_member_next(&cursor, &member) &&
-                   member.kind != common::VarchiveMemberFile)
+                   member.kind != common::ArchiveMemberKind::File)
                 common::archive_cursor_advance(&cursor, &member);
             check(cursor.thin && member.name &&
                       std::string_view(member.name, member.name_length) ==

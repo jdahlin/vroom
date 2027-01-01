@@ -138,11 +138,8 @@ void virbuild_statistics_print(CodegenUnit *unit)
 }
 
 /* what virbuild_function_try does with a function besides compiling it */
-enum {
-    VirbuildModeVerify = 2,
-    VirbuildModeDump = 4,
-    VirbuildModeReport = 8,
-};
+static constexpr int VirbuildModeVerify = 2, VirbuildModeDump = 4,
+                     VirbuildModeReport = 8;
 
 static int virbuild_mode_get(const cc::Options *o)
 {

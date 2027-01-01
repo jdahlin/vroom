@@ -113,19 +113,17 @@ struct SourceMap {
 
 /* ---------------- records ---------------- */
 
-enum { LevelNote, LevelRemark, LevelWarning, LevelError, LevelFatal };
+inline constexpr int LevelNote = 0, LevelRemark = 1, LevelWarning = 2,
+                     LevelError = 3, LevelFatal = 4;
 /* FormatRecords: nothing is written, the records are read from the engine */
-enum { FormatText, FormatJson, FormatSarif, FormatRecords };
+inline constexpr int FormatText = 0, FormatJson = 1, FormatSarif = 2,
+                     FormatRecords = 3;
 /* the text renderers: vcc's (labels, several lines, folded notes, help), clang's
    exactly, and one in words for screen readers (miette's "narratable") */
-enum { StyleVcc, StyleClang, StyleNarrated };
+inline constexpr int StyleVcc = 0, StyleClang = 1, StyleNarrated = 2;
 /* a suggestion's applicability (rustc): safe to apply, maybe, has placeholders */
-enum {
-    ApplicabilityUnspecified,
-    ApplicabilityMachine,
-    ApplicabilityMaybe,
-    ApplicabilityPlaceholder
-};
+inline constexpr int ApplicabilityUnspecified = 0, ApplicabilityMachine = 1,
+                     ApplicabilityMaybe = 2, ApplicabilityPlaceholder = 3;
 /* (or'ed in) the fix changes a macro's name itself, not its body: kept */
 inline constexpr int ApplicabilityOfName = 0x80;
 

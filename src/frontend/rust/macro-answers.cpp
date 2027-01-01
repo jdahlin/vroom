@@ -62,11 +62,11 @@ void MacroAnswers::read(const char *directory, std::string_view paths)
         common::archive_cursor_init(&cursor, file.p, file.n);
         common::ArchiveMember member{};
         if (common::archive_format_detect(file.p, file.n) !=
-            common::VarchiveFormatRegular)
+            common::ArchiveFormat::Regular)
             continue;
         while (common::archive_member_next(&cursor, &member) &&
                member.header_valid && member.data_fits) {
-            if (member.kind == common::VarchiveMemberFile)
+            if (member.kind == common::ArchiveMemberKind::File)
                 read_member({static_cast<const char *>(
                                  static_cast<const void *>(member.data)),
                              member.size});

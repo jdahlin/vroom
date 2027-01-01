@@ -34,9 +34,9 @@ static void long_names_check(const char *names, size_t size, const char *second)
 	member_add(second, "de", 2);
 	member_add("short.obj/", "f", 1);
 	member_add("/999", "g", 1);
-	CHECK(common::archive_format_detect(archive, archive_size) == common::VarchiveFormatRegular);
+	CHECK(common::archive_format_detect(archive, archive_size) == common::ArchiveFormat::Regular);
 	common::archive_cursor_init(&cursor, archive, archive_size);
-	CHECK(common::archive_member_next(&cursor, &member) && member.kind == common::VarchiveMemberLongNames);
+	CHECK(common::archive_member_next(&cursor, &member) && member.kind == common::ArchiveMemberKind::LongNames);
 	common::archive_cursor_advance(&cursor, &member);
 	CHECK(common::archive_member_next(&cursor, &member) && name_is(&member, "a_name_that_is_long.obj"));
 	CHECK(member.header_valid && member.data_fits && member.size == 3 && !memcmp(member.data, "abc", 3));

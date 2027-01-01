@@ -40,7 +40,8 @@ extern "C++" {
 namespace obj
 {
 
-enum { CoffEntrySection, CoffEntrySymbol, CoffEntryWeakDefault, CoffEntryFile };
+static constexpr int CoffEntrySection = 0, CoffEntrySymbol = 1,
+                     CoffEntryWeakDefault = 2, CoffEntryFile = 3;
 #define COFF_RELOC_SECTION                                                     \
     0x80000000u /* CoffRelocation.target: a section's symbol */
 static constexpr auto COFF_SECTIONS_MAX =

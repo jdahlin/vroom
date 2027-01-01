@@ -411,7 +411,7 @@ static void expansion_argument_spans(pp::Context *p, diag::Record *k,
 
 /* ---- the expansion as text (vcc's help line): the definitions with the arguments put in ---- */
 
-enum { PpExpansionArgumentsMax = 16, BacktraceBytes = 240 };
+static constexpr int PpExpansionArgumentsMax = 16, BacktraceBytes = 240;
 struct Xstr {
     char s[pp::BacktraceBytes];
     uint32_t n;

@@ -74,68 +74,34 @@ constexpr auto MACHO_PAGE_SIZE = 0x4000ull;
 namespace ld
 {
 
-enum {
-    MhMagic64 = 0xfeedfacf,
-    CpuArm64 = 0x0100000c,
-    MhObject = 1,
-    MhExecute = 2,
-    MhDylib = 6,
-    MhBundle = 8,
-    MhDylibStub = 9,
-    MhNoUndefs = 0x1,
-    MhDyldLink = 0x4,
-    MhTwoLevel = 0x80,
-    MhWeakDefines = 0x8000,
-    MhBindsToWeak = 0x10000,
-    MhNoReexportedDylibs = 0x100000,
-    MhPie = 0x200000,
-    MhHasTlvDescriptors = 0x800000,
-    LcSegment64 = 0x19,
-    LcSymtab = 2,
-    LcDysymtab = 0xb,
-    LcLoadDylib = 0xc,
-    LcIdDylib = 0xd,
-    LcLoadDylinker = 0xe,
-    LcUuid = 0x1b,
-    LcCodeSignature = 0x1d,
-    LcBuildVersion = 0x32,
-    LcMain = 0x80000028,
-    LcRpath = 0x8000001c,
-    LcDyldExportsTrie = 0x80000033,
-    LcDyldChainedFixups = 0x80000034,
-    LcSourceVersion = 0x2a,
-    NExt = 1,
-    NPrivateExternal = 0x10,
-    NType = 0xe,
-    NUndf = 0,
-    NAbs = 2,
-    NSect = 0xe,
-    NStab = 0xe0,
-    NPext = 0x10,
-    NWeakRef = 0x40,
-    NWeakDef = 0x80,
-    SZerofill = 1,
-    SNonLazySymbolPointers = 6,
-    SSymbolStubs = 8,
-    SGbZerofill = 0xc,
-    SThreadLocalRegular = 0x11,
-    SThreadLocalZerofill = 0x12,
-    SThreadLocalVariables = 0x13,
-    SAttrPureInstructions = 0x80000000,
-    SAttrSomeInstructions = 0x400,
-    SAttrDebug = 0x02000000,
-    RUnsigned = 0,
-    RSubtractor = 1,
-    RBranch26 = 2,
-    RPage21 = 3,
-    RPageoff12 = 4,
-    RGotPage21 = 5,
-    RGotPageoff12 = 6,
-    RPointerToGot = 7,
-    RTlvpPage21 = 8,
-    RTlvpPageoff12 = 9,
-    RAddend = 10,
-};
+static constexpr uint32_t MhMagic64 = 0xfeedfacf, CpuArm64 = 0x0100000c,
+                          MhObject = 1, MhExecute = 2, MhDylib = 6,
+                          MhBundle = 8, MhDylibStub = 9, MhNoUndefs = 0x1,
+                          MhDyldLink = 0x4, MhTwoLevel = 0x80,
+                          MhWeakDefines = 0x8000, MhBindsToWeak = 0x10000,
+                          MhNoReexportedDylibs = 0x100000, MhPie = 0x200000,
+                          MhHasTlvDescriptors = 0x800000, LcSegment64 = 0x19,
+                          LcSymtab = 2, LcDysymtab = 0xb, LcLoadDylib = 0xc,
+                          LcIdDylib = 0xd, LcLoadDylinker = 0xe, LcUuid = 0x1b,
+                          LcCodeSignature = 0x1d, LcBuildVersion = 0x32,
+                          LcMain = 0x80000028, LcRpath = 0x8000001c,
+                          LcDyldExportsTrie = 0x80000033,
+                          LcDyldChainedFixups = 0x80000034,
+                          LcSourceVersion = 0x2a, NExt = 1,
+                          NPrivateExternal = 0x10, NType = 0xe, NUndf = 0,
+                          NAbs = 2, NSect = 0xe, NStab = 0xe0, NWeakRef = 0x40,
+                          NWeakDef = 0x80, SZerofill = 1,
+                          SNonLazySymbolPointers = 6, SSymbolStubs = 8,
+                          SGbZerofill = 0xc, SThreadLocalRegular = 0x11,
+                          SThreadLocalZerofill = 0x12,
+                          SThreadLocalVariables = 0x13,
+                          SAttrPureInstructions = 0x80000000,
+                          SAttrSomeInstructions = 0x400,
+                          SAttrDebug = 0x02000000, RUnsigned = 0,
+                          RSubtractor = 1, RBranch26 = 2, RPage21 = 3,
+                          RPageoff12 = 4, RGotPage21 = 5, RGotPageoff12 = 6,
+                          RPointerToGot = 7, RTlvpPage21 = 8,
+                          RTlvpPageoff12 = 9, RAddend = 10;
 
 struct MachoSectionHeader {
     char section_name[16], segment_name[16];
@@ -183,7 +149,8 @@ constexpr int OrdinalFlatLookup = -2; /* every image */
 constexpr int OrdinalWeakLookup =
     -3; /* the first image with a weak definition */
 
-enum { SegText, SegDataConst, SegData, SegLinkedit, MachoSegmentCount };
+static constexpr int SegText = 0, SegDataConst = 1, SegData = 2,
+                     SegLinkedit = 3, MachoSegmentCount = 4;
 struct MachoOutputSection {
     char segment_name[16], name[16];
     int segment_index;
@@ -2156,7 +2123,7 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
     cursor.offset = common::VarchiveMagicSize;
     while (common::archive_member_next(&cursor, &m)) {
         common::archive_cursor_advance(&cursor, &m);
-        if (m.kind != common::VarchiveMemberFile || !m.data_fits)
+        if (m.kind != common::ArchiveMemberKind::File || !m.data_fits)
             continue;
         MachoObject *o = &member[count];
         o->path = path;
@@ -2518,7 +2485,7 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             continue;
         }
         if (common::archive_format_detect(o->file_bytes, o->size) !=
-            common::VarchiveFormatNone) {
+            common::ArchiveFormat::None) {
             archives[narchives++] = input;
             continue;
         }
