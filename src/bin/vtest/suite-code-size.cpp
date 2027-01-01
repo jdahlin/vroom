@@ -357,10 +357,9 @@ int run_code_size(const Host &h, const Options &o)
         return 1;
     struct stat st = {};
     if (stat(code_size_run.sources, &st)) {
-        /* ("needs": `vtest` counts the suite as skipped) */
         fprintf(stderr, "code-size: needs %s (doc/TESTING.md)\n",
                 code_size_run.sources);
-        return 1;
+        return exit_nothing_run;
     }
     if (o.bless)
         return references_write(h);

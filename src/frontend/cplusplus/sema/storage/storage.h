@@ -486,6 +486,7 @@ struct Storage {
             ExpressionIndex object, value, operand;
             BinaryOperator op{};
             bool compound = false;
+            bool is_increment = false;
         };
         /* Logical, Comma: the operands, and of a Logical whether it is && */
         struct Sequenced {

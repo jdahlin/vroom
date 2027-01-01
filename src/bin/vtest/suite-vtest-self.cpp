@@ -67,8 +67,49 @@ bool wanted(const char *text, char *status, size_t cap, char *code,
     return true;
 }
 
+/* a suite's process is judged by its exit status: words of a failure's log do not make it a skip */
+char *judge_outcome()
+{
+    struct Row {
+        int status;
+        const char *last_line;
+        SuiteOutcome outcome;
+    };
+    static constexpr std::array<Row, 7> rows = {{
+        {.status = 0,
+         .last_line = "x: 3 passed, 0 failed",
+         .outcome = SuiteOutcome::Passed},
+        {.status = 0,
+         .last_line = "x: needs x86-64 Linux with glibc",
+         .outcome = SuiteOutcome::Skipped},
+        {.status = 1,
+         .last_line = "x: 3 passed, 1 failed",
+         .outcome = SuiteOutcome::Failed},
+        {.status = 1,
+         .last_line = "a.c: needs a declaration",
+         .outcome = SuiteOutcome::Failed},
+        {.status = 1,
+         .last_line = "no work: src/scripts/fetch-testsuites.sh llvm",
+         .outcome = SuiteOutcome::Failed},
+        {.status = 128 + 5,
+         .last_line = "x: no case collected (0 dropped)",
+         .outcome = SuiteOutcome::Failed},
+        {.status = exit_nothing_run,
+         .last_line = "x: no case collected (2 dropped)",
+         .outcome = SuiteOutcome::Skipped},
+    }};
+    char *bad = nullptr;
+    for (const Row &row : rows)
+        if (suite_outcome(row.status, row.last_line) != row.outcome)
+            bad = text_format("%sstatus %d, \"%s\"; ", text_or_empty(bad),
+                              row.status, row.last_line);
+    return bad;
+}
+
 char *judge(void *, const Instance &instance)
 {
+    if (!strcmp(instance.test, "suite-outcome"))
+        return judge_outcome();
     const Context *c = &instance.get(workspace);
     const Host &h = *c->host;
     char *self = own_executable();
@@ -163,13 +204,15 @@ int run_suite(const Host &h, const Options &o)
     workspace = collector.fixtures().add<Context, workspace_up>("workspace",
                                                                 FixtureSuite);
     collector.test("build-and-run").uses({workspace});
+    collector.test("suite-outcome");
     return collector_run("vtest-self", collector, judge, nullptr, o, true);
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",
                           .covers = "src/bin/vtest src/test/vtest",
                           .about = "vtest's own build and run: exit status, "
-                                   "libm, signals, a hang, a compile error",
+                                   "libm, signals, a hang, a compile error; "
+                                   "a suite failed or skipped",
                           .run = run_suite};
 SuiteRegistration vtest_self_registration(&vtest_self_suite);
 

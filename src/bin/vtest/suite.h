@@ -143,6 +143,11 @@ extern const char
     *expect_os; /* "darwin" on macOS (NAME.darwin.expect), "windows" on
                                  Windows */
 /* the C runtime files of this host's target (x86-64 or arm64) */
+/* the exit status of a suite that ran no case, for want of its input or because none was selected (pytest's) */
+inline constexpr int exit_nothing_run = 5;
+/* what the exit status of a suite's process and the last line of its log say of it */
+enum class SuiteOutcome : uint8_t { Passed, Failed, Skipped };
+SuiteOutcome suite_outcome(int status, const char *last_line);
 bool host_has_native_runtime(const Host &h);
 /* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
 bool host_runs_native_c(const Host &h);

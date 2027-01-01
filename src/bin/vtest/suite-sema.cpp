@@ -679,7 +679,7 @@ bool record_load(const Host &h, const char *relative, bool arm64)
 }
 
 /* the oracle's C++20 runs; false when clang's tests are not here */
-bool runs_load(const Host &h)
+int runs_load(const Host &h)
 {
     suite.root = text_dup(h.source_root);
     suite.tests =
@@ -692,17 +692,17 @@ bool runs_load(const Host &h)
     if (stat(suite.tests, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
                 suite.tests);
-        return false;
+        return exit_nothing_run;
     }
     /* the oracle's C++20 runs, then clang's builtin tests that have none */
-    return record_load(h, "src/test/cxx/sema/clang-oracle.tsv", true) &&
-           record_load(h, "src/test/cxx/sema/clang-builtins.tsv", false);
+    return !record_load(h, "src/test/cxx/sema/clang-oracle.tsv", true) ||
+           !record_load(h, "src/test/cxx/sema/clang-builtins.tsv", false);
 }
 
 int run_sema(const Host &h, const Options &o)
 {
-    if (!runs_load(h))
-        return 1;
+    if (int status = runs_load(h))
+        return status;
     Collector collector;
     for (int i = 0; i < std::ssize(suite.runs); i++)
         collector.test(suite.runs[i].name);

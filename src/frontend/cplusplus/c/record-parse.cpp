@@ -62,6 +62,8 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
     }
     c->types.tags[ti].flags |= AstRecordFlagBeingDefined;
     c->in_struct++;
+    /* (a #pragma pack inside the body is for the records that start after it) */
+    const uint32_t pack = packing_current(c);
     token_expect(c, lex::LexTokenLeftBrace, "'{'");
     RecoveryPoint rv{};
 
@@ -309,7 +311,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
             }
             r->flags |= AstRecordFlagFlexible;
         }
-    layout_record(c, r, x->fa.data() + base, x->fp.data() + base);
+    layout_record(c, r, pack, x->fa.data() + base, x->fp.data() + base);
     r->flags = (r->flags | AstRecordFlagComplete) &
                ~static_cast<uint32_t>(AstRecordFlagBeingDefined);
     x->n = base;

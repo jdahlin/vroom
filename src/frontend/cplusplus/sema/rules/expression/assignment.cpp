@@ -566,8 +566,9 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     Optional<Type> named;
     if (target.as_atomic() && !postfix)
         named = target.loaded_type();
-    Expression assigned = new (context) AssignmentExpression(
-        at, operand, one, stored_value(target, *value), binary, named);
+    Expression assigned = new (context)
+        AssignmentExpression(at, operand, one, stored_value(target, *value),
+                             binary, named, !postfix);
     if (!postfix)
         return assigned;
     return new (context) PostIncrementExpression(at, assigned);

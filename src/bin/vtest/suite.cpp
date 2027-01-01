@@ -445,8 +445,8 @@ void usage()
 
 /* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest NAME -j 1 OPTIONS` children, N of
    them at a time (the slowest of the last run first, so that they overlap with the rest), each suite's log in
-   build/vtest-all/NAME.txt and its time in NAME.time.  What a suite says it needs (another host, a corpus
-   fetch-testsuites.sh brings) is skipped, not failed.  The exit status is 1 when a suite failed. */
+   build/vtest-all/NAME.txt and its time in NAME.time.  A suite that could run nothing here (another host's, or
+   without the corpus fetch-testsuites.sh brings) is skipped, not failed: its exit status says so.  The exit status is 1 when a suite failed. */
 namespace
 {
 
@@ -462,6 +462,18 @@ struct AllSuite {
 };
 
 } // namespace
+
+SuiteOutcome suite_outcome(int status, const char *last_line)
+{
+    if (status == exit_nothing_run)
+        return SuiteOutcome::Skipped;
+    if (status != 0)
+        return SuiteOutcome::Failed;
+    /* (a suite of another host does nothing, and says so) */
+    if (strstr(last_line, "needs "))
+        return SuiteOutcome::Skipped;
+    return SuiteOutcome::Passed;
+}
 
 namespace
 {
@@ -802,12 +814,13 @@ int all_main(int argc, char **argv)
             dots_drain(&a, &dots);
             double t = port::clock_seconds() - a.started;
             int status = 1;
-            if (a.running)
-                status = how.code | how.signal;
+            if (a.running && how.signal)
+                status = 128 + how.signal;
+            else if (a.running)
+                status = how.code;
             size_t length = 0;
             char *text = file_text(a.log, &length);
             const char *last = "";
-            bool needs = false;
             if (text && length) {
                 char *end = text + length;
                 while (end > text && (end[-1] == '\n' || end[-1] == ' '))
@@ -815,20 +828,17 @@ int all_main(int argc, char **argv)
                 last = end;
                 while (last > text && last[-1] != '\n')
                     last--;
-                // TODO: #2164 a suite that failed counts as skipped if its log
-                // has these words
-                needs = strstr(text, "fetch-testsuites") ||
-                        strstr(last, "needs ") ||
-                        strstr(text, ": no case collected (");
             }
-            if (needs && selecting && strstr(text, ": no case collected (")) {
+            SuiteOutcome outcome = suite_outcome(status, last);
+            if (outcome == SuiteOutcome::Skipped && selecting &&
+                strstr(text, ": no case collected (")) {
                 deselected++;
-            } else if (status != 0 && !needs) {
+            } else if (outcome == SuiteOutcome::Failed) {
                 if (status == 4)
                     usage_error = true; /* a child refused its arguments */
                 failed++;
                 failures.push_back(a.name);
-            } else if (needs) {
+            } else if (outcome == SuiteOutcome::Skipped) {
                 skipped++;
                 skips.push_back(text_format("%s: %s", a.name, last));
             } else {
@@ -920,7 +930,7 @@ int all_main(int argc, char **argv)
     if (usage_error)
         return 4;
     if (selecting && deselected && !passed && !failed && !skipped)
-        return 5; /* every suite collected nothing: pytest's no tests collected */
+        return exit_nothing_run;
     return failed != 0;
 }
 
@@ -1263,7 +1273,7 @@ int suite_main(int argc, char **argv)
                 static_cast<int>(cases.size()),
                 static_cast<int>(all.dropped.size()));
         if (cases.empty())
-            return 5; /* pytest's: no tests were collected */
+            return exit_nothing_run;
         return 0;
     }
     if (cases.empty()) {
@@ -1272,7 +1282,7 @@ int suite_main(int argc, char **argv)
             hint = "; `vtest collect --why` says why";
         fprintf(stderr, "%s: no case collected (%d dropped%s)\n", suite->name,
                 static_cast<int>(all.dropped.size()), hint);
-        return 5; /* pytest's: no tests were collected */
+        return exit_nothing_run;
     }
     if (suite->snapshot)
         return snapshot_run(*suite, o, cases,

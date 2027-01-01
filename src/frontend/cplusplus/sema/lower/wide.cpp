@@ -87,9 +87,16 @@ Optional<uint32_t> Lowering::padded_width(Type type) const
    the arithmetic of the holder reads them */
 Value Lowering::extended(Type type, Value value, FunctionBuilder &b)
 {
+    return extended(type, *padded_width(type), value, b);
+}
+
+/* ... its low `width` bits' value, as a bit-field of that width holds it */
+Value Lowering::extended(Type type, uint32_t width, Value value,
+                         FunctionBuilder &b)
+{
     Scalar scalar = *scalar_of(type);
     bool is_signed = context.is_signed(type.representation());
-    Value above = b.integer(vir::Type::I64, 64 - *padded_width(type));
+    Value above = b.integer(vir::Type::I64, 64 - width);
     Value whole = b.convert(value, scalar, Scalar::U64);
     whole = b.binary(Binary::Shl, whole, above, false, false);
     whole = b.binary(Binary::Shr, whole, above, is_signed, false);

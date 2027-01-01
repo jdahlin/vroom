@@ -406,33 +406,24 @@ uint32_t elf_find_section(obj::ElfObj *o, const char *name, uint32_t len,
 
 uint32_t elf_section_lo(obj::ElfObj *o, const char *name, uint32_t len,
                         uint32_t type, uint64_t flags, uint32_t entsize,
-                        uint32_t group, uint32_t linksec, uint32_t linksym)
+                        uint32_t group, uint32_t linksec, uint32_t linksym,
+                        uint32_t unique)
 {
-    uint32_t linked = obj::section_first(
-        o, name, len, group, [linksym](const obj::ElfSec &s) {
-            return s.linksec && s.linksym == linksym;
-        });
-    if (linked)
-        return linked;
-    if (!linksec)
+    if (!linksec && !unique)
         return obj::elf_section(o, name, len, type, flags, entsize, group);
-    /* (a fresh one: elf_section finds none with linksec 0 of this name only if there is none) */
-    uint32_t i = obj::section_first(
-        o, name, len, group, [](const obj::ElfSec &s) { return !s.linksec; });
-    if (i) { /* hide a same-named unlinked section while creating this one */
-        obj::ElfSec *s = obj::elf_sec(o, i);
-        s->linksec = UINT32_MAX;
-        uint32_t n =
-            obj::elf_section(o, name, len, type, flags, entsize, group);
-        s->linksec = 0;
-        obj::elf_sec(o, n)->linksec = linksec,
-                        obj::elf_sec(o, n)->linksym = linksym;
-        return n;
-    }
-    uint32_t n = obj::elf_section(o, name, len, type, flags, entsize, group);
-    obj::elf_sec(o, n)->linksec = linksec,
-                    obj::elf_sec(o, n)->linksym = linksym;
-    return n;
+    uint32_t i =
+        obj::section_first(o, name, len, group, [&](const obj::ElfSec &s) {
+            return !s.linksec == !linksec && s.linksym == linksym &&
+                   s.unique == unique;
+        });
+    if (i)
+        return i;
+    i = obj::elf_section_create(o, name, len, type, flags, entsize, group);
+    obj::ElfSec *made = obj::elf_sec(o, i);
+    made->linksec = linksec;
+    made->linksym = linksym;
+    made->unique = unique;
+    return i;
 }
 
 uint32_t elf_section(obj::ElfObj *o, const char *name, uint32_t len,

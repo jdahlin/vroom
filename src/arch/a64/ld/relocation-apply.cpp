@@ -37,7 +37,7 @@ bool value_fits_signed(int64_t v, int bits)
     return v >= -(INT64_C(1) << (bits - 1)) && v < (INT64_C(1) << (bits - 1));
 }
 /* checkIntUInt: representable as either signed or unsigned */
-static bool value_fits_signed_or_unsigned(int64_t v, int bits)
+bool value_fits_signed_or_unsigned(int64_t v, int bits)
 {
     return ld::value_fits_signed(v, bits) ||
            static_cast<uint64_t>(v) < (UINT64_C(1) << bits);
@@ -225,6 +225,9 @@ void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             break;
         case ld::RAarch64Abs16: {
             v = static_cast<int64_t>(t.address);
+            if (!ld::value_fits_signed_or_unsigned(v, 16))
+                ld::a64_ld_relocation_error_report(ctx, o, is, rl,
+                                                   "out of range", v);
             auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
@@ -241,6 +244,9 @@ void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             break;
         case ld::RAarch64Prel16: {
             v = static_cast<int64_t>(t.address - p);
+            if (!ld::value_fits_signed_or_unsigned(v, 16))
+                ld::a64_ld_relocation_error_report(ctx, o, is, rl,
+                                                   "out of range", v);
             auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;

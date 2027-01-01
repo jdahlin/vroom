@@ -1318,6 +1318,7 @@ int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
                                          const ld::ElfRela *rl,
                                          const char *what, int64_t v);
 bool value_fits_signed(int64_t v, int bits);
+bool value_fits_signed_or_unsigned(int64_t v, int bits);
 void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf);
 /* arch/x64/ld/relocation.cpp */

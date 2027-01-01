@@ -162,7 +162,7 @@ int run_clang_mangle(const Host &h, const Options &o)
     if (stat(sources, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
                 sources);
-        return 1;
+        return exit_nothing_run;
     }
     Collector collector;
     workspace = collector.fixtures().add<MangleClangContext, workspace_up>(

@@ -651,6 +651,12 @@ uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op, uint32_t loc)
         node_new_operands(c, AstNodeKind::Assign, et, loc, desired, value);
     value = node_rvalue(c, desired);
     put = assignment_build(c, 0, complex_part(c, n, 0), value, loc);
+    /* (of a volatile object both parts are written, as they were read) */
+    if (ast_type_qualifiers(node_at(c, n)->ty) & AstQualifierVolatile)
+        put = lowering_sequence(
+            c, put,
+            assignment_build(c, 0, complex_part(c, n, 1),
+                             node_rvalue(c, complex_part(c, tmp, 1)), loc));
     uint32_t result =
         post ? node_rvalue(c, tmp)
              : complex_node_new(c, t, value,

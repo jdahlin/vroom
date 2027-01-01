@@ -499,9 +499,11 @@ struct AssignmentExpression : ExpressionNode {
     template <class At>
     AssignmentExpression(At at, Expression object, Expression operand,
                          Expression value, Optional<BinaryOperator> compound,
-                         Optional<Type> named = none_value)
+                         Optional<Type> named = none_value,
+                         bool is_increment = false)
         /* (`named`: the lvalue's type where it is not the object's: ++a of
-           an atomic a is of the value's) */
+           an atomic a is of the value's; `is_increment`: written ++E or
+           --E) */
         : ExpressionNode(
               at, named.value_or(object.type()), ValueCategory::Lvalue,
               ExpressionKind::Assignment,
@@ -509,7 +511,8 @@ struct AssignmentExpression : ExpressionNode {
                               .value = value.index(),
                               .operand = operand.index(),
                               .op = BinaryOperator::Add,
-                              .compound = static_cast<bool>(compound)}})
+                              .compound = static_cast<bool>(compound),
+                              .is_increment = is_increment}})
     {
         if (compound)
             record.payload.assignment.op = *compound;
