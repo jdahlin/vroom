@@ -106,13 +106,14 @@ bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
     bool ok = true;
 
     n += static_cast<size_t>(snprintf(
-             b, 64, "%d %d %d %d %d %d %d %d %d", o->nfwdirs, o->unsigned_char,
-             o->asm_mode * 2 + o->split_dollars, o->target,
+             b, 96, "%d %d %d %d %d %d %d %d %d %u", o->nfwdirs,
+             o->unsigned_char, o->asm_mode * 2 + o->split_dollars, o->target,
              static_cast<int>(o->warnings.size()) * 2 + o->warnings_off,
              o->error_limit, o->trigraphs * 2 + o->no_universal_names,
              o->no_digraphs,
              o->deps * 8 + o->c89 * 4 + o->c23 * 2 + o->fatal_continue +
-                 o->cxx * 64)) +
+                 o->cxx * 64,
+             o->cxx_dialect * 2 + static_cast<unsigned>(o->no_gnu_library))) +
          1;
     /* -W/-Werror decide which replayed diagnostics are errors */
     for (const diag::WarningChoice &choice : o->warnings) {

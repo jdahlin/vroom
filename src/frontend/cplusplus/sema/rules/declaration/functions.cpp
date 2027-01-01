@@ -123,7 +123,7 @@ Checked FunctionRules::noreturn_declared(const DeclaratorMeaning &meaning,
             before.alignments | after.alignments | meaning.effects.alignments)
         function.mark_alignment(context, alignments);
     if (before.vendor_noreturn || after.vendor_noreturn ||
-        meaning.effects.noreturn)
+        meaning.effects.noreturn || meaning.effects.vendor_noreturn)
         function.mark_noreturn(context);
     if (!before.noreturn && !after.noreturn)
         return done;

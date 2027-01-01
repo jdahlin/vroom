@@ -293,7 +293,6 @@ void SourceFiles::share_from(const SourceFiles &base)
     floating_point_pragma_stack.clone_from(base.floating_point_pragma_stack);
     layout_pragma = base.layout_pragma;
     pack_pragma = base.pack_pragma;
-    ms_struct_pragma = base.ms_struct_pragma;
     other_layout_pragma = base.other_layout_pragma;
     displacement_stack.clone_from(base.displacement_stack);
     pack_stack.clone_from(base.pack_stack);
@@ -550,6 +549,7 @@ uint64_t SourceFiles::pragmas_hash() const
                uint64_t{layout_pragma.displacement} << 8 |
                uint64_t{layout_pragma.unknown} << 16 |
                uint64_t{layout_pragma.initializer_segment} << 17 |
+               uint64_t{layout_pragma.ms_struct} << 18 |
                uint64_t{pack_pragma} << 24 | uint64_t{target_pragma} << 32);
     hash = common::hash_combine(hash,
                                 static_cast<uint64_t>(floating_point_pragma));

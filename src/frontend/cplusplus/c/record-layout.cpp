@@ -1,8 +1,8 @@
-/* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
+/* vcc front end: record layout: a struct's fields placed by frontend/record-placement.h */
 module;
 
-#include <bit>
 #include <stdint.h>
+#include "frontend/record-placement.h"
 
 module cc;
 
@@ -13,218 +13,62 @@ extern "C++" {
 namespace cc
 {
 
-/* ---------------- record layout (clang ItaniumRecordLayoutBuilder, AArch64) ---------------- */
+/* clang's limit: a record is smaller than 2^60 bytes */
+inline constexpr uint64_t record_size_limit = uint64_t{1} << 60;
 
-struct RecordLayout {
-    bool is_union, packed, ms_struct;
-    uint64_t last_unit; /* Microsoft bit-field storage-unit size, or zero */
-    uint64_t max_field_align; /* bits; #pragma pack */
-    uint64_t data_size, size; /* bits */
-    uint64_t unfilled;        /* bits unfilled in the last bit-field unit */
-    uint64_t align, unpacked_align; /* bits */
-    uint64_t padded_field_size;
-    bool too_large; /* a field ends past record_size_limit */
-};
-
-/* clang's limit: a record is smaller than 2^60 bytes (here in bits) */
-inline constexpr uint64_t record_size_limit = uint64_t{1} << 63;
-
-static void layout_update(RecordLayout *l, uint64_t a, uint64_t ua)
+/* field attrs: aligned (bytes), packed.  Returns what the field aligns the
+   record to */
+static uint32_t layout_bitfield_place(Context *c,
+                                      frontend::RecordPlacement &record,
+                                      Field *f, uint32_t asked, bool packed)
 {
-    common::keep_max(l->align, a);
-    common::keep_max(l->unpacked_align, ua);
+    frontend::BitPlace place =
+        record.place_bits({.size = type_size(c, f->ty),
+                           .alignment = type_alignment(c, f->ty),
+                           .asked = asked,
+                           .width = f->width,
+                           .packed = packed});
+    f->off = place.bit;
+    f->align = place.alignment;
+    /* Apple, x86 (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave
+       the record's alignment */
+    bool aligns = f->name || record.units ||
+                  c->o->target == pp::PpLinuxAarch64 ||
+                  c->o->target == pp::PpWinArm64;
+    return aligns ? place.alignment : 1;
 }
 
-/* field attrs: aligned (bytes), packed */
-static void layout_bitfield_place(Context *c, RecordLayout *l, Field *f,
-                                  uint32_t fattr_align, bool fpacked)
+static uint32_t layout_field_place(Context *c,
+                                   frontend::RecordPlacement &record, Field *f,
+                                   uint32_t asked, bool packed, bool *too_large)
 {
-    bool packed = l->packed || fpacked;
-    uint64_t fsize = f->width;
-    uint64_t unit = type_size(c, f->ty) * 8;
-    uint64_t falign = static_cast<uint64_t>(type_alignment(c, f->ty)) * 8;
-    uint64_t off = 0, ufalign = 0,
-             explicit_align = static_cast<uint64_t>(fattr_align) * 8;
-    uint64_t mfa = l->max_field_align;
-
-    if (l->ms_struct) {
-        falign = unit;
-        if (l->last_unit != unit || l->unfilled < fsize) {
-            if (!l->last_unit && !fsize)
-                falign = 1; /* zero-width after a non-bitfield has no effect */
-            l->unfilled = 0;
-            l->last_unit = 0;
-        }
-    }
-    if (l->is_union) {
-        off = 0;
-    } else {
-        off = l->data_size - l->unfilled;
-    }
-    /* AArch64: useBitFieldTypeAlignment and useZeroLengthBitfieldAlignment */
-    ufalign = falign;
-    if (packed && fsize != 0)
-        falign = 1; /* bits: a packed bit-field starts anywhere */
-    if (explicit_align) {
-        if (!(falign > explicit_align)) {
-            falign = explicit_align;
-        }
-        if (!(ufalign > explicit_align)) {
-            ufalign = explicit_align;
-        }
-    }
-    if (mfa && fsize) {
-        if (!(ufalign < mfa)) {
-            ufalign = mfa;
-        }
-        if (packed)
-            falign = ufalign;
-        else {
-            if (!(falign < mfa)) {
-                falign = mfa;
-            }
-        }
-    }
-    if (l->ms_struct && l->is_union)
-        falign = ufalign = 1;
-    uint64_t ufoff = off;
-    if (l->ms_struct) {
-        if (!fsize || fsize > l->unfilled) {
-            off = valign_up(off, falign);
-            l->unfilled = 0;
-        }
-    } else {
-        bool allow_pad = mfa == 0;
-
-        bool exp = explicit_align &&
-                   (mfa == 0 ||
-                    explicit_align <= mfa); /* useExplicitBitFieldAlignment */
-
-        if (fsize == 0 || (allow_pad && (off & (falign - 1)) + fsize > unit))
-            off = valign_up(off, falign);
-        else if (exp)
-            off = valign_up(off, explicit_align);
-        if (fsize == 0 || (allow_pad && (ufoff & (ufalign - 1)) + fsize > unit))
-            ufoff = valign_up(ufoff, ufalign);
-        else if (exp)
-            ufoff = valign_up(ufoff, explicit_align);
-    }
-    f->off = off;
-    f->align = static_cast<uint32_t>((falign + 7) / 8);
-    if (l->is_union) {
-        uint64_t rs = 0;
-        if (l->ms_struct) {
-            if (fsize) {
-                rs = unit;
-            } else {
-                rs = 8;
-            }
-        } else {
-            rs = valign_up(fsize, 8);
-        }
-
-        common::keep_max(l->data_size, rs);
-    } else if (l->ms_struct && fsize) {
-        if (!l->unfilled)
-            l->data_size = off + unit, l->unfilled = unit;
-        l->unfilled -= fsize;
-        l->last_unit = unit;
-    } else {
-        uint64_t ns = off + fsize;
-
-        l->last_unit = 0;
-
-        l->data_size = valign_up(ns, 8);
-        l->unfilled = l->data_size - ns;
-    }
-    common::keep_max(l->size, l->data_size);
-    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 &&
-        c->o->target != pp::PpWinArm64 && !f->name)
-        falign = ufalign =
-            8; /* Apple (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
-    layout_update(l, falign, ufalign);
-}
-
-static void layout_field_place(Context *c, RecordLayout *l, Field *f,
-                               uint32_t fattr_align, bool fpacked)
-{
-    uint64_t off = 0, fsize = 0, falign = 0, ualign = 0, palign = 8;
-
-    if (f->bitfield) {
-        layout_bitfield_place(c, l, f, fattr_align, fpacked);
-        return;
-    }
-    if (l->is_union) {
-        off = 0;
-    } else {
-        off = l->data_size;
-    }
-    l->unfilled = 0;
-    l->last_unit = 0;
-    falign = static_cast<uint64_t>(type_alignment(c, f->ty)) * 8;
-    if (l->ms_struct) {
-        /* ms_struct (MinGW's default): a builtin scalar type, arrays and typedefs resolved, is
-		   aligned to its size when that is a power of 2, whatever a typedef says (clang: not an
-		   enum, pointer, _BitInt, _Atomic or record) */
+    uint32_t natural = type_alignment(c, f->ty);
+    if (record.units) {
+        /* (arrays and typedefs resolved; clang: not an enum, pointer,
+           _BitInt, _Atomic or record) */
         AstQualifiedType b = f->ty;
 
         while (type_is_array(c, b))
             b = type_at(c, b)->base;
         AstTypeKind k = type_kind(c, b);
         if (k >= AstTypeKind::Bool && k <= AstTypeKind::Float128 &&
-            !type_at(c, b)->n && !(type_at(c, b)->flags & AstTypeFlagAtomic)) {
-            uint64_t sz = type_size(c, b) * 8u;
-
-            if (sz > falign && std::has_single_bit(sz))
-                falign = sz;
-        }
+            !type_at(c, b)->n && !(type_at(c, b)->flags & AstTypeFlagAtomic))
+            natural = record.unit_alignment(type_size(c, b), natural);
     }
-    if (type_is_array(c, f->ty) &&
-        (type_at(c, f->ty)->flags & AstTypeFlagIncomplete)) {
-        fsize = 0;
-    } else {
-        fsize = type_size(c, f->ty) * 8;
+    uint64_t size = 0;
+    if (!type_is_array(c, f->ty) ||
+        !(type_at(c, f->ty)->flags & AstTypeFlagIncomplete))
+        size = type_size(c, f->ty);
+    uint32_t alignment = record.member_alignment(natural, asked, packed);
+    uint64_t offset = record.next_offset(alignment);
+    if (offset >= record_size_limit || size >= record_size_limit - offset) {
+        *too_large = true;
+        offset = size = 0;
     }
-    bool packed = l->packed || fpacked;
-    ualign = falign;
-    if (fattr_align) {
-        uint64_t m = static_cast<uint64_t>(fattr_align) * 8;
-
-        if (!(palign > m)) {
-            palign = m;
-        }
-        if (!(ualign > m)) {
-            ualign = m;
-        }
-    }
-    if (l->max_field_align) {
-        if (!(palign < l->max_field_align)) {
-            palign = l->max_field_align;
-        }
-        if (!(ualign < l->max_field_align)) {
-            ualign = l->max_field_align;
-        }
-    }
-    if (packed) {
-        falign = palign;
-    } else {
-        falign = ualign;
-    }
-    off = valign_up(off, falign);
-    if (off >= record_size_limit || fsize >= record_size_limit - off) {
-        l->too_large = true;
-        off = fsize = 0;
-    }
-    f->off = off;
-    f->align = static_cast<uint32_t>((falign + 7) / 8);
-    if (l->is_union) {
-        common::keep_max(l->data_size, fsize);
-    } else {
-        l->data_size = off + fsize;
-    }
-    common::keep_max(l->padded_field_size, off + fsize);
-    common::keep_max(l->size, l->data_size);
-    layout_update(l, falign, ualign);
+    record.take(offset, size);
+    f->off = offset * 8;
+    f->align = alignment;
+    return alignment;
 }
 
 /* fa[i]/fp[i]: per-field aligned() and packed attributes */
@@ -234,35 +78,34 @@ void layout_record(Context *c, Tag *r, const uint32_t *fa, const uint8_t *fp)
 	   default), unless gcc_struct */
     bool ms = !(r->flags & AstRecordFlagGccStruct) &&
               ((r->flags & AstRecordFlagMsStruct) || c->o->ms_bitfields);
-    RecordLayout l = {.is_union = (r->flags & AstRecordFlagUnion) != 0,
-                      .packed = (r->flags & AstRecordFlagPacked) != 0,
-                      .ms_struct = ms,
-                      .align = 8,
-                      .unpacked_align = 8};
-
-    auto pack = static_cast<uint64_t>(c->o->packing);
+    frontend::RecordPlacement record((r->flags & AstRecordFlagUnion) != 0, ms,
+                                     static_cast<uint32_t>(c->o->packing));
     if (c->npack && c->pack[c->npack - 1])
-        pack = c->pack[c->npack - 1];
-    if (pack)
-        l.max_field_align = pack * 8;
-    for (uint32_t i = 0; i < r->nfield; i++)
-        layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0, fp ? fp[i] : false);
-    r->ualign = static_cast<uint32_t>(l.align / 8);
-    if (r->maxalign)
-        layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
-                      static_cast<uint64_t>(r->maxalign) * 8);
-    common::keep_max(l.size, l.padded_field_size);
-    l.size = valign_up(l.size, l.align);
-    if (l.too_large || l.size >= record_size_limit) {
+        record.limit = c->pack[c->npack - 1];
+    uint32_t alignment = 1;
+    bool too_large = false;
+    for (uint32_t i = 0; i < r->nfield; i++) {
+        bool packed = (r->flags & AstRecordFlagPacked) || (fp && fp[i]);
+        uint32_t asked = fa ? fa[i] : 0;
+        common::keep_max(
+            alignment,
+            r->f[i].bitfield
+                ? layout_bitfield_place(c, record, &r->f[i], asked, packed)
+                : layout_field_place(c, record, &r->f[i], asked, packed,
+                                     &too_large));
+    }
+    r->ualign = alignment;
+    common::keep_max(alignment, static_cast<uint32_t>(r->maxalign));
+    r->size = valign_up(record.size, alignment);
+    r->align = alignment;
+    if (too_large || r->size >= record_size_limit) {
         report_error(c, r->loc,
                      "structure '%.*s' is too large, which exceeds "
                      "maximum allowed size of %llu bytes",
                      identifier_length(r->name), identifier_string(r->name),
-                     static_cast<unsigned long long>(record_size_limit / 8));
-        l.size = l.align;
+                     static_cast<unsigned long long>(record_size_limit));
+        r->size = alignment;
     }
-    r->size = l.size / 8;
-    r->align = static_cast<uint32_t>(l.align / 8);
     c->types.ty[r->ty].size = r->size;
     c->types.ty[r->ty].align = r->align;
 }

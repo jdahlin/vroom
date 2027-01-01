@@ -35,4 +35,4 @@ An endless loop is also fine. If the function should be able to return, remove `
 
 ## Turn it on or off
 
-In C, it's on by default. `-Wno-invalid-noreturn` turns it off. In C++, `v++` doesn't give it yet.
+It's on by default. `-Wno-invalid-noreturn` turns it off.

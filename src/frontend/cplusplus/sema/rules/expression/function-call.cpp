@@ -2363,6 +2363,8 @@ Analysed<bool> ExpressionRules::pass_arguments(
     }
     if (failures)
         return failures.failed();
+    if (called && !context.is_trapping())
+        check_format(*called, arguments.span());
     /* (a member's, with its object: by who has that) */
     if (called && !called->is_called_on_object())
         if (Checked checked =

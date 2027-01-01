@@ -148,6 +148,14 @@ class Diagnostics : public SourceReader
                                     const char *message);
     [[gnu::cold]] Failed ill_formed(Location at, const char *rule,
                                     const char *message);
+    /* ... with "did you mean" or the name that nothing declares
+       (DiagnosticSink::Report) */
+    struct NameHint {
+        const char *replacement = {};
+        const char *undeclared = {};
+    };
+    [[gnu::cold]] Failed ill_formed(Location at, const char *rule,
+                                    const char *message, NameHint hint);
     /* a warning of clang's group -W`group` ("": of none) at `at`: `message` (no
        failure: analysis goes on, also when -Werror makes it an error) */
     [[gnu::cold]] void warning(Location at, const char *group,

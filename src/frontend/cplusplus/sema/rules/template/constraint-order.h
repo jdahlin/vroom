@@ -62,6 +62,12 @@ class ConstraintOrder
     bool no_normal_form = false;
     /* the concept-ids whose concepts are being normalized */
     OwnedArray<Location> normalizing;
+    /* a constraint, of a template of `depth` */
+    struct Ordered {
+        Expression expression;
+        uint16_t depth = 0;
+    };
+    bool ordered_before(const Ordered &a, const Ordered &b);
     uint32_t normalize(Expression e, uint16_t depth,
                        Optional<uint32_t> mapping);
     Optional<uint32_t> map(Expression e, uint16_t depth,

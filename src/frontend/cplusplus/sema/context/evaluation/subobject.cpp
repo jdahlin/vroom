@@ -6,6 +6,7 @@ module;
 #include <algorithm>
 #include <stdint.h>
 #include <string.h>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -100,8 +101,9 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
     }
     if (is_big_integer(which))
         return context.kept_big_integer(
-            BigInteger::of_bytes(view.bytes + offset, context.width(which),
-                                 context.is_signed(which)),
+            common::BigInteger::of_bytes(view.bytes + offset,
+                                         context.width(which),
+                                         context.is_signed(which)),
             which);
     if (has_two_words(which))
         return ConstantValue::of_bits(raw);

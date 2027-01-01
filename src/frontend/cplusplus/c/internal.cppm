@@ -52,11 +52,13 @@ extern "C++" {
 #include "port/sync.h"
 #include "common/int128.h"
 #include "common/format.h"
+#include "common/big-integer.h"
 #include "common/bigint.h"
 #include "frontend/atomic-builtins.h"
 #include "frontend/builtin-arguments.h"
 #include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
+#include "frontend/spelling.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
 #include "common/startup.h"
@@ -225,8 +227,7 @@ struct Context : Unit {
     const char *
         dbug; /* the first delayed bug: an error was due, and must have come by the end */
     uint32_t dbug_loc;
-    uint32_t
-        ntypo; /* typo corrections tried (clang's -fspell-checking-limit) */
+    frontend::SpellingLimit spelling_limit;
     uint32_t miss_loc; /* where the last "expected ')'" was: one per place */
     uint32_t decl_name, decl_loc,
         decl_depth; /* the last declarator's name, where, at which scope depth */
@@ -803,10 +804,8 @@ uint32_t builtin_bit_count_bitint(Context *, BuiltinId, uint32_t, uint32_t,
                                   unsigned, uint32_t);
 bool bitint_conversion_is_exact(Context *, const Value *, AstQualifiedType,
                                 AstQualifiedType);
-void bitint_value_format(Context *c, const Value *v, AstQualifiedType from,
-                         common::Buffer *out);
-uint32_t bitint_node_new_words(Context *, const uint32_t *, AstQualifiedType,
-                               uint32_t);
+common::BigInteger constant_big_integer(Context *c, const Value *v,
+                                        AstQualifiedType t);
 uint32_t bitint_node_new_integer(Context *, I128, AstQualifiedType, uint32_t);
 uint32_t bitint_literal_parse(Context *, const char *, size_t, unsigned, bool,
                               uint32_t);
@@ -957,6 +956,7 @@ inline constexpr int CcTypoKeywordsStatement = 2;
 uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                            uint32_t loc, bool types, int kws, uint32_t *kw);
 uint32_t typo_keyword_find(Context *c, uint32_t id, int kws);
+void typo_function_note(Context *c, uint32_t id, uint32_t loc);
 bool token_is_typedef_name(Context *c, const pp::Ptok *t);
 uint32_t node_new(Context *c, AstNodeKind op, AstQualifiedType ty,
                   uint32_t loc);
@@ -1295,25 +1295,9 @@ inline bool target_is_windows(const Unit *c)
     return pp::target_is_windows(c->o->target);
 }
 void attribute_merge(Attrs *to, const Attrs *from);
-/* flow.c: reach.c */
-struct ReachState {
-    Context *c;
-    uint8_t *lab; /* label reached, from first */
-    uint32_t first, nlab;
-    bool changed;
-    bool brk, cont; /* the innermost loop/switch: reached by break/continue */
-    bool sw_in;     /* the innermost switch: its condition reached */
-    bool sw_const;  /* ... with a constant condition */
-    I128 sw_val;
-    bool sw_hit;         /* ... that some case matches */
-    bool live_ret, fake; /* a reachable return; a reachable noreturn call */
-};
-int reach_condition_constant(ReachState *f, uint32_t n);
-bool reach_is_noreturn(ReachState *f, uint32_t e);
-bool reach_case_matches(ReachState *f, uint32_t n, I128 v);
-bool reach_has_default(ReachState *f, uint32_t n);
-int reach_body_falls_off(Context *c, uint32_t body, uint32_t first_label);
-void uninitialized_check(Context *c, uint32_t body, uint32_t first_label);
+/* flow-warnings.cpp: -Wreturn-type, -Winvalid-noreturn, -Wuninitialized */
+void flow_warn(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
+               uint32_t first_label, bool returns_value);
 /* fmt.c */
 uint32_t format_check_attribute(Context *c, uint32_t fs);
 uint32_t typedef_sugar_expression(Context *c, uint32_t n);
@@ -1405,9 +1389,6 @@ void translation_unit_parse(Context *c);
 uint32_t instrument_functions(Context *c, uint32_t fn, uint32_t body);
 void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0);
 void function_body_fold(Context *c, uint32_t sym0, uint32_t node0);
-void return_type_check(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
-                       uint32_t lab0, int k);
-bool switch_is_enum_covered(Context *c, const Node *sw);
 /* type-name.c, layout-check.c */
 const char *tyname(Context *c, AstQualifiedType t);
 void layout_check(Context *c);

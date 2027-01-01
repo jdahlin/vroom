@@ -1,0 +1,20 @@
+typo_tie.c:4:22: error: use of undeclared identifier 'contx'
+    4 | int a(void) { return contx; }
+      |                      ^~~~~
+typo_tie.c:5:22: error: use of undeclared identifier 'longname2'
+    5 | int b(void) { return longname2; }
+      |                      ^~~~~~~~~
+typo_tie.c:6:22: error: use of undeclared identifier 'contaa'; did you mean 'conta'?
+    3 | int conta, contb, longname1, longname;
+      |     - 'conta' declared here
+  ...
+    6 | int c(void) { return contaa; }
+      |                      ^~~~~~
+      |                      conta
+typo_tie.c:3:5: note: 'conta' declared here
+typo_tie.c:7:22: error: use of undeclared identifier 'puts'
+    7 | int d(void) { return puts; }
+      |                      ^~~~
+      = help: 'puts' is declared in <stdio.h>
+   1 + #include <stdio.h>
+4 errors generated.

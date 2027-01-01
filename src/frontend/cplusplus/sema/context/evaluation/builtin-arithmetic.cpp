@@ -9,6 +9,7 @@ module;
 #include <array>
 #include <bit>
 #include <stdint.h>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -222,7 +223,7 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
 
 /* ---- [ext:clang_bit_int]: of more than 128 bits ---- */
 
-static uint32_t set_bits(const BigInteger &x)
+static uint32_t set_bits(const common::BigInteger &x)
 {
     uint32_t count = 0;
     for (uint32_t limb : x.limbs())
@@ -230,7 +231,7 @@ static uint32_t set_bits(const BigInteger &x)
     return count;
 }
 
-static uint32_t trailing_zeros(const BigInteger &x, uint32_t width)
+static uint32_t trailing_zeros(const common::BigInteger &x, uint32_t width)
 {
     uint32_t count = 0;
     for (uint32_t limb : x.limbs()) {
@@ -242,27 +243,28 @@ static uint32_t trailing_zeros(const BigInteger &x, uint32_t width)
 }
 
 /* `width` bits of `x` in the opposite order, or its bytes */
-static BigInteger reversed(const BigInteger &x, uint32_t width, uint32_t unit)
+static common::BigInteger reversed(const common::BigInteger &x, uint32_t width,
+                                   uint32_t unit)
 {
-    BigInteger made;
-    BigInteger mask =
-        BigInteger::power_of_two(unit).minus(BigInteger::of(1, false));
+    common::BigInteger made;
+    common::BigInteger mask = common::BigInteger::power_of_two(unit).minus(
+        common::BigInteger::of(1, false));
     for (uint32_t at = 0; at < width; at += unit)
-        made = made.shifted_left(unit).combined(
-            BinaryOperator::BitOr,
-            x.shifted_right(at).combined(BinaryOperator::BitAnd, mask));
+        made = made.shifted_left(unit).operate(
+            common::IntegerOperation::Or,
+            x.shifted_right(at).operate(common::IntegerOperation::And, mask));
     return made;
 }
 
-static BigInteger number(uint64_t value)
+static common::BigInteger number(uint64_t value)
 {
-    return BigInteger::of(static_cast<common::Int128>(value), false);
+    return common::BigInteger::of(static_cast<common::Int128>(value), false);
 }
 
 /* the value of `x`, a number of `width` bits without a sign; false:
    it has none (the zeros of zero), or no such builtin */
-static bool big_bit_value(BuiltinId id, const BigInteger &x, uint32_t width,
-                          BigInteger &made)
+static bool big_bit_value(BuiltinId id, const common::BigInteger &x,
+                          uint32_t width, common::BigInteger &made)
 {
     switch (id) {
     case BuiltinId::Popcountg:
@@ -291,7 +293,7 @@ static bool big_bit_value(BuiltinId id, const BigInteger &x, uint32_t width,
 
 Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
 {
-    std::array<BigInteger, 2> operands;
+    std::array<common::BigInteger, 2> operands;
     uint32_t count = 0;
     for (Expression argument : call.arguments()) {
         Type type = argument.type();
@@ -306,8 +308,8 @@ Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
     }
     uint32_t width =
         context.width((*call.arguments().begin()).type().representation());
-    BigInteger x = operands[0].wrapped(width, false);
-    BigInteger made;
+    common::BigInteger x = operands[0].wrapped(width, false);
+    common::BigInteger made;
     bool known = true;
     switch (id) {
     case BuiltinId::RotateLeft:
@@ -315,14 +317,14 @@ Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight: {
         /* (a negative count the other way: congruent to it) */
-        BigInteger by = operands[1].divided(number(width), true);
+        common::BigInteger by = operands[1].divided(number(width), true);
         if (by.is_negative())
             by = by.plus(number(width));
         uint64_t left = by.word(0);
         if (id == BuiltinId::RotateRight || id == BuiltinId::StdcRotateRight)
             left = (width - left) % width;
-        made = x.shifted_left(left).combined(BinaryOperator::BitOr,
-                                             x.shifted_right(width - left));
+        made = x.shifted_left(left).operate(common::IntegerOperation::Or,
+                                            x.shifted_right(width - left));
         break;
     }
     default:

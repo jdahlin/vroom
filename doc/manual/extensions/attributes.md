@@ -79,7 +79,7 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | Attribute | What it asks for | C | C++ |
 | --- | --- | --- | --- |
 | `aligned`, `packed` | where in memory | yes | yes |
-| `ms_struct` | bit-fields as on Windows | yes | error |
+| `ms_struct`, `gcc_struct` | bit-fields as on Windows, or as on Linux | yes | yes |
 | `transparent_union` | an argument of several types | yes | error |
 | `may_alias` | may point to any type | yes | yes |
 | `vector_size`, `ext_vector_type` | a [vector](vectors.md) | yes | yes |
@@ -98,14 +98,15 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | `warning` | a warning if a call remains | ignored | error |
 | `diagnose_if` | a message of your own | ignored | yes |
 | `warn_unused_result`, `nonnull` | warnings for the callers | yes | yes |
-| `format`, `format_arg` | check the arguments as for `printf` | ignored | ignored |
+| `format` | check the arguments as for `printf` | yes | yes |
+| `format_arg` | returns a format like the one it gets | yes | ignored |
 | `sentinel` | the last argument has to be null | ignored | ignored |
 | `unused`, `fallthrough` | no warning here | yes | yes |
 | `no_stack_protector` | no [`-fstack-protector`](../options/stack-protector.md) | ignored | yes |
 | `no_instrument_function` | no calls from `-finstrument-functions` | yes | yes |
 | `no_sanitize` | no run-time checks, which `v++` doesn't have yet | ignored | ignored |
 
-`format` works in C for arm64, as [`-Wformat`](../warnings/format.md) says.
+`format` checks `printf` formats, as [`-Wformat`](../warnings/format.md) says. For `scanf`, `strftime` and the other kinds it checks nothing.
 
 ## GCC only
 

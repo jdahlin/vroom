@@ -9,7 +9,7 @@ void show(long count) { printf("%d items\n", count); }
 ```
 
 ```console
-$ v++ -x c --target=aarch64-linux-gnu -c items.c
+$ v++ -x c -c items.c
 items.c:3:46: warning: format specifies type 'int' but the argument has type 'long' [-Wformat]
     3 | void show(long count) { printf("%d items\n", count); }
       |                                 ~~           ^~~~~
@@ -37,8 +37,8 @@ For your own function that takes a format, add `__attribute__((format(printf, 1,
 
 ## Limits
 
-`v++` checks formats only in C, and only when it compiles for arm64 Linux or macOS. On x86-64 it says nothing. To check a program there, compile it once with clang or GCC.
+`v++` checks the formats of `printf` and the functions like it, not those of `scanf` or `strftime`. In C++ it points at the format as a whole, not at the one `%` in it.
 
 ## Turn it on or off
 
-In C, it's on by default for the systems that have it. `-Wno-format` turns it off. In C++, `v++` doesn't give it yet.
+It's on by default, in C and C++. `-Wno-format` turns it off.

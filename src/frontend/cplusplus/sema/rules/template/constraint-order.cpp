@@ -444,9 +444,34 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
         return false;
     if (!cb)
         return true;
-    uint32_t p = normalize(*ca, a.depth(), none_value);
-    uint32_t q = normalize(*cb, b.depth(), none_value);
-    return !no_normal_form && subsumes(p, q) && !subsumes(q, p);
+    return ordered_before({.expression = *ca, .depth = a.depth()},
+                          {.expression = *cb, .depth = b.depth()}) &&
+           !no_normal_form;
+}
+
+/* whether `a` subsumes `b`, and `b` not `a`: of two constraints always the
+   same, and of two overloads asked at each call */
+bool ConstraintOrder::ordered_before(const Ordered &a, const Ordered &b)
+{
+    Context::ConstraintsOrdered key{.first = a.expression.index(),
+                                    .second = b.expression.index(),
+                                    .first_depth = a.depth,
+                                    .second_depth = b.depth};
+    Context::ConstraintsOrdered &known =
+        context.constraints_ordered[(key.first.hashed() * 31 +
+                                     key.second.hashed()) %
+                                    context.constraints_ordered.size()];
+    if (known.before && known.first == key.first &&
+        known.second == key.second && known.first_depth == key.first_depth &&
+        known.second_depth == key.second_depth)
+        return *known.before;
+    uint32_t p = normalize(a.expression, a.depth, none_value);
+    uint32_t q = normalize(b.expression, b.depth, none_value);
+    key.before = subsumes(p, q) && !subsumes(q, p);
+    /* (what has no normal form is an error each time) */
+    if (!no_normal_form)
+        known = key;
+    return *key.before;
 }
 
 bool ConstraintOrder::at_least_as_constrained(Template a, Template b)
@@ -507,9 +532,7 @@ bool ConstraintOrder::more_constrained(Function a, Function b)
     /* (one friend, of two specializations of its class: one normal form) */
     if (*ca == *cb)
         return false;
-    uint32_t p = normalize(*ca, 0, none_value);
-    uint32_t q = normalize(*cb, 0, none_value);
-    return subsumes(p, q) && !subsumes(q, p);
+    return ordered_before({.expression = *ca}, {.expression = *cb});
 }
 
 } // namespace cplusplus::sema

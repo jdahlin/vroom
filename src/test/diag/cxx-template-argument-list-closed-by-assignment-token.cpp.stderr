@@ -4,4 +4,7 @@ cxx-template-argument-list-closed-by-assignment-token.cpp:9:18: error: expected 
 cxx-template-argument-list-closed-by-assignment-token.cpp:11:24: error: expected '(' or a braced-init-list after the simple-type-specifier ([expr.type.conv])
    11 | template <class = L<int>>=3> struct Q;
       |                        ^
-2 errors generated.
+cxx-template-argument-list-closed-by-assignment-token.cpp:10:1: warning: non-void function does not return a value [-Wreturn-type]
+   10 | }
+      | ^
+1 warning and 2 errors generated.

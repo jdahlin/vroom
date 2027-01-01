@@ -67,6 +67,12 @@ void Diagnostics::trap(Location at, const char *message)
 Failed Diagnostics::ill_formed(Location at, const char *rule,
                                const char *message)
 {
+    return ill_formed(at, rule, message, NameHint());
+}
+
+Failed Diagnostics::ill_formed(Location at, const char *rule,
+                               const char *message, NameHint hint)
+{
     if (trapping) {
         trap(at, message);
         return {Failure::Diagnosed};
@@ -76,7 +82,9 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
     format(text, "{} [{}]", message, rule);
     sink.report({.severity = DiagnosticSeverity::Error,
                  .at = source_location(at),
-                 .message = text.text()});
+                 .message = text.text(),
+                 .replacement = hint.replacement,
+                 .undeclared = hint.undeclared});
     error_count++;
     return record(at, rule, Failure::Diagnosed);
 }
@@ -260,7 +268,7 @@ void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
     }
     if (is_big_integer(type)) {
         OwnedBuffer digits;
-        big_integer_of(value, type).append_decimal(digits);
+        big_integer_of(value, type).append_decimal(digits.get());
         out.append(digits.data(), digits.size());
         return;
     }

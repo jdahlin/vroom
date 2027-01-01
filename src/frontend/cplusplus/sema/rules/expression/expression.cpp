@@ -429,6 +429,10 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
             !type.as_pack_expansion()) {
             auto class_ = type.as_class();
             if (!class_ || !class_->specialization()) {
+                if (!class_ && context.checks_uninitialized() &&
+                    !variable->initializer())
+                    context.followed_name(*variable,
+                                          context.location(identifier));
                 context.reference(*variable);
                 return new (context) VariableName(identifier, *variable, type);
             }
@@ -1154,8 +1158,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
     context.undeclared = context.location(identifier);
-    return context.ill_formed(identifier, "basic.lookup.unqual",
-                              "use of undeclared identifier '{}'", name);
+    DiagnosticText message;
+    context.format(message, "use of undeclared identifier '{}'", name);
+    return SpellingRules(context).undeclared(identifier, "basic.lookup.unqual",
+                                             message.text(),
+                                             SpellingRules::Wanted::Value);
 }
 
 Expression

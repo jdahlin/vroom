@@ -34,10 +34,10 @@ int total(int price, int tax) {
 }
 ```
 
-`v++` doesn't see every case. It says nothing if the first `+=` is inside a loop, for example. If only some paths miss the value, the name is [`-Wsometimes-uninitialized`](sometimes-uninitialized.md).
+`v++` follows variables with a number, a pointer or a vector in them, not the members of a class. If only some paths miss the value, the name is [`-Wsometimes-uninitialized`](sometimes-uninitialized.md).
 
-C++ code gets no help from `v++` with this yet. [`-ftrivial-auto-var-init=zero`](../options/auto-var-init.md) at least makes the program behave the same every time.
+[`-ftrivial-auto-var-init=zero`](../options/auto-var-init.md) makes the program behave the same every time, also where no warning finds the mistake.
 
 ## Turn it on or off
 
-In C, `-Wall` turns it on, or `-Wuninitialized` alone. `-Wno-uninitialized` turns it off. In C++, `v++` doesn't give it yet.
+`-Wall` turns it on, or `-Wuninitialized` alone. `-Wno-uninitialized` turns it off.

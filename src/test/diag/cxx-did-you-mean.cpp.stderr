@@ -1,0 +1,145 @@
+cxx-did-you-mean.cpp:6:18: error: use of undeclared identifier 'conter'; did you mean 'counter'? [basic.lookup.unqual]
+    3 | int counter;
+      |     - 'counter' declared here
+  ...
+    6 | int a() { return conter; }
+      |                  ^~~~~~
+      |                  counter
+cxx-did-you-mean.cpp:3:5: note: 'counter' declared here
+cxx-did-you-mean.cpp:7:34: error: use of undeclared identifier 'lenght'; did you mean 'length'? [basic.lookup.unqual]
+    7 | int b() { int length = 1; return lenght; }
+      |               -                  ^~~~~~
+      |               |
+      |               'length' declared here
+      |                                  length
+cxx-did-you-mean.cpp:7:15: note: 'length' declared here
+cxx-did-you-mean.cpp:8:1: error: unknown type name 'Widgt'; did you mean 'Widget'? [basic.lookup.unqual]
+    4 | struct Widget { int width; void resize(); static int total; struct Inner {}; enum Color { Red, Green }; };
+      |        - 'Widget' declared here
+  ...
+    8 | Widgt c;
+      | ^~~~~
+      | Widget
+cxx-did-you-mean.cpp:4:8: note: 'Widget' declared here
+cxx-did-you-mean.cpp:9:29: error: no member named 'width2' in 'Widget' [expr.ref]
+    9 | int d(Widget &w) { return w.width2; }
+      |                             ^
+cxx-did-you-mean.cpp:10:9: error: no type named 'Cirle' in namespace 'shapes'; did you mean 'Circle'? [basic.lookup.qual]
+    5 | namespace shapes { struct Circle {}; int area; void function(); template <class T> struct Box {}; }
+      |                           - 'Circle' declared here
+  ...
+   10 | shapes::Cirle e;
+      |         ^~~~~
+      |         Circle
+cxx-did-you-mean.cpp:5:27: note: 'Circle' declared here
+cxx-did-you-mean.cpp:11:26: error: no member named 'aera' in namespace 'shapes' [basic.lookup.qual]
+   11 | int f() { return shapes::aera; }
+      |                          ^
+cxx-did-you-mean.cpp:12:26: error: no member named 'totl' in 'Widget'; did you mean 'total'? [basic.lookup.qual]
+   12 | int g() { return Widget::totl + Widget::Gren; }
+      |                          ^~~~
+      |                          total
+cxx-did-you-mean.cpp:4:54: note: 'total' declared here
+    4 | struct Widget { int width; void resize(); static int total; struct Inner {}; enum Color { Red, Green }; };
+      |                                                      ^
+cxx-did-you-mean.cpp:12:41: error: no member named 'Gren' in 'Widget'; did you mean 'Green'? [basic.lookup.qual]
+   12 | int g() { return Widget::totl + Widget::Gren; }
+      |                                         ^~~~
+      |                                         Green
+cxx-did-you-mean.cpp:4:96: note: 'Green' declared here
+    4 | struct Widget { int width; void resize(); static int total; struct Inner {}; enum Color { Red, Green }; };
+      |                                                                                                ^
+cxx-did-you-mean.cpp:13:9: error: no type named 'Inne' in 'Widget'; did you mean 'Inner'? [basic.lookup.qual]
+   13 | Widget::Inne h;
+      |         ^~~~
+      |         Inner
+cxx-did-you-mean.cpp:4:68: note: 'Inner' declared here
+    4 | struct Widget { int width; void resize(); static int total; struct Inner {}; enum Color { Red, Green }; };
+      |                                                                    ^
+cxx-did-you-mean.cpp:15:16: error: no member named 'Fst' in 'Mode'; did you mean 'Fast'? [basic.lookup.qual]
+   14 | enum class Mode { Fast, Slow };
+      |                   - 'Fast' declared here
+   15 | Mode i = Mode::Fst;
+      |                ^~~
+      |                Fast
+cxx-did-you-mean.cpp:14:19: note: 'Fast' declared here
+cxx-did-you-mean.cpp:16:20: error: no member named 'functio' in namespace 'shapes'; did you mean 'function'? [basic.lookup.qual]
+   16 | void j() { shapes::functio(); }
+      |                    ^~~~~~~
+      |                    function
+cxx-did-you-mean.cpp:5:53: note: 'function' declared here
+    5 | namespace shapes { struct Circle {}; int area; void function(); template <class T> struct Box {}; }
+      |                                                     ^
+cxx-did-you-mean.cpp:17:15: error: no member named 'functoin' in namespace 'shapes'; did you mean 'function'? [namespace.udecl]
+   17 | using shapes::functoin;
+      |               ^~~~~~~~
+      |               function
+cxx-did-you-mean.cpp:5:53: note: 'function' declared here
+    5 | namespace shapes { struct Circle {}; int area; void function(); template <class T> struct Box {}; }
+      |                                                     ^
+cxx-did-you-mean.cpp:18:15: error: no member named 'are' in namespace 'shapes'; did you mean 'area'? [namespace.udecl]
+   18 | using shapes::are;
+      |               ^~~
+      |               area
+cxx-did-you-mean.cpp:5:42: note: 'area' declared here
+    5 | namespace shapes { struct Circle {}; int area; void function(); template <class T> struct Box {}; }
+      |                                          ^
+cxx-did-you-mean.cpp:19:24: error: no member named 'Aera' in namespace 'shapes' [namespace.udecl]
+   19 | using typename shapes::Aera;
+      |                        ^
+cxx-did-you-mean.cpp:20:44: error: use of undeclared identifier 'widh'; did you mean 'width'? [basic.lookup.unqual]
+   20 | struct Derived : Widget { int k() { return widh; } Derived *me() { return ths; } };
+      |                                            ^~~~
+      |                                            width
+cxx-did-you-mean.cpp:4:21: note: 'width' declared here
+    4 | struct Widget { int width; void resize(); static int total; struct Inner {}; enum Color { Red, Green }; };
+      |                     ^
+cxx-did-you-mean.cpp:20:75: error: use of undeclared identifier 'ths'; did you mean 'this'? [basic.lookup.unqual]
+   20 | struct Derived : Widget { int k() { return widh; } Derived *me() { return ths; } };
+      |                                                                           ^~~
+      |                                                                           this
+cxx-did-you-mean.cpp:21:23: error: unknown type name 'Typ'; did you mean 'Type'? [basic.lookup.unqual]
+   21 | template <class Type> Typ l();
+      |                 -     ^~~
+      |                 |
+      |                 'Type' declared here
+      |                       Type
+cxx-did-you-mean.cpp:21:17: note: 'Type' declared here
+cxx-did-you-mean.cpp:23:1: error: no template named 'Holde'; did you mean 'Holder'? [temp.names]
+   22 | template <class T> struct Holder {};
+      |                           - 'Holder' declared here
+   23 | Holde<int> m;
+      | ^~~~~
+      | Holder
+cxx-did-you-mean.cpp:22:27: note: 'Holder' declared here
+cxx-did-you-mean.cpp:25:18: error: use of undeclared identifier 'contx' [basic.lookup.unqual]
+   25 | int n() { return contx; }
+      |                  ^
+cxx-did-you-mean.cpp:26:18: error: use of undeclared identifier 'countr' [basic.lookup.unqual]
+   26 | int o() { return countr(1); }
+      |                  ^
+cxx-did-you-mean.cpp:27:18: error: use of undeclared identifier 'Widgets' [basic.lookup.unqual]
+   27 | int p() { return Widgets; }
+      |                  ^
+cxx-did-you-mean.cpp:28:19: error: use of undeclared identifier 'nullpt'; did you mean 'nullptr'? [basic.lookup.unqual]
+   28 | int *q() { return nullpt; }
+      |                   ^~~~~~
+      |                   nullptr
+cxx-did-you-mean.cpp:29:1: error: unknown type name 'doble'; did you mean 'double'? [basic.lookup.unqual]
+   29 | doble r;
+      | ^~~~~
+      | double
+cxx-did-you-mean.cpp:31:12: error: use of undeclared identifier 'functon'; did you mean 'function'? [basic.lookup.unqual]
+   31 | void s() { functon(); }
+      |            ^~~~~~~
+      |            function
+cxx-did-you-mean.cpp:5:53: note: 'function' declared here
+    5 | namespace shapes { struct Circle {}; int area; void function(); template <class T> struct Box {}; }
+      |                                                     ^
+cxx-did-you-mean.cpp:33:18: error: use of undeclared identifier 'conter'; did you mean 'counter'? [basic.lookup.unqual]
+   33 | int t() { return BAD; }
+      |                  ^
+cxx-did-you-mean.cpp:3:5: note: 'counter' declared here
+    3 | int counter;
+      |     ^
+25 errors generated.

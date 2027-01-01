@@ -509,6 +509,14 @@ def feature_checks(clang='clang-23'):
                         if value and queries[int(m.group(1))] not in FEATURE_CHECKS_NOT_VCCS:
                             key = queries[int(m.group(1))] + (value,)
                             rows[key] = rows.get(key, 0) | (1 << variant)
+    # what C answers the same way is in its table, for each target (but arm's
+    # instructions, of which C++ has the rows here alone)
+    table = open(os.path.join(OUT, '..', 'pp', 'feature-answers.h')).read()
+    shared = {m.group(1) for m in re.finditer(r'\.name = "([^"]+)",\s*\.builtin = (\d+)', table)
+              if int(m.group(2)) & 1 and not re.match('__builtin_(arm|neon|sve|sme)_', m.group(1))}
+    everywhere = (1 << len(EDITIONS) * 8) - 1
+    rows = {k: v for k, v in rows.items()
+            if not (k[0] == 'builtin' and k[1] in shared and k[2] == 1 and v == everywhere)}
     version = subprocess_version(clang)
     lines = [HEADER % f'{version}: its answers to __has_feature, __has_builtin, ... ({PREDEFINE_TRIPLE})',
              '#pragma once',

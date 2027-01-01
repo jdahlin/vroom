@@ -74,11 +74,9 @@ NameKind Parser::lookup_qualified_or_specialization(
     NameKind kind = lookup(scope);
     if (kind != NameKind::NotDeclared)
         return kind;
-    for (size_t s = specialization_regions.size(); s-- > 0;) {
-        const auto &r = specialization_regions[s];
-        if (r.primary != scope)
-            continue;
-        kind = lookup(r.region);
+    for (auto r = specialization_regions.newest_of(scope); r;
+         r = specialization_regions.older_than(*r)) {
+        kind = lookup(r->region);
         if (kind != NameKind::NotDeclared)
             return kind;
     }

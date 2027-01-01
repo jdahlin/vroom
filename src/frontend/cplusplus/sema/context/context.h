@@ -1634,6 +1634,8 @@ class Context : public Diagnostics
        it is complete, in its declarator's function parameter scope, `object`
        the type of `*this` there */
     OwnedArray<LockAttribute> lock_attributes;
+    /* checks_uninitialized() */
+    bool uninitialized_asked = false, uninitialized_checked = false;
     OwnedArray<LockAttribute::Named> named_locks;
     struct DeferredDiagnosis {
         EnableIfIndex condition;
@@ -2178,10 +2180,6 @@ class Context : public Diagnostics
     /* /2: an unnamed bit-field of `of`, declared after the members it has;
        `like` also says which members of a template's pattern came first */
     void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
-    /* [class.bit]/1: "Allocation of bit-fields within a class object is
-       implementation-defined": the Itanium ABI's here, not Microsoft's
-       (Windows x64, whose long is 32 bits wide, is not laid out yet) */
-    bool lays_out_bit_fields() const;
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope (an alias template's pattern: its parameters') */
     Declaration declare_type_alias(Location at, Name name, Type type);
@@ -2729,6 +2727,27 @@ class Context : public Diagnostics
         std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
+    /* [temp.deduct.type]/8: whether types asked about lately name a
+       template parameter of `depth` in a deduced context, each in the place
+       its hash gives */
+    struct DeducedContext {
+        StoredType type;
+        uint16_t depth = 0;
+        uint16_t count = 0; /* of the parameters there */
+        Optional<bool> names_parameter;
+    };
+    std::array<DeducedContext, 512> deduced_contexts{};
+    /* [temp.constr.order]/2: whether the first of two constraints, asked
+       about lately, is the more constrained, by the same */
+    struct ConstraintsOrdered {
+        ExpressionIndex first;
+        ExpressionIndex second;
+        uint16_t first_depth = 0;
+        uint16_t second_depth = 0;
+        Optional<bool> before;
+    };
+    std::array<ConstraintsOrdered, 256> constraints_ordered{};
+    DeducedFunctions deduced_functions;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had
        it */
@@ -3001,6 +3020,27 @@ class Context : public Diagnostics
     {
         return reads_lock_attributes() && enables("thread-safety-analysis");
     }
+    /* [impl.clang] whether a warning of the -Wuninitialized family is on,
+       asked once: functions are not followed otherwise */
+    bool checks_uninitialized()
+    {
+        if (!uninitialized_asked) {
+            uninitialized_asked = true;
+            uninitialized_checked = enables("uninitialized") ||
+                                    enables("sometimes-uninitialized") ||
+                                    enables("conditional-uninitialized") ||
+                                    enables("uninitialized-const-reference") ||
+                                    enables("uninitialized-const-pointer");
+        }
+        return uninitialized_checked;
+    }
+    frontend::SpellingLimit spelling_limit;
+    /* `variable`, without an initializer, is named by the token `at`:
+       Variable::is_assigned_first */
+    void followed_name(Variable variable, Location at);
+    /* ... the last one found to be, and where: its own value may name it */
+    Optional<Variable> last_assigned;
+    Optional<Location> last_assigned_at;
     LockAttributes keep_lock_attribute(const LockAttribute &made);
     CheckedSpan<const LockAttribute> lock_attributes_of(Declaration d) const;
     CheckedSpan<const LockAttribute::Named>

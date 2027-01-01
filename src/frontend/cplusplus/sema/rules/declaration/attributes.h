@@ -57,6 +57,8 @@ enum class AttributeMeaning : uint8_t {
     NoUniqueAddress,
     /* GNU's packed: a data member or a class's members without padding */
     Packed,
+    /* GNU's ms_struct and gcc_struct, of a class */
+    BitFieldUnits,
     /* GNU's visibility: of the default visibility, a hint */
     Visibility,
     /* GNU's abi_tag: on a namespace, nothing (its members' names carry
@@ -82,6 +84,7 @@ enum class AttributeMeaning : uint8_t {
     GnuInline,
     Nothrow,
     Pure,
+    Format,
     Const,
     Overloadable,
     AlwaysInline,
@@ -180,6 +183,8 @@ struct AttributeEffects {
     /* [ext:clang_c11_noreturn]: _Noreturn among the declaration's
        specifiers */
     SyntaxElement noreturn;
+    /* ... and [ext:gnu_attributes] __attribute__((noreturn)) */
+    bool vendor_noreturn = false;
     /* a thread-safety attribute's arguments, where it is a variable's */
     SyntaxElement locks;
     bool returns_lock = false;
@@ -249,6 +254,7 @@ struct AttributeEffects {
         if (other.object_size)
             object_size = other.object_size;
         nonnull |= other.nonnull;
+        vendor_noreturn = vendor_noreturn || other.vendor_noreturn;
         alignments |= other.alignments;
         for (uint32_t i = 0; i < other.diagnose_count; i++)
             add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);

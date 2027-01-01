@@ -7,6 +7,7 @@ module;
 #include <algorithm>
 #include <stdint.h>
 #include <string.h>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -176,10 +177,11 @@ static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
     return bits & low_wide_bits(member.bit_width());
 }
 
-BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
-                          bool is_signed)
+common::BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
+                                  bool is_signed)
 {
-    return BigInteger::of_bytes(bytes, bit_field_bytes(member) * 8, false)
+    return common::BigInteger::of_bytes(bytes, bit_field_bytes(member) * 8,
+                                        false)
         .shifted_right(member.bit_shift())
         .wrapped(member.bit_width(), is_signed);
 }
@@ -292,8 +294,9 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
             if (from.mask[offset + i] != 0xff)
                 return uninitialized(at, place);
         return valued(context.kept_big_integer(
-            BigInteger::of_bytes(from.bytes + offset, context.width(which),
-                                 context.is_signed(which)),
+            common::BigInteger::of_bytes(from.bytes + offset,
+                                         context.width(which),
+                                         context.is_signed(which)),
             which));
     }
     if (which == FundamentalType::LongDouble ||

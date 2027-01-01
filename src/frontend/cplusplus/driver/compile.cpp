@@ -12,6 +12,7 @@ module;
 #include "arch/wasm/features.h"
 #include "codegen/emit.h"
 #include "port/fd.h"
+#include "frontend/spelling.h"
 
 module cplusplus;
 
@@ -97,6 +98,7 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
     b.objective_c = o->objective_cxx != 0;
+    b.microsoft_bit_fields = co->ms_bitfields && !co->microsoft_abi;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
@@ -245,10 +247,32 @@ class Reporter final : public sema::DiagnosticSink
             made.message, strlen(made.message), made.group);
         if (made.promoted)
             diag::record_promoted_set(d);
+        name_hint(d, place(made.at), made);
         diag::record_emit(pp::diagnostics(p), d);
     }
 
   private:
+    void name_hint(diag::Record *d, uint32_t at, const Report &made)
+    {
+        if (made.replacement)
+            diag::record_fixit_add(pp::diagnostics(p), d, at,
+                                   pp::token_end_find(p, at), made.replacement,
+                                   diag::ApplicabilityMaybe);
+        if (!made.undeclared)
+            return;
+        std::string_view header = frontend::library_header_of(made.undeclared);
+        if (header.empty())
+            return;
+        diag::record_help_set(pp::diagnostics(p), d, "'%s' is declared in <%s>",
+                              made.undeclared, header.data());
+        uint32_t includes = pp::include_point_find(p, at);
+        if (includes == UINT32_MAX)
+            return;
+        std::array<char, 96> line{};
+        snprintf(line.data(), line.size(), "#include <%s>\n", header.data());
+        diag::record_fixit_add(pp::diagnostics(p), d, includes, includes,
+                               line.data(), diag::ApplicabilityMaybe);
+    }
     /* -ferror-limit=N, as clang has it: the error after the N-th is a fatal
        one that says so.  It ends the job, also from within the analysis:
        what is wrong may be a recursion that makes errors without an end.
@@ -744,7 +768,8 @@ analyse_translation_unit(const CompileOptions *o, pp::Context *p,
     sema::Analysis analysis(
         *parse.parser, reporter,
         {.statistics = tokens.files.behavior.analysis_statistics,
-         .errfd = o->errfd});
+         .errfd = o->errfd,
+         .spelling_limit = pp::option_spell_limit(p)});
     LeadingPart leading = {.path = o->path};
     PrefixReached reached = {.options = o, .tokens = tokens};
     if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,

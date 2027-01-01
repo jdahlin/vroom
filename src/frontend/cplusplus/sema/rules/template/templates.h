@@ -237,6 +237,9 @@ class TemplateRules
        specializations; whether the last specialization's were */
     bool constraints_later = false;
     bool constraints_undecided = false;
+    /* specialization_anew(): an argument of the call does not convert to a
+       parameter's type, which is no failure of the template's arguments */
+    bool argument_unconverted = false;
     /* [temp.deduct.decl]: whether `of`'s arguments are deduced, into
        `deduced`, from a declaration of these types that names one of its
        specializations.  (nothing is made: one they are not deduced for is not
@@ -824,6 +827,13 @@ class TemplateRules
     deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced,
                            Optional<SpecializationDeclared> own = {},
                            CheckedSpan<const Expression> called_with = {});
+    static Optional<uint64_t>
+    given_arguments(const ScratchFrame<Deduced> &deduced,
+                    ScratchFrame<TemplateArgument> &given);
+    Analysed<Optional<Function>>
+    specialization_anew(Template of, const ScratchFrame<Deduced> &deduced,
+                        Optional<SpecializationDeclared> own,
+                        CheckedSpan<const Expression> called_with);
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);
@@ -978,6 +988,7 @@ class TemplateRules
     /* [temp.arg.explicit]/7: P names a parameter in a deduced context
        that is not specified */
     bool names_undeduced(Type p, const ScratchFrame<Deduced> &deduced) const;
+    bool names_parameter(Type p, uint32_t count) const;
     /* ... a function's parameter names specified ones and no other */
     bool names_specified_alone(const TemplateArgument &parameter,
                                const ScratchFrame<Deduced> &deduced) const;

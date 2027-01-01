@@ -97,6 +97,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
         return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
     ThreadSafetyRules(context).body(call);
+    FlowWarningRules(context).body(call, true);
     if (lambda.constexpr_ && has_result &&
         call.constexpr_kind() == ConstexprKind::Constexpr)
         (void)ConstantExpressionRules(context).definition(call, *analysed);
@@ -603,6 +604,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     by_pragma.coroutine_wrapper = effects.symbol.coroutine_wrapper;
     by_pragma.advice = effects.symbol.advice;
     call.add_symbol_attributes(context, by_pragma);
+    if (effects.vendor_noreturn)
+        call.mark_noreturn(context);
     if (specifiers.static_)
         call.mark_static_member(context);
     uint32_t packs = context.closure_pack_count();

@@ -11,7 +11,10 @@ module;
 #include <string.h>
 #include <string_view>
 #include <type_traits>
+#include "common/big-integer.h"
 #include "common/fail.h"
+#include "frontend/record-placement.h"
+#include "frontend/spelling.h"
 
 module cplusplus:context;
 

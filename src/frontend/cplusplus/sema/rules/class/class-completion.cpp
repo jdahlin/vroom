@@ -439,6 +439,14 @@ static bool constructors_allow_aggregate(Class c)
 
 void ClassCompletion::complete(Class defined)
 {
+    if (defined.symbol_attributes().bit_field_units ==
+            BitFieldUnits::SameSize &&
+        !context.microsoft_bit_fields() && !context.microsoft_layout() &&
+        (defined.is_polymorphic() || !defined.bases().empty()))
+        (void)context.extension_error(
+            defined.where(), "incompatible-ms-struct",
+            "ms_struct may not produce Microsoft-compatible layouts for "
+            "classes with base classes or virtual functions");
     context.define_class(defined);
     if (!context.has(
             LanguageFeature::AggregatesWithoutUserDeclaredConstructors) &&

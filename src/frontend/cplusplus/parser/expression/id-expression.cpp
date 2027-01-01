@@ -263,14 +263,12 @@ ScopeIndex Parser::specialization_region(ScopeIndex primary,
        only) */
     ScopeIndex loose = primary;
     uint32_t loose_count = 0;
-    for (size_t i = specialization_regions.size(); i-- > 0;) {
-        const SpecializationRegion &r = specialization_regions[i];
-        if (r.primary != primary)
-            continue;
-        if (same_template_id(r, id_first, end))
-            return r.region;
-        if (same_unqualified_template_id(r, id_first, end - id_first, end)) {
-            loose = r.region;
+    for (auto r = specialization_regions.newest_of(primary); r;
+         r = specialization_regions.older_than(*r)) {
+        if (same_template_id(*r, id_first, end))
+            return r->region;
+        if (same_unqualified_template_id(*r, id_first, end - id_first, end)) {
+            loose = r->region;
             loose_count++;
         }
     }
@@ -350,11 +348,8 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         }
         /* [temp.local]/1: with arguments, the injected-class-name of a
            specialization is its template's name */
-        for (size_t i = specialization_regions.size(); arguments && i-- > 0;)
-            if (specialization_regions[i].region == found) {
-                found = specialization_regions[i].primary;
-                break;
-            }
+        if (arguments)
+            found = specialization_regions.template_of(found);
         if (!*known) {
             /* [temp.res]/4: a name after a dependent nested-name-specifier
                "is implicitly assumed to name a type"; after another type

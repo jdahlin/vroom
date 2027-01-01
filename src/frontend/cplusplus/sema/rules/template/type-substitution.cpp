@@ -181,7 +181,7 @@ uint32_t Substitution::how_asked() const
 bool Substitution::keeps_types() const
 {
     return !keeps_alias && !outside_of && !subobject_type && !partial &&
-           invalid_at == 0 && !context.is_trapping();
+           invalid_at == 0;
 }
 
 Substituted<Type> Substitution::type(Type pattern)

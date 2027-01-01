@@ -1,0 +1,24 @@
+cxx-library-header.cpp:3:18: error: use of undeclared identifier 'puts' [basic.lookup.unqual]
+    3 | int a() { return puts("x"); }
+      |                  ^
+      = help: 'puts' is declared in <stdio.h>
+   1 + #include <stdio.h>
+cxx-library-header.cpp:4:1: error: unknown type name 'uint32_t' [basic.lookup.unqual]
+    4 | uint32_t b;
+      | ^
+      = help: 'uint32_t' is declared in <stdint.h>
+   1 + #include <stdint.h>
+cxx-library-header.cpp:5:41: error: use of undeclared identifier 'strlen' [basic.lookup.unqual]
+    5 | unsigned long c(const char *s) { return strlen(s); }
+      |                                         ^
+      = help: 'strlen' is declared in <string.h>
+   1 + #include <string.h>
+cxx-library-header.cpp:6:9: error: use of undeclared identifier 'INT_MAX' [basic.lookup.unqual]
+    6 | int d = INT_MAX;
+      |         ^
+      = help: 'INT_MAX' is declared in <limits.h>
+   1 + #include <limits.h>
+cxx-library-header.cpp:7:18: error: use of undeclared identifier 'nowhere_at_all' [basic.lookup.unqual]
+    7 | int e() { return nowhere_at_all; }
+      |                  ^
+5 errors generated.

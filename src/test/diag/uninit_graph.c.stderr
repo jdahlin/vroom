@@ -1,0 +1,157 @@
+uninit_graph.c:5:68: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    5 | int a1(int n) { for (int i = 0; i < n; i++) { int x; if (i) return x; x = 1; } return 0; }
+      |                                                                    ^
+uninit_graph.c:5:52: note: initialize the variable 'x' to silence this warning
+    5 | int a1(int n) { for (int i = 0; i < n; i++) { int x; if (i) return x; x = 1; } return 0; }
+      |                                                    ^
+      |                                                     = 0
+uninit_graph.c:6:5: warning: variable 'x' is used uninitialized whenever function 'a2' is called [-Wsometimes-uninitialized]
+    6 | int a2(int n) { int x; do { n += x; x = 1; } while (n); return n; }
+      |     ^~                           - uninitialized use occurs here
+uninit_graph.c:6:34: note: uninitialized use occurs here
+uninit_graph.c:6:22: note: initialize the variable 'x' to silence this warning
+    6 | int a2(int n) { int x; do { n += x; x = 1; } while (n); return n; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:7:40: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    7 | int a3(int n) { for (;;) { int x; n += x; x = 2; } }
+      |                                        ^
+uninit_graph.c:7:33: note: initialize the variable 'x' to silence this warning
+    7 | int a3(int n) { for (;;) { int x; n += x; x = 2; } }
+      |                                 ^
+      |                                  = 0
+uninit_graph.c:12:35: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   12 | int a8(int c, int d) { int x; if (c || d) x = 1; return x; }
+      |                               ----^~~~~~--              - uninitialized use occurs here
+      |                               |
+      |                               remove the 'if' if its condition is always true
+uninit_graph.c:12:57: note: uninitialized use occurs here
+uninit_graph.c:12:31: note: remove the 'if' if its condition is always true
+uninit_graph.c:12:29: note: initialize the variable 'x' to silence this warning
+   12 | int a8(int c, int d) { int x; if (c || d) x = 1; return x; }
+      |                             ^
+      |                              = 0
+uninit_graph.c:13:35: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   13 | int a9(int c, int d) { int x; if ((c && d) || g(c)) x = 1; else g(2); return x; }
+      |                               ----^~~~~~~~~~~~~~~~--     -----------         - uninitialized use occurs here
+      |                               |
+      |                               remove the 'if' if its condition is always true
+uninit_graph.c:13:78: note: uninitialized use occurs here
+uninit_graph.c:13:31: note: remove the 'if' if its condition is always true
+uninit_graph.c:13:29: note: initialize the variable 'x' to silence this warning
+   13 | int a9(int c, int d) { int x; if ((c && d) || g(c)) x = 1; else g(2); return x; }
+      |                             ^
+      |                              = 0
+uninit_graph.c:14:42: warning: variable 'x' is used uninitialized whenever switch case is taken [-Wsometimes-uninitialized]
+   14 | int b1(int c) { int x; switch (c) { case 1: case 2: break; case 3: x = 2; } return x; }
+      |                                          ^                                         - uninitialized use occurs here
+uninit_graph.c:14:84: note: uninitialized use occurs here
+uninit_graph.c:14:50: warning: variable 'x' is used uninitialized whenever switch case is taken [-Wsometimes-uninitialized]
+   14 | int b1(int c) { int x; switch (c) { case 1: case 2: break; case 3: x = 2; } return x; }
+      |                                                  ^                                 - uninitialized use occurs here
+uninit_graph.c:14:84: note: uninitialized use occurs here
+uninit_graph.c:14:22: note: initialize the variable 'x' to silence this warning
+   14 | int b1(int c) { int x; switch (c) { case 1: case 2: break; case 3: x = 2; } return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:17:56: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   17 | int b4(int c) { int x; for (; c--; x = 1) g(c); return x; }
+      |                                                        ^
+uninit_graph.c:17:22: note: initialize the variable 'x' to silence this warning
+   17 | int b4(int c) { int x; for (; c--; x = 1) g(c); return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:18:65: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   18 | int b5(int c) { int x; for (; c; x = 1) if (g(c)) break; return x; }
+      |                                                                 ^
+uninit_graph.c:18:22: note: initialize the variable 'x' to silence this warning
+   18 | int b5(int c) { int x; for (; c; x = 1) if (g(c)) break; return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:19:73: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   19 | int b6(int c) { int x; again: if (c) { x = 1; c--; goto again; } return x; }
+      |                                                                         ^
+uninit_graph.c:19:22: note: initialize the variable 'x' to silence this warning
+   19 | int b6(int c) { int x; again: if (c) { x = 1; c--; goto again; } return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:20:66: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   20 | int b7(int c) { int x; do { if (c) x = 1; } while (g(c)); return x; }
+      |                                                                  ^
+uninit_graph.c:20:22: note: initialize the variable 'x' to silence this warning
+   20 | int b7(int c) { int x; do { if (c) x = 1; } while (g(c)); return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:21:68: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   21 | int b8(int c) { int x, y; if (c) x = y = 1; else y = 2; return c ? x + y : y; }
+      |                                                                    ^
+uninit_graph.c:21:22: note: initialize the variable 'x' to silence this warning
+   21 | int b8(int c) { int x, y; if (c) x = y = 1; else y = 2; return c ? x + y : y; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:22:45: warning: variable 'x' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
+   22 | int b9(int c) { void *l = &&out; int x; if (c) goto *l; x = 1; out: return x; }
+      |                                         ----^---------                     - uninitialized use occurs here
+      |                                         |
+      |                                         remove the 'if' if its condition is always false
+uninit_graph.c:22:76: note: uninitialized use occurs here
+uninit_graph.c:22:41: note: remove the 'if' if its condition is always false
+uninit_graph.c:22:39: note: initialize the variable 'x' to silence this warning
+   22 | int b9(int c) { void *l = &&out; int x; if (c) goto *l; x = 1; out: return x; }
+      |                                       ^
+      |                                        = 0
+uninit_graph.c:23:69: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   23 | int c1(int c) { int x; asm goto("" : : : : out); x = 1; out: return x; }
+      |                                                                     ^
+uninit_graph.c:23:22: note: initialize the variable 'x' to silence this warning
+   23 | int c1(int c) { int x; asm goto("" : : : : out); x = 1; out: return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:24:32: warning: variable 'x' is used uninitialized whenever '?:' condition is false [-Wsometimes-uninitialized]
+   24 | int c2(int c) { int x; int y = c > 2 ? (x = 3) : 4; return x + y; }
+      |                                ^~~~~---       ----         - uninitialized use occurs here
+      |                                |
+      |                                remove the '?:' if its condition is always true
+uninit_graph.c:24:60: note: uninitialized use occurs here
+uninit_graph.c:24:32: note: remove the '?:' if its condition is always true
+uninit_graph.c:24:22: note: initialize the variable 'x' to silence this warning
+   24 | int c2(int c) { int x; int y = c > 2 ? (x = 3) : 4; return x + y; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:25:65: warning: variable 'x' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
+   25 | int c3(int c) { int x; while (1) { if (c) { x = 1; break; } if (g(c)) break; } return x; }
+      |                                                             ----^~~~-------           - uninitialized use occurs here
+      |                                                             |
+      |                                                             remove the 'if' if its condition is always false
+uninit_graph.c:25:87: note: uninitialized use occurs here
+uninit_graph.c:25:61: note: remove the 'if' if its condition is always false
+uninit_graph.c:25:22: note: initialize the variable 'x' to silence this warning
+   25 | int c3(int c) { int x; while (1) { if (c) { x = 1; break; } if (g(c)) break; } return x; }
+      |                      ^
+      |                       = 0
+uninit_graph.c:26:28: warning: variable 'x' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
+   26 | int jump_past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+      |                        ----^--------                                 - uninitialized use occurs here
+      |                        |
+      |                        remove the 'if' if its condition is always false
+uninit_graph.c:26:70: note: uninitialized use occurs here
+uninit_graph.c:26:24: note: remove the 'if' if its condition is always false
+uninit_graph.c:26:44: note: initialize the variable 'x' to silence this warning
+   26 | int jump_past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+      |                                            ^
+      |                                             = 0
+uninit_graph.c:27:66: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   27 | int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+      |                                                                  ^
+uninit_graph.c:27:42: note: initialize the variable 'x' to silence this warning
+   27 | int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+      |                                          ^
+      |                                           = 0
+uninit_graph.c:28:56: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   28 | int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }
+      |                                                        ^
+uninit_graph.c:28:36: note: initialize the variable 'x' to silence this warning
+   28 | int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }
+      |                                    ^
+      |                                     = 0
+19 warnings generated.

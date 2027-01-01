@@ -868,6 +868,15 @@ Analysed<Optional<ComparedMember>> compared_member(Context &context,
         .compared();
 }
 
+/* of a word of not_found_in's */
+static SpellingRules::Wanted wanted_of(std::string_view what)
+{
+    if (what == "member")
+        return SpellingRules::Wanted::Member;
+    return what == "class template" ? SpellingRules::Wanted::Template
+                                    : SpellingRules::Wanted::Type;
+}
+
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
                     const char *what)
 {
@@ -877,14 +886,17 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
         context.reads_as_declaration(context.location(id)))
         what = "type";
     Optional<Declaration> owner = region.owner();
-    if (!owner)
-        return context.ill_formed(id, "basic.lookup.qual",
-                                  "no {} named '{}' in the global namespace",
-                                  what, name);
-    if (region.kind() == QualifiedRegion::Kind::Namespace)
-        return context.ill_formed(id, "basic.lookup.qual",
-                                  "no {} named '{}' in namespace '{}'", what,
-                                  name, *owner);
+    DiagnosticText message;
+    if (!owner || region.kind() == QualifiedRegion::Kind::Namespace) {
+        if (owner)
+            context.format(message, "no {} named '{}' in namespace '{}'", what,
+                           name, *owner);
+        else
+            context.format(message, "no {} named '{}' in the global namespace",
+                           what, name);
+        return SpellingRules(context).not_member(
+            id, region, "basic.lookup.qual", message.text(), wanted_of(what));
+    }
     /* (one its instantiation did not make, which was reported) */
     if (auto c = owner->as_class(); c && c->has_lost_members())
         return Failed{Failure::Diagnosed};
@@ -899,8 +911,9 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
                                "name");
     /* (by its declaration: an enumeration is named in its own
        enumerator-list, before it has a type) */
-    return context.ill_formed(id, "basic.lookup.qual",
-                              "no {} named '{}' in '{}'", what, name, *owner);
+    context.format(message, "no {} named '{}' in '{}'", what, name, *owner);
+    return SpellingRules(context).not_member(id, region, "basic.lookup.qual",
+                                             message.text(), wanted_of(what));
 }
 
 } // namespace cplusplus::sema
