@@ -6,8 +6,10 @@
  */
 module;
 
+#include <stddef.h>
 #include <array>
 #include <stdint.h>
+#include <string_view>
 
 module cplusplus;
 
@@ -477,6 +479,28 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     return increment_values(context.location(op), how, *operand);
 }
 
+/* [ext:vroom_iterator_increment]: a pointer that a function of vroom's library
+   returns.  Its iterators are pointers, for which ++v.begin() is ill-formed,
+   and programs write that: iterators of other libraries are classes */
+static bool is_iterator_of_ours(const Context &context, Expression e)
+{
+    if ((e.kind() != ExpressionKind::Call &&
+         e.kind() != ExpressionKind::MemberCall) ||
+        e.is_lvalue() || !e.type().as_pointer())
+        return false;
+    Scope region = e.called().scope();
+    while (auto owner = region.owner()) {
+        if (auto in = owner->as_namespace()) {
+            size_t n = 0;
+            const char *name = context.spelling(in->name(), &n);
+            return in->is_inline() && std::string_view(name, n) == "__v1" &&
+                   declared_in_std(*in);
+        }
+        region = owner->scope();
+    }
+    return false;
+}
+
 /* [expr.pre.incr], [expr.post.incr] of an analysed operand (`how`:
    DependentForm::Increment's bits) */
 Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
@@ -542,6 +566,12 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
                                       "ISO C++17 does not allow incrementing "
                                       "expression of type bool");
     }
+    if (!postfix && is_iterator_of_ours(context, operand))
+        return built_in_binary(
+            at, adds ? BinaryOperator::Add : BinaryOperator::Subtract, operand,
+            new (context)
+                LiteralExpression(at, Type::fundamental(FundamentalType::Int),
+                                  1, LiteralCategory::Integer));
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return not_modifiable(at, operand);

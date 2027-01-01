@@ -29,7 +29,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/locale.h`, `<locale>` | the locale and the facets that the streams use; the rest of `<locale>` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
-| `<future>`, `<random>` | the headers of their names; what does not depend on a type is in `libv++.a` |
+| `<future>`, `<random>`, `<regex>` | the headers of their names; what does not depend on a type is in `libv++.a` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 
@@ -64,4 +64,6 @@ than it should be is a fault of the compiler to look into, not something to live
 7. A header that is not finished leaves out the part, so that its use is an error.  Nothing is declared and not defined.
 8. A container guards itself: a constructor that makes objects delegates to one that does not, so `~vector` ends what is
    there when one throws.  No guard classes.
-9. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.
+9. An iterator of elements that lie side by side is a pointer, which costs no class.  `++v.begin()` is then ill-formed, and
+   programs write it, so the compiler takes `++` and `--` of a pointer that one of our functions returns.
+10. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.
