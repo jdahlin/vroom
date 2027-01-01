@@ -22,7 +22,7 @@ namespace codegen
  * member size (4, 8 or 16) and sets *n, or 0.  In *base a vector size
  * carries A64_ABI_HFA_VECTOR, so floats and vectors never mix.
  */
-enum { A64AbiHfaVector = 0x100 };
+static constexpr int A64AbiHfaVector = 0x100;
 
 static int a64_abi_hfa_scan(cc::Unit *c, cc::AstQualifiedType t, int *base,
                             uint64_t *n)

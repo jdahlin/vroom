@@ -9,7 +9,7 @@
 #define VCC_PORT_DARWIN_PMC_H
 #include <stdint.h>
 
-enum { PmcN = 10 };
+inline constexpr int PmcN = 10;
 extern const char *pmc_names[PmcN];
 extern int pmc_n;
 /* 0 if counting (root only); events: NULL or "EV1,EV2,..." besides cycles and instructions */

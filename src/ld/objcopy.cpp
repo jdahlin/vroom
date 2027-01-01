@@ -316,12 +316,10 @@ static void objcopy_string_table_free(ObjcopyStringTable *t)
 
 /* ---------------- objcopy model ---------------- */
 
-enum {
-    ObjcopySectionKindRaw,
-    ObjcopySectionKindSymbolTable,
-    ObjcopySectionKindStringTable,
-    ObjcopySectionKindRela
-};
+/* 0: raw bytes */
+static constexpr int ObjcopySectionKindSymbolTable = 1,
+                     ObjcopySectionKindStringTable = 2,
+                     ObjcopySectionKindRela = 3;
 
 struct ObjcopySection {
     const char *name;

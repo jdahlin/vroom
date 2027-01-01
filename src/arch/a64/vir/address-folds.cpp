@@ -60,7 +60,8 @@ bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
     return true;
 }
 
-enum { A64VirChainMem = 1, A64VirChainExt, A64VirChainLsl, A64VirChainMaddl };
+static constexpr int A64VirChainMem = 1, A64VirChainExt = 2, A64VirChainLsl = 3,
+                     A64VirChainMaddl = 4;
 
 /* the index operand (b) of c, a ptradd, add or sub of 64 bits, built by the instructions right
  * before c, each used once by the next, that c folds:

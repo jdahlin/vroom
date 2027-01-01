@@ -996,7 +996,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v);
 common::FloatFormat constant_float_format(Context *c, AstQualifiedType t);
 /* a number in binary128 */
 U128 constant_float128_get(const Value *v, bool sgn);
-bool library_string_fold(Context *c, int op, const Node *x, Value *v);
+bool library_string_fold(Context *c, VfoldOp op, const Node *x, Value *v);
 bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
                              AstQualifiedType to);
 uint32_t bit_cast_build(Context *c, uint32_t loc);

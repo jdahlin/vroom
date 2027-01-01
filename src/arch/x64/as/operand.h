@@ -11,41 +11,19 @@
 
 namespace as
 {
-enum {
-    XrNone,
-    XrGpr,
-    XrXmm,
-    XrSt,
-    XrSeg,
-    XrRip,
-    XrCr,
-    XrDr,
-    XrZmm,
-    XrMask,
-    XrMm,
-    XrTile /* AMX: tmm0 to tmm7 */
-};
-enum {
-    XkReg,
-    XkImm,
-    XkMem,
-    XkExpr
-}; /* XK_EXPR: a bare expression (branch target, absolute memory) */
+inline constexpr int XrNone = 0, XrGpr = 1, XrXmm = 2, XrSt = 3, XrSeg = 4,
+                     XrRip = 5, XrCr = 6, XrDr = 7, XrZmm = 8, XrMask = 9,
+                     XrMm = 10, XrTile = 11; /* AMX: tmm0 to tmm7 */
+inline constexpr int
+    XkReg = 0,
+    XkImm = 1, XkMem = 2,
+    XkExpr =
+        3; /* XK_EXPR: a bare expression (branch target, absolute memory) */
 /* relocation modifiers: sym@MOD */
-enum {
-    XmNone,
-    XmPlt,
-    XmGotpcrel,
-    XmTpoff,
-    XmGottpoff,
-    XmTlsgd,
-    XmTlsld,
-    XmDtpoff,
-    XmGotoff,
-    XmGot,
-    XmImgrel,
-    XmSecrel
-}; /* (the last two: COFF) */
+inline constexpr int XmNone = 0, XmPlt = 1, XmGotpcrel = 2, XmTpoff = 3,
+                     XmGottpoff = 4, XmTlsgd = 5, XmTlsld = 6, XmDtpoff = 7,
+                     XmGotoff = 8, XmGot = 9, XmImgrel = 10,
+                     XmSecrel = 11; /* (the last two: COFF) */
 
 struct XOp {
     uint8_t kind, cls, reg, size, hi8, star,
@@ -67,7 +45,7 @@ struct XOp {
  * The mnemonic and operands may be modified; no text parsing is performed. */
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops);
 /* ALU values are the x86 encoding's group digits. */
-enum X64Op {
+enum class X64Op : uint8_t {
     X64oAdd,
     X64oOr,
     X64oAdc,
@@ -82,13 +60,15 @@ enum X64Op {
     X64oMovzx,
     X64oTest
 };
+using enum X64Op;
 int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o);
 int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value);
 /* Branch condition 0..15 is the opcode nibble, 16 is an unconditional jump,
  * and -1 is a direct call. */
 int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod);
 /* Encode SETcc or CMOVcc with the condition nibble from the compiler record. */
-enum X64ConditionOp { X64oSetcc, X64oCmov };
+enum class X64ConditionOp : uint8_t { X64oSetcc, X64oCmov };
+using enum X64ConditionOp;
 int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
                   int size, as::XOp *operands);
 

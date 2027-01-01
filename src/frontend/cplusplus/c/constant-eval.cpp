@@ -944,7 +944,7 @@ static bool constant_element_read(Context *c, const Value &at, size_t size,
 
 /* strlen, strcmp, strchr, memcmp, memchr and those of wide characters, on
    constant arrays */
-bool library_string_fold(Context *c, int op, const Node *x, Value *v)
+bool library_string_fold(Context *c, VfoldOp op, const Node *x, Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
     const bool measures = op == VfoldStrlen || op == VfoldWcslen;

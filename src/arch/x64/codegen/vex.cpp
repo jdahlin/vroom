@@ -19,11 +19,9 @@ extern "C++" {
 namespace codegen
 {
 
-enum {
-    X64VexSame,  /* the same operands */
-    X64VexThree, /* the destination also the first source */
-    X64VexMerge  /* THREE between registers (movss) or on a load (movlps) */
-};
+static constexpr int X64VexSame = 0, /* the same operands */
+    X64VexThree = 1,                 /* the destination also the first source */
+    X64VexMerge = 2; /* THREE between registers (movss) or on a load (movlps) */
 
 static const struct {
     const char *name;

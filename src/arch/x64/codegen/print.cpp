@@ -25,7 +25,7 @@ namespace codegen
 /* ---------------- two-address form ---------------- */
 
 /* Operand constraints indexed by the record's byte-sized opcode. */
-enum { X64Tied = 1, X64TiedCommutative };
+static constexpr int X64Tied = 1, X64TiedCommutative = 2;
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static constexpr auto x64_two_address_kind =
     common::indexed_table<uint8_t, 256>({{X64OpAdd, X64TiedCommutative},

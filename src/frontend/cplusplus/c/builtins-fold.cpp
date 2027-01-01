@@ -41,7 +41,7 @@ static int builtin_classify_type(Context *c, AstQualifiedType t)
 
 /* the operation of frontend/builtin-fold.h a builtin node on numbers is, or
    VfoldNone */
-static int builtin_number_operation(BuiltinId id)
+static VfoldOp builtin_number_operation(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::Clz:
@@ -159,7 +159,7 @@ static U128 value_float_bits(const Value &v, common::FloatFormat format,
 static bool builtin_float_fold(Context *c, const Node *x, Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
-    const int operation = builtin_number_operation(x->builtin_id());
+    const VfoldOp operation = builtin_number_operation(x->builtin_id());
     const bool compares = operation >= VfoldIsgreater;
     std::array<Value, 2> values{};
     common::FloatFormat format{};
@@ -349,7 +349,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::Clrsbll: {
         unsigned bits = 0;
         U128 u = 0, r = 0;
-        int operation = builtin_number_operation(x->builtin_id());
+        VfoldOp operation = builtin_number_operation(x->builtin_id());
 
         if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Integer)
             return false;

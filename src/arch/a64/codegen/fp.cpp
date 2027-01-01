@@ -12,8 +12,6 @@ extern "C++" {
 namespace codegen
 {
 
-enum { Fv0 = 16, Fv1 = 17 };
-
 /* an FP value of sz bytes (4, 8, 16) between v<vr> and memory at base + off, through x16 */
 void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off)
 {

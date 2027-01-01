@@ -37,29 +37,27 @@ struct PeOutput;
 
 /* ---------------- chunks ---------------- */
 
-enum PeChunkKind {
-    PeChunkSection, /* a section of an object file */
-    PeChunkCommon,  /* a COMMON symbol's storage */
+inline constexpr int
+    PeChunkSection = 0, /* a section of an object file */
+    PeChunkCommon = 1,  /* a COMMON symbol's storage */
     /* synthetic chunks */
-    PeChunkImportDirectory,  /* one import directory entry (20 bytes) */
-    PeChunkNull,             /* zeros without data (lld's NullChunk) */
-    PeChunkLookup,           /* ILT/IAT entry: RVA of a hint/name chunk */
-    PeChunkOrdinalOnly,      /* ILT/IAT entry by ordinal */
-    PeChunkHintName,         /* hint + name, even size */
-    PeChunkString,           /* a NUL-terminated string */
-    PeChunkImportThunk,      /* jmp *__imp_X(%rip) */
-    PeChunkAbsolutePointer,  /* a constant pointer-sized value */
-    PeChunkPseudoRelocTable, /* MinGW runtime pseudo relocations, v2 */
-    PeChunkEmpty,            /* size 0 (a label) */
-    PeChunkDebugDirectory,
-    PeChunkCodeviewRecord, /* RSDS + build id */
-    PeChunkBaserelBlock,
-    PeChunkLocalImport, /* __imp_X for a locally defined X: a pointer to it */
-    PeChunkExportDirectory,
-    PeChunkExportAddressTable,
-    PeChunkExportNamePointers,
-    PeChunkExportOrdinals,
-};
+    PeChunkImportDirectory = 2,   /* one import directory entry (20 bytes) */
+    PeChunkNull = 3,              /* zeros without data (lld's NullChunk) */
+    PeChunkLookup = 4,            /* ILT/IAT entry: RVA of a hint/name chunk */
+    PeChunkOrdinalOnly = 5,       /* ILT/IAT entry by ordinal */
+    PeChunkHintName = 6,          /* hint + name, even size */
+    PeChunkString = 7,            /* a NUL-terminated string */
+    PeChunkImportThunk = 8,       /* jmp *__imp_X(%rip) */
+    PeChunkAbsolutePointer = 9,   /* a constant pointer-sized value */
+    PeChunkPseudoRelocTable = 10, /* MinGW runtime pseudo relocations, v2 */
+    PeChunkEmpty = 11,            /* size 0 (a label) */
+    PeChunkDebugDirectory = 12,
+    PeChunkCodeviewRecord = 13, /* RSDS + build id */
+    PeChunkBaserelBlock = 14,
+    PeChunkLocalImport =
+        15, /* __imp_X for a locally defined X: a pointer to it */
+    PeChunkExportDirectory = 16, PeChunkExportAddressTable = 17,
+    PeChunkExportNamePointers = 18, PeChunkExportOrdinals = 19;
 
 struct PeChunk {
     uint8_t kind;
@@ -101,17 +99,16 @@ struct PeChunk {
 
 /* ---------------- symbols ---------------- */
 
-enum PeSymbolKind {
-    PeSymUndefined,
-    PeSymLazyArchive, /* a member of an archive defines it */
-    PeSymRegular,     /* defined in a section chunk */
-    PeSymCommon,
-    PeSymAbsolute,
-    PeSymSynthetic, /* defined by the linker in a synthetic chunk (or at RVA 0) */
-    PeSymImportData,  /* __imp_X: the IAT slot */
-    PeSymImportThunk, /* X: the jmp through the IAT slot */
-    PeSymLocalImport, /* __imp_X for a defined X */
-};
+inline constexpr int
+    PeSymUndefined = 0,
+    PeSymLazyArchive = 1, /* a member of an archive defines it */
+    PeSymRegular = 2,     /* defined in a section chunk */
+    PeSymCommon = 3, PeSymAbsolute = 4,
+    PeSymSynthetic =
+        5, /* defined by the linker in a synthetic chunk (or at RVA 0) */
+    PeSymImportData = 6,  /* __imp_X: the IAT slot */
+    PeSymImportThunk = 7, /* X: the jmp through the IAT slot */
+    PeSymLocalImport = 8; /* __imp_X for a defined X */
 
 struct PeSymbol {
     const char *name;
@@ -141,7 +138,7 @@ struct PeSymbol {
 
 /* ---------------- files ---------------- */
 
-enum PeFileKind { PeFileObject, PeFileImport };
+inline constexpr int PeFileObject = 0, PeFileImport = 1;
 
 struct PeExport {
     const char *name;        /* exported name */

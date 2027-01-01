@@ -54,7 +54,7 @@
 namespace common
 {
 
-enum { VbufferSticky = 1, VbufferFixed = 2, VbufferInline = 4 };
+inline constexpr int VbufferSticky = 1, VbufferFixed = 2, VbufferInline = 4;
 #define VBUFFER_STICKY_INIT {.flags = common::VbufferSticky}
 
 struct Buffer {

@@ -23,25 +23,28 @@
 namespace common
 {
 
-enum { VarchiveMagicSize = 8, VarchiveHeaderSize = 60 };
+inline constexpr int VarchiveMagicSize = 8, VarchiveHeaderSize = 60;
 
-enum ArchiveFormat {
+enum class ArchiveFormat : uint8_t {
     VarchiveFormatNone,    /* not an archive (or shorter than its magic) */
     VarchiveFormatRegular, /* "!<arch>\n" */
     VarchiveFormatThin,    /* "!<thin>\n" */
 };
+using enum ArchiveFormat;
 
-enum ArchiveMemberKind {
+enum class ArchiveMemberKind : uint8_t {
     VarchiveMemberSymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
     VarchiveMemberLongNames,   /* "//" */
     VarchiveMemberFile,        /* a member file */
 };
+using enum ArchiveMemberKind;
 
-enum ArchiveNameKind {
+enum class ArchiveNameKind : uint8_t {
     VarchiveNameShort, /* in the header: up to the first '/', else without trailing spaces */
     VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" or a zero byte */
     VarchiveNameBsd,  /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
+using enum ArchiveNameKind;
 
 struct ArchiveMember {
     const char *header;   /* its 60 bytes */

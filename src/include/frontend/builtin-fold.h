@@ -37,7 +37,7 @@
 #include <stdint.h>
 #include <string.h>
 
-enum VfoldOp {
+enum class VfoldOp : uint8_t {
     VfoldNone,
     /* the integer operations (vfold_integer, vfold_rotate) */
     VfoldClz,
@@ -118,6 +118,7 @@ enum VfoldOp {
     /* clang's __builtin_assume: no value, the argument not evaluated */
     VfoldAssume,
 };
+using enum VfoldOp;
 
 /* the languages that evaluate a row (VFOLD_NEITHER: a builtin that is
    implemented and folds nowhere, which is said so that clang's answer, which
@@ -129,7 +130,7 @@ enum VfoldOp {
 
 struct VfoldRow {
     const char *name;
-    uint8_t op;
+    VfoldOp op;
     uint8_t languages;
 };
 
@@ -506,8 +507,7 @@ constexpr std::array<VfoldRow, integer_builtins.size()> integer_fold_rows()
 
     for (size_t i = 0; i < rows.size(); i++)
         rows[i] = {.name = integer_builtins[i].name,
-                   .op = static_cast<uint8_t>(
-                       integer_fold_operation(integer_builtins[i].fold)),
+                   .op = integer_fold_operation(integer_builtins[i].fold),
                    .languages = VFOLD_BOTH};
     return rows;
 }
@@ -604,7 +604,7 @@ namespace frontend
 /*
  * The classification op of value, a value of format.  False when op is none.
  */
-inline bool fold_float_class(int op, common::FloatFormat format,
+inline bool fold_float_class(VfoldOp op, common::FloatFormat format,
                              common::UInt128 value, int *result)
 {
     const uint32_t is = common::float_class(format, value);
@@ -647,7 +647,7 @@ inline bool fold_float_class(int op, common::FloatFormat format,
 }
 
 /* the comparison op of two values of one format; false when op is none */
-inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
+inline bool fold_float_compare(VfoldOp op, common::UInt128 a, common::UInt128 b,
                                int *result)
 {
     /* (-1, 0, 1; 2 unordered) */
@@ -680,7 +680,7 @@ inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
 /* fmin, fmax and the *_num forms, as llvm's minnum, maxnum, minimumnum and
    maximumnum: the *_num ones ignore a signaling NaN as any other, the others
    give it quieted; -0 is below +0 */
-inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
+inline common::UInt128 fold_float_extremum(VfoldOp op, common::UInt128 a,
                                            common::UInt128 b)
 {
     const common::UInt128 sign = common::UInt128{1} << 127;
@@ -712,7 +712,7 @@ inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
  * call's type; for absolute it is the magnitude of the width-bit value read
  * as signed.
  */
-inline int vfold_integer(int op, common::UInt128 value, unsigned width,
+inline int vfold_integer(VfoldOp op, common::UInt128 value, unsigned width,
                          common::UInt128 *result)
 {
     common::UInt128 bits = vfold_mask(value, width), r = 0;
@@ -805,11 +805,8 @@ inline common::UInt128 vfold_rotate_by(common::UInt128 bits, unsigned width,
 
 /* ---- clang's __builtin_align_up, _down and is_aligned (vfold_align) ---- */
 
-enum VfoldAlignKind {
-    VfoldAlignUp,
-    VfoldAlignDown,
-    VfoldAlignIsAligned,
-};
+inline constexpr int VfoldAlignUp = 0, VfoldAlignDown = 1,
+                     VfoldAlignIsAligned = 2;
 
 /*
  * The align operation kind of an integer: modulo its width-bit type,

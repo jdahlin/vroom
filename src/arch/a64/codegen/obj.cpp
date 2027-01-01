@@ -694,11 +694,8 @@ static void a64_commit_words_add(CodegenCommitContext *context, uint32_t frag,
 }
 
 /* per label of a function with inline asm (valid if ser == rctx.ser) */
-enum {
-    A64CommitLabelNamed = 1,
-    A64CommitLabelPlaced = 2,
-    A64CommitLabelSymbolDefined = 4
-};
+static constexpr int A64CommitLabelNamed = 1, A64CommitLabelPlaced = 2,
+                     A64CommitLabelSymbolDefined = 4;
 
 static inline CodegenCommitLabel *
 a64_commit_label_state(CodegenCommitContext *context, uint32_t l)

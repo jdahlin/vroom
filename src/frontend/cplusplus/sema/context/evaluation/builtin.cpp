@@ -243,7 +243,7 @@ Evaluated Evaluator::nan_of(Expression call)
    do not have */
 struct Float128Builtin {
     const char *library;
-    uint8_t op;
+    VfoldOp op;
 };
 static constexpr std::array float128_builtins = {
     Float128Builtin{.library = "fabsf128", .op = VfoldFabs},
@@ -262,7 +262,7 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     const BuiltinDescriptor &builtin = *call.called().builtin_descriptor();
     const VfoldRow *row =
         vfold_find(builtin.spelling, strlen(builtin.spelling));
-    uint8_t op = VfoldNone;
+    VfoldOp op = VfoldNone;
     if (row && (row->languages & VFOLD_CXX))
         op = row->op;
     for (const Float128Builtin &wider : float128_builtins)
@@ -284,7 +284,7 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     case VfoldFmax:
     case VfoldFminimumNum:
     case VfoldFmaximumNum:
-        return extremum(call, static_cast<VfoldOp>(op));
+        return extremum(call, op);
     case VfoldFabs:
         return signed_magnitude(call, BuiltinId::Fabs);
     case VfoldCopysign:

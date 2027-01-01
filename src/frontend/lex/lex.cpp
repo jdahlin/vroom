@@ -502,28 +502,22 @@ static void simd_init_x86()
 
 /* ---- pass 2: tokens ------------------------------------------------- */
 
-enum {
-    LexClassOther,
-    LexClassWhitespace,
-    LexClassNewline,
-    LexClassCarriageReturn,
-    LexClassNul,
-    LexClassIdentifier,
-    LexClassLiteralPrefix,
-    LexClassDigit,
-    LexClassPunctuator,
-    LexClassSingleQuote,
-    LexClassDoubleQuote,
-    LexClassBackslash,
-    LexClassHighBit,
-};
+static constexpr int LexClassOther = 0, LexClassWhitespace = 1,
+                     LexClassNewline = 2, LexClassCarriageReturn = 3,
+                     LexClassNul = 4, LexClassIdentifier = 5,
+                     LexClassLiteralPrefix = 6, LexClassDigit = 7,
+                     LexClassPunctuator = 8, LexClassSingleQuote = 9,
+                     LexClassDoubleQuote = 10, LexClassBackslash = 11,
+                     LexClassHighBit = 12;
 
 static uint8_t byte_class_table[256];
 static uint8_t identifier_byte_table[256];
 
 /* fast path classes and punctuator table */
-enum { LexFastIdentifier, LexFastNumber, LexFastPunctuator, LexFastSlow };
-enum { LexPunctuatorAlternative = 1 << 11, LexPunctuatorSlow = 1 << 12 };
+static constexpr int LexFastIdentifier = 0, LexFastNumber = 1,
+                     LexFastPunctuator = 2, LexFastSlow = 3;
+static constexpr int LexPunctuatorAlternative = 1 << 11,
+                     LexPunctuatorSlow = 1 << 12;
 static uint8_t fast_class_table[256];
 static uint8_t
     punctuator_row_table[256]; /* row in ptab, 0 = not a punctuator */
@@ -2494,14 +2488,8 @@ int file_load_uncached(const char *path, lex::File *f)
  * READING: an I/O thread has it; READ: bytes in f.src, not lexed; LOADING:
  * a lexing thread has it; OK / MISSING: final.
  */
-enum {
-    LexCacheQueued,
-    LexCacheReading,
-    LexCacheRead,
-    LexCacheLoading,
-    LexCacheOk,
-    LexCacheMissing
-};
+static constexpr int LexCacheQueued = 0, LexCacheReading = 1, LexCacheRead = 2,
+                     LexCacheLoading = 3, LexCacheOk = 4, LexCacheMissing = 5;
 
 struct CacheEntry {
     lex::File f;
@@ -3059,7 +3047,7 @@ const lex::File *file_get(const char *path, size_t len)
  * adds contention), so a few I/O threads open and read files that will be
  * needed, and the lexing threads only lex.
  */
-enum { LexPrefetchThreads = 3 };
+static constexpr int LexPrefetchThreads = 3;
 static port::Mutex prefetch_queue_mutex = PORT_MUTEX_INIT;
 static port::Cond prefetch_queue_condition = PORT_COND_INIT;
 static lex::CacheEntry **prefetch_queue;
