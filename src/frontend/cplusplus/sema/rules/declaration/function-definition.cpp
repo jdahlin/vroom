@@ -935,6 +935,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body(
     else if (defined)
         where = defined->where();
     if (defined && waits(written, *defined)) {
+        NameLookup(context).tell_parsed(written);
         context.waiting_bodies.try_emplace(
             defined->index().hashed(),
             Context::WaitingBody{.function = *defined,

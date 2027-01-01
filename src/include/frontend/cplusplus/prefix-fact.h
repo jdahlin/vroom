@@ -12,6 +12,8 @@
  *    of functions the one chosen is told when it is chosen: by a call, or by
  *    its address (Context::uses_brought); when none is, all of them
  *  - a using-declaration that brought it is told beside it
+ *  - a template's body that waits for an instantiation is parsed by what its
+ *    names are, and not analysed: NameLookup::tell_parsed
  *  - what is given to an entity after its first declaration is `altered` or
  *    `named_again`
  *  - whatever keeps an answer to give again, in a table or on an entity, is

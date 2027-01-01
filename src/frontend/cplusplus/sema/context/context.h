@@ -1048,7 +1048,7 @@ class Context : public Diagnostics
     {
         storage.pending_members = rules;
     }
-    void watched_by(PrefixWatch &watch)
+    void watched_by(Optional<PrefixWatch &> watch)
     {
         storage.watch = watch;
     }
