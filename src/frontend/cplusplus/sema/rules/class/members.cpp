@@ -1374,8 +1374,8 @@ void MemberRules::constructor_declaration(
         auto declared =
             member_function(*meaning, meaning->type, {}, false, virtuals);
         if (declared)
-            (void)FunctionRules(rules).noreturn_declared(*meaning, {},
-                                                         *declared, true);
+            (void)FunctionRules(rules).noreturn_declared(
+                *meaning, written.attribute_specifier_seq(), *declared, true);
         if (declared)
             keep_member_declarator(context, *declared);
     }

@@ -95,6 +95,18 @@ void FlowBuilder::finish()
 
 void FlowBuilder::event(FlowEvent::Kind kind, uint32_t variable, FlowOrigin at)
 {
+    /* (a variable keeps its value from there on, unless it is declared
+       again, by a loop or a jump back: with no value in the same way) */
+    if (kind == FlowEvent::Kind::Declare)
+        pending[variable] = current;
+    else if (kind == FlowEvent::Kind::InitializeAll ||
+             pending[variable] == settled())
+        ;
+    else if (kind == FlowEvent::Kind::Initialize &&
+             pending[variable] == current)
+        pending[variable] = settled();
+    else if (kind != FlowEvent::Kind::Initialize)
+        graph.has_doubt = true;
     uint32_t made = graph.events.size();
     graph.events.push_back(
         {.kind = kind, .variable = variable, .at = at, .next = none});
@@ -122,8 +134,10 @@ uint32_t FlowBuilder::watched(uint32_t name) const
 uint32_t FlowBuilder::watch(uint32_t name)
 {
     auto [place, added] = places.try_emplace(name, graph.variables.size());
-    if (added)
+    if (added) {
         graph.variables.push_back(name);
+        pending.push_back(none);
+    }
     return place->second;
 }
 
@@ -195,6 +209,7 @@ FlowBuilder::Switch FlowBuilder::begin_switch(FlowOrigin at)
    before one statement as they are written, default or the way past it last */
 void FlowBuilder::case_label(Switch &of, FlowOrigin at, bool reached)
 {
+    jumps++;
     bool stacked =
         of.last_block == current && graph.blocks[current].first_event == none;
     uint32_t to = block();
@@ -224,6 +239,7 @@ void FlowBuilder::case_label(Switch &of, FlowOrigin at, bool reached)
 
 void FlowBuilder::default_label(Switch &of, FlowOrigin at)
 {
+    jumps++;
     of.default_block = block();
     of.default_label = at;
     jump(of.default_block);
@@ -274,6 +290,7 @@ void FlowBuilder::go_to(uint32_t label, FlowOrigin at)
 
 void FlowBuilder::label(uint32_t label)
 {
+    jumps++;
     uint32_t to = label_block(label);
     jump(to);
     enter(to);
@@ -406,6 +423,7 @@ class Uninitialized
     Uninitialized(const FlowGraph &graph, uint32_t first, FlowClient &client)
         : graph(graph), first(first), client(client)
     {
+        passed.fill(none);
     }
     void run();
 
@@ -443,6 +461,8 @@ class Uninitialized
     uint32_t count = 0;
     /* T x = x; */
     std::array<FlowOrigin, 64> self{};
+    /* the first event that passes each to a function without a value */
+    std::array<uint32_t, 64> passed{};
 };
 
 void Uninitialized::apply(const FlowEvent &event, Values &values) const
@@ -451,6 +471,8 @@ void Uninitialized::apply(const FlowEvent &event, Values &values) const
     switch (event.kind) {
     case FlowEvent::Kind::Use:
     case FlowEvent::Kind::UseInOwnInitializer:
+    case FlowEvent::Kind::PassConstReference:
+    case FlowEvent::Kind::PassConstPointer:
         return;
     case FlowEvent::Kind::SelfInitialize:
     case FlowEvent::Kind::Declare:
@@ -618,6 +640,11 @@ void Uninitialized::run()
                  event.kind == FlowEvent::Kind::UseInOwnInitializer) &&
                 bit(event))
                 read(at, e, values);
+            if ((event.kind == FlowEvent::Kind::PassConstReference ||
+                 event.kind == FlowEvent::Kind::PassConstPointer) &&
+                values.never_has(bit(event)))
+                passed[event.variable % 64] =
+                    std::min(passed[event.variable % 64], e);
             apply(event, values);
         }
     }
@@ -639,12 +666,29 @@ void Uninitialized::run()
         }
         client.used(use, {causes.data(), causes.size()});
     }
+    for (uint32_t e : passed) {
+        if (e == none)
+            continue;
+        const FlowEvent &event = graph.events[e];
+        if (found[event.variable % 64].event != none)
+            continue;
+        auto how = FlowUse::Passed::ConstPointer;
+        if (event.kind == FlowEvent::Kind::PassConstReference)
+            how = FlowUse::Passed::ConstReference;
+        client.used({.kind = FlowUse::Kind::Always,
+                     .variable = graph.variables[event.variable],
+                     .at = event.at,
+                     .passed = how},
+                    {});
+    }
 }
 
 } // namespace
 
 void flow_uninitialized(const FlowGraph &graph, FlowClient &client)
 {
+    if (!graph.has_doubt)
+        return;
     for (uint32_t at = 0; at < graph.variables.size(); at += 64)
         Uninitialized(graph, at, client).run();
 }

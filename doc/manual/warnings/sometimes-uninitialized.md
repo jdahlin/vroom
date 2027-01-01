@@ -44,8 +44,8 @@ int size(int large) {
 
 Don't add `= 0` only to quiet the message. If zero isn't a sensible answer, you've hidden the bug from the compiler too.
 
-When no path sets the variable, the name is [`-Wuninitialized`](uninitialized.md).
+When no path sets the variable, the name is [`-Wuninitialized`](uninitialized.md). When `v++` can't name the condition, it's [`-Wconditional-uninitialized`](conditional-uninitialized.md).
 
 ## Turn it on or off
 
-In C, `-Wall` turns it on, or `-Wsometimes-uninitialized` alone. `-Wno-sometimes-uninitialized` turns it off. In C++, `v++` doesn't give it yet.
+`-Wall` turns it on, or `-Wsometimes-uninitialized` alone. `-Wno-sometimes-uninitialized` turns it off.

@@ -181,6 +181,8 @@ struct AttributeEffects {
     /* [ext:clang_c11_noreturn]: _Noreturn among the declaration's
        specifiers */
     SyntaxElement noreturn;
+    /* ... and [ext:gnu_attributes] __attribute__((noreturn)) */
+    bool vendor_noreturn = false;
     /* a thread-safety attribute's arguments, where it is a variable's */
     SyntaxElement locks;
     bool returns_lock = false;
@@ -250,6 +252,7 @@ struct AttributeEffects {
         if (other.object_size)
             object_size = other.object_size;
         nonnull |= other.nonnull;
+        vendor_noreturn = vendor_noreturn || other.vendor_noreturn;
         alignments |= other.alignments;
         for (uint32_t i = 0; i < other.diagnose_count; i++)
             add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);

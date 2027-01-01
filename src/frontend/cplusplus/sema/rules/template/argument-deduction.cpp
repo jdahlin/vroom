@@ -2228,6 +2228,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        definition alone */
     if (!own && pattern.is_deleted())
         made.mark_deleted(context, pattern.deleted_message());
+    if (!own && pattern.is_noreturn())
+        made.mark_noreturn(context);
     /* [temp.deduct]/8: an explicit-specifier invalid with the arguments
        fails the deduction */
     {

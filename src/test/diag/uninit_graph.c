@@ -23,3 +23,6 @@ int b9(int c) { void *l = &&out; int x; if (c) goto *l; x = 1; out: return x; }
 int c1(int c) { int x; asm goto("" : : : : out); x = 1; out: return x; }
 int c2(int c) { int x; int y = c > 2 ? (x = 3) : 4; return x + y; }
 int c3(int c) { int x; while (1) { if (c) { x = 1; break; } if (g(c)) break; } return x; }
+int jump_past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }

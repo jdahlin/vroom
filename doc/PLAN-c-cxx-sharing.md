@@ -100,6 +100,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | x86-64's SSE2 shuffles, shifts, conversions and comparisons: 19 more rows of `x86_instructions`, instead of an expression in each front end.  A shift by a count is one instruction; `x86-operators` folds the shuffle that keeps the order and the shift that leaves nothing | −403 | 357.8 to 357.9 (34.0 ms, 33.9 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (117 ms, 116 ms; 54 MB, 54 MB) |
 | What was left of the builtins: C's library functions from the generated table, `__builtin_dump_struct`'s formats (`frontend/dump-formats.h`), add with carry, and C's rotations and counts of a `_BitInt` as bodies; functions and record flags nothing used | −1,000 | 357.9 to 357.8 (32.5 ms, 32.5 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (112 ms, 112 ms; 55 MB, 55 MB) |
 | The checks of a `printf` format: one reader (`c/format-string.cpp`) and clang's rule for what a conversion expects as code (`c/format-conversion.cpp`), instead of a generated table of arm64's answers and its generator.  C checks on every target, C++ for the first time | see below | 418.8 to 418.9 (development build) | 1,739.1 to 1,741.2 (development build) |
+| `-Wreturn-type`, `-Winvalid-noreturn` and the warnings of uninitialized variables: one control-flow graph and its two solvers (`frontend/flow.h`), a walk for each tree.  C had three passes with a walk each; C++ had none of the warnings | see below | 418.9 to 403.8 (development build; `-Wall` 454.2 to 436.7) | 1,741.0 to 1,744.6 (development build; `-Wall` 1,746.8 to 1,849) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -132,6 +133,13 @@ between two copies of one binary.
 
 Of 112,000 conversions and arguments (ten targets and languages) two are
 unlike clang's: an unsigned enumeration with `%lc` or `%wc` in macOS's C++.
+
+The flow warnings of C++ cost 0.1 % of the standard headers and 0.3 % of
+Stockfish with `-Wall`.  SQLite's 5.9 % is its C: 925 of its 2,554 functions
+declare a variable and give it a value later, in more than one place.  The rest
+are not walked (`FindUnset`).  Of the 4,758 files of `test/cxx/run` nine
+differ from clang, none in `-Wreturn-type`: clang's checks of references,
+fields and constructors under the same names, and the order in two macros.
 
 ## Left
 

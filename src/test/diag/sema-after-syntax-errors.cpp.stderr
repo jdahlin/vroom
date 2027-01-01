@@ -1,6 +1,9 @@
 sema-after-syntax-errors.cpp:5:7: error: expected ';' after the expression ([stmt.expr])
     5 |     1u: return n;
       |       ^
+sema-after-syntax-errors.cpp:6:1: warning: non-void function does not return a value [-Wreturn-type]
+    6 | }
+      | ^
 sema-after-syntax-errors.cpp:8:40: warning: division by zero is undefined [-Wdivision-by-zero]
     8 | constexpr int divide(int a) { return a / 0; }
       |                                        ^
@@ -24,4 +27,4 @@ sema-after-syntax-errors.cpp:31:9: error: assigning to 'const int *(*)[]' from '
 sema-after-syntax-errors.cpp:37:8: error: definition or redeclaration of 'global' cannot name the global scope [namespace.memdef]
    37 | void ::global(int) {}
       |        ^
-1 warning and 6 errors generated.
+2 warnings and 6 errors generated.

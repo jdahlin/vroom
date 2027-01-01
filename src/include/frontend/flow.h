@@ -53,6 +53,10 @@ struct FlowEvent {
         Use,
         /* in the variable's own initializer */
         UseInOwnInitializer,
+        /* passed to a function that may only read it: no use, and no
+           initialization either */
+        PassConstReference,
+        PassConstPointer,
         /* T x = x; alone: no use, and x stays without a value */
         SelfInitialize,
         Declare,
@@ -101,6 +105,9 @@ struct FlowGraph {
     common::Owned<common::vector<uint32_t>> variables;
     /* where the body ends */
     uint32_t last = 0;
+    /* whether a variable is used otherwise than after it was given a value
+       in the same block as it was declared in: there is nothing to solve */
+    bool has_doubt = false;
 };
 
 class FlowBuilder
@@ -181,6 +188,15 @@ class FlowBuilder
     uint32_t edge(uint32_t from, uint32_t to, FlowOrigin label = 0);
     uint32_t label_block(uint32_t label);
     common::Owned<common::unordered_map<uint32_t, uint32_t>> labels, places;
+    /* of each variable, the block it was declared in, until it has a value
+       there: then settled(), up to a label, where a jump may have passed
+       its declaration */
+    common::Owned<common::vector<uint32_t>> pending;
+    uint32_t jumps = 0;
+    uint32_t settled() const
+    {
+        return UINT32_MAX - 1 - jumps;
+    }
 };
 
 /* clang's CheckFallThrough: whether control reaches the body's end */
@@ -213,6 +229,10 @@ struct FlowUse {
     uint32_t variable = 0;
     FlowOrigin at = 0;
     bool in_own_initializer = false;
+    /* never given a value, and passed so to a function: of a variable
+       that nothing else uses */
+    enum class Passed : uint8_t { No, ConstReference, ConstPointer };
+    Passed passed = Passed::No;
 };
 
 class FlowClient

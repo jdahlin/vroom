@@ -1,0 +1,4 @@
+cxx-return-destructors.cpp:8:49: warning: non-void function does not return a value in all control paths [-Wreturn-type]
+    8 | int y(bool b) { b ? (void)0 : (void)(U() << 1); }
+      |                                                 ^
+1 warning generated.

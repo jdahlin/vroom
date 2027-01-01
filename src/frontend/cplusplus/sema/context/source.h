@@ -217,6 +217,17 @@ class SourceReader
     {
         return at;
     }
+    /* whether the name at `at` begins a statement `name = ...` after another
+       statement or the block's { */
+    bool assigned_by_statement(Location at) const;
+    /* whether a ; is between the two places */
+    bool ends_statement(Location from, Location to) const;
+    /* the token after that at `at`, in the same file: where its name ends, as
+       declarators are written */
+    static Location following(Location at)
+    {
+        return Location(at.token + 1);
+    }
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */

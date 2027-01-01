@@ -13,6 +13,7 @@ import :rules_declaration;
 
 extern "C++" {
 #include "assembly-checks.h"
+#include "flow-warnings.h"
 #include "range-for.h"
 #include "statements.h"
 #include "thread-safety.h"

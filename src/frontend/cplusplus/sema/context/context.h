@@ -1634,6 +1634,8 @@ class Context : public Diagnostics
        it is complete, in its declarator's function parameter scope, `object`
        the type of `*this` there */
     OwnedArray<LockAttribute> lock_attributes;
+    /* checks_uninitialized() */
+    bool uninitialized_asked = false, uninitialized_checked = false;
     OwnedArray<LockAttribute::Named> named_locks;
     struct DeferredDiagnosis {
         EnableIfIndex condition;
@@ -3001,6 +3003,26 @@ class Context : public Diagnostics
     {
         return reads_lock_attributes() && enables("thread-safety-analysis");
     }
+    /* [impl.clang] whether a warning of the -Wuninitialized family is on,
+       asked once: functions are not followed otherwise */
+    bool checks_uninitialized()
+    {
+        if (!uninitialized_asked) {
+            uninitialized_asked = true;
+            uninitialized_checked = enables("uninitialized") ||
+                                    enables("sometimes-uninitialized") ||
+                                    enables("conditional-uninitialized") ||
+                                    enables("uninitialized-const-reference") ||
+                                    enables("uninitialized-const-pointer");
+        }
+        return uninitialized_checked;
+    }
+    /* `variable`, without an initializer, is named by the token `at`:
+       Variable::is_assigned_first */
+    void followed_name(Variable variable, Location at);
+    /* ... the last one found to be, and where: its own value may name it */
+    Optional<Variable> last_assigned;
+    Optional<Location> last_assigned_at;
     LockAttributes keep_lock_attribute(const LockAttribute &made);
     CheckedSpan<const LockAttribute> lock_attributes_of(Declaration d) const;
     CheckedSpan<const LockAttribute::Named>

@@ -462,6 +462,24 @@ Location SourceReader::last_location(SyntaxRef written) const
     return Location(written.end_token() - 1);
 }
 
+bool SourceReader::assigned_by_statement(Location at) const
+{
+    if (tokens[at.token + 1].op_or_punc != PreprocessingOpOrPunc::Equal)
+        return false;
+    PreprocessingOpOrPunc before = tokens[at.token - 1].op_or_punc;
+    return before == PreprocessingOpOrPunc::Semicolon ||
+           before == PreprocessingOpOrPunc::LeftBrace ||
+           before == PreprocessingOpOrPunc::RightBrace;
+}
+
+bool SourceReader::ends_statement(Location from, Location to) const
+{
+    for (TokenIndex at = from.token; at < to.token; at = at + 1)
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::Semicolon)
+            return true;
+    return false;
+}
+
 Location SourceReader::closing_brace(Location open) const
 {
     TokenIndex at = open.token;

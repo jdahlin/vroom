@@ -1,0 +1,53 @@
+cxx-return-flow.cpp:9:22: warning: variable 'x' is uninitialized when passed as a const reference argument here [-Wuninitialized-const-reference]
+    9 | void h() { int x; cr(x); cp(&x); }
+      |                      ^
+cxx-return-flow.cpp:10:43: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   10 | void h2() { int x; cp(&x); cr(x); int y = x; }
+      |                  -                        ^
+      |                  |
+      |                  initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:10:18: note: initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:11:41: warning: variable 'p' is uninitialized when used here [-Wuninitialized]
+   11 | void h3() { int x[3]; cp(x); int *p; cp(p); int *q; cpp2(&q); }
+      |                                    -    ^
+      |                                    |
+      |                                    initialize the variable 'p' to silence this warning
+cxx-return-flow.cpp:11:36: note: initialize the variable 'p' to silence this warning
+cxx-return-flow.cpp:11:59: warning: variable 'q' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+   11 | void h3() { int x[3]; cp(x); int *p; cp(p); int *q; cpp2(&q); }
+      |                                                           ^
+cxx-return-flow.cpp:14:26: warning: variable 'x' is uninitialized when passed as a const reference argument here [-Wuninitialized-const-reference]
+   14 | void j(M m) { int x; m.m(x); int y; m << y; int z; M::s(&z); }
+      |                          ^
+cxx-return-flow.cpp:14:42: warning: variable 'y' is uninitialized when passed as a const reference argument here [-Wuninitialized-const-reference]
+   14 | void j(M m) { int x; m.m(x); int y; m << y; int z; M::s(&z); }
+      |                                          ^
+cxx-return-flow.cpp:14:58: warning: variable 'z' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+   14 | void j(M m) { int x; m.m(x); int y; m << y; int z; M::s(&z); }
+      |                                                          ^
+cxx-return-flow.cpp:16:5: warning: variable 'x' is used uninitialized whenever function 'l' is called [-Wsometimes-uninitialized]
+   16 | int l(int c) { int x; do { g(x); x = 1; } while (c); return 0; }
+      |     ^               -        - uninitialized use occurs here
+      |                     |
+      |                     initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:16:30: note: uninitialized use occurs here
+cxx-return-flow.cpp:16:21: note: initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:17:47: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   17 | int m(int c) { int x; switch (c) { default: g(x); } return 0; }
+      |                     -                         ^
+      |                     |
+      |                     initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:17:21: note: initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:18:50: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   18 | int n(int c) { for (;;) { int x; if (c) break; g(x); x = 1; } return 0; }
+      |                                -                 ^
+      |                                |
+      |                                initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:18:32: note: initialize the variable 'x' to silence this warning
+cxx-return-flow.cpp:26:21: warning: variable 'v' is uninitialized when used here [-Wuninitialized]
+   26 | G f() { G v; return v; }
+      |           -         ^
+      |           |
+      |           variable 'v' is declared here
+cxx-return-flow.cpp:26:11: note: variable 'v' is declared here
+11 warnings generated.

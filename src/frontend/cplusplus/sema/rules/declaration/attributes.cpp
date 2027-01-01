@@ -1630,6 +1630,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
         if (effects && token.names("nonnull"))
             effects->nonnull |= nonnull_indices(context, a.arguments);
+        if (effects && token.names("noreturn") &&
+            token.scope != Namespace::None)
+            effects->vendor_noreturn = effects->symbol.advice.noreturn = true;
         if (effects && token.names("alloc_align") && a.arguments)
             effects->alignments |= nonnull_indices(context, a.arguments);
         if (effects && (token.names("maybe_unused") || token.names("unused")))

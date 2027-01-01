@@ -246,10 +246,13 @@ struct UseAdvice {
        but is discouraged for some reason" */
     bool deprecated = false;
     Optional<Name> deprecated_message;
+    /* [ext:gnu_attributes] noreturn, of a variable or member: a call through
+       the pointer (clang: a part of its type) */
+    bool noreturn = false;
 
     bool any() const
     {
-        return object || maybe_unused || deprecated ||
+        return object || noreturn || maybe_unused || deprecated ||
                discard != Discard::Unsaid || purity != Purity::Unsaid ||
                format.format != 0;
     }
@@ -264,6 +267,7 @@ struct UseAdvice {
             format = other.format;
         object = object || other.object;
         maybe_unused = maybe_unused || other.maybe_unused;
+        noreturn = noreturn || other.noreturn;
         if (other.deprecated) {
             deprecated = true;
             deprecated_message = other.deprecated_message;

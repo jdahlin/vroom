@@ -1124,6 +1124,7 @@ void Context::initialize_variable(Variable variable, Expression initializer)
     Storage::VariableRecord &record =
         storage.variables[d.detail.variable_record()];
     record.initializer = initializer.index();
+    record.names_itself = record.referenced;
     if ((variable.is_potentially_constant() ||
          variable.type().as_reference()) &&
         variable.scope().is_templated() && initializer.is_value_dependent())
@@ -2683,6 +2684,23 @@ void Context::reference(Variable variable)
         .variables[storage.declarations[variable.index()]
                        .detail.variable_record()]
         .referenced = true;
+}
+
+void Context::followed_name(Variable variable, Location at)
+{
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    if (!record.referenced) {
+        if (!assigned_by_statement(at) || !(variable.scope() == scope()))
+            return;
+        record.assigned_first = true;
+        last_assigned = variable;
+        last_assigned_at = at;
+    } else if (last_assigned && *last_assigned == variable) {
+        if (!ends_statement(*last_assigned_at, at))
+            record.assigned_first = false;
+        last_assigned = none_value;
+    }
 }
 
 void Context::local_declared(Variable variable)

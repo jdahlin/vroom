@@ -129,4 +129,29 @@ uninit_graph.c:25:22: note: initialize the variable 'x' to silence this warning
    25 | int c3(int c) { int x; while (1) { if (c) { x = 1; break; } if (g(c)) break; } return x; }
       |                      ^
       |                       = 0
-16 warnings generated.
+uninit_graph.c:26:28: warning: variable 'x' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
+   26 | int jump_past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+      |                        ----^--------                                 - uninitialized use occurs here
+      |                        |
+      |                        remove the 'if' if its condition is always false
+uninit_graph.c:26:70: note: uninitialized use occurs here
+uninit_graph.c:26:24: note: remove the 'if' if its condition is always false
+uninit_graph.c:26:44: note: initialize the variable 'x' to silence this warning
+   26 | int jump_past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+      |                                            ^
+      |                                             = 0
+uninit_graph.c:27:66: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   27 | int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+      |                                                                  ^
+uninit_graph.c:27:42: note: initialize the variable 'x' to silence this warning
+   27 | int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+      |                                          ^
+      |                                           = 0
+uninit_graph.c:28:56: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+   28 | int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }
+      |                                                        ^
+uninit_graph.c:28:36: note: initialize the variable 'x' to silence this warning
+   28 | int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }
+      |                                    ^
+      |                                     = 0
+19 warnings generated.

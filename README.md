@@ -124,7 +124,7 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-fmodules` | ❌ | |
 | **Warnings** | | |
 | `-Wall`, `-Wextra`, `-Weverything` in C | 🟡 | many of clang's warnings, but not `-Wsign-compare` |
-| the same in C++ | ❌ | a few warnings that are on by default, and no more with these options |
+| the same in C++ | 🟡 | a few: `-Wformat`, `-Wuninitialized` and some that are on by default |
 | `-Werror`, `-Werror=NAME`, `-w` | ✅ | for the warnings there are |
 | **Objects and linking** | | |
 | `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | |

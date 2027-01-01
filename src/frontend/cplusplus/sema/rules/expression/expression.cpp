@@ -429,6 +429,10 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
             !type.as_pack_expansion()) {
             auto class_ = type.as_class();
             if (!class_ || !class_->specialization()) {
+                if (!class_ && context.checks_uninitialized() &&
+                    !variable->initializer())
+                    context.followed_name(*variable,
+                                          context.location(identifier));
                 context.reference(*variable);
                 return new (context) VariableName(identifier, *variable, type);
             }

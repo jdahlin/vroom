@@ -1161,6 +1161,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
                              identifier_length(c->labels[l].name),
                              identifier_string(c->labels[l].name));
             s = 0;
+            c->uv_any |= (c->uv_any & 1) << 3; /* (as a goto) */
             n = statement_new(c, AstNodeKind::Label, loc, l, 0, s);
             c->labels[l].defined = n;
             return n;

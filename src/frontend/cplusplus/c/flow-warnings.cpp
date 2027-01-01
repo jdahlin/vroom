@@ -358,20 +358,37 @@ void BodyFlow::logical(const Node *x, uint32_t e, uint32_t yes, uint32_t no)
     value(x->b);
 }
 
+/* &v for a pointer-to-const parameter: neither a use nor an initialization
+   (-Wuninitialized-const-pointer) */
 void BodyFlow::arguments(const Node *x)
 {
+    AstQualifiedType called = canon(c, node_at(c, x->a)->ty);
+    if (type_kind(c, called) == AstTypeKind::Pointer)
+        called = canon(c, type_at(c, called)->base);
+    uint32_t parameters = 0;
+    if (type_kind(c, called) == AstTypeKind::Function)
+        parameters = type_at(c, called)->n;
     for (uint32_t i = 0; i < x->c; i++) {
-        uint32_t a = c->lists[x->b + i];
-
-        /* &v for a pointer-to-const parameter: neither a use nor an initialization */
-        if (node_at(c, a)->op == AstNodeKind::Cast &&
-            node_at(c, node_at(c, a)->a)->op == AstNodeKind::Address &&
-            is_variable(node_at(c, node_at(c, a)->a)->a) &&
-            type_kind(c, node_at(c, a)->ty) == AstTypeKind::Pointer &&
-            (ast_type_qualifiers(type_at(c, node_at(c, a)->ty)->base) &
-             AstQualifierConst))
+        uint32_t a = c->lists[x->b + i], of = a;
+        while (node_at(c, of)->op == AstNodeKind::Cast)
+            of = node_at(c, of)->a;
+        bool is_const = false;
+        if (i < parameters && node_at(c, of)->op == AstNodeKind::Address &&
+            is_variable(node_at(c, of)->a)) {
+            AstQualifiedType to =
+                canon(c, c->types.params[type_at(c, called)->aux + i]);
+            is_const =
+                type_kind(c, to) == AstTypeKind::Pointer &&
+                (ast_type_qualifiers(type_at(c, to)->base) & AstQualifierConst);
+        }
+        if (!is_const) {
+            value(a);
             continue;
-        value(a);
+        }
+        uint32_t named = node_at(c, of)->a;
+        uint32_t v = flow.watched(node_at(c, named)->a);
+        if (variables && v != FlowBlock::none)
+            flow.event(FlowEvent::Kind::PassConstPointer, v, named);
     }
 }
 
@@ -1090,6 +1107,14 @@ void UninitializedReport::used(const FlowUse &use,
     diag::Span name = {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)};
     bool shown = false;
 
+    if (use.passed == FlowUse::Passed::ConstPointer) {
+        report_warning(c, "uninitialized-const-pointer", false,
+                       sometimes_groups, loc, common::vspan(&range, 1), {},
+                       "variable '%.*s' is uninitialized when passed as a "
+                       "const pointer argument here",
+                       identifier_length(y->name), identifier_string(y->name));
+        return;
+    }
     if (use.in_own_initializer && use.kind != FlowUse::Kind::Maybe) {
         std::array<diag::Span, 2> r = {{name, range}};
 
@@ -1147,6 +1172,8 @@ bool uninitialized_is_wanted(const Context *c)
            diag::warning_state(d, "sometimes-uninitialized", false,
                                sometimes_groups) ||
            diag::warning_state(d, "conditional-uninitialized", false, {}) ||
+           diag::warning_state(d, "uninitialized-const-pointer", false,
+                               sometimes_groups) ||
            diag::pragma_active(d);
 }
 

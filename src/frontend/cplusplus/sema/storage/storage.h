@@ -1396,6 +1396,10 @@ struct Storage {
         bool directly_initialized = false;
         /* Variable::is_referenced */
         bool referenced = false;
+        /* Variable::is_assigned_first */
+        bool assigned_first = false;
+        /* Variable::names_itself */
+        bool names_itself = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
