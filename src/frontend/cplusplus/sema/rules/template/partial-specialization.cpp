@@ -501,13 +501,18 @@ static Checked parameters_deducible(
    that does not define it declares the earlier one again */
 static Analysed<Optional<Template>>
 earlier_partial(Context &context, SimpleTemplateId id, Template of,
-                Type specialized,
+                Type specialized, CheckedSpan<const TemplateArgument> arguments,
                 const ScratchFrame<TemplateParameter> &parameters,
                 const TemplateConstraints &constraints, bool defines)
 {
     for (Optional<Template> earlier = of.first_partial(); earlier;
          earlier = earlier->next_partial())
-        if (TemplateRules(context).equivalent(
+        if (!plainly_different(
+                context,
+                context.specialization(
+                    *earlier->partial_of()->as_dependent_specialization()),
+                arguments) &&
+            TemplateRules(context).equivalent(
                 *earlier->partial_of(), specialized) == Equivalence::Same) {
             /* ([temp.over.link]/6: other constraints, another template) */
             Equivalence same = TemplateRules(context).equivalent(
@@ -612,8 +617,9 @@ Analysed<Template> SpecializationRules::partial_specialization(
                                                parameters, kind);
         !deduced)
         return deduced.failure();
-    auto earlier = earlier_partial(context, id, of, specialized, parameters,
-                                   constraints, defines);
+    auto earlier =
+        earlier_partial(context, id, of, specialized, arguments.span(),
+                        parameters, constraints, defines);
     if (!earlier)
         return earlier.failure();
     if (*earlier)
@@ -825,6 +831,8 @@ TemplateRules::partial_matches(Template of, Template partial,
     SpecializationIndex written =
         *partial.partial_of()->as_dependent_specialization();
     Specialization pattern = context.specialization(written);
+    if (plainly_different(context, pattern, actual))
+        return false;
     Restore<uint16_t> of_partial(depth, partial.depth());
     /* ([temp.deduct]/8: access is part of the answer) */
     ImmediateAccess immediate(context);

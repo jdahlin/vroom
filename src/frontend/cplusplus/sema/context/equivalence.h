@@ -16,6 +16,11 @@ namespace cplusplus::sema
 Equivalence both(Equivalence a, Equivalence b);
 Equivalence equivalent(const Context &context, Type a, Type b);
 Equivalence equivalent(const Context &context, Expression a, Expression b);
+/* whether two arguments in the same place are values, or types that are not
+   dependent, and differ: asked of each specialization of a template before
+   anything that costs */
+bool plainly_different(const Context &context, Specialization a,
+                       CheckedSpan<const TemplateArgument> b);
 Equivalence equivalent(const Context &context, TemplateArgument a,
                        TemplateArgument b);
 

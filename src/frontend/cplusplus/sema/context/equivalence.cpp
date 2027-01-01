@@ -13,6 +13,7 @@
  */
 module;
 
+#include <algorithm>
 #include <stdint.h>
 
 module cplusplus;
@@ -468,10 +469,40 @@ static Equivalence equivalent_arguments(const Context &context,
     if (a.argument_count() != b.argument_count())
         return Equivalence::Different;
     Equivalence result = Equivalence::Same;
-    for (uint32_t i = 0; i < a.argument_count(); i++)
+    for (uint32_t i = 0;
+         i < a.argument_count() && result != Equivalence::Different; i++)
         result =
             both(result, equivalent(context, a.argument(i), b.argument(i)));
     return result;
+}
+
+static bool plainly_different(const Context &context, TemplateArgument a,
+                              TemplateArgument b)
+{
+    if (a.kind != b.kind)
+        return false;
+    if (a.kind == TemplateArgumentKind::Value)
+        return a.kept() != b.kept();
+    return a.kind == TemplateArgumentKind::Type && !(a.type == b.type) &&
+           !context.bound_type(a.type).is_dependent() &&
+           !context.bound_type(b.type).is_dependent();
+}
+
+bool plainly_different(const Context &context, Specialization a,
+                       CheckedSpan<const TemplateArgument> b)
+{
+    uint32_t count =
+        std::min(a.argument_count(), static_cast<uint32_t>(b.size()));
+    for (uint32_t i = 0; i < count; i++) {
+        TemplateArgument mine = a.argument(i);
+        /* (after an expansion, an argument's place in the other list is not
+           known) */
+        if (mine.expansion || b[i].expansion)
+            return false;
+        if (plainly_different(context, mine, b[i]))
+            return true;
+    }
+    return false;
 }
 
 Optional<TemplateParameterPosition> bare_parameter(const Context &context,
