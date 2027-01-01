@@ -1,0 +1,676 @@
+// -*- C++ -*-
+// <future> [future.syn].
+//
+// A promise and its futures share a __future_state.  All of it that does not depend on the type of the value is in
+// libv++.a; a header adds the place of the value, and for a task its function.
+#pragma once
+#include <__v/thread.h>
+#include <system_error>
+
+namespace std
+{
+inline namespace __v1
+{
+
+enum class future_errc {
+    broken_promise = 1,
+    future_already_retrieved,
+    promise_already_satisfied,
+    no_state
+};
+template <> struct is_error_code_enum<future_errc> : true_type {};
+const error_category &future_category() noexcept;
+inline error_code make_error_code(future_errc __e) noexcept
+{
+    return error_code(static_cast<int>(__e), __v1::future_category());
+}
+inline error_condition make_error_condition(future_errc __e) noexcept
+{
+    return error_condition(static_cast<int>(__e), __v1::future_category());
+}
+class future_error : public logic_error
+{
+    error_code __c;
+
+  public:
+    explicit future_error(future_errc);
+    ~future_error() noexcept override;
+    const error_code &code() const noexcept
+    {
+        return __c;
+    }
+};
+[[noreturn]] void __throw_future_error(future_errc);
+
+enum class launch { async = 1, deferred = 2 };
+constexpr launch operator&(launch __x, launch __y) noexcept
+{
+    return static_cast<launch>(static_cast<int>(__x) & static_cast<int>(__y));
+}
+constexpr launch operator|(launch __x, launch __y) noexcept
+{
+    return static_cast<launch>(static_cast<int>(__x) | static_cast<int>(__y));
+}
+constexpr launch operator^(launch __x, launch __y) noexcept
+{
+    return static_cast<launch>(static_cast<int>(__x) ^ static_cast<int>(__y));
+}
+constexpr launch operator~(launch __x) noexcept
+{
+    return static_cast<launch>(~static_cast<int>(__x) & 3);
+}
+constexpr launch &operator&=(launch &__x, launch __y) noexcept
+{
+    return __x = __x & __y;
+}
+constexpr launch &operator|=(launch &__x, launch __y) noexcept
+{
+    return __x = __x | __y;
+}
+constexpr launch &operator^=(launch &__x, launch __y) noexcept
+{
+    return __x = __x ^ __y;
+}
+enum class future_status { ready, timeout, deferred };
+
+// ---- [futures.state] ----
+
+class __future_state
+{
+    unsigned __owners = 1;
+    unsigned __ready = 0; // 1: the result can be read, 2: not, and somebody waits
+    mutex __m;            // of __has and the making of the value
+    bool __taken = false; // a future was made of it
+    exception_ptr __e;
+
+    void __publish() noexcept;
+    friend struct __at_thread_exit;
+
+  protected:
+    bool __has = false;       // a value or an exception, perhaps not ready yet
+    bool __has_value = false; // ... and it is a value
+    bool __deferred = false;  // __run is left to the first who waits
+    bool __in_thread = false; // __run has a thread of its own
+
+    // the end of the last owner; what made the object ends it
+    virtual void __end() noexcept = 0;
+
+  public:
+    __future_state() noexcept = default;
+    __future_state(const __future_state &) = delete;
+    __future_state &operator=(const __future_state &) = delete;
+    virtual ~__future_state();
+    // of a task: makes the value, or leaves the exception
+    virtual void __run();
+
+    void __share() noexcept
+    {
+        __atomic_fetch_add(&__owners, 1, __ATOMIC_RELAXED);
+    }
+    void __release() noexcept;
+    bool __is_only_owner() const noexcept
+    {
+        return __atomic_load_n(&__owners, __ATOMIC_ACQUIRE) == 1;
+    }
+    // a future is made: an error the second time
+    void __take();
+    // between the two the caller makes the value; an exception of it goes to __give_up
+    void __begin(bool __at_exit);
+    void __give_up() noexcept;
+    void __finish(bool __at_exit) noexcept;
+    void __fail(exception_ptr, bool __at_exit);
+    // the promise ends: who waits is told, if there is nothing to read
+    void __abandon() noexcept;
+    void __wait();
+    future_status __wait_for(long __ns);
+    // waits, and throws the exception if that is the result
+    void __wait_result();
+    // of std::async: runs in the thread, or is deferred
+    void __start(thread &, launch);
+};
+
+// what is kept of a result: the value, the address of a reference, or nothing
+struct __no_result {};
+template <class _Rp>
+using __kept = conditional_t<__is_lvalue_reference(_Rp),
+                             __remove_reference_t(_Rp) *,
+                             conditional_t<__is_void(_Rp), __no_result, _Rp>>;
+
+// between __begin and __finish
+class __result_guard
+{
+    __future_state *__s;
+
+  public:
+    explicit __result_guard(__future_state *__x, bool __at_exit) : __s(__x)
+    {
+        __x->__begin(__at_exit);
+    }
+    ~__result_guard()
+    {
+        if (__s)
+            __s->__give_up();
+    }
+    void __finish(bool __at_exit) noexcept
+    {
+        __future_state *const __x = __s;
+        __s = nullptr;
+        __x->__finish(__at_exit);
+    }
+};
+
+template <class _Rp> class __future_result : public __future_state
+{
+    union {
+        __kept<_Rp> __v;
+    };
+
+  protected:
+    void __end() noexcept override
+    {
+        delete this;
+    }
+
+  public:
+    __future_result() noexcept
+    {
+    }
+    ~__future_result() override
+    {
+        if constexpr (!__is_trivially_destructible(__kept<_Rp>))
+            if (__has_value)
+                __v.~__kept<_Rp>();
+    }
+    template <class... _Args> void __set(bool __at_exit, _Args &&...__args)
+    {
+        __result_guard __g(this, __at_exit);
+        ::new (static_cast<void *>(__builtin_addressof(__v)))
+            __kept<_Rp>(static_cast<_Args &&>(__args)...);
+        __has_value = true;
+        __g.__finish(__at_exit);
+    }
+    __kept<_Rp> &__get()
+    {
+        __wait_result();
+        return __v;
+    }
+    // the result of the call, or its exception
+    template <class _Fn, class... _Args>
+    void __set_call(bool __at_exit, _Fn &&__fn, _Args &&...__args)
+    {
+#if __cpp_exceptions
+        try {
+#endif
+            if constexpr (__is_void(_Rp)) {
+                __builtin_invoke(static_cast<_Fn &&>(__fn),
+                                 static_cast<_Args &&>(__args)...);
+                __set(__at_exit);
+            } else if constexpr (__is_lvalue_reference(_Rp)) {
+                _Rp __r = __builtin_invoke(static_cast<_Fn &&>(__fn),
+                                           static_cast<_Args &&>(__args)...);
+                __set(__at_exit, __builtin_addressof(__r));
+            } else {
+                __set(__at_exit, __builtin_invoke(static_cast<_Fn &&>(__fn),
+                                                  static_cast<_Args &&>(
+                                                      __args)...));
+            }
+#if __cpp_exceptions
+        } catch (...) {
+            __fail(std::current_exception(), __at_exit);
+        }
+#endif
+    }
+};
+template <class _Rp, class _Al>
+class __allocated_result final : public __future_result<_Rp>
+{
+    using _Mine =
+        typename allocator_traits<_Al>::template rebind_alloc<__allocated_result>;
+    [[__no_unique_address__]] _Mine __a;
+
+    void __end() noexcept override
+    {
+        _Mine __b(static_cast<_Mine &&>(__a));
+        this->~__allocated_result();
+        __b.deallocate(
+            pointer_traits<typename allocator_traits<_Mine>::pointer>::
+                pointer_to(*this),
+            1);
+    }
+
+  public:
+    explicit __allocated_result(const _Mine &__b) : __a(__b)
+    {
+    }
+    static __future_result<_Rp> *__make(const _Al &__b)
+    {
+        _Mine __c(__b);
+        auto __p = __c.allocate(1);
+        return ::new (static_cast<void *>(__builtin_addressof(*__p)))
+            __allocated_result(__c);
+    }
+};
+
+// an owner of a state, with the errors of having none
+class __future_base
+{
+  protected:
+    __future_state *__s = nullptr;
+
+    __future_base() noexcept = default;
+    explicit __future_base(__future_state *__x) noexcept : __s(__x)
+    {
+    }
+    __future_base(const __future_base &__x) noexcept : __s(__x.__s)
+    {
+        if (__s)
+            __s->__share();
+    }
+    __future_base(__future_base &&__x) noexcept : __s(__x.__s)
+    {
+        __x.__s = nullptr;
+    }
+    __future_base &operator=(__future_base __x) noexcept
+    {
+        __swap(__x);
+        return *this;
+    }
+    ~__future_base()
+    {
+        if (__s)
+            __s->__release();
+    }
+    void __swap(__future_base &__x) noexcept
+    {
+        __future_state *const __old = __s;
+        __s = __x.__s;
+        __x.__s = __old;
+    }
+    __future_state *__state() const
+    {
+        if (!__s)
+            __v1::__throw_future_error(future_errc::no_state);
+        return __s;
+    }
+};
+
+// what both kinds of future have
+class __waiting : public __future_base
+{
+  protected:
+    using __future_base::__future_base;
+    __waiting() noexcept = default;
+
+  public:
+    bool valid() const noexcept
+    {
+        return __s;
+    }
+    void wait() const
+    {
+        __state()->__wait();
+    }
+    template <class _Rep, class _Period>
+    future_status wait_for(const chrono::duration<_Rep, _Period> &__d) const
+    {
+        return wait_until(chrono::steady_clock::now() +
+                          chrono::ceil<chrono::nanoseconds>(__d));
+    }
+    template <class _Clock, class _Dur>
+    future_status
+    wait_until(const chrono::time_point<_Clock, _Dur> &__t) const
+    {
+        for (;;) {
+            const future_status __r =
+                __state()->__wait_for(chrono::__left_until(__t));
+            if (__r != future_status::timeout || !(_Clock::now() < __t))
+                return __r;
+        }
+    }
+};
+
+template <class _Rp> class shared_future;
+template <class _Rp> class promise;
+template <class> class packaged_task;
+
+// [futures.unique.future]
+template <class _Rp> class future : public __waiting
+{
+    static_assert(!__is_array(_Rp) && !__is_rvalue_reference(_Rp));
+    explicit future(__future_state *__x) noexcept : __waiting(__x)
+    {
+    }
+    friend class shared_future<_Rp>;
+    friend class promise<_Rp>;
+    template <class> friend class packaged_task;
+    friend struct __async_access;
+
+  public:
+    future() noexcept = default;
+    future(const future &) = delete;
+    future(future &&) noexcept = default;
+    future &operator=(const future &) = delete;
+    future &operator=(future &&__x) noexcept
+    {
+        future __y(static_cast<future &&>(__x));
+        this->__swap(__y);
+        return *this;
+    }
+    shared_future<_Rp> share() noexcept
+    {
+        return shared_future<_Rp>(static_cast<future &&>(*this));
+    }
+    _Rp get()
+    {
+        // (it has no state afterwards, thrown or not)
+        __state();
+        const future __x(static_cast<future &&>(*this));
+        auto &__v = static_cast<__future_result<_Rp> *>(__x.__s)->__get();
+        if constexpr (__is_lvalue_reference(_Rp))
+            return *__v;
+        else if constexpr (!__is_void(_Rp))
+            return static_cast<_Rp &&>(__v);
+    }
+};
+
+// [futures.shared.future]
+template <class _Rp> class shared_future : public __waiting
+{
+    using _Get = conditional_t<__is_void(_Rp), void,
+                               __add_lvalue_reference(const _Rp)>;
+
+  public:
+    shared_future() noexcept = default;
+    shared_future(const shared_future &) noexcept = default;
+    shared_future(shared_future &&) noexcept = default;
+    shared_future(future<_Rp> &&__x) noexcept
+        : __waiting(static_cast<__waiting &&>(__x))
+    {
+    }
+    shared_future &operator=(const shared_future &__x) noexcept
+    {
+        shared_future __y(__x);
+        this->__swap(__y);
+        return *this;
+    }
+    shared_future &operator=(shared_future &&__x) noexcept
+    {
+        shared_future __y(static_cast<shared_future &&>(__x));
+        this->__swap(__y);
+        return *this;
+    }
+    _Get get() const
+    {
+        auto &__v = static_cast<__future_result<_Rp> *>(__state())->__get();
+        if constexpr (__is_lvalue_reference(_Rp))
+            return *__v;
+        else if constexpr (!__is_void(_Rp))
+            return __v;
+    }
+};
+
+// [futures.promise]
+template <class _Rp> class promise : __future_base
+{
+    static_assert(!__is_array(_Rp) && !__is_rvalue_reference(_Rp));
+    static constexpr bool __is_value = !__is_void(_Rp) && !__is_reference(_Rp);
+    using _Vp = conditional_t<__is_void(_Rp), __no_result, _Rp>;
+
+    __future_result<_Rp> *__mine() const
+    {
+        return static_cast<__future_result<_Rp> *>(__state());
+    }
+
+  public:
+    promise() : __future_base(new __future_result<_Rp>)
+    {
+    }
+    template <class _Al>
+    promise(allocator_arg_t, const _Al &__a)
+        : __future_base(__allocated_result<_Rp, _Al>::__make(__a))
+    {
+    }
+    promise(promise &&) noexcept = default;
+    promise(const promise &) = delete;
+    ~promise()
+    {
+        if (__s)
+            __s->__abandon();
+    }
+    promise &operator=(promise &&__x) noexcept
+    {
+        promise __y(static_cast<promise &&>(__x));
+        this->__swap(__y);
+        return *this;
+    }
+    promise &operator=(const promise &) = delete;
+    void swap(promise &__x) noexcept
+    {
+        this->__swap(__x);
+    }
+    friend void swap(promise &__x, promise &__y) noexcept
+    {
+        __x.__swap(__y);
+    }
+    future<_Rp> get_future()
+    {
+        __state()->__take();
+        __s->__share();
+        return future<_Rp>(__s);
+    }
+
+    void set_value(const _Vp &__v) __requires(__is_value)
+    {
+        __mine()->__set(false, __v);
+    }
+    void set_value(_Vp &&__v) __requires(__is_value)
+    {
+        __mine()->__set(false, static_cast<_Vp &&>(__v));
+    }
+    void set_value(_Vp &__v) __requires(__is_reference(_Rp))
+    {
+        __mine()->__set(false, __builtin_addressof(__v));
+    }
+    void set_value() __requires(__is_void(_Rp))
+    {
+        __mine()->__set(false);
+    }
+    void set_exception(exception_ptr __e)
+    {
+        __state()->__fail(static_cast<exception_ptr &&>(__e), false);
+    }
+
+    void set_value_at_thread_exit(const _Vp &__v) __requires(__is_value)
+    {
+        __mine()->__set(true, __v);
+    }
+    void set_value_at_thread_exit(_Vp &&__v) __requires(__is_value)
+    {
+        __mine()->__set(true, static_cast<_Vp &&>(__v));
+    }
+    void set_value_at_thread_exit(_Vp &__v) __requires(__is_reference(_Rp))
+    {
+        __mine()->__set(true, __builtin_addressof(__v));
+    }
+    void set_value_at_thread_exit() __requires(__is_void(_Rp))
+    {
+        __mine()->__set(true);
+    }
+    void set_exception_at_thread_exit(exception_ptr __e)
+    {
+        __state()->__fail(static_cast<exception_ptr &&>(__e), true);
+    }
+};
+template <class _Rp, class _Al>
+struct uses_allocator<promise<_Rp>, _Al> : true_type {};
+
+// [futures.task]
+template <class _Rp, class... _Args>
+class __task_state : public __future_result<_Rp>
+{
+  public:
+    virtual void __call(bool __at_exit, _Args &&...) = 0;
+    virtual __task_state *__again() = 0; // a new state, which takes the function
+};
+template <class _Fn, class _Rp, class... _Args>
+class __task_of final : public __task_state<_Rp, _Args...>
+{
+    _Fn __fn;
+
+  public:
+    template <class _Gn>
+    explicit __task_of(_Gn &&__g, int) : __fn(static_cast<_Gn &&>(__g))
+    {
+    }
+    void __call(bool __at_exit, _Args &&...__args) override
+    {
+        this->__set_call(__at_exit, __fn, static_cast<_Args &&>(__args)...);
+    }
+    __task_state<_Rp, _Args...> *__again() override
+    {
+        return new __task_of(static_cast<_Fn &&>(__fn), 0);
+    }
+};
+template <class _Rp, class... _Args>
+class packaged_task<_Rp(_Args...)> : __future_base
+{
+    using _State = __task_state<_Rp, _Args...>;
+
+    void __call(bool __at_exit, _Args &&...__args)
+    {
+        // (an error of the call that is not the function's: it ran before)
+        static_cast<_State *>(__state())->__begin(false);
+        __s->__give_up();
+        static_cast<_State *>(__s)->__call(__at_exit,
+                                           static_cast<_Args &&>(__args)...);
+    }
+
+  public:
+    packaged_task() noexcept = default;
+    template <class _Fn, enable_if_t<!__is_same(__remove_cvref(_Fn),
+                                                packaged_task),
+                                     int> = 0>
+    explicit packaged_task(_Fn &&__fn)
+        : __future_base(new __task_of<__decay(_Fn), _Rp, _Args...>(
+              static_cast<_Fn &&>(__fn), 0))
+    {
+        static_assert(is_invocable_r_v<_Rp, __decay(_Fn) &, _Args...>,
+                      "the function takes the arguments and gives the result "
+                      "[futures.task.members]/3");
+    }
+    ~packaged_task()
+    {
+        if (__s)
+            __s->__abandon();
+    }
+    packaged_task(const packaged_task &) = delete;
+    packaged_task &operator=(const packaged_task &) = delete;
+    packaged_task(packaged_task &&) noexcept = default;
+    packaged_task &operator=(packaged_task &&__x) noexcept
+    {
+        packaged_task __y(static_cast<packaged_task &&>(__x));
+        this->__swap(__y);
+        return *this;
+    }
+    void swap(packaged_task &__x) noexcept
+    {
+        this->__swap(__x);
+    }
+    friend void swap(packaged_task &__x, packaged_task &__y) noexcept
+    {
+        __x.__swap(__y);
+    }
+    bool valid() const noexcept
+    {
+        return __s;
+    }
+    future<_Rp> get_future()
+    {
+        __state()->__take();
+        __s->__share();
+        return future<_Rp>(__s);
+    }
+    void operator()(_Args... __args)
+    {
+        __call(false, static_cast<_Args &&>(__args)...);
+    }
+    void make_ready_at_thread_exit(_Args... __args)
+    {
+        __call(true, static_cast<_Args &&>(__args)...);
+    }
+    void reset()
+    {
+        packaged_task __y;
+        __y.__s = static_cast<_State *>(__state())->__again();
+        this->__swap(__y);
+    }
+};
+template <class _Rp, class... _Args>
+packaged_task(_Rp (*)(_Args...)) -> packaged_task<_Rp(_Args...)>;
+template <class _Fn>
+packaged_task(_Fn)
+    -> packaged_task<typename __signature<decltype(&_Fn::operator())>::type>;
+
+// [futures.async]
+template <class _Rp, class _Seq, class... _Tp> class __async_state;
+template <class _Rp, size_t... __i, class... _Tp>
+class __async_state<_Rp, integer_sequence<size_t, __i...>, _Tp...> final
+    : public __future_result<_Rp>
+{
+    tuple<_Tp...> __t;
+    thread __th;
+
+  public:
+    template <class... _Args>
+    explicit __async_state(int, _Args &&...__args)
+        : __t(static_cast<_Args &&>(__args)...)
+    {
+    }
+    // (who owns the last future waits for the thread)
+    ~__async_state() override
+    {
+        if (__th.joinable())
+            __th.join();
+    }
+    void __run() override
+    {
+        this->__set_call(this->__in_thread,
+                         static_cast<_Tp &&>(__v1::get<__i>(__t))...);
+    }
+    void __start(launch __p)
+    {
+        this->__take();
+        __future_state::__start(__th, __p);
+    }
+};
+struct __async_access {
+    template <class _Rp> static future<_Rp> __future_of(__future_state *__s)
+    {
+        return future<_Rp>(__s);
+    }
+};
+
+template <class _Fn, class... _Args>
+[[nodiscard]] future<invoke_result_t<__decay(_Fn), __decay(_Args)...>>
+async(launch __p, _Fn &&__fn, _Args &&...__args)
+{
+    using _Rp = invoke_result_t<__decay(_Fn), __decay(_Args)...>;
+    using _State = __async_state<_Rp, make_index_sequence<sizeof...(_Args) + 1>,
+                                 __decay(_Fn), __decay(_Args)...>;
+    unique_ptr<_State> __s(new _State(0, static_cast<_Fn &&>(__fn),
+                                      static_cast<_Args &&>(__args)...));
+    __s->__start(__p);
+    return __async_access::__future_of<_Rp>(__s.release());
+}
+template <class _Fn, class... _Args,
+          enable_if_t<!__is_same(__remove_cvref(_Fn), launch), int> = 0>
+[[nodiscard]] future<invoke_result_t<__decay(_Fn), __decay(_Args)...>>
+async(_Fn &&__fn, _Args &&...__args)
+{
+    return __v1::async(launch::async | launch::deferred,
+                       static_cast<_Fn &&>(__fn),
+                       static_cast<_Args &&>(__args)...);
+}
+
+} // namespace __v1
+} // namespace std

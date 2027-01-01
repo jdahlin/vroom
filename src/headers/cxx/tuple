@@ -13,11 +13,6 @@ namespace std
 inline namespace __v1
 {
 
-struct allocator_arg_t {
-    explicit allocator_arg_t() = default;
-};
-inline constexpr allocator_arg_t allocator_arg{};
-
 struct __each {}; // each element gets a value of its own
 template <class... _Ref>
 struct __as {

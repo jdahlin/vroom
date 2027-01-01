@@ -33,6 +33,14 @@ void forgotten_headers_find(std::string_view text,
 /* the header that declares `name`, of C++ or of C; empty: no standard one */
 std::string_view standard_header_of(std::string_view name);
 
+/* whether a header of this text only includes `files`, each of which has to be
+   one of its (<__v/thread.h> in <mutex>): what it declares is there then */
+bool is_read_by_parts(std::string_view text,
+                      common::VspanRange<const char *const> files);
+
+/* whether `file` is the header's: "DIR/mutex" for "mutex" */
+bool is_file_of(std::string_view file, std::string_view header);
+
 /* the identifier that begins at `start` of `text`; empty: none does */
 std::string_view word_at(std::string_view text, size_t start);
 

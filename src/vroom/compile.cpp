@@ -922,15 +922,34 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop,
     return status;
 }
 
-/* whether the unit read a header of this name */
-static bool was_read(common::VspanRange<const char *const> files,
+/* where the headers of vroom's C++ library are */
+static std::string_view own_library_directory(const CompileJob &job)
+{
+    for (const IncludeDirectory &d : job.system_directories)
+        if (d.path.ends_with("/cxx"))
+            return d.path;
+    return {};
+}
+
+/* whether what the header declares is there: it was read, or the files that it
+   stands for */
+static bool is_there(Compile &compile,
+                     common::VspanRange<const char *const> read,
                      std::string_view header)
 {
-    for (const std::string_view file : files)
-        if (file.ends_with(header) && file.size() > header.size() &&
-            file[file.size() - header.size() - 1] == '/')
+    for (const std::string_view file : read)
+        if (is_file_of(file, header))
             return true;
-    return false;
+    port::MappedFile mapping;
+    port::FileStat information{};
+    const std::string_view path = compile.storage.text_join(
+        {own_library_directory(compile.job), "/", header});
+    if (!port::file_map(compile.storage.text_copy(path).data(), &mapping,
+                        &information))
+        return true; /* (not one of ours yet: there is nothing to include) */
+    const void *bytes = mapping.p;
+    return is_read_by_parts({static_cast<const char *>(bytes), mapping.n},
+                            read);
 }
 
 /* asks for the header, which `name` at that place needs, when it has one that
@@ -940,7 +959,7 @@ static void header_ask(Compile &compile,
                        std::string_view header, std::string_view name,
                        const SourceLocation &at)
 {
-    if (header.empty() || was_read(read, header))
+    if (header.empty() || is_there(compile, read, header))
         return;
     for (const ForgottenUse &f : *compile.forgotten)
         if (f.header == header)
@@ -1120,10 +1139,7 @@ static CompileJob with_headers(const CompileJob &job,
                                Storage &storage)
 {
     /* (by their paths: a file of the program may have the same name) */
-    std::string_view directory;
-    for (const IncludeDirectory &d : job.system_directories)
-        if (directory.empty() && d.path.ends_with("/cxx"))
-            directory = d.path;
+    const std::string_view directory = own_library_directory(job);
     List<MacroAction> actions;
     actions.append_range(job.preprocessor.actions);
     for (const ForgottenUse &h : headers)

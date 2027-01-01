@@ -244,6 +244,38 @@ std::string_view word_at(std::string_view text, size_t start)
     return end == start ? std::string_view() : part(text, start, end - start);
 }
 
+bool is_file_of(std::string_view file, std::string_view header)
+{
+    return file.ends_with(header) && file.size() > header.size() &&
+           file[file.size() - header.size() - 1] == '/';
+}
+
+bool is_read_by_parts(std::string_view text,
+                      common::VspanRange<const char *const> files)
+{
+    static constexpr std::string_view include = "#include <";
+    size_t i = 0;
+    while (i < text.size()) {
+        const size_t end = std::min(text.find('\n', i), text.size());
+        const std::string_view line = part(text, i, end - i);
+        i = end + 1;
+        if (line.empty() || line.starts_with("//") ||
+            line.starts_with("#pragma"))
+            continue;
+        const size_t close = line.find('>');
+        if (!line.starts_with(include) || close == line.npos)
+            return false;
+        const std::string_view header =
+            part(line, include.size(), close - include.size());
+        bool was_read = false;
+        for (const std::string_view file : files)
+            was_read |= is_file_of(file, header);
+        if (!was_read)
+            return false;
+    }
+    return true;
+}
+
 /* behind the comment or the string literal at `i`, or `i` itself */
 static size_t behind(std::string_view text, size_t i)
 {
@@ -290,6 +322,9 @@ void forgotten_headers_find(std::string_view text,
         for (const ForgottenHeader &f : found)
             known |= f.name == name;
         if (known)
+            continue;
+        /* (every header of ours has these) */
+        if (name == "size_t" || name == "ptrdiff_t" || name == "nullptr_t")
             continue;
         const std::string_view header = standard_header_of(name);
         for (const ForgottenHeader &f : found)

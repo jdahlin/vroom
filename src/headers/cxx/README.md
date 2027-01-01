@@ -29,6 +29,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/locale.h`, `<locale>` | the locale and the facets that the streams use; the rest of `<locale>` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
+| `<future>`, `<random>` | the headers of their names; what does not depend on a type is in `libv++.a` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 

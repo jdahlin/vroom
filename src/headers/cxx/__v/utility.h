@@ -36,6 +36,23 @@ template <class _Ep> class initializer_list
 inline namespace __v1
 {
 
+// [allocator.tag], [allocator.uses]
+struct allocator_arg_t {
+    explicit allocator_arg_t() = default;
+};
+inline constexpr allocator_arg_t allocator_arg{};
+
+template <class _Tp, class _Al, class = void>
+inline constexpr bool __uses_allocator = false;
+template <class _Tp, class _Al>
+inline constexpr bool
+    __uses_allocator<_Tp, _Al, void_t<typename _Tp::allocator_type>> =
+        __is_convertible(_Al, typename _Tp::allocator_type);
+template <class _Tp, class _Al>
+struct uses_allocator : bool_constant<__uses_allocator<_Tp, _Al>> {};
+template <class _Tp, class _Al>
+inline constexpr bool uses_allocator_v = uses_allocator<_Tp, _Al>::value;
+
 template <class _Ep>
 constexpr const _Ep *begin(initializer_list<_Ep> __list) noexcept
 {

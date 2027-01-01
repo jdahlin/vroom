@@ -90,6 +90,9 @@ template <class _Tp> struct atomic {
 #endif
         ;
     using _Diff = conditional_t<__is_pointer(_Tp), ptrdiff_t, _Tp>;
+    // (what the builtins take by value)
+    static constexpr bool __is_number =
+        __is_integral(_Tp) || __is_floating_point(_Tp) || __is_pointer(_Tp);
     // (the builtin adds bytes to a pointer)
     static constexpr _Diff __scaled(_Diff __d) noexcept
     {
@@ -126,7 +129,7 @@ template <class _Tp> struct atomic {
     void store(_Tp __x,
                memory_order __m = memory_order_seq_cst) volatile noexcept
     {
-        if constexpr (__is_scalar(_Tp) && !__is_member_pointer(_Tp))
+        if constexpr (__is_number)
             __atomic_store_n(&__v, __x, static_cast<int>(__m));
         else
             __atomic_store(&__v, __builtin_addressof(__x),
@@ -134,7 +137,7 @@ template <class _Tp> struct atomic {
     }
     _Tp load(memory_order __m = memory_order_seq_cst) const volatile noexcept
     {
-        if constexpr (__is_scalar(_Tp) && !__is_member_pointer(_Tp)) {
+        if constexpr (__is_number) {
             return __atomic_load_n(&__v, static_cast<int>(__m));
         } else {
             alignas(_Tp) unsigned char __b[sizeof(_Tp)];
@@ -161,7 +164,7 @@ template <class _Tp> struct atomic {
     _Tp exchange(_Tp __x,
                  memory_order __m = memory_order_seq_cst) volatile noexcept
     {
-        if constexpr (__is_scalar(_Tp) && !__is_member_pointer(_Tp)) {
+        if constexpr (__is_number) {
             return __atomic_exchange_n(&__v, __x, static_cast<int>(__m));
         } else {
             __atomic_exchange(&__v, __builtin_addressof(__x),

@@ -2,7 +2,7 @@
 //
 // A lock is one word, and a thread that has to wait does it in the kernel (libv++.a).  Nothing of libpthread's is seen.
 //
-// Not here yet: jthread and stop tokens (C++20), notify_all_at_thread_exit.
+// Not here yet: jthread and stop tokens (C++20).
 #pragma once
 #include <atomic>
 #include <__v/chrono.h>
@@ -587,6 +587,8 @@ class condition_variable
                           static_cast<_Pred &&>(__pred));
     }
 };
+// [thread.condition.nonmember]
+void notify_all_at_thread_exit(condition_variable &, unique_lock<mutex>);
 class condition_variable_any
 {
     condition_variable __c;
