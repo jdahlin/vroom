@@ -147,6 +147,7 @@ Each of these turns off one step of the optimizer, which helps when you look for
 | [`-pie`, `-no-pie`](options/pie.md) | loads the program at any address, or at a fixed one |
 | [`-Wl,OPTION,...`](options/linker-options.md) | passes options to the linker |
 | [`-stdlib=LIBRARY`](options/cxx-library.md) | chooses the C++ library |
+| [`-fstd-image=DIR`](options/std-image.md) | keeps vroom's C++ library ready in a directory |
 | [`-pthread`](options/pthread.md) | compiles and links a program that uses threads |
 | [`-nostdlib`](options/nostdlib.md) | leaves out the system's libraries |
 | [`-framework NAME`, `-dynamiclib`](options/macos-linking.md) | links for macOS |

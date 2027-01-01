@@ -141,6 +141,7 @@ nav = [
         { "-no-pie: position-independent programs" = "manual/options/pie.md" },
         { "-Wl, -Xlinker: options for the linker" = "manual/options/linker-options.md" },
         { "-stdlib: C++ library" = "manual/options/cxx-library.md" },
+        { "-fstd-image: keep the library ready" = "manual/options/std-image.md" },
         { "-pthread: threads" = "manual/options/pthread.md" },
         { "-nostdlib: without the system's libraries" = "manual/options/nostdlib.md" },
         { "-framework, -dynamiclib: linking on macOS" = "manual/options/macos-linking.md" },

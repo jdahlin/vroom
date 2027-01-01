@@ -241,7 +241,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
 | C++ | `cxx-run`, `sema`, `sema-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
-| Run-time library and headers | `own-toolchain`, `cxx-library` (vroom's own C++ library: each program in every edition), `libcxx` (libc++'s tests of the standard on that library, in C++17 and C++20; x86-64 Linux), `arm-headers` (arm64), `a64features`, `x86-headers` (x86-64) |
+| Run-time library and headers | `own-toolchain`, `cxx-library` (vroom's own C++ library: each program in every edition), `std-image` (the same programs with `-fstd-image`: the object and the messages are those without), `libcxx` (libc++'s tests of the standard on that library, in C++17 and C++20; x86-64 Linux), `arm-headers` (arm64), `a64features`, `x86-headers` (x86-64) |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `unit-reread`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-headers`, `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |

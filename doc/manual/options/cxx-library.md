@@ -39,4 +39,6 @@ The iterators of `vector`, `string`, `span`, and `array` are pointers. In other 
 - `sort(v.begin(), v.end())` without `std::`. A call that has a pointer among its arguments, and finds no function of that name, is looked up in `std`.
 - `++v.begin()`. `++` and `--` take a pointer that a function returns.
 
-These headers include few others. A program that forgot one still builds: `v++` finds the header, includes it, and tells you with [`-Wmissing-include`](../warnings/missing-include.md).
+These headers include few others. If your program uses a name and doesn't include its header, `v++` gives an error that names the header to add: see [`-Wmissing-include`](../warnings/missing-include.md).
+
+To read the headers once and not in every compile, add [`-fstd-image`](std-image.md).

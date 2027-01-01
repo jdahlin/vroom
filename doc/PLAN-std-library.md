@@ -133,9 +133,9 @@ Most trait builtins exist (`__is_constructible`, `__remove_cvref`, `__make_signe
 
 ### Includes that programs forgot
 index-cpp does not compile with libc++: it uses `ostringstream` and never includes `<sstream>`, which libstdc++ happens to
-bring.  Lean headers meet this often.  The program is at fault, but it has to build: after a compile failed, the unit is
-compiled again with the headers it forgot, and `-Wmissing-include` names them (`src/vroom/forgotten-headers.h`).  A unit
-with its includes pays nothing; index-cpp pays 1.2 G instructions for the first try.
+bring.  Lean headers meet this often.  It is an error that names the header (`-Wmissing-include`,
+`src/vroom/forgotten-headers.h`), decided by the owner on 2027-01-01: compiling such a unit again with the header cost it
+twice the time.  Few files of a project need an edit: 7 of OpenTTD's, 17 of Skia's with all of its libraries.
 
 ## How it is written
 As in [PLAN-own-toolchain.md](PLAN-own-toolchain.md): from the standard, citing `[label]/paragraph`, and not from libc++'s,
@@ -164,7 +164,7 @@ written is measured.
 | Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
 | A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
 | libc++'s tests | `vtest libcxx`: 6284 of its tests of the standard are in the tree (`src/test/libcxx`), 11,357 cases in C++17 and C++20, of which 1,282 are `xfail`.  By area: atomics #2355, `codecvt` #2356, containers #2357, strings #2358, ranges #2359, utilities and threads #2360, numbers #2361, algorithms #2362, streams #2363, language support #2364.  Not written: `<format>` #2348, calendars #2350, `<execution>` #2351, `jthread` and its kin #2352, `<syncstream>` #2353, C++23 and later #2354 | #2335 |
-| The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | a prototype was measured ("What an image saves") |
+| The image | `-fstd-image=DIR` (`src/vroom/image-run.cpp`, `src/include/vroom/header-image.h`): the library analysed by the first compile, and mapped by the others | written; off unless asked for; "The image as it is" |
 | The rest | `<format>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, `<execution>`, calendars and time zones, the ranges of C++23, `import std`; our own C++ ABI run time | not begun |
 | The default | where nothing prebuilt is in the way | the owner decides |
 
@@ -181,6 +181,25 @@ User instructions, one core, x86-64, C++17, commit 0f5541ee28 (libc++ 23, libstd
 | Stockfish, instructions of `bench 16 1 10` | 20.83 G | 20.75 G | 20.13 G |
 
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
+
+### The image as it is
+Which units may use it is decided by the rules of `vbuild --share-headers` (`doc/PLAN-header-sharing.md`).
+
+Measured on 2027-01-01, CPU time of all compiles, two runs each on a shared machine; the objects and messages of all are
+the same:
+
+| Project | Uses the image | Without | With |
+| --- | --- | --- | --- |
+| Skia's library and tools, `-O3` | 2,036 of 2,101 | 200-201 s | 150-153 s |
+| OpenTTD, its includes added | 475 of 521 | 111-112 s | 103-108 s |
+| Stockfish | 21 of 23 | 2.4 s | 1.9-2.4 s |
+| index-cpp | 0 of 2 | | |
+| the port `skia-full` without `-g` | 406 of 3,828 | | not timed |
+
+The last has other flags (`-Weverything` among them), and 2,472 of its files miss by `<stdexcept>`; why is not known yet.
+
+What is left: compiles with `-g`, `-U` or a precompiled header; one image for several sets of `-I` directories (94 MB
+each); the files that still miss; on by default.
 
 ### What an image saves
 
