@@ -232,19 +232,21 @@ template <class _Rp, class _Fn, class... _Bound> class __bind
     _Fn __fn;
     tuple<_Bound...> __bound;
 
+    // (the type says whether there is a call: who asks is told no)
     template <class _Self, class _Args, size_t... __i>
-    static constexpr decltype(auto) __call(_Self &__self, _Args &&__args,
-                                           integer_sequence<size_t, __i...>)
+    static constexpr auto __call(_Self &__self, _Args &&__args,
+                                 integer_sequence<size_t, __i...>)
+        -> decltype(__builtin_invoke(
+            __self.__fn,
+            __v1::__bound_argument(__v1::get<__i>(__self.__bound),
+                                   __args)...))
     {
-        if constexpr (__is_same(_Rp, __no_type))
-            return __builtin_invoke(
-                __self.__fn, __v1::__bound_argument(
-                                 __v1::get<__i>(__self.__bound), __args)...);
-        else
-            return static_cast<_Rp>(__builtin_invoke(
-                __self.__fn, __v1::__bound_argument(
-                                 __v1::get<__i>(__self.__bound), __args)...));
+        return __builtin_invoke(
+            __self.__fn, __v1::__bound_argument(
+                             __v1::get<__i>(__self.__bound), __args)...);
     }
+    template <class _Tp>
+    using __result = conditional_t<__is_same(_Rp, __no_type), _Tp, _Rp>;
 
   public:
     template <class _Gn, class... _Args>
@@ -255,23 +257,31 @@ template <class _Rp, class _Fn, class... _Bound> class __bind
     }
     template <class... _Args>
     _VXX_CONSTEXPR20 auto operator()(_Args &&...__args)
-        -> decltype(__bind::__call(*static_cast<__bind *>(nullptr),
-                                   tuple<_Args &&...>(declval<_Args>()...),
-                                   make_index_sequence<sizeof...(_Bound)>()))
+        -> __result<decltype(__bind::__call(
+            *static_cast<__bind *>(nullptr),
+            tuple<_Args &&...>(declval<_Args>()...),
+            make_index_sequence<sizeof...(_Bound)>()))>
     {
-        return __call(*this,
-                      tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
-                      make_index_sequence<sizeof...(_Bound)>());
+        return static_cast<__result<decltype(__bind::__call(
+            *this, tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
+            make_index_sequence<sizeof...(_Bound)>()))>>(
+            __bind::__call(
+                *this, tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
+                make_index_sequence<sizeof...(_Bound)>()));
     }
     template <class... _Args>
     _VXX_CONSTEXPR20 auto operator()(_Args &&...__args) const
-        -> decltype(__bind::__call(*static_cast<const __bind *>(nullptr),
-                                   tuple<_Args &&...>(declval<_Args>()...),
-                                   make_index_sequence<sizeof...(_Bound)>()))
+        -> __result<decltype(__bind::__call(
+            *static_cast<const __bind *>(nullptr),
+            tuple<_Args &&...>(declval<_Args>()...),
+            make_index_sequence<sizeof...(_Bound)>()))>
     {
-        return __call(*this,
-                      tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
-                      make_index_sequence<sizeof...(_Bound)>());
+        return static_cast<__result<decltype(__bind::__call(
+            *this, tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
+            make_index_sequence<sizeof...(_Bound)>()))>>(
+            __bind::__call(
+                *this, tuple<_Args &&...>(static_cast<_Args &&>(__args)...),
+                make_index_sequence<sizeof...(_Bound)>()));
     }
 };
 template <class _Rp, class _Fn, class... _Bound>
