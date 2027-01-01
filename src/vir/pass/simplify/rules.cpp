@@ -9,7 +9,7 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
-#include "../integer-fold.h"
+#include "vir/integer-fold.h"
 #include "../nonnegative.h"
 #include "simplify-internal.h"
 #include "vir/alias.h"
@@ -303,6 +303,27 @@ bool integer_to_float_fold(State *state, const vir::Insn &in, uint32_t *r)
     else
         *r = constant_float(state, vir::Type::F64, bits);
     return true;
+}
+
+/* fabs(x) < 0, or 0 > fabs(x), of which neither holds, also of a NaN */
+static bool is_magnitude_below_zero(const State *state,
+                                    const vir::Insn &compare)
+{
+    constexpr uint16_t less = 2, greater = 4;
+    const uint32_t condition = compare.flags & 15u;
+    uint32_t magnitude = compare.a, zero = compare.b;
+    if (condition == greater)
+        std::swap(magnitude, zero);
+    else if (condition != less)
+        return false;
+    const vir::Insn &constant = state->f->insns[zero];
+    if (state->f->insns[magnitude].op != vir::Op::Fabs ||
+        constant.op != vir::Op::Fconst || !state->is_constant(zero))
+        return false;
+    /* (either zero) */
+    if (constant.type == vir::Type::F32)
+        return !(constant.b << 1);
+    return !constant.b && !(constant.c << 1);
 }
 
 /* two float constants: their result (round to nearest, as the instruction; a NaN is left to
@@ -2480,7 +2501,7 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
     return true;
 }
 
-/* two integer constants of an operation (pass/integer-fold.h): what became constant only here (an
+/* two integer constants of an operation (vir/integer-fold.h): what became constant only here (an
    inlined argument, a directly built function's constant expression; the walker folded the rest) */
 bool integer_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
@@ -3031,6 +3052,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = float_negated_operand(state, q);
         break;
     case vir::Op::Fcmp:
+        if (!(f->flags & vir::VirFunctionFlagFenv) &&
+            is_magnitude_below_zero(state, in)) {
+            if (const uint32_t none =
+                    constant_integer(state, vir::Type::I32, 0))
+                *r = none;
+            break;
+        }
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_compare_fold(state, in, r);
         if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))

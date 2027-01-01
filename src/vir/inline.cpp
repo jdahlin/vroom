@@ -19,7 +19,8 @@
 #include "vir/block-frequency.h"
 #include "vir/edit.h"
 #include "vir/inline.h"
-#include "pass/integer-fold.h"
+#include "vir/pass.h"
+#include "vir/integer-fold.h"
 
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -1820,6 +1821,20 @@ bool never_returns(const vir::Function *g)
     return g->block_count != 0;
 }
 
+/* some block jumps to itself or to one before it */
+static bool has_loop(vir::Function *f)
+{
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::OperandIterator it = vir::operand_iterator(
+            f, &f->insns[vir::block_terminator(f, b)], true);
+        for (const uint32_t *to = nullptr;
+             (to = vir::operand_iterator_next(&it));)
+            if (*to <= b)
+                return true;
+    }
+    return false;
+}
+
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
@@ -1837,10 +1852,12 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
         if (!n)
             break;
         made += n;
-        /* (block_frequencies reads the blocks in their order) */
+        /* (block_frequencies reads the blocks in their order, and a loop as a range of them: what follows one
+           counted as in it, 32 times as often, when its way out was in front of its body) */
         if (!has_site(f, host))
             break;
-        if (!vir::canon(f))
+        if (!vir::canon(f) ||
+            (has_loop(f) && !vir::blocks_reverse_postorder(f)))
             vir::context_get()->fail = true;
     }
     if (made && !vir::is_failed() && !vir::canon(f))

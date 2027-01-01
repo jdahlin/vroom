@@ -3488,3 +3488,16 @@ Template:
   were seen to fail without it or, on arm64, have an x86-64 twin that was.
 - **Class**: new: an option that one of two front ends reads.
 - **Structure**: none known.
+
+### 2027-01-01 A `switch` whose cases only return, in a function without a value, gets a return without an operand list
+- **Symptom**: at `-O1` and up a function is refused with an internal error, or its `ret` is given whatever values
+  stand first in the function's operand table.
+- **Reduced**: `void f(int x) { switch (x) { case 0: case 1: case 2: return; } g(); }` once each case is a `ret`
+  of its own block (gcc-torture 20090527-1).
+- **Root cause**: `switch_replace` (`vir/pass/switch-values.cpp`) made the `ret` with no list when there was no value;
+  a `ret` without a value has a list too, of length 0.
+- **Why nothing caught it**: C's walker sends every return of such a function to one block, so that the pass saw a join.
+- **Fix and test**: the list is always made; `vir/pass/switch-values/change-returns-nothing.vir`, which
+  does not verify without it.
+- **Class**: an instruction made by hand that leaves out an operand its form needs.
+- **Structure**: a `ret` is made by one function of the editor, which takes the values.

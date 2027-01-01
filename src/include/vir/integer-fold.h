@@ -1,7 +1,7 @@
 #ifndef VIR_PASS_INTEGER_FOLD_H
 #define VIR_PASS_INTEGER_FOLD_H
 
-#include "../vir-internal.h"
+#include "vir/vir.h"
 
 namespace vir
 {

@@ -260,7 +260,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
 | `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it; what it says of the low bits of a value just loaded stays with the load |
-| `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
+| `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one; from `-O1`, three compares and more that go to one place within a word are a bit of a constant |
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `early-returns` | `-O1` | a jump to a block that only returns the value passed to it is a return: a way that is done at once then needs no frame, which is made where the work begins |
 | `dispatch-copies` | `-O2`, not for size | a short block that several ways reach and that ends in a computed `goto` is copied for each that jumps to it: the processor guesses where a `goto` leads from the jumps in front of it, and one that stands for both outcomes of a test was wrong twice as often in half of the code's possible positions |
@@ -402,6 +402,7 @@ by v++ and vcc alike.  They work at every level.
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.cpp` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
+| `-fvir-c-functions=library\|walker\|alternate` | who makes VIR of C's functions: C's lowering and the walk for what it declines (default), the walk, or the two by turns; `-fvir-report` says what was declined (PLAN-c-lowering.md) |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
 | `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.cpp`, `arch/x64/vir/moves.cpp`) |
 | `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr |

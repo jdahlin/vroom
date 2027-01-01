@@ -3,7 +3,8 @@
  * steady-parameters works out ahead of it.
  */
 #include "common/constant-arithmetic.h"
-#include "integer-fold.h"
+#include "../vir-internal.h"
+#include "vir/integer-fold.h"
 
 namespace vir
 {

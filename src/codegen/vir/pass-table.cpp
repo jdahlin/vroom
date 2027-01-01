@@ -1366,6 +1366,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         ctx.table_cases_min = 4;
     ctx.no_jump_tables = e->unit->options->no_jump_tables != 0;
     ctx.no_math_errno = e->unit->options->no_math_errno;
+    ctx.no_bit_tests = !e->unit->options->opt;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;
     ctx.ccmp = static_cast<uint8_t>(e->unit->options->vir_aid.ccmp);

@@ -194,6 +194,8 @@ void record_copy_replace(Pass *pass, uint32_t q, const RecordInit *init)
 
     f->insns[q] = vir::Insn{.op = vir::Op::Memset,
                             .type = vir::Type::Void,
+                            /* (the destination's alignment) */
+                            .flags = static_cast<uint16_t>(copy.flags & 0xf0),
                             .a = copy.a,
                             .b = f->insns[init->zero].b,
                             .c = copy.c};
@@ -757,17 +759,18 @@ void step(Pass *pass, Scan *scan, uint32_t q)
 {
     vir::Function *f = pass->f;
     vir::Insn in = f->insns[q];
+    const bool is_volatile = in.flags & vir::VirInsnFlagCopyVolatile;
     int64_t k = 0;
 
     if (state.forward[q] != q || in.op == vir::Op::Nop)
         return;
-    if (in.op == vir::Op::Memcpy && !in.flags &&
+    if (in.op == vir::Op::Memcpy && !is_volatile &&
         pass->resolve(in.a) == pass->resolve(in.b)) { /* onto itself */
         pass->nop(q);
         scan->changed = true;
         return;
     }
-    if (in.op == vir::Op::Memcpy && !in.flags &&
+    if (in.op == vir::Op::Memcpy && !is_volatile &&
         f->insns[pass->resolve(in.b)].op == vir::Op::Slotaddr) {
         if (!pass->uses_counted)
             slot_operand_counts(pass);
@@ -778,7 +781,7 @@ void step(Pass *pass, Scan *scan, uint32_t q)
             return;
         }
     }
-    if (scan->call && in.op == vir::Op::Memcpy && !in.flags &&
+    if (scan->call && in.op == vir::Op::Memcpy && !is_volatile &&
         record_call_forward(pass, scan->call, q)) {
         scan->changed = true;
         scan->call = 0;
@@ -792,7 +795,7 @@ void step(Pass *pass, Scan *scan, uint32_t q)
         scan->changed = true;
         return;
     }
-    if (scan->init.zero && in.op == vir::Op::Memcpy && !in.flags &&
+    if (scan->init.zero && in.op == vir::Op::Memcpy && !is_volatile &&
         in.b == f->insns[scan->init.zero].a &&
         pass->integer_constant(in.c, &k) && k == scan->size) {
         record_copy_replace(pass, q, &scan->init);
@@ -803,7 +806,7 @@ void step(Pass *pass, Scan *scan, uint32_t q)
 
     if (in.a < f->insn_count)
         address = f->insns[in.a];
-    if (in.op == vir::Op::Memset && !in.flags &&
+    if (in.op == vir::Op::Memset && !is_volatile &&
         address.op == vir::Op::Slotaddr && !address.b && !address.c &&
         pass->integer_constant(in.b, &k) && k == 0 &&
         pass->integer_constant(in.c, &k) && k > 0 && k <= 128) {

@@ -8,7 +8,7 @@
 #include "../vir-internal.h"
 #include "common/checked-arithmetic.h"
 #include "natural-loop.h"
-#include "integer-fold.h"
+#include "vir/integer-fold.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 

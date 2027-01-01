@@ -182,7 +182,8 @@ struct PassContext {
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
     bool
         no_math_errno; /* -fno-math-errno: sqrt of a negative number is a NaN and no more */
-    bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
+    bool no_bit_tests; /* -O0: no switch is a test of a constant's bits */
+    bool calls_sqrt;   /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
     bool

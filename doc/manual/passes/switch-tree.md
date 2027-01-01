@@ -2,6 +2,8 @@
 
 `switch-tree` splits a `switch` whose cases lie far apart. It searches by halves, and uses a jump table where cases are close together.
 
+From `-O1`, cases that all lead to one place and lie within a word become a bit test: one comparison with the last case, then one bit of a constant.
+
 ## Example
 
 ```cpp
