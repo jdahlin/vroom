@@ -14,7 +14,7 @@
 #   gcc   vcc built by GCC 15, and its C, C++ and diagnostics suites
 # Cache keys carry runner.arch, so they never mix with arm64.yml's.
 # A pull request runs generic, format-lint and gcc, and x86 and passes when it touches code
-# generation (premerge.yml); the rest runs once it has landed (postmerge.yml: input `full`).
+# generation, or x86 alone when it touches the C++ library (premerge.yml); the rest runs once it has landed (postmerge.yml: input `full`).
 # src/ci-tests.cmake holds the commands: cd src && cmake --workflow --preset JOB.
 name: x86
 on:
@@ -30,6 +30,10 @@ on:
         default: false
       codegen:
         description: the change touches code generation, which adds the x86 and vir-passes jobs
+        type: boolean
+        default: false
+      library:
+        description: the change touches the C++ library, which adds the x86 job
         type: boolean
         default: false
   workflow_dispatch:
@@ -93,6 +97,7 @@ jobs:
         include: >-
           ${{ fromJSON(inputs.full && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-checks", "preset": "checks"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}, {"name": "debian13-clang23-wasm", "preset": "wasm", "image": "amd64-wasm"}]'
             || inputs.codegen && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}]'
+            || inputs.library && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}]'
             || '[{"name": "debian13-clang23-generic", "preset": "generic"}]') }}
     steps:
       - uses: actions/checkout@v7

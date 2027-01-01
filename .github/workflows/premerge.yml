@@ -5,7 +5,8 @@
 #   docs    the website's build, which refuses broken links
 #   source  the image, and
 #     x86      vcc built by clang and by GCC, the generic tests, format-lint
-#              and, for a change to code generation (`codegen`), the x86 tests and the pass equivalence
+#              and, for a change to code generation (`codegen`), the x86 tests and the pass equivalence;
+#              for one to the C++ library or its tests (`library`), the x86 tests, which have libc++'s
 #     arm64    the arm64 tests, without the longest
 #     windows  the tree compiled by cl; no tests
 # Documentation is doc/, the Markdown files at the top and the website's own
@@ -35,6 +36,7 @@ jobs:
       docs: ${{ steps.files.outputs.docs }}
       source: ${{ steps.files.outputs.source }}
       codegen: ${{ steps.files.outputs.codegen }}
+      library: ${{ steps.files.outputs.library }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,7 +46,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          docs=false source=false codegen=false
+          docs=false source=false codegen=false library=false
           if [ "$EVENT" = pull_request ]; then
             git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/files"
             while IFS= read -r -d '' file; do
@@ -57,14 +59,16 @@ jobs:
               esac
               case "$file" in
                 src/vir/* | src/arch/* | src/codegen/* | src/include/vir/* | src/include/arch/* | src/include/codegen/*) codegen=true ;;
+                src/headers/cxx/* | src/runtime/cxx/* | src/test/libcxx/* | src/bin/vtest/suite-libcxx.cpp) library=true ;;
               esac
             done < "$RUNNER_TEMP/files"
           else
-            docs=true source=true codegen=true
+            docs=true source=true codegen=true library=true
           fi
           echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
           echo "source=$source" | tee -a "$GITHUB_OUTPUT"
           echo "codegen=$codegen" | tee -a "$GITHUB_OUTPUT"
+          echo "library=$library" | tee -a "$GITHUB_OUTPUT"
   # the website as Read the Docs builds it (.readthedocs.yaml)
   docs:
     needs: changes
@@ -115,6 +119,7 @@ jobs:
     with:
       image: ${{ needs.image.outputs.tag }}
       codegen: ${{ needs.changes.outputs.codegen == 'true' }}
+      library: ${{ needs.changes.outputs.library == 'true' }}
   windows:
     needs: changes
     if: needs.changes.outputs.source == 'true'
