@@ -342,6 +342,9 @@ Three things of this branch went again on 2027-01-01, as each was worth less tha
 the instructions; nothing in SQLite or zlib) and what one comparison says of another in `thread-branches` (0.0 to 0.2%).  `unlikely-arms` had two patterns of its own; it asks
 `vir/branch-prediction.cpp` now.  The instructions stay within 0.4%.
 
+37 programs of pyperformance, four rounds of random function orders, before those three went: v++ is 8.6% (standard error 0.6%) faster than main of 2026-12-31, and gcc 9.4% (0.5%), so
+gcc is still 0.9% ahead there.  `unpack_sequence` is 12% slower than with main, in every round; why is not known.
+
 With main of 2027-01-01 merged and the branch reviewed: the same instructions and cycles (-0.0%, standard error 0.2%, 24 layouts, two rounds), and gcc takes 0.8% (0.2%) more
 cycles in the same run: 4.4% and 3.4% more in `nb` and `ob`, 1.6% (0.8%) fewer in `js`, within about one standard error in the other three.
 
