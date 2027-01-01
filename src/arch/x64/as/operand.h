@@ -46,29 +46,27 @@ struct XOp {
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops);
 /* ALU values are the x86 encoding's group digits. */
 enum class X64Op : uint8_t {
-    X64oAdd,
-    X64oOr,
-    X64oAdc,
-    X64oSbb,
-    X64oAnd,
-    X64oSub,
-    X64oXor,
-    X64oCmp,
-    X64oMov,
-    X64oLea,
-    X64oMovsx,
-    X64oMovzx,
-    X64oTest
+    Add,
+    Or,
+    Adc,
+    Sbb,
+    And,
+    Sub,
+    Xor,
+    Cmp,
+    Mov,
+    Lea,
+    Movsx,
+    Movzx,
+    Test
 };
-using enum X64Op;
 int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o);
 int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value);
 /* Branch condition 0..15 is the opcode nibble, 16 is an unconditional jump,
  * and -1 is a direct call. */
 int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod);
 /* Encode SETcc or CMOVcc with the condition nibble from the compiler record. */
-enum class X64ConditionOp : uint8_t { X64oSetcc, X64oCmov };
-using enum X64ConditionOp;
+enum class X64ConditionOp : uint8_t { Setcc, Cmov };
 int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
                   int size, as::XOp *operands);
 

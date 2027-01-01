@@ -67,11 +67,11 @@ void archive_add(ld::Context *ctx, const char *path, const uint8_t *b, size_t n)
                              path, m.header_offset);
             return;
         }
-        if (m.kind == common::VarchiveMemberLongNames && !m.data_fits) {
+        if (m.kind == common::ArchiveMemberKind::LongNames && !m.data_fits) {
             ld::error_report(ctx, "%s: archive member // is truncated", path);
             return;
         }
-        if (m.kind != common::VarchiveMemberFile)
+        if (m.kind != common::ArchiveMemberKind::File)
             continue;
         if (!m.name) {
             int field = 16;

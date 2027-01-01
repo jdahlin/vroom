@@ -246,13 +246,13 @@ struct Float128Builtin {
     VfoldOp op;
 };
 static constexpr std::array float128_builtins = {
-    Float128Builtin{.library = "fabsf128", .op = VfoldFabs},
-    Float128Builtin{.library = "copysignf128", .op = VfoldCopysign},
-    Float128Builtin{.library = "nanf128", .op = VfoldNan},
-    Float128Builtin{.library = "fminf128", .op = VfoldFmin},
-    Float128Builtin{.library = "fmaxf128", .op = VfoldFmax},
-    Float128Builtin{.library = "fminimum_numf128", .op = VfoldFminimumNum},
-    Float128Builtin{.library = "fmaximum_numf128", .op = VfoldFmaximumNum},
+    Float128Builtin{.library = "fabsf128", .op = VfoldOp::Fabs},
+    Float128Builtin{.library = "copysignf128", .op = VfoldOp::Copysign},
+    Float128Builtin{.library = "nanf128", .op = VfoldOp::Nan},
+    Float128Builtin{.library = "fminf128", .op = VfoldOp::Fmin},
+    Float128Builtin{.library = "fmaxf128", .op = VfoldOp::Fmax},
+    Float128Builtin{.library = "fminimum_numf128", .op = VfoldOp::FminimumNum},
+    Float128Builtin{.library = "fmaximum_numf128", .op = VfoldOp::FmaximumNum},
 };
 
 /* [impl.clang]: a call of a C library function's builtin, by the operation
@@ -262,7 +262,7 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
     const BuiltinDescriptor &builtin = *call.called().builtin_descriptor();
     const VfoldRow *row =
         vfold_find(builtin.spelling, strlen(builtin.spelling));
-    VfoldOp op = VfoldNone;
+    VfoldOp op = VfoldOp::None;
     if (row && (row->languages & VFOLD_CXX))
         op = row->op;
     for (const Float128Builtin &wider : float128_builtins)
@@ -270,43 +270,44 @@ Optional<Evaluated> Evaluator::library_builtin(Expression call)
             op = wider.op;
     bool copies = strcmp(builtin.library, "wmemcpy") == 0;
     bool moves = strcmp(builtin.library, "wmemmove") == 0;
-    bool reads = copies || moves || op == VfoldStrchr || op == VfoldWcschr ||
-                 op == VfoldMemchr || op == VfoldWmemchr || op == VfoldMemcmp ||
-                 op == VfoldWmemcmp || op == VfoldWcscmp ||
-                 op == VfoldWcsncmp || op == VfoldWcslen;
+    bool reads = copies || moves || op == VfoldOp::Strchr ||
+                 op == VfoldOp::Wcschr || op == VfoldOp::Memchr ||
+                 op == VfoldOp::Wmemchr || op == VfoldOp::Memcmp ||
+                 op == VfoldOp::Wmemcmp || op == VfoldOp::Wcscmp ||
+                 op == VfoldOp::Wcsncmp || op == VfoldOp::Wcslen;
     /* (lowering's fold calls nothing) */
     if (reads && folding())
         return violated(Violation::None, call);
     if (copies || moves)
         return copied_bytes(call, moves, true);
     switch (op) {
-    case VfoldFmin:
-    case VfoldFmax:
-    case VfoldFminimumNum:
-    case VfoldFmaximumNum:
+    case VfoldOp::Fmin:
+    case VfoldOp::Fmax:
+    case VfoldOp::FminimumNum:
+    case VfoldOp::FmaximumNum:
         return extremum(call, op);
-    case VfoldFabs:
+    case VfoldOp::Fabs:
         return signed_magnitude(call, BuiltinId::Fabs);
-    case VfoldCopysign:
+    case VfoldOp::Copysign:
         return signed_magnitude(call, BuiltinId::CopySign);
-    case VfoldNan:
+    case VfoldOp::Nan:
         return nan_of(call);
-    case VfoldMemcmp:
+    case VfoldOp::Memcmp:
         return compared_elements(call, false, true, true);
-    case VfoldMemchr:
+    case VfoldOp::Memchr:
         return searched(call, Search::Bytes);
-    case VfoldStrchr:
-    case VfoldWcschr:
+    case VfoldOp::Strchr:
+    case VfoldOp::Wcschr:
         return searched(call, Search::String);
-    case VfoldWmemchr:
+    case VfoldOp::Wmemchr:
         return searched(call, Search::Elements);
-    case VfoldWmemcmp:
+    case VfoldOp::Wmemcmp:
         return compared_elements(call, false, true, false);
-    case VfoldWcscmp:
+    case VfoldOp::Wcscmp:
         return compared_elements(call, true, false, false);
-    case VfoldWcsncmp:
+    case VfoldOp::Wcsncmp:
         return compared_elements(call, true, true, false);
-    case VfoldWcslen:
+    case VfoldOp::Wcslen:
         return searched(call, Search::Length);
     default:
         break;

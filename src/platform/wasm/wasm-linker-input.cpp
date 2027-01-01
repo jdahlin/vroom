@@ -1969,7 +1969,7 @@ void archive_add(Link *l, const char *path, const uint8_t *data, size_t size)
             error(l, "%s: truncated or malformed archive", path);
             return;
         }
-        if (member.kind == common::VarchiveMemberFile) {
+        if (member.kind == common::ArchiveMemberKind::File) {
             if (!member.name) {
                 error(l, "%s: archive member without a name", path);
                 return;

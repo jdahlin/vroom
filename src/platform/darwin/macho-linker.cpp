@@ -2123,7 +2123,7 @@ static void macho_archive_load(MachoContext *ctx, const char *path,
     cursor.offset = common::VarchiveMagicSize;
     while (common::archive_member_next(&cursor, &m)) {
         common::archive_cursor_advance(&cursor, &m);
-        if (m.kind != common::VarchiveMemberFile || !m.data_fits)
+        if (m.kind != common::ArchiveMemberKind::File || !m.data_fits)
             continue;
         MachoObject *o = &member[count];
         o->path = path;
@@ -2485,7 +2485,7 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             continue;
         }
         if (common::archive_format_detect(o->file_bytes, o->size) !=
-            common::VarchiveFormatNone) {
+            common::ArchiveFormat::None) {
             archives[narchives++] = input;
             continue;
         }

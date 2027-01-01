@@ -163,8 +163,9 @@ static int x64_condition_encode(as::Context *a, int cc, int size, as::XOp *o,
                                 as::X64ConditionOp op)
 {
     std::array<uint8_t, 2> opcode = {
-        0x0f, static_cast<uint8_t>((op == as::X64oSetcc ? 0x90 : 0x40) + cc)};
-    if (op == as::X64oSetcc)
+        0x0f, static_cast<uint8_t>(
+                  (op == as::X64ConditionOp::Setcc ? 0x90 : 0x40) + cc)};
+    if (op == as::X64ConditionOp::Setcc)
         return as::x64_emit_form(a, as::XForm{.op = opcode.data(),
                                               .nop = 2,
                                               .rm = &o[0],
@@ -187,7 +188,7 @@ int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
     if (!strncmp(mn, "set", 3) && nops == 1 && (cc = as::x64_cc(mn + 3)) >= 0) {
         if (!x64_general_or_memory(&o[0], 1))
             return x64_operands_refused(a);
-        return x64_condition_encode(a, cc, 1, o, as::X64oSetcc);
+        return x64_condition_encode(a, cc, 1, o, as::X64ConditionOp::Setcc);
     }
     if (!strncmp(mn, "cmov", 4) && nops == 2) {
         std::array<char, 16> t;
@@ -209,7 +210,7 @@ int x64_i_setcc(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             if (!x64_general_load(o, s))
                 return x64_operands_refused(a);
-            return x64_condition_encode(a, cc, s, o, as::X64oCmov);
+            return x64_condition_encode(a, cc, s, o, as::X64ConditionOp::Cmov);
         }
     }
     return as::X64Next;
@@ -647,19 +648,19 @@ int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
     case 'm':
         if (mn[1] != 'o' || mn[2] != 'v')
             return as::X64Next;
-        op = as::X64oMov;
+        op = as::X64Op::Mov;
         suffix = mn + 3;
         break;
     case 'a':
         if (mn[1] != 'd' || mn[2] != 'd')
             return as::X64Next;
-        op = as::X64oAdd;
+        op = as::X64Op::Add;
         suffix = mn + 3;
         break;
     case 's':
         if (mn[1] != 'u' || mn[2] != 'b')
             return as::X64Next;
-        op = as::X64oSub;
+        op = as::X64Op::Sub;
         suffix = mn + 3;
         break;
     case 'p':
@@ -687,7 +688,7 @@ int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
         return as::X64Next;
     if (!x64_general_operands(o, size))
         return x64_operands_refused(a);
-    if (op == as::X64oMov)
+    if (op == as::X64Op::Mov)
         return x64_mov(a, size, o);
     return as::x64_alu(a, static_cast<int>(op), size, o, 2);
 }
@@ -1038,7 +1039,7 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
 {
     if (o[0].kind == as::XkImm || a->x64_lock_prefix)
         return false;
-    bool extend = op == as::X64oMovsx || op == as::X64oMovzx;
+    bool extend = op == as::X64Op::Movsx || op == as::X64Op::Movzx;
     bool load = extend || o[0].kind == as::XkMem;
     int selected = 0;
     if (load) {
@@ -1061,20 +1062,20 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
 
     uint8_t opcode = 0;
     bool escape = false;
-    if (op <= as::X64oCmp)
+    if (op <= as::X64Op::Cmp)
         opcode = static_cast<uint8_t>(static_cast<int>(op) * 8 + 2 * load +
                                       (size != 1));
-    else if (op == as::X64oMov)
+    else if (op == as::X64Op::Mov)
         opcode = 0x88 + 2 * load + (size != 1);
-    else if (op == as::X64oTest)
+    else if (op == as::X64Op::Test)
         opcode = 0x84 + (size != 1);
-    else if (op == as::X64oLea)
+    else if (op == as::X64Op::Lea)
         opcode = 0x8d;
     else if (extend) {
         escape = size != 4;
         if (escape) {
-            opcode = static_cast<uint8_t>((op == as::X64oMovsx ? 0xbe : 0xb6) +
-                                          (size == 2));
+            opcode = static_cast<uint8_t>(
+                (op == as::X64Op::Movsx ? 0xbe : 0xb6) + (size == 2));
         } else {
             opcode = 0x63;
         }
@@ -1163,18 +1164,18 @@ int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o)
     a->x64_operand_size = 0;
     if (x64_numeric_modrm(a, op, size, o))
         return 0;
-    if (op <= as::X64oCmp)
+    if (op <= as::X64Op::Cmp)
         return as::x64_alu(a, static_cast<int>(op), size, o, 2);
-    if (op == as::X64oTest && o[0].kind == as::XkImm)
+    if (op == as::X64Op::Test && o[0].kind == as::XkImm)
         return x64_test_immediate(a, size, &o[0], &o[1]);
-    if (op == as::X64oTest)
+    if (op == as::X64Op::Test)
         return x64_test_register(a, size, &o[0], &o[1]);
-    if (op == as::X64oMov)
+    if (op == as::X64Op::Mov)
         return x64_mov(a, size, o);
-    if (op == as::X64oLea)
+    if (op == as::X64Op::Lea)
         return x64_lea(a, size, o);
-    if (op == as::X64oMovsx || op == as::X64oMovzx)
-        return x64_mov_extend(a, size, o[1].size, op == as::X64oMovsx, o);
+    if (op == as::X64Op::Movsx || op == as::X64Op::Movzx)
+        return x64_mov_extend(a, size, o[1].size, op == as::X64Op::Movsx, o);
     return as::error_report(a, "invalid structured integer operation");
 }
 

@@ -947,13 +947,13 @@ static bool constant_element_read(Context *c, const Value &at, size_t size,
 bool library_string_fold(Context *c, VfoldOp op, const Node *x, Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
-    const bool measures = op == VfoldStrlen || op == VfoldWcslen;
-    const bool searches = op == VfoldStrchr || op == VfoldWcschr ||
-                          op == VfoldMemchr || op == VfoldWmemchr;
-    const bool terminated = op != VfoldMemcmp && op != VfoldMemchr &&
-                            op != VfoldWmemcmp && op != VfoldWmemchr;
+    const bool measures = op == VfoldOp::Strlen || op == VfoldOp::Wcslen;
+    const bool searches = op == VfoldOp::Strchr || op == VfoldOp::Wcschr ||
+                          op == VfoldOp::Memchr || op == VfoldOp::Wmemchr;
+    const bool terminated = op != VfoldOp::Memcmp && op != VfoldOp::Memchr &&
+                            op != VfoldOp::Wmemcmp && op != VfoldOp::Wmemchr;
     const bool bounded =
-        !terminated || op == VfoldStrncmp || op == VfoldWcsncmp;
+        !terminated || op == VfoldOp::Strncmp || op == VfoldOp::Wcsncmp;
     Value a{}, b{}, n{};
 
     if (x->c != 1U + !measures + bounded || !constant_eval(c, arg[0], &a) ||
@@ -962,9 +962,9 @@ bool library_string_fold(Context *c, VfoldOp op, const Node *x, Value *v)
          (!constant_eval(c, arg[2], &n) || n.kind != ValueKind::Integer)))
         return false;
     const AstQualifiedType element = type_at(c, node_at(c, arg[0])->ty)->base;
-    const bool wide = op == VfoldWcslen || op == VfoldWmemcmp ||
-                      op == VfoldWmemchr || op == VfoldWcscmp ||
-                      op == VfoldWcsncmp || op == VfoldWcschr;
+    const bool wide = op == VfoldOp::Wcslen || op == VfoldOp::Wmemcmp ||
+                      op == VfoldOp::Wmemchr || op == VfoldOp::Wcscmp ||
+                      op == VfoldOp::Wcsncmp || op == VfoldOp::Wcschr;
     const size_t size = wide && element ? type_size(c, element) : 1;
     /* (the narrow functions compare unsigned characters) */
     const uint64_t sign =
@@ -1049,27 +1049,27 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
     if (!vfold_in_language(row, 0))
         return false;
     switch (row->op) {
-    case VfoldStrlen:
-    case VfoldWcslen:
+    case VfoldOp::Strlen:
+    case VfoldOp::Wcslen:
         if (!library_string_fold(c, row->op, x, v))
             return false;
         v->ice = builtin;
         return true;
-    case VfoldStrcmp:
-    case VfoldStrncmp:
-    case VfoldMemcmp:
-    case VfoldMemchr:
-    case VfoldWmemcmp:
-    case VfoldWmemchr:
-    case VfoldWcscmp:
-    case VfoldWcsncmp:
-    case VfoldStrchr:
-    case VfoldWcschr:
+    case VfoldOp::Strcmp:
+    case VfoldOp::Strncmp:
+    case VfoldOp::Memcmp:
+    case VfoldOp::Memchr:
+    case VfoldOp::Wmemcmp:
+    case VfoldOp::Wmemchr:
+    case VfoldOp::Wcscmp:
+    case VfoldOp::Wcsncmp:
+    case VfoldOp::Strchr:
+    case VfoldOp::Wcschr:
         return library_string_fold(c, row->op, x, v);
-    case VfoldFmin:
-    case VfoldFmax:
-    case VfoldFminimumNum:
-    case VfoldFmaximumNum: {
+    case VfoldOp::Fmin:
+    case VfoldOp::Fmax:
+    case VfoldOp::FminimumNum:
+    case VfoldOp::FmaximumNum: {
         Value b{};
         /* (clang folds the builtin, not the library's name) */
         if (!builtin || x->c != 2 || !constant_eval(c, arg[0], &a) ||
@@ -1083,13 +1083,13 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
                            x->ty);
         return true;
     }
-    case VfoldAbsolute: {
+    case VfoldOp::Absolute: {
         U128 magnitude = 0;
 
         if (x->c != 1 || !constant_eval(c, arg[0], &a) ||
             a.kind != ValueKind::Integer ||
             !vfold_integer(
-                VfoldAbsolute, static_cast<U128>(a.i),
+                VfoldOp::Absolute, static_cast<U128>(a.i),
                 static_cast<unsigned>(type_size(c, node_at(c, arg[0])->ty)) * 8,
                 &magnitude))
             return false;
