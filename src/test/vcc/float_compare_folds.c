@@ -1,3 +1,4 @@
+/*% xfail when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* A comparison builtin converts an integer operand to the other's type, also when it folds: one too large for the
    type is an infinity ([C23 6.3.1.8], F.3) */
 static const int folded[] = {

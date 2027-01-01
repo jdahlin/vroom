@@ -20,7 +20,7 @@ static_assert(__is_same(decltype(up(static_cast<unsigned char>(1))),
                         unsigned char));
 static_assert(__builtin_stdc_bit_floor(
                   static_cast<unsigned _BitInt(37)>(0x1fffffffff)) ==
-              1UL << 36);
+              1ULL << 36);
 
 template <int N>
 struct Array {

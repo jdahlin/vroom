@@ -56,7 +56,9 @@ CHECK(u128, big)
 CHECK(unsigned _BitInt(7), b7)
 CHECK(unsigned _BitInt(37), b37)
 CHECK(unsigned _BitInt(100), b100)
+#if __BITINT_MAXWIDTH__ >= 200 /* (WebAssembly's are 128 bits at most) */
 CHECK(unsigned _BitInt(200), b200)
+#endif
 
 #define SWAP(T, NAME)                                                          \
 	__attribute__((noinline)) static int NAME(T x)                         \
@@ -76,7 +78,9 @@ SWAP(long long, s64)
 SWAP(__int128, s128)
 SWAP(_BitInt(48), s48)
 SWAP(_BitInt(80), s80)
+#if __BITINT_MAXWIDTH__ >= 200
 SWAP(_BitInt(160), s160)
+#endif
 
 _Static_assert(__builtin_stdc_bit_ceil(5u) == 8, "");
 _Static_assert(__builtin_stdc_bit_ceil((unsigned char)200) == 0, "");
@@ -99,10 +103,14 @@ int main(void)
 	for (i = 0; i < 200 && !bad; i++) {
 		u128 w = (u128)v << 64 | ~v * 3;
 		bad = u8(v) | u16(v) | u32(v) | u64(v) | big(w) | b7(v) |
-		      b37(v) | b100(w) | b200((unsigned _BitInt(200))w << 70);
+		      b37(v) | b100(w);
 		if (!bad)
 			bad = (s8(v) | s16(v) | s32(v) | s64(v) | s128(w) |
-			       s48(v) | s80(w) | s160(w)) << 5;
+			       s48(v) | s80(w)) << 5;
+#if __BITINT_MAXWIDTH__ >= 200
+		if (!bad)
+			bad = b200((unsigned _BitInt(200))w << 70) | s160(w) << 5;
+#endif
 		if (i < 66)
 			v = i < 64 ? 1ull << i : (i == 64 ? ~0ull : 0xff00ull);
 		else

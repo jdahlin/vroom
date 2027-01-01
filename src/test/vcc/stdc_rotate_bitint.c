@@ -10,10 +10,12 @@ int main(void) {
     volatile unsigned _BitInt(1) one = 1;
     if (L(1u, one) != 2) return 2;
     volatile unsigned _BitInt(37) odd = 1;
-    volatile unsigned _BitInt(200) wide = 1;
     volatile int back = -1;
     if (L(odd, back) != (unsigned _BitInt(37))1 << 36) return 3;
     if (R(odd, back) != 2 || R(odd, back - 37) != 2) return 4;
+#if __BITINT_MAXWIDTH__ >= 200 /* (WebAssembly's are 128 bits at most) */
+    volatile unsigned _BitInt(200) wide = 1;
     if (L(wide, back) != (unsigned _BitInt(200))1 << 199) return 5;
+#endif
     return 0;
 }
