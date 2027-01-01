@@ -22,16 +22,16 @@ What it has so far:
 
 | About | Headers |
 | --- | --- |
-| Language support | `<compare>`, `<concepts>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<source_location>`, `<typeindex>`, `<typeinfo>`, `<version>` |
+| Language support | `<compare>`, `<concepts>`, `<coroutine>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<source_location>`, `<typeindex>`, `<typeinfo>`, `<version>` |
 | Errors | `<stdexcept>`, `<system_error>` |
 | Utilities | `<any>`, `<bit>`, `<bitset>`, `<functional>`, `<memory>`, `<memory_resource>`, `<optional>`, `<ratio>`, `<scoped_allocator>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
 | Strings | `<charconv>`, `<string>`, `<string_view>` |
 | Input and output | `<fstream>`, `<iomanip>`, `<ios>`, `<iosfwd>`, `<iostream>`, `<istream>`, `<locale>`, `<ostream>`, `<sstream>`, `<streambuf>` |
 | Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<span>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
-| Algorithms and numbers | `<algorithm>`, `<complex>`, `<iterator>`, `<numbers>`, `<numeric>`, `<random>`, `<regex>`, `<valarray>` |
+| Algorithms and numbers | `<algorithm>`, `<complex>`, `<iterator>`, `<numbers>`, `<numeric>`, `<random>`, `<ranges>`, `<regex>`, `<valarray>` |
 | Time and threads | `<atomic>`, `<chrono>`, `<condition_variable>`, `<future>`, `<mutex>`, `<shared_mutex>`, `<thread>` |
 | From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 
-C++20's ranges, calendars, and `std::jthread` aren't there yet. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
+C++20's calendars, `std::format`, and `std::jthread` aren't there yet, and neither are the ranges that C++23 added. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
 
 These headers include few others. A program that forgot one still builds: `v++` finds the header, includes it, and tells you with [`-Wmissing-include`](../warnings/missing-include.md).

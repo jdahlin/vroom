@@ -87,6 +87,7 @@
 #define __cpp_lib_constexpr_tuple 201811L
 #define __cpp_lib_constexpr_utility 201811L
 #define __cpp_lib_constexpr_vector 201907L
+#define __cpp_lib_coroutine 201902L
 #define __cpp_lib_destroying_delete 201806L
 #define __cpp_lib_endian 201907L
 #define __cpp_lib_erase_if 202002L
@@ -99,6 +100,7 @@
 #define __cpp_lib_list_remove_return_type 201806L
 #define __cpp_lib_math_constants 201907L
 #define __cpp_lib_polymorphic_allocator 201902L
+#define __cpp_lib_ranges 201911L
 #define __cpp_lib_remove_cvref 201711L
 #undef __cpp_lib_shared_ptr_arrays
 #define __cpp_lib_shared_ptr_arrays 201707L

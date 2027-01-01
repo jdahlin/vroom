@@ -1,0 +1,219 @@
+// -*- C++ -*-
+// <coroutine> [coroutine.syn].
+#pragma once
+#if __cplusplus >= 202002L // (and empty before)
+#include <compare>
+#include <__v/hash.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// [coroutine.traits]
+template <class _Rt, class...> struct __promise_in {};
+template <class _Rt, class... _Args>
+    requires requires { typename _Rt::promise_type; }
+struct __promise_in<_Rt, _Args...> {
+    using promise_type = typename _Rt::promise_type;
+};
+template <class _Rt, class... _Args>
+struct coroutine_traits : __promise_in<_Rt, _Args...> {};
+
+// [coroutine.handle]: the address of the frame, which the compiler's builtins take
+template <class _Promise = void> struct coroutine_handle;
+template <> struct coroutine_handle<void> {
+    constexpr coroutine_handle() noexcept = default;
+    constexpr coroutine_handle(nullptr_t) noexcept
+    {
+    }
+    coroutine_handle &operator=(nullptr_t) noexcept
+    {
+        __p = nullptr;
+        return *this;
+    }
+    constexpr void *address() const noexcept
+    {
+        return __p;
+    }
+    static constexpr coroutine_handle from_address(void *__a) noexcept
+    {
+        coroutine_handle __h;
+        __h.__p = __a;
+        return __h;
+    }
+    constexpr explicit operator bool() const noexcept
+    {
+        return __p;
+    }
+    bool done() const
+    {
+        return __builtin_coro_done(__p);
+    }
+    void operator()() const
+    {
+        __builtin_coro_resume(__p);
+    }
+    void resume() const
+    {
+        __builtin_coro_resume(__p);
+    }
+    void destroy() const
+    {
+        __builtin_coro_destroy(__p);
+    }
+
+  private:
+    void *__p = nullptr;
+};
+template <class _Promise> struct coroutine_handle {
+    constexpr coroutine_handle() noexcept = default;
+    constexpr coroutine_handle(nullptr_t) noexcept
+    {
+    }
+    static coroutine_handle from_promise(_Promise &__x)
+    {
+        using _Plain = __remove_cv(_Promise);
+        return from_address(__builtin_coro_promise(
+            const_cast<_Plain *>(__builtin_addressof(__x)), alignof(_Promise),
+            true));
+    }
+    coroutine_handle &operator=(nullptr_t) noexcept
+    {
+        __p = nullptr;
+        return *this;
+    }
+    constexpr void *address() const noexcept
+    {
+        return __p;
+    }
+    static constexpr coroutine_handle from_address(void *__a) noexcept
+    {
+        coroutine_handle __h;
+        __h.__p = __a;
+        return __h;
+    }
+    constexpr operator coroutine_handle<>() const noexcept
+    {
+        return coroutine_handle<>::from_address(__p);
+    }
+    constexpr explicit operator bool() const noexcept
+    {
+        return __p;
+    }
+    bool done() const
+    {
+        return __builtin_coro_done(__p);
+    }
+    void operator()() const
+    {
+        __builtin_coro_resume(__p);
+    }
+    void resume() const
+    {
+        __builtin_coro_resume(__p);
+    }
+    void destroy() const
+    {
+        __builtin_coro_destroy(__p);
+    }
+    _Promise &promise() const
+    {
+        return *static_cast<_Promise *>(
+            __builtin_coro_promise(__p, alignof(_Promise), false));
+    }
+
+  private:
+    void *__p = nullptr;
+};
+constexpr bool operator==(coroutine_handle<> __x,
+                          coroutine_handle<> __y) noexcept
+{
+    return __x.address() == __y.address();
+}
+constexpr strong_ordering operator<=>(coroutine_handle<> __x,
+                                      coroutine_handle<> __y) noexcept
+{
+    return compare_three_way()(__x.address(), __y.address());
+}
+template <class _Promise> struct hash<coroutine_handle<_Promise>> {
+    size_t operator()(const coroutine_handle<_Promise> &__h) const noexcept
+    {
+        return hash<void *>()(__h.address());
+    }
+};
+
+// [coroutine.noop]
+struct noop_coroutine_promise {};
+template <> struct coroutine_handle<noop_coroutine_promise> {
+    constexpr operator coroutine_handle<>() const noexcept
+    {
+        return coroutine_handle<>::from_address(__p);
+    }
+    constexpr explicit operator bool() const noexcept
+    {
+        return true;
+    }
+    constexpr bool done() const noexcept
+    {
+        return false;
+    }
+    constexpr void operator()() const noexcept
+    {
+    }
+    constexpr void resume() const noexcept
+    {
+    }
+    constexpr void destroy() const noexcept
+    {
+    }
+    noop_coroutine_promise &promise() const noexcept
+    {
+        return *static_cast<noop_coroutine_promise *>(__builtin_coro_promise(
+            __p, alignof(noop_coroutine_promise), false));
+    }
+    constexpr void *address() const noexcept
+    {
+        return __p;
+    }
+
+  private:
+    void *__p = __builtin_coro_noop();
+    coroutine_handle() noexcept = default;
+    friend coroutine_handle noop_coroutine() noexcept;
+};
+using noop_coroutine_handle = coroutine_handle<noop_coroutine_promise>;
+inline noop_coroutine_handle noop_coroutine() noexcept
+{
+    return noop_coroutine_handle();
+}
+
+// [coroutine.trivial.awaitables]
+struct suspend_never {
+    constexpr bool await_ready() const noexcept
+    {
+        return true;
+    }
+    constexpr void await_suspend(coroutine_handle<>) const noexcept
+    {
+    }
+    constexpr void await_resume() const noexcept
+    {
+    }
+};
+struct suspend_always {
+    constexpr bool await_ready() const noexcept
+    {
+        return false;
+    }
+    constexpr void await_suspend(coroutine_handle<>) const noexcept
+    {
+    }
+    constexpr void await_resume() const noexcept
+    {
+    }
+};
+
+} // namespace __v1
+} // namespace std
+#endif

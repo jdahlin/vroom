@@ -159,13 +159,13 @@ written is measured.
 |---|---|---|
 | index-cpp | containers, algorithms, strings, streams, threads, the C headers | builds; 349 of 350 checks pass.  The last one depends on where `std::sort` puts equal elements (with `std::stable_sort` it passes) |
 | Stockfish | nothing that index-cpp did not need | builds; `bench` searches the same nodes as with libc++ |
-| LLVM | `<future>`, `<random>` | #2332 |
-| Boost | `<complex>`, `<any>`, `<typeindex>`, `<charconv>`, `<memory_resource>` and others | #2333 |
+| LLVM | `<future>`, `<random>` | 3,154 of its 3,155 files compile, and `llvm-tblgen` writes the same files as with libc++; what is left: #2332 |
+| Boost | `<complex>`, `<any>`, `<typeindex>`, `<charconv>`, `<memory_resource>`, `<coroutine>`, `<ranges>` and others | each of 3,611 headers (`boost/*.hpp`, `boost/*/*.hpp`) alone: in C++17 and in C++20 none fails that does not fail with libc++ too.  Its own tests, with the library: #2333 |
 | Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
 | A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
 | libc++'s tests | its tests of the standard, by directory | #2335 |
 | The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | not begun |
-| The rest | `<ranges>`, `<format>`, `<filesystem>`, `<regex>`, `<coroutine>`, time zones, `import std`; our own C++ ABI run time | not begun |
+| The rest | `<format>`, `<filesystem>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, `<execution>`, calendars and time zones, the ranges of C++23, `import std`; our own C++ ABI run time | not begun |
 | The default | where nothing prebuilt is in the way | the owner decides |
 
 ### Where it stands

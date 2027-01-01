@@ -1,0 +1,87 @@
+--- a/libs/config/include/boost/config/detail/select_stdlib_config.hpp
++++ b/libs/config/include/boost/config/detail/select_stdlib_config.hpp
+@@ -31,7 +31,11 @@
+ #  include <stddef.h>
+ #endif
+ 
+-#if defined(__SGI_STL_PORT) || defined(_STLPORT_VERSION)
++#if defined(_VROOM_LIBRARY)
++// vroom's own library:
++#  define BOOST_STDLIB_CONFIG "boost/config/stdlib/vroom.hpp"
++
++#elif defined(__SGI_STL_PORT) || defined(_STLPORT_VERSION)
+ // STLPort library; this _must_ come first, otherwise since
+ // STLport typically sits on top of some other library, we
+ // can end up detecting that first rather than STLport:
+diff --git a/libs/config/include/boost/config/stdlib/vroom.hpp b/libs/config/include/boost/config/stdlib/vroom.hpp
+new file mode 100644
+--- /dev/null
++++ b/libs/config/include/boost/config/stdlib/vroom.hpp
+@@ -0,0 +1,30 @@
++//  (C) Copyright the vroom authors 2027.
++//  Use, modification and distribution are subject to the
++//  Boost Software License, Version 1.0. (See accompanying file
++//  LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
++
++//  See http://www.boost.org for most recent version.
++
++//  the C++ library of vroom (v++ -stdlib=vroom), which has C++17 and later only:
++
++#define BOOST_STDLIB "vroom's C++ library"
++
++#define BOOST_HAS_THREADS
++
++//  what C++17 removed
++#define BOOST_NO_AUTO_PTR
++#define BOOST_NO_CXX98_RANDOM_SHUFFLE
++#define BOOST_NO_CXX98_BINDERS
++#define BOOST_NO_CXX98_FUNCTION_BASE
++
++#if !defined(__cpp_lib_execution)
++#  define BOOST_NO_CXX17_HDR_EXECUTION
++#endif
++#if !defined(__cpp_lib_ranges)
++#  define BOOST_NO_CXX20_HDR_RANGES
++#endif
++
++//  (its names are in an inline namespace: a declaration of one of them has to be too)
++#define BOOST_VROOM_STDLIB
++#define BOOST_VROOM_STD_BEGIN namespace std { inline namespace __v1 {
++#define BOOST_VROOM_STD_END } }
+--- a/libs/detail/include/boost/detail/container_fwd.hpp
++++ b/libs/detail/include/boost/detail/container_fwd.hpp
+@@ -40,6 +40,9 @@
+ #  elif defined(__STD_RWCOMPILER_H__) || defined(_RWSTD_VER)
+      // Rogue Wave library:
+ #    define BOOST_DETAIL_NO_CONTAINER_FWD
++#  elif defined(BOOST_VROOM_STDLIB)
++     // vroom's library
++#    define BOOST_DETAIL_NO_CONTAINER_FWD
+ #  elif defined(_LIBCPP_VERSION)
+      // libc++
+ #    define BOOST_DETAIL_NO_CONTAINER_FWD
+--- a/libs/flyweight/include/boost/flyweight/flyweight_fwd.hpp
++++ b/libs/flyweight/include/boost/flyweight/flyweight_fwd.hpp
+@@ -175,7 +175,7 @@
+ #define BOOST_FLYWEIGHT_STD_HASH_STRUCT_KEYWORD struct
+ #endif
+ 
+-#if !defined(_LIBCPP_VERSION)
++#if !defined(_LIBCPP_VERSION) && !defined(BOOST_VROOM_STDLIB)
+ namespace std{
+ template <class T> BOOST_FLYWEIGHT_STD_HASH_STRUCT_KEYWORD hash;
+ }
+--- a/libs/move/include/boost/move/detail/std_ns_begin.hpp
++++ b/libs/move/include/boost/move/detail/std_ns_begin.hpp
+@@ -12,7 +12,10 @@
+ #ifndef BOOST_CONFIG_HPP
+ #  include <boost/config.hpp>
+ #endif
+-#if defined(_LIBCPP_VERSION)
++#if defined(BOOST_VROOM_STDLIB)
++   #define BOOST_MOVE_STD_NS_BEG BOOST_VROOM_STD_BEGIN
++   #define BOOST_MOVE_STD_NS_END BOOST_VROOM_STD_END
++#elif defined(_LIBCPP_VERSION)
+    #if defined(__clang__)
+       #define BOOST_MOVE_STD_NS_GCC_DIAGNOSTIC_PUSH
+       #pragma GCC diagnostic push

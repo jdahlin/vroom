@@ -12,7 +12,10 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<tuple>` | `<tuple>` |
 | `__v/base.h` | what the containers share: errors, growth |
 | `__v/exception.h`, `<new>`, `<stdexcept>` | the headers of their names, and `<typeinfo>` |
-| `__v/iterator.h`, `<iterator>` | what the containers need of it; that and the iterators of the streams.  Not C++20's concepts |
+| `__v/iterator.h`, `<iterator>` | what the containers need of it; that and the iterators of the streams |
+| `__v/iterator_concepts.h`, `__v/range_access.h`, `__v/range_compare.h` | C++20's concepts of iterators and ranges, and what is built on them: `<iterator>` |
+| `__v/subrange.h`, `<ranges>` | `view_interface` and `subrange`, which the algorithms need, and the other views |
+| `__v/range_algorithms.h`, `__v/range_memory.h` | the algorithms of `std::ranges` in `<algorithm>` and `<memory>` |
 | `<limits>`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
 | `__v/memory.h` | allocators, and objects in raw storage |
 | `__v/uses_allocator.h`, `<scoped_allocator>`, `<memory_resource>` | construction with an allocator; the headers of their names |
@@ -33,7 +36,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<version>` | what the library has, as macros; every header has them by way of `__v/traits.h` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
-| `<any>`, `<bit>`, `<charconv>`, `<complex>`, `<future>`, `<numbers>`, `<random>`, `<regex>`, `<source_location>`, `<span>`, `<typeindex>`, `<valarray>` | the headers of their names; what does not depend on a type is in `libv++.a` |
+| `<any>`, `<bit>`, `<charconv>`, `<complex>`, `<coroutine>`, `<future>`, `<numbers>`, `<random>`, `<regex>`, `<source_location>`, `<span>`, `<typeindex>`, `<valarray>` | the headers of their names; what does not depend on a type is in `libv++.a` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 

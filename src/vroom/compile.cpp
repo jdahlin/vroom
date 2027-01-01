@@ -1024,6 +1024,16 @@ static void forgotten_collect(Compile &compile)
             word_at(d.source_line.value_or(""), d.location.column - 1);
         header_ask(compile, all, standard_header_of(word), word, d.location,
                    true);
+        /* (a template that is not declared is a syntax error behind its name) */
+        found.clear();
+        forgotten_headers_find(d.source_line.value_or(""), found);
+        for (const ForgottenHeader &f : found)
+            if (f.offset < d.location.column + 5) /* (at most std:: on) */
+                header_ask(compile, all, f.header, f.name,
+                           {.path = d.location.path,
+                            .line = d.location.line,
+                            .column = static_cast<uint32_t>(f.offset + 1)},
+                           true);
         const size_t quote = d.message.find('\'');
         if (quote == std::string_view::npos)
             continue;

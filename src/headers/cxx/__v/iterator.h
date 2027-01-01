@@ -1,6 +1,6 @@
 // The part of <iterator> that containers and algorithms need [iterator.synopsis].
 //
-// Not here yet: the concepts of C++20 and what is built on them.
+// The concepts of C++20 and what is built on them are in <__v/iterator_concepts.h>.
 #pragma once
 #include <__v/base.h>
 
@@ -30,6 +30,10 @@ struct [[deprecated("write the five types out")]] iterator {
 };
 
 // [iterator.traits]
+#if __cplusplus >= 202002L
+template <class _Tp, class _Up>
+concept __exactly = __is_same(_Tp, _Up);
+#endif
 template <class _It, class = void> struct __iterator_types {};
 template <class _It>
 struct __iterator_types<
@@ -42,7 +46,127 @@ struct __iterator_types<
     using pointer = typename _It::pointer;
     using reference = typename _It::reference;
 };
-template <class _It> struct iterator_traits : __iterator_types<_It> {};
+#if __cplusplus >= 202002L
+template <class _It>
+concept __four_types = requires {
+    typename _It::iterator_category;
+    typename _It::value_type;
+    typename _It::difference_type;
+    typename _It::reference;
+};
+template <class _It>
+    requires(!requires { typename _It::pointer; }) && __four_types<_It>
+struct __iterator_types<_It, void> {
+    using iterator_category = typename _It::iterator_category;
+    using value_type = typename _It::value_type;
+    using difference_type = typename _It::difference_type;
+    using pointer = void;
+    using reference = typename _It::reference;
+};
+// ... and of one that does not say them all, by what it can do [iterator.traits]/3.2
+template <class _It> using __star = decltype(*declval<_It &>());
+template <class _It>
+concept __steps = __is_constructible(_It, const _It &) && requires(_It __i) {
+    requires !__is_same(decltype(*__i), void);
+    { ++__i } -> __exactly<_It &>;
+    requires !__is_same(decltype(*__i++), void);
+};
+template <class _It>
+concept __reads = __steps<_It> && requires(const _It &__a) {
+    typename _It::value_type;
+    typename _It::difference_type;
+    static_cast<bool>(__a == __a);
+    static_cast<bool>(__a != __a);
+};
+template <class _It>
+concept __reads_again =
+    __is_constructible(_It) && __is_reference(__star<_It>) &&
+    __is_same(__remove_cvref(__star<_It>), typename _It::value_type) &&
+    requires(_It __i) {
+        { *__i++ } -> __exactly<__star<_It>>;
+    };
+template <class _It>
+concept __reads_back = __reads_again<_It> && requires(_It __i) {
+    { --__i } -> __exactly<_It &>;
+    { *__i-- } -> __exactly<__star<_It>>;
+};
+template <class _It>
+concept __reads_anywhere =
+    __reads_back<_It> &&
+    requires(_It __i, const _It &__a, typename _It::difference_type __n) {
+        { __i += __n } -> __exactly<_It &>;
+        { __i -= __n } -> __exactly<_It &>;
+        { __i + __n } -> __exactly<_It>;
+        { __n + __i } -> __exactly<_It>;
+        { __i - __n } -> __exactly<_It>;
+        { __a - __a } -> __exactly<decltype(__n)>;
+        __i[__n];
+        static_cast<bool>(__a < __a);
+    };
+template <class _It> struct __deduced_category {
+    using type = input_iterator_tag;
+};
+template <class _It>
+    requires(!requires { typename _It::iterator_category; }) &&
+            __reads_again<_It>
+struct __deduced_category<_It> {
+    using type = forward_iterator_tag;
+};
+template <class _It>
+    requires(!requires { typename _It::iterator_category; }) &&
+            __reads_back<_It>
+struct __deduced_category<_It> {
+    using type = bidirectional_iterator_tag;
+};
+template <class _It>
+    requires(!requires { typename _It::iterator_category; }) &&
+            __reads_anywhere<_It>
+struct __deduced_category<_It> {
+    using type = random_access_iterator_tag;
+};
+template <class _It>
+    requires requires { typename _It::iterator_category; }
+struct __deduced_category<_It> {
+    using type = typename _It::iterator_category;
+};
+template <class _It> struct __arrow {
+    using type = void;
+};
+template <class _It>
+    requires(!requires { typename _It::pointer; }) &&
+            requires(_It &__i) { __i.operator->(); }
+struct __arrow<_It> {
+    using type = decltype(declval<_It &>().operator->());
+};
+template <class _It>
+    requires requires { typename _It::pointer; }
+struct __arrow<_It> {
+    using type = typename _It::pointer;
+};
+template <class _It>
+    requires(!__four_types<_It>) && __reads<_It>
+struct __iterator_types<_It, void> {
+    using iterator_category = typename __deduced_category<_It>::type;
+    using value_type = typename _It::value_type;
+    using difference_type = typename _It::difference_type;
+    using pointer = typename __arrow<_It>::type;
+    using reference = __star<_It>;
+};
+template <class _It>
+    requires(!__four_types<_It> && !__reads<_It>) && __steps<_It>
+struct __iterator_types<_It, void> {
+    using iterator_category = output_iterator_tag;
+    using value_type = void;
+    using difference_type = void;
+    using pointer = void;
+    using reference = void;
+};
+#endif
+template <class _It> struct iterator_traits : __iterator_types<_It> {
+#if __cplusplus >= 202002L
+    using __primary = void; // (no specialization of a program's)
+#endif
+};
 template <class _Tp> struct iterator_traits<_Tp *> {
     using iterator_category = random_access_iterator_tag;
 #if __cplusplus >= 202002L

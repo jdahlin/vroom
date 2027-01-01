@@ -67,7 +67,7 @@ concept constructible_from =
 template <class _Tp>
 concept default_initializable = constructible_from<_Tp> && requires {
     _Tp{};
-    ::new (static_cast<void *>(nullptr)) _Tp;
+    ::new _Tp;
 };
 template <class _Tp>
 concept move_constructible =

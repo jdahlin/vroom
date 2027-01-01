@@ -86,5 +86,15 @@ template <class _Fn>
 inline constexpr bool
     __is_transparent<_Fn, void_t<typename _Fn::is_transparent>> = true;
 
+#if __cplusplus >= 202002L
+struct identity {
+    using is_transparent = void;
+    template <class _Tp> constexpr _Tp &&operator()(_Tp &&__t) const noexcept
+    {
+        return static_cast<_Tp &&>(__t);
+    }
+};
+#endif
+
 } // namespace __v1
 } // namespace std

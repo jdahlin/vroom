@@ -668,7 +668,12 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
         context.make_final(defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
-    if (BaseClause clause = head.base_clause())
+    ImpliedChecks base_checks(context, context.saved_checks);
+    if (BaseClause clause = head.base_clause()) {
+        /* [temp.names]/7: a template's constrained aliases are checked for
+           each specialization */
+        Restore<bool> saves(context.saves_checks,
+                            defined.members().is_templated());
         /* (a base in error is none, and the class is defined without it; a
            local class's fails the function's instantiation, noted) */
         if (Checked checked = base_clause(defined, clause);
@@ -678,7 +683,14 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
             context.definition_refused(defined);
             return checked.failure();
         }
+    }
     EnteredScope body(context, defined.members());
+    if (!base_checks.empty()) {
+        Location at = context.location(head.base_clause());
+        context.keep_static_assert(
+            at,
+            {.condition = base_checks.requires_expression(at), .written = 0});
+    }
     /* [ext:gnu_attributes]: of its class-head's annotations */
     for (const Context::StatementAssertion &annotation :
          context.class_head_assertions)

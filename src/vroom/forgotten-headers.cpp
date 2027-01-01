@@ -73,6 +73,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "movable copyable semiregular regular invocable predicate"},
     {.header = "condition_variable",
      .names = "condition_variable condition_variable_any cv_status"},
+    {.header = "coroutine",
+     .names = "coroutine_handle coroutine_traits suspend_always suspend_never "
+              "noop_coroutine noop_coroutine_handle"},
     {.header = "cstddef", .names = "byte to_integer max_align_t"},
     {.header = "cstdint",
      .names = "PTRDIFF_MAX SIZE_MAX INT8_MAX INT16_MAX INT32_MAX INT64_MAX "
@@ -115,7 +118,13 @@ static constexpr auto headers = std::to_array<HeaderNames>({
     {.header = "istream",
      .names = "istream iostream basic_istream basic_iostream ws wistream"},
     {.header = "iterator",
-     .names = "iterator_traits advance distance next prev reverse_iterator "
+     .names = "input_iterator output_iterator forward_iterator "
+              "bidirectional_iterator random_access_iterator "
+              "contiguous_iterator input_or_output_iterator sentinel_for "
+              "sized_sentinel_for default_sentinel default_sentinel_t "
+              "iter_value_t iter_reference_t iter_difference_t "
+              "counted_iterator common_iterator iterator_traits advance "
+              "distance next prev reverse_iterator "
               "make_reverse_iterator back_inserter front_inserter inserter "
               "back_insert_iterator move_iterator make_move_iterator "
               "istream_iterator "

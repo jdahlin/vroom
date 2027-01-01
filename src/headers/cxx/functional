@@ -36,16 +36,6 @@ constexpr _Rp invoke_r(_Fn &&__fn, _Args &&...__args) noexcept(
                                 static_cast<_Args &&>(__args)...);
 }
 #endif
-#if __cplusplus >= 202002L
-struct identity {
-    using is_transparent = void;
-    template <class _Tp> constexpr _Tp &&operator()(_Tp &&__t) const noexcept
-    {
-        return static_cast<_Tp &&>(__t);
-    }
-};
-#endif
-
 // [refwrap]
 template <class _Tp> void __reference_to(_Tp &) noexcept;
 template <class _Tp> void __reference_to(_Tp &&) = delete;
@@ -614,3 +604,6 @@ void swap(function<_Rp(_Args...)> &__x, function<_Rp(_Args...)> &__y) noexcept
 
 } // namespace __v1
 } // namespace std
+#if __cplusplus >= 202002L
+#include <__v/range_compare.h>
+#endif

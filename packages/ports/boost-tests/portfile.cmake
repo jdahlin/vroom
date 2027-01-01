@@ -12,7 +12,9 @@ vcpkg_download_distfile(ARCHIVE
     URLS "https://github.com/boostorg/boost/releases/download/boost-${VERSION}/boost-${VERSION}-cmake.tar.xz"
     FILENAME "boost-${VERSION}-cmake.tar.xz"
     SHA512 0e292ac237b5ae52cff6755c67faaae38c76084d771aeda8f1e858c3f8a0f956b0296201a515277c9efa923271646d6ca9037395d1887085f375f8829e3df076)
-vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
+# (Boost.Config knows each standard library by name: the patch tells it of vroom's own, -stdlib=vroom, and changes nothing
+# for the others)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES vroom-library.patch)
 
 if(DEFINED ENV{VCC_BUILD})
     set(vcc_bin "$ENV{VCC_BUILD}")
