@@ -13,7 +13,6 @@
 #ifndef VCC_VROOM_HEADER_BOUNDARY_H
 #define VCC_VROOM_HEADER_BOUNDARY_H
 
-#include <setjmp.h>
 #include <string_view>
 
 #include "common/span.h"
@@ -64,9 +63,6 @@ struct HeaderBoundary {
 
     /* the job's at the call, which may set others */
     BoundaryNames names;
-    /* set at the call, in a process that did not begin the compile: where a
-       fatal error leaves for.  The compile's own exits are another's */
-    jmp_buf *exit = nullptr;
     /* the result is not that of the job without a stop: to be compiled so */
     bool missed = false;
 };

@@ -8,7 +8,6 @@
  * no destructor: job_guarded() is the one place it lands.  All that a stage has to
  * give back is in Compile, which is outside of it.
  */
-#include "image-run.h"
 #include "compile.h"
 
 #include <algorithm>
@@ -576,8 +575,6 @@ static void boundary_reached(void *context, const char **path,
                       .depfile_targets = source.outputs.depfile_targets};
     boundary.reached(boundary.context, boundary, stop);
 
-    if (boundary.exit)
-        pp::diagnostics(compile.unit)->fatal_jump = boundary.exit;
     *definitions = stop.definitions;
     source.outputs.main = boundary.names.output;
     source.outputs.depfile = boundary.names.depfile;
@@ -1205,19 +1202,14 @@ static void forgotten_tell(const CompileJob &job,
 CompileResult compile_run(const CompileJob &job, const CompileRun &how,
                           bool &shared_is_whole)
 {
-    if (CompileResult by_image; how.image && image_compile(job, how, by_image))
-        return by_image;
     Storage text;
     List<ForgottenUse> forgotten;
     const bool asks = job.preprocessor.forgotten_headers_told &&
-                      job.action >= CompileAction::Check && !how.boundary &&
-                      !how.unit;
+                      job.action >= CompileAction::Check && !how.unit;
     CompileResult result = compile_once(job, how, shared_is_whole,
                                         asks ? &forgotten : nullptr, text);
     if (result.status == Status::Failed)
         forgotten_tell(job, forgotten, result);
-    else if (how.image && result.status == Status::Ok)
-        image_missed_keep(*how.image);
     return result;
 }
 

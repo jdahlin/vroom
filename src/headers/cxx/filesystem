@@ -165,8 +165,10 @@ class path
     {
         __add_range(__i, __end);
     }
-    template <class _Src, __if_source<_Src> = 0>
-    path(const _Src &__x, const locale &__l, format = auto_format) : path(__x)
+    // (deduced: a class that is only declared here is not asked what converts to it)
+    template <class _Src, class _Loc, __if_source<_Src> = 0,
+              enable_if_t<__is_same(_Loc, locale), int> = 0>
+    path(const _Src &__x, const _Loc &__l, format = auto_format) : path(__x)
     {
         if constexpr (__is_text<_Src>)
             static_assert(__is_same(typename _Src::value_type, char),
@@ -178,8 +180,9 @@ class path
                 "a locale converts char [fs.path.construct]/5");
         __recode(__l);
     }
-    template <class _It, __if_chars<_It> = 0>
-    path(_It __i, _It __end, const locale &__l, format = auto_format)
+    template <class _It, class _Loc, __if_chars<_It> = 0,
+              enable_if_t<__is_same(_Loc, locale), int> = 0>
+    path(_It __i, _It __end, const _Loc &__l, format = auto_format)
         : path(__i, __end)
     {
         static_assert(

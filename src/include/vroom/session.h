@@ -26,7 +26,6 @@
 #include "common/hash-table.h"
 #include "port/sync.h"
 #include "vroom/header-boundary.h"
-#include "vroom/header-image.h"
 #include "vroom/kept.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
@@ -55,9 +54,10 @@ struct SessionOptions {
     /* where the compiles stop, for a session of one command with one source;
        it outlives the session.  Null: nowhere */
     HeaderBoundary *boundary = nullptr;
-    /* an image of the C++ library, for a session of one command with one source
-       and no link; it outlives the session.  Null: none */
-    const HeaderImage *image = nullptr;
+    /* of one_command: its C++ sources share the analysis of vroom's own C++
+       library, in processes of their own.  Changes no output */
+    bool shares_library = false;
+    bool is_sharing_told = false; /* ... and it is said which do not */
 };
 
 /* Called with each job's result, one call at a time, in the plan's order, on the

@@ -13,7 +13,6 @@
 
 #include "codegen/link-unit.h"
 #include "vroom/header-boundary.h"
-#include "vroom/header-image.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
 #include "vroom/stop.h"
@@ -34,8 +33,6 @@ struct CompileRun {
     codegen::LinkUnit *unit = nullptr;
     /* where a C++ compile stops (header-boundary.h); null: nowhere */
     HeaderBoundary *boundary = nullptr;
-    /* where an image of the library may be (header-image.h); null: nowhere */
-    const HeaderImage *image = nullptr;
 };
 
 /* `shared_is_whole` becomes false when a bug of ours was met while something

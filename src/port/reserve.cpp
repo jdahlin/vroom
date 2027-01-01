@@ -1,6 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
 #include "common/bytes.h"
-#include "port/image-zone.h"
 #include "port/memory.h"
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -95,8 +94,6 @@ static void *vaddress_map_whole(size_t n)
 
 void *vaddress_reserve(size_t n)
 {
-    if (port::zone_is_open)
-        return port::zone_reserve(n);
     return vaddress_map_whole(n);
 }
 
@@ -496,8 +493,6 @@ static void *vaddress_claim(size_t n)
 
 void *vaddress_reserve(size_t n)
 {
-    if (port::zone_is_open)
-        return port::zone_reserve(n);
     port::once(&vaddress_once, vaddress_init);
     if (!vaddress_is_lazy() || !n) {
         void *whole = vaddress_map_whole(n);

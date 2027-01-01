@@ -26,7 +26,7 @@ set(common_SRC common/archive-reader.cpp common/big-integer.cpp common/complex-a
   common/fail.cpp common/message.cpp
   common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-md5.cpp common/digest-sha256.cpp
   common/inflate.cpp common/itanium-demangle.cpp common/regular-expression.cpp)
-set(port_SRC port/failure.cpp port/intern.cpp port/response-files.cpp port/reserve.cpp port/image-zone.cpp port/stack-switch.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp port/registry.cpp)
+set(port_SRC port/failure.cpp port/intern.cpp port/response-files.cpp port/reserve.cpp port/fork.cpp port/page-snapshot.cpp port/crc32c.cpp port/stack-guard.cpp port/fault.cpp port/job-regions.cpp port/task.cpp port/phase-times.cpp port/pure-virtual.cpp port/msvc-toolchain.cpp port/registry.cpp)
 if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()

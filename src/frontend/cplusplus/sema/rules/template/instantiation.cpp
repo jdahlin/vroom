@@ -726,7 +726,9 @@ void TemplateRules::analyse_waiting(Function pattern)
     Restore<SyntaxElement> analysed(context.analysed_declaration, waiting.body);
     uint32_t outer = UINT32_MAX;
     if (context.watch())
-        outer = (*context.watch()).analyses_body(waiting.at.token_number());
+        outer =
+            (*context.watch())
+                .analyses_body(context.location(waiting.body).token_number());
     DeclarationRules declarations(context);
     auto body = FunctionDefinitionRules(declarations)
                     .function_body(syntax::FunctionBody(waiting.body),

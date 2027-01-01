@@ -98,14 +98,11 @@ struct ParsedCommand {
     bool print_jobs = false; /* -v, -###: show what is run */
     bool run_jobs = true;    /* false: -### */
     bool show_time = false;  /* what the command took */
-    uint32_t threads = 0;    /* that one job may use; 0: the session's choice */
+    /* SessionOptions::shares_library, is_sharing_told */
+    bool shares_library = true, is_sharing_told = false;
+    uint32_t threads = 0; /* that one job may use; 0: the session's choice */
     /* takes the command as a part of a compile_commands.json; or empty */
     std::string_view commands_path;
-    /* where vroom's C++ library is kept analysed (vroom/header-image.h), or
-       empty: nowhere */
-    std::string_view image_directory;
-    bool is_image_told = false; /* ... and why a compile goes without */
-    bool is_image_missed = false;
     std::string_view triple; /* the target's, as the command has it */
     /* -include's, but those behind -Xclang: clang looks for a precompiled
        header beside the others alone */

@@ -39,31 +39,25 @@ static void probes(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
+static void share_library(Reading &reading, const Argument & /*argument*/)
+{
+    reading.command.shares_library = true;
+}
+
+static void no_share_library(Reading &reading, const Argument & /*argument*/)
+{
+    reading.command.shares_library = false;
+}
+
+static void share_library_told(Reading &reading, const Argument & /*argument*/)
+{
+    reading.command.is_sharing_told = true;
+}
+
 static void threads(Reading &reading, const Argument &argument)
 {
     if (!number_parse(argument.value, reading.command.threads))
         reading.value_refuse(argument);
-}
-
-static void library_image(Reading &reading, const Argument &argument)
-{
-    reading.command.image_directory =
-        reading.command.storage.text_copy(argument.value);
-}
-
-static void no_library_image(Reading &reading, const Argument & /*argument*/)
-{
-    reading.command.image_directory = "";
-}
-
-static void library_image_missed(Reading &reading,
-                                 const Argument & /*argument*/)
-{
-    reading.command.is_image_missed = true;
-}
-static void library_image_told(Reading &reading, const Argument & /*argument*/)
-{
-    reading.command.is_image_told = true;
 }
 
 static void show_time(Reading &reading, const Argument & /*argument*/)
@@ -160,14 +154,12 @@ static constexpr OptionTable developer_features(
                     "... in NAME alone"),
 
         /* the compile as a whole */
-        Row::equals("std-image", library_image, "DIR",
-                    "Keep vroom's C++ library analysed in DIR"),
-        Row::flag("no-std-image", no_library_image, "Read it from its headers"),
-        Row::flag("std-image-told", library_image_told,
-                  "Say why a compile has no image"),
-        Row::flag("std-image-missed", library_image_missed,
-                  "(given by v++ to itself: there is none for this compile)"),
         Row::flag("vcc-time", show_time, "Show what the command took"),
+        Row::flag("share-library", share_library,
+                  "Analyse vroom's C++ library once for the command's sources"),
+        Row::flag("no-share-library", no_share_library, "... for each of them"),
+        Row::flag("share-library-told", share_library_told,
+                  "Say which sources do not share it, and why"),
         Row::equals("vcc-threads", threads, "N", "Let a job use N threads"),
         Row::equals("vcc-fail-walk",
                     text<&R::inspection, &InspectionOptions::failing_function>,

@@ -8,6 +8,7 @@
 #include "compile.h"
 #include "frontend/lex/lex.h"
 #include "archive.h"
+#include "library-share.h"
 #include "link.h"
 #include "path.h"
 #include "vroom/executor.h"
@@ -61,8 +62,7 @@ CompileResult Session::compile_as(const CompileJob &job, const StopFlag *stop,
                           .threads = options.job_threads,
                           .replays_headers = options.replays_headers,
                           .is_last = is_last,
-                          .boundary = options.boundary,
-                          .image = options.image},
+                          .boundary = options.boundary},
                          is_whole);
     if (!is_whole)
         shared_is_whole = false;
@@ -166,34 +166,62 @@ Result<PreparedCommand> Session::prepare(Invocation invocation)
     return result;
 }
 
+/* what a process of its own made, as if it had been made here */
+static void shared_take(const CompileJob &job, const Reporter &reporter,
+                        SharedCompile &made, CompileResult &result)
+{
+    result.status = *made.status;
+    if (!made.messages.map() ||
+        !port::file_write_all(2, made.messages.data(), made.messages.size()) ||
+        (made.object.is_open() && !made.object.read(result.output)))
+        result.status = Status::SystemFailed;
+    if (*made.status == Status::InternalError && !made.messages.size()) {
+        result.diagnostics.add(
+            {.severity = Severity::Error,
+             .id = "library-share",
+             .message = "the process that compiled the source has ended"});
+        if (reporter.compiled)
+            reporter.compiled(reporter.context, job, result);
+    }
+}
+
 /* the compiles at once, each reported when those before it are */
 static Status compiles_run(Session &session,
                            common::VspanRange<const CompileJob> jobs,
                            const Reporter &reporter, const StopFlag *stop,
+                           Kept<SharedCompile> &shared,
                            Kept<CompileResult> &results)
 {
     Executor executor(session);
     List<bool> has_ended;
     for (const CompileJob &job : jobs) {
-        executor.submit(results.size(), job, stop);
+        const uint32_t which = results.size();
+        const bool is_done = shared[which].status.has_value();
+        if (!is_done)
+            executor.submit(which, job, stop);
         results.add(CompileResult());
-        has_ended.push_back(false);
+        has_ended.push_back(is_done);
     }
     Status status = Status::Ok;
     uint32_t next = 0; /* to report */
-    while (std::optional<Completion> ended = executor.wait_one()) {
-        const auto which = static_cast<uint32_t>(ended->id);
-        results[which] = std::move(ended->result);
-        has_ended[which] = true;
+    for (;;) {
         for (; next < has_ended.size() && has_ended[next]; next++) {
-            if (reporter.compiled)
+            if (shared[next].status)
+                shared_take(jobs.begin()[next], reporter, shared[next],
+                            results[next]);
+            else if (reporter.compiled)
                 reporter.compiled(reporter.context, jobs.begin()[next],
                                   results[next]);
             if (status == Status::Ok)
                 status = results[next].status;
         }
+        std::optional<Completion> ended = executor.wait_one();
+        if (!ended)
+            return status;
+        const auto which = static_cast<uint32_t>(ended->id);
+        results[which] = std::move(ended->result);
+        has_ended[which] = true;
     }
-    return status;
 }
 
 Status Session::run(const PreparedCommand &command, const Reporter &reporter,
@@ -211,7 +239,14 @@ Status Session::run(const PreparedCommand &command, const Reporter &reporter,
             reporter.compiled(reporter.context, job, result);
         status = result.status;
     } else {
-        status = compiles_run(*this, plan.compiles, reporter, stop, results);
+        Kept<SharedCompile> shared;
+        for (uint32_t i = 0; i < plan.compiles.size(); i++)
+            shared.add(SharedCompile());
+        if (options.one_command && options.shares_library)
+            library_share(plan.compiles, reporter, options.is_sharing_told,
+                          shared);
+        status =
+            compiles_run(*this, plan.compiles, reporter, stop, shared, results);
     }
     if (!plan.link || status != Status::Ok)
         return status;

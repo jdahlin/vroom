@@ -85,8 +85,9 @@ const char *fact_name(PrefixFact fact)
 class UnitWatch final : public cplusplus::PrefixWatch
 {
   public:
-    explicit UnitWatch(void (*missed)(const char *, const char *))
-        : missed(missed)
+    UnitWatch(void (*missed)(const char *, const char *),
+              std::string_view any_order)
+        : missed(missed), any_order(any_order)
     {
     }
 
@@ -571,6 +572,19 @@ class UnitWatch final : public cplusplus::PrefixWatch
         common::vector<Question> asked;
     };
 
+    // Of a candidate and one it is judged for, which both have to be the
+    // unit's for the question to be: one the unit lacks, or may lack
+    PrefixEntity less_sure(PrefixEntity inner, PrefixEntity outer) const
+    {
+        if (inner.number == UINT64_MAX)
+            return outer;
+        if (text)
+            return holds(inner, {.first = UINT64_MAX, .second = no_token})
+                       ? outer
+                       : inner;
+        return inner.token > outer.token ? inner : outer;
+    }
+
     void ask(Question q)
     {
         if (asides)
@@ -584,7 +598,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
         for (size_t i = open.size(); i-- > 0;) {
             Asker &asker = open[i];
             if (asker.is_candidate)
-                q.candidate = asker.candidate;
+                q.candidate = less_sure(q.candidate, asker.candidate);
             else
                 asker.asked.push_back(q);
         }
@@ -616,6 +630,10 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         const uint32_t token = search.token;
         if (one.token <= token || is_beside(one.token, token))
+            return;
+        if (const char *in = text->file(token);
+            in && !any_order.empty() &&
+            std::string_view(in).starts_with(any_order))
             return;
         bool has = is_before(one.token, limit);
         if (section(one.token) == UINT64_MAX)
@@ -915,6 +933,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     }
 
     void (*missed)(const char *why, const char *what);
+    std::string_view any_order;
     const cplusplus::PrefixText *text = nullptr;
     uint64_t leading = 0;
     // the PrefixText::section of each token before the unit's: which of the
@@ -967,10 +986,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
 } // namespace
 
 cplusplus::PrefixWatch *unit_watch(void (*missed)(const char *why,
-                                                  const char *what))
+                                                  const char *what),
+                                   std::string_view any_order)
 {
     void *memory = common::HeapAllocator::allocate(sizeof(UnitWatch));
-    return new (common::OwnedPlacement{}, memory) UnitWatch(missed);
+    return new (common::OwnedPlacement{}, memory) UnitWatch(missed, any_order);
 }
 
 } // namespace vroom
