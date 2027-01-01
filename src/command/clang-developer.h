@@ -32,6 +32,10 @@ static constexpr std::array compare_mergings = {
     ValueName{"select", vroom::CompareMerging::Select},
     ValueName{"all", vroom::CompareMerging::All},
     ValueName{"none", vroom::CompareMerging::None}};
+static constexpr std::array c_function_makers = {
+    ValueName{"walker", vroom::CFunctionMaker::Walker},
+    ValueName{"library", vroom::CFunctionMaker::Library},
+    ValueName{"alternate", vroom::CFunctionMaker::Alternate}};
 
 static void probes(Reading &reading, const Argument &argument)
 {
@@ -140,6 +144,8 @@ static constexpr OptionTable developer_features(
                     toggle<&R::vir, &VirInspection::limited_things_listed>),
         one_of<&R::vir, &VirInspection::compares, compare_mergings>(
             "vir-ccmp", "WHICH", "Compares that become conditional ones"),
+        one_of<&R::vir, &VirInspection::c_functions, c_function_makers>(
+            "vir-c-functions", "WHO", "Who makes VIR of C's functions"),
         Row::equals("vir-probe", probes, "MASK",
                     "A nop after the allocator's edits of these kinds"),
         Row::toggle("vir-map", toggle<&R::vir, &VirInspection::edits_mapped>,

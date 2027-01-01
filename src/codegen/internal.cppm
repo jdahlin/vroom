@@ -2055,6 +2055,7 @@ bool codegen_expression_is_constant_index(cc::Unit *c, uint32_t n);
 uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n);
 bool codegen_target_supports_sve(cc::Unit *c);
 bool codegen_target_supports_bitint(cc::Unit *c);
+void codegen_walk_fail_named(const CodegenUnit *unit, cc::Unit *c, uint32_t s);
 void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
 /* `in_data`: every function is VIR now, but for what data names (codegen_functions_save) */

@@ -1,0 +1,355 @@
+/*
+ * lowering.cpp: a function of C's: its types as the builder's scalars, its slots, and its beginning and end
+ * (doc/PLAN-c-lowering.md).
+ */
+#include <algorithm>
+#include <optional>
+#include <stdint.h>
+
+#include "codegen/emit.h"
+#include "common/bytes.h"
+#include "frontend/cplusplus/c/lower.h"
+#include "lowering.h"
+
+namespace cc::lower
+{
+
+using codegen::gen::AliasTag;
+
+Lowering::Lowering(Unit *tree_unit, SymbolId function_symbol,
+                   vir::Target vir_target)
+    : unit(tree_unit), function(function_symbol), target(vir_target)
+{
+}
+
+void Lowering::decline(std::string_view what)
+{
+    if (!is_declined())
+        reason = what;
+}
+
+/* ---------------- types ---------------- */
+
+const Ctype &Lowering::type_of(AstQualifiedType t) const
+{
+    return unit->types.ty[ast_type_index(t)];
+}
+
+const Sym &Lowering::symbol(SymbolId s) const
+{
+    return unit->syms[static_cast<uint32_t>(s)];
+}
+
+bool Lowering::is_pointer(AstQualifiedType t) const
+{
+    return type_of(t).kind == AstTypeKind::Pointer;
+}
+
+bool Lowering::is_record(AstQualifiedType t) const
+{
+    const Ctype &type = type_of(t);
+    return (type.kind == AstTypeKind::Struct ||
+            type.kind == AstTypeKind::Union) &&
+           !(type.flags & AstTypeFlagAtomic);
+}
+
+bool Lowering::is_volatile(AstQualifiedType t) const
+{
+    while (type_of(t).kind == AstTypeKind::Array)
+        t = type_of(t).base;
+    return ast_type_qualifiers(t) & AstQualifierVolatile;
+}
+
+bool Lowering::is_signed(AstQualifiedType t) const
+{
+    return cc_is_signed(unit, t);
+}
+
+/* none: of a type that is not one scalar here, or not yet */
+std::optional<Scalar> Lowering::scalar_of(AstQualifiedType t) const
+{
+    const Ctype &type = type_of(t);
+    if (type.flags & AstTypeFlagAtomic)
+        return {};
+    switch (type.kind) {
+    case AstTypeKind::Bool:
+        return Scalar::Bool;
+    case AstTypeKind::Pointer:
+        return Scalar::Ptr;
+    case AstTypeKind::Float:
+        return Scalar::F32;
+    case AstTypeKind::Double:
+        return Scalar::F64;
+    case AstTypeKind::LongDouble:
+        /* (Microsoft's is a double) */
+        if (type.size == 8)
+            return Scalar::F64;
+        return {};
+    case AstTypeKind::Enum:
+        if (type_of(type.base).kind == AstTypeKind::Bool)
+            return Scalar::Bool;
+        break;
+    default:
+        if (type.kind < AstTypeKind::Char ||
+            type.kind > AstTypeKind::UnsignedLongLong || type.n)
+            return {};
+        break;
+    }
+    const bool has_sign = is_signed(t);
+    switch (type.size) {
+    case 1:
+        return has_sign ? Scalar::I8 : Scalar::U8;
+    case 2:
+        return has_sign ? Scalar::I16 : Scalar::U16;
+    case 4:
+        return has_sign ? Scalar::I32 : Scalar::U32;
+    case 8:
+        return has_sign ? Scalar::I64 : Scalar::U64;
+    default:
+        return {};
+    }
+}
+
+Scalar Lowering::scalar(AstQualifiedType t)
+{
+    const auto s = scalar_of(t);
+    if (!s)
+        decline("a value of this type");
+    return s.value_or(Scalar::I32);
+}
+
+/* C11 6.5p7: two accesses whose tags differ are of different objects */
+AliasTag Lowering::alias_tag(AstQualifiedType t) const
+{
+    /* (the type does not keep may_alias) */
+    if (!unit->o->optimize.strict_aliasing || unit->may_alias_count ||
+        is_volatile(t))
+        return AliasTag::Anything;
+    const Ctype *type = &type_of(t);
+    if (type->kind == AstTypeKind::Enum)
+        type = &type_of(type->base);
+    switch (type->kind) {
+    case AstTypeKind::Bool:
+        return AliasTag::Bool;
+    case AstTypeKind::Short:
+    case AstTypeKind::UnsignedShort:
+        return AliasTag::Short;
+    case AstTypeKind::Int:
+    case AstTypeKind::UnsignedInt:
+        return AliasTag::Int;
+    case AstTypeKind::Long:
+    case AstTypeKind::UnsignedLong:
+        return AliasTag::Long;
+    case AstTypeKind::LongLong:
+    case AstTypeKind::UnsignedLongLong:
+        return AliasTag::LongLong;
+    case AstTypeKind::Float:
+        return AliasTag::Float;
+    case AstTypeKind::Double:
+        return AliasTag::Double;
+    case AstTypeKind::Pointer:
+        return AliasTag::Pointer;
+    default:
+        return AliasTag::Anything;
+    }
+}
+
+int64_t Lowering::element_size(AstQualifiedType pointer)
+{
+    const Ctype &element = type_of(type_of(pointer).base);
+    for (const Ctype *t = &element; t->kind == AstTypeKind::Array;
+         t = &type_of(t->base))
+        if (t->flags & AstTypeFlagVla)
+            decline("a pointer to a VLA");
+    /* ([ext:gnu_pointer_arith]: of void and of a function, bytes) */
+    if (element.kind == AstTypeKind::Void ||
+        element.kind == AstTypeKind::Function)
+        return 1;
+    return static_cast<int64_t>(element.size);
+}
+
+/* ---------------- symbols and slots ---------------- */
+
+/* [impl.clang]: an array of 16 bytes or more is aligned to 16 on x86-64 */
+uint32_t Lowering::object_alignment(SymbolId s) const
+{
+    const Sym &y = symbol(s);
+    const Ctype &type = type_of(y.ty);
+    uint32_t align = std::max({type.align, y.align, 1U});
+    if (target == vir::Target::X8664linux && !y.align &&
+        type.kind == AstTypeKind::Array && type.size >= 16)
+        align = std::max(align, 16U);
+    return align;
+}
+
+/* the first declaration of what a block declares again */
+SymbolId Lowering::canonical(SymbolId s) const
+{
+    auto at = static_cast<uint32_t>(s);
+    while (unit->syms[at].next && unit->syms[at].depth > 0)
+        at = unit->syms[at].next;
+    return SymbolId{at};
+}
+
+bool Lowering::is_local(SymbolId s) const
+{
+    const Sym &y = symbol(s);
+    return y.kind == AstSymbolKind::Variable && y.depth > 0 &&
+           (y.sc == AstStorageClass::Auto ||
+            y.sc == AstStorageClass::Register ||
+            (y.flags & AstSymbolFlagParameter) ||
+            (y.sc == AstStorageClass::None &&
+             !(y.flags & AstSymbolFlagGlobal)));
+}
+
+Value Lowering::slot(uint64_t size, uint32_t align)
+{
+    const uint64_t at = valign_up(block_bytes, align);
+    block_bytes = at + size;
+    return b->slot(size, align, static_cast<int64_t>(at));
+}
+
+Value Lowering::record_slot(AstQualifiedType t)
+{
+    const Ctype &type = type_of(t);
+    return slot(type.size, std::max(type.align, 1U));
+}
+
+void Lowering::place_local(SymbolId s, Value at)
+{
+    const auto number = static_cast<uint32_t>(s);
+    if (slots.empty())
+        first_symbol = number;
+    if (number < first_symbol) {
+        decline("a variable before the function's first");
+        return;
+    }
+    while (slots.size() <= number - first_symbol)
+        slots.push_back({});
+    slots[number - first_symbol] = at;
+    /* (-O0: a variable is in memory at each statement, where a debugger reads and sets it) */
+    uint32_t described = 0;
+    if (unit->o->debug)
+        described = number;
+    b->describe(at, described, !unit->o->opt);
+    if (described && unit->o->opt)
+        in_scope.push_back(s);
+}
+
+/* the slot of s, which a jump past its declaration may have left without one; then no other slot is in its place */
+Value Lowering::local(SymbolId s)
+{
+    const auto number = static_cast<uint32_t>(s);
+    if (number < first_symbol || number - first_symbol >= slots.size() ||
+        !slots[number - first_symbol].id) {
+        const Ctype &type = type_of(symbol(s).ty);
+        if (!type.size) {
+            decline("a variable of no size");
+            return {};
+        }
+        place_local(s, b->slot(type.size, object_alignment(s)));
+        if (is_declined())
+            return {};
+    }
+    return slots[number - first_symbol];
+}
+
+/* ---------------- the function ---------------- */
+
+bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
+{
+    const Options &o = *unit->o;
+    const Sym &y = symbol(function);
+    const Ctype &type = type_of(y.ty);
+    if (target != vir::Target::X8664linux && target != vir::Target::A64Linux)
+        decline("a target without this lowering");
+    if (o.sprot || o.instrument || o.autozero || o.eh)
+        decline("an option that the lowering does not obey yet");
+    if (type.ext || (type.flags & AstTypeFlagNoPrototype) ||
+        unit->floating_environment)
+        decline("a function of another convention or without a prototype");
+    if (y.attrs) {
+        const Attrs &asked = unit->attr[y.attrs];
+        if (asked.interrupt || asked.x86_target || asked.flags ||
+            asked.preserve != AstPreserve{})
+            decline("a function with an attribute its code obeys");
+    }
+    if (is_declined())
+        return false;
+    const auto body = as<BodyTree>(Tree(unit, y.body));
+    if (body.flags() & AstBodyFlagFenvAccess)
+        decline("a function that reads the floating-point environment");
+    if (is_declined())
+        return false;
+    contracts =
+        (body.flags() & AstBodyFlagContraction) ||
+        (!(body.flags() & AstBodyFlagNoContraction) && !o.no_fp_contract);
+    if (target == vir::Target::X8664linux)
+        contracts &= x86_feature_has(
+            x86_features_get(unit, static_cast<uint32_t>(function)),
+            X86_FEATURE_FMA);
+    result_type = type.base;
+    const bool is_void = type_of(result_type).kind == AstTypeKind::Void;
+    if (!is_void && !passed_as(result_type, true, returned))
+        return false;
+    codegen::gen::Signature signature;
+    if (returned.is_record)
+        signature.result(returned.passing);
+    else if (!is_void)
+        signature.result(returned.scalar);
+    const bool is_variadic = type.flags & AstTypeFlagVariadic;
+    if (is_variadic)
+        signature.variadic();
+    common::Owned<common::vector<Passed>> passed;
+    for (uint32_t i = 0; i < body.parameter_count(); i++) {
+        Passed p;
+        if (!passed_as(symbol(body.parameter(i)).ty, false, p))
+            return false;
+        if (p.is_record)
+            signature.parameter(p.passing);
+        else
+            signature.parameter(p.scalar);
+        passed.push_back(p);
+    }
+    FunctionBuilder &builder =
+        b.emplace(built, target, static_cast<uint32_t>(function), signature,
+                  false, o.wrapv, o.fp_environment != 0);
+    if (is_variadic)
+        builder.variadic();
+    if (!parameters(body, passed))
+        return false;
+    statement(body);
+    if (is_declined())
+        return false;
+    if (!builder.is_terminated())
+        return_zero();
+    if (o.opt)
+        builder.join_returns();
+    if (!builder.finish()) {
+        decline("a function past a limit of VIR");
+        return false;
+    }
+    if (o.opt)
+        builder.mark_cold_blocks();
+    builder.take_named_blocks(named);
+    return true;
+}
+
+/* Unit::build_function */
+static std::string_view function_build(Unit *unit, uint32_t symbol,
+                                       vir::Target target, vir::Function *built,
+                                       codegen::gen::NamedBlocks *named)
+{
+    Lowering lowering(unit, SymbolId{symbol}, target);
+    if (lowering.run(built, *named))
+        return {};
+    return lowering.declined();
+}
+
+int unit_emit(Unit *c, const Options *o)
+{
+    c->build_function = function_build;
+    return codegen_unit_emit(c, o);
+}
+
+} // namespace cc::lower

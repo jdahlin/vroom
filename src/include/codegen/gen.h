@@ -511,6 +511,8 @@ class FunctionBuilder
                   bool indirect = false);
     /* ... it is `value`, from here on */
     void describe_value(Value value, uint32_t symbol);
+    /* the variable has no value from here on */
+    void describe_end(uint32_t symbol);
     /* hint: a proposed frame offset; slots whose [hint, hint + size) overlap
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */
@@ -605,6 +607,8 @@ class FunctionBuilder
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
     /* an integer constant's bits, sign-extended to 64 */
+    /* v << by; no_signed_wrap: no bit that differs from the sign is lost */
+    Value shift_left(Value v, uint32_t by, bool no_signed_wrap);
     bool constant_bits(Value v, uint64_t &bits) const;
     /* per bit: mask ? a : b, on 16-byte vectors of type t */
     Value bit_select(vir::Type t, Value mask, Value x, Value y);
@@ -653,20 +657,21 @@ class FunctionBuilder
     /* the address bytes (an i64) past p, and the same for a constant */
     Value offset(Value p, Value bytes);
     Value offset(Value p, int64_t bytes);
+    /* p as a constant when it is a symbol's address and a known offset, else p */
+    Value constant_address(Value p) const;
     /* a - b in bytes, an i64 */
     Value difference(Value a, Value b);
-    /* p as a constant when it is a slot's or symbol's address and a known
-       offset, else p */
-    Value constant_address(Value p) const;
-    /* whether p is a number made a pointer and known offsets from it
-       (&((T *)0)->member), and that address */
-    bool pointer_number(Value p, uint64_t &number) const;
-    bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
     /* ... of floating-point numbers, as isless and its like: a quiet NaN
        raises nothing, also where compare()'s do */
     Value compare_quiet(Compare c, Value a, Value b);
+    /* an i32 1 where condition, which is read nowhere else, is 0 */
+    Value opposite(Value condition);
+    /* what was made since position() said `from`, whose values nothing reads, goes, if all it does is compute
+       and read memory */
+    uint32_t position() const;
+    void forget(uint32_t from);
     /* yes where condition, an i32, is not 0 */
     Value select(Value condition, Value yes, Value no);
     /* the value of a as type to (from's signedness extends) */
@@ -685,6 +690,10 @@ class FunctionBuilder
        std::nullopt: cl then fails in every file that imports this) */
     void branch_if(Value condition, Label if_true, Label if_false,
                    std::optional<bool> expected = {});
+    /* ... to if_false first: what a test for leaving is, when if_true is placed next (an integer comparison just
+       made is turned round) */
+    void branch_unless(Value condition, Label zero, Label not_zero,
+                       std::optional<bool> expected = {});
     /* a branch to one of the two that settle(), before finish, says: what only
        the other leads to goes */
     uint32_t branch_later(Label if_true, Label if_false);
@@ -848,6 +857,9 @@ class FunctionBuilder
     /* a return of an aggregate's pieces; of an sret result (nothing) */
     void return_pieces(const Passing &p, const Value *pieces);
 
+    /* to be optimized, before finish(): the returns of a value are jumps to one that all share, where the passes see
+       the ways join; early-returns makes them returns again */
+    void join_returns();
     /* the labels to blocks, then VIR's canonical form; false: a limit of VIR
        (SPEC-vir.md 18) or a label branched to but never placed */
     bool finish();
@@ -872,6 +884,12 @@ class FunctionBuilder
             open_block();
         return vir::emit_of<Os...>(f, op, operands...);
     }
+    /* the value of an operation on integer constants; of x and a constant that changes nothing, x */
+    std::optional<Value> folded(const vir::Insn &operation);
+    /* an integer's register type changed, or its low bytes extended: Trunc or Ext */
+    Value resized(vir::Op op, vir::Type t, uint32_t flags, Value v);
+    /* a was compared last, and nothing was made behind it */
+    bool is_last_comparison(Value a) const;
     void terminate(Value branch);
     /* the branches' labels to their blocks; false: one never placed */
     bool labels_resolve();
@@ -922,6 +940,8 @@ class FunctionBuilder
 
 /* marks what only seldom runs in a function as a front end built it (vir/pass/cold-blocks.cpp), for the inliner */
 void cold_blocks_mark(vir::Function *f);
+/* a block with nothing in it that only jumps on: its predecessors jump on directly */
+void empty_blocks_thread(vir::Function *f);
 
 /* the functions a front end built while its analysis was alive, kept until
    the code generator compiles their symbols (a copy each, vir::function_save) */

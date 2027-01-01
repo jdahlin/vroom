@@ -5,6 +5,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2
+ * (an unrolled loop has one that loads it for the rounds left over)
+ * FLAGS: -fno-unroll-loops
  * NO-TEXT: nonnegative: shrq\t\$63
  * TEXT: loop: movabsq(.|\n)*imulq\t\$3877
  * NO-TEXT: loop: movabsq(.|\n)*movabsq

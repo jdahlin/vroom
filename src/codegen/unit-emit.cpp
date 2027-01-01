@@ -962,10 +962,11 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
-    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are */
+    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are: with
+       -fno-inline the always_inline ones */
     common::Owned<common::vector<uint8_t>> in_data;
     bool all_saved = false;
-    if (!c->from_ast_builder && o->opt >= 1 && o->optimize.inlining) {
+    if (!c->from_ast_builder && o->opt >= 1) {
         codegen::CodegenSaves saves = {.context = &ctx[0], .in_data = &in_data};
         codegen_slot_run(&unit, codegen_saves_run, &saves);
         all_saved = saves.all;

@@ -540,7 +540,7 @@ bool AssemblyLowering::immediate_operand(Operand &made)
     if (lowering.failed)
         return false;
     uint64_t number = 0;
-    if (b.pointer_number(made.value, number)) {
+    if (b.constant_bits(made.value, number)) {
         made.value = b.integer(vir::Type::I64, static_cast<int64_t>(number));
         return true;
     }

@@ -15,50 +15,6 @@ extern "C++" {
 namespace codegen
 {
 
-/* a block with nothing in it that only jumps on: its predecessors jump on directly */
-static void virbuild_empty_blocks_thread(CodegenContext *e)
-{
-    vir::Function *f = &e->vir_builder->f;
-
-    if (f->debug_value_count)
-        vir::debug_values_sort(f);
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        vir::Insn *t =
-            &f->insns[f->blocks[b].first + f->blocks[b].insn_count - 1];
-        vir::OperandIterator it = {};
-        uint32_t *to = nullptr;
-
-        /* (an invoke's normal block has it as its only predecessor; its
-           unwind block is a pad; an asm goto's targets are its own) */
-        if (!f->blocks[b].insn_count ||
-            b == e->vir_builder->indirect_dispatch ||
-            t->op == vir::Op::Invoke || t->op == vir::Op::Asmgoto)
-            continue;
-        it = vir::operand_iterator(f, t, true);
-        while ((to = vir::operand_iterator_next(&it)))
-            for (int hop = 0; hop < 64 && *to; hop++) {
-                const vir::Block &q = f->blocks[*to];
-                const vir::Insn &jump = f->insns[q.first];
-                /* (-g: a scope that ends in it keeps it) */
-                const vir::DebugValue *begin = f->debug_values;
-                const vir::DebugValue *end = begin + f->debug_value_count;
-                const vir::DebugValue *at = std::lower_bound(
-                    begin, end, q.first,
-                    [](const vir::DebugValue &d, uint32_t first) {
-                        return d.before < first;
-                    });
-
-                /* (a marked back edge is delete-loops' to read) */
-                if (q.insn_count != 1 || (q.pad & VIRBUILD_BLOCK_WRITES) ||
-                    (at != end && at->before == q.first) ||
-                    jump.op != vir::Op::Br ||
-                    (jump.flags & vir::VirInsnFlagFinite) || jump.a == *to)
-                    break;
-                *to = jump.a;
-            }
-    }
-}
-
 /* what the walk left, made a VIR function: its signature, the blocks no
    one filled, the address-taken labels, the joins */
 bool virbuild_function_finish(CodegenContext *e)
@@ -106,7 +62,7 @@ bool virbuild_function_finish(CodegenContext *e)
         k.pad |= VIRBUILD_BLOCK_UNFILLED;
         unfilled++;
     }
-    virbuild_empty_blocks_thread(e);
+    gen::empty_blocks_thread(f);
     /* the joins' predecessors, and what is reached where that matters */
     bool check = unfilled || !context->indirect_targets.empty();
 

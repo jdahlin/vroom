@@ -89,6 +89,8 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
+# C's lowering, above the code generator
+vcc_glob(c_lower_SRC frontend/cplusplus/c/lower/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
 set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
   arch/x64/codegen/lane-shuffles.cpp)

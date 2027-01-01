@@ -7,13 +7,20 @@
  * frontend/cplusplus/c/internal.cppm, which only the C front end includes.
  */
 #include <setjmp.h>
+#include <string_view>
 #include "frontend/ast.h"
 #include "frontend/cplusplus/c/builtin-ids.h"
 #include "frontend/cplusplus/c/cc.h"
 namespace codegen::gen
 {
 class PrebuiltFunctions;
+struct NamedBlocks;
 } // namespace codegen::gen
+namespace vir
+{
+struct Function;
+enum class Target : uint32_t;
+} // namespace vir
 
 namespace cc
 {
@@ -56,13 +63,18 @@ struct Unit : Ast {
     /* functions a front end built as VIR: the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions{};
+    /* C's own lowering: makes the function of a symbol with a body (the answer is empty), or says what of it it declines, and the code
+       generator walks the tree (codegen/vir/build-attempt.cpp).  Called by the threads that generate code */
+    std::string_view (*build_function)(Unit *unit, uint32_t symbol,
+                                       vir::Target target, vir::Function *built,
+                                       codegen::gen::NamedBlocks *named){};
     /* the AST was made by another front end (ast_builder_open): it has no source
        locations and no typedef names */
     bool from_ast_builder{};
     /* prebuilt_functions has every function of C's that is compiled (codegen_functions_save) */
     bool has_all_functions{};
     /* a link's: a byte per symbol, whether the image being linked defines it (codegen_symbol_is_in_image) */
-    common::vector<uint8_t> in_image{};
+    common::vector<uint8_t> in_image;
     /* ... and nothing else has: the unit was read from an object of -flto */
     bool has_no_bodies{};
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */

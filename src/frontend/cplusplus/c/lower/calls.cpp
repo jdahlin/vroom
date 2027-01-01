@@ -1,0 +1,602 @@
+/*
+ * calls.cpp: what C's functions are given and give (PassingRules), their calls, and the builtins
+ * (doc/PLAN-c-lowering.md).
+ */
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+#include "frontend/lex/lex.h"
+#include "lowering.h"
+#include "port/intern.h"
+
+namespace cc::lower
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::PassingRules;
+using Kind = AstNodeKind;
+using Values = common::Owned<common::vector<Value>>;
+
+/* ---------------- classes of arguments and results ---------------- */
+
+/* the scalars an object of type t at offset `base` is made of; false: one that Scalar has none for */
+bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
+                         common::vector<codegen::gen::Field> &out) const
+{
+    if (const auto s = scalar_of(t)) {
+        out.push_back({.offset = base, .scalar = *s});
+        return true;
+    }
+    const Ctype &type = type_of(t);
+    if (type.flags & AstTypeFlagAtomic)
+        return false;
+    if (type.kind == AstTypeKind::Array) {
+        const uint64_t size = type_of(type.base).size;
+        /* (psABI 3.2.3: what has an unaligned field is passed in memory, one without elements too) */
+        if (!type.n && base % std::max(type_of(type.base).align, 1U))
+            return fields_of(type.base, base, out);
+        for (uint64_t i = 0; i < type.n; i++)
+            if (!fields_of(type.base, base + i * size, out))
+                return false;
+        return true;
+    }
+    if (!is_record(t))
+        return false;
+    for (const Field &f : unit->types.tags[type.aux].fields_range()) {
+        if (!f.bitfield) {
+            if (!fields_of(f.ty, base + f.off / 8, out))
+                return false;
+            continue;
+        }
+        /* (C's unnamed bit-fields are in no class) */
+        if (!f.name || !f.width)
+            continue;
+        for (uint64_t byte = f.off / 8; byte <= (f.off + f.width - 1) / 8;
+             byte++)
+            out.push_back({.offset = base + byte, .scalar = Scalar::U8});
+    }
+    return true;
+}
+
+/* [impl.clang], SysV: such a record is of class MEMORY whatever its size, and one that holds it */
+bool Lowering::ends_in_flexible_array(AstQualifiedType t) const
+{
+    const Ctype &type = type_of(t);
+    if (type.kind == AstTypeKind::Array)
+        return ends_in_flexible_array(type.base);
+    if (!is_record(t))
+        return false;
+    const Tag &tag = unit->types.tags[type.aux];
+    if (tag.flags & AstRecordFlagFlexible)
+        return true;
+    for (const Field &f : tag.fields_range())
+        if (!f.bitfield && ends_in_flexible_array(f.ty))
+            return true;
+    return false;
+}
+
+bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
+{
+    if (const auto s = scalar_of(t)) {
+        out = {.scalar = *s};
+        return true;
+    }
+    const Ctype &type = type_of(t);
+    if (!is_record(t) || !type.size ||
+        (type.flags & (AstTypeFlagAtomic | AstTypeFlagTransparent))) {
+        decline("an argument or a result of this type");
+        return false;
+    }
+    const codegen::gen::Extent extent = {
+        .size = type.size,
+        .align = type.align,
+        .natural_align =
+            std::max<uint32_t>(unit->types.tags[type.aux].ualign, 1)};
+    const PassingRules rules = {.target = target};
+    out.is_record = true;
+    if (target == vir::Target::X8664linux && ends_in_flexible_array(t)) {
+        out.passing = PassingRules::in_memory(extent, result);
+        return true;
+    }
+    if (rules.aggregate_by_size(extent, result, out.passing))
+        return true;
+    common::Owned<common::vector<codegen::gen::Field>> fields;
+    if (fields_of(t, 0, fields) && rules.aggregate(fields.data(), fields.size(),
+                                                   extent, result, out.passing))
+        return true;
+    decline("a record passed in registers that are not scalars'");
+    return false;
+}
+
+/* every parameter is read before any other instruction; then each has its slot */
+bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
+{
+    Values incoming;
+    for (uint32_t i = 0; i < passed.size(); i++) {
+        const Passed &p = passed[i];
+        if (!p.is_record)
+            incoming.push_back(b->parameter(i, p.scalar));
+        else if (p.passing.kind != Passing::Kind::Registers)
+            incoming.push_back(b->parameter(i, Scalar::Ptr));
+        else
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                incoming.push_back(
+                    b->parameter_piece(i, k, p.passing.classes[k]));
+    }
+    if (returned.is_record && returned.passing.kind == Passing::Kind::Result)
+        result_object = b->result_pointer();
+    uint32_t at = 0;
+    for (uint32_t i = 0; i < passed.size(); i++) {
+        const SymbolId s = body.parameter(i);
+        const Passed &p = passed[i];
+        const AstQualifiedType t = symbol(s).ty;
+        const uint32_t align = object_alignment(s);
+        Value home;
+        if (p.is_record && p.passing.kind != Passing::Kind::Registers) {
+            /* (the caller's copy is the parameter; at -O0 a debugger finds it by a slot with its address) */
+            home = incoming[at++];
+            if (!unit->o->opt) {
+                const Value held = b->slot(8, 8);
+                uint32_t described = 0;
+                if (unit->o->debug)
+                    described = static_cast<uint32_t>(s);
+                b->describe(held, described, true, true);
+                b->store({.address = held, .scalar = Scalar::Ptr, .align = 8},
+                         home);
+            }
+        } else if (p.is_record) {
+            home = slot(type_of(t).size, align);
+            b->store_pieces(p.passing, home, align, &incoming[at]);
+            at += p.passing.pieces;
+        } else {
+            home = slot(type_of(t).size, align);
+            b->store({.address = home,
+                      .scalar = p.scalar,
+                      .align = align,
+                      .tag = alias_tag(t)},
+                     b->from_piece(incoming[at++], p.scalar));
+        }
+        place_local(s, home);
+    }
+    return !is_declined();
+}
+
+void Lowering::return_statement(ValueTree s)
+{
+    const Tree v = s.value();
+    if (!v || type_of(v.type()).kind == AstTypeKind::Void) {
+        if (v)
+            discard(v);
+        if (!is_declined())
+            return_zero();
+        return;
+    }
+    if (type_of(result_type).kind == AstTypeKind::Void) {
+        discard(v);
+        if (!is_declined())
+            b->return_void();
+        return;
+    }
+    if (!returned.is_record) {
+        const Value made = value(v);
+        if (!is_declined())
+            b->return_scalar(made, returned.scalar);
+        return;
+    }
+    const Value from = record(v);
+    if (is_declined())
+        return;
+    const Ctype &type = type_of(result_type);
+    std::array<Value, 4> pieces{};
+    if (returned.passing.kind == Passing::Kind::Registers)
+        b->load_pieces(returned.passing, from, type.align, pieces.data());
+    else
+        b->copy(result_object, type.align, from, type.align, type.size);
+    b->return_pieces(returned.passing, pieces.data());
+}
+
+/* a return without a value: C11 6.9.1p12 leaves it to the caller not to read one, and 5.1.2.2.3 has main give 0 */
+void Lowering::return_zero()
+{
+    if (type_of(result_type).kind == AstTypeKind::Void) {
+        b->return_void();
+        return;
+    }
+    if (!returned.is_record) {
+        b->return_scalar(integer(0, returned.scalar), returned.scalar);
+        return;
+    }
+    std::array<Value, 4> pieces{};
+    if (returned.passing.kind == Passing::Kind::Registers)
+        b->load_pieces(returned.passing, record_slot(result_type),
+                       type_of(result_type).align, pieces.data());
+    b->return_pieces(returned.passing, pieces.data());
+}
+
+/* ---------------- calls ---------------- */
+
+void Lowering::argument(Tree e, const Passed &p, common::vector<Value> &out)
+{
+    if (!p.is_record) {
+        const Value v = value(e);
+        if (!is_declined())
+            out.push_back(b->to_piece(v, p.scalar));
+        return;
+    }
+    const Value from = record(e);
+    if (is_declined())
+        return;
+    const Ctype &type = type_of(e.type());
+    if (p.passing.kind == Passing::Kind::Registers) {
+        std::array<Value, 4> pieces{};
+        b->load_pieces(p.passing, from, type.align, pieces.data());
+        for (uint32_t k = 0; k < p.passing.pieces; k++)
+            out.push_back(pieces[k]);
+        return;
+    }
+    /* (the callee's to write, and the arguments after it may write the original) */
+    const uint32_t align = std::max(type.align, p.passing.align);
+    const Value copy = slot(type.size, align);
+    b->copy(copy, align, from, type.align, type.size);
+    out.push_back(copy);
+}
+
+bool Lowering::memory_call(TreeList arguments, LibraryKind kind, Value &out)
+{
+    if (kind < LibraryKind::Memcpy || kind > LibraryKind::Memset ||
+        arguments.size() != 3)
+        return false;
+    const auto size = constant(arguments[2]);
+    if (!size || *size < 0 || *size > 64)
+        return false;
+    const auto bytes = static_cast<uint64_t>(*size);
+    std::optional<I128> byte;
+    if (kind == LibraryKind::Memset) {
+        byte = constant(arguments[1]);
+        if (!byte)
+            return false;
+    }
+    out = value(arguments[0]);
+    if (is_declined())
+        return true;
+    if (byte) {
+        b->fill(out, 1, static_cast<uint8_t>(*byte), bytes);
+        return true;
+    }
+    Value from = value(arguments[1]);
+    if (is_declined())
+        return true;
+    if (kind == LibraryKind::Memmove && bytes) {
+        /* (the two may overlap) */
+        const Value between = slot(bytes, 8);
+        b->copy(between, 8, from, 1, bytes);
+        from = between;
+    }
+    b->copy(out, 1, from, 1, bytes);
+    return true;
+}
+
+/* the function that a call names, if it does */
+std::optional<SymbolId> Lowering::called(CallTree e) const
+{
+    Tree callee = e.callee();
+    if ((callee.kind() == Kind::Cast &&
+         as<CastTree>(callee).cast() == AstCastKind::FunctionDecay) ||
+        callee.kind() == Kind::Address)
+        callee = as<OperandTree>(callee).operand();
+    if (callee.kind() != Kind::Variable ||
+        type_of(callee.type()).kind != AstTypeKind::Function)
+        return {};
+    return canonical(as<VariableTree>(callee).symbol());
+}
+
+/* [impl.clang]: memcpy, memmove and memset that a header declares are the library's at -O1 and up, but under
+   -fno-builtin */
+LibraryKind Lowering::memory_function(SymbolId callee) const
+{
+    const Sym &y = symbol(callee);
+    if (!unit->o->opt || unit->o->no_builtin ||
+        y.sc == AstStorageClass::Static || !(y.flags & AstSymbolFlagGlobal) ||
+        (y.attrs && unit->attr[y.attrs].asmname))
+        return LibraryKind::Other;
+    for (const uint64_t disabled : unit->o->disabled_builtins)
+        if (disabled)
+            return LibraryKind::Other;
+    const port::Vident &name = port::intern_ents[y.name];
+    const std::string_view text(name.s, name.len);
+    if (text == "memcpy")
+        return LibraryKind::Memcpy;
+    if (text == "memmove")
+        return LibraryKind::Memmove;
+    if (text == "memset")
+        return LibraryKind::Memset;
+    return LibraryKind::Other;
+}
+
+/* strcmp("a", "b") of two literals */
+std::optional<I128> Lowering::literals_compared(CallTree e) const
+{
+    const auto named = called(e);
+    const TreeList arguments = e.arguments();
+    if (!named || arguments.size() != 2 ||
+        symbol(*named).kind != AstSymbolKind::Builtin ||
+        builtin_library_kind(symbol(*named).val) != LibraryKind::Strcmp)
+        return {};
+    std::array<const Cstr *, 2> texts{};
+    for (uint32_t i = 0; i < 2; i++) {
+        Tree a = arguments[i];
+        while (a.kind() == Kind::Cast)
+            a = as<CastTree>(a).operand();
+        if (a.kind() != Kind::String)
+            return {};
+        texts[i] = &unit->strs[as<StringTree>(a).string()];
+        if (texts[i]->esz != 1)
+            return {};
+    }
+    const int order = strcmp(texts[0]->s, texts[1]->s);
+    return (order > 0) - (order < 0);
+}
+
+Value Lowering::call(CallTree e)
+{
+    Tree callee = e.callee();
+    const TreeList arguments = e.arguments();
+    uint32_t count = arguments.size();
+    AstQualifiedType function_type = callee.type();
+    if (is_pointer(function_type))
+        function_type = type_of(function_type).base;
+    const Ctype &type = type_of(function_type);
+    if (type.kind != AstTypeKind::Function || type.ext || e.is_musttail()) {
+        decline("a musttail call, or one of another convention");
+        return {};
+    }
+    const std::optional<SymbolId> named = called(e);
+    Value to;
+    bool is_noreturn = false;
+    bool is_variadic = type.flags & AstTypeFlagVariadic;
+    /* (one without a prototype may be of a variadic function: x86-64's %al counts for it) */
+    if (type.flags & AstTypeFlagNoPrototype)
+        is_variadic = !named || !symbol(*named).body;
+    if (named) {
+        const Sym &y = symbol(*named);
+        is_noreturn = y.flags & AstSymbolFlagNoreturn;
+        if (y.attrs && (unit->attr[y.attrs].error_fn ||
+                        unit->attr[y.attrs].preserve != AstPreserve{})) {
+            decline("a function with an attribute that its calls obey");
+            return {};
+        }
+        if ((y.flags & AstSymbolFlagAlwaysInline) && !unit->o->opt) {
+            decline("an always_inline callee at -O0");
+            return {};
+        }
+        if (y.kind == AstSymbolKind::Builtin) {
+            int64_t library = y.val;
+            LibraryKind kind = builtin_library_kind(library);
+            if (kind == LibraryKind::Checked) {
+                /* memcpy_chk and the like, whose last argument is the object's size */
+                const auto object = constant(arguments[count - 1]);
+                std::optional<I128> length;
+                if (count >= 4)
+                    length = constant(arguments[count - 2]);
+                const int64_t unchecked = builtin_checked_simplify(
+                    library, static_cast<int>(count), object.has_value(),
+                    static_cast<uint64_t>(object.value_or(0)),
+                    length.has_value(),
+                    static_cast<uint64_t>(length.value_or(0)));
+                if (unchecked >= 0 && object) {
+                    library = unchecked;
+                    kind = builtin_library_kind(library);
+                    count--;
+                }
+            }
+            Value made;
+            if (memory_call(arguments.first(count), kind, made))
+                return made;
+            if (const auto compared = literals_compared(e))
+                return integer(*compared, Scalar::I32);
+            to = b->symbol_address(
+                ast_reference_library(static_cast<uint32_t>(library)));
+        } else {
+            Value made;
+            if (memory_call(arguments, memory_function(*named), made))
+                return made;
+            to = b->symbol_address(static_cast<uint32_t>(*named));
+        }
+    } else {
+        to = value(callee);
+    }
+    if (is_declined())
+        return {};
+    Passed result;
+    const bool is_void = type_of(type.base).kind == AstTypeKind::Void;
+    if (!is_void && !passed_as(type.base, true, result))
+        return {};
+    codegen::gen::Signature signature;
+    if (result.is_record)
+        signature.result(result.passing);
+    else if (!is_void)
+        signature.result(result.scalar);
+    if (is_variadic)
+        signature.variadic();
+    Values pieces;
+    Value made;
+    if (result.is_record) {
+        made = record_slot(type.base);
+        if (result.passing.kind == Passing::Kind::Result)
+            pieces.push_back(made);
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        const Tree a = arguments[i];
+        Passed p;
+        if (!passed_as(a.type(), false, p))
+            return {};
+        const bool unnamed = (type.flags & AstTypeFlagVariadic) && i >= type.n;
+        if (unnamed && p.is_record)
+            p.passing = PassingRules::unnamed(p.passing);
+        if (p.is_record)
+            signature.parameter(p.passing, unnamed);
+        else
+            signature.parameter(p.scalar, unnamed);
+        argument(a, p, pieces);
+        if (is_declined())
+            return {};
+    }
+    /* (at the name called, as clang's: the call's own place is its parenthesis) */
+    b->location(e.callee().location() ? e.callee().location() : e.location());
+    Value given;
+    if (result.is_record) {
+        std::array<Value, 4> back{};
+        b->call(to, signature, pieces.data(), pieces.size(), &result.passing,
+                back.data());
+        if (result.passing.kind == Passing::Kind::Registers)
+            b->store_pieces(result.passing, made, type_of(type.base).align,
+                            back.data());
+        given = made;
+    } else {
+        given = b->call(to, signature, pieces.data(), pieces.size(),
+                        result.scalar, !is_void);
+        if (!is_void)
+            given = b->from_piece(given, result.scalar);
+    }
+    if (is_noreturn) {
+        b->trap();
+        if (is_void || !result.is_record)
+            return integer(0, result.scalar);
+        return made;
+    }
+    if (is_void)
+        return b->integer(vir::Type::I32, 0);
+    return given;
+}
+
+/* ---------------- builtins ---------------- */
+
+/* a va_list is an array, which its name is the address of, or a parameter that points to one */
+Value Lowering::list_address(Tree list)
+{
+    if (is_pointer(list.type())) {
+        if (!is_record(type_of(list.type()).base)) {
+            decline("a va_list of Windows'");
+            return {};
+        }
+        return value(list);
+    }
+    return lvalue(list).address;
+}
+
+Value Lowering::variadic_argument(OperandTree e)
+{
+    Passed p;
+    if (!passed_as(e.type(), false, p))
+        return {};
+    Passing how = p.passing;
+    if (!p.is_record) {
+        /* (an object of one scalar is passed as the scalar is) */
+        const uint32_t size = codegen::gen::scalar_size(p.scalar);
+        const codegen::gen::Extent extent = {
+            .size = size, .align = size, .natural_align = size};
+        codegen::gen::Field whole = {.scalar = p.scalar};
+        if (!PassingRules{.target = target}.aggregate(&whole, 1, extent, false,
+                                                      how)) {
+            decline("va_arg of this type");
+            return {};
+        }
+    }
+    const Value list = list_address(e.operand());
+    if (is_declined())
+        return {};
+    const Value at = b->next_argument(list, how);
+    if (!at.id) {
+        decline("va_arg on this target");
+        return {};
+    }
+    const uint32_t align = std::min<uint32_t>(how.align, 8);
+    if (!p.is_record)
+        return b->load({.address = at, .scalar = p.scalar, .align = align});
+    const Ctype &type = type_of(e.type());
+    const Value made = record_slot(e.type());
+    b->copy(made, type.align, at, align, type.size);
+    return made;
+}
+
+Value Lowering::builtin(BuiltinTree e)
+{
+    const TreeList arguments = e.arguments();
+    const Value none = b->integer(vir::Type::I32, 0);
+    switch (e.builtin()) {
+    case BuiltinId::Expect:
+    case BuiltinId::ExpectProb: {
+        const Value v = value(arguments[0]);
+        for (uint32_t i = 1; i < arguments.size(); i++)
+            discard(arguments[i]);
+        if (is_declined())
+            return {};
+        return converted(v, arguments[0].type(), e.type());
+    }
+    case BuiltinId::Unreachable:
+        b->unreachable();
+        return none;
+    case BuiltinId::Trap:
+        b->trap();
+        return none;
+    case BuiltinId::VaStart: {
+        const Value list = list_address(arguments[0]);
+        if (!is_declined())
+            b->start_list(list);
+        return none;
+    }
+    case BuiltinId::VaEnd:
+        discard(arguments[0]);
+        return none;
+    case BuiltinId::VaCopy: {
+        const Value to = list_address(arguments[0]);
+        if (is_declined())
+            return {};
+        const Value from = list_address(arguments[1]);
+        if (is_declined())
+            return {};
+        const Ctype &list = type_of(unit->t_valist);
+        b->copy(to, list.align, from, list.align, list.size);
+        return none;
+    }
+    case BuiltinId::Bswap32:
+    case BuiltinId::Bswap64: {
+        const Value v = value(arguments[0]);
+        if (is_declined())
+            return {};
+        return b->bits(vir::Op::Bswap, v);
+    }
+    case BuiltinId::Clz:
+    case BuiltinId::Clzl:
+    case BuiltinId::Clzll:
+    case BuiltinId::Ctz:
+    case BuiltinId::Ctzl:
+    case BuiltinId::Ctzll: {
+        const Scalar s = scalar(arguments[0].type());
+        const Value v = value(arguments[0]);
+        if (is_declined())
+            return {};
+        const bool leading = e.builtin() == BuiltinId::Clz ||
+                             e.builtin() == BuiltinId::Clzl ||
+                             e.builtin() == BuiltinId::Clzll;
+        /* (of zero nothing is said) */
+        return b->convert(b->bits(leading ? vir::Op::Clz : vir::Op::Ctz, v,
+                                  vir::VirInsnFlagNz),
+                          s, Scalar::I32);
+    }
+    default:
+        break;
+    }
+    /* __builtin_constant_p, __builtin_object_size: what the source says, if it does */
+    if (const auto known = constant(e))
+        return integer(*known, scalar(e.type()));
+    decline("this builtin");
+    return {};
+}
+
+} // namespace cc::lower

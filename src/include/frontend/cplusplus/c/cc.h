@@ -343,6 +343,11 @@ constexpr uint32_t ast_reference_string(uint32_t i)
 {
     return (1u << 28) | i;
 }
+/* ... of a library function by its builtin's number (CodegenReferenceName) */
+constexpr uint32_t ast_reference_library(uint32_t i)
+{
+    return (3u << 28) | i;
+}
 struct RawRelocation {
     uint32_t offset;
     /* the code generator's reference (kind in the top 4 bits) */
@@ -651,6 +656,10 @@ inline constexpr size_t CcOptimizationCount = sizeof(Optimizations);
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
 enum class CompareMerge : uint8_t { Select, All, None };
 
+/* -fvir-c-functions=: who makes C's functions while there are two (doc/PLAN-c-lowering.md): the code generator's walk
+   over the tree, C's lowering and the walk for what it declines, or the two by turns */
+enum class FunctionMaker : uint8_t { Walker, Library, Alternate };
+
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
  * that goes through VIR, except passes, ccmp, probe and map. */
@@ -672,7 +681,8 @@ struct VirAids {
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
-    CompareMerge ccmp; /* -fvir-ccmp=select|all|none */
+    FunctionMaker c_functions; /* -fvir-c-functions=walker|library|alternate */
+    CompareMerge ccmp;         /* -fvir-ccmp=select|all|none */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

@@ -3,7 +3,7 @@
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
 to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
-L0 is done.**
+L0 and L1 are done: L1 holds its limits (section 4).**
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
 C's walker (`codegen/walk/`) and what only it uses are gone.  Nothing gets slower: not
@@ -28,7 +28,7 @@ good if the work stops after any of them.
 | L6 | The same for vectors, then x86-64's and WebAssembly's builtins | 2,200 | 400 | yes |
 | L7 | The same for atomics | 450 | 100 | yes |
 | L8 | The same for inline assembly | 1,750 | 250 | yes |
-| L9 | C's lowering of what is left: VLAs, `cleanup`, statement expressions, computed `goto`, the types of L4 to L8, builtins, `-g`, attributes of functions | 0 | 3,000-4,000 | yes, with two paths |
+| L9 | C's lowering of what is left: VLAs, `cleanup`, statement expressions, computed `goto`, the types of L4 to L8, builtins, attributes of functions | 0 | 3,000-4,000 | yes, with two paths |
 | L10 | The walker goes, with `opt/`, the prepass and the builder's part that only it uses | 17,000-19,000 | 300 | the end |
 
 L0, L2 and L3 to L8 are worth having whatever the trial says.  L4 to L8 delete early because
@@ -164,6 +164,27 @@ without a wrong result in `vcc gcc tcc` at every level and with `-fvir-verify`.
 measurement.  Then L1 is closed unmerged, L0 and L2 to L8 go on by themselves, and U2 to U4 are done with the walker in place.
 Between the columns the owner decides from the table.
 
+**Result: it lands.**  The walker, then the library, the same build and day, `-fvir-c-functions=walker` and without [run]:
+
+| | `-O0` | `-O1` | `-O2` | `-O3` |
+|---|---|---|---|---|
+| SQLite, compile, M instructions | 3,961 → 3,440 (-13 %) | 21,043 → 20,305 (-3.5 %) | 21,196 → 20,395 (-3.8 %) | 22,089 → 21,144 (-4.3 %) |
+| ... peak resident, MB | 117 → 114 | 152 → 149 | 152 → 150 | 153 → 151 |
+| ... text, bytes | 1,081,998 → 1,039,234 (-4.0 %) | 1,176,772 → 1,169,795 (-0.6 %) | 1,190,532 → 1,178,387 (-1.0 %) | 1,233,659 → 1,221,479 (-1.0 %) |
+| speedtest1, M instructions | 9,407 → 8,908 (-5 %) | 5,279 → 5,265 (-0.3 %) | 5,288 → 5,275 (-0.2 %) | 5,298 → 5,286 (-0.2 %) |
+| zlib, compile, M instructions | 468 → 435 | 1,155 → 1,112 | 1,146 → 1,109 | 1,146 → 1,110 |
+| ... text, bytes | 111,098 → 107,597 | 75,749 → 75,899 (+0.2 %) | 76,517 → 76,989 (+0.6 %) | 76,517 → 76,989 |
+| ... run, M instructions | 10,207 → 9,865 (-3 %) | 5,086 → 5,122 (+0.7 %) | 5,102 → 5,135 (+0.6 %) | 5,102 → 5,135 |
+
+It makes 2,519 of SQLite's 2,548 functions (the others have atomics: L7) and all 112 of zlib's.
+Most of `-O0` is what the library now folds as it builds (constants, `x + 0`, tests of tests), which C++ and Rust get too.
+What the trial found in the passes, and repaired there for every language: the inliner's block
+frequencies of a loop whose blocks were not together (SQLite at `-O3` was 1,281,747 bytes), `tail-recursion`
+and `unroll-branches` on the forms C++ writes, `aggregate-copy`, which refused any fill or copy that
+said how it was aligned, and the register allocator, which kept a constant out of the register of the
+result made in its place.
+`-g` came with L1, not L9: where only functions without it came from the library, `-g` changed the code.
+
 ## 5. What the walker does that the library does not
 
 Sizes are lines of functions; where each goes:
@@ -174,7 +195,7 @@ Sizes are lines of functions; where each goes:
 | Folding while walking, and no code behind a constant condition | `walk_integer_value_evaluate_t`, `walk_condition_*`, `condition-fold.cpp`, `known-bits.cpp` | 1,000 | C's `eval` for what the source decides, as clang at `-O0`; the rest is `simplify` |
 | Constants read from `const` objects, a local array's known elements | `walk_const_object_*`, `walk_array_element*` | 250 | dropped: `simplify` with `constant_data` |
 | Choices on arithmetic: division by constants, multiplication, `x ^ -1`, limits | `opt/`, 12 small files | 750 | dropped where `simplify` has the rule, else a rule there; a shape test for each |
-| Switch as table, bit set or search | `walk_switch_*`, `opt/switch.cpp`, `virbuild_switch_*` | 500 | dropped: `switch_on` |
+| Switch as table, bit set or search | `walk_switch_*`, `opt/switch.cpp`, `virbuild_switch_*` | 500 | dropped: `switch_on`, and the bit sets in `switch-tree` |
 | Sibling calls: whose locals escape | `opt/sibling-values.cpp`, `tail-borrow.cpp`, `tail.cpp` | 1,257 | `tail-borrow`'s facts stay as what the inliner is told; the rest is dropped for `virbuild_tail_call_scan` |
 | Frame slots used again between statements | `walk_slot_*` | 200 | `end_slot` and slot hints at `-O0`; `slot-colouring` above |
 | Locals as values from the start | `variables.cpp`, `virbuild_local` | 300 | dropped: slots and `promote`; the trial measures it |

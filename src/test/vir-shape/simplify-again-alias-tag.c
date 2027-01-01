@@ -4,7 +4,7 @@
 // second load is the first.  With -fno-strict-aliasing the store has tag 0 and may write
 // them: both loads stay.
 // ROW: simplify
-// STAGE: simplify-again
+// STAGE: simplify
 // WITHOUT: -fno-strict-aliasing
 // COUNT: f: load\.4u: 1
 struct box {

@@ -1,0 +1,184 @@
+/*
+ * lowering.h: a function of C's tree made as VIR through codegen::gen::FunctionBuilder, as C++'s is by
+ * sema/lower/ (doc/PLAN-c-lowering.md).  What it has no code for it declines, and the code generator walks the
+ * tree itself (codegen/walk/).
+ *
+ * A scalar is a Value as the builder has it: narrower than its register, it is extended as its type says.  A
+ * record is the address of an object that has it.
+ */
+#pragma once
+
+#include <optional>
+#include <stdint.h>
+#include <string_view>
+
+/* (read before gen.h imports vir, which has it too) */
+#include "common/span.h"
+#include "common/vector.h"
+
+#include "codegen/gen.h"
+#include "tree.h"
+
+namespace cc::lower
+{
+
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Label;
+using codegen::gen::Passing;
+using codegen::gen::Place;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+class Lowering
+{
+  public:
+    Lowering(Unit *tree_unit, SymbolId function_symbol, vir::Target vir_target);
+    /* false: declined, and `built` is nothing */
+    bool run(vir::Function *built, codegen::gen::NamedBlocks &named);
+    /* what was declined first, for a developer */
+    std::string_view declined() const
+    {
+        return reason;
+    }
+
+  private:
+    /* ---- types ---- */
+    const Ctype &type_of(AstQualifiedType t) const;
+    std::optional<Scalar> scalar_of(AstQualifiedType t) const;
+    Scalar scalar(AstQualifiedType t);
+    bool is_record(AstQualifiedType t) const;
+    bool is_pointer(AstQualifiedType t) const;
+    bool is_volatile(AstQualifiedType t) const;
+    bool is_signed(AstQualifiedType t) const;
+    codegen::gen::AliasTag alias_tag(AstQualifiedType t) const;
+    /* what an index or an increment of a pointer to it counts in */
+    int64_t element_size(AstQualifiedType pointer);
+    uint32_t object_alignment(SymbolId s) const;
+    const Sym &symbol(SymbolId s) const;
+    SymbolId canonical(SymbolId s) const;
+    bool is_local(SymbolId s) const;
+
+    /* ---- calls (calls.cpp) ---- */
+    struct Passed {
+        bool is_record = false;
+        Scalar scalar = Scalar::I32;
+        Passing passing;
+    };
+    bool ends_in_flexible_array(AstQualifiedType t) const;
+    bool passed_as(AstQualifiedType t, bool result, Passed &out);
+    bool fields_of(AstQualifiedType t, uint64_t base,
+                   common::vector<codegen::gen::Field> &out) const;
+    bool parameters(BodyTree body, const common::vector<Passed> &passed);
+    Value call(CallTree e);
+    void argument(Tree e, const Passed &p, common::vector<Value> &out);
+    Value variadic_argument(OperandTree e);
+    Value list_address(Tree list);
+    Value builtin(BuiltinTree e);
+    /* memcpy and the like of a small constant size, made here */
+    bool memory_call(TreeList arguments, LibraryKind kind, Value &out);
+    void return_statement(ValueTree statement);
+    void return_zero();
+
+    /* ---- expressions (expressions.cpp) ---- */
+    Value value(Tree e);
+    Value record(Tree e);
+    void discard(Tree e);
+    Place lvalue(Tree e);
+    Place variable(VariableTree e);
+    Place member(MemberTree e);
+    Place field(const Place &whole, bool is_union, const Tag &record,
+                const Field &f);
+    Place element(IndexTree e);
+    Place pointed_to(Value address, AstQualifiedType t) const;
+    Value load(const Place &p);
+    Value cast(CastTree e);
+    Value converted(Value v, AstQualifiedType from, AstQualifiedType to);
+    Value unary(UnaryTree e);
+    Value binary(BinaryTree e);
+    Value arithmetic(int token, Scalar s, Value x, Value y);
+    Value moved_pointer(Value pointer, Value count, AstQualifiedType count_type,
+                        int64_t size, bool back);
+    Value assignment(AssignTree e, bool is_used);
+    Value increment(OperandTree e, bool is_used);
+    Value stored(const Place &p, Value v);
+    Value conditional(ConditionalTree e);
+    Value truth(Tree e);
+    Value is_nonzero(Value v, Scalar s);
+    bool keeps_truth(CastTree c) const;
+    void branch(Tree condition, Label yes, Label no, Label follows,
+                std::optional<bool> expected = {});
+    Value statement_expression(OperandTree e);
+    std::optional<I128> constant(Tree e) const;
+    bool is_only_its_value(Tree e) const;
+    bool is_known(BuiltinTree call) const;
+    std::optional<I128> literals_compared(CallTree e) const;
+    std::optional<SymbolId> called(CallTree e) const;
+    LibraryKind memory_function(SymbolId callee) const;
+    bool is_product(Tree e) const;
+    Value sum_or_other(int token, Scalar s, Value x, bool x_is_product, Value y,
+                       bool y_is_product);
+    Value integer(I128 v, Scalar s);
+    /* the object at `to` made, of type t, over what was there */
+    void initialize(Tree from, AstQualifiedType t, const Place &to);
+    void initialize_parts(Tree from, AstQualifiedType t, const Place &to,
+                          bool is_part);
+
+    /* ---- statements (statements.cpp) ---- */
+    void statement(Tree s);
+    void declaration(DeclarationTree d);
+    void if_statement(IfTree s);
+    void while_statement(ConditionBodyTree s);
+    void do_statement(ConditionBodyTree s);
+    void for_statement(ForTree s);
+    void switch_statement(ConditionBodyTree s);
+    void collect_cases(Tree s, Scalar selector);
+    void place_case(Tree s);
+    bool ends(Tree condition) const;
+    void loop_back(Label to, Tree condition);
+    void loop_body(Tree body, Label leave, Label next);
+    bool is_entered(Tree s) const;
+    Label label(LabelId l);
+
+    Value slot(uint64_t size, uint32_t align);
+    void place_local(SymbolId s, Value at);
+    Value local(SymbolId s);
+    Value record_slot(AstQualifiedType t);
+    /* what is not made yet; the function is given up */
+    void decline(std::string_view what);
+    bool is_declined() const
+    {
+        return !reason.empty();
+    }
+
+    struct Case {
+        uint32_t tree = 0;
+        Label at;
+    };
+
+    Unit *unit;
+    SymbolId function;
+    vir::Target target;
+    AstQualifiedType result_type = 0;
+    Passed returned;
+    Value result_object;
+    /* a * b + c may be one operation (-ffp-contract, #pragma STDC FP_CONTRACT), which the target has */
+    bool contracts = false;
+    std::string_view reason;
+    std::optional<FunctionBuilder> b;
+    /* -g above -O0: the variables of the open blocks, whose values end with those */
+    common::Owned<common::vector<SymbolId>> in_scope;
+    /* slots, by symbol less the first one of the function */
+    common::Owned<common::vector<Value>> slots;
+    uint32_t first_symbol = 0;
+    /* the first label's number; of the cases, the first not placed yet */
+    uint32_t first_label = 0, first_case = 0;
+    common::Owned<common::vector<Label>> labels;
+    common::Owned<common::vector<Case>> cases;
+    common::Owned<common::vector<codegen::gen::SwitchArm>> arms;
+    Label fallback;
+    Label leave, next;
+    /* the proposed places of the slots of the open blocks */
+    uint64_t block_bytes = 0;
+};
+
+} // namespace cc::lower

@@ -8,7 +8,7 @@
 // CHECK-NEXT: walk: mul v\d+, 4
 // CHECK: walk: icmp.sge v\d+, 4000
 // CHECK: walk: ptradd @b, v\d+
-// CHECK-NEXT: walk: load.4s v\d+
+// CHECK-NEXT: walk: load.4[su] v\d+
 // CHECK-NEXT: walk: call
 // CHECK-NEXT: walk: add v\d+, 4
 extern int b[1000];

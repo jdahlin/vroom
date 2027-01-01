@@ -814,8 +814,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n);
 
 /* -fvcc-fail-walk=NAME, for the tests: the walk of the function NAME fails as
    one that runs out of memory */
-static void codegen_walk_fail_named(const CodegenUnit *unit, cc::Unit *c,
-                                    uint32_t s)
+void codegen_walk_fail_named(const CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     const port::Vident *id =
         &port::intern_ents[SymbolInfo::of(c, s, false).name_id];

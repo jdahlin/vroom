@@ -258,6 +258,8 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
     const cc::Node *x = &c->nodes[n];
 
     if (x->op < cc::AstNodeKind::Block) {
+        /* (C's lowering has the place of each expression) */
+        codegen_debug_position_add(e, x->loc);
         debug_prebuilt_operands(e, x, function);
         return;
     }
@@ -296,7 +298,15 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
         debug_prebuilt_statement(e, x->b, function);
         break;
     case cc::AstNodeKind::For:
-        debug_prebuilt_statement(e, x->a, function);
+        /* (C11 6.8.5p5: the loop is a block, whose variables are what its first part declares) */
+        if (const cc::Node &first = c->nodes[x->a];
+            x->a && first.op == cc::AstNodeKind::Block) {
+            codegen_debug_scope_open(e);
+            for (uint32_t i = 0; i < first.c; i++)
+                debug_prebuilt_statement(e, c->lists[first.b + i], function);
+        } else {
+            debug_prebuilt_statement(e, x->a, function);
+        }
         debug_prebuilt_statement(e, x->b, function);
         debug_prebuilt_statement(e, c->lists[x->c], function);
         debug_prebuilt_statement(e, c->lists[x->c + 1], function);
@@ -346,8 +356,9 @@ void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 
     codegen_debug_function_begin(e);
     uint32_t count = 0;
-    const uint32_t *events =
-        c->prebuilt_functions->debug_events(function, count);
+    const uint32_t *events = nullptr;
+    if (c->prebuilt_functions)
+        events = c->prebuilt_functions->debug_events(function, count);
     if (events && e->unit->debug_frames) {
         bool reachable = e->is_reachable;
 

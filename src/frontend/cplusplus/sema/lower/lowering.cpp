@@ -559,6 +559,8 @@ bool Lowering::finish_body(Location at, vir::Function &built,
         finish_unwinding(at, b);
     if (failed)
         return false;
+    if (!back_end.is_unoptimized())
+        b.join_returns();
     if (!b.finish()) {
         context.not_yet(at, "implimits", "a function past a VIR limit");
         return false;
@@ -4098,6 +4100,8 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
         return b.binary(codegen::gen::Binary::Xor, value, b.integer(type, -1),
                         false, false);
     case UnaryOperator::Not:
+        if (type == vir::Type::I32)
+            return b.opposite(value);
         return b.compare(codegen::gen::Compare::Eq, value, b.integer(type, 0),
                          false);
     }
