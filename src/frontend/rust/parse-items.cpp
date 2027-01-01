@@ -6,6 +6,7 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
