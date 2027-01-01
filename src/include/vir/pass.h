@@ -357,6 +357,8 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that keeps a flag of two numbers is a loop for each (loop-states.cpp) */
+bool loop_states_run(vir::Function *f, vir::PassContext *ctx);
 /* loops nested in one header get one each (separate-loops.cpp) */
 bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */

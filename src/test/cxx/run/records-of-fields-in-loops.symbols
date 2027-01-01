@@ -1,0 +1,16 @@
+_Z10frames_runi global
+_Z5hanoiiiii global
+_Z5stepsj global
+_Z6quotedPKc global
+_Z8pair_runv global
+_Z9multiplesi global
+_Z9multiplesx global
+_Z9pairs_runi global
+_ZN4Pair4nextERi weak comdat
+_ZN4PairC2Ev weak comdat
+_ZN5StackI5FrameE4growERKS0_ weak comdat
+_ZN5StackI5FrameE9push_backEOS0_ weak comdat
+_ZN5StackI5FrameEC2Ev weak comdat
+_ZN5StackI5FrameED2Ev weak comdat
+_ZNK5StackI5FrameE5emptyEv weak comdat
+main global

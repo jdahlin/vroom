@@ -1,9 +1,43 @@
 /* Small classes whose fields a loop works on: zeroed in one store and then counted in one by one (slot-promotion), pushed onto a
    vector from a temporary (slot-forwarding), numbers tested for evenness (simplify), and calls that add more than one
    thing to their own result (tail-recursion).  The values are what the optimizers must keep. */
-#include <cstdint>
-#include <cstdio>
-#include <vector>
+extern "C" int printf(const char *, ...);
+extern "C" void *malloc(__SIZE_TYPE__);
+extern "C" void free(void *);
+
+using uint64_t = unsigned long long;
+
+/* as std::vector is: the temporary's address goes to the function that makes it larger */
+template <typename T> struct Stack {
+    T *first = nullptr, *last = nullptr, *room = nullptr;
+    ~Stack()
+    {
+        free(first);
+    }
+    __attribute__((noinline)) void grow(const T &value)
+    {
+        const long n = last - first, more = n ? 2 * n : 1;
+        T *to = static_cast<T *>(malloc(static_cast<__SIZE_TYPE__>(more) * sizeof(T)));
+        for (long i = 0; i < n; i++)
+            to[i] = first[i];
+        to[n] = value;
+        free(first);
+        first = to, last = to + n + 1, room = to + more;
+    }
+    void push_back(T &&value)
+    {
+        if (last == room) {
+            grow(value);
+            return;
+        }
+        __builtin_memcpy(last, &value, sizeof(T));
+        last++;
+    }
+    bool empty() const
+    {
+        return first == last;
+    }
+};
 
 struct Pair {
     int step = 0, sum = 0;
@@ -19,6 +53,38 @@ struct Pair {
         return step < 1000;
     }
 };
+
+/* numbers paired up, with a flag for the first of each (loop-states) */
+__attribute__((noinline)) int pairs_run(int limit)
+{
+    int kept = 0, pairs = 0;
+    bool has = false;
+    for (int i = 1;; i++) {
+        if (i % 3 == 0)
+            continue;
+        if (has) {
+            has = false;
+            if (++pairs == limit)
+                return kept * 1000 + i;
+        } else {
+            has = true;
+            kept = i;
+        }
+    }
+}
+/* words in a text, and the characters between quotes: both numbers of the flag have a way out */
+__attribute__((noinline)) int quoted(const char *text)
+{
+    bool inside = false;
+    int count = 0;
+    for (; *text; text++) {
+        if (*text == '"')
+            inside = !inside;
+        else if (inside)
+            count++;
+    }
+    return count * 2 + inside;
+}
 
 struct Frame {
     int disk, from;
@@ -39,12 +105,12 @@ __attribute__((noinline)) int pair_run()
 
 __attribute__((noinline)) uint64_t frames_run(int n)
 {
-    std::vector<Frame> stack;
+    Stack<Frame> stack;
     stack.push_back(Frame{n, 1, 2, 3, 0, 0.5f});
     uint64_t hash = 0;
     while (!stack.empty()) {
-        Frame f = stack.back();
-        stack.pop_back();
+        Frame f = stack.last[-1];
+        stack.last--;
         hash = hash * 31 + static_cast<uint64_t>(f.from * 100 + f.to * 10 + f.via) +
                static_cast<uint64_t>(f.weight * 2);
         if (!f.disk)
@@ -84,10 +150,13 @@ __attribute__((noinline)) unsigned steps(unsigned n)
 int main()
 {
     printf("%d\n%llu\n", pair_run(), static_cast<unsigned long long>(frames_run(9)));
-    for (int x : {0, 1, -1, 2, -2, 7, -8, 1024, -2147483647 - 1, 2147483647})
+    const int ints[] = {0, 1, -1, 2, -2, 7, -8, 1024, -2147483647 - 1, 2147483647};
+    for (int x : ints)
         printf("%d", multiples(x));
     printf("\n");
-    for (long long x : {0ll, -1ll, -2ll, 4ll, -4ll, 1ll << 40, -(1ll << 40), (1ll << 40) + 2, -9223372036854775807ll - 1})
+    const long long longs[] = {0ll, -1ll, -2ll, 4ll, -4ll, 1ll << 40, -(1ll << 40), (1ll << 40) + 2, -9223372036854775807ll - 1};
+    for (long long x : longs)
         printf("%d", multiples(x));
+    printf("\n%d %d %d %d", pairs_run(1), pairs_run(100), quoted("a \"bc\" d \"efg"), quoted(""));
     printf("\n%llu %u\n", static_cast<unsigned long long>(hanoi(12, 0, 1, 2)), steps(200));
 }
