@@ -721,9 +721,9 @@ Checked InitializationRules::implicit_exception_known(Class c, Location at)
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
-    /* [basic.def.odr]/2: an unevaluated operand uses nothing; a later use
-       that does is the first */
-    if (context.within.unevaluated != 0)
+    /* [basic.def.odr]/2: an unevaluated operand or a discarded statement uses
+       nothing; a later use that does is the first */
+    if (context.within.unevaluated != 0 || context.nesting.discarded)
         return done;
     /* ([class.base.init]/12) */
     context.mark_default_constructor_used(c, at);

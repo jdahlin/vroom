@@ -663,9 +663,6 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         return violated(Violation::NonConstantVariable, name, variable);
     if (variable.constant_state() == ConstantState::Constant)
         return value(variable.constant_value());
-    if (variable.constant_state() == ConstantState::Dependent)
-        return unsupported(name.where(), "temp.dep.constexpr",
-                           "a value-dependent constant expression");
     /* [basic.life]/1: read inside its own initializer, before its lifetime
        begins */
     if (variable.constant_state() == ConstantState::Evaluating)
@@ -685,6 +682,11 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
                                "an uninstantiated initializer");
         initializer = variable.initializer();
     }
+    /* [temp.dep.constexpr]/2 (known once it has its initializer, which a
+       specialization named in a template is given above) */
+    if (variable.constant_state() == ConstantState::Dependent)
+        return unsupported(name.where(), "temp.dep.constexpr",
+                           "a value-dependent constant expression");
     if (!initializer) {
         /* [basic.life]/1: a defined variable whose initializer is not yet
            known is read inside it, before its lifetime begins;

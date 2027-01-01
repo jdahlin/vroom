@@ -52,6 +52,12 @@ sema-unused-variable.cpp:83:12: warning: unused variable 'automatic' [-Wunused-v
 sema-unused-variable.cpp:100:20: warning: unused variable 'c' [-Wunused-variable]
   100 |   for (const auto &c : several.held) ++count;
       |                    ^
+sema-unused-variable.cpp:115:33: warning: unused variable 'constant' [-Wunused-variable]
+  115 |   static Registers<MadeDefault> constant;
+      |                                 ^
+sema-unused-variable.cpp:117:8: warning: unused variable 'sets' [-Wunused-variable]
+  117 |   Sets sets;
+      |        ^
 sema-unused-variable.cpp:56:13: warning: unused variable 'one' [-Wunused-variable]
    56 |   for (auto one : several) count++;
       |             ^
@@ -61,4 +67,10 @@ sema-unused-variable.cpp:66:13: warning: unused variable '[first, second]' [-Wun
 sema-unused-variable.cpp:92:20: warning: unused variable 'b' [-Wunused-variable]
    92 |   for (const auto &b : several.held) ++count;
       |                    ^
-21 warnings generated.
+sema-unused-variable.cpp:110:23: warning: unused variable 'of_instantiation' [-Wunused-variable]
+  110 |   static Registers<T> of_instantiation;
+      |                       ^
+sema-unused-variable.cpp:111:16: warning: unused variable 'automatic' [-Wunused-variable]
+  111 |   Registers<T> automatic;
+      |                ^
+25 warnings generated.
