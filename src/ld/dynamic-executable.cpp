@@ -610,8 +610,8 @@ uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
 
 /* ---- after the scan: PLT, copies, .dynsym, versions, sizes ---- */
 
-/* the hashed definitions by .gnu.hash bucket, then by global id: each name hashed once (a
-   comparison that hashed both names was a quarter of linking V8's mksnapshot, whose -rdynamic
+/* the hashed definitions by .gnu.hash bucket, then in symbol table order (not by global id, which depends on
+   which thread met a name first): each name hashed once (a comparison that hashed both names was a quarter of linking V8's mksnapshot, whose -rdynamic
    puts every definition there) */
 struct DynSortKeys {
     ld::Context *ctx;
@@ -625,7 +625,7 @@ static void dyn_sort_key(void *arg, size_t i)
     uint64_t bucket =
         ld::symbol_name_gnu_hash(ld::global_name(k->ctx, k->symbols[i])) %
         k->ctx->dyn.xgh_nb;
-    k->keys[i] = bucket << 32 | k->symbols[i];
+    k->keys[i] = bucket << 32 | i;
 }
 
 static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
@@ -633,11 +633,14 @@ static void dyn_symbols_sort(ld::Context *ctx, uint32_t first, uint32_t n)
     uint32_t *a = ctx->dyn.xdsyms.data() + first;
     auto *keys = static_cast<uint64_t *>(
         ld::region_alloc(static_cast<size_t>(n) * sizeof(uint64_t)));
-    DynSortKeys k = {.ctx = ctx, .symbols = a, .keys = keys};
+    auto *symbols = static_cast<uint32_t *>(
+        ld::region_alloc(static_cast<size_t>(n) * sizeof(uint32_t)));
+    memcpy(symbols, a, static_cast<size_t>(n) * sizeof(uint32_t));
+    DynSortKeys k = {.ctx = ctx, .symbols = symbols, .keys = keys};
     ld::parallel_for(n, dyn_sort_key, &k);
     std::sort(keys, keys + n, [](uint64_t x, uint64_t y) { return x < y; });
     for (uint32_t i = 0; i < n; i++)
-        a[i] = static_cast<uint32_t>(keys[i]);
+        a[i] = symbols[static_cast<uint32_t>(keys[i])];
 }
 
 void drop_isec(ld::Context *ctx, uint32_t si)

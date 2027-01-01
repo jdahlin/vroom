@@ -385,6 +385,29 @@ void debug_compressed()
               "compressed debug sections are linked as what they hold");
 }
 
+/* .dynsym has the names of one .gnu.hash bucket in .symtab's order.  They were in the order in which the linker had
+   met them, which depends on its threads: a link on a busy machine gave another file.  --wrap meets a name early
+   without any threads */
+void dynamic_symbols_ordered()
+{
+    using namespace std::string_view_literals;
+    vroom::Storage storage;
+    Made made;
+    linker_run({.directory = storage.text_join({tests, "/vlink-opts"}),
+                .words = storage.text_join(
+                    {"ld.vlink -pie -E --wrap=foo wrap/start.o wrap/def.o "
+                     "wrap/wrap.o -o ",
+                     outputs, "/made"})},
+               made);
+    constexpr std::string_view names =
+        "\0_start\0__wrap_foo\0data\0own\0foo\0"sv;
+    const std::string_view file = text_of(made.file);
+    const size_t first = file.find(names);
+    check(first != file.npos && file.find(names, first + 1) != file.npos,
+          "the dynamic symbols are in the symbol table's order",
+          text_of(made.messages));
+}
+
 /* ---- the other formats, and objects in memory ---- */
 
 constexpr std::string_view main_text =
@@ -874,6 +897,7 @@ int main(int count, char **arguments)
     setenv("SOURCE_DATE_EPOCH", "1700000000", 1); /* (vlink's -m i386pep) */
     elf_cases();
     debug_compressed();
+    dynamic_symbols_ordered();
     other_formats();
     messages_are_records();
     compiled_inputs();
