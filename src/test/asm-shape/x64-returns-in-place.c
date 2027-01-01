@@ -14,10 +14,10 @@ int find(int a, int b, int c)
 {
     int r = work(a, b);
 
-    if (r == c)
+    if (r > c)
         return other(r) + a;
     r += work(r, c);
-    if (r == a)
+    if (r > a)
         return other(b) + c;
     return work(r, a) + b;
 }
@@ -27,10 +27,10 @@ int aligned(int a, int b, int c)
     _Alignas(64) int v[16] = {a, b, c};
     int r = all(v);
 
-    if (r == c)
+    if (r > c)
         return other(r) + a;
     r += work(r, c);
-    if (r == a)
+    if (r > a)
         return other(b) + c;
     return work(r, v[1]) + b;
 }

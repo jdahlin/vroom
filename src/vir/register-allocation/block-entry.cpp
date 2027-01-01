@@ -341,6 +341,11 @@ void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     dp = std::min(dp, a->loops->loops[l].depth);
                 s += dp * 1024 * 1024;
             }
+            /* (the way that most of b's runs come by, before all: what another one has elsewhere is
+               moved on that one's edge, seldom) */
+            if (a->frequency[p] > a->frequency[b] / 2 &&
+                ax.soff[p + 1] - ax.soff[p] == 1)
+                s |= 1u << 31;
             if (best == vir::BLOCK_NONE || s > bs) {
                 best = p;
                 bs = s;

@@ -283,6 +283,20 @@ Cycles against the build before the two, 24 layouts, three rounds (standard erro
 The random functions (`vir-random`) have a small interpreter now, and VIR's own interpreter follows a computed `goto` of C: neither could show what a
 pass does to one before.
 
+Then the key of `_Py_dict_lookup`, which was read from the stack for each entry looked at.  Three causes:
+
+- Nothing was guessed of two unknown values compared for equality, so the full comparison, a call, was taken to run on most rounds and the loop
+  to need registers that a call keeps.  They are guessed to differ now, as GCC does.  GCC's rule in full made `long_dealloc`, `PyFloat_AsDouble` and `_copy_characters` jump
+  more (`lst` 289 to 300 M taken branches): a test for an object by its name (`Py_TYPE(x) == &PyLong_Type`) and one of two fields of a few bits say nothing here.
+- A value in its slot in front of a loop is loaded there when the loop has a register for it; the blocks around the rare call, where 16 values are live, said no.
+  Only blocks that run on a quarter of the rounds are asked now.
+- A join took the places of its values from the way in with the most of them in registers, however rare.  It takes them from the way that most of its runs come by.
+
+The probe has no access to the stack left, but that was worth little: lookups of integers in a dictionary take 0.3% fewer cycles where nothing is compared in full and
+2.6% where it is (12 layouts; gcc +4.7% and +5.5% for a miss and a hit by identity, -3.7% in full).  The six programs: -0.1% (0.18%), gcc +0.4% (0.21%) in the same run;
+`co` -1.0% and `lst` -0.9%, `nb` +0.5%, the others within the error.  zlib gains more, from the join in `longest_match`: compression at `-6` takes 10% fewer
+instructions, 30% fewer taken branches and 2.0% fewer cycles, 0.9% behind clang (3.0% before).
+
 Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
 
 Tried and left out:

@@ -4,7 +4,7 @@
 ; nor b2's live-in set, yet it is live on b2 -> b3 -> b5 -> b4: an edge into a
 ; loop's head also carries the values live around it (15.5); b2 must keep v2
 ; through its own pressure
-; (no MUTANTS: v2 is loaded on b2 -> b3 and written over in b5 before a read, so a wrong value there is none)
+; MUTANTS: yes
 ; REGS: 4,2,0,0
 ; SWEEP: yes
 vir 1
@@ -60,7 +60,7 @@ b2:
   v9:i32 = icmp.slt v8, 5               ; r0, - -> r0
   brif v9, b3, b6                       ; r0
 b3:                                     ; loop to b5 depth 1
-  v10:i32 = icmp.slt v1, 3              ; r1, - -> r3
+  v10:i32 = icmp.slt v1, 3              ; r1, - -> r0
   br b5                                 ;
 b4:                                     ; loop to b5 depth 2
   v11:i64 = add v2, v0                  ; r2, r0 -> r1
@@ -73,11 +73,12 @@ b6:
   ; move r0 <- r1 (v1)
   ret v1                                ; r0
 }
-; edge b2.0 -> b3: r0 <- ss0 (v0); r2 <- ss1 (v2)
 ; edge b1.0 -> b4:
 ; edge b4.0 -> b3: r1 <- ss2 (v1)
+; edge b3.0 -> b5: r0 <- ss0 (v0)
 ; edge b5.0 -> b4: r2 <- ss1 (v2)
 ; edge b4.1 -> b6: r1 <- ss2 (v1)
 ; spill slots: ss0(8): v0 ss1(8): v2 ss2(8): v1
-; spills 3 reloads 0 remats 0 moves 1 swaps 0 stores 2; edges 5: moves 0 reloads 5 remats 0 stores 4 xchg 0; slots 3 callee 0
+; spills 3 reloads 0 remats 0 moves 1 swaps 0 stores 2; edges 5: moves 0 reloads 4 remats 0 stores 4 xchg 0; slots 3 callee 0
 ; sweep @f: 24 configurations, 0 failed
+; mutants @f: parameter 2/2 moved 5/5 slot 3/3 caught

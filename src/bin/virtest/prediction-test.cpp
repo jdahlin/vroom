@@ -27,6 +27,130 @@ struct Guess {
 };
 
 constexpr std::array GUESSES = std::to_array<Guess>({
+    {.name = "two numbers are not equal",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.eq v0, v1
+  brif v2, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Seldom},
+    {.name = "two pointers differ",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = icmp.ne v0, v1
+  brif v2, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Usually},
+    {.name = "a pointer may well be a certain object",
+     .text = R"(vir 1
+target x86_64-linux
+extern @empty
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = icmp.eq v0, @empty
+  brif v1, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Even},
+    {.name = "two fields of three bits may well be equal",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = and v0, 7
+  v3:i64 = and v1, 7
+  v4:i32 = icmp.eq v2, v3
+  brif v4, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Even},
+    {.name = "which of two numbers is less is not known",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.slt v0, v1
+  brif v2, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Even},
+    {.name = "two comparisons may well agree",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = icmp.slt v0, 9
+  v3:i32 = icmp.slt v1, 9
+  v4:i32 = icmp.eq v2, v3
+  brif v4, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Even},
     {.name = "a constant returned beside a call",
      .text = R"(vir 1
 target x86_64-linux

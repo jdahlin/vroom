@@ -3,8 +3,9 @@
  *
  * What the source says (`likely`) and a cold block decide.  Else each of these rules that holds is evidence:
  *
- *  - a pointer is not null;
- *  - a number is not negative, and not equal to a constant other than 0 and 1;
+ *  - a pointer is not null, and not equal to another pointer, unless that is the address of an object by its name: a
+ *    test for a type or for a shared object, which mostly finds it;
+ *  - a number is not negative, and not equal to another number, unless that is 0 or 1 or both are fields of a few bits;
  *  - a way that returns a null pointer or a negative number reports an error, which is rare;
  *  - a way that only returns a constant (`return 0`, `return &empty`), where the function returns something it
  *    computed elsewhere, had nothing to do, which is the rarer case;
@@ -48,29 +49,76 @@ uint32_t combine(uint32_t p, uint32_t q)
                                  (uint64_t{both} + neither));
 }
 
+bool is_pointer(const vir::Function *f, uint32_t v)
+{
+    return f->insns[v].type == vir::Type::Ptr || f->insns[v].op == vir::Op::P2i;
+}
+
+/* the same value each time: a number, or an address the linker knows */
+bool is_always_same(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t number = 0;
+
+    if (vir::alias::signed_constant(f, v, &number) ||
+        in.op == vir::Op::Fconst || in.op == vir::Op::Symaddr)
+        return true;
+    return in.op == vir::Op::Ptradd &&
+           vir::alias::signed_constant(f, in.b, &number) &&
+           is_always_same(f, in.a);
+}
+
+/* v is a field of a few bits, a kind or a state: one of so few values that two of them are often the same */
+bool is_small_field(const vir::Function *f, uint32_t v)
+{
+    constexpr int64_t most = 15;
+    const vir::Insn &in = f->insns[v];
+    int64_t mask = 0;
+
+    return in.op == vir::Op::And &&
+           vir::alias::signed_constant(f, in.b, &mask) && mask >= 0 &&
+           mask <= most;
+}
+
+/* the chance that the two sides of `test`, a comparison for equality, differ; `bound`: the right one's number, or null */
+uint32_t differ_chance(const vir::Function *f, const vir::Insn &test,
+                       const int64_t *bound)
+{
+    /* (the result of a comparison, of which nothing is known) */
+    const vir::Op made = f->insns[test.a].op;
+    if (made == vir::Op::Icmp || made == vir::Op::Fcmp)
+        return CHANCE_ONE / 2;
+    /* (which object it is, and the usual one is asked for: a type, an empty list) */
+    if (!bound && (is_always_same(f, test.a) || is_always_same(f, test.b)))
+        return CHANCE_ONE / 2;
+    if (!bound && is_small_field(f, test.a) && is_small_field(f, test.b))
+        return CHANCE_ONE / 2;
+    if (is_pointer(f, test.a))
+        return !bound || !*bound ? POINTER : CHANCE_ONE / 2;
+    /* (0 and 1: most likely a boolean too) */
+    return bound && (*bound == 0 || *bound == 1) ? CHANCE_ONE / 2 : NOT_EQUAL;
+}
+
 /* the chance that the condition of `out` is not zero */
 uint32_t condition_chance(const vir::Function *f, const vir::Insn &out)
 {
     const vir::Insn &test = f->insns[out.a];
     int64_t bound = 0;
 
-    if (test.op != vir::Op::Icmp ||
-        !vir::alias::signed_constant(f, test.b, &bound))
+    if (test.op != vir::Op::Icmp)
         return CHANCE_ONE / 2;
-    const vir::Insn &value = f->insns[test.a];
-    const bool is_pointer =
-        value.type == vir::Type::Ptr || value.op == vir::Op::P2i;
-    switch (static_cast<vir::IntCondition>(test.flags & 15)) {
-    case vir::IntCondition::Eq:
-        if (is_pointer)
-            return bound ? CHANCE_ONE / 2 : CHANCE_ONE - POINTER;
-        /* (0 and 1: a boolean, of which nothing is known) */
-        return bound == 0 || bound == 1 ? CHANCE_ONE / 2
-                                        : CHANCE_ONE - NOT_EQUAL;
-    case vir::IntCondition::Ne:
-        if (is_pointer)
-            return bound ? CHANCE_ONE / 2 : POINTER;
-        return bound == 0 || bound == 1 ? CHANCE_ONE / 2 : NOT_EQUAL;
+    const bool is_bound = vir::alias::signed_constant(f, test.b, &bound);
+    const auto condition = static_cast<vir::IntCondition>(test.flags & 15);
+    if (condition == vir::IntCondition::Eq ||
+        condition == vir::IntCondition::Ne) {
+        const uint32_t differ =
+            differ_chance(f, test, is_bound ? &bound : nullptr);
+        return condition == vir::IntCondition::Ne ? differ
+                                                  : CHANCE_ONE - differ;
+    }
+    if (!is_bound)
+        return CHANCE_ONE / 2;
+    switch (condition) {
     case vir::IntCondition::Slt:
     case vir::IntCondition::Sle:
         return bound >= -1 && bound <= 1 ? CHANCE_ONE - NOT_NEGATIVE
@@ -88,20 +136,6 @@ struct Way {
     uint32_t error =
         0; /* the chance that a way that returns this is not taken; 0: nothing known */
 };
-
-/* the same value each time: a number, or an address the linker knows */
-bool is_always_same(const vir::Function *f, uint32_t v)
-{
-    const vir::Insn &in = f->insns[v];
-    int64_t number = 0;
-
-    if (vir::alias::signed_constant(f, v, &number) ||
-        in.op == vir::Op::Fconst || in.op == vir::Op::Symaddr)
-        return true;
-    return in.op == vir::Op::Ptradd &&
-           vir::alias::signed_constant(f, in.b, &number) &&
-           is_always_same(f, in.a);
-}
 
 /* what the way from b to block `to` does, as far as it is this branch's alone */
 Way way_look(const vir::Function *f, uint32_t to, bool vary)
