@@ -81,6 +81,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
      .names = "PTRDIFF_MAX SIZE_MAX INT8_MAX INT16_MAX INT32_MAX INT64_MAX "
               "UINT8_MAX UINT16_MAX UINT32_MAX UINT64_MAX INT32_MIN INT64_MIN "
               "INTPTR_MAX UINTPTR_MAX INTMAX_MAX UINTMAX_MAX"},
+    /* (C's table has none that takes a va_list) */
+    {.header = "cstdio",
+     .names = "vfprintf vfscanf vprintf vscanf vsnprintf vsprintf vsscanf"},
     {.header = "ctime", .names = "tm"},
     {.header = "deque", .names = "deque"},
     {.header = "exception",
