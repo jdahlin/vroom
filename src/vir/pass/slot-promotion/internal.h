@@ -64,7 +64,7 @@ struct State {
     uint32_t *live, *defined, *placed, *has_parameter,
         *work; /* per block: the field (+1) last marked */
     uint8_t *
-        entry_live; /* per field: read before any write on some path from the entry */
+        entry_live; /* per field: its zero is read, before any write on some path from the entry or by value_before */
     uint32_t *phi_first, *phi_count; /* per block, into phis */
     FieldValue *phis, *phis_sorted;
     uint32_t *end_first, *end_count; /* per block, into ends */
