@@ -2,7 +2,8 @@
  * The cxx-library suite: vroom's own C++ standard library, src/headers/cxx (doc/PLAN-std-library.md).
  *
  * Each program of src/test/cxx-library is built with `v++ -stdlib=vroom` and run, in every edition from C++17 on.
- * It checks itself and ends with status 0.  A program with a `// since 20` line starts at that edition.
+ * It checks itself and ends with status 0.  A program with a `// since 20` line starts at that edition, and the
+ * compiler says TEXT of one with a `// warns TEXT` line.
  */
 #include "check.h"
 #include "collector.h"
@@ -24,6 +25,7 @@ struct LibraryProgram {
     char *source = nullptr;
     char *image = nullptr;
     char *standard = nullptr;
+    char *warning = nullptr;
 };
 
 struct Library {
@@ -51,6 +53,9 @@ char *judge(void *, const Instance &instance)
                         static_cast<int>(words.size()), &messages, nullptr,
                         "v++"))
         return text_format("build: %s", messages);
+    if (program.warning && !(messages && strstr(messages, program.warning)))
+        return text_format("build: it does not say \"%s\": %s", program.warning,
+                           messages ? messages : "");
 
     char *log = text_format("%s.log", program.image);
     const int fd = port::file_create(log);
@@ -104,6 +109,12 @@ int run_cxx_library(const Host &h, const Options &o)
         int since = 17;
         if (const char *line = strstr(text, "// since "))
             since = atoi(line + strlen("// since "));
+        char *warning = nullptr;
+        if (const char *line = strstr(text, "// warns ")) {
+            line += strlen("// warns ");
+            warning = text_format("%.*s", static_cast<int>(strcspn(line, "\n")),
+                                  line);
+        }
         for (const int edition : {17, 20, 23, 26}) {
             if (edition < since)
                 continue;
@@ -111,7 +122,8 @@ int run_cxx_library(const Host &h, const Options &o)
             library.cases.push_back(
                 {.source = source,
                  .image = text_format("%s/%s-%d", scratch, file, edition),
-                 .standard = text_format("-std=c++%d", edition)});
+                 .standard = text_format("-std=c++%d", edition),
+                 .warning = warning});
         }
     }
     return collector_run("cxx-library", collector, judge, nullptr, o, true);

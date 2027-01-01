@@ -216,9 +216,9 @@ template <class V>
 void fields_visit(V &visitor, const PreprocessorOptions &options)
 {
     const auto &[actions, directories, embed_directories, shown_prefixes,
-                 precompiled, macro_listing, missing_taken, includes_listed,
-                 skipped_listed, predefined, threads, comments, markers] =
-        options;
+                 precompiled, macro_listing, missing_taken, forgotten_included,
+                 includes_listed, skipped_listed, predefined, threads, comments,
+                 markers] = options;
     visitor(Effect::Everything, actions);
     visitor(Effect::Everything, directories);
     visitor(Effect::Everything, embed_directories);
@@ -226,6 +226,7 @@ void fields_visit(V &visitor, const PreprocessorOptions &options)
     visitor(Effect::Everything, precompiled);
     visitor(Effect::AfterHeaders, macro_listing);
     visitor(Effect::Everything, missing_taken);
+    visitor(Effect::Everything, forgotten_included);
     visitor(Effect::AfterHeaders, includes_listed);
     visitor(Effect::AfterHeaders, skipped_listed);
     visitor(Effect::Everything, predefined);

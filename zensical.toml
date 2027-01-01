@@ -361,6 +361,7 @@ nav = [
         { "-Wreturn-stack-address" = "manual/warnings/return-stack-address.md" },
         { "-Wdangling" = "manual/warnings/dangling.md" },
         { "-Waddress-of-temporary" = "manual/warnings/address-of-temporary.md" },
+        { "-Wmissing-include" = "manual/warnings/missing-include.md" },
         { "-Wlambda-escape" = "manual/warnings/lambda-escape.md" },
         { "-Warray-bounds" = "manual/warnings/array-bounds.md" },
         { "-Wnonnull" = "manual/warnings/nonnull.md" },
