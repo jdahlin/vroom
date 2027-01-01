@@ -512,8 +512,8 @@ template <class V>
 void fields_visit(V &visitor, const ToolchainRequest &request)
 {
     const auto &[target, sysroot, resource_directory, cxx_directory,
-                 gcc_directory, gcc_root, prefixes, sdk_directory, windows] =
-        request;
+                 cxx_runtime, gcc_directory, gcc_root, prefixes, sdk_directory,
+                 windows] = request;
     /* (the same files serve every processor of an architecture) */
     visitor(Effect::Everything, target.architecture);
     visitor(Effect::Everything, target.system);
@@ -522,6 +522,7 @@ void fields_visit(V &visitor, const ToolchainRequest &request)
     visitor(Effect::Everything, sysroot);
     visitor(Effect::Everything, resource_directory);
     visitor(Effect::Everything, cxx_directory);
+    visitor(Effect::Everything, cxx_runtime);
     visitor(Effect::Everything, gcc_directory);
     visitor(Effect::Everything, gcc_root);
     visitor(Effect::Everything, prefixes);

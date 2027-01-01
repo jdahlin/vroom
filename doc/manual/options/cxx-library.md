@@ -16,4 +16,4 @@ If `<iostream>` isn't found, install a library: on Debian and Ubuntu, `libstdc++
 
 `-stdlib=vroom` takes the headers that come with vroom. They're written to compile fast, and they follow the standard. They aren't finished: a header that isn't there yet gives an error, and the library has no stable binary interface. It works on Linux, and a program links with `libc++abi`, so install `libc++abi-dev`.
 
-What it has so far: `<compare>`, `<initializer_list>`, `<tuple>`, `<type_traits>` and `<utility>`.
+What it has so far: `<compare>`, `<exception>`, `<initializer_list>`, `<new>`, `<stdexcept>`, `<string>`, `<string_view>`, `<tuple>`, `<type_traits>`, `<typeinfo>`, `<utility>` and `<vector>` without `vector<bool>`.

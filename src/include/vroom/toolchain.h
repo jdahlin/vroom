@@ -57,6 +57,7 @@ struct ToolchainRequest {
     /* vroom's own C++ library (src/headers/cxx).  A build tree has it in another
        place than the directory above, which is a clang's there */
     std::string_view cxx_directory;
+    std::string_view cxx_runtime;   /* ... and its archive, libv++.a */
     std::string_view gcc_directory; /* this GCC; empty: the newest */
     /* what GCC was installed in: DIR of DIR/lib/gcc/TRIPLE/VERSION, whose
        newest is taken; empty: the system's */
@@ -134,6 +135,7 @@ struct Toolchain {
     std::string_view command_start, reactor_start;
     std::string_view compiler_directory; /* crtbegin.o, libgcc */
     std::string_view compiler_runtime;   /* a library in place of libgcc */
+    std::string_view cxx_runtime;        /* of vroom's own C++ library */
     std::string_view dynamic_linker;     /* its path when the program runs */
     /* a file that describes the SDK.  clang reads it, so its depfiles name it
        first */

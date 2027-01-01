@@ -10,6 +10,14 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 | `__v/traits.h` | `<type_traits>`, `size_t` and its like |
 | `__v/utility.h` | `<utility>`, `<initializer_list>`, `integer_sequence`, `pair` |
 | `__v/tuple.h` | `<tuple>` |
+| `__v/base.h` | what the containers share: errors, growth |
+| `__v/exception.h`, `__v/new.h`, `__v/stdexcept.h` | the headers of their names, and `<typeinfo>` |
+| `__v/iterator.h` | `<iterator>` without the streams' iterators and C++20's concepts |
+| `__v/memory.h` | allocators, and objects in raw storage |
+| `__v/vector.h` | `<vector>`, without `vector<bool>` |
+| `__v/string_view.h`, `__v/string.h` | the headers of their names, and `hash` |
+
+What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 
 ## Rules
 
@@ -18,8 +26,11 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 2. Written from the standard, each choice with its paragraph; not from another library's source.
 3. A question about a type is a builtin of the compiler in a variable or an alias, `__is_same(T, U)`.  Inside the library the
    builtin is used itself, never `is_same<T, U>::value`, which makes a class for each question.
-4. A chain of templates costs each time it is used.  A function does its work itself; `static_cast<T &&>(x)` stands where
+4. Each type and each template has to earn its place, since a program makes one for each of its own types.  A chain of templates costs each time it is used.  A function does its work itself; `static_cast<T &&>(x)` stands where
    `forward<T>(x)` would.
 5. No header includes one of libc's but those whose synopsis is C's (`<cstdio>`).
 6. Names are `__lower_case`; every name a program could define as a macro is reserved.
 7. A header that is not finished leaves out the part, so that its use is an error.  Nothing is declared and not defined.
+8. A container guards itself: a constructor that makes objects delegates to one that does not, so `~vector` ends what is
+   there when one throws.  No guard classes.
+9. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.

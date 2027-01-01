@@ -75,6 +75,23 @@ static std::string_view cxx_directory(vroom::Storage &storage)
 #endif
 }
 
+/* ... and its archive.  In a build tree it is beside the program */
+static std::string_view cxx_runtime(vroom::Storage &storage)
+{
+    static constexpr std::string_view name = "/libv++.a";
+    if (const std::string_view installed = installed_directory(storage);
+        !installed.empty())
+        return storage.text_join({installed, name});
+    std::array<char, PATH_MAX> program{};
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return {};
+    char *slash = port::path_last_separator(program.data());
+    if (!slash)
+        return {};
+    *slash = 0;
+    return storage.text_join({program.data(), name});
+}
+
 void process_line_read(int count, char **arguments, ProcessLine &to)
 {
     for (int i = 0; i < count; i++)
@@ -99,6 +116,7 @@ void process_line_read(int count, char **arguments, ProcessLine &to)
                .default_target = host_triple,
                .resource_directory = resource_directory(to.storage),
                .cxx_directory = cxx_directory(to.storage),
+               .cxx_runtime = cxx_runtime(to.storage),
                .windows = vroom::windows_places_find(to.storage),
                .host_processor = vroom::host_processor_find,
                .now = static_cast<int64_t>(time(nullptr))};

@@ -231,6 +231,9 @@ template <class _Tp>
 inline constexpr bool __implicit_default<_Tp, decltype(__v1::__take<_Tp>({}))> =
     true;
 
+// a parameter that is not deduced (type_identity_t, which C++17 does not have)
+template <class _Tp> using __type_identity_t = typename __type_is<_Tp>::type;
+
 // the parameter of an assignment that is not there
 struct __nothing {
     __nothing() = delete;
