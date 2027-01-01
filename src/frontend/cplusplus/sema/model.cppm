@@ -52,6 +52,7 @@ extern "C++" {
 #include "storage/model-inline.h"
 #include "storage/module-units.h"
 #include "storage/specialization-keys.h"
+#include "storage/deduced-functions.h"
 #include "storage/storage.h"
 #include "storage/table.h"
 #include "storage/type-interner.h"

@@ -26,10 +26,12 @@ class SpecializationKeys
         CheckedSpan<const TemplateArgument> arguments, DeclarationIndex made,
         bool written, uint16_t defaulted = 0);
 
-  private:
+    /* of what find() asks */
     static uint32_t hash(DeclarationIndex of,
                          CheckedSpan<const TemplateArgument> arguments,
                          bool written, uint16_t defaulted);
+
+  private:
     static uint32_t argument_hash(uint32_t seed,
                                   const TemplateArgument &argument);
 };

@@ -824,6 +824,13 @@ class TemplateRules
     deduced_specialization(Template of, const ScratchFrame<Deduced> &deduced,
                            Optional<SpecializationDeclared> own = {},
                            CheckedSpan<const Expression> called_with = {});
+    static Optional<uint64_t>
+    given_arguments(const ScratchFrame<Deduced> &deduced,
+                    ScratchFrame<TemplateArgument> &given);
+    Analysed<Optional<Function>>
+    specialization_anew(Template of, const ScratchFrame<Deduced> &deduced,
+                        Optional<SpecializationDeclared> own,
+                        CheckedSpan<const Expression> called_with);
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);

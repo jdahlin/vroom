@@ -535,6 +535,61 @@ TemplateRules::deduced_specialization(Template of,
                                       Optional<SpecializationDeclared> own,
                                       CheckedSpan<const Expression> called_with)
 {
+    /* (a template's specialization for some arguments is one; what the
+       arguments of a deduction guide make, or a declaration alone decides,
+       is asked each time) */
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    Optional<uint64_t> kept_by;
+    if (!own && !constraints_later && !of.guide_of() && !context.watch())
+        kept_by = given_arguments(deduced, given);
+    if (!kept_by)
+        return specialization_anew(of, deduced, own, called_with);
+    DeducedFunctions::Key key{
+        .of = of.index(), .given = *kept_by, .arguments = given.span()};
+    if (auto before = context.deduced_functions.find(key)) {
+        auto convert = non_dependent_convert(of, called_with, true);
+        if (!convert)
+            return convert.failure();
+        if (!*convert)
+            return Optional<Function>();
+        return context.declaration(*before).as_function();
+    }
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : given)
+        copied.append(argument);
+    key.arguments = {copied.data(), copied.size()};
+    auto made = specialization_anew(of, deduced, own, called_with);
+    if (made && *made && !context.deduced_functions.find(key))
+        context.deduced_functions.add(key, Declaration(**made).index());
+    return made;
+}
+
+/* the arguments `deduced` has, added to `given`, and which of them it has
+   (none: more than a number tells, or a bound's value, whose type is not that
+   of the parameter) */
+Optional<uint64_t>
+TemplateRules::given_arguments(const ScratchFrame<Deduced> &deduced,
+                               ScratchFrame<TemplateArgument> &given)
+{
+    if (deduced.size() > 32)
+        return none_value;
+    uint64_t which = 0;
+    for (Deduced d : deduced) {
+        if (d.bound_value)
+            return none_value;
+        which = which << 2 | uint64_t{d.found} << 1 | uint64_t{d.explicit_};
+        if (d.found)
+            given.append(d.argument);
+    }
+    return which;
+}
+
+Analysed<Optional<Function>>
+TemplateRules::specialization_anew(Template of,
+                                   const ScratchFrame<Deduced> &deduced,
+                                   Optional<SpecializationDeclared> own,
+                                   CheckedSpan<const Expression> called_with)
+{
     /* [temp.deduct]/8: "Access checking is done as part of the
        substitution process." */
     Restore<Context::UsedBy> used_by(context.used_by, substituted_use(of));

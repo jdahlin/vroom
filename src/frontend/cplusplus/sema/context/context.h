@@ -2727,6 +2727,7 @@ class Context : public Diagnostics
         std::array<Entry, count> entries{};
     };
     SubstitutedTypes substituted_types;
+    DeducedFunctions deduced_functions;
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had
        it */
