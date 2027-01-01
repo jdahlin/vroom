@@ -9,8 +9,6 @@
 namespace cplusplus::sema
 {
 
-using common::BigInteger;
-
 /* the numbers constants have, each once: 0 is the first, so that a value of
    a wide type is zero where its low word is, and 1 the second, so that what
    counts by one needs to know no more */
@@ -20,13 +18,14 @@ class BigIntegers
     BigIntegers()
     {
         starts.append(0);
-        (void)intern(BigInteger());
-        (void)intern(BigInteger::of(1, false));
+        (void)intern(common::BigInteger());
+        (void)intern(common::BigInteger::of(1, false));
     }
-    uint32_t intern(const BigInteger &value);
-    BigInteger operator[](uint64_t i) const
+    uint32_t intern(const common::BigInteger &value);
+    common::BigInteger operator[](uint64_t i) const
     {
-        return BigInteger::of_limbs(limbs_of(static_cast<uint32_t>(i)), true);
+        return common::BigInteger::of_limbs(limbs_of(static_cast<uint32_t>(i)),
+                                            true);
     }
 
   private:

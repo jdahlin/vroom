@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: unknown type name 'mfloat8_t'; did you mean 'float32_t'?
+error: unknown type name 'mfloat8_t'

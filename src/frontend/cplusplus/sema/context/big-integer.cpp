@@ -5,6 +5,7 @@ module;
 
 #include <algorithm>
 #include <stdint.h>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -16,7 +17,7 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
-uint32_t BigIntegers::intern(const BigInteger &value)
+uint32_t BigIntegers::intern(const common::BigInteger &value)
 {
     CheckedSpan<const uint32_t> given = value.limbs();
     uint64_t hash = given.size();

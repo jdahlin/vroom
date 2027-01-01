@@ -393,7 +393,7 @@ class SourceReader
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
     /* ... of any size, from its digits */
-    BigInteger integer_literal_number(SyntaxElement literal) const;
+    common::BigInteger integer_literal_number(SyntaxElement literal) const;
     /* [lex.string]: a string-literal's character type (none when the
        lexer refused it) and its code units, its pieces concatenated; the
        i-th of those units */
@@ -460,12 +460,13 @@ class SourceReader
        (is_big_integer) the nearest one 128 bits hold */
     common::Int128 integer_of(ConstantValue value, FundamentalType type) const;
     /* ... whatever its size, and the value of `type` congruent to one */
-    BigInteger big_integer_of(ConstantValue value, FundamentalType type) const;
-    ConstantValue kept_big_integer(const BigInteger &number,
+    common::BigInteger big_integer_of(ConstantValue value,
+                                      FundamentalType type) const;
+    ConstantValue kept_big_integer(const common::BigInteger &number,
                                    FundamentalType type) const;
     /* an Overflow of `exact`, which is kept as `value` */
     OperationValue overflowed(ConstantValue value,
-                              const BigInteger &exact) const;
+                              const common::BigInteger &exact) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */

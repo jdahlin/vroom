@@ -9,6 +9,7 @@ module;
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -195,7 +196,7 @@ void BigIntegerLowering::copy(Type type, Value to, Value from, bool to_volatile,
 void BigIntegerLowering::store_constant(Value at, ConstantValue value,
                                         Type type)
 {
-    BigInteger number =
+    common::BigInteger number =
         lowering.context.big_integer_of(value, type.representation());
     uint32_t count = of(at, type).count;
     uint32_t zeros = 0, ones = 0;

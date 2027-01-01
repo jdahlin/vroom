@@ -8,6 +8,7 @@ module;
 #include <array>
 #include <math.h>
 #include <stdint.h>
+#include "common/big-integer.h"
 #include "common/softfloat.h"
 
 module cplusplus;
@@ -396,7 +397,7 @@ Evaluated Evaluator::elementwise_wide(Expression at, Type type,
     FundamentalType which = type.representation();
     unsigned width = context.width(which);
     bool is_signed = context.is_signed(which);
-    BigInteger x = context.big_integer_of(left, which);
+    common::BigInteger x = context.big_integer_of(left, which);
     if (op == VectorOperator::Absolute) {
         if (x.is_negative())
             x = x.negated();
@@ -404,8 +405,8 @@ Evaluated Evaluator::elementwise_wide(Expression at, Type type,
             return violated(Violation::None, at);
         return valued(context.kept_big_integer(x, which));
     }
-    BigInteger y = context.big_integer_of(right, which);
-    BigInteger made;
+    common::BigInteger y = context.big_integer_of(right, which);
+    common::BigInteger made;
     BinaryOperator reduces = BinaryOperator::Add;
     switch (op) {
     case VectorOperator::Minimum:
@@ -450,11 +451,12 @@ Evaluated Evaluator::elementwise_wide(Expression at, Type type,
         uint64_t ones = width;
         if (is_signed)
             ones--;
-        made = BigInteger::power_of_two(ones).minus(BigInteger::of(1, false));
+        made = common::BigInteger::power_of_two(ones).minus(
+            common::BigInteger::of(1, false));
         if (below && is_signed)
             made = made.complement();
         else if (below)
-            made = BigInteger();
+            made = common::BigInteger();
     }
     return valued(context.kept_big_integer(made, which));
 }

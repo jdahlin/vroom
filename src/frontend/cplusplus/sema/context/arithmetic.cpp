@@ -11,6 +11,7 @@ module;
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/big-integer.h"
 #include "common/softfloat.h"
 
 module cplusplus;
@@ -51,21 +52,21 @@ common::Int128 SourceReader::integer_of(ConstantValue value,
     return value.low;
 }
 
-BigInteger SourceReader::big_integer_of(ConstantValue value,
-                                        FundamentalType type) const
+common::BigInteger SourceReader::big_integer_of(ConstantValue value,
+                                                FundamentalType type) const
 {
     if (is_big_integer(type))
         return big_integers[value.low];
-    return BigInteger::of(integer_of(value, type), is_signed(type));
+    return common::BigInteger::of(integer_of(value, type), is_signed(type));
 }
 
 /* [conv.integral]/3 */
-ConstantValue SourceReader::kept_big_integer(const BigInteger &number,
+ConstantValue SourceReader::kept_big_integer(const common::BigInteger &number,
                                              FundamentalType type) const
 {
     if (type == FundamentalType::Bool)
         return ConstantValue::of(static_cast<uint64_t>(!number.is_zero()));
-    BigInteger made = number.wrapped(width(type), is_signed(type));
+    common::BigInteger made = number.wrapped(width(type), is_signed(type));
     if (is_big_integer(type))
         return ConstantValue::of(big_integers.intern(made));
     if (has_two_words(type))
@@ -286,7 +287,7 @@ static OperationValue faulted(OperationFault fault)
 }
 
 OperationValue SourceReader::overflowed(ConstantValue value,
-                                        const BigInteger &exact) const
+                                        const common::BigInteger &exact) const
 {
     auto width = static_cast<unsigned>(exact.bits() + 1);
     FundamentalType type = bit_int_type(width, false);
@@ -332,7 +333,7 @@ static OperationValue truncated(common::UInt128 value, unsigned bits,
 OperationValue SourceReader::big_truncated(common::UInt128 value,
                                            FundamentalType to) const
 {
-    BigInteger number = BigInteger::of_binary128(value);
+    common::BigInteger number = common::BigInteger::of_binary128(value);
     if (!number.fits(width(to), is_signed(to)))
         return faulted(OperationFault::OutOfRange);
     return valued(kept_big_integer(number, to));
@@ -344,7 +345,7 @@ OperationValue SourceReader::converted_value(ConstantValue value,
 {
     if (!is_floating(from)) {
         if (is_big_integer(from) || is_big_integer(to)) {
-            BigInteger number = big_integer_of(value, from);
+            common::BigInteger number = big_integer_of(value, from);
             if (is_floating(to))
                 return valued(
                     floating_value(number.to_float(float_format(to)), to));
@@ -412,8 +413,8 @@ OperationValue SourceReader::big_binary(BinaryOperator op, ConstantValue left,
                                         ConstantValue right,
                                         FundamentalType right_type) const
 {
-    BigInteger a = big_integer_of(left, left_type);
-    BigInteger b = big_integer_of(right, right_type);
+    common::BigInteger a = big_integer_of(left, left_type);
+    common::BigInteger b = big_integer_of(right, right_type);
     if (auto compared = comparison(op)) {
         int order = a.compare(b);
         return valued(static_cast<uint64_t>(
@@ -429,7 +430,7 @@ OperationValue SourceReader::big_binary(BinaryOperator op, ConstantValue left,
         return faulted(OperationFault::ShiftCountTooLarge);
     if (divides && b.is_zero())
         return faulted(OperationFault::DivisionByZero);
-    BigInteger made = a.operate(integer_operation(op), b);
+    common::BigInteger made = a.operate(integer_operation(op), b);
     ConstantValue kept = kept_big_integer(made, left_type);
     /* [expr.shift]/2: never an overflow */
     if (shift)
@@ -498,8 +499,8 @@ OperationValue SourceReader::binary_value(BinaryOperator op, ConstantValue left,
        2^N": a left shift never overflows (C++20) */
     if (!result.trapped && (!result.overflowed || shift))
         return valued(value);
-    BigInteger x = BigInteger::of(a, is_signed);
-    BigInteger y = BigInteger::of(b, is_signed);
+    common::BigInteger x = common::BigInteger::of(a, is_signed);
+    common::BigInteger y = common::BigInteger::of(b, is_signed);
     /* (a remainder's: the quotient that overflows) */
     if (op == BinaryOperator::Remainder)
         op = BinaryOperator::Divide;
@@ -539,7 +540,7 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
         break;
     }
     if (is_big_integer(type)) {
-        BigInteger made = big_integers[operand.low];
+        common::BigInteger made = big_integers[operand.low];
         if (op == UnaryOperator::Complement)
             made = made.complement();
         else
@@ -557,7 +558,7 @@ OperationValue SourceReader::unary_value(UnaryOperator op,
     ConstantValue value = kept_integer(result.value, type);
     if (!result.overflowed)
         return valued(value);
-    return overflowed(value, BigInteger::of(a, is_signed).negated());
+    return overflowed(value, common::BigInteger::of(a, is_signed).negated());
 }
 
 } // namespace cplusplus::sema

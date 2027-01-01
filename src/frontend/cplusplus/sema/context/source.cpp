@@ -11,6 +11,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 #include <string_view>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -962,7 +963,8 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 }
 
 /* [lex.icon]/1, /2 */
-BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
+common::BigInteger
+SourceReader::integer_literal_number(SyntaxElement literal) const
 {
     OwnedBuffer text;
     (void)spelling(literal, text.get());
@@ -976,7 +978,7 @@ BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
         base = 8;
     if (base == 16 || base == 2)
         digits.remove_prefix(2);
-    return BigInteger::of_digits(digits, base);
+    return common::BigInteger::of_digits(digits, base);
 }
 
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
