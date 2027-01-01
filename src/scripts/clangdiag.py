@@ -22,7 +22,7 @@ messages in src/scripts/vcc-diagcov.py.
 """
 import itertools, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
+from work_dir import llvm_bin, work_dir
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILES = ['Diagnostic.td', 'DiagnosticASTKinds.td', 'DiagnosticCategories.td', 'DiagnosticCommentKinds.td',
@@ -35,13 +35,18 @@ CLASSES = {'Error': 'error', 'Warning': 'warning', 'Extension': 'extension', 'Ex
 
 
 def clang_version():
-    out = subprocess.run([LLVM_BIN + '/clang', '--version'], capture_output=True, text=True).stdout
+    out = subprocess.run([llvm_bin() + '/clang', '--version'], capture_output=True, text=True).stdout
     return re.search(r'version (\d+\.\d+\.\d+)', out).group(1)
 
 
 def td_dir(ver=None):
-    ver = ver or os.environ.get('CLANG_TD_VERSION') or clang_version()
-    return f'{R}/work/clang-td/{ver}'
+    """version VER's .td files, else the newest that were fetched"""
+    return f'{work_dir()}/clang-td/{ver or td_version()}'
+
+
+def td_version():
+    fetched = os.listdir(f'{work_dir()}/clang-td')
+    return max(fetched, key=lambda v: [int(n) for n in v.split('.')])
 
 
 def fetch(ver=None):
@@ -478,7 +483,7 @@ def main():
             lines.append(f'    {{.name = {text(n)}, .kind = {text(r["class"])}, .group = {text(r["group"] or "")}, .text = {text(r["text"])}}},\n')
         old = open(f'{R}/src/bin/vtest/clang-diagnostics-data.h').read()
         row = old.index('    {.name')
-        version = os.environ.get('CLANG_TD_VERSION') or clang_version()
+        version = td_version()
         head = re.sub(r'(clang_diagnostics_version = )"[^"]*"', lambda m: m.group(1) + text(version), old[:row])
         open(out, 'w').write(head + ''.join(lines) + old[old.index('});', row):])
         print(f'{out}: {len(lines)} diagnostics')

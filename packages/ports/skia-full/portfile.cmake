@@ -1,5 +1,5 @@
 # Every default target of Skia's GN build, compiled and linked by v++ with -stdlib=vroom (the vcc build in
-# $VCC_BUILD, default build/linux/src of the checkout).  A C++ library has its own binary interface, so nothing here is
+# VCC_BUILD, default build/linux/src of the checkout).  A C++ library has its own binary interface, so nothing here is
 # vcpkg's: each library is the one that Skia's DEPS names, and is built with the same flags.
 # From the system: the headers and libraries of EGL, OpenGL ES, X11 and fontconfig.
 set(VCPKG_BUILD_TYPE release)
@@ -56,8 +56,8 @@ foreach(forgotten
     file(WRITE "${SOURCE_PATH}/${file}" "#include <${header}>\n${text}")
 endforeach()
 
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

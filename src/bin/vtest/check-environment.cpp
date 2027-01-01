@@ -4,7 +4,8 @@
  *
  * In C++: the name given to getenv, and in src/command/, which has the
  * variables as a list, the one a `name` is compared with.  In CMake: $ENV{NAME}
- * and DEFINED ENV{NAME}.  A name has to be in `accepted`, and leaves it when
+ * and DEFINED ENV{NAME}.  In Python: os.environ and os.getenv.  In shell: a
+ * name in capitals that the script itself gives no value.  A name has to be in `accepted`, and leaves it when
  * nothing reads it.  One that is computed is refused outside the files in
  * `computed`.
  */
@@ -19,17 +20,27 @@ namespace vtest_check
 namespace
 {
 
-/* what GCC, clang, Cargo, CMake, Visual Studio or the system define: these stay */
+/* what GCC, clang, make, Cargo, CMake, vcpkg, Emscripten, GitHub, Visual Studio
+   or the system define: these stay */
 constexpr auto accepted = std::to_array<std::string_view>({
+    "AR",
+    "BASH_SOURCE",
     "CARGO",
     "CARGO_BIN_NAME",
     "CARGO_CRATE_NAME",
     "CARGO_PRIMARY_PACKAGE",
+    "CFLAGS",
     "CPATH",
     "CPLUS_INCLUDE_PATH",
     "CXX",
     "C_INCLUDE_PATH",
+    "EMSCRIPTEN_ROOT",
+    "EM_CONFIG",
+    "GH_REPO",
+    "GITHUB_OUTPUT",
+    "GITHUB_PATH",
     "GLIBC_TUNABLES",
+    "HOME",
     "INCLUDE",
     "LIB",
     "OUT_DIR",
@@ -38,6 +49,7 @@ constexpr auto accepted = std::to_array<std::string_view>({
     "SDKROOT",
     "SOURCE_DATE_EPOCH",
     "TMPDIR",
+    "VCPKG_ROOT",
     "VSCMD_VER",
 });
 
@@ -174,6 +186,104 @@ void scan_cmake(Reads &reads, const SourceFile &f)
     }
 }
 
+/* os.environ.get('NAME'), os.environ['NAME'] and os.getenv('NAME'); the whole
+   of os.environ is what a program passes on */
+void scan_python(Reads &reads, const SourceFile &f)
+{
+    const char *end = f.text + f.size;
+    LineCounter lines = {.text = f.text};
+    for (const char *p = f.text; p < end; p++) {
+        if (*p == '#' && (p == f.text || is_space(p[-1]))) {
+            p = std::find(p, end, '\n');
+            continue;
+        }
+        if (!is_word(*p))
+            continue;
+        const char *stop = word_end(p, end);
+        const std::string_view word = {p, stop};
+        const int line = lines.at(static_cast<size_t>(p - f.text));
+        const bool tested =
+            std::string_view(f.text, static_cast<size_t>(p - f.text))
+                .ends_with(" in os.");
+        p = stop - 1;
+        if (word != "environ" && word != "getenv")
+            continue;
+        const char *after = stop;
+        if (word == "environ" && after < end && *after == '.')
+            after = word_end(after + 1, end);
+        if (after == end || (*after != '(' && *after != '[')) {
+            if (tested)
+                computed_read(reads, f, line);
+            continue;
+        }
+        after = skip_space(after + 1, end);
+        if (after < end && (*after == '\'' || *after == '"')) {
+            const char *close = std::find(after + 1, end, *after);
+            name_read(reads, f, line, {after + 1, close});
+        } else {
+            computed_read(reads, f, line);
+        }
+    }
+}
+
+/* does a line other than the one at `line` give the variable a value: NAME=,
+   `for NAME in` or `read NAME`? */
+bool shell_assigns(const SourceFile &f, std::string_view name,
+                   const char *line_start, const char *line_stop)
+{
+    const std::string_view text = {f.text, f.size};
+    for (size_t at = text.find(name); at != std::string_view::npos;
+         at = text.find(name, at + 1)) {
+        const char *p = f.text + at;
+        const std::string_view before = {f.text, at};
+        if (!before.empty() && (is_word(before.back()) ||
+                                before.back() == '$' || before.back() == '{'))
+            continue;
+        const std::string_view rest = {p + name.size(), f.text + f.size};
+        const bool elsewhere = p < line_start || p >= line_stop;
+        if ((elsewhere && (rest.starts_with("=") || rest.starts_with("+="))) ||
+            (before.ends_with("for ") && rest.starts_with(" in ")) ||
+            before.ends_with("read ") || before.ends_with("read -r "))
+            return true;
+    }
+    return false;
+}
+
+void scan_shell(Reads &reads, const SourceFile &f)
+{
+    const char *end = f.text + f.size;
+    LineCounter lines = {.text = f.text};
+    const char *line_start = f.text;
+    for (const char *p = f.text; p < end; p++) {
+        if (*p == '\n')
+            line_start = p + 1;
+        if (*p == '#' && (p == f.text || is_space(p[-1]))) {
+            p = std::find(p, end, '\n');
+            line_start = p + 1;
+            continue;
+        }
+        if (*p == '\\') {
+            p++;
+            continue;
+        }
+        if (*p != '$')
+            continue;
+        const char *from = p + 1;
+        if (from < end && *from == '{')
+            from++;
+        const char *stop = from;
+        while (stop < end && is_word(*stop))
+            stop++;
+        const std::string_view name = {from, stop};
+        if (!is_variable_name(name))
+            continue;
+        if (!shell_assigns(f, name, line_start, std::find(p, end, '\n')))
+            name_read(reads, f, lines.at(static_cast<size_t>(p - f.text)),
+                      name);
+        p = stop - 1;
+    }
+}
+
 /* the names of a list that nothing reads any more */
 template <size_t N>
 int outdated(Context &c, const std::array<std::string_view, N> &names,
@@ -193,31 +303,46 @@ int outdated(Context &c, const std::array<std::string_view, N> &names,
 
 int run_environment(Context &c)
 {
-    const std::array skipped = {"src/test/", "src/headers/", "src/runtime/",
-                                "src/third_party/"};
-    constexpr std::array<const char *, 6> suffixes = {
-        ".cpp", ".cppm", ".h", ".inc", ".cmake", "CMakeLists.txt"};
-    const Selection s{.prefix = "src/",
-                      .suffixes = suffixes.data(),
-                      .suffix_count = suffixes.size(),
-                      .skips = skipped.data(),
-                      .skip_count = skipped.size()};
+    /* (the run-time libraries read what the programs they are part of may) */
+    const std::array code_skipped = {"src/test/", "src/headers/",
+                                     "src/runtime/", "src/third_party/"};
+    constexpr std::array<const char *, 5> code_suffixes = {".cpp", ".cppm",
+                                                           ".h", ".inc", ".c"};
+    const Selection code{.prefix = "src/",
+                         .suffixes = code_suffixes.data(),
+                         .suffix_count = code_suffixes.size(),
+                         .skips = code_skipped.data(),
+                         .skip_count = code_skipped.size()};
+    const Selection fuzzers{.prefix = "src/test/fuzz/",
+                            .suffixes = code_suffixes.data(),
+                            .suffix_count = code_suffixes.size()};
+    const std::array script_skipped = {"src/test/check/", "src/third_party/"};
+    constexpr std::array<const char *, 4> script_suffixes = {
+        ".cmake", "CMakeLists.txt", ".py", ".sh"};
+    const Selection scripts{.prefix = "",
+                            .suffixes = script_suffixes.data(),
+                            .suffix_count = script_suffixes.size(),
+                            .skips = script_skipped.data(),
+                            .skip_count = script_skipped.size()};
     Reads reads = {.c = &c};
     for (const SourceFile &f : c.tree) {
-        if (!selected(s, f.path))
-            continue;
-        if (ends_with(f.path, ".cmake") || ends_with(f.path, ".txt"))
-            scan_cmake(reads, f);
-        else
+        if (selected(code, f.path) || selected(fuzzers, f.path))
             scan_code(reads, f);
+        if (!selected(scripts, f.path))
+            continue;
+        if (ends_with(f.path, ".py"))
+            scan_python(reads, f);
+        else if (ends_with(f.path, ".sh"))
+            scan_shell(reads, f);
+        else
+            scan_cmake(reads, f);
     }
     int old = 0;
     if (!c.partial)
         old = outdated(c, accepted, reads.accepted_read);
     if (reads.refused)
         c.print("environment: %d of our own: a switch is a command-line "
-                "option, or a "
-                "CMake cache option",
+                "option, or a CMake cache option",
                 reads.refused);
     else
         c.print("environment: none of our own");

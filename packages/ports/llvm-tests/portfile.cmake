@@ -1,4 +1,4 @@
-# The whole of LLVM built by v++ (the vcc build in $VCC_BUILD, default build/linux/src of the checkout), with
+# The whole of LLVM built by v++ (the vcc build in VCC_BUILD, default build/linux/src of the checkout), with
 # assertions, and its tests run.  No directory above the build may have a name that begins with a dot: modularize
 # passes over such paths, and its test fails.  Two builds:
 # - llvm/ with every project and target; `check-all` is their unit and regression tests

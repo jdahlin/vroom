@@ -16,7 +16,9 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WORK = os.environ.get("VROOM_WORK", os.path.join(ROOT, "work"))  # e.g. the main checkout's work/
+sys.path.insert(0, os.path.join(ROOT, "src/scripts"))
+from work_dir import work_dir
+WORK = work_dir()
 BASE = os.path.join(WORK, "debian/debian-13-nocloud-arm64.qcow2")
 
 

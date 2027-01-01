@@ -1348,7 +1348,7 @@ def main():
     ap.add_argument('--src', help='an existing checkout of cplusplus/draft at that tag')
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from work_dir import work_dir
-    ap.add_argument('--out', default=os.path.join(os.environ.get('VCC_SPEC') or f'{work_dir()}/spec', 'cxx-spec'))
+    ap.add_argument('--out', default=os.path.join(work_dir(), 'spec', 'cxx-spec'))
     ap.add_argument('-v', action='store_true', help='list unknown macros and unresolved references')
     a = ap.parse_args()
     tmp = None

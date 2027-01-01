@@ -101,6 +101,6 @@ down)
 *)
 	running || { echo "vm.sh: not running: vm.sh up" >&2; exit 1; }
 	sync_checkout
-	guest "cd vroom && export LLVM=/usr/lib/llvm-23 PATH=/usr/lib/llvm-23/bin:\$PATH && $*"
+	guest "cd vroom && export PATH=/usr/lib/llvm-23/bin:\$PATH && $*"
 	;;
 esac

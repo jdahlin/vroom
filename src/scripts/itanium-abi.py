@@ -31,7 +31,9 @@ not start a section: its text is the section's it is in.
                                  text to work/itanium-abi/LABEL.txt to read
   src/scripts/itanium-abi.py --check   the index and the grammar are what the
                                  fetched files give
+  --out DIR                      where these two are (default WORK/spec)
 """
+import argparse
 import html
 import os
 import re
@@ -55,9 +57,6 @@ def work_dir():
 
 
 SOURCE = os.path.join(work_dir(), 'testsuites', 'itanium-abi')
-SPEC = os.environ.get('VCC_SPEC') or os.path.join(work_dir(), 'spec')
-INDEX = os.path.join(SPEC, 'itanium-abi-index.md')
-GRAMMAR = os.path.join(SPEC, 'itanium-abi-grammar.md')
 TEXT = os.path.join(work_dir(), 'itanium-abi')
 HEADING = re.compile(r'<h([1-5])>(.*?)</h\1>', re.S | re.I)
 
@@ -148,28 +147,34 @@ def grammar_text(found):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--out', default=os.path.join(work_dir(), 'spec'))
+    a = ap.parse_args()
     if not os.path.isdir(SOURCE):
         sys.exit('itanium-abi: no work/testsuites/itanium-abi; src/scripts/fetch-testsuites.sh itanium-abi')
     found = sections()
     text = index_text(found)
     grammar = grammar_text(found)
-    if sys.argv[1:] == ['--check']:
-        for path, want in ((INDEX, text), (GRAMMAR, grammar)):
+    index_path = os.path.join(a.out, 'itanium-abi-index.md')
+    grammar_path = os.path.join(a.out, 'itanium-abi-grammar.md')
+    if a.check:
+        for path, want in ((index_path, text), (grammar_path, grammar)):
             if not os.path.exists(path) or open(path, encoding='utf-8').read() != want:
                 print(f'itanium-abi: {path} is not what the fetched files give')
                 return 1
         print(f'itanium-abi: {len(text.splitlines()) - 2} sections, '
               f'{grammar.count(' ::= ')} alternatives, index and grammar current')
         return 0
-    os.makedirs(SPEC, exist_ok=True)
-    open(INDEX, 'w', encoding='utf-8').write(text)
-    open(GRAMMAR, 'w', encoding='utf-8').write(grammar)
+    os.makedirs(a.out, exist_ok=True)
+    open(index_path, 'w', encoding='utf-8').write(text)
+    open(grammar_path, 'w', encoding='utf-8').write(grammar)
     os.makedirs(TEXT, exist_ok=True)
     for label, name, number, title, body in found:
         with open(os.path.join(TEXT, label + '.txt'), 'w', encoding='utf-8') as f:
             f.write(f'{number} {title} [abi:{label}] ({name})\n\n{body}\n')
-    print(f'itanium-abi: {len(text.splitlines()) - 2} sections -> {INDEX}, '
-          f'{grammar.count(' ::= ')} alternatives -> {GRAMMAR}, '
+    print(f'itanium-abi: {len(text.splitlines()) - 2} sections -> {index_path}, '
+          f'{grammar.count(' ::= ')} alternatives -> {grammar_path}, '
           f'text in {os.path.relpath(TEXT, R)}/')
     return 0
 

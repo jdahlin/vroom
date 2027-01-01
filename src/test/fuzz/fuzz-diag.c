@@ -16,7 +16,7 @@
  * style and output: vcc, clang and narrated text in ASCII and Unicode, with
  * and without color, JSON lines and SARIF.
  *
- * Oracles: ASan/UBSan and the fuzzer's timeout.  FUZZ_DIAG_PRINT=1 prints
+ * Oracles: ASan/UBSan and the fuzzer's timeout.  --print prints
  * the output.
  */
 #include <fcntl.h>
@@ -45,8 +45,8 @@ static const lex::File *hook(const char *path, size_t len)
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
-	(void)argc, (void)argv;
-	print = getenv("FUZZ_DIAG_PRINT") != NULL;
+	for (int i = 1; i < *argc; i++)
+		print |= !strcmp((*argv)[i], "--print"); /* (libFuzzer passes over --) */
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	port::intern_init();
 	lex::file_get_hook = hook;

@@ -1,4 +1,4 @@
-# Skia through GN, compiled and linked by v++ (the vcc build in $VCC_BUILD, default build/linux/src of the
+# Skia through GN, compiled and linked by v++ (the vcc build in VCC_BUILD, default build/linux/src of the
 # checkout).  The image and font libraries are vcpkg's, built by the same triplet; no GPU.
 set(VCPKG_BUILD_TYPE release)
 vcpkg_from_git(
@@ -18,8 +18,8 @@ file(MAKE_DIRECTORY "${SOURCE_PATH}/third_party/externals")
 file(REMOVE_RECURSE "${SOURCE_PATH}/third_party/externals/wuffs")
 file(COPY "${WUFFS}/" DESTINATION "${SOURCE_PATH}/third_party/externals/wuffs")
 
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

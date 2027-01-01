@@ -36,8 +36,8 @@ R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(R, 'src', 'scripts'))
 from work_dir import work_dir
 WORK = work_dir()
-SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
-CLANG = os.environ.get('CLANGXX', 'clang++-23')
+SPEC = f'{WORK}/spec'
+CLANG = 'clang++-23'
 STD = {'n4861': 'c++20', 'n4950': 'c++23', 'n4659': 'c++17', 'n4140': 'c++14'}
 
 EXAMPLE = re.compile(r'\[\*Example( \d+)?\*:(.*?)— \*end example\*\]', re.S)

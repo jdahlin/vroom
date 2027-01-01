@@ -281,8 +281,10 @@ char *judge_section(Context *c, int index)
         char *asm1 = text_format("%s/s%d-%d.s", c->work, index, level);
         char *asm6 = text_format("%s/s%d-%d-threads.s", c->work, index, level);
         char *report = nullptr, *again = nullptr;
-        setenv("VCC_THREADS", "1", 1);
-        char *why = build(c, &s, level, "-S", true, source, asm1, nullptr,
+        common::vector<char *> one_thread, six_threads;
+        one_thread.push_back(text_dup("-fvcc-threads=1"));
+        six_threads.push_back(text_dup("-fvcc-threads=6"));
+        char *why = build(c, &s, level, "-S", true, source, asm1, &one_thread,
                           &report, nullptr);
         if (why)
             return why;
@@ -290,9 +292,8 @@ char *judge_section(Context *c, int index)
             strstr(report, "allocation check:"))
             return text_format("incorrect fallback or invalid VIR:\n%.800s",
                                report);
-        setenv("VCC_THREADS", "6", 1);
-        why = build(c, &s, level, "-S", true, source, asm6, nullptr, &again,
-                    nullptr);
+        why = build(c, &s, level, "-S", true, source, asm6, &six_threads,
+                    &again, nullptr);
         if (why)
             return why;
         if (!same_bytes(asm1, asm6))
@@ -333,7 +334,6 @@ char *judge_diagnostics(Context *c)
     char *report = nullptr;
     char *base_s = text_format("%s/d-base.s", c->work);
     char *base_o = text_format("%s/d-base.o", c->work);
-    setenv("VCC_THREADS", "1", 1);
     char *why = build(c, nullptr, 2, "-S", true, source, base_s, nullptr,
                       &report, nullptr);
     if (!why)

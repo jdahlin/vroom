@@ -1,14 +1,14 @@
 #!/bin/sh
-# gen-win64data.sh   (writes include/frontend/pp/predef-data-win64.h)
+# gen-win64data.sh [CLANG]   (writes include/frontend/pp/predef-data-win64.h)
 #
 # What clang predefines for Windows x64 through MinGW-w64
 # (x86_64-w64-mingw32, PLAN-win64.md WIN1), as gen-x86data.sh does for x86-64
 # Linux.  vcc itself never runs clang.
 set -e
-CL=${CLANG:-clang}
+CL=${1:-clang}
 TOOLS=$(dirname "$0")
 D=$TOOLS/../frontend/pp
-T=${KEEP:-$(mktemp -d)}; mkdir -p $T; [ -n "$KEEP" ] || trap "rm -rf $T" EXIT
+T=$(mktemp -d); trap "rm -rf $T" EXIT
 TGT=--target=x86_64-w64-mingw32
 # the base table: -O2 without PIE, PIC and CFI, as the other tables (the driver adds what differs)
 FX="$TGT -std=gnu11 -O2 -fno-PIE -fno-asynchronous-unwind-tables -fno-unwind-tables"

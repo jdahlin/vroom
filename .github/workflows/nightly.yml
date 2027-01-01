@@ -404,7 +404,7 @@ jobs:
       matrix:
         arch: [amd64, arm64]
         project: [v8, skia, skia-full, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libreoffice,
-          boost-tests a-c, boost-tests d-g, boost-tests h-n, boost-tests o-z, libraries]
+          boost-tests-a-c, boost-tests-d-g, boost-tests-h-n, boost-tests-o-z, libraries]
     permissions:
       contents: read
       packages: read
@@ -418,7 +418,7 @@ jobs:
     timeout-minutes: 350
     env:
       PROJECT: ${{ matrix.project }}
-      LARGE: ^packages[.](v8|skia|skia-full|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium|llvm)[.]
+      LARGE: ^packages[.](v8|skia|skia-full|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests-[a-z-]+|chromium|llvm)[.]
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
@@ -456,11 +456,8 @@ jobs:
           if [ "$PROJECT" = libraries ]; then
             select=(-E "$LARGE")
           else
-            select=(-R "^packages[.]${PROJECT%% *}[.]")
+            select=(-R "^packages[.]$PROJECT[.]")
           fi
-          case $PROJECT in
-          'boost-tests '*) export VCC_BOOST_LIBS="^libs/[${PROJECT#* }]" ;; # (packages/ports/boost-tests)
-          esac
           runuser -u builder -- env HOME=/home/builder VCPKG_MAX_CONCURRENCY="$(nproc)" \
             build/linux/src/vtest --tests --preset packages "${select[@]}"
       - if: always()

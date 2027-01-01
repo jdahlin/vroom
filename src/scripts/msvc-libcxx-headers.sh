@@ -5,8 +5,8 @@
 # OUT/../msvc-clang-include is clang's resource headers, which vxx-self.exe reads on Windows.
 set -eu
 out=${1:?usage: msvc-libcxx-headers.sh OUT}
-src=${LIBCXX_INCLUDE:-/usr/lib/llvm-23/include/c++/v1}
-clang=${MSVC_CLANG_INCLUDE:-/usr/lib/llvm-23/lib/clang/23/include}
+src=/usr/lib/llvm-23/include/c++/v1
+clang=/usr/lib/llvm-23/lib/clang/23/include
 rm -rf "$out"; mkdir -p "$out"
 cp -r "$src" "$out/v1"
 chmod -R u+w "$out/v1"

@@ -5,17 +5,18 @@ import difflib, hashlib, json, os, re, shutil, subprocess, sys, time
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from work_dir import build_dir, llvm_bin
 LINUX = sys.platform == 'linux'
-BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
-LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
+BUILD = build_dir()
+LLVM_BIN = llvm_bin()
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 T = f'{R}/src/test'
 RT = f'{T}/rt'
 CL = LLVM_BIN + '/clang'
-VXX = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vcc')
+VXX = os.path.join(BUILD, 'vcc')
 OBJCOPY = LLVM_BIN + '/llvm-objcopy'
-LLD = os.environ.get('VCC_LD') or shutil.which('ld.lld') or LLVM_BIN + '/ld.lld'	# VCC_LD=build/src/vlink: link with vlink
+LLD = shutil.which('ld.lld') or LLVM_BIN + '/ld.lld'
 QEMU = shutil.which('qemu-system-aarch64') or '/opt/homebrew/bin/qemu-system-aarch64'
 OUT = f'{BUILD}/ctests'
 RES = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
@@ -23,7 +24,6 @@ RES = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True
 BASE = ['--target=aarch64-linux-gnu', '-nostdinc', '-I', f'{RT}/include', '-isystem', RES,
         '-fno-PIE', '-fno-asynchronous-unwind-tables', '-fno-stack-protector', '-O2',
         '-mno-outline-atomics']	# a Linux clang that finds libgcc calls __aarch64_ldadd4_acq_rel ..., which rt lacks
-BASE += os.environ.get('VCC_CFLAGS', '').split()	# e.g. -fasynchronous-unwind-tables (both compilers)
 # clang -O2, with gcc's leniency for old code (the tests are compiled by gcc -w)
 CLFL = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
         '-Wno-error=int-conversion', '-Wno-error=incompatible-pointer-types', '-Wno-error=return-type',
@@ -98,7 +98,6 @@ def dg_flags(src):
 INLINE_FLAGS = re.compile(r'-O\S*$|-[DU]\S+$|-std=\S+$|-w$|-W\S*$|-f(no-)?(inline|inline-functions|'
                           r'inline-small-functions|strict-aliasing|wrapv|builtin|gnu89-inline|common|'
                           r'unroll-loops|omit-frame-pointer|signed-char|unsigned-char)$')
-TMO_SCALE = int(os.environ.get('VCC_TIMEOUT_SCALE', '1'))
 
 
 def sh(cmd, timeout=60, **kw):
@@ -152,25 +151,9 @@ def qemu(elf, cpu='max', diagnostics=False):
     result = (rc, out.decode('latin-1').replace('\r\n', '\n'))
     return (*result, err) if diagnostics else result
 
-VLINK = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vlink')
 def link(objs, elf):
     args = ['-T', f'{RT}/link.ld', f'{OUT}/rt/start.o', f'{OUT}/rt/rt.o'] + objs
     rc, _, err = sh([LLD] + args + ['-o', elf])
-    if not rc and os.environ.get('VCC_LDCMP'):
-        # VCC_LDCMP=1: vlink must give lld's loaded image byte for byte
-        rc2, _, err2 = sh([VLINK] + args + ['-o', elf + '.v'])
-        if rc2:
-            return rc2, 'error: vlink: ' + err2.decode(errors='replace')
-        oc = LLVM_BIN + '/llvm-objcopy'
-        sh([oc, '-O', 'binary', elf, elf + '.lb']); sh([oc, '-O', 'binary', elf + '.v', elf + '.vb'])
-        if open(elf + '.lb', 'rb').read() != open(elf + '.vb', 'rb').read():
-            return 1, 'error: vlink image differs from lld'
-        # and the program headers (PT_LOAD split, PT_TLS, PT_GNU_RELRO, ...)
-        rd = LLVM_BIN + '/llvm-readelf'
-        ph = [[l.split() for l in subprocess.run([rd, '-lW', e], capture_output=True, text=True).stdout.splitlines()
-               if l.strip()[:4] in ('LOAD', 'TLS ', 'GNU_', 'PHDR', 'NOTE')] for e in (elf, elf + '.v')]
-        if ph[0] != ph[1]:
-            return 1, 'error: vlink program headers differ from lld'
     return rc, err.decode(errors='replace')
 
 def first_err(s):
