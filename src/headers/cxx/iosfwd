@@ -1,0 +1,64 @@
+// -*- C++ -*-
+// <iosfwd> [iosfwd.syn].
+#pragma once
+#include <__v/traits.h>
+#include <bits/types/mbstate_t.h> // (libc's, a dozen lines: programs give its mbstate_t to us and back)
+
+namespace std
+{
+inline namespace __v1
+{
+
+using ::mbstate_t;
+using streamoff = long;
+using streamsize = ptrdiff_t;
+template <class _Ch> struct char_traits;
+template <class _Tp> class allocator;
+template <class _State> class fpos;
+using streampos = fpos<mbstate_t>;
+using wstreampos = streampos;
+using u8streampos = streampos;
+using u16streampos = streampos;
+using u32streampos = streampos;
+
+class ios_base;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_ios;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_streambuf;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_istream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_ostream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_iostream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_filebuf;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_ifstream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_ofstream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class basic_fstream;
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_stringbuf;
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_istringstream;
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_ostringstream;
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_stringstream;
+template <class _Ch, class _Tr = char_traits<_Ch>> class istreambuf_iterator;
+template <class _Ch, class _Tr = char_traits<_Ch>> class ostreambuf_iterator;
+
+#define _VXX_BOTH(__name)                                                      \
+    using __name = basic_##__name<char>;                                       \
+    using w##__name = basic_##__name<wchar_t>;
+_VXX_BOTH(ios)
+_VXX_BOTH(streambuf)
+_VXX_BOTH(istream)
+_VXX_BOTH(ostream)
+_VXX_BOTH(iostream)
+_VXX_BOTH(filebuf)
+_VXX_BOTH(ifstream)
+_VXX_BOTH(ofstream)
+_VXX_BOTH(fstream)
+_VXX_BOTH(stringbuf)
+_VXX_BOTH(istringstream)
+_VXX_BOTH(ostringstream)
+_VXX_BOTH(stringstream)
+#undef _VXX_BOTH
+
+} // namespace __v1
+} // namespace std

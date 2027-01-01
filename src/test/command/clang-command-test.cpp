@@ -769,6 +769,11 @@ void languages()
         parse({"a.o", "-stdlib=libc++", "-stdlib=platform"}, "/bin/clang++");
     check(platform.invocation() && !platform.invocation()->cxx_library,
           "-stdlib=platform: the system's own");
+    const command::ParsedCommand own =
+        parse({"a.o", "-stdlib=vroom"}, "/bin/clang++");
+    check(own.invocation() &&
+              own.invocation()->cxx_library == vroom::CxxLibrary::Vroom,
+          "-stdlib=vroom");
     const command::ParsedCommand plus = parse({"-c", "a.c"}, "/bin/clang++");
     check(std::holds_alternative<vroom::CxxOptions>(source(plus, 0)->language),
           "clang++ takes .c as C++");

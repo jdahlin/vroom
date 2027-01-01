@@ -96,6 +96,7 @@ bool warning_group_known(std::string_view name)
 {
     /* those that clang has not */
     static constexpr std::array own = {std::string_view("lambda-escape"),
+                                       std::string_view("missing-include"),
                                        std::string_view("vcc-lint-naming")};
     for (const std::string_view group : own)
         if (group == name)

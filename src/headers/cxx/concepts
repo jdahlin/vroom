@@ -1,0 +1,6 @@
+// -*- C++ -*-
+// <concepts> [concepts.syn].
+#pragma once
+#if __cplusplus >= 202002L // (and empty before)
+#include <__v/concepts.h>
+#endif

@@ -1,0 +1,3 @@
+// -*- C++ -*-
+// <cassert>: read each time, as <assert.h> is [assertions.assert].
+#include <assert.h>

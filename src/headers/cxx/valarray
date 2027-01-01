@@ -1,0 +1,564 @@
+// -*- C++ -*-
+// <valarray> [valarray.syn].
+//
+// An operation makes a valarray at once, without templates that stand for an expression; the loops are the compiler's to
+// make vectors of.
+#pragma once
+#include <__v/memory.h>
+#include <cmath>
+#include <initializer_list>
+
+namespace std
+{
+inline namespace __v1
+{
+
+template <class _Tp> class valarray;
+template <class _Tp> class slice_array;
+template <class _Tp> class gslice_array;
+template <class _Tp> class mask_array;
+template <class _Tp> class indirect_array;
+
+class slice
+{
+    size_t __s = 0, __n = 0, __d = 0;
+
+  public:
+    slice() = default;
+    slice(size_t __start, size_t __size, size_t __stride)
+        : __s(__start), __n(__size), __d(__stride)
+    {
+    }
+    size_t start() const
+    {
+        return __s;
+    }
+    size_t size() const
+    {
+        return __n;
+    }
+    size_t stride() const
+    {
+        return __d;
+    }
+    friend bool operator==(const slice &__x, const slice &__y)
+    {
+        return __x.__s == __y.__s && __x.__n == __y.__n && __x.__d == __y.__d;
+    }
+    // (the place of the i-th)
+    size_t operator[](size_t __i) const
+    {
+        return __s + __i * __d;
+    }
+};
+
+#define _VXX_ARITHMETIC(_)                                                     \
+    _(*) _(/) _(%) _(+) _(-) _(^) _(&) _(|) _(<<) _(>>)
+
+template <class _Tp> class valarray
+{
+    _Tp *__p = nullptr;
+    size_t __n = 0;
+    template <class> friend class valarray;
+
+    // room for n, which __filled counts as they are made
+    struct __room {
+        _Tp *__p;
+        size_t __made = 0;
+        explicit __room(size_t __n)
+            : __p(__n ? allocator<_Tp>().allocate(__n) : nullptr)
+        {
+        }
+        __room(const __room &) = delete;
+        ~__room()
+        {
+            if (__p)
+                __end(__p, __made);
+        }
+    };
+    static void __end(_Tp *__p, size_t __n)
+    {
+        if constexpr (!__is_trivially_destructible(_Tp))
+            for (size_t __i = 0; __i != __n; ++__i)
+                __p[__i].~_Tp();
+        allocator<_Tp>().deallocate(__p, __n);
+    }
+    // the n values that f has of their places
+    template <class _Fn> void __fill(size_t __k, const _Fn &__f)
+    {
+        __room __r(__k);
+        _Tp *const __to = __r.__p;
+        if constexpr (__is_trivially_copyable(_Tp))
+            for (size_t __i = 0; __i != __k; ++__i)
+                ::new (static_cast<void *>(__to + __i)) _Tp(__f(__i));
+        else
+            for (; __r.__made != __k; ++__r.__made)
+                ::new (static_cast<void *>(__to + __r.__made))
+                    _Tp(__f(__r.__made));
+        __drop();
+        __p = __to;
+        __n = __k;
+        __r.__p = nullptr;
+    }
+    void __drop()
+    {
+        if (__p)
+            __end(__p, __n);
+        __p = nullptr;
+        __n = 0;
+    }
+
+  public:
+    using value_type = _Tp;
+
+    // (for the library)
+    struct __by {
+        explicit __by() = default;
+    };
+    template <class _Fn> valarray(__by, size_t __k, const _Fn &__f)
+    {
+        __fill(__k, __f);
+    }
+    template <class _Places>
+    valarray(__by, const _Tp *__from, const _Places &__w)
+    {
+        __fill(__w.size(),
+               [&](size_t __i) -> const _Tp & { return __from[__w[__i]]; });
+    }
+
+    valarray() = default;
+    explicit valarray(size_t __k)
+    {
+        __fill(__k, [](size_t) { return _Tp(); });
+    }
+    valarray(const _Tp &__v, size_t __k)
+    {
+        __fill(__k, [&](size_t) -> const _Tp & { return __v; });
+    }
+    valarray(const _Tp *__q, size_t __k)
+    {
+        __fill(__k, [=](size_t __i) -> const _Tp & { return __q[__i]; });
+    }
+    valarray(const valarray &__x) : valarray(__x.__p, __x.__n)
+    {
+    }
+    valarray(valarray &&__x) noexcept : __p(__x.__p), __n(__x.__n)
+    {
+        __x.__p = nullptr;
+        __x.__n = 0;
+    }
+    valarray(initializer_list<_Tp> __l) : valarray(__l.begin(), __l.size())
+    {
+    }
+    valarray(const slice_array<_Tp> &__x)
+        : valarray(__by(), __x.__to, __x.__w)
+    {
+    }
+    valarray(const gslice_array<_Tp> &__x)
+        : valarray(__by(), __x.__to, __x.__w)
+    {
+    }
+    valarray(const mask_array<_Tp> &__x) : valarray(__by(), __x.__to, __x.__w)
+    {
+    }
+    valarray(const indirect_array<_Tp> &__x)
+        : valarray(__by(), __x.__to, __x.__w)
+    {
+    }
+    ~valarray()
+    {
+        __drop();
+    }
+
+    valarray &operator=(const valarray &__x)
+    {
+        if (this == __builtin_addressof(__x))
+            return *this;
+        if (__n != __x.__n)
+            __fill(__x.__n,
+                   [&](size_t __i) -> const _Tp & { return __x.__p[__i]; });
+        else
+            for (size_t __i = 0; __i != __n; ++__i)
+                __p[__i] = __x.__p[__i];
+        return *this;
+    }
+    valarray &operator=(valarray &&__x) noexcept
+    {
+        swap(__x);
+        return *this;
+    }
+    valarray &operator=(initializer_list<_Tp> __l)
+    {
+        return *this = valarray(__l);
+    }
+    valarray &operator=(const _Tp &__v)
+    {
+        const _Tp __c = __v;
+        for (size_t __i = 0; __i != __n; ++__i)
+            __p[__i] = __c;
+        return *this;
+    }
+    valarray &operator=(const slice_array<_Tp> &__x)
+    {
+        return *this = valarray(__x);
+    }
+    valarray &operator=(const gslice_array<_Tp> &__x)
+    {
+        return *this = valarray(__x);
+    }
+    valarray &operator=(const mask_array<_Tp> &__x)
+    {
+        return *this = valarray(__x);
+    }
+    valarray &operator=(const indirect_array<_Tp> &__x)
+    {
+        return *this = valarray(__x);
+    }
+
+    const _Tp &operator[](size_t __i) const
+    {
+        return __p[__i];
+    }
+    _Tp &operator[](size_t __i)
+    {
+        return __p[__i];
+    }
+    valarray operator[](slice) const;
+    slice_array<_Tp> operator[](slice);
+    valarray operator[](const class gslice &) const;
+    gslice_array<_Tp> operator[](const class gslice &);
+    valarray operator[](const valarray<bool> &) const;
+    mask_array<_Tp> operator[](const valarray<bool> &);
+    valarray operator[](const valarray<size_t> &) const;
+    indirect_array<_Tp> operator[](const valarray<size_t> &);
+
+    valarray operator+() const
+    {
+        return valarray(__by(), __n, [&](size_t __i) { return +__p[__i]; });
+    }
+    valarray operator-() const
+    {
+        return valarray(__by(), __n, [&](size_t __i) { return -__p[__i]; });
+    }
+    valarray operator~() const
+    {
+        return valarray(__by(), __n, [&](size_t __i) { return ~__p[__i]; });
+    }
+    valarray<bool> operator!() const
+    {
+        return valarray<bool>(typename valarray<bool>::__by(), __n,
+                              [&](size_t __i) { return !__p[__i]; });
+    }
+#define _VXX_ASSIGN(__o)                                                       \
+    valarray &operator __o##=(const _Tp &__v)                                  \
+    {                                                                          \
+        const _Tp __c = __v;                                                   \
+        for (size_t __i = 0; __i != __n; ++__i)                                \
+            __p[__i] __o## = __c;                                              \
+        return *this;                                                          \
+    }                                                                          \
+    valarray &operator __o##=(const valarray &__x)                             \
+    {                                                                          \
+        for (size_t __i = 0; __i != __n; ++__i)                                \
+            __p[__i] __o## = __x.__p[__i];                                     \
+        return *this;                                                          \
+    }
+    _VXX_ARITHMETIC(_VXX_ASSIGN)
+#undef _VXX_ASSIGN
+
+    void swap(valarray &__x) noexcept
+    {
+        _Tp *const __q = __p;
+        const size_t __k = __n;
+        __p = __x.__p;
+        __n = __x.__n;
+        __x.__p = __q;
+        __x.__n = __k;
+    }
+    size_t size() const
+    {
+        return __n;
+    }
+    _Tp sum() const
+    {
+        _Tp __s = __p[0];
+        for (size_t __i = 1; __i != __n; ++__i)
+            __s += __p[__i];
+        return __s;
+    }
+    _Tp min() const
+    {
+        const _Tp *__m = __p;
+        for (size_t __i = 1; __i < __n; ++__i)
+            if (__p[__i] < *__m)
+                __m = __p + __i;
+        return *__m;
+    }
+    _Tp max() const
+    {
+        const _Tp *__m = __p;
+        for (size_t __i = 1; __i < __n; ++__i)
+            if (*__m < __p[__i])
+                __m = __p + __i;
+        return *__m;
+    }
+    valarray shift(int __by_) const
+    {
+        return valarray(__by(), __n, [&](size_t __i) {
+            const size_t __j = __i + static_cast<size_t>(__by_);
+            return __j < __n ? __p[__j] : _Tp();
+        });
+    }
+    valarray cshift(int __by_) const
+    {
+        const ptrdiff_t __m = __n ? static_cast<ptrdiff_t>(__n) : 1;
+        const auto __d = static_cast<size_t>((__by_ % __m + __m) % __m);
+        return valarray(__by(), __n, [&](size_t __i) -> const _Tp & {
+            const size_t __j = __i + __d;
+            return __p[__j < __n ? __j : __j - __n];
+        });
+    }
+    valarray apply(_Tp __f(_Tp)) const
+    {
+        return valarray(__by(), __n, [&](size_t __i) { return __f(__p[__i]); });
+    }
+    valarray apply(_Tp __f(const _Tp &)) const
+    {
+        return valarray(__by(), __n, [&](size_t __i) { return __f(__p[__i]); });
+    }
+    void resize(size_t __k, _Tp __v = _Tp())
+    {
+        __fill(__k, [&](size_t) -> const _Tp & { return __v; });
+    }
+};
+template <class _Tp, size_t __n>
+valarray(const _Tp (&)[__n], size_t) -> valarray<_Tp>;
+
+// [class.gslice]
+class gslice
+{
+    size_t __s = 0;
+    valarray<size_t> __l, __d;
+
+  public:
+    gslice() = default;
+    gslice(size_t __start, const valarray<size_t> &__size,
+           const valarray<size_t> &__stride)
+        : __s(__start), __l(__size), __d(__stride)
+    {
+    }
+    size_t start() const
+    {
+        return __s;
+    }
+    valarray<size_t> size() const
+    {
+        return __l;
+    }
+    valarray<size_t> stride() const
+    {
+        return __d;
+    }
+    // (the places, the last of the dimensions first)
+    valarray<size_t> __places() const
+    {
+        size_t __n = __l.size() != 0;
+        for (size_t __k = 0; __k != __l.size(); ++__k)
+            __n *= __l[__k];
+        return valarray<size_t>(
+            valarray<size_t>::__by(), __n, [&](size_t __i) {
+                size_t __at = __s;
+                for (size_t __k = __l.size(); __k--; __i /= __l[__k])
+                    __at += __i % __l[__k] * __d[__k];
+                return __at;
+            });
+    }
+};
+
+// [template.slice.array] and the other three: some of an array's elements
+#define _VXX_ASSIGN(__o)                                                       \
+    void operator __o##=(const valarray<_Tp> &__x) const                       \
+    {                                                                          \
+        for (size_t __i = 0; __i != __w.size(); ++__i)                         \
+            __to[__w[__i]] __o## = __x[__i];                                   \
+    }
+#define _VXX_PICKED(__name, _Places)                                           \
+    template <class _Tp> class __name                                          \
+    {                                                                          \
+        friend class valarray<_Tp>;                                            \
+        _Tp *__to;                                                             \
+        _Places __w;                                                           \
+        __name(_Tp *__x, _Places __y)                                          \
+            : __to(__x), __w(static_cast<_Places &&>(__y))                     \
+        {                                                                      \
+        }                                                                      \
+                                                                               \
+      public:                                                                  \
+        using value_type = _Tp;                                                \
+        __name(const __name &) = default;                                      \
+        void operator=(const valarray<_Tp> &__x) const                         \
+        {                                                                      \
+            for (size_t __i = 0; __i != __w.size(); ++__i)                     \
+                __to[__w[__i]] = __x[__i];                                     \
+        }                                                                      \
+        const __name &operator=(const __name &__x) const                       \
+        {                                                                      \
+            *this = valarray<_Tp>(__x);                                        \
+            return *this;                                                      \
+        }                                                                      \
+        void operator=(const _Tp &__v) const                                   \
+        {                                                                      \
+            for (size_t __i = 0; __i != __w.size(); ++__i)                     \
+                __to[__w[__i]] = __v;                                          \
+        }                                                                      \
+        _VXX_ARITHMETIC(_VXX_ASSIGN)                                           \
+    };
+_VXX_PICKED(slice_array, slice)
+_VXX_PICKED(gslice_array, valarray<size_t>)
+_VXX_PICKED(mask_array, valarray<size_t>)
+_VXX_PICKED(indirect_array, valarray<size_t>)
+#undef _VXX_PICKED
+#undef _VXX_ASSIGN
+
+inline valarray<size_t> __places_of(const valarray<bool> &__m)
+{
+    size_t __n = 0;
+    for (size_t __i = 0; __i != __m.size(); ++__i)
+        __n += __m[__i];
+    valarray<size_t> __w(__n);
+    __n = 0;
+    for (size_t __i = 0; __i != __m.size(); ++__i)
+        if (__m[__i])
+            __w[__n++] = __i;
+    return __w;
+}
+#define _VXX_PICK(_Result, _Arg, _Places)                                      \
+    template <class _Tp>                                                       \
+    valarray<_Tp> valarray<_Tp>::operator[](_Arg __x) const                    \
+    {                                                                          \
+        return valarray(__by(), __p, _Places);                                 \
+    }                                                                          \
+    template <class _Tp> _Result<_Tp> valarray<_Tp>::operator[](_Arg __x)      \
+    {                                                                          \
+        return _Result<_Tp>(__p, _Places);                                     \
+    }
+_VXX_PICK(slice_array, slice, __x)
+_VXX_PICK(gslice_array, const gslice &, __x.__places())
+_VXX_PICK(mask_array, const valarray<bool> &, __v1::__places_of(__x))
+_VXX_PICK(indirect_array, const valarray<size_t> &, __x)
+#undef _VXX_PICK
+
+template <class _Tp>
+void swap(valarray<_Tp> &__x, valarray<_Tp> &__y) noexcept
+{
+    __x.swap(__y);
+}
+
+// [valarray.nonmembers]
+#define _VXX_BINARY(_Rt, __name, __e)                                          \
+    template <class _Tp>                                                       \
+    valarray<_Rt> __name(const valarray<_Tp> &__x, const valarray<_Tp> &__y)   \
+    {                                                                          \
+        return valarray<_Rt>(typename valarray<_Rt>::__by(), __x.size(),       \
+                             [&](size_t __i) {                                 \
+                                 const _Tp &__a = __x[__i], &__b = __y[__i];   \
+                                 return __e;                                   \
+                             });                                               \
+    }                                                                          \
+    template <class _Tp>                                                       \
+    valarray<_Rt> __name(const valarray<_Tp> &__x,                             \
+                         const typename valarray<_Tp>::value_type &__b)        \
+    {                                                                          \
+        return valarray<_Rt>(typename valarray<_Rt>::__by(), __x.size(),       \
+                             [&](size_t __i) {                                 \
+                                 const _Tp &__a = __x[__i];                    \
+                                 return __e;                                   \
+                             });                                               \
+    }                                                                          \
+    template <class _Tp>                                                       \
+    valarray<_Rt> __name(const typename valarray<_Tp>::value_type &__a,        \
+                         const valarray<_Tp> &__y)                             \
+    {                                                                          \
+        return valarray<_Rt>(typename valarray<_Rt>::__by(), __y.size(),       \
+                             [&](size_t __i) {                                 \
+                                 const _Tp &__b = __y[__i];                    \
+                                 return __e;                                   \
+                             });                                               \
+    }
+#define _VXX_OPERATOR(__o) _VXX_BINARY(_Tp, operator __o, __a __o __b)
+_VXX_ARITHMETIC(_VXX_OPERATOR)
+#undef _VXX_OPERATOR
+#undef _VXX_ARITHMETIC
+#define _VXX_OPERATOR(__o) _VXX_BINARY(bool, operator __o, __a __o __b)
+_VXX_OPERATOR(&&)
+_VXX_OPERATOR(||)
+_VXX_OPERATOR(==)
+_VXX_OPERATOR(!=)
+_VXX_OPERATOR(<)
+_VXX_OPERATOR(>)
+_VXX_OPERATOR(<=)
+_VXX_OPERATOR(>=)
+#undef _VXX_OPERATOR
+
+// (the functions of a program's own type are found by its arguments)
+#define _VXX_UNARY(__name)                                                     \
+    template <class _Tp> _Tp __##__name##_of(const _Tp &__x)                   \
+    {                                                                          \
+        using __v1::__name;                                                    \
+        return __name(__x);                                                    \
+    }                                                                          \
+    template <class _Tp> valarray<_Tp> __name(const valarray<_Tp> &__x)        \
+    {                                                                          \
+        return valarray<_Tp>(                                                  \
+            typename valarray<_Tp>::__by(), __x.size(),                        \
+            [&](size_t __i) { return __v1::__##__name##_of(__x[__i]); });      \
+    }
+_VXX_UNARY(abs)
+_VXX_UNARY(acos)
+_VXX_UNARY(asin)
+_VXX_UNARY(atan)
+_VXX_UNARY(cos)
+_VXX_UNARY(cosh)
+_VXX_UNARY(exp)
+_VXX_UNARY(log)
+_VXX_UNARY(log10)
+_VXX_UNARY(sin)
+_VXX_UNARY(sinh)
+_VXX_UNARY(sqrt)
+_VXX_UNARY(tan)
+_VXX_UNARY(tanh)
+#undef _VXX_UNARY
+template <class _Tp> _Tp __atan2_of(const _Tp &__x, const _Tp &__y)
+{
+    using __v1::atan2;
+    return atan2(__x, __y);
+}
+template <class _Tp> _Tp __pow_of(const _Tp &__x, const _Tp &__y)
+{
+    using __v1::pow;
+    return pow(__x, __y);
+}
+_VXX_BINARY(_Tp, atan2, __v1::__atan2_of<_Tp>(__a, __b))
+_VXX_BINARY(_Tp, pow, __v1::__pow_of<_Tp>(__a, __b))
+#undef _VXX_BINARY
+
+// [valarray.range]
+template <class _Tp> _Tp *begin(valarray<_Tp> &__x)
+{
+    return __x.size() ? &__x[0] : nullptr;
+}
+template <class _Tp> const _Tp *begin(const valarray<_Tp> &__x)
+{
+    return __x.size() ? &__x[0] : nullptr;
+}
+template <class _Tp> _Tp *end(valarray<_Tp> &__x)
+{
+    return __v1::begin(__x) + __x.size();
+}
+template <class _Tp> const _Tp *end(const valarray<_Tp> &__x)
+{
+    return __v1::begin(__x) + __x.size();
+}
+
+} // namespace __v1
+} // namespace std

@@ -70,7 +70,7 @@ bool known_when(const char *when)
         if (at != when)
             at++;
         if (strncmp(at, "opt:", 4) && strncmp(at, "os:", 3) &&
-            strncmp(at, "arch:", 5))
+            strncmp(at, "arch:", 5) && strncmp(at, "std:", 4))
             return false;
     }
     return true;
@@ -127,6 +127,8 @@ bool condition_holds(const char *condition, const Host &h, const Options &o)
         return in_list(condition + 4, level_digit(o));
     if (!strncmp(condition, "os:", 3))
         return in_list(condition + 3, h.os);
+    if (!strncmp(condition, "std:", 4))
+        return o.edition && in_list(condition + 4, o.edition);
     return in_list(condition + 5, h.cpu);
 }
 
@@ -320,8 +322,8 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
             }
             if (x.when && !known_when(x.when)) {
                 *error = fail(path, number,
-                              text_format("unknown when '%s' (opt:, os: or "
-                                          "arch:)",
+                              text_format("unknown when '%s' (opt:, os:, "
+                                          "arch: or std:)",
                                           x.when));
                 return false;
             }
@@ -340,8 +342,8 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 skip.when = w[i] + 5;
                 if (!known_when(skip.when)) {
                     *error = fail(path, number,
-                                  text_format("unknown when '%s' (opt:, os: "
-                                              "or arch:)",
+                                  text_format("unknown when '%s' (opt:, os:, "
+                                              "arch: or std:)",
                                               skip.when));
                     return false;
                 }

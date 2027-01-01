@@ -1,0 +1,241 @@
+// -*- C++ -*-
+// <iterator>: what the containers need is in __v/iterator.h, and here are the iterators of the streams [stream.iterators].
+#pragma once
+#include <__v/iterator.h>
+#include <iosfwd>
+#if __cplusplus >= 202002L
+#include <__v/iterator_concepts.h>
+#endif
+
+namespace std
+{
+inline namespace __v1
+{
+
+#if __cplusplus >= 202002L
+using __stream_difference = ptrdiff_t;
+#else
+using __stream_difference = void;
+#endif
+
+template <class _Tp, class _Ch = char, class _Tr = char_traits<_Ch>,
+          class _Distance = ptrdiff_t>
+class istream_iterator
+{
+    basic_istream<_Ch, _Tr> *__i = nullptr;
+    _Tp __v = _Tp();
+
+  public:
+    using iterator_category = input_iterator_tag;
+    using value_type = _Tp;
+    using difference_type = _Distance;
+    using pointer = const _Tp *;
+    using reference = const _Tp &;
+    using char_type = _Ch;
+    using traits_type = _Tr;
+    using istream_type = basic_istream<_Ch, _Tr>;
+
+    constexpr istream_iterator()
+    {
+    }
+    istream_iterator(istream_type &__s) : __i(__builtin_addressof(__s))
+    {
+        ++*this;
+    }
+    const _Tp &operator*() const
+    {
+        return __v;
+    }
+    const _Tp *operator->() const
+    {
+        return __builtin_addressof(__v);
+    }
+    istream_iterator &operator++()
+    {
+        if (!(*__i >> __v))
+            __i = nullptr;
+        return *this;
+    }
+    istream_iterator operator++(int)
+    {
+        istream_iterator __old = *this;
+        ++*this;
+        return __old;
+    }
+    friend bool operator==(const istream_iterator &__x,
+                           const istream_iterator &__y)
+    {
+        return __x.__i == __y.__i;
+    }
+#if __cplusplus < 202002L
+    friend bool operator!=(const istream_iterator &__x,
+                           const istream_iterator &__y)
+    {
+        return __x.__i != __y.__i;
+    }
+#endif
+};
+template <class _Tp, class _Ch = char, class _Tr = char_traits<_Ch>>
+class ostream_iterator
+{
+    basic_ostream<_Ch, _Tr> *__o;
+    const _Ch *__d;
+
+  public:
+    using iterator_category = output_iterator_tag;
+    using value_type = void;
+    using difference_type = __stream_difference;
+    using pointer = void;
+    using reference = void;
+    using char_type = _Ch;
+    using traits_type = _Tr;
+    using ostream_type = basic_ostream<_Ch, _Tr>;
+    ostream_iterator(ostream_type &__s, const _Ch *__x = nullptr)
+        : __o(__builtin_addressof(__s)), __d(__x)
+    {
+    }
+    ostream_iterator &operator=(const _Tp &__v)
+    {
+        *__o << __v;
+        if (__d)
+            *__o << __d;
+        return *this;
+    }
+    ostream_iterator &operator*()
+    {
+        return *this;
+    }
+    ostream_iterator &operator++()
+    {
+        return *this;
+    }
+    ostream_iterator &operator++(int)
+    {
+        return *this;
+    }
+};
+template <class _Ch, class _Tr> class istreambuf_iterator
+{
+    mutable basic_streambuf<_Ch, _Tr> *__b = nullptr;
+    bool __at_end() const
+    {
+        if (__b && _Tr::eq_int_type(__b->sgetc(), _Tr::eof()))
+            __b = nullptr;
+        return !__b;
+    }
+
+  public:
+    using iterator_category = input_iterator_tag;
+    using value_type = _Ch;
+    using difference_type = typename _Tr::off_type;
+    using pointer = _Ch *;
+    using reference = _Ch;
+    using char_type = _Ch;
+    using traits_type = _Tr;
+    using int_type = typename _Tr::int_type;
+    using streambuf_type = basic_streambuf<_Ch, _Tr>;
+    using istream_type = basic_istream<_Ch, _Tr>;
+    class __proxy
+    {
+        _Ch __c;
+        streambuf_type *__b;
+        friend class istreambuf_iterator;
+        __proxy(_Ch __x, streambuf_type *__y) : __c(__x), __b(__y)
+        {
+        }
+
+      public:
+        _Ch operator*()
+        {
+            return __c;
+        }
+    };
+    constexpr istreambuf_iterator() noexcept
+    {
+    }
+    istreambuf_iterator(istream_type &__s) noexcept : __b(__s.rdbuf())
+    {
+    }
+    istreambuf_iterator(streambuf_type *__s) noexcept : __b(__s)
+    {
+    }
+    istreambuf_iterator(const __proxy &__p) noexcept : __b(__p.__b)
+    {
+    }
+    _Ch operator*() const
+    {
+        return _Tr::to_char_type(__b->sgetc());
+    }
+    istreambuf_iterator &operator++()
+    {
+        __b->sbumpc();
+        return *this;
+    }
+    __proxy operator++(int)
+    {
+        return __proxy(_Tr::to_char_type(__b->sbumpc()), __b);
+    }
+    bool equal(const istreambuf_iterator &__x) const
+    {
+        return __at_end() == __x.__at_end();
+    }
+    friend bool operator==(const istreambuf_iterator &__x,
+                           const istreambuf_iterator &__y)
+    {
+        return __x.equal(__y);
+    }
+#if __cplusplus < 202002L
+    friend bool operator!=(const istreambuf_iterator &__x,
+                           const istreambuf_iterator &__y)
+    {
+        return !__x.equal(__y);
+    }
+#endif
+};
+template <class _Ch, class _Tr> class ostreambuf_iterator
+{
+    basic_streambuf<_Ch, _Tr> *__b;
+    bool __bad = false;
+
+  public:
+    using iterator_category = output_iterator_tag;
+    using value_type = void;
+    using difference_type = __stream_difference;
+    using pointer = void;
+    using reference = void;
+    using char_type = _Ch;
+    using traits_type = _Tr;
+    using streambuf_type = basic_streambuf<_Ch, _Tr>;
+    using ostream_type = basic_ostream<_Ch, _Tr>;
+    ostreambuf_iterator(ostream_type &__s) noexcept : __b(__s.rdbuf())
+    {
+    }
+    ostreambuf_iterator(streambuf_type *__s) noexcept : __b(__s)
+    {
+    }
+    ostreambuf_iterator &operator=(_Ch __c)
+    {
+        if (!__bad && _Tr::eq_int_type(__b->sputc(__c), _Tr::eof()))
+            __bad = true;
+        return *this;
+    }
+    ostreambuf_iterator &operator*()
+    {
+        return *this;
+    }
+    ostreambuf_iterator &operator++()
+    {
+        return *this;
+    }
+    ostreambuf_iterator &operator++(int)
+    {
+        return *this;
+    }
+    bool failed() const noexcept
+    {
+        return __bad;
+    }
+};
+
+} // namespace __v1
+} // namespace std

@@ -1,0 +1,146 @@
+// -*- C++ -*-
+// <fstream> [fstream.syn].  Wide characters are UTF-8 in the file.
+#pragma once
+#include <istream>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// [filebuf]
+template <class _Ch, class _Tr>
+class basic_filebuf : public basic_streambuf<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+
+  private:
+    int __fd = -1;
+    __openmode __m = {};
+    _Ch *__buf = nullptr;
+    streamsize __size = 0; // 0: not given, and -1: none was asked for
+    bool __ours = false;
+    bool __write(const _Ch *, size_t);
+    bool __write_out();
+    void __need_buffer();
+    off_type __back() const;
+    char __rest[4]; // (the start of a character whose end was not read yet)
+    int __nrest = 0;
+
+  public:
+    basic_filebuf();
+    basic_filebuf(const basic_filebuf &) = delete;
+    basic_filebuf(basic_filebuf &&);
+    ~basic_filebuf() override;
+    basic_filebuf &operator=(const basic_filebuf &) = delete;
+    basic_filebuf &operator=(basic_filebuf &&);
+    void swap(basic_filebuf &);
+    bool is_open() const
+    {
+        return __fd != -1;
+    }
+    basic_filebuf *open(const char *, __openmode);
+    basic_filebuf *open(const string &__s, __openmode __o)
+    {
+        return open(__s.c_str(), __o);
+    }
+    basic_filebuf *close();
+    int __file() const
+    {
+        return __fd;
+    }
+
+  protected:
+    streamsize showmanyc() override;
+    int_type underflow() override;
+    int_type pbackfail(int_type = _Tr::eof()) override;
+    int_type overflow(int_type = _Tr::eof()) override;
+    streamsize xsgetn(_Ch *, streamsize) override;
+    streamsize xsputn(const _Ch *, streamsize) override;
+    basic_streambuf<_Ch, _Tr> *setbuf(_Ch *, streamsize) override;
+    pos_type seekoff(off_type, __seekdir,
+                     __openmode = __mode_in | __mode_out) override;
+    pos_type seekpos(pos_type, __openmode = __mode_in | __mode_out) override;
+    int sync() override;
+};
+template <class _Ch, class _Tr>
+void swap(basic_filebuf<_Ch, _Tr> &__x, basic_filebuf<_Ch, _Tr> &__y)
+{
+    __x.swap(__y);
+}
+
+// a path of <filesystem> [ifstream.cons]/3
+template <class _Path>
+using __if_path =
+    enable_if_t<__is_same(typename _Path::string_type, string) &&
+                    !__is_same(decltype(declval<const _Path &>().filename()),
+                               void),
+                int>;
+
+// [ifstream], [ofstream], [fstream]
+#define _VXX_STREAM(__name, _Base, _MODE)                                      \
+    template <class _Ch, class _Tr> class __name : public _Base<_Ch, _Tr>      \
+    {                                                                          \
+        basic_filebuf<_Ch, _Tr> __b;                                           \
+                                                                               \
+      public:                                                                  \
+        using char_type = _Ch;                                                 \
+        using int_type = typename _Tr::int_type;                               \
+        using pos_type = typename _Tr::pos_type;                               \
+        using off_type = typename _Tr::off_type;                               \
+        using traits_type = _Tr;                                               \
+                                                                               \
+        __name();                                                              \
+        explicit __name(const char *, __openmode = _MODE);                     \
+        explicit __name(const string &__s, __openmode __m = _MODE)             \
+            : __name(__s.c_str(), __m)                                         \
+        {                                                                      \
+        }                                                                      \
+        template <class _Path, __if_path<_Path> = 0>                           \
+        explicit __name(const _Path &__p, __openmode __m = _MODE)              \
+            : __name(__p.c_str(), __m)                                         \
+        {                                                                      \
+        }                                                                      \
+        __name(const __name &) = delete;                                       \
+        __name(__name &&);                                                     \
+        __name &operator=(const __name &) = delete;                            \
+        __name &operator=(__name &&);                                          \
+        ~__name() override;                                                    \
+        void swap(__name &);                                                   \
+        basic_filebuf<_Ch, _Tr> *rdbuf() const                                 \
+        {                                                                      \
+            return const_cast<basic_filebuf<_Ch, _Tr> *>(&__b);                \
+        }                                                                      \
+        bool is_open() const                                                   \
+        {                                                                      \
+            return __b.is_open();                                              \
+        }                                                                      \
+        void open(const char *, __openmode = _MODE);                           \
+        void open(const string &__s, __openmode __m = _MODE)                   \
+        {                                                                      \
+            open(__s.c_str(), __m);                                            \
+        }                                                                      \
+        template <class _Path, __if_path<_Path> = 0>                           \
+        void open(const _Path &__p, __openmode __m = _MODE)                    \
+        {                                                                      \
+            open(__p.c_str(), __m);                                            \
+        }                                                                      \
+        void close();                                                          \
+    };                                                                         \
+    template <class _Ch, class _Tr>                                            \
+    void swap(__name<_Ch, _Tr> &__x, __name<_Ch, _Tr> &__y)                    \
+    {                                                                          \
+        __x.swap(__y);                                                         \
+    }
+_VXX_STREAM(basic_ifstream, basic_istream, __mode_in)
+_VXX_STREAM(basic_ofstream, basic_ostream, __mode_out)
+_VXX_STREAM(basic_fstream, basic_iostream, __mode_in | __mode_out)
+#undef _VXX_STREAM
+
+} // namespace __v1
+} // namespace std

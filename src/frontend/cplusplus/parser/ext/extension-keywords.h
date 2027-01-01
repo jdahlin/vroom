@@ -59,6 +59,8 @@ inline constexpr auto alternate_keywords = std::to_array<AlternateKeyword>({
     {.keyword = StandardKeyword::Alignof, .spelling = "_Alignof", .from = Extension::ClangC11Keywords},
     /* [ext:clang_nullptr] */
     {.keyword = StandardKeyword::Nullptr, .spelling = "__nullptr", .from = Extension::ClangNullptr},
+    /* [ext:vcc_requires] */
+    {.keyword = StandardKeyword::Requires, .spelling = "__requires", .from = Extension::VccRequires},
     /* [ext:clang_decltype] */
     {.keyword = StandardKeyword::Decltype, .spelling = "__decltype", .from = Extension::ClangDecltype},
     /* [ext:gnu_auto_type] */

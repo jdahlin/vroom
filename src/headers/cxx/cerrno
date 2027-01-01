@@ -1,0 +1,4 @@
+// -*- C++ -*-
+// <cerrno>: <errno.h> in namespace std.
+#pragma once
+#include <errno.h>

@@ -1,0 +1,14 @@
+// -*- C++ -*-
+// <cinttypes>: <inttypes.h> in namespace std.
+#pragma once
+#include <inttypes.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::imaxdiv_t, ::imaxabs, ::imaxdiv, ::strtoimax, ::strtoumax, ::wcstoimax,
+    ::wcstoumax;
+} // namespace __v1
+} // namespace std
+#include <cstdint>

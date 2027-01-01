@@ -1,0 +1,15 @@
+// -*- C++ -*-
+// <cstring>: <string.h> in namespace std.
+#pragma once
+#include <string.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::size_t, ::memcpy, ::memmove, ::strcpy, ::strncpy, ::strcat, ::strncat,
+    ::memcmp, ::strcmp, ::strcoll, ::strncmp, ::strxfrm, ::memchr, ::strchr,
+    ::strcspn, ::strpbrk, ::strrchr, ::strspn, ::strstr, ::strtok, ::memset,
+    ::strerror, ::strlen;
+} // namespace __v1
+} // namespace std

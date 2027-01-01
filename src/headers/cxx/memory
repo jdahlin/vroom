@@ -1,0 +1,5 @@
+#pragma once
+#include <__v/shared_ptr.h>
+#if __cplusplus >= 202002L
+#include <__v/range_memory.h>
+#endif

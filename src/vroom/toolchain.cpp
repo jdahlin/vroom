@@ -41,6 +41,8 @@ static bool is_wanted(HeaderOwner owner, const HeaderUse &use,
         return use.cxx_library && library == CxxLibrary::Libstdcxx;
     case HeaderOwner::Libcxx:
         return use.cxx_library && library == CxxLibrary::Libcxx;
+    case HeaderOwner::VroomCxx:
+        return use.cxx_library && library == CxxLibrary::Vroom;
     case HeaderOwner::CLibrary:
         break;
     }
@@ -95,8 +97,9 @@ static ToolchainRequest request_copy(const ToolchainRequest &request,
 {
     ToolchainRequest copy = request;
     for (std::string_view *text :
-         {&copy.sysroot, &copy.resource_directory, &copy.gcc_directory,
-          &copy.gcc_root, &copy.sdk_directory, &copy.windows.kits})
+         {&copy.sysroot, &copy.resource_directory, &copy.cxx_directory,
+          &copy.cxx_runtime, &copy.gcc_directory, &copy.gcc_root,
+          &copy.sdk_directory, &copy.windows.kits})
         *text = storage.text_copy(*text);
     for (auto *texts :
          {&copy.prefixes, &copy.windows.visual_studios,
@@ -193,6 +196,8 @@ static std::string_view part_name(ToolchainPart part)
         return "no libstdc++ headers were";
     case ToolchainPart::Libcxx:
         return "no libc++ headers were";
+    case ToolchainPart::VroomCxx:
+        return "vroom's own C++ library was not";
     case ToolchainPart::StartupFiles:
         return "no startup files of a C library were";
     case ToolchainPart::Gcc:
@@ -253,6 +258,9 @@ std::string_view toolchain_headers_missing(const Toolchain &toolchain,
                                     storage);
     if (missing.empty() && use.cxx_library && library == CxxLibrary::Libcxx)
         missing = toolchain_missing(toolchain, ToolchainPart::Libcxx, storage);
+    if (missing.empty() && use.cxx_library && library == CxxLibrary::Vroom)
+        missing =
+            toolchain_missing(toolchain, ToolchainPart::VroomCxx, storage);
     if (missing.empty() && use.cxx_library &&
         library == CxxLibrary::Libstdcxx) {
         missing = toolchain_missing(toolchain, ToolchainPart::Gcc, storage);
@@ -287,6 +295,7 @@ static bool is_needed(const Toolchain &toolchain, ToolchainPart part,
     case ToolchainPart::CLibraryHeaders:
     case ToolchainPart::Libstdcxx:
     case ToolchainPart::Libcxx:
+    case ToolchainPart::VroomCxx:
         break;
     }
     return false;

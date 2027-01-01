@@ -1,0 +1,212 @@
+// -*- C++ -*-
+// <istream> [istream.syn].
+#pragma once
+#include <ostream>
+
+namespace std
+{
+inline namespace __v1
+{
+
+template <class _Ch, class _Tr>
+class basic_istream : virtual public basic_ios<_Ch, _Tr>
+{
+  protected:
+    streamsize __n = 0;
+
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+
+    explicit basic_istream(basic_streambuf<_Ch, _Tr> *);
+    ~basic_istream() override;
+    class sentry
+    {
+        bool __ok;
+
+      public:
+        using traits_type = _Tr;
+        explicit sentry(basic_istream &, bool __noskipws = false);
+        explicit operator bool() const
+        {
+            return __ok;
+        }
+        sentry(const sentry &) = delete;
+        sentry &operator=(const sentry &) = delete;
+    };
+
+    basic_istream &operator>>(basic_istream &(*__f)(basic_istream &))
+    {
+        return __f(*this);
+    }
+    basic_istream &
+    operator>>(basic_ios<_Ch, _Tr> &(*__f)(basic_ios<_Ch, _Tr> &))
+    {
+        __f(*this);
+        return *this;
+    }
+    basic_istream &operator>>(ios_base &(*__f)(ios_base &))
+    {
+        __f(*this);
+        return *this;
+    }
+    basic_istream &operator>>(bool &);
+    basic_istream &operator>>(short &);
+    basic_istream &operator>>(unsigned short &);
+    basic_istream &operator>>(int &);
+    basic_istream &operator>>(unsigned &);
+    basic_istream &operator>>(long &);
+    basic_istream &operator>>(unsigned long &);
+    basic_istream &operator>>(long long &);
+    basic_istream &operator>>(unsigned long long &);
+    basic_istream &operator>>(float &);
+    basic_istream &operator>>(double &);
+    basic_istream &operator>>(long double &);
+    basic_istream &operator>>(void *&);
+    basic_istream &operator>>(basic_streambuf<_Ch, _Tr> *);
+
+    streamsize gcount() const
+    {
+        return __n;
+    }
+    int_type get();
+    basic_istream &get(_Ch &);
+    basic_istream &get(_Ch *__s, streamsize __k)
+    {
+        return get(__s, __k, this->widen('\n'));
+    }
+    basic_istream &get(_Ch *, streamsize, _Ch);
+    basic_istream &get(basic_streambuf<_Ch, _Tr> &__b)
+    {
+        return get(__b, this->widen('\n'));
+    }
+    basic_istream &get(basic_streambuf<_Ch, _Tr> &, _Ch);
+    basic_istream &getline(_Ch *__s, streamsize __k)
+    {
+        return getline(__s, __k, this->widen('\n'));
+    }
+    basic_istream &getline(_Ch *, streamsize, _Ch);
+    basic_istream &ignore(streamsize = 1, int_type = _Tr::eof());
+    int_type peek();
+    basic_istream &read(_Ch *, streamsize);
+    streamsize readsome(_Ch *, streamsize);
+    basic_istream &putback(_Ch);
+    basic_istream &unget();
+    int sync();
+    pos_type tellg();
+    basic_istream &seekg(pos_type);
+    basic_istream &seekg(off_type, __seekdir);
+
+    // one character; a word of at most k, and 0; for a string, a word and a line [string.io]
+    basic_istream &__get_one(_Ch &);
+    basic_istream &__get_word(_Ch *, size_t __k);
+    using __append = void (*)(void *, const _Ch *, size_t);
+    basic_istream &__get_word(void *, __append, size_t __max);
+    basic_istream &__get_line(void *, __append, size_t __max, _Ch);
+
+  protected:
+    basic_istream(const basic_istream &) = delete;
+    basic_istream(basic_istream &&);
+    basic_istream &operator=(const basic_istream &) = delete;
+    basic_istream &operator=(basic_istream &&);
+    void swap(basic_istream &);
+};
+
+// [istream.extractors]
+template <class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i, _Ch &__c)
+{
+    return __i.__get_one(__c);
+}
+template <class _Tr>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     unsigned char &__c)
+{
+    return __i.__get_one(reinterpret_cast<char &>(__c));
+}
+template <class _Tr>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     signed char &__c)
+{
+    return __i.__get_one(reinterpret_cast<char &>(__c));
+}
+#if __cplusplus >= 202002L
+template <class _Ch, class _Tr, size_t __n>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                    _Ch (&__s)[__n])
+{
+    return __i.__get_word(__s, __n);
+}
+template <class _Tr, size_t __n>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     unsigned char (&__s)[__n])
+{
+    return __i.__get_word(reinterpret_cast<char *>(__s), __n);
+}
+template <class _Tr, size_t __n>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     signed char (&__s)[__n])
+{
+    return __i.__get_word(reinterpret_cast<char *>(__s), __n);
+}
+#else
+template <class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i, _Ch *__s)
+{
+    return __i.__get_word(__s, static_cast<size_t>(-1) / 2);
+}
+template <class _Tr>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     unsigned char *__s)
+{
+    return __i >> reinterpret_cast<char *>(__s);
+}
+template <class _Tr>
+basic_istream<char, _Tr> &operator>>(basic_istream<char, _Tr> &__i,
+                                     signed char *__s)
+{
+    return __i >> reinterpret_cast<char *>(__s);
+}
+#endif
+
+// [istream.manip], [istream.rvalue]
+template <class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &ws(basic_istream<_Ch, _Tr> &);
+template <class _Is, class _Tp,
+          enable_if_t<!__is_lvalue_reference(_Is) &&
+                          __is_convertible(_Is *, ios_base *),
+                      int> = 0>
+auto operator>>(_Is &&__i, _Tp &&__x)
+    -> decltype(__i >> static_cast<_Tp &&>(__x), static_cast<_Is &&>(__i))
+{
+    __i >> static_cast<_Tp &&>(__x);
+    return static_cast<_Is &&>(__i);
+}
+
+// [iostreamclass]
+template <class _Ch, class _Tr>
+class basic_iostream : public basic_istream<_Ch, _Tr>,
+                       public basic_ostream<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+    explicit basic_iostream(basic_streambuf<_Ch, _Tr> *);
+    ~basic_iostream() override;
+
+  protected:
+    basic_iostream(const basic_iostream &) = delete;
+    basic_iostream(basic_iostream &&);
+    basic_iostream &operator=(const basic_iostream &) = delete;
+    basic_iostream &operator=(basic_iostream &&);
+    void swap(basic_iostream &);
+};
+
+} // namespace __v1
+} // namespace std

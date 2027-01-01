@@ -1,0 +1,1629 @@
+// -*- C++ -*-
+// <random> [rand.synopsis].
+//
+// The engines give the numbers that the standard fixes.  What a distribution makes of them is ours to choose
+// ([rand.dist.general]/3): the arithmetic that does not depend on the engine is in libv++.a, in double, which draws
+// through a pointer to the one function that does.
+//
+// Not here yet: the concept uniform_random_bit_generator (C++20), philox_engine (C++26).
+#pragma once
+#include <__v/operations.h>
+#include <cstdint>
+#include <initializer_list>
+#include <iosfwd>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// ---- text [rand.req.eng]/4: decimal numbers with blanks between them ----
+
+template <class _St> class __number_format
+{
+    _St &__s;
+    typename _St::fmtflags __f;
+    typename _St::char_type __c;
+    decltype(__s.precision()) __n;
+
+  public:
+    explicit __number_format(_St &__x)
+        : __s(__x), __f(__x.flags()), __c(__x.fill()), __n(__x.precision())
+    {
+    }
+    ~__number_format()
+    {
+        __s.flags(__f);
+        __s.fill(__c);
+        __s.precision(__n);
+    }
+};
+template <class _Ch, class _Tr, class _Tp>
+void __write_numbers(basic_ostream<_Ch, _Tr> &__o, const _Tp &__x)
+{
+    using _Os = basic_ostream<_Ch, _Tr>;
+    const __number_format<_Os> __keep(__o);
+    __o.flags(_Os::dec | _Os::left | _Os::scientific);
+    __o.fill(__o.widen(' '));
+    __o.precision(36); // (of a long double)
+    __x.__write(__o);
+}
+template <class _Ch, class _Tr, class _Tp>
+void __read_numbers(basic_istream<_Ch, _Tr> &__i, _Tp &__x)
+{
+    using _Is = basic_istream<_Ch, _Tr>;
+    const __number_format<_Is> __keep(__i);
+    __i.flags(_Is::dec | _Is::skipws);
+    _Tp __y(__x);
+    __y.__read(__i);
+    if (!__i.fail())
+        __x = __y;
+}
+#define _VXX_NUMBERS(...)                                                      \
+    template <class _Ch, class _Tr>                                            \
+    friend basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,   \
+                                               const __VA_ARGS__ &__x)         \
+    {                                                                          \
+        __v1::__write_numbers(__o, __x);                                       \
+        return __o;                                                            \
+    }                                                                          \
+    template <class _Ch, class _Tr>                                            \
+    friend basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,   \
+                                               __VA_ARGS__ &__x)               \
+    {                                                                          \
+        __v1::__read_numbers(__i, __x);                                        \
+        return __i;                                                            \
+    }                                                                          \
+    friend bool operator!=(const __VA_ARGS__ &__x, const __VA_ARGS__ &__y)     \
+    {                                                                          \
+        return !(__x == __y);                                                  \
+    }
+
+// ---- seeds ----
+
+// [rand.util.seedseq]
+class seed_seq
+{
+    vector<uint_least32_t> __v;
+
+    void __fill(uint_least32_t *, size_t) const;
+
+  public:
+    using result_type = uint_least32_t;
+
+    seed_seq() noexcept = default;
+    template <class _Tp, enable_if_t<__is_integral(_Tp), int> = 0>
+    seed_seq(initializer_list<_Tp> __l) : seed_seq(__l.begin(), __l.end())
+    {
+    }
+    template <class _It> seed_seq(_It __first, _It __last)
+    {
+        for (; __first != __last; ++__first)
+            __v.push_back(static_cast<uint_least32_t>(*__first & 0xffffffffu));
+    }
+    seed_seq(const seed_seq &) = delete;
+    void operator=(const seed_seq &) = delete;
+    template <class _It> void generate(_It __first, _It __last)
+    {
+        if constexpr (__is_same(_It, uint_least32_t *)) {
+            __fill(__first, static_cast<size_t>(__last - __first));
+        } else {
+            vector<uint_least32_t> __w(static_cast<size_t>(__last - __first));
+            __fill(__w.data(), __w.size());
+            for (const uint_least32_t __x : __w) {
+                *__first = __x;
+                ++__first;
+            }
+        }
+    }
+    size_t size() const noexcept
+    {
+        return __v.size();
+    }
+    template <class _It> void param(_It __to) const
+    {
+        for (const uint_least32_t __x : __v) {
+            *__to = __x;
+            ++__to;
+        }
+    }
+};
+
+// whether an engine's constructor takes this as a sequence of seeds [rand.eng.general]/2
+template <class _Sq, class _En>
+inline constexpr bool __seeds =
+    !__is_convertible(_Sq &, typename _En::result_type) &&
+    !__is_same(__remove_cv(_Sq), _En);
+
+using __u64 = unsigned long long;
+using __u128 = unsigned __int128;
+constexpr __u64 __low_bits(size_t __n)
+{
+    return __n >= 64 ? ~__u64(0) : (__u64(1) << __n) - 1;
+}
+// the k words of 32 bits at p as one number
+constexpr __u128 __join_words(const uint_least32_t *__p, size_t __k)
+{
+    __u128 __r = 0;
+    while (__k--)
+        __r = __r << 32 | __p[__k];
+    return __r;
+}
+
+// what every engine has; seed(result_type), seed(Sseq &) and a default_seed are its own
+#define _VXX_ENGINE(_En, __first_seed)                                         \
+    _En() : _En(__first_seed)                                                  \
+    {                                                                          \
+    }                                                                          \
+    explicit _En(result_type __from)                                           \
+    {                                                                          \
+        seed(__from);                                                          \
+    }                                                                          \
+    template <class _Sq, enable_if_t<__seeds<_Sq, _En>, int> = 0>              \
+    explicit _En(_Sq &__seeds_in)                                              \
+    {                                                                          \
+        seed(__seeds_in);                                                      \
+    }                                                                          \
+    void seed()                                                                \
+    {                                                                          \
+        seed(__first_seed);                                                    \
+    }                                                                          \
+    void discard(unsigned long long __many)                                    \
+    {                                                                          \
+        for (; __many; --__many)                                               \
+            (*this)();                                                         \
+    }
+
+// ---- engines ----
+
+// [rand.eng.lcong]
+template <class _Ut, _Ut __a, _Ut __c, _Ut __m>
+class linear_congruential_engine
+{
+    static_assert(!__m || (__a < __m && __c < __m));
+    static constexpr __u128 __mod =
+        __m ? __u128(__m) : __u128(static_cast<_Ut>(-1)) + 1;
+    _Ut __x;
+
+  public:
+    using result_type = _Ut;
+    static constexpr result_type multiplier = __a;
+    static constexpr result_type increment = __c;
+    static constexpr result_type modulus = __m;
+    static constexpr result_type default_seed = 1u;
+
+    static constexpr result_type min()
+    {
+        return __c == 0u ? 1u : 0u;
+    }
+    static constexpr result_type max()
+    {
+        return static_cast<_Ut>(__m - 1u);
+    }
+    _VXX_ENGINE(linear_congruential_engine, default_seed)
+    void seed(result_type __s)
+    {
+        __x = static_cast<_Ut>(__s % __mod);
+        if (!__c && !__x)
+            __x = 1;
+    }
+    template <class _Sq,
+              enable_if_t<__seeds<_Sq, linear_congruential_engine>, int> = 0>
+    void seed(_Sq &__q)
+    {
+        constexpr size_t __k =
+            __mod - 1 > ~__u64(0) >> 32 ? (__mod - 1 > ~__u64(0) ? 4 : 2) : 1;
+        uint_least32_t __w[__k + 3];
+        __q.generate(__w + 0, __w + __k + 3);
+        __x = static_cast<_Ut>(__v1::__join_words(__w + 3, __k) % __mod);
+        if (!__c && !__x)
+            __x = 1;
+    }
+    result_type operator()()
+    {
+        // (a modulus of 2^64 has no value in 64 bits)
+        if constexpr (__mod <= ~__u64(0) &&
+                      (__mod - 1) * __a + __c <= ~__u64(0))
+            __x = static_cast<_Ut>((__u64(__a) * __x + __c) % __u64(__mod));
+        else
+            __x = static_cast<_Ut>((__u128(__a) * __x + __c) % __mod);
+        return __x;
+    }
+    friend bool operator==(const linear_congruential_engine &__p,
+                           const linear_congruential_engine &__q)
+    {
+        return __p.__x == __q.__x;
+    }
+    _VXX_NUMBERS(linear_congruential_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        __o << __x;
+    }
+    template <class _Is> void __read(_Is &__i)
+    {
+        __i >> __x;
+    }
+};
+
+// [rand.eng.mers]: __x is a ring, and __i its oldest word, which is the next to be made anew
+template <class _Ut, size_t __w, size_t __n, size_t __m, size_t __r, _Ut __a,
+          size_t __u, _Ut __d, size_t __s, _Ut __b, size_t __t, _Ut __c,
+          size_t __l, _Ut __f>
+class mersenne_twister_engine
+{
+    static_assert(0 < __m && __m <= __n && 2 < __w && __r <= __w);
+    static constexpr _Ut __all = static_cast<_Ut>(__v1::__low_bits(__w));
+    static constexpr _Ut __lower = static_cast<_Ut>(__v1::__low_bits(__r));
+    _Ut __x[__n];
+    size_t __i;
+
+  public:
+    using result_type = _Ut;
+    static constexpr size_t word_size = __w;
+    static constexpr size_t state_size = __n;
+    static constexpr size_t shift_size = __m;
+    static constexpr size_t mask_bits = __r;
+    static constexpr result_type xor_mask = __a;
+    static constexpr size_t tempering_u = __u;
+    static constexpr result_type tempering_d = __d;
+    static constexpr size_t tempering_s = __s;
+    static constexpr result_type tempering_b = __b;
+    static constexpr size_t tempering_t = __t;
+    static constexpr result_type tempering_c = __c;
+    static constexpr size_t tempering_l = __l;
+    static constexpr result_type initialization_multiplier = __f;
+    static constexpr result_type default_seed = 5489u;
+
+    static constexpr result_type min()
+    {
+        return 0;
+    }
+    static constexpr result_type max()
+    {
+        return __all;
+    }
+    _VXX_ENGINE(mersenne_twister_engine, default_seed)
+    void seed(result_type __v)
+    {
+        __x[0] = __v & __all;
+        for (size_t __j = 1; __j != __n; ++__j)
+            __x[__j] = static_cast<_Ut>(
+                           __f * (__x[__j - 1] ^ (__x[__j - 1] >> (__w - 2))) +
+                           __j) &
+                       __all;
+        __i = 0;
+    }
+    template <class _Sq,
+              enable_if_t<__seeds<_Sq, mersenne_twister_engine>, int> = 0>
+    void seed(_Sq &__q)
+    {
+        constexpr size_t __k = (__w + 31) / 32;
+        uint_least32_t __v[__n * __k];
+        __q.generate(__v + 0, __v + __n * __k);
+        _Ut __some = 0;
+        for (size_t __j = 0; __j != __n; ++__j) {
+            __x[__j] = static_cast<_Ut>(
+                           __v1::__join_words(__v + __j * __k, __k)) &
+                       __all;
+            __some |= __j ? __x[__j] : __x[__j] & ~__lower;
+        }
+        if (!__some)
+            __x[0] = _Ut(1) << (__w - 1);
+        __i = 0;
+    }
+    result_type operator()()
+    {
+        const size_t __next = __i + 1 == __n ? 0 : __i + 1;
+        const size_t __far = __i + __m >= __n ? __i + __m - __n : __i + __m;
+        const _Ut __y = (__x[__i] & ~__lower) | (__x[__next] & __lower);
+        _Ut __z = __x[__far] ^ (__y >> 1) ^ (__a & -(__y & 1));
+        __x[__i] = __z;
+        __i = __next;
+        __z ^= (__z >> __u) & __d;
+        __z ^= (__z << __s) & __b & __all;
+        __z ^= (__z << __t) & __c & __all;
+        return __z ^ (__z >> __l);
+    }
+    friend bool operator==(const mersenne_twister_engine &__p,
+                           const mersenne_twister_engine &__q)
+    {
+        for (size_t __j = 0; __j != __n; ++__j)
+            if (__p.__x[(__p.__i + __j) % __n] !=
+                __q.__x[(__q.__i + __j) % __n])
+                return false;
+        return true;
+    }
+    _VXX_NUMBERS(mersenne_twister_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        for (size_t __j = 0; __j != __n; ++__j) {
+            if (__j)
+                __o << __o.widen(' ');
+            __o << __x[(__i + __j) % __n];
+        }
+    }
+    template <class _Is> void __read(_Is &__s_)
+    {
+        for (_Ut &__e : __x)
+            __s_ >> __e;
+        __i = 0;
+    }
+};
+
+// [rand.eng.sub]: __x is a ring as above
+template <class _Ut, size_t __w, size_t __s, size_t __r>
+class subtract_with_carry_engine
+{
+    static_assert(0 < __s && __s < __r && 0 < __w);
+    static constexpr _Ut __all = static_cast<_Ut>(__v1::__low_bits(__w));
+    _Ut __x[__r];
+    _Ut __c;
+    size_t __i;
+
+  public:
+    using result_type = _Ut;
+    static constexpr size_t word_size = __w;
+    static constexpr size_t short_lag = __s;
+    static constexpr size_t long_lag = __r;
+    static constexpr uint_least32_t default_seed = 19780503u;
+
+    static constexpr result_type min()
+    {
+        return 0;
+    }
+    static constexpr result_type max()
+    {
+        return __all;
+    }
+    subtract_with_carry_engine() : subtract_with_carry_engine(0u)
+    {
+    }
+    explicit subtract_with_carry_engine(result_type __v)
+    {
+        seed(__v);
+    }
+    template <class _Sq,
+              enable_if_t<__seeds<_Sq, subtract_with_carry_engine>, int> = 0>
+    explicit subtract_with_carry_engine(_Sq &__q)
+    {
+        seed(__q);
+    }
+    void seed()
+    {
+        seed(0u);
+    }
+    void seed(result_type __v)
+    {
+        linear_congruential_engine<uint_least32_t, 40014u, 0u, 2147483563u> __e(
+            static_cast<uint_least32_t>(__v == 0u ? default_seed : __v));
+        seed(__e, 0);
+    }
+    template <class _Sq,
+              enable_if_t<__seeds<_Sq, subtract_with_carry_engine>, int> = 0>
+    void seed(_Sq &__q)
+    {
+        constexpr size_t __k = (__w + 31) / 32;
+        uint_least32_t __v[__r * __k];
+        __q.generate(__v + 0, __v + __r * __k);
+        __set(__v);
+    }
+    void discard(unsigned long long __n)
+    {
+        for (; __n; --__n)
+            (*this)();
+    }
+    result_type operator()()
+    {
+        const _Ut __y = __x[__i + __r - __s >= __r ? __i - __s : __i + __r - __s];
+        const _Ut __o = __x[__i];
+        // (the words may be as wide as the type)
+        const _Ut __z = static_cast<_Ut>(__y - __o - __c) & __all;
+        __c = __y < __o || (__c && __y == __o);
+        __x[__i] = __z;
+        __i = __i + 1 == __r ? 0 : __i + 1;
+        return __z;
+    }
+    friend bool operator==(const subtract_with_carry_engine &__p,
+                           const subtract_with_carry_engine &__q)
+    {
+        for (size_t __j = 0; __j != __r; ++__j)
+            if (__p.__x[(__p.__i + __j) % __r] !=
+                __q.__x[(__q.__i + __j) % __r])
+                return false;
+        return __p.__c == __q.__c;
+    }
+    _VXX_NUMBERS(subtract_with_carry_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        for (size_t __j = 0; __j != __r; ++__j)
+            __o << __x[(__i + __j) % __r] << __o.widen(' ');
+        __o << __c;
+    }
+    template <class _Is> void __read(_Is &__s_)
+    {
+        for (_Ut &__e : __x)
+            __s_ >> __e;
+        __s_ >> __c;
+        __i = 0;
+    }
+
+  private:
+    template <class _En> void seed(_En &__e, int)
+    {
+        constexpr size_t __k = (__w + 31) / 32;
+        uint_least32_t __v[__r * __k];
+        for (uint_least32_t &__y : __v)
+            __y = __e();
+        __set(__v);
+    }
+    void __set(const uint_least32_t *__v)
+    {
+        constexpr size_t __k = (__w + 31) / 32;
+        for (size_t __j = 0; __j != __r; ++__j)
+            __x[__j] = static_cast<_Ut>(
+                           __v1::__join_words(__v + __j * __k, __k)) &
+                       __all;
+        __c = __x[__r - 1] == 0;
+        __i = 0;
+    }
+};
+
+// ---- adaptors [rand.adapt] ----
+
+// the constructors of an adaptor: of an engine, and what goes on to the engine; __reset() is its own
+#define _VXX_ADAPTOR(_Ad)                                                      \
+    _Ad()                                                                      \
+    {                                                                          \
+        __reset();                                                             \
+    }                                                                          \
+    explicit _Ad(const _En &__x) : __e(__x)                                    \
+    {                                                                          \
+        __reset();                                                             \
+    }                                                                          \
+    explicit _Ad(_En &&__x) : __e(static_cast<_En &&>(__x))                    \
+    {                                                                          \
+        __reset();                                                             \
+    }                                                                          \
+    explicit _Ad(result_type __from)                                           \
+        : __e(static_cast<typename _En::result_type>(__from))                  \
+    {                                                                          \
+        __reset();                                                             \
+    }                                                                          \
+    template <class _Sq, enable_if_t<__seeds<_Sq, _Ad> &&                      \
+                                         !__is_same(__remove_cv(_Sq), _En),    \
+                                     int> = 0>                                 \
+    explicit _Ad(_Sq &__seeds_in) : __e(__seeds_in)                            \
+    {                                                                          \
+        __reset();                                                             \
+    }                                                                          \
+    void seed()                                                                \
+    {                                                                          \
+        __e.seed();                                                            \
+        __reset();                                                             \
+    }                                                                          \
+    void seed(result_type __from)                                              \
+    {                                                                          \
+        __e.seed(static_cast<typename _En::result_type>(__from));              \
+        __reset();                                                             \
+    }                                                                          \
+    template <class _Sq, enable_if_t<__seeds<_Sq, _Ad>, int> = 0>              \
+    void seed(_Sq &__seeds_in)                                                 \
+    {                                                                          \
+        __e.seed(__seeds_in);                                                  \
+        __reset();                                                             \
+    }                                                                          \
+    void discard(unsigned long long __many)                                    \
+    {                                                                          \
+        for (; __many; --__many)                                               \
+            (*this)();                                                         \
+    }                                                                          \
+    const _En &base() const noexcept                                           \
+    {                                                                          \
+        return __e;                                                            \
+    }
+
+// [rand.adapt.disc]
+template <class _En, size_t __p, size_t __r> class discard_block_engine
+{
+    static_assert(0 < __r && __r <= __p);
+    _En __e;
+    size_t __n;
+    void __reset()
+    {
+        __n = 0;
+    }
+
+  public:
+    using result_type = typename _En::result_type;
+    static constexpr size_t block_size = __p;
+    static constexpr size_t used_block = __r;
+
+    static constexpr result_type min()
+    {
+        return _En::min();
+    }
+    static constexpr result_type max()
+    {
+        return _En::max();
+    }
+    _VXX_ADAPTOR(discard_block_engine)
+    result_type operator()()
+    {
+        if (__n == __r) {
+            __e.discard(__p - __r);
+            __n = 0;
+        }
+        ++__n;
+        return __e();
+    }
+    friend bool operator==(const discard_block_engine &__x,
+                           const discard_block_engine &__y)
+    {
+        return __x.__n == __y.__n && __x.__e == __y.__e;
+    }
+    _VXX_NUMBERS(discard_block_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        __e.__write(__o);
+        __o << __o.widen(' ') << __n;
+    }
+    template <class _Is> void __read(_Is &__i)
+    {
+        __e.__read(__i);
+        __i >> __n;
+    }
+};
+
+// [rand.adapt.ibits]
+template <class _En, size_t __w, class _Ut> class independent_bits_engine
+{
+    static_assert(0 < __w);
+    _En __e;
+    void __reset()
+    {
+    }
+    static constexpr __u128 __range = __u128(_En::max() - _En::min()) + 1;
+    static constexpr size_t __log()
+    {
+        size_t __m = 0;
+        while (__range >> (__m + 1))
+            ++__m;
+        return __m;
+    }
+    static constexpr __u128 __whole(size_t __bits)
+    {
+        return __bits > 64 ? 0 : __range >> __bits << __bits;
+    }
+    static constexpr size_t __count()
+    {
+        const size_t __n = (__w + __log() - 1) / __log();
+        const __u128 __y = __whole(__w / __n);
+        return __range - __y <= __y / __n ? __n : __n + 1;
+    }
+    _Ut __take(_Ut __s, size_t __bits)
+    {
+        __u64 __u;
+        do
+            __u = __e() - _En::min();
+        while (__u >= __whole(__bits));
+        __u &= __v1::__low_bits(__bits);
+        return static_cast<_Ut>(
+            __bits >= numeric_limits<_Ut>::digits ? __u : __s << __bits | __u);
+    }
+
+  public:
+    using result_type = _Ut;
+
+    static constexpr result_type min()
+    {
+        return 0u;
+    }
+    static constexpr result_type max()
+    {
+        return static_cast<_Ut>(__v1::__low_bits(__w));
+    }
+    _VXX_ADAPTOR(independent_bits_engine)
+    result_type operator()()
+    {
+        constexpr size_t __n = __count(), __w0 = __w / __n,
+                         __n0 = __n - __w % __n;
+        _Ut __s = 0;
+        for (size_t __k = 0; __k != __n; ++__k)
+            __s = __take(__s, __k < __n0 ? __w0 : __w0 + 1);
+        return __s;
+    }
+    friend bool operator==(const independent_bits_engine &__x,
+                           const independent_bits_engine &__y)
+    {
+        return __x.__e == __y.__e;
+    }
+    _VXX_NUMBERS(independent_bits_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        __e.__write(__o);
+    }
+    template <class _Is> void __read(_Is &__i)
+    {
+        __e.__read(__i);
+    }
+};
+
+// [rand.adapt.shuf]
+template <class _En, size_t __k> class shuffle_order_engine
+{
+    static_assert(0 < __k);
+    _En __e;
+    typename _En::result_type __v[__k];
+    typename _En::result_type __y;
+    void __reset()
+    {
+        for (auto &__x : __v)
+            __x = __e();
+        __y = __e();
+    }
+
+  public:
+    using result_type = typename _En::result_type;
+    static constexpr size_t table_size = __k;
+
+    static constexpr result_type min()
+    {
+        return _En::min();
+    }
+    static constexpr result_type max()
+    {
+        return _En::max();
+    }
+    _VXX_ADAPTOR(shuffle_order_engine)
+    result_type operator()()
+    {
+        auto &__x = __v[static_cast<size_t>(
+            __u128(__k) * (__y - min()) / (__u128(max() - min()) + 1))];
+        __y = __x;
+        __x = __e();
+        return __y;
+    }
+    friend bool operator==(const shuffle_order_engine &__p,
+                           const shuffle_order_engine &__q)
+    {
+        for (size_t __j = 0; __j != __k; ++__j)
+            if (__p.__v[__j] != __q.__v[__j])
+                return false;
+        return __p.__y == __q.__y && __p.__e == __q.__e;
+    }
+    _VXX_NUMBERS(shuffle_order_engine)
+    template <class _Os> void __write(_Os &__o) const
+    {
+        __e.__write(__o);
+        for (const auto &__x : __v)
+            __o << __o.widen(' ') << __x;
+        __o << __o.widen(' ') << __y;
+    }
+    template <class _Is> void __read(_Is &__i)
+    {
+        __e.__read(__i);
+        for (auto &__x : __v)
+            __i >> __x;
+        __i >> __y;
+    }
+};
+#undef _VXX_ENGINE
+#undef _VXX_ADAPTOR
+
+// [rand.predef]
+using minstd_rand0 =
+    linear_congruential_engine<uint_fast32_t, 16807, 0, 2147483647>;
+using minstd_rand =
+    linear_congruential_engine<uint_fast32_t, 48271, 0, 2147483647>;
+using mt19937 =
+    mersenne_twister_engine<uint_fast32_t, 32, 624, 397, 31, 0x9908b0df, 11,
+                            0xffffffff, 7, 0x9d2c5680, 15, 0xefc60000, 18,
+                            1812433253>;
+using mt19937_64 =
+    mersenne_twister_engine<uint_fast64_t, 64, 312, 156, 31, 0xb5026f5aa96619e9,
+                            29, 0x5555555555555555, 17, 0x71d67fffeda60000, 37,
+                            0xfff7eee000000000, 43, 6364136223846793005>;
+using ranlux24_base = subtract_with_carry_engine<uint_fast32_t, 24, 10, 24>;
+using ranlux48_base = subtract_with_carry_engine<uint_fast64_t, 48, 5, 12>;
+using ranlux24 = discard_block_engine<ranlux24_base, 223, 23>;
+using ranlux48 = discard_block_engine<ranlux48_base, 389, 11>;
+using knuth_b = shuffle_order_engine<minstd_rand0, 256>;
+using default_random_engine = mt19937_64;
+
+// [rand.device]
+class random_device
+{
+  public:
+    using result_type = unsigned;
+
+    random_device() noexcept = default;
+    explicit random_device(const string &);
+    random_device(const random_device &) = delete;
+    void operator=(const random_device &) = delete;
+    static constexpr result_type min()
+    {
+        return 0;
+    }
+    static constexpr result_type max()
+    {
+        return ~0u;
+    }
+    double entropy() const noexcept
+    {
+        return 32;
+    }
+    result_type operator()();
+};
+
+// ---- bits and real numbers of an engine ----
+
+// An engine's number as __bits uniform bits: all of it where it has a power of two values, else a few less, so that
+// seldom one has to be thrown away
+template <class _Gen> struct __draws {
+    static constexpr __u64 __range = _Gen::max() - _Gen::min();
+    static constexpr int __log =
+        __range == ~__u64(0) ? 64 : 63 - __builtin_clzll(__range + 1);
+    static constexpr bool __is_whole = __range == __v1::__low_bits(__log);
+    static constexpr int __bits = __is_whole ? __log
+                                  : __log > 5 ? __log - 4
+                                              : 1;
+
+    static __u64 __one(_Gen &__g)
+    {
+        __u64 __u = __g() - _Gen::min();
+        if constexpr (!__is_whole) {
+            constexpr __u64 __end = (__range + 1) >> __bits << __bits;
+            while (__u >= __end)
+                __u = __g() - _Gen::min();
+            __u &= __v1::__low_bits(__bits);
+        }
+        return __u;
+    }
+    template <int __n> static __u64 __some(_Gen &__g)
+    {
+        if constexpr (__bits >= __n) {
+            return __one(__g) >> (__bits - __n);
+        } else {
+            __u64 __r = __one(__g);
+            for (int __have = __bits; __have < __n; __have += __bits)
+                __r = __r << __bits | __one(__g);
+            return __r & __v1::__low_bits(__n);
+        }
+    }
+    // from 0 to r: the upper half of a product, without those that come once too often (D. Lemire)
+    static __u64 __up_to(_Gen &__g, __u64 __r)
+    {
+        const __u64 __n = __r + 1;
+        if (__r < 0xffffffff) {
+            __u64 __p = __some<32>(__g) * __n;
+            if (static_cast<unsigned>(__p) < __n) {
+                const unsigned __few =
+                    -static_cast<unsigned>(__n) % static_cast<unsigned>(__n);
+                while (static_cast<unsigned>(__p) < __few)
+                    __p = __some<32>(__g) * __n;
+            }
+            return __p >> 32;
+        }
+        if (!__n)
+            return __some<64>(__g);
+        __u128 __p = __u128(__some<64>(__g)) * __n;
+        if (static_cast<__u64>(__p) < __n) {
+            const __u64 __few = -__n % __n;
+            while (static_cast<__u64>(__p) < __few)
+                __p = __u128(__some<64>(__g)) * __n;
+        }
+        return static_cast<__u64>(__p >> 64);
+    }
+};
+
+// [rand.util.canonical]
+template <class _Real, size_t __bits, class _Gen>
+_Real generate_canonical(_Gen &__g)
+{
+    constexpr size_t __digits = numeric_limits<_Real>::digits;
+    constexpr size_t __b = __bits < __digits ? __bits : __digits;
+    constexpr size_t __log = __draws<_Gen>::__log;
+    constexpr _Real __r = static_cast<_Real>(__draws<_Gen>::__range) + 1;
+    _Real __s = static_cast<_Real>(__g() - _Gen::min()), __f = __r;
+    for (size_t __k = __log; __k < __b; __k += __log) {
+        __s += static_cast<_Real>(__g() - _Gen::min()) * __f;
+        __f *= __r;
+    }
+    __s /= __f;
+    // (it may have been rounded up to 1)
+    return __s < 1 ? __s : 1 - numeric_limits<_Real>::epsilon() / 2;
+}
+
+// where libv++.a gets its numbers from: uniform in [0, 1)
+class __uniform
+{
+    void *__g;
+    double (*__f)(void *);
+    template <class _Gen> static double __of(void *__p)
+    {
+        return __v1::generate_canonical<double, 53>(*static_cast<_Gen *>(__p));
+    }
+
+  public:
+    template <class _Gen>
+    explicit __uniform(_Gen *__p) : __g(__p), __f(&__of<_Gen>)
+    {
+    }
+    double operator()() const
+    {
+        return __f(__g);
+    }
+};
+double __draw_normal(__uniform, double &__kept, bool &__is_kept);
+double __draw_exponential(__uniform); // of rate 1; never 0
+double __draw_gamma(__uniform, double __alpha);
+double __draw_poisson(__uniform, double __mean);
+double __draw_binomial(__uniform, double __t, double __p);
+double __draw_geometric(__uniform, double __p);
+double __draw_cauchy(__uniform);
+double __power(double, double);
+double __exponential_of(double);
+double __logarithm(double);
+double __root(double);
+
+// ---- distributions [rand.dist] ----
+
+// what every distribution has beside its parameters
+#define _VXX_DISTRIBUTION(_Dp)                                                 \
+  private:                                                                     \
+    param_type __p;                                                            \
+                                                                               \
+  public:                                                                      \
+    explicit _Dp(const param_type &__x) : __p(__x)                             \
+    {                                                                          \
+    }                                                                          \
+    param_type param() const                                                   \
+    {                                                                          \
+        return __p;                                                            \
+    }                                                                          \
+    void param(const param_type &__x)                                          \
+    {                                                                          \
+        __p = __x;                                                             \
+    }                                                                          \
+    template <class _Gen> result_type operator()(_Gen &__g)                    \
+    {                                                                          \
+        return (*this)(__g, __p);                                              \
+    }                                                                          \
+    _VXX_NUMBERS(_Dp)
+// ... and without a state
+#define _VXX_STATELESS(_Dp)                                                    \
+    void reset()                                                               \
+    {                                                                          \
+    }                                                                          \
+    friend bool operator==(const _Dp &__x, const _Dp &__y)                     \
+    {                                                                          \
+        return __x.__p == __y.__p;                                             \
+    }                                                                          \
+    template <class _Os> void __write(_Os &__o) const                          \
+    {                                                                          \
+        __p.__write(__o);                                                      \
+    }                                                                          \
+    template <class _Is> void __read(_Is &__i)                                 \
+    {                                                                          \
+        __p.__read(__i);                                                       \
+    }
+// ... and with a normal_distribution __n in it
+#define _VXX_NORMAL_STATE(_Dp)                                                 \
+  private:                                                                     \
+    double __kept = 0;                                                         \
+    bool __is_kept = false;                                                    \
+                                                                               \
+  public:                                                                      \
+    void reset()                                                               \
+    {                                                                          \
+        __is_kept = false;                                                     \
+    }                                                                          \
+    friend bool operator==(const _Dp &__x, const _Dp &__y)                     \
+    {                                                                          \
+        return __x.__p == __y.__p && __x.__is_kept == __y.__is_kept &&         \
+               (!__x.__is_kept || __x.__kept == __y.__kept);                   \
+    }                                                                          \
+    template <class _Os> void __write(_Os &__o) const                          \
+    {                                                                          \
+        __p.__write(__o);                                                      \
+        __o << __o.widen(' ') << __is_kept << __o.widen(' ')                   \
+            << (__is_kept ? __kept : 0.0);                                     \
+    }                                                                          \
+    template <class _Is> void __read(_Is &__i)                                 \
+    {                                                                          \
+        __p.__read(__i);                                                       \
+        __i >> __is_kept >> __kept;                                            \
+    }
+
+// one parameter __a with the default __d, or two
+#define _VXX_ONE_PARAMETER(_Dp, _T1, __a, __d)                                 \
+    struct param_type {                                                        \
+        using distribution_type = _Dp;                                         \
+        _T1 __1;                                                               \
+        param_type() : param_type(__d)                                         \
+        {                                                                      \
+        }                                                                      \
+        explicit param_type(_T1 __x) : __1(__x)                                \
+        {                                                                      \
+        }                                                                      \
+        _T1 __a() const                                                        \
+        {                                                                      \
+            return __1;                                                        \
+        }                                                                      \
+        friend bool operator==(const param_type &__x, const param_type &__y)   \
+        {                                                                      \
+            return __x.__1 == __y.__1;                                         \
+        }                                                                      \
+        friend bool operator!=(const param_type &__x, const param_type &__y)   \
+        {                                                                      \
+            return !(__x == __y);                                              \
+        }                                                                      \
+        template <class _Os> void __write(_Os &__o) const                      \
+        {                                                                      \
+            __o << __1;                                                        \
+        }                                                                      \
+        template <class _Is> void __read(_Is &__i)                             \
+        {                                                                      \
+            __i >> __1;                                                        \
+        }                                                                      \
+    };                                                                         \
+    _Dp() : _Dp(__d)                                                           \
+    {                                                                          \
+    }                                                                          \
+    explicit _Dp(_T1 __x) : __p(__x)                                           \
+    {                                                                          \
+    }                                                                          \
+    _T1 __a() const                                                            \
+    {                                                                          \
+        return __p.__1;                                                        \
+    }                                                                          \
+    _VXX_DISTRIBUTION(_Dp)
+#define _VXX_TWO_PARAMETERS(_Dp, _T1, __a, __d, _T2, __b, __e)                 \
+    struct param_type {                                                        \
+        using distribution_type = _Dp;                                         \
+        _T1 __1;                                                               \
+        _T2 __2;                                                               \
+        param_type() : param_type(__d)                                         \
+        {                                                                      \
+        }                                                                      \
+        explicit param_type(_T1 __x, _T2 __y = __e) : __1(__x), __2(__y)       \
+        {                                                                      \
+        }                                                                      \
+        _T1 __a() const                                                        \
+        {                                                                      \
+            return __1;                                                        \
+        }                                                                      \
+        _T2 __b() const                                                        \
+        {                                                                      \
+            return __2;                                                        \
+        }                                                                      \
+        friend bool operator==(const param_type &__x, const param_type &__y)   \
+        {                                                                      \
+            return __x.__1 == __y.__1 && __x.__2 == __y.__2;                   \
+        }                                                                      \
+        friend bool operator!=(const param_type &__x, const param_type &__y)   \
+        {                                                                      \
+            return !(__x == __y);                                              \
+        }                                                                      \
+        template <class _Os> void __write(_Os &__o) const                      \
+        {                                                                      \
+            __o << __1 << __o.widen(' ') << __2;                               \
+        }                                                                      \
+        template <class _Is> void __read(_Is &__i)                             \
+        {                                                                      \
+            __i >> __1 >> __2;                                                 \
+        }                                                                      \
+    };                                                                         \
+    _Dp() : _Dp(__d)                                                           \
+    {                                                                          \
+    }                                                                          \
+    explicit _Dp(_T1 __x, _T2 __y = __e) : __p(__x, __y)                       \
+    {                                                                          \
+    }                                                                          \
+    _T1 __a() const                                                            \
+    {                                                                          \
+        return __p.__1;                                                        \
+    }                                                                          \
+    _T2 __b() const                                                            \
+    {                                                                          \
+        return __p.__2;                                                        \
+    }                                                                          \
+    _VXX_DISTRIBUTION(_Dp)
+#define _VXX_RANGE(__least, __most)                                            \
+    result_type min() const                                                    \
+    {                                                                          \
+        return __least;                                                        \
+    }                                                                          \
+    result_type max() const                                                    \
+    {                                                                          \
+        return __most;                                                         \
+    }
+#define _VXX_MOST numeric_limits<result_type>::max()
+#define _VXX_LOWEST numeric_limits<result_type>::lowest()
+
+template <class _Int = int> class uniform_int_distribution
+{
+  public:
+    using result_type = _Int;
+    _VXX_TWO_PARAMETERS(uniform_int_distribution, _Int, a, 0, _Int, b,
+                        numeric_limits<_Int>::max())
+    _VXX_STATELESS(uniform_int_distribution)
+    _VXX_RANGE(__p.__1, __p.__2)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Int>(
+            static_cast<__u64>(__q.__1) +
+            __draws<_Gen>::__up_to(__g, static_cast<__u64>(__q.__2) -
+                                            static_cast<__u64>(__q.__1)));
+    }
+};
+template <class _Real = double> class uniform_real_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(uniform_real_distribution, _Real, a, 0, _Real, b, 1)
+    _VXX_STATELESS(uniform_real_distribution)
+    _VXX_RANGE(__p.__1, __p.__2)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        for (;;) {
+            const _Real __x =
+                __v1::generate_canonical<_Real, static_cast<size_t>(-1)>(__g) *
+                    (__q.__2 - __q.__1) +
+                __q.__1;
+            // (the sum may have been rounded up to b)
+            if (__x < __q.__2 || !(__q.__1 < __q.__2))
+                return __x;
+        }
+    }
+};
+
+class bernoulli_distribution
+{
+  public:
+    using result_type = bool;
+    _VXX_ONE_PARAMETER(bernoulli_distribution, double, p, 0.5)
+    _VXX_STATELESS(bernoulli_distribution)
+    _VXX_RANGE(false, true)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return __v1::generate_canonical<double, 53>(__g) < __q.__1;
+    }
+};
+template <class _Int = int> class binomial_distribution
+{
+  public:
+    using result_type = _Int;
+    _VXX_TWO_PARAMETERS(binomial_distribution, _Int, t, 1, double, p, 0.5)
+    _VXX_STATELESS(binomial_distribution)
+    _VXX_RANGE(0, __p.__1)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Int>(
+            __v1::__draw_binomial(__uniform(&__g), __q.__1, __q.__2));
+    }
+};
+template <class _Int = int> class geometric_distribution
+{
+  public:
+    using result_type = _Int;
+    _VXX_ONE_PARAMETER(geometric_distribution, double, p, 0.5)
+    _VXX_STATELESS(geometric_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Int>(
+            __v1::__draw_geometric(__uniform(&__g), __q.__1));
+    }
+};
+template <class _Int = int> class negative_binomial_distribution
+{
+  public:
+    using result_type = _Int;
+    _VXX_TWO_PARAMETERS(negative_binomial_distribution, _Int, k, 1, double, p,
+                        0.5)
+    _VXX_STATELESS(negative_binomial_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        const __uniform __u(&__g);
+        return static_cast<_Int>(__v1::__draw_poisson(
+            __u, __v1::__draw_gamma(__u, __q.__1) * (1 - __q.__2) / __q.__2));
+    }
+};
+template <class _Int = int> class poisson_distribution
+{
+  public:
+    using result_type = _Int;
+    _VXX_ONE_PARAMETER(poisson_distribution, double, mean, 1.0)
+    _VXX_STATELESS(poisson_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Int>(
+            __v1::__draw_poisson(__uniform(&__g), __q.__1));
+    }
+};
+template <class _Real = double> class exponential_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_ONE_PARAMETER(exponential_distribution, _Real, lambda, 1)
+    _VXX_STATELESS(exponential_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Real>(__v1::__draw_exponential(__uniform(&__g))) /
+               __q.__1;
+    }
+};
+template <class _Real = double> class gamma_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(gamma_distribution, _Real, alpha, 1, _Real, beta, 1)
+    _VXX_STATELESS(gamma_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Real>(__v1::__draw_gamma(
+                   __uniform(&__g), static_cast<double>(__q.__1))) *
+               __q.__2;
+    }
+};
+template <class _Real = double> class weibull_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(weibull_distribution, _Real, a, 1, _Real, b, 1)
+    _VXX_STATELESS(weibull_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return __q.__2 * static_cast<_Real>(__v1::__power(
+                             __v1::__draw_exponential(__uniform(&__g)),
+                             1 / static_cast<double>(__q.__1)));
+    }
+};
+template <class _Real = double> class extreme_value_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(extreme_value_distribution, _Real, a, 0, _Real, b, 1)
+    _VXX_STATELESS(extreme_value_distribution)
+    _VXX_RANGE(_VXX_LOWEST, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return __q.__1 - __q.__2 * static_cast<_Real>(__v1::__logarithm(
+                                       __v1::__draw_exponential(
+                                           __uniform(&__g))));
+    }
+};
+template <class _Real = double> class normal_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(normal_distribution, _Real, mean, 0, _Real, stddev, 1)
+    _VXX_NORMAL_STATE(normal_distribution)
+    _VXX_RANGE(_VXX_LOWEST, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Real>(__v1::__draw_normal(__uniform(&__g), __kept,
+                                                      __is_kept)) *
+                   __q.__2 +
+               __q.__1;
+    }
+};
+template <class _Real = double> class lognormal_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(lognormal_distribution, _Real, m, 0, _Real, s, 1)
+    _VXX_NORMAL_STATE(lognormal_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Real>(__v1::__exponential_of(
+            __v1::__draw_normal(__uniform(&__g), __kept, __is_kept) *
+                static_cast<double>(__q.__2) +
+            static_cast<double>(__q.__1)));
+    }
+};
+template <class _Real = double> class chi_squared_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_ONE_PARAMETER(chi_squared_distribution, _Real, n, 1)
+    _VXX_STATELESS(chi_squared_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return static_cast<_Real>(
+            2 * __v1::__draw_gamma(__uniform(&__g),
+                                   static_cast<double>(__q.__1) / 2));
+    }
+};
+template <class _Real = double> class cauchy_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(cauchy_distribution, _Real, a, 0, _Real, b, 1)
+    _VXX_STATELESS(cauchy_distribution)
+    _VXX_RANGE(_VXX_LOWEST, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        return __q.__1 + __q.__2 * static_cast<_Real>(__v1::__draw_cauchy(
+                                       __uniform(&__g)));
+    }
+};
+template <class _Real = double> class fisher_f_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_TWO_PARAMETERS(fisher_f_distribution, _Real, m, 1, _Real, n, 1)
+    _VXX_STATELESS(fisher_f_distribution)
+    _VXX_RANGE(0, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        const __uniform __u(&__g);
+        const auto __m = static_cast<double>(__q.__1),
+                   __n = static_cast<double>(__q.__2);
+        const double __x = __v1::__draw_gamma(__u, __m / 2) / __m;
+        return static_cast<_Real>(__x /
+                                  (__v1::__draw_gamma(__u, __n / 2) / __n));
+    }
+};
+template <class _Real = double> class student_t_distribution
+{
+  public:
+    using result_type = _Real;
+    _VXX_ONE_PARAMETER(student_t_distribution, _Real, n, 1)
+    _VXX_NORMAL_STATE(student_t_distribution)
+    _VXX_RANGE(_VXX_LOWEST, _VXX_MOST)
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        const __uniform __u(&__g);
+        const auto __n = static_cast<double>(__q.__1);
+        const double __x = __v1::__draw_normal(__u, __kept, __is_kept);
+        return static_cast<_Real>(
+            __x * __v1::__root(__n / (2 * __v1::__draw_gamma(__u, __n / 2))));
+    }
+};
+#undef _VXX_ONE_PARAMETER
+#undef _VXX_TWO_PARAMETERS
+#undef _VXX_NORMAL_STATE
+
+// ---- distributions of a table [rand.dist.samp] ----
+
+// The sums of the weights so far, each over the whole: the place of a number below 1 is found in them
+void __sums_of(vector<double> &__weights);
+size_t __place_of(const vector<double> &__sums, double __u) noexcept;
+template <class _Os, class _Tp>
+void __write_all(_Os &__o, const vector<_Tp> &__v)
+{
+    __o << __v.size();
+    for (const _Tp &__x : __v)
+        __o << __o.widen(' ') << __x;
+}
+template <class _Is, class _Tp> void __read_all(_Is &__i, vector<_Tp> &__v)
+{
+    size_t __n = 0;
+    __i >> __n;
+    __v.clear();
+    for (_Tp __x; __n-- && __i >> __x;)
+        __v.push_back(__x);
+}
+
+template <class _Int = int> class discrete_distribution
+{
+  public:
+    using result_type = _Int;
+    class param_type
+    {
+        vector<double> __w; // the probabilities; empty: always 0
+        vector<double> __s;
+        void __make()
+        {
+            if (__w.size() < 2) {
+                __w.clear();
+                return;
+            }
+            __s = __w;
+            __v1::__sums_of(__s);
+            double __all = 0;
+            for (const double __x : __w)
+                __all += __x;
+            for (double &__x : __w)
+                __x /= __all;
+        }
+        friend class discrete_distribution;
+
+      public:
+        using distribution_type = discrete_distribution;
+        param_type() noexcept = default;
+        template <class _It>
+        param_type(_It __first, _It __last) : __w(__first, __last)
+        {
+            __make();
+        }
+        param_type(initializer_list<double> __l) : __w(__l)
+        {
+            __make();
+        }
+        template <class _Fn>
+        param_type(size_t __n, double __least, double __most, _Fn __f)
+        {
+            if (!__n)
+                __n = 1;
+            const double __d = (__most - __least) / static_cast<double>(__n);
+            for (size_t __k = 0; __k != __n; ++__k)
+                __w.push_back(
+                    __f(__least + static_cast<double>(__k) * __d + __d / 2));
+            __make();
+        }
+        vector<double> probabilities() const
+        {
+            return __w.empty() ? vector<double>(1, 1.0) : __w;
+        }
+        friend bool operator==(const param_type &__x, const param_type &__y)
+        {
+            return __x.__w == __y.__w;
+        }
+        friend bool operator!=(const param_type &__x, const param_type &__y)
+        {
+            return !(__x == __y);
+        }
+        template <class _Os> void __write(_Os &__o) const
+        {
+            __v1::__write_all(__o, __w);
+        }
+        template <class _Is> void __read(_Is &__i)
+        {
+            __v1::__read_all(__i, __w);
+            __s = __w;
+            __v1::__sums_of(__s);
+        }
+    };
+    discrete_distribution() = default;
+    template <class _It>
+    discrete_distribution(_It __first, _It __last) : __p(__first, __last)
+    {
+    }
+    discrete_distribution(initializer_list<double> __l) : __p(__l)
+    {
+    }
+    template <class _Fn>
+    discrete_distribution(size_t __n, double __least, double __most, _Fn __f)
+        : __p(__n, __least, __most, __f)
+    {
+    }
+    vector<double> probabilities() const
+    {
+        return __p.probabilities();
+    }
+    _VXX_DISTRIBUTION(discrete_distribution)
+    _VXX_STATELESS(discrete_distribution)
+    _VXX_RANGE(0, static_cast<_Int>(__p.__w.empty() ? 0 : __p.__w.size() - 1))
+    template <class _Gen>
+    result_type operator()(_Gen &__g, const param_type &__q)
+    {
+        if (__q.__w.empty())
+            return 0;
+        return static_cast<_Int>(__v1::__place_of(
+            __q.__s, __v1::generate_canonical<double, 53>(__g)));
+    }
+};
+
+// The two with intervals: __b their ends, __w a density for each interval, or for each end
+template <class _Real, bool __is_linear> class __piecewise_parameters
+{
+  protected:
+    vector<_Real> __b;
+    vector<_Real> __w;
+    vector<double> __s; // of the intervals' areas
+
+    void __make()
+    {
+        if (__b.size() < 2) {
+            __b = {_Real(0), _Real(1)};
+            __w.assign(__is_linear ? 2 : 1, _Real(1));
+        }
+        __areas();
+        double __all = 0;
+        for (const double __x : __s)
+            __all += __x;
+        for (size_t __k = 0; __k != __w.size(); ++__k)
+            __w[__k] = static_cast<_Real>(
+                static_cast<double>(__w[__k]) / __all /
+                (__is_linear ? 1.0
+                             : static_cast<double>(__b[__k + 1] - __b[__k])));
+        __v1::__sums_of(__s);
+    }
+    void __areas()
+    {
+        __s.clear();
+        for (size_t __k = 0; __k + 1 < __b.size(); ++__k)
+            __s.push_back(static_cast<double>(
+                __is_linear ? (__w[__k] + __w[__k + 1]) / 2 *
+                                  (__b[__k + 1] - __b[__k])
+                            : __w[__k]));
+    }
+
+  public:
+    __piecewise_parameters()
+    {
+        __make();
+    }
+    template <class _It1, class _It2>
+    __piecewise_parameters(_It1 __first, _It1 __last, _It2 __weights)
+    {
+        for (; __first != __last; ++__first) {
+            __b.push_back(static_cast<_Real>(*__first));
+        }
+        for (size_t __k = __is_linear ? 0 : 1; __k < __b.size(); ++__k) {
+            __w.push_back(static_cast<_Real>(*__weights));
+            ++__weights;
+        }
+        __make();
+    }
+    template <class _Fn>
+    __piecewise_parameters(initializer_list<_Real> __l, _Fn __f) : __b(__l)
+    {
+        __call(__f);
+    }
+    template <class _Fn>
+    __piecewise_parameters(size_t __n, _Real __least, _Real __most, _Fn __f)
+    {
+        if (!__n)
+            __n = 1;
+        const _Real __d = (__most - __least) / static_cast<_Real>(__n);
+        for (size_t __k = 0; __k <= __n; ++__k)
+            __b.push_back(__least + static_cast<_Real>(__k) * __d);
+        __call(__f);
+    }
+    vector<_Real> intervals() const
+    {
+        return __b;
+    }
+    vector<_Real> densities() const
+    {
+        return __w;
+    }
+    friend bool operator==(const __piecewise_parameters &__x,
+                           const __piecewise_parameters &__y)
+    {
+        return __x.__b == __y.__b && __x.__w == __y.__w;
+    }
+    friend bool operator!=(const __piecewise_parameters &__x,
+                           const __piecewise_parameters &__y)
+    {
+        return !(__x == __y);
+    }
+    template <class _Os> void __write(_Os &__o) const
+    {
+        __v1::__write_all(__o, __b);
+        __o << __o.widen(' ');
+        __v1::__write_all(__o, __w);
+    }
+    template <class _Is> void __read(_Is &__i)
+    {
+        __v1::__read_all(__i, __b);
+        __v1::__read_all(__i, __w);
+        if (__i.fail() || __b.size() != __w.size() + (__is_linear ? 0 : 1)) {
+            __i.setstate(_Is::failbit);
+            return;
+        }
+        __s.clear();
+        for (size_t __k = 0; __k + 1 < __b.size(); ++__k)
+            __s.push_back(static_cast<double>(
+                (__is_linear ? (__w[__k] + __w[__k + 1]) / 2 : __w[__k]) *
+                (__b[__k + 1] - __b[__k])));
+        __v1::__sums_of(__s);
+    }
+    template <class _Gen> _Real __draw(_Gen &__g) const
+    {
+        const size_t __k = __v1::__place_of(
+            __s, __v1::generate_canonical<double, 53>(__g));
+        const _Real __x =
+            __v1::generate_canonical<_Real, static_cast<size_t>(-1)>(__g);
+        const _Real __d = __b[__k + 1] - __b[__k];
+        if constexpr (!__is_linear) {
+            return __b[__k] + __x * __d;
+        } else {
+            // the sum of a triangle's and a rectangle's share
+            const _Real __l = __w[__k], __r = __w[__k + 1];
+            const _Real __y =
+                __v1::generate_canonical<_Real, static_cast<size_t>(-1)>(__g);
+            const _Real __least = __l < __r ? __l : __r;
+            if (__y * (__l + __r) < 2 * __least)
+                return __b[__k] + __x * __d;
+            const _Real __t = static_cast<_Real>(
+                __v1::__root(static_cast<double>(__x)));
+            return __l < __r ? __b[__k] + __t * __d
+                             : __b[__k + 1] - __t * __d;
+        }
+    }
+
+  private:
+    template <class _Fn> void __call(_Fn &__f)
+    {
+        for (size_t __k = __is_linear ? 0 : 1; __k < __b.size(); ++__k)
+            __w.push_back(static_cast<_Real>(
+                __f(__is_linear ? __b[__k] : (__b[__k - 1] + __b[__k]) / 2)));
+        __make();
+    }
+};
+#define _VXX_PIECEWISE(_Dp, __is_linear)                                       \
+    template <class _Real = double> class _Dp                                  \
+    {                                                                          \
+      public:                                                                  \
+        using result_type = _Real;                                             \
+        struct param_type : __piecewise_parameters<_Real, __is_linear> {       \
+            using distribution_type = _Dp;                                     \
+            using __piecewise_parameters<_Real,                                \
+                                         __is_linear>::__piecewise_parameters; \
+            param_type() = default;                                            \
+        };                                                                     \
+        _Dp() = default;                                                       \
+        template <class _It1, class _It2>                                      \
+        _Dp(_It1 __first, _It1 __last, _It2 __w) : __p(__first, __last, __w)   \
+        {                                                                      \
+        }                                                                      \
+        template <class _Fn>                                                   \
+        _Dp(initializer_list<_Real> __l, _Fn __f) : __p(__l, __f)              \
+        {                                                                      \
+        }                                                                      \
+        template <class _Fn>                                                   \
+        _Dp(size_t __n, _Real __least, _Real __most, _Fn __f)                  \
+            : __p(__n, __least, __most, __f)                                   \
+        {                                                                      \
+        }                                                                      \
+        vector<_Real> intervals() const                                        \
+        {                                                                      \
+            return __p.intervals();                                            \
+        }                                                                      \
+        vector<_Real> densities() const                                        \
+        {                                                                      \
+            return __p.densities();                                            \
+        }                                                                      \
+        _VXX_DISTRIBUTION(_Dp)                                                 \
+        _VXX_STATELESS(_Dp)                                                    \
+        _VXX_RANGE(__p.intervals().front(), __p.intervals().back())            \
+        template <class _Gen>                                                  \
+        result_type operator()(_Gen &__g, const param_type &__q)               \
+        {                                                                      \
+            return __q.__draw(__g);                                            \
+        }                                                                      \
+    };
+_VXX_PIECEWISE(piecewise_constant_distribution, false)
+_VXX_PIECEWISE(piecewise_linear_distribution, true)
+#undef _VXX_PIECEWISE
+#undef _VXX_DISTRIBUTION
+#undef _VXX_STATELESS
+#undef _VXX_RANGE
+#undef _VXX_MOST
+#undef _VXX_LOWEST
+#undef _VXX_NUMBERS
+
+} // namespace __v1
+} // namespace std

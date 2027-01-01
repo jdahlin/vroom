@@ -79,6 +79,7 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 | `compile-options`, `generator-options` | the job in the options of the preprocessor, front ends and code generator; all typed, none is written as a word (C++: `cplusplus::FrontEndOptions`; warnings: `diag::WarningChoice`, which everyone shares) |
 | `diagnostic-collect` | the engine's records, and what the other layers give to a `common::MessageSink`, as `Diagnostics` |
 | `depfile` | make's rule |
+| `forgotten-headers` | the standard headers that a unit uses and does not include; `compile` tries again with them |
 | `output-files` | all files of a job, or none |
 | `job-boundary` | where a layer that gives up lands, and its last words; the link's too |
 | `scratch-file` | a file for a layer that can only write to one |

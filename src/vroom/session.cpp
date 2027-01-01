@@ -116,6 +116,8 @@ const Toolchain *Session::toolchain_share(const Invocation &invocation,
     const ToolchainRequest &request = invocation.toolchain;
     bool in_directory = is_relative(request.sysroot) ||
                         is_relative(request.resource_directory) ||
+                        is_relative(request.cxx_directory) ||
+                        is_relative(request.cxx_runtime) ||
                         is_relative(request.gcc_directory) ||
                         is_relative(request.gcc_root);
     for (const std::string_view prefix : request.prefixes)

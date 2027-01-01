@@ -1,0 +1,12 @@
+// -*- C++ -*-
+// <clocale>: <locale.h> in namespace std.
+#pragma once
+#include <locale.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::lconv, ::setlocale, ::localeconv;
+} // namespace __v1
+} // namespace std

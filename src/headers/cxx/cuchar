@@ -1,0 +1,12 @@
+// -*- C++ -*-
+// <cuchar>: <uchar.h> in namespace std.
+#pragma once
+#include <uchar.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::mbstate_t, ::size_t, ::mbrtoc16, ::c16rtomb, ::mbrtoc32, ::c32rtomb;
+} // namespace __v1
+} // namespace std

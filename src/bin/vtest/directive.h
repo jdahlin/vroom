@@ -10,12 +10,12 @@
  *   requires KEY=V[,V]...             os, arch, abi (lp64|llp64), opt: the case is dropped when one is unmet
  *   units NAME...                     more sources of one program (cxx-run: src/test/cxx/run/units)
  *   flags TOKEN...                    argv tokens, split before ${a} is replaced by the row's value
- *   xfail [when=opt:L|os:N|arch:N] [stage=S] [kind=K] bug=ID|why=TEXT
+ *   xfail [when=opt:L|os:N|arch:N|std:N] [stage=S] [kind=K] bug=ID|why=TEXT
  *                                     a known failure: the case runs, and a pass is an error.  bug: the issue
  *                                     (#1825); why: what the test wants that vcc leaves out
  *                                     on purpose (to the end of the line).  stage: compile, link, load, exit,
  *                                     output, symbols, signal or timeout; without it any but the last two
- *                                     (when=arch:aarch64+opt:1,2 : both)
+ *                                     (when=arch:aarch64+opt:1,2 : both).  std: the C++ edition, in the suites that try several
  *   skip [when=...] why=TEXT          the case is dropped: it can say nothing here (another CPU's assembly, an
  *                                     output that differs each run).  What fails the same way each run is an xfail
  *

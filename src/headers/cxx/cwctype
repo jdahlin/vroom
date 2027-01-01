@@ -1,0 +1,15 @@
+// -*- C++ -*-
+// <cwctype>: <wctype.h> in namespace std.
+#pragma once
+#include <wctype.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::wint_t, ::wctrans_t, ::wctype_t, ::iswalnum, ::iswalpha, ::iswblank,
+    ::iswcntrl, ::iswdigit, ::iswgraph, ::iswlower, ::iswprint, ::iswpunct,
+    ::iswspace, ::iswupper, ::iswxdigit, ::iswctype, ::wctype, ::towlower,
+    ::towupper, ::towctrans, ::wctrans;
+} // namespace __v1
+} // namespace std

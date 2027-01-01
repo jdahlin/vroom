@@ -111,3 +111,11 @@ Yes isn't always the whole truth. Most of the answers are clang's, and a few of 
 `__declspec` works when you compile for Windows with Microsoft's libraries. For other systems, `-fms-extensions` turns it on in C++, but not in C.
 
 `__try` and `__except`, and assembly in Microsoft's style, `__asm mov eax, 1`, give errors. [Windows](platforms/windows.md) says what else is missing there.
+
+## vroom's own
+
+| Extension | Example | C | C++ |
+| --- | --- | --- | --- |
+| `requires` in every edition | `~Box() __requires(__is_trivially_destructible(T)) = default;` | no | yes |
+
+`__requires` means what `requires` means in C++20, and you can use it in C++17 too. No other compiler has it.

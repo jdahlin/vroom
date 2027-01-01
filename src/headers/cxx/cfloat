@@ -1,0 +1,4 @@
+// -*- C++ -*-
+// <cfloat>: <float.h> in namespace std.
+#pragma once
+#include <float.h>

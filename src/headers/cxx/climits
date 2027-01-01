@@ -1,0 +1,4 @@
+// -*- C++ -*-
+// <climits>: <limits.h> in namespace std.
+#pragma once
+#include <limits.h>
