@@ -1,4 +1,4 @@
 gcc: accept
 vcc: reject
 verdict: we-reject
-error: invalid lvalue in asm input for constraint 'm'
+error: fields must have a constant size: 'variable length array in structure' extension will never be supported
