@@ -12,6 +12,7 @@
 #define VCC_VROOM_COMPILE_H
 
 #include "codegen/link-unit.h"
+#include "vroom/header-boundary.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
 #include "vroom/stop.h"
@@ -30,6 +31,8 @@ struct CompileRun {
     /* what the front end made of the source at another time, to go on from:
        the source is not read (link-time.h) */
     codegen::LinkUnit *unit = nullptr;
+    /* where a C++ compile stops (header-boundary.h); null: nowhere */
+    HeaderBoundary *boundary = nullptr;
 };
 
 /* `shared_is_whole` becomes false when a bug of ours was met while something

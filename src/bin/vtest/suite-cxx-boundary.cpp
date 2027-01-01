@@ -1,5 +1,5 @@
 /*
- * The cxx-boundary suite: a C++ compile that stops at the boundary (driver::Environment::cxx_boundary,
+ * The cxx-boundary suite: a C++ compile that stops at the boundary (vroom/header-boundary.h,
  * doc/PLAN-header-sharing.md HS1) gives what the same command line gives without one.  Each test of
  * src/test/cxx/run that includes a header is compiled three times in this process, with its own #include
  * lines as the file P of `-include P`:
@@ -11,7 +11,7 @@
  * The three must agree in exit status and diagnostics, and the objects and depfiles byte for byte, at the
  * suite's level without and with -g (whose file name is the main file's).
  *
- * A stopped compile may instead say that it is not the plain one (Environment::cxx_boundary_missed: the
+ * A stopped compile may instead say that it is not the plain one (HeaderBoundary::missed: the
  * main file declares what a template definition made before the stop would have found).  A test says so
  * with `cxx-boundary: missed` in a comment; one that compiles and misses without it fails, and so does one
  * that has it and does not miss.
@@ -20,9 +20,10 @@
 #include "check-internal.h"
 #include "collect.h"
 #include "collector.h"
-#include "driver/driver.h"
 #include "port/fd.h"
 #include "port/tree.h"
+#include "vroom/header-boundary.h"
+#include "../v++/in-process.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,15 +53,18 @@ struct Renamed {
     bool missed = false;
 };
 
-void boundary(void *context, driver::BoundaryFiles *files)
+void reached(void *context, vroom::HeaderBoundary &boundary,
+             vroom::BoundaryStop &stop)
 {
     auto *renamed = static_cast<Renamed *>(context);
+    if (stop.has_ended)
+        return;
     renamed->calls++;
     if (!renamed->main_file)
         return;
-    files->main_file = renamed->main_file;
-    files->output_file = renamed->output_file;
-    files->depfile = renamed->depfile;
+    boundary.names.source = renamed->main_file;
+    boundary.names.output = renamed->output_file;
+    boundary.names.depfile = renamed->depfile;
 }
 
 struct Compiled {
@@ -83,21 +87,17 @@ Compiled compile(const common::vector<const char *> &flags, const char *main,
     }
     if (ftruncate(scratch_err, 0) == 0)
         port::file_seek(scratch_err, 0, SEEK_SET);
-    common::vector<char *> argv;
-    argv.push_back(const_cast<char *>("v++"));
+    common::vector<const char *> argv;
+    argv.push_back("v++");
     for (const char *flag : flags)
-        argv.push_back(const_cast<char *>(flag));
+        argv.push_back(flag);
     for (const char *word : {"-c", main, "-o", output, "-MF", depfile})
-        argv.push_back(const_cast<char *>(word));
-    driver::Environment e = {.cwd = nullptr,
-                             .outfd = 1,
-                             .errfd = scratch_err,
-                             .direct_output = true};
+        argv.push_back(word);
+    vroom::HeaderBoundary boundary = {.context = stop, .reached = reached};
+    vxx::TestPlace place = {.error = scratch_err};
     const char *written = output, *dependencies = depfile;
     if (stop) {
-        e.cxx_boundary = boundary;
-        e.cxx_boundary_context = stop;
-        e.cxx_boundary_missed = &stop->missed;
+        place.boundary = &boundary;
         if (stop->output_file) {
             written = stop->output_file;
             dependencies = stop->depfile;
@@ -107,7 +107,9 @@ Compiled compile(const common::vector<const char *> &flags, const char *main,
     remove(dependencies);
     Compiled made;
     made.status =
-        driver::job_run(static_cast<int>(argv.size()), argv.data(), &e);
+        vxx::words_run(static_cast<int>(argv.size()), argv.data(), place);
+    if (stop)
+        stop->missed = boundary.missed;
     size_t length = 0;
     made.diagnostics = bytes_of(scratch_err, &length);
     made.object = file_text(written, &made.object_length);

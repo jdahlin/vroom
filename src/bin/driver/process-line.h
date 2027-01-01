@@ -5,7 +5,7 @@
  * asked of the process in one place: arguments, environment, directory, clock,
  * registry, and what this build of vroom takes for its own target and headers.
  * Boundary: facts.  Which variable means what, and what @FILE is, the front
- * ends know.  vbuild has its commands from a graph and uses none of this.
+ * ends know.  A child of vbuild that compiles is such a process too.
  */
 #ifndef VCC_BIN_DRIVER_PROCESS_LINE_H
 #define VCC_BIN_DRIVER_PROCESS_LINE_H

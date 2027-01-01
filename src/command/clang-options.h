@@ -15,7 +15,7 @@
 
 #include "clang-features.h"
 #include "clang-reading.h"
-#include "make-quote.h"
+#include "command/make-quote.h"
 #include "text.h"
 
 namespace command::clang

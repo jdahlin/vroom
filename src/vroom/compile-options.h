@@ -50,6 +50,7 @@ struct PreprocessorSetup {
     /* what the source begins with, in place of a precompiled header; to be set
        before preprocessor_setup */
     HeaderLayers layers;
+    std::string_view first_lines; /* HeaderBoundary's; before it too */
     pp::Opts options = {};
     common::Buffer macros = {}; /* predefined, then the command's actions */
     size_t macros_size = 0;     /* of them, without the padding */

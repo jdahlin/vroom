@@ -1,6 +1,6 @@
 /*
  * prefix-fact.h: what a C++ compile tells of its -include files when the
- * unit may not include them itself (driver::Environment::cxx_prefix_watch;
+ * unit may not include them itself (vroom::HeaderBoundary::watch;
  * doc/PLAN-header-sharing.md, I2 and I3).  What it means
  * for the compile's result is the caller's to decide.
  *

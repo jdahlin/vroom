@@ -47,7 +47,7 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    which is read again behind its guard, one that does not compile there.
 3. `boundary-server.cpp` runs the group's command with that file as `-include`.  The front end
    analyses it and calls back before it opens the main file
-   (`driver::Environment::cxx_boundary`).  The server then reads jobs from a socket and forks for
+   (`vroom/header-boundary.h`).  The server then reads jobs from a socket and forks for
    each; the child takes the job's names and `-D` differences and goes on with the compile.
 4. In the child `unit-watch.cpp` holds what the front end tells against the rules below.  The
    first that does not hold ends the child.

@@ -2,7 +2,7 @@
 // (doc/PLAN-header-sharing.md, HS3).
 //
 // `vbuild --compile-server SECONDS COMPILER ARGS` runs one compile of a group as far
-// as the boundary (driver::Environment::cxx_boundary: the -include files are
+// as the boundary (vroom/header-boundary.h: the -include files are
 // analysed, the main file is not entered) and stays there.  For each job
 // vbuild sends it, it forks; the child takes the job's names and goes on
 // into the compile.  The process has one thread, and vbuild, which has many,
@@ -58,9 +58,14 @@
 #include <unordered_set>
 #include <vector>
 
-#include "driver/driver.h"
+#include "../driver/process-line.h"
+#include "../v++/program.h"
+#include "command/make-quote.h"
 #include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/owned.h"
+#include "frontend/lex/lex.h"
+#include "port/resources.h"
+#include "vroom/header-boundary.h"
 
 extern char **environ;
 
@@ -116,10 +121,11 @@ struct Server {
     int printed = -1;
     std::vector<FileState> read;
     std::vector<AbsentFrom> absent;
-    bool missed = false;
+    vroom::HeaderBoundary boundary;
     // in a child: where its record goes, and its job's names
     int record = -1;
     std::vector<std::string> names;
+    std::string_view depfile_target; // of the names
     // added: the -include file is not the command's
     std::string added_file; // its path
     bool added = false;
@@ -136,7 +142,7 @@ void tell_record(int status, const char *why = "", const char *what = "")
     getrusage(RUSAGE_SELF, &used);
     ChildRecord record = {
         .status = status,
-        .missed = server.missed,
+        .missed = server.boundary.missed,
         .cpu_ms =
             (int64_t(used.ru_utime.tv_sec) + used.ru_stime.tv_sec) * 1000 +
             (used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1000,
@@ -165,7 +171,7 @@ void tell_record(int status, const char *why = "", const char *what = "")
 // ends: what it wrote is removed by vbuild
 void unit_missed(const char *why, const char *what)
 {
-    server.missed = true;
+    server.boundary.missed = true;
     tell_record(1, why, what);
     _exit(1);
 }
@@ -239,12 +245,12 @@ bool still_absent()
     return true;
 }
 
-void note_absent(const driver::BoundaryFiles *files)
+void note_absent(const vroom::BoundaryStop &stop)
 {
     std::unordered_map<std::string, size_t> of;
     std::unordered_set<std::string> known;
-    for (size_t i = 0; i < files->absent_count; i++) {
-        std::string path = files->absent[i];
+    for (const char *name : stop.absent) {
+        std::string path = name;
         if (!known.insert(path).second)
             continue;
         size_t slash = path.rfind('/');
@@ -349,27 +355,20 @@ bool receive(Request *request, bool waits)
     return true;
 }
 
-const char *name_or_none(const std::string &name)
-{
-    if (name.empty())
-        return nullptr;
-    return name.c_str();
-}
-
 // The lines of the command's own -include files, and of the header that its
 // -include-pch was made from: all but the added file's, which is the last
-std::string own_include_lines(const std::string &all)
+std::string own_include_lines(std::string_view all)
 {
-    size_t last =
-        all.size() < 2 ? std::string::npos : all.rfind('\n', all.size() - 2);
-    if (last == std::string::npos)
+    size_t last = all.size() < 2 ? std::string_view::npos
+                                 : all.rfind('\n', all.size() - 2);
+    if (last == std::string_view::npos)
         return std::string();
-    return all.substr(0, last + 1);
+    return std::string(all.substr(0, last + 1));
 }
 
 // A child, from the fork on: the job's output is its own, with what the
 // compile printed so far
-void become_job(Request &request, driver::BoundaryFiles *files)
+void become_job(Request &request, vroom::BoundaryStop &stop)
 {
     signal(SIGCHLD, SIG_DFL);
     alarm(server.time_limit);
@@ -399,78 +398,81 @@ void become_job(Request &request, driver::BoundaryFiles *files)
     (void)port::file_write_all(
         server.record, reinterpret_cast<const char *>(&self), sizeof self);
     server.names = std::move(request.names);
-    files->main_file = server.names[0].c_str();
-    files->output_file = name_or_none(server.names[1]);
-    files->depfile = name_or_none(server.names[2]);
-    files->depfile_target = name_or_none(server.names[3]);
+    server.depfile_target = server.names[3];
+    server.boundary.names = {.source = server.names[0],
+                             .output = server.names[1],
+                             .depfile = server.names[2],
+                             .depfile_targets = {&server.depfile_target,
+                                                 &server.depfile_target + 1}};
     if (server.added)
-        server.names[4] += own_include_lines(files->includes);
-    files->definitions = name_or_none(server.names[4]);
+        server.names[4] += own_include_lines(stop.includes);
+    if (!server.names[4].empty())
+        stop.definitions = server.names[4].c_str();
 }
 
-// argv: vbuild --compile-server SECONDS COMPILER ARGS; the requests come on
-// descriptor 0
-// The added file does not compile: vbuild is told the lines of it that the
-// errors come from (choose-prefix.cpp, drop_prefix_lines)
-// The driver ends the process after a fatal error, so this is run at exit.
-static void tell_lines_in_error()
+// The line of the added file that a message comes from: its own, or that of
+// the #include that leads to it; 0 when it is none
+int line_of_added(const vroom::Diagnostic &message)
 {
-    const std::string &added = server.added_file;
-    if (server.record >= 0 || added.empty())
-        return;
-    std::string printed(
-        size_t(std::max<off_t>(lseek(server.printed, 0, SEEK_END), 0)), '\0');
-    ssize_t n = pread(server.printed, printed.data(), printed.size(), 0);
-    if (n < 0)
-        return;
-    // (a warning too: a compile without the file may not print it)
+    if (message.location.path == server.added_file)
+        return int(message.location.line);
+    for (const vroom::SourceLocation &from : message.included_from)
+        if (from.path == server.added_file)
+            return int(from.line);
+    return 0;
+}
+
+// The added file does not compile: vbuild is told the lines of it that the
+// errors come from (choose-prefix.cpp, drop_prefix_lines).  A warning too: a
+// compile without the file may not print it
+void tell_lines_in_error(const vroom::Diagnostics &messages)
+{
     LinesInError lines;
-    size_t report = 0;
-    while (lines.count < std::size(lines.line)) {
-        report = std::min(printed.find("error:", report),
-                          printed.find("warning:", report));
-        if (report == std::string::npos)
-            break;
-        size_t at = printed.rfind(added + ":", report);
-        report++;
-        if (at == std::string::npos)
+    for (const vroom::Diagnostic &message : messages.all()) {
+        if (message.severity < vroom::Severity::Warning ||
+            lines.count == std::size(lines.line))
             continue;
-        int line = std::atoi(printed.c_str() + at + added.size() + 1);
-        if (lines.count == 0 || lines.line[lines.count - 1] != line)
+        const int line = line_of_added(message);
+        if (line && (lines.count == 0 || lines.line[lines.count - 1] != line))
             lines.line[lines.count++] = line;
     }
     if (lines.count > 0)
         (void)!send(0, &lines, sizeof lines, MSG_NOSIGNAL);
 }
 
-// driver::Environment::cxx_boundary.  In the server it returns never; in a
+// vroom::HeaderBoundary::reached.  In the server it returns never; in a
 // child, once, with the job's names
-void at_boundary(void *, driver::BoundaryFiles *files)
+void at_boundary(void *, vroom::HeaderBoundary &boundary,
+                 vroom::BoundaryStop &stop)
 {
+    if (stop.has_ended) {
+        tell_lines_in_error(stop.diagnostics);
+        _exit(3);
+    }
     // (a thread would not be in the child: the compile has none here, and
     // this keeps it so)
-    if (server.missed || thread_count() != 1)
+    if (boundary.missed || thread_count() != 1)
         _exit(3);
     // (what an added file's compile printed, a compile without it does not
     // print: a warning in a file the unit may not include)
-    if (server.added && lseek(server.printed, 0, SEEK_END) != 0) {
-        tell_lines_in_error();
+    if (server.added && (!stop.diagnostics.all().empty() ||
+                         lseek(server.printed, 0, SEEK_END) != 0)) {
+        tell_lines_in_error(stop.diagnostics);
         _exit(3);
     }
-    for (size_t i = 0; i < files->read_count; i++) {
+    for (const char *name : stop.read) {
         FileState state;
         // written since the compile began: which of its texts was read is
         // not known
-        if (!state_of(files->read[i], &state) ||
-            !before(state.modified, server.began) ||
+        if (!state_of(name, &state) || !before(state.modified, server.began) ||
             !before(state.changed, server.began))
             _exit(3);
         server.read.push_back(state);
     }
     // (none read: not told, and nothing would be seen to change)
-    if (files->read_count == 0)
+    if (stop.read.empty())
         _exit(3);
-    note_absent(files);
+    note_absent(stop);
     alarm(0);
     std::fflush(nullptr);
     // (what each child would do again, and copy pages for)
@@ -499,7 +501,7 @@ void at_boundary(void *, driver::BoundaryFiles *files)
                     close(waiting[j].output);
                     close(waiting[j].record);
                 }
-                become_job(request, files);
+                become_job(request, stop);
                 return;
             }
             close(request.output);
@@ -510,13 +512,12 @@ void at_boundary(void *, driver::BoundaryFiles *files)
 
 } // namespace
 
+// argv: vbuild --compile-server SECONDS COMPILER ARGS; the requests come on
+// descriptor 0
 int compile_server(int argc, char **argv)
 {
-    driver::Environment env{};
-    env.outfd = 1;
-    env.errfd = 2;
-    env.cxx_boundary = at_boundary;
-    env.cxx_boundary_missed = &server.missed;
+    port::stack_limit_raise(compile_stack);
+    server.boundary.reached = at_boundary;
     // --compile-server SECONDS COMPILER ARGS
     // --compile-server-added SECONDS FILE COMPILER ARGS
     // --compile-server-imports SECONDS LINES COMPILER ARGS
@@ -528,13 +529,12 @@ int compile_server(int argc, char **argv)
     if (std::strcmp(argv[1], "--compile-server-added") == 0 && argc > 4) {
         added = argv[3];
         server.added_file = added;
-        std::atexit(tell_lines_in_error);
         first = 4;
         server.added = true;
-        env.cxx_prefix_watch = unit_watch(unit_missed);
+        server.boundary.watch = unit_watch(unit_missed);
     }
     if (std::strcmp(argv[1], "--compile-server-imports") == 0 && argc > 4) {
-        env.cxx_first_lines = argv[3];
+        server.boundary.first_lines = argv[3];
         first = 4;
     }
     std::vector<std::string> args;
@@ -555,7 +555,7 @@ int compile_server(int argc, char **argv)
     dup2(server.printed, 1);
     dup2(server.printed, 2);
     // (nor in a child: most files it includes are read here)
-    driver::read_ahead_set(false);
+    lex::file_prefetch_set(false);
     clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
     // A freshly chosen prefix can still be in this clock tick. Wait at
     // most one tick before reading it, keeping the strict ctime check
@@ -570,7 +570,9 @@ int compile_server(int argc, char **argv)
             clock_gettime(CLOCK_REALTIME_COARSE, &server.began);
         }
     }
-    int status = driver::job_run(int(args.size()), a.data(), &env);
+    driver::ProcessLine process;
+    driver::process_line_read(int(args.size()), a.data(), process);
+    int status = vxx::program_run(process.line, {.boundary = &server.boundary});
     // (a compile that did not get to the boundary, or is not one that has
     // one: nothing to share)
     if (server.record < 0)
@@ -679,7 +681,8 @@ bool shared_compile_key(const std::vector<std::string> &argv,
     job->own_includes = job->added && includes;
     size_t mains = 0;
     std::string defined, value;
-    std::array<char, 4096> target = {};
+    vroom::Storage quoted;
+    std::string target;
     for (size_t i = 0; i < argv.size(); i++) {
         const std::string &word = argv[i];
         if (!word.empty() && word[0] == '@')
@@ -699,8 +702,11 @@ bool shared_compile_key(const std::vector<std::string> &argv,
         if (word == "-MT" || word == "-MQ") {
             if (i + 1 >= argv.size())
                 return false;
-            driver::depfile_target_add(target.data(), target.size(),
-                                       argv[++i].c_str(), word == "-MQ");
+            const std::string &name = argv[++i];
+            if (!target.empty())
+                target += ' ';
+            target += word == "-MQ" ? command::make_quote(quoted, name)
+                                    : std::string_view(name);
             *key += '\0' + word;
             continue;
         }
@@ -732,10 +738,10 @@ bool shared_compile_key(const std::vector<std::string> &argv,
     // (the driver names a depfile after the output, before the boundary)
     if (depends && job->depfile.empty())
         return false;
-    job->depfile_target = target.data();
+    job->depfile_target = target;
     // -MT's default: the output
     if (job->depfile_target.empty())
-        job->depfile_target = job->output;
+        job->depfile_target = command::make_quote(quoted, job->output);
     return true;
 }
 
