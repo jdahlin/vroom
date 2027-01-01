@@ -2,6 +2,7 @@
 #include <__v/base.h>
 #include <__v/new.h>
 #include <__v/stdexcept.h>
+#include <functional>
 #include <optional>
 #include <variant>
 
@@ -70,6 +71,15 @@ bad_variant_access::~bad_variant_access() noexcept = default;
 const char *bad_variant_access::what() const noexcept
 {
     return "bad variant access";
+}
+bad_function_call::~bad_function_call() noexcept = default;
+const char *bad_function_call::what() const noexcept
+{
+    return "bad_function_call";
+}
+void __throw_bad_function_call()
+{
+    throw bad_function_call();
 }
 void __throw_bad_optional_access()
 {
