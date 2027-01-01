@@ -328,25 +328,6 @@ static OperationValue truncated(common::UInt128 value, unsigned bits,
     return valued(kept_integer(static_cast<common::Int128>(magnitude), to));
 }
 
-/* the bits after the first that a value of the format has */
-static int fraction_bits(common::FloatFormat format)
-{
-    switch (format) {
-    case common::FloatFormat::Binary16:
-        return 10;
-    case common::FloatFormat::BFloat16:
-        return 7;
-    case common::FloatFormat::Binary32:
-        return 23;
-    case common::FloatFormat::Binary64:
-        return 52;
-    case common::FloatFormat::X87Extended:
-        return VSOFTFLOAT_X87_80;
-    default:
-        return 112;
-    }
-}
-
 /* [conv.fpint]/1 to a type of any width */
 OperationValue SourceReader::big_truncated(common::UInt128 value,
                                            FundamentalType to) const
@@ -365,8 +346,8 @@ OperationValue SourceReader::converted_value(ConstantValue value,
         if (is_big_integer(from) || is_big_integer(to)) {
             BigInteger number = big_integer_of(value, from);
             if (is_floating(to))
-                return valued(floating_value(
-                    number.to_binary128(fraction_bits(float_format(to))), to));
+                return valued(
+                    floating_value(number.to_float(float_format(to)), to));
             return valued(kept_big_integer(number, to));
         }
         common::Int128 number = integer_of(value, from);
@@ -385,8 +366,7 @@ OperationValue SourceReader::converted_value(ConstantValue value,
            nearest, as the targets' conversion instructions round (once,
            to the destination's format) */
         return valued(floating_value(
-            common::softfloat_of_integer_with_precision(
-                number, is_signed(from), fraction_bits(float_format(to))),
+            common::float_of_integer(float_format(to), number, is_signed(from)),
             to));
     }
     common::UInt128 held = binary128_of(value, from);
@@ -439,42 +419,21 @@ OperationValue SourceReader::big_binary(BinaryOperator op, ConstantValue left,
         return valued(static_cast<uint64_t>(
             common::integer_compare(*compared, true, order, 0)));
     }
-    BigInteger made;
-    switch (op) {
-    case BinaryOperator::ShiftLeft:
-    case BinaryOperator::ShiftRight: {
-        if (b.is_negative())
-            return faulted(OperationFault::ShiftCountNegative);
-        common::Int128 count = b.saturated();
-        if (count >= width(left_type))
-            return faulted(OperationFault::ShiftCountTooLarge);
-        if (op == BinaryOperator::ShiftRight)
-            made = a.shifted_right(static_cast<uint64_t>(count));
-        else
-            made = a.shifted_left(static_cast<uint64_t>(count));
-        /* [expr.shift]/2: never an overflow */
-        return valued(kept_big_integer(made, left_type));
-    }
-    case BinaryOperator::Divide:
-    case BinaryOperator::Remainder:
-        if (b.is_zero())
-            return faulted(OperationFault::DivisionByZero);
-        made = a.divided(b, op == BinaryOperator::Remainder);
-        break;
-    case BinaryOperator::Multiply:
-        made = a.times(b);
-        break;
-    case BinaryOperator::Add:
-        made = a.plus(b);
-        break;
-    case BinaryOperator::Subtract:
-        made = a.minus(b);
-        break;
-    default:
-        made = a.combined(op, b);
-        break;
-    }
+    bool shift =
+        op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight;
+    bool divides =
+        op == BinaryOperator::Divide || op == BinaryOperator::Remainder;
+    if (shift && b.is_negative())
+        return faulted(OperationFault::ShiftCountNegative);
+    if (shift && b.saturated() >= width(left_type))
+        return faulted(OperationFault::ShiftCountTooLarge);
+    if (divides && b.is_zero())
+        return faulted(OperationFault::DivisionByZero);
+    BigInteger made = a.operate(integer_operation(op), b);
     ConstantValue kept = kept_big_integer(made, left_type);
+    /* [expr.shift]/2: never an overflow */
+    if (shift)
+        return valued(kept);
     /* (/4: a % b of a quotient that is none of the type's, too) */
     if (op == BinaryOperator::Remainder)
         made = a.divided(b, false);
@@ -541,15 +500,10 @@ OperationValue SourceReader::binary_value(BinaryOperator op, ConstantValue left,
         return valued(value);
     BigInteger x = BigInteger::of(a, is_signed);
     BigInteger y = BigInteger::of(b, is_signed);
-    /* (the one quotient that overflows is -a's) */
-    BigInteger exact = x.negated();
-    if (op == BinaryOperator::Add)
-        exact = x.plus(y);
-    else if (op == BinaryOperator::Subtract)
-        exact = x.minus(y);
-    else if (op == BinaryOperator::Multiply)
-        exact = x.times(y);
-    return overflowed(value, exact);
+    /* (a remainder's: the quotient that overflows) */
+    if (op == BinaryOperator::Remainder)
+        op = BinaryOperator::Divide;
+    return overflowed(value, x.operate(integer_operation(op), y));
 }
 
 OperationValue SourceReader::unary_value(UnaryOperator op,

@@ -268,7 +268,7 @@ void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
     }
     if (is_big_integer(type)) {
         OwnedBuffer digits;
-        big_integer_of(value, type).append_decimal(digits);
+        big_integer_of(value, type).append_decimal(digits.get());
         out.append(digits.data(), digits.size());
         return;
     }

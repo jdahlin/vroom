@@ -7,6 +7,7 @@ module;
 #include <utility>
 #include <algorithm>
 #include <stdint.h>
+#include "frontend/record-placement.h"
 
 module cplusplus;
 

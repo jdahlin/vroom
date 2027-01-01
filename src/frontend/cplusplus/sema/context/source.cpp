@@ -948,19 +948,7 @@ BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
         base = 8;
     if (base == 16 || base == 2)
         digits.remove_prefix(2);
-    BigInteger radix = BigInteger::of(base, false);
-    BigInteger number;
-    for (char c : digits) {
-        if (c == '\'')
-            continue;
-        auto digit = static_cast<unsigned>(
-            common::hex_digit_value(static_cast<unsigned char>(c)));
-        /* (the suffix) */
-        if (digit >= base || (base == 10 && !(c >= '0' && c <= '9')))
-            break;
-        number = number.times(radix).plus(BigInteger::of(digit, false));
-    }
-    return number;
+    return BigInteger::of_digits(digits, base);
 }
 
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const

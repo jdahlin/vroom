@@ -248,9 +248,9 @@ static BigInteger reversed(const BigInteger &x, uint32_t width, uint32_t unit)
     BigInteger mask =
         BigInteger::power_of_two(unit).minus(BigInteger::of(1, false));
     for (uint32_t at = 0; at < width; at += unit)
-        made = made.shifted_left(unit).combined(
-            BinaryOperator::BitOr,
-            x.shifted_right(at).combined(BinaryOperator::BitAnd, mask));
+        made = made.shifted_left(unit).operate(
+            common::IntegerOperation::Or,
+            x.shifted_right(at).operate(common::IntegerOperation::And, mask));
     return made;
 }
 
@@ -321,8 +321,8 @@ Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
         uint64_t left = by.word(0);
         if (id == BuiltinId::RotateRight || id == BuiltinId::StdcRotateRight)
             left = (width - left) % width;
-        made = x.shifted_left(left).combined(BinaryOperator::BitOr,
-                                             x.shifted_right(width - left));
+        made = x.shifted_left(left).operate(common::IntegerOperation::Or,
+                                            x.shifted_right(width - left));
         break;
     }
     default:

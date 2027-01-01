@@ -52,6 +52,7 @@ extern "C++" {
 #include "port/sync.h"
 #include "common/int128.h"
 #include "common/format.h"
+#include "common/big-integer.h"
 #include "common/bigint.h"
 #include "frontend/atomic-builtins.h"
 #include "frontend/builtin-arguments.h"
@@ -803,10 +804,8 @@ uint32_t builtin_bit_count_bitint(Context *, BuiltinId, uint32_t, uint32_t,
                                   unsigned, uint32_t);
 bool bitint_conversion_is_exact(Context *, const Value *, AstQualifiedType,
                                 AstQualifiedType);
-void bitint_value_format(Context *c, const Value *v, AstQualifiedType from,
-                         common::Buffer *out);
-uint32_t bitint_node_new_words(Context *, const uint32_t *, AstQualifiedType,
-                               uint32_t);
+common::BigInteger constant_big_integer(Context *c, const Value *v,
+                                        AstQualifiedType t);
 uint32_t bitint_node_new_integer(Context *, I128, AstQualifiedType, uint32_t);
 uint32_t bitint_literal_parse(Context *, const char *, size_t, unsigned, bool,
                               uint32_t);

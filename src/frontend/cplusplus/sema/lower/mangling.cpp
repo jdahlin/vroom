@@ -1250,7 +1250,7 @@ void Mangler::expr_primary(Type of, ConstantValue held)
     if (is_big_integer(representation)) {
         BigInteger number = context.big_integer_of(held, representation);
         OwnedBuffer digits;
-        number.magnitude().append_decimal(digits);
+        number.magnitude().append_decimal(digits.get());
         writer.value_number(number.is_negative(), digits.data(), digits.size());
         writer.write(itanium::Terminal::EEnd);
         return;

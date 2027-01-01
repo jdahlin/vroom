@@ -433,7 +433,8 @@ Evaluated Evaluator::elementwise_wide(Expression at, Type type,
             reduces = BinaryOperator::BitOr;
         else if (op == VectorOperator::ReduceXor)
             reduces = BinaryOperator::BitXor;
-        return valued(context.kept_big_integer(x.combined(reduces, y), which));
+        return valued(context.kept_big_integer(
+            x.operate(integer_operation(reduces), y), which));
     default:
         break;
     }

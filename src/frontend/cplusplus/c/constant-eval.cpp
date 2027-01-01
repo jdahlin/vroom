@@ -223,7 +223,9 @@ bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
         return false;
     const common::FloatFormat format = constant_float_format(c, to);
     U128 q = 0;
-    if (v->kind == ValueKind::Integer) {
+    if (v->kind == ValueKind::Bitint) {
+        q = constant_big_integer(c, v, from).to_float(format);
+    } else if (v->kind == ValueKind::Integer) {
         q = common::float_of_integer(format, v->i, is_signed);
     } else {
         q = common::float_round(format, constant_float128_get(v, true));
@@ -843,13 +845,15 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
         } else {
             exact = constant_truncate(c, a.i, to) == a.i;
         }
-    } else if (type_is_float(c, to) &&
-               (a.kind == ValueKind::Integer || a.kind == ValueKind::Float)) {
+    } else if (type_is_float(c, to) && a.kind == ValueKind::Integer) {
+        exact = constant_big_integer(c, &a, from)
+                    .is_exact_in(constant_float_format(c, to));
+    } else if (type_is_float(c, to) && a.kind == ValueKind::Float) {
         uint32_t converted = conversion_apply(c, n, to);
 
         if (!constant_eval(c, converted, &b) || b.kind != ValueKind::Float)
             return;
-        U128 aq = constant_float128_get(&a, type_is_signed(c, from)),
+        U128 aq = constant_float128_get(&a, true),
              bq = constant_float128_get(&b, true);
 
         exact =
@@ -859,38 +863,15 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             !(aq & (static_cast<U128>(1) << 111)) &&
             type_kind(c, from) != type_kind(c, to))
             exact = false;
-        if (a.kind == ValueKind::Integer) {
-            U128 magnitude = type_is_signed(c, from) && a.i < 0
-                                 ? static_cast<U128>(0) - static_cast<U128>(a.i)
-                                 : static_cast<U128>(a.i);
-            unsigned bits = 128u - static_cast<unsigned>(
-                                       count_leading_zeros_128(magnitude, 128));
-            unsigned precision =
-                type_kind(c, to) == AstTypeKind::Float16    ? 11
-                : type_kind(c, to) == AstTypeKind::Bfloat16 ? 8
-                : type_kind(c, to) == AstTypeKind::Float    ? 24
-                : type_kind(c, to) == AstTypeKind::Double
-                    ? 53
-                    : static_cast<unsigned>(float_precision_bits(c, to)) + 1;
-
-            /* Converting back can saturate at an integer endpoint and conceal rounding. */
-            if (bits > precision &&
-                (magnitude &
-                 ((static_cast<U128>(1) << (bits - precision)) - 1)))
-                exact = false;
-        }
     }
     if (!exact) {
         common::OwnedBuffer value;
-        if (a.kind == ValueKind::Bitint)
-            bitint_value_format(c, &a, from, value.get());
-        else {
+        if (a.kind == ValueKind::Float) {
             std::array<char, 96> text;
-            if (a.kind == ValueKind::Integer)
-                format_i128(text.data(), text.size(), a.i);
-            else
-                snprintf(text.data(), text.size(), "%.9g", a.f);
+            snprintf(text.data(), text.size(), "%.9g", a.f);
             common::print(value.get(), text.data());
+        } else {
+            constant_big_integer(c, &a, from).append_decimal(value.get());
         }
         report_error(c, expression_location(c, n),
                      "constexpr initializer evaluates to %s which is not "

@@ -10,7 +10,6 @@
  */
 #pragma once
 
-#include "frontend/record-placement.h"
 #include "context.h"
 
 namespace cplusplus::sema
