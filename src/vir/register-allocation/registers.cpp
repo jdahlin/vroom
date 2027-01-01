@@ -254,7 +254,8 @@ static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
             break;
         vir::RegisterConstraint x = vir::alloc_fixed_registers(a, j);
         if (j >= end) {
-            if (start != v || j != ax.endp[held] || in->a != held ||
+            if (start != v || j != ax.endp[held] ||
+                alloc_tied_operand(f, *in) != held ||
                 !(x.flags & vir::VirConstraintFlagTied) ||
                 x.result != vir::VirRegisterNone ||
                 vir::alloc_value_class(f, j) != c)
@@ -388,7 +389,8 @@ int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
            hinted to (through block parameters), which the tied operand takes (eval_A's
            1.0 / d: d not in the returned xmm0) */
         const vir::Insn *next = &a->function->insns[ax.nu[v]];
-        if ((x.flags & vir::VirConstraintFlagTied) && next->a != v) {
+        if ((x.flags & vir::VirConstraintFlagTied) &&
+            alloc_tied_operand(a->function, *next) != v) {
             uint32_t want = ax.hint[ax.nu[v]];
 
             for (int k = 0;
