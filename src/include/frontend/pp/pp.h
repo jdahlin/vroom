@@ -229,20 +229,26 @@ struct PrefixWithin {
     uint32_t tokens = 0;    /* made so far */
     /* apart, as they are nothing to many files: */
     bool c_linkage = false;
-    uint64_t visibility = 0;  /* #pragma GCC visibility */
+    uint32_t linkages = 0;   /* the linkage-specifications open */
+    uint64_t visibility = 0; /* #pragma GCC visibility */
+    /* ... which is what there is without one */
+    bool is_shown = true;
     uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;
 };
-/* which of them the declarations of a file go by */
+/* which of them the declarations of a file go by; templates: has any, which
+   for the visibility of a specialization go by more (PrefixWithin::is_shown) */
 struct PrefixDeclares {
-    bool linkage, visibility;
+    bool linkage, visibility, templates;
 };
 struct PrefixAround {
     PrefixWithin (*within)(void *context);
-    /* ... of the tokens made since `tokens` */
-    PrefixDeclares (*declares)(void *context, uint32_t tokens);
+    /* ... of the tokens made since `tokens`, where `linkages` of the file's
+       own linkage-specifications were open */
+    PrefixDeclares (*declares)(void *context, uint32_t tokens,
+                               uint32_t linkages);
     void *context;
 };
 /* from prefix_track on */

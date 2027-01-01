@@ -57,7 +57,6 @@
 #include <cmath>
 #include <condition_variable>
 #include <coroutine>
-#include <csetjmp>
 #include <csignal>
 #include <cstdarg>
 #include <cstdio>
@@ -89,5 +88,6 @@
 #include <sstream>
 #include <streambuf>
 #include <thread>
+#include <csetjmp> // (after <pthread.h>, which has its own way to <bits/setjmp.h>)
 #include <typeindex>
 #include <valarray>

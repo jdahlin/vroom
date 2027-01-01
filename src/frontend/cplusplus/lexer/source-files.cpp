@@ -577,9 +577,10 @@ uint64_t SourceFiles::pragmas_hash() const
 
 uint64_t SourceFiles::visibility_hash() const
 {
-    uint64_t hash =
-        common::hash_combine(visibility_stack.size(),
-                             static_cast<uint64_t>(visibility_pragma.value));
+    /* (each word on its own: two equal small ones together are 0, as none) */
+    uint64_t hash = common::hash_combine(0, visibility_stack.size());
+    hash = common::hash_combine(hash,
+                                static_cast<uint64_t>(visibility_pragma.value));
     for (const VisibilityPragma &visibility : visibility_stack)
         hash =
             common::hash_combine(hash, static_cast<uint64_t>(visibility.value));

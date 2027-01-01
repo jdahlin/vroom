@@ -1,0 +1,147 @@
+what a C library's headers and who includes them do that changes nothing
+//--- all.h
+#include "integers.h"
+#include "signals.h"
+#include "lines.h"
+#include "generic.h"
+#include "within-c.h"
+#include "seeks.h"
+//--- integers.h
+#ifndef INTEGERS_H
+#define INTEGERS_H
+#if !defined(WANT_LIMITS)
+#define WANT_LIMITS
+#define WANT_LIMITS_DEFINED_HERE
+#endif
+typedef long integer;
+#ifdef WANT_LIMITS_DEFINED_HERE
+#undef WANT_LIMITS
+#undef WANT_LIMITS_DEFINED_HERE
+#endif
+#endif
+//--- lines.h
+#ifndef LINES_H
+#define LINES_H
+#if !defined(WANT_LINES)
+#define WANT_LINES
+#define WANT_LINES_DEFINED_HERE
+#endif
+#include "inner.h"
+#ifdef WANT_LINES_DEFINED_HERE
+#undef WANT_LINES
+#undef WANT_LINES_DEFINED_HERE
+#endif
+#endif
+//--- inner.h
+#pragma once
+#ifdef WANT_LINES
+typedef int line;
+#endif
+//--- signals.h
+#pragma once
+extern "C" {
+int signal_sent(int);
+#include "system.h"
+int signal_last(void);
+}
+//--- system.h
+#pragma once
+typedef int process;
+extern "C" {
+process parent(void);
+#include "deep.h"
+static inline process twice(process p) { return p * 2; }
+}
+//--- deep.h
+#pragma once
+extern "C" process deep(void);
+//--- generic.h
+#pragma once
+template <class T> __attribute__((noinline)) int generic(T) { return sizeof(T); }
+//--- defined.cpp
+// shared
+#define WANT_LIMITS
+#include "integers.h"
+#ifndef WANT_LIMITS
+#error the unit has it
+#endif
+#ifdef WANT_LIMITS_DEFINED_HERE
+#error
+#endif
+integer defined() { return 1; }
+//--- undefined.cpp
+// shared
+#include "integers.h"
+#ifdef WANT_LIMITS
+#error
+#endif
+integer undefined() { return 1; }
+//--- otherwise.cpp
+// missed
+#define WANT_LIMITS 1
+#include "integers.h"
+integer otherwise() { return WANT_LIMITS; }
+//--- read.cpp
+// missed: another file reads it in between
+#define WANT_LINES
+#include "lines.h"
+line read() { return 1; }
+//--- linkage.cpp
+// shared: system.h is in a linkage-specification of signals.h, and has its own
+#include "system.h"
+int linkage() { return parent() + twice(2) + deep(); }
+//--- shown.cpp
+// shared: the visibility is the one there is without it
+#pragma GCC visibility push(default)
+#include "system.h"
+#pragma GCC visibility pop
+int shown() { return parent() + twice(2); }
+//--- hidden.cpp
+// missed
+#pragma GCC visibility push(hidden)
+#include "system.h"
+#pragma GCC visibility pop
+int hidden() { return parent(); }
+//--- template.cpp
+// missed: an argument hides the function, but not with a visibility of its own
+#pragma GCC visibility push(default)
+#include "generic.h"
+#pragma GCC visibility pop
+struct __attribute__((visibility("hidden"))) Hidden {};
+int of_template() { return generic(Hidden()); }
+//--- c-linkage.cpp
+// missed
+extern "C" {
+#include "within-c.h"
+}
+int c_linkage() { return plain(1); }
+//--- within-c.h
+#pragma once
+int plain(int);
+//--- seeks.h
+#pragma once
+#ifndef STREAMS_H
+#define SEEK_FIRST 0
+#ifdef __cplusplus
+#define SEEK_LAST 2
+#endif
+#endif
+//--- streams.h
+#pragma once
+#define STREAMS_H
+#define SEEK_FIRST 0
+#define SEEK_LAST 2
+//--- seeks.cpp
+// shared: seeks.h would skip its lines, which define what there is
+#include "streams.h"
+#include "seeks.h"
+int seeks() { return SEEK_FIRST + SEEK_LAST; }
+//--- other-seeks.cpp
+// missed
+#define STREAMS_H
+#define SEEK_FIRST 0
+#include "seeks.h"
+#ifdef SEEK_LAST
+#error
+#endif
+int other_seeks() { return SEEK_FIRST; }

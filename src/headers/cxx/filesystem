@@ -680,7 +680,7 @@ enum class directory_options : unsigned char {
     skip_permission_denied = 2
 };
 // [bitmask.types]
-#define _VXX_BITMASK(_Tp)                                                      \
+#define _VXX_PATH_BITMASK(_Tp)                                                 \
     constexpr _Tp operator&(_Tp __x, _Tp __y) noexcept                         \
     {                                                                          \
         return static_cast<_Tp>(static_cast<unsigned>(__x) &                   \
@@ -712,11 +712,11 @@ enum class directory_options : unsigned char {
     {                                                                          \
         return __x = __x ^ __y;                                                \
     }
-_VXX_BITMASK(perms)
-_VXX_BITMASK(perm_options)
-_VXX_BITMASK(copy_options)
-_VXX_BITMASK(directory_options)
-#undef _VXX_BITMASK
+_VXX_PATH_BITMASK(perms)
+_VXX_PATH_BITMASK(perm_options)
+_VXX_PATH_BITMASK(copy_options)
+_VXX_PATH_BITMASK(directory_options)
+#undef _VXX_PATH_BITMASK
 
 // [fs.class.file.status]
 class file_status

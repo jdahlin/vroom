@@ -414,6 +414,7 @@ struct LeadingPart {
    or of an -include file (pp::PrefixWithin) */
 struct PrefixReached {
     const CompileOptions *options;
+    const cc::Options *generator;
     TokenStream &tokens;
     /* the braces open after the tokens below `counted`: each as what a
        declaration in them has of it */
@@ -475,10 +476,12 @@ struct PrefixReached {
                 braces.resize(braces.size() - 1);
         }
         uint32_t scope = LinkageCplusplus;
+        uint32_t linkages = 0;
         for (uint32_t open : braces) {
             scope = open;
             if (open >= Other)
                 break;
+            linkages++;
         }
         if (scope < Other && !between_declarations(made))
             scope = Other + made;
@@ -490,12 +493,24 @@ struct PrefixReached {
         uint32_t other = 0;
         if (scope >= Other)
             other = scope;
-        return {.in_effect =
-                    common::hash_combine(common::hash_combine(other, asked),
-                                         tokens.files.pragmas_hash()),
+        return {.in_effect = common::hash_combine(uint64_t{other} << 32 | asked,
+                                                  tokens.files.pragmas_hash()),
                 .tokens = made,
                 .c_linkage = scope == LinkageC,
-                .visibility = tokens.files.visibility_hash()};
+                .linkages = linkages,
+                .visibility = tokens.files.visibility_hash(),
+                .is_shown = shows_all(tokens.files.visibility_pragma.value)};
+    }
+    /* [ext.gnu] the value in effect is what a declaration has without one: of
+       a template's specialization this does not say all, whose arguments hide
+       it only without one */
+    /* (0: STV_DEFAULT) */
+    bool shows_all(PragmaVisibility value) const
+    {
+        return value == PragmaVisibility::None ||
+               (value == PragmaVisibility::Default &&
+                generator->default_visibility == 0 &&
+                !generator->inlines_hidden);
     }
     /* [dcl.link]/1: functions and variables have a language linkage.  A file
        has none for certain when it is typedefs, and classes and enumerations
@@ -514,11 +529,34 @@ struct PrefixReached {
                !tokens.spells(at, "mutable") && !tokens.spells(at, "do") &&
                !tokens.spells(at, "else");
     }
-    static bool has_linkage(const PrefixReached &reached, uint32_t from)
+    /* (what is in a linkage-specification of the file's own, of which `own`
+       are open at `from`, has that one's) */
+    static bool has_linkage(const PrefixReached &reached, uint32_t from,
+                            uint32_t own)
     {
         TokenStream &tokens = reached.tokens;
         const auto made = static_cast<uint32_t>(tokens.made());
         while (from < made) {
+            if (!own && from + 2 < made &&
+                tokens.spells(TokenIndex(from), "extern") &&
+                tokens[TokenIndex(from + 2)].op_or_punc ==
+                    PreprocessingOpOrPunc::LeftBrace) {
+                own = 1;
+                from += 3;
+            }
+            for (uint32_t braces = 0; own && from < made; from++) {
+                const PreprocessingOpOrPunc punctuator =
+                    tokens[TokenIndex(from)].op_or_punc;
+                if (punctuator == PreprocessingOpOrPunc::LeftBrace)
+                    braces++;
+                else if (punctuator == PreprocessingOpOrPunc::RightBrace &&
+                         braces)
+                    braces--;
+                else if (punctuator == PreprocessingOpOrPunc::RightBrace)
+                    own--;
+            }
+            if (from == made)
+                break;
             if (tokens.spells(TokenIndex(from), "__extension__")) {
                 from++;
                 continue;
@@ -581,11 +619,21 @@ struct PrefixReached {
         }
         return false;
     }
-    static pp::PrefixDeclares declares(void *context, uint32_t from)
+    static bool has_template(const PrefixReached &reached, uint32_t from)
+    {
+        const auto made = static_cast<uint32_t>(reached.tokens.made());
+        for (; from < made; from++)
+            if (reached.tokens.spells(TokenIndex(from), "template"))
+                return true;
+        return false;
+    }
+    static pp::PrefixDeclares declares(void *context, uint32_t from,
+                                       uint32_t linkages)
     {
         const auto &reached = *static_cast<PrefixReached *>(context);
-        return {.linkage = has_linkage(reached, from),
-                .visibility = has_visibility(reached, from)};
+        return {.linkage = has_linkage(reached, from, linkages),
+                .visibility = has_visibility(reached, from),
+                .templates = has_template(reached, from)};
     }
     uint32_t brace(uint32_t at)
     {
@@ -760,7 +808,7 @@ analyse_translation_unit(const CompileOptions *o, pp::Context *p,
          .spelling_limit = pp::option_spell_limit(p),
          .describes_types = co->debug != 0});
     LeadingPart leading = {.path = o->path};
-    PrefixReached reached = {.options = o, .tokens = tokens};
+    PrefixReached reached = {.options = o, .generator = co, .tokens = tokens};
     if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,
                                      analysis, leading, reached))
         return 1;

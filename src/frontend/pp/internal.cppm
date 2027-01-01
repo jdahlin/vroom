@@ -857,6 +857,14 @@ struct PrefixMacroRead {
        `#endif`): the condition's value changes nothing but whether those
        lines run */
     bool defines_only;
+    /* ... and of a second macro, the mark by which the record undefines both
+       again (`#if !defined(X)`, `#define X`, `#define X_DEFINED_HERE`,
+       `#endif`; prefix_read_is_undone).  0: none */
+    uint32_t mark;
+    /* read by an `#ifndef` whose one group is nothing but #defines, of the
+       names from PrefixState::group_names[group - 1] on (<unistd.h>'s
+       SEEK_SET, without <stdio.h>).  0: another condition */
+    uint32_t group;
     /* read by the #ifndef of a PrefixDeclaredOnce */
     bool declares_once;
 };
@@ -895,6 +903,7 @@ template <typename T>
 using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
     uint32_t tokens_seen; /* by prefix_declares */
+    uint32_t linkages_seen; /* PrefixWithin::linkages there */
     /* a file whose path was named, and is another to the unit; or null */
     const char *path_misread;
     pp::PermanentVector<pp::PrefixFile> files;
@@ -920,6 +929,12 @@ struct PrefixState {
     /* X while the condition of its #ifndef is evaluated, and until its
        group's #define; 0: none */
     uint32_t condition_declares, group_declares;
+    uint32_t condition_mark;  /* PrefixMacroRead::mark */
+    uint32_t condition_group; /* PrefixMacroRead::group */
+    /* each group's, and a 0 */
+    common::vector<uint32_t, common::RegionAllocator> group_names;
+    /* a macro of the unit's that the record being shown leaves alone */
+    common::vector<uint32_t, common::RegionAllocator> kept;
     uint32_t shown_count, visit_serial;
     /* by record and step (PrefixFile::orders + step): the unit reaches the
        text between two #include lines of the record as its n-th such, 0 not */
