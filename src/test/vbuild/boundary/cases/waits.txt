@@ -1,0 +1,44 @@
+the body of a template that nothing instantiates, with names of a file that the unit does not have
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+namespace n {
+template <class T> struct Limit {
+    static constexpr int most = 1;
+};
+template <class T> int made(T);
+struct Plain {};
+typedef int Number;
+template <class T> int size(T);
+} // namespace n
+struct Outer {};
+//--- b.h
+#pragma once
+// (a local variable may have the name of a template)
+template <class T> int unused(T x) {
+    int size = x;
+    return size;
+}
+//--- u1.cpp
+// failed
+template <class T> int f(T) { return n::Limit<T>::most; }
+//--- u2.cpp
+// failed
+template <class T> int f(T x) { return n::made<T>(x); }
+//--- u3.cpp
+// missed
+template <class T> int f(T x) { Outer o; return 0; }
+//--- u4.cpp
+// failed
+template <class T> int f(T x) { return static_cast<n::Number>(x); }
+//--- u5.cpp
+// shared
+#include "b.h"
+int f() { return 0; }
+//--- u6.cpp
+// shared
+#include "a.h"
+template <class T> int f(T x) { return n::Limit<T>::most + n::made<T>(x); }
+int g() { return 0; }

@@ -49,7 +49,7 @@ namespace
 {
 
 /* the images of a directory together: the oldest go when there are more */
-constexpr uint64_t directory_limit = uint64_t{2} << 30;
+constexpr uint64_t directory_limit = uint64_t{5} << 30;
 /* the library's header that includes all others, by its directory */
 constexpr std::string_view all_headers = "/__v/all.h";
 

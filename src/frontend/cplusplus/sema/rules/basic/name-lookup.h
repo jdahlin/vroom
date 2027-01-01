@@ -154,6 +154,10 @@ class NameLookup
        another name hides there too */
     Optional<Declaration> considered(Scope region, Name name) const;
     bool declared_inline(Scope region, Name name) const;
+    /* prefix-fact.h: the parse of `written`, a body that is not analysed
+       yet and may never be, went by what its names are: told of those that
+       are a type, a template or a namespace */
+    void tell_parsed(SyntaxElement written);
 
   private:
     void tell_brought(const LookupResult &found, Name name) const;
