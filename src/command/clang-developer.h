@@ -56,6 +56,11 @@ static void no_library_image(Reading &reading, const Argument & /*argument*/)
     reading.command.image_directory = "";
 }
 
+static void library_image_missed(Reading &reading,
+                                 const Argument & /*argument*/)
+{
+    reading.command.is_image_missed = true;
+}
 static void library_image_told(Reading &reading, const Argument & /*argument*/)
 {
     reading.command.is_image_told = true;
@@ -160,6 +165,8 @@ static constexpr OptionTable developer_features(
         Row::flag("no-std-image", no_library_image, "Read it from its headers"),
         Row::flag("std-image-told", library_image_told,
                   "Say why a compile has no image"),
+        Row::flag("std-image-missed", library_image_missed,
+                  "(given by v++ to itself: there is none for this compile)"),
         Row::flag("vcc-time", show_time, "Show what the command took"),
         Row::equals("vcc-threads", threads, "N", "Let a job use N threads"),
         Row::equals("vcc-fail-walk",

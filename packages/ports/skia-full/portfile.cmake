@@ -27,6 +27,35 @@ foreach(name brotli delaunator-cpp dng_sdk egl-registry expat freetype harfbuzz 
     file(RENAME "${external}" "${externals}/${name}")
 endforeach()
 
+# (-stdlib=vroom's headers bring few others: what these files use and do not include)
+foreach(forgotten
+        "experimental/filterfuzz/filterfuzz.cpp cstdio"
+        "experimental/filterfuzz/filterfuzz.cpp cstdlib"
+        "modules/skparagraph/slides/ParagraphSlide.cpp cstdlib"
+        "src/core/SkVx.h limits"
+        "tests/graphite/precompile/PaintParamsKeyTest.cpp ctime"
+        "third_party/externals/icu/source/common/lstmbe.cpp cmath"
+        "third_party/externals/libjxl/lib/jxl/memory_manager_internal.cc algorithm"
+        "third_party/externals/partition_alloc/src/partition_alloc/partition_alloc_base/strings/stringprintf.h cstddef"
+        "third_party/externals/perfetto/sdk/perfetto.cc cstdio"
+        "third_party/externals/perfetto/sdk/perfetto.h algorithm"
+        "third_party/externals/piex/src/piex_types.h cstddef"
+        "third_party/externals/piex/src/tiff_directory/tiff_directory.h cstddef"
+        "third_party/externals/spirv-tools/source/opt/def_use_manager.cpp cstdio"
+        "third_party/externals/spirv-tools/source/opt/loop_dependence.cpp cstdlib"
+        "third_party/externals/spirv-tools/source/opt/loop_descriptor.cpp cstdlib"
+        "third_party/externals/spirv-tools/source/util/bit_vector.cpp algorithm"
+        "third_party/externals/spirv-tools/source/util/bit_vector.cpp cstddef"
+        "tools/skqp/src/skqp_main.cpp cstdlib"
+        "tools/skslc/ProcessWorklist.cpp cstdio"
+)
+    string(REPLACE " " ";" forgotten "${forgotten}")
+    list(GET forgotten 0 file)
+    list(GET forgotten 1 header)
+    file(READ "${SOURCE_PATH}/${file}" text)
+    file(WRITE "${SOURCE_PATH}/${file}" "#include <${header}>\n${text}")
+endforeach()
+
 if(DEFINED ENV{VCC_BUILD})
     set(vcc_bin "$ENV{VCC_BUILD}")
 else()

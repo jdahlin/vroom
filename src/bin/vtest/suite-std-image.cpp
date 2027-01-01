@@ -43,6 +43,7 @@ constexpr bool has_sanitizer = false;
 struct Program {
     char *source = nullptr;
     char *standard = nullptr;
+    bool is_refused = false; /* (cxx-library's `// refused TEXT`) */
 };
 
 struct ImageSuite {
@@ -124,7 +125,7 @@ char *judge_program(const Program &program, size_t index)
         compile(words, program.source,
                 text_format("%s/%zu-alone.o", suite.scratch, index));
     /* (the newest edition has every program) */
-    if (alone.status && strstr(program.standard, "26"))
+    if (alone.status && !program.is_refused && strstr(program.standard, "26"))
         return text_format("it does not compile: %s",
                            text_or_empty(alone.messages));
     words.push_back(image);
@@ -232,6 +233,35 @@ char *judge_not_included()
     if (!strstr(text_or_empty(told.messages), "image: not used: "))
         return text_format("it does not say so: %s",
                            text_or_empty(told.messages));
+    return nullptr;
+}
+
+/* a unit that is another one with an image is not tried twice, until its source
+   is another file */
+char *judge_missed_before()
+{
+    const char *const text = "#include <cstdint>\n"
+                             "const char *t() { return __TIME__; }\n"
+                             "int g() { return 2; }\n";
+    const Place place = place_make("image-missed-before", text);
+    Words words;
+    words.push_back(place.option);
+    words.push_back("-fstd-image-told");
+    const char *const before = "image: not used: missed before";
+    const Compiled first = compile(words, place.source, place.object);
+    if (first.status || strstr(text_or_empty(first.messages), before) ||
+        !strstr(text_or_empty(first.messages), "image: not used: "))
+        return text_format("the first time: %s", text_or_empty(first.messages));
+    const Compiled second = compile(words, place.source, place.object);
+    if (second.status || !strstr(text_or_empty(second.messages), before))
+        return text_format("the second time: %s",
+                           text_or_empty(second.messages));
+    const Place other =
+        place_make("image-missed-before", "#include <cstdint>\n"
+                                          "int g() { return 2; }\n");
+    const Compiled third = compile(words, other.source, other.object);
+    if (third.status || strstr(text_or_empty(third.messages), "not used"))
+        return text_format("another source: %s", text_or_empty(third.messages));
     return nullptr;
 }
 
@@ -347,6 +377,7 @@ struct FileCase {
 constexpr std::array file_cases = {
     FileCase{.name = "image-all-headers", .judge = judge_all_headers},
     FileCase{.name = "image-used", .judge = judge_used},
+    FileCase{.name = "image-missed-before", .judge = judge_missed_before},
     FileCase{.name = "image-not-included", .judge = judge_not_included},
     FileCase{.name = "image-debug", .judge = judge_debug},
     FileCase{.name = "image-new-header", .judge = judge_new_header},
@@ -390,13 +421,18 @@ int run_std_image(const Host &h, const Options &o)
     const std::array<const char *, 1> suffixes = {".cpp"};
     common::vector<char *> files;
     files_below(suite.programs, suffixes.data(), suffixes.size(), &files);
-    for (const char *file : files)
+    for (const char *file : files) {
+        char *source = text_format("%s/%s", suite.programs, file);
+        const char *text = file_text(source, nullptr);
+        const bool is_refused = text && strstr(text, "// refused ");
         for (const int edition : {20, 26}) {
             collector.test(text_format("%s c++%d", file, edition));
             suite.cases.push_back(
-                {.source = text_format("%s/%s", suite.programs, file),
-                 .standard = text_format("-std=c++%d", edition)});
+                {.source = source,
+                 .standard = text_format("-std=c++%d", edition),
+                 .is_refused = is_refused});
         }
+    }
     for (const FileCase &one : file_cases)
         collector.test(one.name);
     return collector_run("std-image", collector, judge, nullptr, o, true);

@@ -26,6 +26,7 @@ frontend/ codegen/ as/ ld/
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
 | `header-boundary.h` | a C++ compile stops behind its `-include` files, and another source goes on from there (`vbuild --share-headers`) | the stop alone; who may share is the caller's | written |
+| `header-image.h` | vroom's C++ library analysed once and kept in a file (`-fstd-image`) | the same object and messages as without; else the command begins again | written |
 | `executor.h` | many compiles of a session at once | knows no graph or priority | written |
 | `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis | written |
 | `kept.h` | a list of values that own something | add and look | written |
@@ -79,7 +80,9 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 | `compile-options`, `generator-options` | the job in the options of the preprocessor, front ends and code generator; all typed, none is written as a word (C++: `cplusplus::FrontEndOptions`; warnings: `diag::WarningChoice`, which everyone shares) |
 | `diagnostic-collect` | the engine's records, and what the other layers give to a `common::MessageSink`, as `Diagnostics` |
 | `depfile` | make's rule |
-| `forgotten-headers` | the standard headers that a unit uses and does not include; `compile` tries again with them |
+| `forgotten-headers` | the standard headers of names that were not found; `compile` tells them |
+| `image-run` | a compile by an image of the C++ library (`header-image.h`): made, mapped, or given up and begun again |
+| `unit-watch` | the rules that say whether a unit behind shared headers is the one that is compiled alone (vbuild's, and the image's) |
 | `output-files` | all files of a job, or none |
 | `job-boundary` | where a layer that gives up lands, and its last words; the link's too |
 | `scratch-file` | a file for a layer that can only write to one |

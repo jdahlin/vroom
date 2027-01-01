@@ -329,6 +329,7 @@ int program_run(const command::CommandLine &line, const Runner &runner)
     } else if (status == Status::Ok) {
         vroom::HeaderImage image = {.directory = parsed.image_directory,
                                     .is_told = parsed.is_image_told,
+                                    .is_missed = parsed.is_image_missed,
                                     .again = runner.again,
                                     .context = runner.again_context};
         /* (what was said already would be said twice) */

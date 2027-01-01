@@ -18,5 +18,9 @@ namespace vroom
 [[nodiscard]] bool image_compile(const CompileJob &job, const CompileRun &how,
                                  CompileResult &result);
 
+/* the job was compiled without one, by HeaderImage::again: the next time it is
+   not tried (a job that failed is, once it is mended) */
+void image_missed_keep(const HeaderImage &image);
+
 } // namespace vroom
 #endif

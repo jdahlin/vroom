@@ -557,14 +557,14 @@ class path::iterator
     iterator operator++(int)
     {
         iterator __old(*this);
-        ++*this;
+        operator++();
         return __old;
     }
     iterator &operator--();
     iterator operator--(int)
     {
         iterator __old(*this);
-        --*this;
+        operator--();
         return __old;
     }
     friend bool operator==(const iterator &__x, const iterator &__y) noexcept
@@ -1176,7 +1176,7 @@ class __old_entry
     __old_entry operator++(int)                                                \
     {                                                                          \
         __old_entry __old(**this);                                             \
-        ++*this;                                                               \
+        operator++();                                                               \
         return __old;                                                          \
     }                                                                          \
     _Tp &increment(error_code &__e)                                            \

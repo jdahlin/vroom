@@ -393,10 +393,19 @@ class UnitWatch final : public cplusplus::PrefixWatch
     {
         common::Owned<common::vector<Placed>> placed;
         placed.reserve(count);
-        for (uint32_t i = 0; i < count; i++)
-            if (Place at = place(entities[i]);
-                at.first != UINT64_MAX || is_named(entities[i]))
-                placed.push_back({.first = at, .second = i});
+        // The unit's own have the order they were made in, which is not always
+        // that of their places: a variable that a function's body declares has
+        // the place of its definition, behind what comes between
+        Place next = {.first = UINT64_MAX, .second = no_token};
+        for (uint32_t i = count; i-- > 0;) {
+            Place at = place(entities[i]);
+            if (at.first == UINT64_MAX && !is_named(entities[i]))
+                continue;
+            if (entities[i].token != no_token &&
+                section(entities[i].token) == UINT64_MAX)
+                next = at = std::min(at, next);
+            placed.push_back({.first = at, .second = i});
+        }
         put_in_order(placed, order);
         return (placed.size());
     }

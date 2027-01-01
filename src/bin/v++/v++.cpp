@@ -26,12 +26,12 @@
 namespace vxx
 {
 
-/* the command begun again, without an image of the library: what it was given
-   and the option that says so */
 struct Command {
     int count;
     char **arguments;
 };
+
+/* ... again, without an image of the library */
 [[noreturn]] static void command_again(void *context, std::string_view why)
 {
 #ifdef __linux__
@@ -43,8 +43,8 @@ struct Command {
         is_told =
             is_told || std::string_view(words.back()) == "-fstd-image-told";
     }
-    std::array<char, 16> without = std::to_array("-fno-std-image\0");
-    words.push_back(without.data());
+    std::array<char, 19> missed = std::to_array("-fstd-image-missed");
+    words.push_back(missed.data());
     words.push_back(nullptr);
     if (is_told) {
         (void)fprintf(stderr, "image: not used: %.*s\n",

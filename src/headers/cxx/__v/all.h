@@ -57,6 +57,8 @@
 #include <cmath>
 #include <condition_variable>
 #include <coroutine>
+#include <pthread.h> // (before what shares its parts: <bits/setjmp.h>, and <signal.h>, which defines sigmask)
+#include <csetjmp>
 #include <csignal>
 #include <cstdarg>
 #include <cstdio>
@@ -88,6 +90,5 @@
 #include <sstream>
 #include <streambuf>
 #include <thread>
-#include <csetjmp> // (after <pthread.h>, which has its own way to <bits/setjmp.h>)
 #include <typeindex>
 #include <valarray>

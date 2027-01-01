@@ -6,6 +6,7 @@ what a C library's headers and who includes them do that changes nothing
 #include "generic.h"
 #include "within-c.h"
 #include "seeks.h"
+#include "zone.h"
 //--- integers.h
 #ifndef INTEGERS_H
 #define INTEGERS_H
@@ -145,3 +146,13 @@ int seeks() { return SEEK_FIRST + SEEK_LAST; }
 #error
 #endif
 int other_seeks() { return SEEK_FIRST; }
+//--- zone.h
+#pragma once
+extern "C" long zone;
+//--- struct-zone.cpp
+// shared: a class of the name of a variable is looked up past it
+struct zone { int west; };
+struct zone *struct_zone() { static struct zone here; return &here; }
+//--- variable-zone.cpp
+// failed
+long variable_zone() { return zone; }

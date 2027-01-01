@@ -17,3 +17,11 @@ int f() { return ua(); }
 //--- u0.cpp
 // shared
 #include "all.h"
+//--- block-extern.cpp
+// shared: a variable has the place of its first declaration, in a function's body
+int start();
+inline int *first() { extern int table[2]; return table; }
+int second = start();
+int other() { return *first(); }
+int table[2] = {start(), 2};
+int third = start();

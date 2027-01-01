@@ -119,10 +119,16 @@ bool NameLookup::follows(Scope region, UsingDirectiveIndex directive) const
 
 Optional<Declaration> NameLookup::considered(Scope region, Name name) const
 {
+    /* (what it is not for changes nothing: glibc's `timezone`, a variable, for
+       `struct timezone`) */
+    context.aside(true);
     LookupResult here = declared_in(region, name);
+    context.aside(false);
     for (auto entry = here.begin(); entry != here.end(); ++entry)
-        if (considers(*entry))
+        if (considers(*entry)) {
+            context.uses(here);
             return entry.entry().introduction();
+        }
     /* [basic.scope.hiding]/2: a class or enumeration another name of the
        scope hides */
     if (which != LookupFor::Type && which != LookupFor::Qualifier)

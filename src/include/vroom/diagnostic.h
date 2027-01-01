@@ -112,6 +112,9 @@ class Diagnostics
   public:
     /* copies the strings, ranges, fixes and notes */
     void add(const Diagnostic &diagnostic);
+    /* those from the `first` on go in front of the others, whose cause they
+       are */
+    void move_to_front(uint32_t first);
 
     common::VspanRange<const Diagnostic> all() const
     {

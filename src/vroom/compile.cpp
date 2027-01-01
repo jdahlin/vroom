@@ -958,18 +958,17 @@ static bool is_there(Compile &compile,
                             read);
 }
 
-/* asks for the header, which `name` at that place needs, when it has one that
-   was neither read nor asked for; one that was read came too late, if the name
-   is what an error is about */
+/* the header that `name`, which was not found at that place, is declared in: it
+   was not read, or too late */
 static void header_ask(Compile &compile,
                        common::VspanRange<const char *const> read,
                        std::string_view header, std::string_view name,
-                       const SourceLocation &at, bool is_error)
+                       const SourceLocation &at, bool is_syntax)
 {
     if (header.empty())
         return;
     const bool is_late = is_there(compile, read, header);
-    if (is_late && !is_error)
+    if (is_late && is_syntax)
         return;
     for (const ForgottenUse &f : *compile.forgotten)
         if (f.header == header)
@@ -983,66 +982,68 @@ static void header_ask(Compile &compile,
                                   .is_late = is_late});
 }
 
-/* what the unit that failed has of the library without its header: std::NAME
-   in its files, and the names that the errors are about */
+/* whether the error is that a name was not found.  One about anything else may
+   stand at a name that the library has too (a variable `count`) */
+static bool is_not_found(std::string_view message)
+{
+    for (const std::string_view words :
+         {"undeclared", "unknown type name", "named '", "neither visible",
+          "undefined template 'std::"})
+        if (message.contains(words))
+            return true;
+    return false;
+}
+
+/* the headers of the names that the errors of the unit are about */
 static void forgotten_collect(Compile &compile)
 {
-    List<const char *> all, own;
+    List<const char *> all;
     pp::file_names(compile.unit, &all, 0);
-    pp::file_names(compile.unit, &own, 1);
     List<ForgottenHeader> found;
-    for (const char *name : own) {
-        port::MappedFile mapping;
-        port::FileStat information{};
-        std::string_view text = {compile.source.text, compile.source.size};
-        if (name !=
-                std::string_view(source_name(compile.job, compile.storage)) ||
-            !compile.source.text) {
-            if (!port::file_map(
-                    path_in(compile.job.place.directory, name, compile.storage),
-                    &mapping, &information))
-                continue;
-            text = {
-                static_cast<const char *>(static_cast<const void *>(mapping.p)),
-                mapping.n};
-        }
-        found.clear();
-        forgotten_headers_find(text, found);
-        for (const ForgottenHeader &f : found) {
-            const std::string_view before =
-                std::string_view(text.data(), f.offset);
-            const size_t line = before.rfind('\n') + 1; /* (npos + 1 is 0) */
-            header_ask(compile, all, f.header, f.name,
-                       {.path = name,
-                        .line = static_cast<uint32_t>(
-                            std::ranges::count(before, '\n') + 1),
-                        .column = static_cast<uint32_t>(f.offset - line + 1)},
-                       false);
-        }
-    }
     for (const Diagnostic &d : compile.result.diagnostics.all()) {
-        if (d.severity < Severity::Error)
-            continue;
-        const std::string_view word =
-            word_at(d.source_line.value_or(""), d.location.column - 1);
-        header_ask(compile, all, standard_header_of(word), word, d.location,
-                   true);
+        if (d.severity == Severity::Fatal &&
+            d.message.contains("file not found")) {
+            /* (a header that is not there: those behind it were not read) */
+            compile.forgotten->clear();
+            return;
+        }
         /* (a template that is not declared is a syntax error behind its name) */
+        const bool is_syntax = d.message.starts_with("expected");
+        if (d.severity < Severity::Error ||
+            (!is_syntax && !is_not_found(d.message)))
+            continue;
+        const std::string_view line = d.source_line.value_or("");
+        /* (<iosfwd>, which others include, declares a stream alone) */
+        if (const size_t stream = d.message.find("undefined template 'std::");
+            stream != std::string_view::npos) {
+            found.clear();
+            forgotten_headers_find(d.message, found);
+            for (const ForgottenHeader &f : found)
+                header_ask(compile, all, f.header, f.name, d.location, false);
+            continue;
+        }
         found.clear();
-        forgotten_headers_find(d.source_line.value_or(""), found);
+        forgotten_headers_find(line, found);
         for (const ForgottenHeader &f : found)
-            if (f.offset < d.location.column + 5) /* (at most std:: on) */
+            if (f.offset < d.location.column + 5 && /* (at most std:: on) */
+                (is_syntax || /* (behind its template arguments) */
+                 f.offset + f.name.size() + 1 >= d.location.column))
                 header_ask(compile, all, f.header, f.name,
                            {.path = d.location.path,
                             .line = d.location.line,
                             .column = static_cast<uint32_t>(f.offset + 1)},
-                           true);
+                           is_syntax);
+        if (is_syntax)
+            continue;
+        const std::string_view word = word_at(line, d.location.column - 1);
+        header_ask(compile, all, standard_header_of(word), word, d.location,
+                   false);
         const size_t quote = d.message.find('\'');
         if (quote == std::string_view::npos)
             continue;
         const std::string_view quoted = word_at(d.message, quote + 1);
         header_ask(compile, all, standard_header_of(quoted), quoted, d.location,
-                   true);
+                   false);
     }
 }
 
@@ -1136,46 +1137,14 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
 
 /* ---- the headers that a unit forgot (forgotten-headers.h) ---- */
 
-/* what -W says of the warning: none, a warning or an error */
-static std::optional<Severity>
-forgotten_severity(const DiagnosticOptions &asked)
+/* -Wno-missing-include: the other errors are all that is said */
+static bool forgotten_is_told(const DiagnosticOptions &asked)
 {
-    Severity severity = Severity::Warning;
-    bool is_on = !asked.warnings_off;
-    bool errors = false;
-    for (const WarningChoice &choice : asked.warnings) {
-        if (choice.group == "error" || choice.group.empty())
-            errors = choice.state == diag::WarningState::Error;
-        if (choice.group != "missing-include")
-            continue;
-        is_on = choice.state != diag::WarningState::Off;
-        errors = choice.state == diag::WarningState::Error;
-    }
-    if (!is_on)
-        return std::nullopt;
-    if (errors)
-        severity = Severity::Error;
-    return severity;
-}
-
-/* the job with the headers in front of the source */
-static CompileJob with_headers(const CompileJob &job,
-                               common::VspanRange<const ForgottenUse> headers,
-                               Storage &storage)
-{
-    /* (by their paths: a file of the program may have the same name) */
-    const std::string_view directory = own_library_directory(job);
-    List<MacroAction> actions;
-    actions.append_range(job.preprocessor.actions);
-    for (const ForgottenUse &h : headers)
-        actions.push_back(
-            {.kind = MacroActionKind::Include,
-             .text = h.header.ends_with(".h") /* (the system's) */
-                         ? h.header
-                         : storage.text_join({directory, "/", h.header})});
-    CompileJob again = job;
-    again.preprocessor.actions = storage.array_copy<MacroAction>(actions);
-    return again;
+    bool is_told = true;
+    for (const WarningChoice &choice : asked.warnings)
+        if (choice.group == "missing-include")
+            is_told = choice.state != diag::WarningState::Off;
+    return is_told;
 }
 
 static CompileResult compile_once(const CompileJob &job, const CompileRun &how,
@@ -1211,6 +1180,28 @@ static CompileResult compile_once(const CompileJob &job, const CompileRun &how,
     return result;
 }
 
+/* -Wmissing-include: what the errors of the unit come from */
+static void forgotten_tell(const CompileJob &job,
+                           common::VspanRange<const ForgottenUse> forgotten,
+                           CompileResult &result)
+{
+    Storage text;
+    if (!forgotten_is_told(job.diagnostics))
+        return;
+    const auto others = static_cast<uint32_t>(result.diagnostics.all().size());
+    for (const ForgottenUse &f : forgotten)
+        result.diagnostics.add(
+            {.severity = Severity::Error,
+             .id = "missing-include",
+             .message =
+                 text.text_join({"'", f.name, "' is declared in <", f.header,
+                                 f.is_late ? ">, which is included after this"
+                                           : ">, which is not included"}),
+             .group = "missing-include",
+             .location = f.at});
+    result.diagnostics.move_to_front(others);
+}
+
 CompileResult compile_run(const CompileJob &job, const CompileRun &how,
                           bool &shared_is_whole)
 {
@@ -1218,42 +1209,15 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
         return by_image;
     Storage text;
     List<ForgottenUse> forgotten;
-    const bool asks = job.preprocessor.forgotten_headers_included &&
+    const bool asks = job.preprocessor.forgotten_headers_told &&
                       job.action >= CompileAction::Check && !how.boundary &&
                       !how.unit;
     CompileResult result = compile_once(job, how, shared_is_whole,
                                         asks ? &forgotten : nullptr, text);
-    /* (the errors stop at a limit, and more names may be behind it) */
-    for (size_t before = 0;
-         result.status == Status::Failed && forgotten.size() != before;) {
-        before = forgotten.size();
-        /* (a process that ends after the job gave the files' text back; no
-           other job is running then) */
-        if (cplusplus::process_ends_after_job)
-            lex::cache_flush();
-        result = compile_once(with_headers(job, forgotten, text), how,
-                              shared_is_whole, &forgotten, text);
-    }
-    const auto severity = forgotten_severity(job.diagnostics);
-    if (!severity)
-        return result;
-    for (const ForgottenUse &f : forgotten) {
-        if (f.is_late && result.status == Status::Failed)
-            continue; /* (the order was not what is wrong) */
-        result.diagnostics.add(
-            {.severity = *severity,
-             .id = "missing-include",
-             .message =
-                 text.text_join({"'", f.name, "' is declared in <", f.header,
-                                 f.is_late ? ">, which is included after this"
-                                           : ">, which is not included"}),
-             .group = "missing-include",
-             .raised_to_error = *severity == Severity::Error,
-             .location = f.at});
-    }
-    if (!forgotten.empty() && *severity == Severity::Error &&
-        result.status == Status::Ok)
-        result.status = Status::Failed;
+    if (result.status == Status::Failed)
+        forgotten_tell(job, forgotten, result);
+    else if (how.image && result.status == Status::Ok)
+        image_missed_keep(*how.image);
     return result;
 }
 

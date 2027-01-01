@@ -321,6 +321,58 @@ void compile_inside(void * /*context*/)
 /* what the front end is told of a unit that is not the one without an image.
    Only data of this process may be used: the watch is the image's */
 const HeaderImage *running;
+
+/* ---- what had no image ---- */
+
+/* DIR/missed: a hash table of the compiles for which an image was no use, one
+   word each, the later in place of the earlier.  Nothing but the time that a
+   compile takes goes by it */
+constexpr uint64_t missed_slots = 1 << 16;
+/* this process's compile in it; 0: nothing is kept */
+uint64_t compile_key;
+
+uint64_t missed_word(uint64_t compile)
+{
+    timespec now = {};
+    clock_gettime(CLOCK_REALTIME_COARSE, &now);
+    const auto day = static_cast<uint64_t>(now.tv_sec / (24 * 60 * 60));
+    return (compile & ~uint64_t{0xfff}) | (day & 0xfff);
+}
+
+int missed_open(const HeaderImage &image, int flags)
+{
+    Storage storage;
+    const int file =
+        open(storage.text_join({image.directory, "/missed"}).data(),
+             flags | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct stat st = {};
+    if (file >= 0 && (fstat(file, &st) != 0 || !S_ISREG(st.st_mode) ||
+                      st.st_uid != geteuid())) {
+        close(file);
+        return -1;
+    }
+    return file;
+}
+
+off_t missed_place()
+{
+    return static_cast<off_t>((compile_key >> 12) % missed_slots *
+                              sizeof(uint64_t));
+}
+
+bool missed_before(const HeaderImage &image)
+{
+    const int file = missed_open(image, O_RDONLY);
+    if (file < 0)
+        return false;
+    uint64_t word = 0;
+    const bool is_there = pread(file, &word, sizeof word, missed_place()) ==
+                              static_cast<ssize_t>(sizeof word) &&
+                          word == missed_word(compile_key);
+    close(file);
+    return is_there;
+}
+
 void unit_missed(const char *why, const char *what)
 {
     Storage storage;
@@ -424,6 +476,24 @@ bool image_compile(const CompileJob &job, const CompileRun &how,
         storage.text_copy({path.data(), path->n});
     common::buffer_string_append(path.get(), ".image");
 
+    ReadFile source = {};
+    if (file_state(storage.text_copy(job.source.path).data(), source)) {
+        for (const uint64_t part :
+             {key, source.device, source.inode, source.size,
+              static_cast<uint64_t>(source.changed),
+              static_cast<uint64_t>(common::hash_string(
+                  image.definitions.data(),
+                  static_cast<uint32_t>(image.definitions.size())))})
+            compile_key = common::hash_combine(compile_key, part);
+    }
+    if (how.image->is_missed)
+        return false;
+    if (missed_before(*how.image)) {
+        if (how.image->is_told)
+            (void)fprintf(stderr, "image: not used: missed before\n");
+        return false;
+    }
+
     /* (a thread of its own would not be in the image) */
     lex::file_prefetch_set(false);
 
@@ -488,7 +558,24 @@ bool image_compile(const CompileJob &job, const CompileRun &how,
     return true;
 }
 
+void image_missed_keep(const HeaderImage &image)
+{
+    if (!image.is_missed || !compile_key)
+        return;
+    const uint64_t word = missed_word(compile_key);
+    const int file = missed_open(image, O_WRONLY | O_CREAT);
+    if (file < 0)
+        return;
+    /* (not kept: it is tried again) */
+    (void)!pwrite(file, &word, sizeof word, missed_place());
+    close(file);
+}
+
 #else
+
+void image_missed_keep(const HeaderImage & /*image*/)
+{
+}
 
 bool image_compile(const CompileJob & /*job*/, const CompileRun & /*how*/,
                    CompileResult & /*result*/)

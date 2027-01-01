@@ -7,6 +7,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 
 | File | Has |
 | --- | --- |
+| `__v/all.h` | every header, for the image of the library (`-fstd-image`): a new header is added here |
 | `__v/traits.h` | `<type_traits>`, `size_t` and its like |
 | `__v/utility.h` | `<utility>`, `<initializer_list>`, `integer_sequence`, `pair` |
 | `<tuple>` | `<tuple>` |
