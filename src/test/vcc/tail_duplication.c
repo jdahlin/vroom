@@ -1,4 +1,4 @@
-/* The two ways of an operation's test each find the next operation by themselves (vir/pass/dispatch-copies.cpp); one
+/* The two ways of an operation's test each find the next operation by themselves (vir/pass/tail-duplication.cpp); one
    interpreter's operations read what the block that all go through made, and it stays one. */
 #include <stdio.h>
 

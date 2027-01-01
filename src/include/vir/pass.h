@@ -316,8 +316,8 @@ bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* a jump to a block that only returns is a return (vir/pass/early-returns.cpp) */
 bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
-/* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/dispatch-copies.cpp) */
-bool dispatch_copies_run(vir::Function *f, vir::PassContext *ctx);
+/* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/tail-duplication.cpp) */
+bool tail_duplication_run(vir::Function *f, vir::PassContext *ctx);
 /* a way that is hardly ever taken, by the guesses of vir/branch-prediction.h, is cold (vir/pass/unlikely-arms.cpp) */
 bool unlikely_arms_run(vir::Function *f, vir::PassContext *ctx);
 /* the blocks in an order in which only a loop's edges go back (vir/pass/place-blocks.cpp) */

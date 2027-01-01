@@ -2,7 +2,7 @@
  *
  * Why: which operation comes next depends on the way, and with one jump for both the processor guessed it wrong twice
  * as often where the jump stood in other 64 bytes than the place the ways met: CPython's recursive functions took 4 to
- * 8% more cycles in half of the layouts (vir/pass/dispatch-copies.cpp).
+ * 8% more cycles in half of the layouts (vir/pass/tail-duplication.cpp).
  *
  * TARGET: x86_64-linux-gnu aarch64-linux-gnu
  * LEVEL: -O2 -O3

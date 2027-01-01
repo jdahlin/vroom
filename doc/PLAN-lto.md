@@ -265,12 +265,12 @@ itself now, where it is `pop`s alone: `js` 177.7 to 171.0 M, `cp` 171.7 to 164.2
 By itself that made `co` 8% slower, and the cause was no return: 27 of 60 random placements of the evaluation loop's blocks, with no other change, had twice
 the wrong guesses of where a computed `goto` leads (0.67 instead of 0.29 M in recursive coroutines, 0.50 instead of 0.34 in recursive functions).
 57 of the 60 are told apart by one address bit: whether the two ways of `POP_JUMP_IF_TRUE` met in the same 64 bytes as the jump they shared.  Each has a
-jump of its own now (`dispatch-copies`, 4 KB in the loop), and `co` has 0.42 M in all of 24 layouts (gcc 0.43 to 0.70, mean 0.54).  The loop built by gcc and
+jump of its own now (`tail-duplication`, 4 KB in the loop), and `co` has 0.42 M in all of 24 layouts (gcc 0.43 to 0.70, mean 0.54).  The loop built by gcc and
 by clang into the same program, over 12 such placements, before the pass: 0.31 and 0.55 M in recursive coroutines, 0.48 for v++ and 0.31 with the copies made by hand.
 
 Cycles against the build before the two, 24 layouts, three rounds (standard error in brackets):
 
-| | `dispatch-copies` | and the returns | gcc |
+| | `tail-duplication` | and the returns | gcc |
 |---|---|---|---|
 | `nb` | -0.4% (0.3) | -0.4% (0.3) | +2.6% (0.3) |
 | `ob` | -0.6% (0.5) | -0.3% (0.5) | +2.1% (0.5) |
@@ -343,7 +343,17 @@ the instructions; nothing in SQLite or zlib) and what one comparison says of ano
 `vir/branch-prediction.cpp` now.  The instructions stay within 0.4%.
 
 37 programs of pyperformance, four rounds of random function orders, before those three went: v++ is 8.6% (standard error 0.6%) faster than main of 2026-12-31, and gcc 9.4% (0.5%), so
-gcc is still 0.9% ahead there.  `unpack_sequence` is 12% slower than with main, in every round; why is not known.
+gcc is still 0.9% ahead there.  `unpack_sequence` was 12% slower than with main, in every round: an object that is never freed has a negative count, which is guessed to be seldom, so that arm stood behind the loop,
+and each small integer unpacked took two jumps more.  `tail-duplication` (`dispatch-copies` before) gives such an arm its own end of the round, as gcc does.  A loop of that alone, 1 M rounds, M:
+
+| | instructions | jumps taken | cycles |
+|---|---|---|---|
+| main, a list | 2547 | 328 | 491 |
+| before | 2512 | 353 | 570 |
+| now | 2432 | 273 | 478 |
+| gcc | 2670 | 250 | 541 |
+
+The code grows by 0.2% (CPython), 0.4% (SQLite) and 0.2% (zlib), which run as before.
 
 With main of 2027-01-01 merged and the branch reviewed: the same instructions and cycles (-0.0%, standard error 0.2%, 24 layouts, two rounds), and gcc takes 0.8% (0.2%) more
 cycles in the same run: 4.4% and 3.4% more in `nb` and `ob`, 1.6% (0.8%) fewer in `js`, within about one standard error in the other three.

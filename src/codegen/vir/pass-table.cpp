@@ -1093,11 +1093,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unlikely-arms", 13)},
     /* behind the rows that make one of equal blocks, and all that reads where ways join */
-    {.name = "dispatch-copies",
+    {.name = "tail-duplication",
      .run = nullptr,
      .flags = 0,
-     .vir = vir::pass_find("dispatch-copies",
-                           15)}, /* vir/pass/dispatch-copies.cpp */
+     .vir = vir::pass_find("tail-duplication",
+                           16)}, /* vir/pass/tail-duplication.cpp */
     /* the allocator goes through the blocks in order: behind the rows that make some */
     {.name = "place-blocks",
      .run = nullptr,

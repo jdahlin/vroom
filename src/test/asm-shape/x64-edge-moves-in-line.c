@@ -11,7 +11,7 @@
  * neither way goes to the next block: the moves, then the jump
  * MATCH: last_of: testq\t%rsi, %rsi\n\tje\t\S+\n\tleaq\t\S+, %rcx\n\tjmp\t\S+\n\.L\S+\n\tmovq
  * back to the loop's top, and the way out is next
- * MATCH: last_of: testq\t%rsi, %rsi\n\tje\t(\.L\S+)\n\tleaq\t\S+, %rcx\n\tjmp\t\S+\n\1:
+ * MATCH: last_of: testq\t%r\S+, %r\S+\n\tje\t(\.L\S+)\n\tleaq\t\S+, %rcx\n\tjmp\t\S+\n\1:
  */
 #include <stdarg.h>
 

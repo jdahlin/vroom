@@ -1,6 +1,6 @@
-# `dispatch-copies`
+# `tail-duplication`
 
-`dispatch-copies` gives each path to a short block that ends in a computed `goto` a jump of its own.
+`tail-duplication` copies a short block that several paths share to the end of each path. It does this for the end of a loop and for a block that ends in a computed `goto`.
 
 ## Example
 
@@ -23,7 +23,7 @@ end:
 }
 ```
 
-Compiled with `-O2`, the function looks like this in VIR before `dispatch-copies` runs. Both outcomes of the `if` go to `b6`, which finds the next operation:
+Compiled with `-O2`, the function looks like this in VIR before `tail-duplication` runs. Both outcomes of the `if` go to `b6`, which finds the next operation:
 
 ```rust hl_lines="34 35"
 func @run %s0 {
@@ -159,14 +159,31 @@ b7 addr:
 
 The processor guesses where a computed `goto` leads before it knows. In an interpreter the next operation often depends on how an `if` went. With one jump for both outcomes, the guess was wrong twice as often in some builds of CPython, depending only on where in memory the code stood.
 
-A block is copied if it has at most 24 instructions and calls nothing. A path that the program seldom takes keeps the shared block.
+The end of a loop is copied for another reason. When a loop has an `if`, the compiler puts the outcome that it thinks is rare behind the loop. That outcome then had to jump out of the loop and back in. With a copy of the loop's end, it goes straight to the next round. This helps when the guess was wrong:
+
+```c
+struct object { int count; };
+
+void share(struct object **to, struct object **from, int n) {
+  for (int i = n; --i >= 0;) {
+    struct object *o = from[i];
+    if (o->count >= 0)
+      o->count++;
+    else
+      o = 0;
+    *to++ = o;
+  }
+}
+```
+
+A block that ends in a computed `goto` is copied if it has at most 24 instructions and calls nothing. The end of a loop is copied if it has at most six instructions, and the whole loop at most 32. A path that the program seldom takes keeps the shared block.
 
 ## When it runs
 
 It runs from `-O2`: at `-O2`, `-O3` and `-Ofast`. It doesn't run at `-Os` and `-Oz`, because the copies take space. It works for every architecture.
 
-No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-dispatch-copies`.
+No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-tail-duplication`.
 
 ## Source
 
-The pass is in [`src/vir/pass/dispatch-copies.cpp`](https://github.com/jdahlin/vroom/blob/main/src/vir/pass/dispatch-copies.cpp), and its row is in [`pass-table.cpp`](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp). Its tests are in [`src/test/vir/pass/dispatch-copies`](https://github.com/jdahlin/vroom/tree/main/src/test/vir/pass/dispatch-copies).
+The pass is in [`src/vir/pass/tail-duplication.cpp`](https://github.com/jdahlin/vroom/blob/main/src/vir/pass/tail-duplication.cpp), and its row is in [`pass-table.cpp`](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp). Its tests are in [`src/test/vir/pass/tail-duplication`](https://github.com/jdahlin/vroom/tree/main/src/test/vir/pass/tail-duplication).

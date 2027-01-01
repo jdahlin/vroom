@@ -1,4 +1,4 @@
-; PASSES: canon,dispatch-copies
+; PASSES: canon,tail-duplication
 ; CHANGES: yes
 ; EQUIV: @two_ways 0 7 ; @two_ways 1 7 ; @two_ways 0 8 ; @two_ways 1 8 ; @three_ways 0 7 ; @three_ways 1 8 ; @three_ways 2 7
 ; each jump to the block that gets to the goto has its own copy; the way that ends in a branch, or the last jump, keeps the block
@@ -123,5 +123,5 @@ b7 addr:
   v17:i64 = mul v16, 10
   ret v17
 }
-; pass dispatch-copies @two_ways: changed, 6 instructions
-; pass dispatch-copies @three_ways: changed, 9 instructions
+; pass tail-duplication @two_ways: changed, 6 instructions
+; pass tail-duplication @three_ways: changed, 9 instructions
