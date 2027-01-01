@@ -122,23 +122,28 @@ bool is_for_headers(std::string_view name)
     return name.starts_with('_') || name == "NDEBUG";
 }
 
-bool image_job_make(const CompileJob &job, Storage &storage, ImageJob &image)
+/* null, or what there is no image for */
+const char *image_job_make(const CompileJob &job, Storage &storage,
+                           ImageJob &image)
 {
     const auto *language = std::get_if<CxxOptions>(&job.source.language);
-    if (!language || !job.place.given_files.empty() ||
-        job.source.is_module_unit || job.source.is_header ||
+    if (!language || job.source.is_module_unit || job.source.is_header ||
         job.source.is_preprocessed || job.source.path == "-" ||
-        job.target.system != System::Linux ||
-        /* (the line table's files are in the order that they are read) */
-        job.codegen.settings.debug.level != DebugInfo::None ||
-        !job.preprocessor.precompiled.path.empty())
-        return false;
+        !job.place.given_files.empty())
+        return "this kind of source";
+    if (job.target.system != System::Linux)
+        return "the target's system";
+    /* (the line table's files are in the order that they are read) */
+    if (job.codegen.settings.debug.level != DebugInfo::None)
+        return "debug information";
+    if (!job.preprocessor.precompiled.path.empty())
+        return "a precompiled header";
     std::string_view library;
     for (const IncludeDirectory &d : job.system_directories)
         if (d.path.ends_with("/cxx"))
             library = d.path;
     if (library.empty())
-        return false;
+        return "another library";
 
     List<MacroAction> kept;
     List<std::string_view> names;
@@ -151,14 +156,14 @@ bool image_job_make(const CompileJob &job, Storage &storage, ImageJob &image)
             continue;
         }
         if (action.kind != MacroActionKind::Define)
-            return false;
+            return "a -U or -imacros";
         const std::string_view text = action.text;
         const size_t equal = text.find('=');
         const std::string_view name(text.data(), std::min(equal, text.size()));
         /* (what a later one says of an earlier is for the ordinary compile) */
         for (const std::string_view earlier : names)
             if (earlier == name)
-                return false;
+                return "a macro defined twice";
         names.push_back(name);
         if (is_for_headers(name)) {
             kept.push_back(action);
@@ -168,7 +173,7 @@ bool image_job_make(const CompileJob &job, Storage &storage, ImageJob &image)
         if (equal != std::string_view::npos)
             value = {text.data() + equal + 1, text.size() - equal - 1};
         if (value.find_first_of("\n\r\\") != std::string_view::npos)
-            return false;
+            return "a macro's value";
         common::buffer_format_append(
             lines.get(), "#define %.*s %.*s\n", static_cast<int>(name.size()),
             name.data(), static_cast<int>(value.size()), value.data());
@@ -181,7 +186,7 @@ bool image_job_make(const CompileJob &job, Storage &storage, ImageJob &image)
     image.job.source.outputs = {};
     image.job.preprocessor.actions = storage.array_copy<MacroAction>(kept);
     image.definitions = storage.text_copy({lines.data(), lines->n});
-    return true;
+    return nullptr;
 }
 
 /* ---- the file ---- */
@@ -393,9 +398,13 @@ bool image_compile(const CompileJob &job, const CompileRun &how,
     ImageJob image;
     struct stat program = {};
     if (!how.is_last || how.boundary || how.unit || !port::zone_possible() ||
-        !image_job_make(job, storage, image) ||
         stat("/proc/self/exe", &program) != 0)
         return false;
+    if (const char *why = image_job_make(job, storage, image)) {
+        if (how.image->is_told)
+            (void)fprintf(stderr, "image: none for %s\n", why);
+        return false;
+    }
     running = how.image;
     common::OwnedBuffer build;
     common::buffer_format_append(
