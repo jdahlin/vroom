@@ -504,6 +504,9 @@ class ExpressionRules
     Analysed<Expression>
     os_log_builtin(const BuiltinDescriptor &builtin, Location place, Name name,
                    const ScratchFrame<Expression> &arguments);
+    /* [impl.clang] -Wformat of a call's arguments, as they were written */
+    frontend::FormatPlace format_place(Function f) const;
+    void check_format(Function f, CheckedSpan<const Expression> arguments);
     Analysed<Expression>
     complex_builtin(const BuiltinDescriptor &builtin, Location place,
                     const ScratchFrame<Expression> &arguments);

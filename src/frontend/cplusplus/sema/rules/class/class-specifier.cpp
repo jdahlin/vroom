@@ -124,6 +124,9 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
+    if (pragmas.ms_struct &&
+        effects.symbol.bit_field_units == BitFieldUnits::Unsaid)
+        effects.symbol.bit_field_units = BitFieldUnits::SameSize;
     if (class_key(syntax::class_key(written.class_head())) == ClassKey::Union)
         context.may_alias.truncate(may_alias);
     if (pattern_of) {
@@ -172,6 +175,7 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     aligned.alignment = after.symbol.alignment;
     aligned.packed = after.symbol.packed;
     aligned.trivial_abi = after.symbol.trivial_abi;
+    aligned.bit_field_units = after.symbol.bit_field_units;
     effects.symbol.merge(aligned);
     if (auto dependent = after.symbol.dependent_alignment)
         add_dependent_alignment(context, effects.symbol,

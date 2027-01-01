@@ -10,6 +10,7 @@ module;
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/big-integer.h"
 #include "frontend/builtin-fold.h"
 
 module cplusplus;
@@ -542,17 +543,17 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     Evaluated left = prvalue(a);
     if (!left)
         return left;
-    BigInteger x =
+    common::BigInteger x =
         context.big_integer_of(left.constant(), a.type().representation());
     Evaluated right = prvalue(b);
     if (!right)
         return right;
-    BigInteger y =
+    common::BigInteger y =
         context.big_integer_of(right.constant(), b.type().representation());
     Evaluated to = prvalue(result);
     if (!to)
         return to;
-    BigInteger exact;
+    common::BigInteger exact;
     if (id == BuiltinId::MulOverflow)
         exact = x.times(y);
     else if (id == BuiltinId::SubOverflow)

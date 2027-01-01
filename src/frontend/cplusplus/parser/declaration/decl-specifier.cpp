@@ -283,12 +283,8 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 class_name = name;
                 /* [temp.local]/1: with arguments, the injected-class-name of
                    a specialization is its template's name */
-                for (size_t s = p.specialization_regions.size();
-                     arguments && s-- > 0;)
-                    if (p.specialization_regions[s].region == found) {
-                        found = p.specialization_regions[s].primary;
-                        break;
-                    }
+                if (arguments)
+                    found = p.specialization_regions.template_of(found);
                 /* [temp.dep.type]/1: a typedef-name of the current
                    instantiation is dependent, but its members are known */
                 class_known =
@@ -1020,6 +1016,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                            (facts.type_specifier_seq ||
                             !at(PreprocessingOpOrPunc::LeftParenthesis,
                                 length))) ||
+                          (facts.of_parameter && length > 1 &&
+                           (facts.after_parameter ||
+                            operand_undeclared(length))) ||
                           (facts.type_specifier_seq && length > 1 &&
                            (at(PreprocessingOpOrPunc::Star, length) ||
                             at(PreprocessingOpOrPunc::Ampersand, length) ||

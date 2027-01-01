@@ -11,6 +11,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 #include <string_view>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -462,6 +463,58 @@ Location SourceReader::last_location(SyntaxRef written) const
     return Location(written.end_token() - 1);
 }
 
+bool SourceReader::assigned_by_statement(Location at) const
+{
+    if (tokens[at.token + 1].op_or_punc != PreprocessingOpOrPunc::Equal)
+        return false;
+    PreprocessingOpOrPunc before = tokens[at.token - 1].op_or_punc;
+    return before == PreprocessingOpOrPunc::Semicolon ||
+           before == PreprocessingOpOrPunc::LeftBrace ||
+           before == PreprocessingOpOrPunc::RightBrace;
+}
+
+bool SourceReader::is_before_parenthesis(Location at) const
+{
+    return tokens[at.token + 1].op_or_punc ==
+           PreprocessingOpOrPunc::LeftParenthesis;
+}
+
+uint32_t SourceReader::written_argument_count(Location at) const
+{
+    TokenIndex first = at.token + 2;
+    uint32_t depth = 0, commas = 0;
+    for (TokenIndex i = first; tokens[i].kind != TokenKind::EndOfFile; i++) {
+        switch (tokens[i].op_or_punc) {
+        case PreprocessingOpOrPunc::LeftParenthesis:
+        case PreprocessingOpOrPunc::LeftBracket:
+        case PreprocessingOpOrPunc::LeftBrace:
+            depth++;
+            break;
+        case PreprocessingOpOrPunc::RightParenthesis:
+        case PreprocessingOpOrPunc::RightBracket:
+        case PreprocessingOpOrPunc::RightBrace:
+            if (depth == 0)
+                return i == first ? 0 : commas + 1;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::Comma:
+            commas += depth == 0;
+            break;
+        default:
+            break;
+        }
+    }
+    return commas;
+}
+
+bool SourceReader::ends_statement(Location from, Location to) const
+{
+    for (TokenIndex at = from.token; at < to.token; at = at + 1)
+        if (tokens[at].op_or_punc == PreprocessingOpOrPunc::Semicolon)
+            return true;
+    return false;
+}
+
 Location SourceReader::closing_brace(Location open) const
 {
     TokenIndex at = open.token;
@@ -910,7 +963,8 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 }
 
 /* [lex.icon]/1, /2 */
-BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
+common::BigInteger
+SourceReader::integer_literal_number(SyntaxElement literal) const
 {
     OwnedBuffer text;
     (void)spelling(literal, text.get());
@@ -924,19 +978,7 @@ BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
         base = 8;
     if (base == 16 || base == 2)
         digits.remove_prefix(2);
-    BigInteger radix = BigInteger::of(base, false);
-    BigInteger number;
-    for (char c : digits) {
-        if (c == '\'')
-            continue;
-        auto digit = static_cast<unsigned>(
-            common::hex_digit_value(static_cast<unsigned char>(c)));
-        /* (the suffix) */
-        if (digit >= base || (base == 10 && !(c >= '0' && c <= '9')))
-            break;
-        number = number.times(radix).plus(BigInteger::of(digit, false));
-    }
-    return number;
+    return common::BigInteger::of_digits(digits, base);
 }
 
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
@@ -1184,6 +1226,13 @@ bool SourceReader::is_x86_64() const
 }
 
 /* (of the targets, the one whose long is narrower than a pointer) */
+frontend::FormatTarget SourceReader::format_target() const
+{
+    const auto &behavior = tokens.files.behavior;
+    return frontend::format_target(behavior.target, true,
+                                   !behavior.plain_char_is_signed);
+}
+
 bool SourceReader::is_windows() const
 {
     return tokens.files.behavior.long_width <
@@ -1245,6 +1294,11 @@ bool SourceReader::has_narrow_pointers() const
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;
+}
+
+bool SourceReader::microsoft_bit_fields() const
+{
+    return tokens.files.behavior.microsoft_bit_fields;
 }
 
 bool SourceReader::apple_layout() const

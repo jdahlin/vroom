@@ -717,70 +717,48 @@ inline void softfloat_big_shift_left(common::Qbig *b, int k)
         b->pop_back();
 }
 
-/* r >= d << k ? r -= d << k, true */
-inline bool softfloat_big_subtract_shifted(common::Qbig *r,
-                                           const common::Qbig *d, int k)
+/* the quotient of r by d, of at most 128 bits, and in r the remainder, both
+   shifted by the same count: Knuth's algorithm D, a limb at a time */
+inline F128U softfloat_big_divide(common::Qbig *r, common::Qbig *d)
 {
-    int wsh = k / 32, bsh = k % 32, n = static_cast<int>(d->size()) + wsh + 1;
-    int64_t borrow = 0;
-
-    if (common::softfloat_big_bit_count(r) <
-        common::softfloat_big_bit_count(d) + k)
-        return false;
-    /* compare from the top */
-    for (int i = std::max(static_cast<int>(r->size()), n) - 1; i >= 0; i--) {
-        uint32_t hi = 0;
-        if (i - wsh >= 0 && i - wsh < static_cast<int>(d->size())) {
-            hi = (*d)[i - wsh];
-        } else {
-            hi = 0;
+    /* (the divisor's top bit set: a digit guessed from its top limb alone is
+       at most two too large) */
+    int up = std::countl_zero(d->back());
+    common::softfloat_big_shift_left(d, up);
+    common::softfloat_big_shift_left(r, up);
+    size_t n = d->size();
+    F128U quotient = 0;
+    if (r->size() < n)
+        return quotient;
+    r->push_back(0);
+    for (size_t j = r->size() - n; j-- > 0;) {
+        uint32_t *at = r->data() + j;
+        uint64_t top = uint64_t{at[n]} << 32 | at[n - 1];
+        uint64_t digit = std::min<uint64_t>(top / d->back(), UINT32_MAX);
+        uint64_t carry = 0;
+        for (size_t i = 0; i < n; i++) {
+            carry += digit * (*d)[i];
+            auto low = static_cast<uint32_t>(carry);
+            carry = (carry >> 32) + (at[i] < low);
+            at[i] -= low;
         }
-        uint32_t lo = 0;
-        if (i - wsh - 1 >= 0 && i - wsh - 1 < static_cast<int>(d->size())) {
-            lo = (*d)[i - wsh - 1];
-        } else {
-            lo = 0;
-        }
-        uint32_t dv = bsh ? hi << bsh | lo >> (32 - bsh) : hi,
-                 rv = i < static_cast<int>(r->size()) ? (*r)[i] : 0;
-
-        if (rv != dv) {
-            if (rv < dv)
-                return false;
-            break;
-        }
-    }
-    for (int i = 0; i < static_cast<int>(r->size()); i++) {
-        uint32_t hi = 0;
-        if (i - wsh >= 0 && i - wsh < static_cast<int>(d->size())) {
-            hi = (*d)[i - wsh];
-        } else {
-            hi = 0;
-        }
-        uint32_t lo = 0;
-        if (i - wsh - 1 >= 0 && i - wsh - 1 < static_cast<int>(d->size())) {
-            lo = (*d)[i - wsh - 1];
-        } else {
-            lo = 0;
-        }
-        uint32_t dv = 0;
-        if (i < n) {
-            if (bsh) {
-                dv = hi << bsh | lo >> (32 - bsh);
-            } else {
-                dv = hi;
+        bool over = at[n] < carry;
+        at[n] -= static_cast<uint32_t>(carry);
+        while (over) {
+            digit--;
+            uint64_t sum = 0;
+            for (size_t i = 0; i < n; i++) {
+                sum += uint64_t{at[i]} + (*d)[i];
+                at[i] = static_cast<uint32_t>(sum);
+                sum >>= 32;
             }
-        } else {
-            dv = 0;
+            sum += at[n];
+            at[n] = static_cast<uint32_t>(sum);
+            over = !(sum >> 32);
         }
-        int64_t t = static_cast<int64_t>((*r)[i]) - dv - borrow;
-
-        borrow = t < 0;
-        (*r)[i] = static_cast<uint32_t>(t);
+        quotient = quotient << 32 | digit;
     }
-    while (!r->empty() && !r->back())
-        r->pop_back();
-    return true;
+    return quotient;
 }
 
 /* the 128 bits of b from bit lo up, and whether any bit below lo is set */
@@ -934,12 +912,7 @@ inline F128U softfloat_parse_with_precision(const char *s, size_t n, int p)
         } else {
             common::softfloat_big_shift_left(&b, k);
         }
-        m = 0;
-        for (int j = common::softfloat_big_bit_count(&b) -
-                     common::softfloat_big_bit_count(&d);
-             j >= 0; j--)
-            if (common::softfloat_big_subtract_shifted(&b, &d, j))
-                m |= static_cast<F128U>(1) << j;
+        m = common::softfloat_big_divide(&b, &d);
         res = common::softfloat_round_with_precision(
             s0, 16383 + 115 - k + static_cast<int>(e10),
             m | (common::softfloat_big_bit_count(&b) != 0), p);

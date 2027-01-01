@@ -1350,8 +1350,11 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
         if (context.within.type_argument &&
             *context.within.type_argument == context.location(identifier))
             unknown = "use of undeclared identifier '{}'";
-        return context.ill_formed(identifier, "basic.lookup.unqual", unknown,
-                                  context.name(identifier));
+        DiagnosticText message;
+        context.format(message, unknown, context.name(identifier));
+        return SpellingRules(context).undeclared(
+            identifier, "basic.lookup.unqual", message.text(),
+            SpellingRules::Wanted::Type);
     }
     if (Checked checked =
             AccessRules(context).accessible_found(identifier, *looked_up);

@@ -9,6 +9,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string_view>
+#include "common/big-integer.h"
 
 module cplusplus;
 
@@ -390,7 +391,7 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::BitPreciseInt ||
         which == FundamentalType::UnsignedBitPreciseInt) {
-        BigInteger number = context.integer_literal_number(token);
+        common::BigInteger number = context.integer_literal_number(token);
         bool is_unsigned = which == FundamentalType::UnsignedBitPreciseInt;
         auto width = static_cast<unsigned>(number.bits());
         if (!is_unsigned)

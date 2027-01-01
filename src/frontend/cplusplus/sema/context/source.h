@@ -217,6 +217,22 @@ class SourceReader
     {
         return at;
     }
+    /* whether the name at `at` begins a statement `name = ...` after another
+       statement or the block's { */
+    bool assigned_by_statement(Location at) const;
+    /* whether a ( is after the token at `at` */
+    bool is_before_parenthesis(Location at) const;
+    /* ... how many arguments are between it and its ')', by the commas (one in
+       a template-argument-list counts too: for an error's hint) */
+    uint32_t written_argument_count(Location at) const;
+    /* whether a ; is between the two places */
+    bool ends_statement(Location from, Location to) const;
+    /* the token after that at `at`, in the same file: where its name ends, as
+       declarators are written */
+    static Location following(Location at)
+    {
+        return Location(at.token + 1);
+    }
     /* the token after a node: where an omitted part after it would be */
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
@@ -377,7 +393,7 @@ class SourceReader
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
     /* ... of any size, from its digits */
-    BigInteger integer_literal_number(SyntaxElement literal) const;
+    common::BigInteger integer_literal_number(SyntaxElement literal) const;
     /* [lex.string]: a string-literal's character type (none when the
        lexer refused it) and its code units, its pieces concatenated; the
        i-th of those units */
@@ -444,12 +460,13 @@ class SourceReader
        (is_big_integer) the nearest one 128 bits hold */
     common::Int128 integer_of(ConstantValue value, FundamentalType type) const;
     /* ... whatever its size, and the value of `type` congruent to one */
-    BigInteger big_integer_of(ConstantValue value, FundamentalType type) const;
-    ConstantValue kept_big_integer(const BigInteger &number,
+    common::BigInteger big_integer_of(ConstantValue value,
+                                      FundamentalType type) const;
+    ConstantValue kept_big_integer(const common::BigInteger &number,
                                    FundamentalType type) const;
     /* an Overflow of `exact`, which is kept as `value` */
     OperationValue overflowed(ConstantValue value,
-                              const BigInteger &exact) const;
+                              const common::BigInteger &exact) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */
@@ -483,6 +500,7 @@ class SourceReader
     bool has_narrow_pointers() const;
     /* ImplementationDefinedBehavior::apple_layout */
     bool apple_layout() const;
+    bool microsoft_bit_fields() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the
@@ -496,6 +514,7 @@ class SourceReader
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;
     bool is_windows() const;
+    frontend::FormatTarget format_target() const;
     /* [ext:microsoft_declspec]: `declared` dllimport: it is another DLL's, an
        inline one too, and its address known when that is loaded */
     bool is_imported(Declaration declared) const;

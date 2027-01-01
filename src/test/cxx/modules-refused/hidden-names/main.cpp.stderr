@@ -16,9 +16,13 @@ main.cpp:9:9: error: use of undeclared identifier 'global_function' [basic.looku
 main.cpp:10:9: error: use of undeclared identifier 'from_inner' [basic.lookup.unqual]
    10 | int h = from_inner();
       |         ^
-main.cpp:11:26: error: no member named 'unexported' in namespace 'N' [basic.lookup.qual]
+main.cpp:11:26: error: no member named 'unexported' in namespace 'N'; did you mean 'exported'? [basic.lookup.qual]
    11 | int i = N::exported + N::unexported;
-      |                          ^
+      |                          ^~~~~~~~~~
+      |                          exported
+2-outer.cppm:11:42: note: 'exported' declared here
+   11 | namespace N { int unexported; export int exported; }
+      |                                          ^
 main.cpp:12:9: error: use of undeclared identifier 'Closed' [basic.lookup.qual]
    12 | int j = Closed::one;
       |         ^

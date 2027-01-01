@@ -182,7 +182,8 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "dcl.attr.grammar"),
     rule("warn_unused", AttributeMeaning::Discard, vendor, anything, "",
          "dcl.attr.grammar"),
-    hint("format"),
+    rule("format", AttributeMeaning::Format, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("format_arg"),
     hint("modular_format"),
     hint("sentinel"),
@@ -452,6 +453,12 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("packed", AttributeMeaning::Packed, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("ms_struct", AttributeMeaning::BitFieldUnits, vendor,
+         subject_bit(AttributeSubject::Class), "structs, unions, and classes",
+         "ext:gnu_attributes", true),
+    rule("gcc_struct", AttributeMeaning::BitFieldUnits, vendor,
+         subject_bit(AttributeSubject::Class), "structs, unions, and classes",
+         "ext:gnu_attributes", true),
     rule("mode", AttributeMeaning::Mode, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("vector_size", AttributeMeaning::Vector, vendor, anything, "",
@@ -650,6 +657,18 @@ Checked annotation(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:gnu_attributes]: an argument that is a constant (none: another) */
+Optional<uint64_t> constant_argument(Context &context, SyntaxElement item)
+{
+    auto index = ExpressionRules(context).expression(item);
+    if (!index || index->is_value_dependent())
+        return none_value;
+    auto value = InitializationRules(context).constant_value(*index);
+    if (!value || !*value)
+        return none_value;
+    return (**value).low;
+}
+
 /* [ext:gnu_attributes]: the parameters nonnull(1, 3) names, its arguments
    integer constants (none: every pointer) */
 uint64_t nonnull_indices(Context &context, SyntaxElement arguments)
@@ -660,16 +679,37 @@ uint64_t nonnull_indices(Context &context, SyntaxElement arguments)
     syntax::attribute_argument_items(arguments, &items);
     uint64_t indices = 0;
     for (SyntaxElement item : items) {
-        auto index = ExpressionRules(context).expression(item);
-        if (!index || index->is_value_dependent())
-            continue;
-        auto value = InitializationRules(context).constant_value(*index);
-        if (value && *value && (**value).low - 1 < 64)
-            indices |= uint64_t{1} << ((**value).low - 1);
+        auto index = constant_argument(context, item);
+        if (index && *index - 1 < 64)
+            indices |= uint64_t{1} << (*index - 1);
     }
     if (items.empty())
         return Function::every_pointer;
     return indices;
+}
+
+/* [ext:gnu_attributes]: format(printf, M, N); -Wformat knows no other kind */
+frontend::FormatPlace format_arguments(Context &context,
+                                       SyntaxElement arguments)
+{
+    if (!arguments)
+        return {};
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(arguments, &items);
+    if (items.size() != 3)
+        return {};
+    bool printf_ = false;
+    for (const char *name :
+         {"printf", "__printf__", "gnu_printf", "__gnu_printf__"})
+        printf_ = printf_ || context.spells(items[0], name);
+    if (!printf_)
+        return {};
+    auto format = constant_argument(context, items[1]);
+    auto first = constant_argument(context, items[2]);
+    if (!format || !first || *format > UINT8_MAX || *first > UINT8_MAX)
+        return {};
+    return {.format = static_cast<uint8_t>(*format),
+            .first = static_cast<uint8_t>(*first)};
 }
 
 /* [ext:gnu_attributes]: pass_object_size(TYPE), TYPE an integer
@@ -1060,6 +1100,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
         effects.symbol.nothrow = true;
         return done;
+    case AttributeMeaning::Format:
+        effects.symbol.advice.format = format_arguments(context, a.arguments);
+        return done;
     case AttributeMeaning::Pure:
         effects.symbol.pure = true;
         effects.symbol.advice.purity = UseAdvice::Purity::Pure;
@@ -1151,6 +1194,20 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                                    "a packed attribute with arguments");
         effects.symbol.packed = true;
         return done;
+    case AttributeMeaning::BitFieldUnits: {
+        bool same_size = context.attribute_token(a).names("ms_struct");
+        BitFieldUnits asked =
+            same_size ? BitFieldUnits::SameSize : BitFieldUnits::Any;
+        BitFieldUnits &units = effects.symbol.bit_field_units;
+        if (units != BitFieldUnits::Unsaid && units != asked)
+            return context.ill_formed(
+                a.name, "ext:gnu_attributes",
+                "'{}' and '{}' attributes are not compatible",
+                same_size ? "ms_struct" : "gcc_struct",
+                same_size ? "gcc_struct" : "ms_struct");
+        units = asked;
+        return done;
+    }
     case AttributeMeaning::Aligned: {
         SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
         if (a.arguments && !operand)
@@ -1593,6 +1650,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
         if (effects && token.names("nonnull"))
             effects->nonnull |= nonnull_indices(context, a.arguments);
+        if (effects && token.names("noreturn") &&
+            token.scope != Namespace::None)
+            effects->vendor_noreturn = effects->symbol.advice.noreturn = true;
         if (effects && token.names("alloc_align") && a.arguments)
             effects->alignments |= nonnull_indices(context, a.arguments);
         if (effects && (token.names("maybe_unused") || token.names("unused")))
@@ -1717,6 +1777,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         }
         return vtable_signing(context, a);
     case AttributeMeaning::TrivialAbi:
+    case AttributeMeaning::BitFieldUnits:
         if (effects)
             return effect(context, a, r, *effects);
         break;
@@ -1746,6 +1807,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Format:
     case AttributeMeaning::Pure:
     case AttributeMeaning::Const:
     case AttributeMeaning::Overloadable:
@@ -1767,6 +1829,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline ||
             r.meaning == AttributeMeaning::Pure ||
+            r.meaning == AttributeMeaning::Format ||
             r.meaning == AttributeMeaning::Const ||
             r.request == SymbolRequest::Noinline)
             return done;

@@ -845,6 +845,9 @@ ExpressionRules::new_initializer(const NewParts &parts,
     } else if (c) {
         Restore<Optional<Location>> constructed(context.within.constructed_at,
                                                 parts.type_at);
+        /* /22: "the new-initializer is interpreted according to the
+           initialization rules of [dcl.init] for direct-initialization" */
+        initialization.direct = true;
         made = initialization.construct(parts.written, at, *c, clauses);
     } else if (clauses.empty()) {
         made = initialization.value_initialize(parts.allocated, at);

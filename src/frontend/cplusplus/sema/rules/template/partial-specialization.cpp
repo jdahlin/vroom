@@ -501,13 +501,18 @@ static Checked parameters_deducible(
    that does not define it declares the earlier one again */
 static Analysed<Optional<Template>>
 earlier_partial(Context &context, SimpleTemplateId id, Template of,
-                Type specialized,
+                Type specialized, CheckedSpan<const TemplateArgument> arguments,
                 const ScratchFrame<TemplateParameter> &parameters,
                 const TemplateConstraints &constraints, bool defines)
 {
     for (Optional<Template> earlier = of.first_partial(); earlier;
          earlier = earlier->next_partial())
-        if (TemplateRules(context).equivalent(
+        if (!plainly_different(
+                context,
+                context.specialization(
+                    *earlier->partial_of()->as_dependent_specialization()),
+                arguments) &&
+            TemplateRules(context).equivalent(
                 *earlier->partial_of(), specialized) == Equivalence::Same) {
             /* ([temp.over.link]/6: other constraints, another template) */
             Equivalence same = TemplateRules(context).equivalent(
@@ -612,8 +617,9 @@ Analysed<Template> SpecializationRules::partial_specialization(
                                                parameters, kind);
         !deduced)
         return deduced.failure();
-    auto earlier = earlier_partial(context, id, of, specialized, parameters,
-                                   constraints, defines);
+    auto earlier =
+        earlier_partial(context, id, of, specialized, arguments.span(),
+                        parameters, constraints, defines);
     if (!earlier)
         return earlier.failure();
     if (*earlier)
@@ -651,6 +657,11 @@ Analysed<Template> SpecializationRules::partial_specialization(
 bool TemplateRules::names_undeduced(Type p,
                                     const ScratchFrame<Deduced> &deduced) const
 {
+    bool specified = false;
+    for (Deduced d : deduced)
+        specified = specified || d.explicit_;
+    if (!specified)
+        return names_parameter(p, deduced.size());
     OwnedArray<bool> used;
     for (uint32_t i = 0; i < deduced.size(); i++)
         used.append(false);
@@ -663,6 +674,30 @@ bool TemplateRules::names_undeduced(Type p,
         undeduced = undeduced || (used[i] && !known);
     }
     return undeduced;
+}
+
+/* ... of any, none of `count` being specified */
+bool TemplateRules::names_parameter(Type p, uint32_t count) const
+{
+    StoredType stored = p.stored();
+    Context::DeducedContext &known =
+        context.deduced_contexts[stored.hashed() %
+                                 context.deduced_contexts.size()];
+    if (known.names_parameter && known.type == stored && known.depth == depth &&
+        known.count == count)
+        return *known.names_parameter;
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i < count; i++)
+        used.append(false);
+    deducible(context, p, depth, used);
+    bool any = false;
+    for (bool parameter : used)
+        any = any || parameter;
+    known = {.type = stored,
+             .depth = depth,
+             .count = static_cast<uint16_t>(count),
+             .names_parameter = any};
+    return any;
 }
 
 /* `const T &` of T = int & is no int's: such a parameter is not deduced
@@ -796,6 +831,8 @@ TemplateRules::partial_matches(Template of, Template partial,
     SpecializationIndex written =
         *partial.partial_of()->as_dependent_specialization();
     Specialization pattern = context.specialization(written);
+    if (plainly_different(context, pattern, actual))
+        return false;
     Restore<uint16_t> of_partial(depth, partial.depth());
     /* ([temp.deduct]/8: access is part of the answer) */
     ImmediateAccess immediate(context);

@@ -1919,6 +1919,16 @@ Optional<Specialization> Variable::parameter_object() const
     return none_value;
 }
 
+bool Variable::names_itself() const
+{
+    return record().names_itself;
+}
+
+bool Variable::is_assigned_first() const
+{
+    return record().assigned_first;
+}
+
 bool Variable::is_referenced() const
 {
     return record().referenced;

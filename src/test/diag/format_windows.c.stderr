@@ -1,0 +1,17 @@
+format_windows.c:7:20: warning: format specifies type '__int64' (aka 'long long') but the argument has type 'long' [-Wformat]
+    7 |         printf("%I64d\n", l);
+      |                 ~~~~~     ^
+      |                 %ld
+format_windows.c:8:18: warning: format specifies type 'size_t' (aka 'unsigned long long') but the argument has type 'long' [-Wformat]
+    8 |         printf("%zu\n", l);
+      |                 ~~~     ^
+      |                 %ld
+format_windows.c:10:22: warning: format specifies type 'long double' but the argument has type 'double' [-Wformat]
+   10 |         printf("%Lf %ld\n", d, ll);
+      |                 ~~~         ^
+      |                 %f
+format_windows.c:10:25: warning: format specifies type 'long' but the argument has type 'long long' [-Wformat]
+   10 |         printf("%Lf %ld\n", d, ll);
+      |                     ~~~        ^~
+      |                     %lld
+4 warnings generated.

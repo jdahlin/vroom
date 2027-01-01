@@ -249,8 +249,8 @@ bool each_value(const Context &context, Type type, uint32_t offset,
    (object.cpp) */
 uint32_t bit_field_bytes(DataMember member);
 /* the value in them of one whose type has more than 128 bits */
-BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
-                          bool is_signed);
+common::BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
+                                  bool is_signed);
 /* the bytes of `type` that are its own (a base class subobject's tail padding
    may be another's) */
 uint32_t own_size(const Context &context, Type type);

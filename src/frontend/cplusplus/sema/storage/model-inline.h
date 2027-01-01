@@ -194,7 +194,7 @@ inline Optional<Scope> Scope::enclosing() const
 
 inline Scope Scope::past_blocks_without(Name name) const
 {
-    const uint32_t bit = name.bit();
+    const uint64_t bit = name.bit();
     ScopeIndex at = slot;
     for (;;) {
         const Storage::ScopeRecord &here = home->scopes[at];

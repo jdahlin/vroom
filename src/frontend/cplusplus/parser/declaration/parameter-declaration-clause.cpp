@@ -172,10 +172,11 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
     TokenIndex list_first = position;
     unsigned count = 0;
     bool ellipsis = false;
+    bool certain = false;
     for (;;) {
         /* (the analysis says that a later one is none) */
         explicit_object_ok = explicit_object;
-        parameter_declaration(placeholder);
+        parameter_declaration(placeholder, certain);
         if (failed())
             return 0;
         count++;
@@ -207,6 +208,24 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
 }
 
 /*
+ * Whether a name at `ahead` after a ptr-operator is declared nowhere: in
+ * A::b &x, A::b *x and A::b &&x no operand of an expression, so a declarator-id
+ * ([dcl.ambig.res]/1).
+ */
+bool Parser::operand_undeclared(unsigned ahead)
+{
+    if (!at(PreprocessingOpOrPunc::Ampersand, ahead) &&
+        !at(PreprocessingOpOrPunc::AmpersandAmpersand, ahead) &&
+        !at(PreprocessingOpOrPunc::Star, ahead))
+        return false;
+    return at_identifier(ahead + 1) &&
+           (at(PreprocessingOpOrPunc::Comma, ahead + 2) ||
+            at(PreprocessingOpOrPunc::RightParenthesis, ahead + 2)) &&
+           undeclared_for_certain(tokens.identifier(position + ahead + 1),
+                                  true);
+}
+
+/*
  *     parameter-declaration:
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
  *         attribute-specifier-seq_opt decl-specifier-seq declarator = initializer-clause
@@ -217,7 +236,8 @@ NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
  * parameter-declaration this initializer-clause is used as a default
  * argument."
  */
-NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
+NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder,
+                                        Optional<bool &> certain)
 {
     bool explicit_object = explicit_object_ok;
     explicit_object_ok = false;
@@ -252,12 +272,19 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
        a requires-expression's, a template-parameter's ...) */
     /* ([ext.clang] a parameter's in the earlier editions too) */
     specifiers.implicit_typename = parameters_implicit_typename;
+    specifiers.of_parameter = true;
+    specifiers.after_parameter = certain && certain.value();
     const uint64_t dependent_before = names.dependent_found;
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "dcl.fct");
+    /* (a type and no ( after it: T(x) is an expression too; a name taken for
+       a type's tells nothing) */
+    if (certain && !unknown_names_are_types &&
+        !at(PreprocessingOpOrPunc::LeftParenthesis))
+        certain.value() = true;
     if (specifiers.auto_type)
         return auto_type_misplaced(specifiers.auto_type);
     if (placeholder && specifiers.placeholder)

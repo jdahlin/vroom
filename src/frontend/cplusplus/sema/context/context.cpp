@@ -1124,6 +1124,7 @@ void Context::initialize_variable(Variable variable, Expression initializer)
     Storage::VariableRecord &record =
         storage.variables[d.detail.variable_record()];
     record.initializer = initializer.index();
+    record.names_itself = record.referenced;
     if ((variable.is_potentially_constant() ||
          variable.type().as_reference()) &&
         variable.scope().is_templated() && initializer.is_value_dependent())
@@ -1460,6 +1461,9 @@ void Context::publish(DeclarationIndex made)
         named = !using_->resolved && !using_->constructors;
     if (named)
         chain_name(record.scope, record.name, made);
+    /* (a call in a type may choose another function) */
+    if (storage.scopes[record.scope].kind == ScopeKind::Namespace)
+        substituted_types.found_otherwise();
     Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -2685,6 +2689,23 @@ void Context::reference(Variable variable)
         .referenced = true;
 }
 
+void Context::followed_name(Variable variable, Location at)
+{
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    if (!record.referenced) {
+        if (!assigned_by_statement(at) || !(variable.scope() == scope()))
+            return;
+        record.assigned_first = true;
+        last_assigned = variable;
+        last_assigned_at = at;
+    } else if (last_assigned && *last_assigned == variable) {
+        if (!ends_statement(*last_assigned_at, at))
+            record.assigned_first = false;
+        last_assigned = none_value;
+    }
+}
+
 void Context::local_declared(Variable variable)
 {
     if (Declaration(variable).scope().is_block() && enables("unused-variable"))
@@ -2818,6 +2839,8 @@ void Context::deduce_return_type(Function function, Type deduced)
     rare_record(function).declared_return = record.return_type;
     record.return_type = deduced.stored();
     return_type = deduced;
+    if (!Declaration(function).instantiated_from())
+        substituted_types.found_otherwise();
 }
 
 void Context::complete_variable_type(Variable variable, Type completed)
@@ -3340,11 +3363,6 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
         .bit_width = static_cast<uint32_t>(width) & 0xffffff;
-}
-
-bool Context::lays_out_bit_fields() const
-{
-    return !is_windows() || microsoft_layout();
 }
 
 void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)

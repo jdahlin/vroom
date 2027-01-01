@@ -9,7 +9,7 @@ void log_line(char *text) { printf(text); }
 ```
 
 ```console
-$ v++ -x c --target=aarch64-linux-gnu -c log.c
+$ v++ -x c -c log.c
 log.c:3:36: warning: format string is not a string literal (potentially insecure) [-Wformat-security]
     3 | void log_line(char *text) { printf(text); }
       |                                    ^~~~
@@ -28,10 +28,6 @@ int printf(const char *format, ...);
 void log_line(char *text) { printf("%s", text); }
 ```
 
-## Limits
-
-Like [`-Wformat`](format.md), it works only in C, for arm64 Linux and macOS.
-
 ## Turn it on or off
 
-In C, it's on by default for the systems that have it. `-Wno-format-security` turns it off. In C++, `v++` doesn't give it yet.
+It's on by default, in C and C++. `-Wno-format-security` turns it off.

@@ -130,6 +130,11 @@ class Variable : public Declaration
     /* [impl.clang] -Wunused-variable: its name is used, in an unevaluated
        operand too */
     bool is_referenced() const;
+    /* [impl.clang] -Wuninitialized: a statement `x = ...;` of the block that
+       declares it is the first to name it */
+    bool is_assigned_first() const;
+    /* ... and perhaps its own initializer names it */
+    bool names_itself() const;
     /* whether it was written with an initializer that is ill-formed, and
        reported: it has no initializer() */
     bool is_initializer_refused() const;

@@ -1,0 +1,95 @@
+cxx-format.cpp:33:20: warning: format specifies type 'char *' but the argument has underlying type 'unsigned int' [-Wformat]
+   33 |     printf("%s\n", p);
+      |                    ^ write '%u' instead
+cxx-format.cpp:33:20: note: write '%u' instead
+cxx-format.cpp:35:20: warning: format specifies type 'int' but the argument has type 'Point' [-Wformat]
+   35 |     printf("%d\n", c);
+      |                    ^
+cxx-format.cpp:36:20: warning: format specifies type 'char *' but the argument has type 'int' [-Wformat]
+   36 |     printf("%s\n", r);
+      |                    ^ write '%d' instead
+cxx-format.cpp:36:20: note: write '%d' instead
+cxx-format.cpp:37:20: warning: format specifies type 'int' but the argument has type 'long' [-Wformat]
+   37 |     printf("%d\n", l);
+      |                    ^ write '%ld' instead
+cxx-format.cpp:37:20: note: write '%ld' instead
+cxx-format.cpp:38:20: warning: format specifies type 'int' but the argument has type 'void *' [-Wformat]
+   38 |     printf("%d\n", nullptr);
+      |                    ^
+cxx-format.cpp:39:20: warning: using '%c' format specifier, but argument has boolean value [-Wformat]
+   39 |     printf("%c\n", b);
+      |                    ^
+cxx-format.cpp:40:20: warning: format specifies type 'char *' but the argument has type 'wchar_t *' [-Wformat]
+   40 |     printf("%s\n", w);
+      |                    ^
+cxx-format.cpp:42:22: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   42 |     printf(constant, 1.0);
+      |                      ^ write '%f' instead
+cxx-format.cpp:42:22: note: write '%f' instead
+cxx-format.cpp:43:19: warning: format specifies type 'char *' but the argument has type 'int' [-Wformat]
+   43 |     printf(array, 1);
+      |                   ^ write '%d' instead
+cxx-format.cpp:43:19: note: write '%d' instead
+cxx-format.cpp:44:12: warning: format string is not a string literal (potentially insecure) [-Wformat-security]
+   44 |     printf(variable);
+      |            ^ treat the string as an argument to avoid this
+cxx-format.cpp:44:12: note: treat the string as an argument to avoid this
+cxx-format.cpp:45:12: warning: flag '+' results in undefined behavior with 'u' conversion specifier [-Wformat]
+   45 |     printf("%+5.2lu|%.3s\n", 1, 2);
+      |            ^
+cxx-format.cpp:45:30: warning: format specifies type 'unsigned long' but the argument has type 'int' [-Wformat]
+   45 |     printf("%+5.2lu|%.3s\n", 1, 2);
+      |                              ^ write '%+5.2d' instead
+cxx-format.cpp:45:30: note: write '%+5.2d' instead
+cxx-format.cpp:45:33: warning: format specifies type 'char *' but the argument has type 'int' [-Wformat]
+   45 |     printf("%+5.2lu|%.3s\n", 1, 2);
+      |                                 ^ write '%.3d' instead
+cxx-format.cpp:45:33: note: write '%.3d' instead
+cxx-format.cpp:46:33: warning: format specifies type 'int' but the argument has type 'const char *' [-Wformat]
+   46 |     snprintf(variable, 4, "%d", "x");
+      |                                 ^ write '%s' instead
+cxx-format.cpp:46:33: note: write '%s' instead
+cxx-format.cpp:47:15: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   47 |     log("%d", 1.5);
+      |               ^ write '%f' instead
+cxx-format.cpp:47:15: note: write '%f' instead
+cxx-format.cpp:48:21: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   48 |     log.write("%d", 1.5);
+      |                     ^ write '%f' instead
+cxx-format.cpp:48:21: note: write '%f' instead
+cxx-format.cpp:49:20: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   49 |     Log::all("%d", 1.5);
+      |                    ^ write '%f' instead
+cxx-format.cpp:49:20: note: write '%f' instead
+cxx-format.cpp:50:9: warning: more '%' conversions than data arguments [-Wformat-insufficient-args]
+   50 |     own("%d %d", 1);
+      |         ^
+cxx-format.cpp:51:18: warning: data argument not used by format string [-Wformat-extra-args]
+   51 |     own("%d", 1, 2);
+      |                  ^
+cxx-format.cpp:52:9: warning: invalid conversion specifier 'y' [-Wformat-invalid-specifier]
+   52 |     own("%y", 1);
+      |         ^
+cxx-format.cpp:53:9: warning: field width should have type 'int', but argument has type 'long' [-Wformat]
+   53 |     own("%*d", 1L, 2);
+      |         ^
+cxx-format.cpp:54:27: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   54 |     own("%2$d %1$s", "a", 3.0);
+      |                           ^ write '%2$f' instead
+cxx-format.cpp:54:27: note: write '%2$f' instead
+cxx-format.cpp:64:40: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   64 |     using type = decltype(printf("%d", 1.5));
+      |                                        ^ write '%f' instead
+cxx-format.cpp:64:40: note: write '%f' instead
+cxx-format.cpp:68:12: warning: format string is not a string literal (potentially insecure) [-Wformat-security]
+   68 |     printf(format);
+      |            ^ treat the string as an argument to avoid this
+cxx-format.cpp:68:12: note: treat the string as an argument to avoid this
+cxx-format.cpp:72:13: warning: invalid conversion specifier 'y' [-Wformat-invalid-specifier]
+   72 |     vprintf("%y", list);
+      |             ^
+cxx-format.cpp:24:20: warning: format specifies type 'int' but the argument has type 'double' [-Wformat]
+   24 |     printf("%d\n", x);
+      |                    ^ write '%f' instead
+cxx-format.cpp:24:20: note: write '%f' instead
+26 warnings generated.

@@ -12,6 +12,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include <utility>
+#include "common/big-integer.h"
 #include "common/fail.h"
 
 module cplusplus;
@@ -1248,9 +1249,10 @@ void Mangler::expr_primary(Type of, ConstantValue held)
     type(of);
     FundamentalType representation = of.representation();
     if (is_big_integer(representation)) {
-        BigInteger number = context.big_integer_of(held, representation);
+        common::BigInteger number =
+            context.big_integer_of(held, representation);
         OwnedBuffer digits;
-        number.magnitude().append_decimal(digits);
+        number.magnitude().append_decimal(digits.get());
         writer.value_number(number.is_negative(), digits.data(), digits.size());
         writer.write(itanium::Terminal::EEnd);
         return;

@@ -1689,7 +1689,12 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         return checked.failure();
     used.define(context, *made, named, parameter_scope);
     ThreadSafetyRules(context).body(used);
-    return PlaceholderRules(context).finish_return_deduction(used);
+    Checked deduced = PlaceholderRules(context).finish_return_deduction(used);
+    if (deduced) {
+        auto c = used.object_class();
+        FlowWarningRules(context).body(used, c && c->is_closure());
+    }
+    return deduced;
 }
 
 bool TemplateRules::enclose(Template of, Substitution &substitution)
@@ -3170,6 +3175,7 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.packed = of_pattern.packed;
     asked.alignment_limit = of_pattern.alignment_limit;
     asked.displacement = of_pattern.displacement;
+    asked.bit_field_units = of_pattern.bit_field_units;
     asked.empty_bases = of_pattern.empty_bases;
     asked.alias_alignment = of_pattern.alias_alignment;
     asked.dependent_of_alias = of_pattern.dependent_of_alias;
@@ -3473,6 +3479,8 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
         declared.mark_defaulted_in(context, made);
     if (function->is_deleted())
         declared.mark_deleted(context, function->deleted_message());
+    if (function->is_noreturn())
+        declared.mark_noreturn(context);
     make_explicit(declared, *explicit_);
     /* [temp.inst]/4: defined where it is used, as an inline function
        is */

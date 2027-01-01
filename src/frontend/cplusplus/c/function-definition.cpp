@@ -127,24 +127,14 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
     {
         uint32_t rb = c->previous.loc; /* the closing brace */
         const Sym *y = &c->syms[s];
-        bool nr = y->flags & AstSymbolFlagNoreturn;
         AstQualifiedType rt = type_at(c, y->ty)->base;
         bool main_ = identifier_length(y->name) == 4 &&
                      !memcmp(identifier_string(y->name), "main", 4);
 
-        if (clean && !naked && (nr || (!type_is_void(c, rt) && !main_))) {
-            int k = reach_body_falls_off(c, body, first_label);
-
-            if (k && nr)
-                report_warning(
-                    c, "invalid-noreturn", true, {}, rb, {}, {},
-                    "function declared 'noreturn' should not return");
-            else if (k)
-                return_type_check(c, s, body, rb, first_label, k);
-        }
+        if (clean)
+            flow_warn(c, s, body, rb, first_label,
+                      !naked && !type_is_void(c, rt) && !main_);
     }
-    if ((c->uv_any & 14) && clean)
-        uninitialized_check(c, body, first_label);
     {
         /* side effects of decayed VLA parameter sizes run first, in order */
         IdList items;

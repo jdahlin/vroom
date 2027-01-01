@@ -28,7 +28,7 @@ int f() {
     return va() + vf(1, 2, 3) + third() + v.v();
 }
 //--- u2.cpp
-// failed
+// shared
 #include "a.h"
 #pragma ms_struct on
 #include "a.h"

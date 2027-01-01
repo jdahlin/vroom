@@ -134,9 +134,9 @@ class Name
         return identifier;
     }
     /* its bit in a scope's set of the names it may have */
-    constexpr uint32_t bit() const
+    constexpr uint64_t bit() const
     {
-        return uint32_t{1} << (common::hash_u64(identifier) >> 27);
+        return uint64_t{1} << (common::hash_u64(identifier) >> 26);
     }
 
   private:

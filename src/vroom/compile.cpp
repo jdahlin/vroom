@@ -10,6 +10,7 @@
  */
 #include "compile.h"
 
+#include <algorithm>
 #include <array>
 #include <errno.h>
 #include <stdlib.h>

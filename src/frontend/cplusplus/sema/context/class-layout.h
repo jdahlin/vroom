@@ -40,7 +40,7 @@ struct Repeated {
     uint64_t stride = 0;
 };
 
-class ClassLayout
+class ClassLayout : frontend::RecordPlacement
 {
   public:
     ClassLayout(Context &context, Class c);
@@ -111,7 +111,7 @@ class ClassLayout
     };
     bool place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
                        Optional<DataMember> member);
-    uint64_t place_bits(const BitField &field);
+    uint64_t place_bits_of(const BitField &field);
     uint64_t place_wide_bits(uint32_t width);
     void place_bit_field(DataMember member, ObjectLayout natural);
     void finalize();
@@ -131,18 +131,10 @@ class ClassLayout
     void record_empty(Class type, uint64_t at, bool complete, bool anywhere,
                       Repeated repeated = {});
     uint32_t largest_empty_subobject() const;
-    uint64_t data_bytes() const
-    {
-        return (data_bits + 7) / 8;
-    }
-
+    /* (RecordPlacement's `data_bits` are dsize(C) so far, and its `size` is
+       sizeof(C): an empty base placed past dsize(C) grows it alone) */
     Context &context;
     Class c;
-    bool union_;
-    /* dsize(C) so far, in bits (a bit-field ends within a byte) */
-    uint64_t data_bits = 0;
-    /* sizeof(C) so far: an empty base placed past dsize(C) grows it alone */
-    uint64_t size = 0;
     /* the end of the potentially-overlapping members with their tail
        padding, which others may use but sizeof(C) covers */
     uint64_t padded_size = 0;

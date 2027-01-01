@@ -48,6 +48,8 @@ class Analysis
            on errfd after the analysis */
         bool statistics = false;
         int errfd = 2;
+        /* pp::option_spell_limit */
+        int spelling_limit = 0;
     };
     /* of what `parser` parses; diagnostics go to the sink as each is made,
        with the severities the parser's diagnostics were given */

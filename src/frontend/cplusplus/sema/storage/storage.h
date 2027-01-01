@@ -884,7 +884,7 @@ struct Storage {
         /* OPTIMIZATION: a bit for each name `names` has here
            (names_first): most lookups in a scope find nothing, and are
            answered without a probe of the unit's table */
-        uint32_t names_present = 0;
+        uint64_t names_present = 0;
     };
     /* [stmt.label]: a label of a function, or of a block that declares it
        with __label__ */
@@ -1396,6 +1396,10 @@ struct Storage {
         bool directly_initialized = false;
         /* Variable::is_referenced */
         bool referenced = false;
+        /* Variable::is_assigned_first */
+        bool assigned_first = false;
+        /* Variable::names_itself */
+        bool names_itself = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */

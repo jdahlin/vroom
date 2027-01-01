@@ -1,0 +1,25 @@
+bitint_wide_messages.c:4:27: warning: overflow in expression; result is 0 with type '_BitInt(200)' [-Winteger-overflow]
+    4 | signed _BitInt(200) a = m * 4;
+      |                           ^
+bitint_wide_messages.c:5:32: warning: overflow in expression; result is 401'734'511'064'747'568'885'490'523'085'290'650'630'550'748'445'698'208'825'344 with type '_BitInt(200)' [-Winteger-overflow]
+    5 | signed _BitInt(200) b = -m - m - m;
+      |                                ^
+bitint_wide_messages.c:6:35: error: initializer element is not a compile-time constant
+    6 | signed _BitInt(200) b2 = (-m - m) % (signed _BitInt(200))-1;
+      |                          ~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~
+bitint_wide_messages.c:7:27: error: constexpr initializer evaluates to 401734511064747568885490523085290650630550748445698208825344 which is not exactly representable in type 'const signed char'
+    7 | constexpr signed char d = m;
+      |                           ^
+bitint_wide_messages.c:8:23: error: constexpr initializer evaluates to 401734511064747568885490523085290650630550748445698208825345 which is not exactly representable in type 'const float'
+    8 | constexpr float e = m + 1;
+      |                       ^
+bitint_wide_messages.c:9:21: error: constexpr initializer evaluates to -1 which is not exactly representable in type 'const bool'
+    9 | constexpr _Bool f = (signed _BitInt(200))-1;
+      |                     ^
+bitint_wide_messages.c:11:21: error: constexpr initializer evaluates to 16777217 which is not exactly representable in type 'const float'
+   11 | constexpr float h = 16777217;
+      |                     ^
+bitint_wide_messages.c:13:24: error: constexpr initializer evaluates to 65536 which is not exactly representable in type 'const _Float16'
+   13 | constexpr _Float16 j = 65536;
+      |                        ^
+2 warnings and 6 errors generated.

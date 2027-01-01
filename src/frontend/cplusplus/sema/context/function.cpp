@@ -293,6 +293,10 @@ void Function::define(Context &context, Statement body,
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.body = body.index();
+    /* (a constant expression in a type may call it now; an instance is
+       defined where it is called) */
+    if (!Declaration(*this).instantiated_from())
+        context.substituted_types.found_otherwise();
     context.gains_definition(*this, body.where());
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();

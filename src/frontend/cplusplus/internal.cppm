@@ -85,6 +85,7 @@ extern "C++" {
 #include "frontend/builtin-arguments.h"
 #include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
+#include "frontend/format-check.h"
 #include "port/intern.h"
 #include "port/stack-guard.h"
 #include "arch/wasm/vector-operators.h"

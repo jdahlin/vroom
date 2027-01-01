@@ -1,0 +1,119 @@
+cxx-uninitialized-jumps.cpp:3:56: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    3 | int again(int c) { for (;;) { int x; if (c > 2) return x; x = 1; c += x; } }
+      |                                    -                   ^
+      |                                    |
+      |                                    initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:3:36: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:4:23: warning: variable 'x' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
+    4 | int past(int c) { if (c) goto L; int x; x = 1; c = 2; L: return x + c; }
+      |                       ^               -                         - uninitialized use occurs here
+      |                       |               |
+      |                       |               initialize the variable 'x' to silence this warning
+      |                       |
+      |                       remove the 'if' if its condition is always false
+cxx-uninitialized-jumps.cpp:4:65: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:4:23: note: remove the 'if' if its condition is always false
+cxx-uninitialized-jumps.cpp:4:39: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:5:66: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    5 | int case_past(int c) { switch (c) { int x; x = 1; case 1: return x; default: x = 2; case 3: return x; } }
+      |                                          -                       ^
+      |                                          |
+      |                                          initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:5:42: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:6:29: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    6 | int own(int c) { int x; x = x + c; return x; }
+      |                       -     ^
+      |                       |
+      |                       initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:6:23: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:8:30: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+    8 | int cond(int c) { int x; if (c) x = 1; return x; }
+      |                        -     ^                - uninitialized use occurs here
+      |                        |     |
+      |                        |     remove the 'if' if its condition is always true
+      |                        |
+      |                        initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:8:47: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:8:30: note: remove the 'if' if its condition is always true
+cxx-uninitialized-jumps.cpp:8:24: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:9:31: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+    9 | int cond2(int c) { int x; if (c) { x = 1; } return x; }
+      |                         -     ^                    - uninitialized use occurs here
+      |                         |     |
+      |                         |     remove the 'if' if its condition is always true
+      |                         |
+      |                         initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:9:52: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:9:31: note: remove the 'if' if its condition is always true
+cxx-uninitialized-jumps.cpp:9:25: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:10:27: warning: variable 'x' is used uninitialized whenever '&&' condition is false [-Wsometimes-uninitialized]
+   10 | int cond3(int c) { int x; c && (x = 1); return x; }
+      |                         - ^                    - uninitialized use occurs here
+      |                         | |
+      |                         | remove the '&&' if its condition is always true
+      |                         |
+      |                         initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:10:48: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:10:27: note: remove the '&&' if its condition is always true
+cxx-uninitialized-jumps.cpp:10:25: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:11:56: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   11 | int step(int c) { int r = 0; for (int x; c; x = 1) r = x, c--; return r; }
+      |                                        -               ^
+      |                                        |
+      |                                        initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:11:40: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:13:53: warning: variable 'y' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   13 | template <class T> T tp(T c) { T x; x = c; T y; if (c) y = x; return x + y; } template int tp(int);
+      |                                               -     ^                    - uninitialized use occurs here
+      |                                               |     |
+      |                                               |     remove the 'if' if its condition is always true
+      |                                               |
+      |                                               initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:13:74: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:13:53: note: remove the 'if' if its condition is always true
+cxx-uninitialized-jumps.cpp:13:47: note: initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:14:39: warning: variable 'y' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   14 | int two(int c) { int x, y; x = c; if (x) y = 2; return x + y; }
+      |                          -            ^                    - uninitialized use occurs here
+      |                          |            |
+      |                          |            remove the 'if' if its condition is always true
+      |                          |
+      |                          initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:14:60: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:14:39: note: remove the 'if' if its condition is always true
+cxx-uninitialized-jumps.cpp:14:26: note: initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:15:49: warning: variable 'x' may be uninitialized when used here [-Wconditional-uninitialized]
+   15 | int w(int c) { int x; while (c--) x = 1; return x; }
+      |                     -                           ^
+      |                     |
+      |                     initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:15:21: note: initialize the variable 'x' to silence this warning
+cxx-uninitialized-jumps.cpp:17:50: warning: variable 'y' is uninitialized when used within its own initialization [-Wuninitialized]
+   17 | template <class T> T selft(T c) { T x = x; T y = y + c; return x + y; } template int selft(int);
+      |                                                  ^
+cxx-uninitialized-jumps.cpp:17:41: warning: variable 'x' is uninitialized when used within its own initialization [-Wuninitialized]
+   17 | template <class T> T selft(T c) { T x = x; T y = y + c; return x + y; } template int selft(int);
+      |                                         ^
+cxx-uninitialized-jumps.cpp:18:39: warning: variable 'y' is uninitialized when used within its own initialization [-Wuninitialized]
+   18 | int self1(int c) { int x = x; int y = y + c; return x + y; }
+      |                                       ^
+cxx-uninitialized-jumps.cpp:18:28: warning: variable 'x' is uninitialized when used within its own initialization [-Wuninitialized]
+   18 | int self1(int c) { int x = x; int y = y + c; return x + y; }
+      |                            ^
+cxx-uninitialized-jumps.cpp:20:114: warning: variable 'y' is uninitialized when used here [-Wuninitialized]
+   20 | int sw(int c) { switch (c) { case 0: { int x; x = 2; return x; } case 1: int y; y = 1; return y; default: return y; } }
+      |                                                                               -                                  ^
+      |                                                                               |
+      |                                                                               initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:20:79: note: initialize the variable 'y' to silence this warning
+cxx-uninitialized-jumps.cpp:21:58: warning: variable 'z' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   21 | int lam(int c) { int x; x = c; auto f = [&] { int z; if (c) z = 1; return z + x; }; return f(); }
+      |                                                    -     ^                - uninitialized use occurs here
+      |                                                    |     |
+      |                                                    |     remove the 'if' if its condition is always true
+      |                                                    |
+      |                                                    initialize the variable 'z' to silence this warning
+cxx-uninitialized-jumps.cpp:21:75: note: uninitialized use occurs here
+cxx-uninitialized-jumps.cpp:21:58: note: remove the 'if' if its condition is always true
+cxx-uninitialized-jumps.cpp:21:52: note: initialize the variable 'z' to silence this warning
+17 warnings generated.

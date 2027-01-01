@@ -1017,6 +1017,8 @@ primary_implicit_call_report(Context *c, uint32_t id, uint32_t loc)
         library_include_fixit(c, d, loc, h);
     }
     diag::record_emit(pp::diagnostics(c->p), d);
+    if (!h)
+        typo_function_note(c, id, loc);
 }
 
 /* WebAssembly's and arm64 Linux's __float128 is a long double here: __builtin_NAMEf128 is

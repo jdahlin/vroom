@@ -517,7 +517,12 @@ bool TokenStream::in_order(const OwnedArray<TokenIndex> &listed,
 void TokenStream::note_argument(pp::CxxToken &t)
 {
     t.token.loc = t.expansion;
-    if (files.in_system_header(t.expansion))
+    /* (an invocation's tokens come one after another) */
+    if (t.expansion != last_invocation.at)
+        last_invocation = {.at = t.expansion,
+                           .in_system_header =
+                               files.in_system_header(t.expansion)};
+    if (last_invocation.in_system_header)
         return;
     /* (an argument is written after the macro's name, in its file) */
     uint32_t spelled = pp::cxx_spelling_location(&*c_source, &t);

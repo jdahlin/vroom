@@ -257,6 +257,10 @@ struct ImplementationDefinedBehavior {
        class packs a field of every class */
     bool apple_layout = false;
 
+    /* -mms-bitfields, MinGW's default: a class is laid out as with the
+       attribute ms_struct, unless it has gcc_struct */
+    bool microsoft_bit_fields = false;
+
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static ImplementationDefinedBehavior for_edition(StandardEdition edition,
                                                      bool gnu_extensions);
@@ -1065,7 +1069,9 @@ struct LayoutPragmas {
     uint8_t alignment_limit = 0;
     /* #pragma vtordisp's: 0, 1 or 2; 3, none, does what 1 does */
     uint8_t displacement = 3;
-    /* one that analysis has no rules for: ms_struct on, options align */
+    /* ms_struct on */
+    bool ms_struct = false;
+    /* one that analysis has no rules for: options align */
     bool unknown = false;
     /* Microsoft's init_seg: the variables after it are initialized before or
        after the others, or by the program itself */
@@ -1180,7 +1186,6 @@ class SourceFiles
     uint8_t pack_pragma = 0;
     /* what #pragma vtordisp(push, N) put away */
     OwnedArray<uint8_t> displacement_stack;
-    bool ms_struct_pragma = false;
     bool other_layout_pragma = false;
     OwnedArray<uint8_t> pack_stack;
     /* the label of each entry: 0 none, else 1 + the offset of its spelling in

@@ -1,0 +1,27 @@
+uninit_const_pointer.c:4:23: warning: variable 'x' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+    4 | void h() { int x; cp(&x); }
+      |                       ^
+uninit_const_pointer.c:5:24: warning: variable 'x' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+    5 | void h1() { int x; cv(&x); }
+      |                        ^
+uninit_const_pointer.c:6:36: warning: variable 'x' is uninitialized when used here [-Wuninitialized]
+    6 | void h2() { int x; cp(&x); int y = x; w(&y); }
+      |                                    ^
+uninit_const_pointer.c:6:18: note: initialize the variable 'x' to silence this warning
+    6 | void h2() { int x; cp(&x); int y = x; w(&y); }
+      |                  ^
+      |                   = 0
+uninit_const_pointer.c:7:53: warning: variable 'p' is uninitialized when used here [-Wuninitialized]
+    7 | void h3() { struct { int a; } s; cv(&s); int *p; cp(p); int c; cp((const int *)&c); }
+      |                                                     ^
+uninit_const_pointer.c:7:48: note: initialize the variable 'p' to silence this warning
+    7 | void h3() { struct { int a; } s; cv(&s); int *p; cp(p); int c; cp((const int *)&c); }
+      |                                                ^
+      |                                                 = 0
+uninit_const_pointer.c:7:38: warning: variable 's' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+    7 | void h3() { struct { int a; } s; cv(&s); int *p; cp(p); int c; cp((const int *)&c); }
+      |                                      ^
+uninit_const_pointer.c:7:81: warning: variable 'c' is uninitialized when passed as a const pointer argument here [-Wuninitialized-const-pointer]
+    7 | void h3() { struct { int a; } s; cv(&s); int *p; cp(p); int c; cp((const int *)&c); }
+      |                                                                                 ^
+6 warnings generated.

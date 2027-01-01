@@ -313,14 +313,12 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
             *region = found;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
-            for (size_t i = specialization_regions.size(); i-- > 0;) {
-                const SpecializationRegion &r = specialization_regions[i];
-                if (r.primary == found &&
-                    same_template_id(r, id_first, position)) {
-                    *region = r.region;
+            for (auto r = specialization_regions.newest_of(found); r;
+                 r = specialization_regions.older_than(*r))
+                if (same_template_id(*r, id_first, position)) {
+                    *region = r->region;
                     break;
                 }
-            }
         }
         if (!qualifier)
             return 0;

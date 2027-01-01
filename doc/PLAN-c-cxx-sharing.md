@@ -99,6 +99,12 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | C23's functions of bits as bodies in C++ too: 14 functions, instead of a signature, a constant evaluation and three lowerings (a word, two words, any `_BitInt`).  C's registry has a body's row from `builtin-bodies.h`, and the tables of the library's functions are generated from clang's (`c/library-builtins.h`, equal to the 720 rows kept by hand).  `__builtin_clzg(x, width)`, `std::countl_zero`'s, has no test of zero in C++ | −1337 | 357.8 to 357.8 (32.3 ms, 31.8 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,480.0 (111 ms, 110 ms; 54 MB, 54 MB) |
 | x86-64's SSE2 shuffles, shifts, conversions and comparisons: 19 more rows of `x86_instructions`, instead of an expression in each front end.  A shift by a count is one instruction; `x86-operators` folds the shuffle that keeps the order and the shift that leaves nothing | −403 | 357.8 to 357.9 (34.0 ms, 33.9 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (117 ms, 116 ms; 54 MB, 54 MB) |
 | What was left of the builtins: C's library functions from the generated table, `__builtin_dump_struct`'s formats (`frontend/dump-formats.h`), add with carry, and C's rotations and counts of a `_BitInt` as bodies; functions and record flags nothing used | −1,000 | 357.9 to 357.8 (32.5 ms, 32.5 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (112 ms, 112 ms; 55 MB, 55 MB) |
+| The checks of a `printf` format: one reader (`c/format-string.cpp`) and clang's rule for what a conversion expects as code (`c/format-conversion.cpp`), instead of a generated table of arm64's answers and its generator.  C checks on every target, C++ for the first time | see below | 418.8 to 418.9 (development build) | 1,739.1 to 1,741.2 (development build) |
+| `-Wreturn-type`, `-Winvalid-noreturn` and the warnings of uninitialized variables: one control-flow graph and its two solvers (`frontend/flow.h`), a walk for each tree.  C had three passes with a walk each; C++ had none of the warnings | see below | 418.9 to 403.8 (development build; `-Wall` 454.2 to 436.7) | 1,741.0 to 1,744.6 (development build; `-Wall` 1,746.8 to 1,849) |
+| "Did you mean": clang's search for the closest name (`frontend/spelling.h`), and the headers of the library's names (`c/libnames.h`, with the 169 functions it lacked).  C++ suggests for the first time, for a name alone or in a namespace, class or enumeration; C suggests nothing when two names are as close, as clang | +480 | 403.8 to 404.1 (development build) | 1,745.0 to 1,744.9 (development build) |
+| Where the members of a record go (`frontend/record-placement.h`): bit-fields, `packed`, `aligned`, `#pragma pack` and `ms_struct`.  C++ adds its bases and empty subobjects, and so has `ms_struct`, `-mms-bitfields` and the bit-fields of MinGW, which it refused.  28,308 random records are clang's | +66 | 404.1 to 404.0 (development build) | 1,744.9 to 1,745.0 (development build) |
+| Integers of any size (`common/big-integer.h`, which C++ had): C's constants of `_BitInt` beyond 128 bits, their conversions, literals and overflow.  Its messages have decimal numbers, as clang's.  12,000 random constants are clang's | -339 | 404.0 to 403.5 (development build) | 1,745.2 to 1,745.0 (development build) |
+| `__has_builtin`: one table of clang's answers for each target (`frontend/pp/feature-answers.h`); C++'s own has only what C does not answer the same.  C++ now knows the C library's functions as builtins, and no longer claims arm64's on WebAssembly; GNU's functions are builtins in the GNU modes only, in C too | -235 | 403.5 to 403.4 (dev build) | 1,745.1 to 1,745.0 (dev build) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -129,16 +135,64 @@ Memory is what the compiler allocates (`RssAnon` at exit).  The peak resident
 size also counts the pages of the compiler's own file, and differs by 1 MB
 between two copies of one binary.
 
+Of 112,000 conversions and arguments (ten targets and languages) two are
+unlike clang's: an unsigned enumeration with `%lc` or `%wc` in macOS's C++.
+
+The flow warnings of C++ cost 0.1 % of the standard headers and 0.3 % of
+Stockfish with `-Wall`.  SQLite's 5.9 % is its C: 925 of its 2,554 functions
+declare a variable and give it a value later, in more than one place.  The rest
+are not walked (`FindUnset`).  Of the 4,758 files of `test/cxx/run` nine
+differ from clang, none in `-Wreturn-type`: clang's checks of references,
+fields and constructors under the same names, and the order in two macros.
+
+### Speed of the C++ analysis
+
+After the sharing, the work that C++ did more than once.  Release build, one
+core, `-fsyntax-only`, the best of several runs:
+
+| File | Instructions (M) | Time (ms) | Clang 23 (ms) |
+|---|---|---|---|
+| OpenTTD `economy.cpp` | 5,689 to 5,128 | 465 to 436 | 1,667 |
+| OpenTTD `network_gui.cpp` | 4,779 to 4,403 | 400 to 378 | 1,314 |
+| OpenTTD `town_cmd.cpp` | 5,770 to 5,271 | 467 to 443 | 1,770 |
+| abseil `parse.cc` | 4,312 to 3,917 | 351 to 331 | 1,073 |
+| abseil `log_message.cc` | 2,830 to 2,580 | 233 to 217 | 723 |
+| abseil `arg.cc` | 1,596 to 1,529 | 133 to 130 | 338 |
+| abseil `str_cat.cc` | 1,488 to 1,428 | 124 to 121 | 313 |
+| `<regex>` and other headers | 2,086 to 1,890 | 169 to 160 | 587 |
+| Stockfish | 3,543 to 3,249 | 287 to 273 | 907 |
+| SQLite as C++ | 1,485 to 1,482 | 111 to 110 | 250 |
+
+Allocated memory, the median of nine runs: +0.2 to +2 %, at most 1.5 MB.
+SQLite in C is unchanged (343 M, 30.6 ms).
+
+What was done again, and is not now:
+
+- a function template's deduction with the same arguments, the failed ones until
+  something new is declared or defined (`sema/storage/deduced-functions.h`);
+- which of two constraints is the more constrained, for each call;
+- the search of all specializations of the unit at each template-id, in the
+  parser (6,000 of them: 1,079 M to 395 M);
+- a full comparison with each earlier partial specialization (1,500 of one
+  template: 2,207 M to 426 M);
+- the quotient of a decimal literal, a bit at a time.
+
+Of 35 constructs generated 1,500 and 6,000 times, 27 take four times as long and
+five grow with the square as in clang: overloads, operators, using-directives
+and the uses of partial specializations.  Three do where clang's do not: partial
+specializations of one template, the friends of one class and the labels of one
+function.  What is left is flat: no function has more than 3 % of the
+instructions, and the kernel's share (9 to 13 %) is memory used for the first
+time.
+
 ## Left
 
 Sizes are the lines of C / C++ on the subject, not what a merge saves.
 
 | What | C / C++ | How |
 |---|---|---|
-| C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done |
 | Builtin rules | | done: see "Builtins, reviewed" |
-| Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |
 
 ### Builtins, reviewed

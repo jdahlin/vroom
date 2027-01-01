@@ -154,19 +154,20 @@ Checked UsingRules::using_declarator(UsingDeclarator written, bool typename_,
                 return introduced.failure();
             return done;
         }
+        DiagnosticText message;
         if (region->kind() == QualifiedRegion::Kind::Global)
-            return context.ill_formed(id, "namespace.udecl",
-                                      "no member named '{}' in the global "
-                                      "namespace",
-                                      name);
-        if (region->kind() == QualifiedRegion::Kind::Namespace)
-            return context.ill_formed(id, "namespace.udecl",
-                                      "no member named '{}' in namespace "
-                                      "'{}'",
-                                      name, *region->members().owner());
-        return context.ill_formed(id, "namespace.udecl",
-                                  "no member named '{}' in '{}'", name,
-                                  *region->members().owner());
+            context.format(
+                message, "no member named '{}' in the global namespace", name);
+        else if (region->kind() == QualifiedRegion::Kind::Namespace)
+            context.format(message, "no member named '{}' in namespace '{}'",
+                           name, *region->members().owner());
+        else
+            context.format(message, "no member named '{}' in '{}'", name,
+                           *region->members().owner());
+        return SpellingRules(context).not_member(
+            id, *region, "namespace.udecl", message.text(),
+            typename_ ? SpellingRules::Wanted::Type
+                      : SpellingRules::Wanted::Introduced);
     }
     /* [namespace.udecl]/7: "A using-declaration that names a class member
        other than an enumerator shall be a member-declaration." */

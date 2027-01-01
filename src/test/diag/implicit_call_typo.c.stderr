@@ -1,0 +1,26 @@
+implicit_call_typo.c:5:23: error: call to undeclared function 'orderz'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    2 | int orders(int);
+      |     - 'orders' declared here
+  ...
+    5 | int f(int x) { return orderz(x) + orderz(); }
+      |                       ^
+implicit_call_typo.c:5:23: note: did you mean 'orders'?
+    5 | int f(int x) { return orderz(x) + orderz(); }
+      |                       ^~~~~~
+      |                       orders
+implicit_call_typo.c:2:5: note: 'orders' declared here
+implicit_call_typo.c:6:22: error: call to undeclared function 'Putz'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    4 | static int putz(int x) { return x; }
+      |            - 'putz' declared here
+    5 | int f(int x) { return orderz(x) + orderz(); }
+    6 | int g(void) { return Putz(1) + order_variabel(); }
+      |                      ^
+implicit_call_typo.c:6:22: note: did you mean 'putz'?
+    6 | int g(void) { return Putz(1) + order_variabel(); }
+      |                      ^~~~
+      |                      putz
+implicit_call_typo.c:4:12: note: 'putz' declared here
+implicit_call_typo.c:6:32: error: call to undeclared function 'order_variabel'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    6 | int g(void) { return Putz(1) + order_variabel(); }
+      |                                ^
+3 errors generated.

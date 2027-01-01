@@ -41,4 +41,6 @@ Take this one seriously. A caller that uses the missing value gets whatever happ
 
 ## Turn it on or off
 
-In C, this warning is on by default, and `-Wno-return-type` turns it off. In C++, `v++` doesn't give it yet, not even with `-Wall`. Until it does, build C++ code with clang or GCC now and then to catch these.
+This warning is on by default, and `-Wno-return-type` turns it off.
+
+In C++, `v++` doesn't know that a call doesn't return if it goes through a parameter or a `typedef` declared `noreturn`. Put `__builtin_unreachable();` after such a call.

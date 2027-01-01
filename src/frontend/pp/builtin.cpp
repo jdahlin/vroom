@@ -275,17 +275,34 @@ static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
     return 0;
 }
 
-/* clang's answer to query `b`, by the table */
-static int reference_answer(int b, std::string_view name, int target)
+/* the table's row of `name`; one of no answers where it has none */
+static const pp::FeatureAnswer &reference_row(std::string_view name)
 {
+    static constexpr pp::FeatureAnswer none;
     auto at = static_cast<size_t>(
         std::ranges::lower_bound(pp::feature_answers, name, {},
                                  &pp::FeatureAnswer::name) -
         pp::feature_answers.begin());
     if (at == pp::feature_answers.size() ||
         pp::feature_answers[at].name != name)
-        return 0;
-    const pp::FeatureAnswer &row = pp::feature_answers[at];
+        return none;
+    return pp::feature_answers[at];
+}
+
+BuiltinAnswer reference_builtin(std::string_view name, int target, bool gnu)
+{
+    const pp::FeatureAnswer &row = pp::reference_row(name);
+    if (!row.builtin)
+        return BuiltinAnswer::Unknown;
+    if ((row.builtin >> target & 1) && (gnu || !row.gnu))
+        return BuiltinAnswer::Had;
+    return BuiltinAnswer::NotHad;
+}
+
+/* clang's answer to query `b`, by the table */
+static int reference_answer(int b, std::string_view name, const pp::Opts *o)
+{
+    const pp::FeatureAnswer &row = pp::reference_row(name);
     uint8_t targets = 0;
     if (b == pp::PpBuiltinHasBuiltin)
         targets = row.builtin;
@@ -295,7 +312,7 @@ static int reference_answer(int b, std::string_view name, int target)
         targets = row.feature;
     else if (b == pp::PpBuiltinHasExtension)
         targets = row.extension;
-    if (!(targets >> target & 1))
+    if (!(targets >> o->target & 1) || (row.gnu && o->no_gnu_library))
         return 0;
     /* [ext:clang_builtins]: the version that takes the usual allocation
        functions of every kind */
@@ -358,7 +375,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (answer >= 0)
             return answer;
     }
-    int answer = pp::reference_answer(b, name, p->options->target);
+    int answer = pp::reference_answer(b, name, p->options);
     if (answer)
         return answer;
     /* clang: the __is_target_* macros answer 1 too (AvailabilityInternal.h asks) */

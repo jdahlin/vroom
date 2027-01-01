@@ -1,0 +1,10 @@
+cxx-return-noreturn.cpp:8:77: warning: non-void function does not return a value [-Wreturn-type]
+    8 | struct K { [[noreturn]] K(int); K(); }; int k() { K q(1); } int k2() { K q; }
+      |                                                                             ^
+cxx-return-noreturn.cpp:11:139: warning: non-void function does not return a value [-Wreturn-type]
+   11 | struct Ops { void (*die)(int) __attribute__((noreturn)); void (*live)(int); }; int k5(Ops *o) { o->die(1); } int k6(Ops *o) { o->live(1); }
+      |                                                                                                                                           ^
+cxx-return-noreturn.cpp:12:34: warning: non-void function does not return a value [-Wreturn-type]
+   12 | int k8(void (*live)()) { live(); } int k9() { (*fp)(2); }
+      |                                  ^
+3 warnings generated.

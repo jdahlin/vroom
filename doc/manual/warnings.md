@@ -26,7 +26,6 @@ The last two columns say when you get the warning in C and in C++:
 | error | it stops the build, unless you ask for less |
 | `-Wall`, `-pedantic` | with that option |
 | by name | only if you ask for this one |
-| arm64 | on, but only for arm64 Linux and macOS |
 | Windows | on, but only with Microsoft's rules: for Windows, or with `-fms-compatibility` |
 | no | not in this language yet |
 | empty | the mistake can't be made in this language, or is an ordinary error |
@@ -84,8 +83,10 @@ The last two columns say when you get the warning in C and in C++:
 
 | Warning | What it finds | C | C++ |
 | --- | --- | --- | --- |
-| [`-Wuninitialized`](warnings/uninitialized.md) | reading a variable that has no value | `-Wall` | no |
-| [`-Wsometimes-uninitialized`](warnings/sometimes-uninitialized.md) | reading a variable that has no value on some paths | `-Wall` | no |
+| [`-Wuninitialized`](warnings/uninitialized.md) | reading a variable that has no value | `-Wall` | `-Wall` |
+| [`-Wsometimes-uninitialized`](warnings/sometimes-uninitialized.md) | reading a variable that has no value on some paths | `-Wall` | `-Wall` |
+| [`-Wconditional-uninitialized`](warnings/conditional-uninitialized.md) | reading a variable that may have no value | by name | by name |
+| [`-Wuninitialized-const-pointer`](warnings/uninitialized-const-pointer.md) | passing a variable without a value by `const` pointer or reference | `-Wall` | `-Wall` |
 | [`-Wreturn-stack-address`](warnings/return-stack-address.md) | a pointer or reference to something that's gone after the `return` | on | on |
 | [`-Wdangling`](warnings/dangling.md) | keeping the address of an object that's destroyed at once |  | on |
 | [`-Waddress-of-temporary`](warnings/address-of-temporary.md) | `&` on an object without a name |  | error |
@@ -118,20 +119,20 @@ The last two columns say when you get the warning in C and in C++:
 
 | Warning | What it finds | C | C++ |
 | --- | --- | --- | --- |
-| [`-Wformat`](warnings/format.md) | a `printf` format that doesn't fit its arguments | arm64 | no |
-| [`-Wformat-security`](warnings/format-security.md) | `printf(text)` | arm64 | no |
+| [`-Wformat`](warnings/format.md) | a `printf` format that doesn't fit its arguments | on | on |
+| [`-Wformat-security`](warnings/format-security.md) | `printf(text)` | on | on |
 
 ## Functions
 
 | Warning | What it finds | C | C++ |
 | --- | --- | --- | --- |
-| [`-Wreturn-type`](warnings/return-type.md) | a function that can end without a `return` | on | no |
+| [`-Wreturn-type`](warnings/return-type.md) | a function that can end without a `return` | on | on |
 | [`-Wimplicit-function-declaration`](warnings/implicit-function-declaration.md) | calling a function that C hasn't seen | error |  |
 | [`-Wimplicit-int`](warnings/implicit-int.md) | a C declaration that leaves out the type | error |  |
 | [`-Wreturn-mismatch`](warnings/return-mismatch.md) | an empty `return` in a function that returns something | error |  |
 | [`-Wdeprecated-non-prototype`](warnings/deprecated-non-prototype.md) | a function in the style from before 1989 | on |  |
 | [`-Wvisibility`](warnings/visibility.md) | a structure whose name is first used as a parameter | on |  |
-| [`-Winvalid-noreturn`](warnings/invalid-noreturn.md) | a `noreturn` function that can return | on | no |
+| [`-Winvalid-noreturn`](warnings/invalid-noreturn.md) | a `noreturn` function that can return | on | on |
 | [`-Wmain`](warnings/main.md) | a `main` with parameters that nobody passes | no | on |
 | [`-Wuser-defined-warnings`](warnings/user-defined-warnings.md) | a condition that a function's author checks | no | on |
 

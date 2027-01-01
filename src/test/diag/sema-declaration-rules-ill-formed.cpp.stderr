@@ -80,9 +80,13 @@ sema-declaration-rules-ill-formed.cpp:95:7: warning: duplicate 'short' declarati
 sema-declaration-rules-ill-formed.cpp:96:11: warning: duplicate 'short' declaration specifier [-Wduplicate-decl-specifier]
    96 | short int short s2;
       |           ^
-sema-declaration-rules-ill-formed.cpp:100:14: error: unknown type name 'ABCD' [basic.lookup.unqual]
+sema-declaration-rules-ill-formed.cpp:100:14: error: unknown type name 'ABCD'; did you mean 'ABC'? [basic.lookup.unqual]
   100 | struct ABC { ABCD ptr; };
-      |              ^
+      |        -     ^~~~
+      |        |
+      |        'ABC' declared here
+      |              ABC
+sema-declaration-rules-ill-formed.cpp:100:8: note: 'ABC' declared here
 sema-declaration-rules-ill-formed.cpp:102:15: error: static assertion failed due to requirement '!__is_trivially_copyable(n13::ABC)' [dcl.pre]
   102 | static_assert(!__is_trivially_copyable(ABC));
       |               ^

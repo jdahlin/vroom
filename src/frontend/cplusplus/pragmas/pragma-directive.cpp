@@ -438,7 +438,8 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
     if (spelled_as(files, t[0], "pack")) {
         pack_pragma(files, diagnostics, {files, diagnostics, t, count}, t[0]);
     } else if (spelled_as(files, t[0], "ms_struct")) {
-        files.ms_struct_pragma = count > 1 && spelled_as(files, t[1], "on");
+        files.layout_pragma.ms_struct =
+            count > 1 && spelled_as(files, t[1], "on");
     } else if (spelled_as(files, t[0], "options")) {
         /* options align=reset ends it, any other alignment starts it */
         if (count > 3 && spelled_as(files, t[1], "align"))
@@ -453,8 +454,7 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                files.behavior.microsoft_abi) {
         files.layout_pragma.initializer_segment = true;
     }
-    files.layout_pragma.unknown =
-        files.ms_struct_pragma || files.other_layout_pragma;
+    files.layout_pragma.unknown = files.other_layout_pragma;
     files.layout_pragma.alignment_limit = files.pack_pragma;
 }
 
