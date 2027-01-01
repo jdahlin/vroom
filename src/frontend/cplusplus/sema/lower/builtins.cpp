@@ -478,16 +478,16 @@ Value BuiltinCode::comparison(BuiltinId id, Value x, Value y)
 {
     switch (id) {
     case BuiltinId::IsGreater:
-        return b.compare(Compare::Gt, x, y, false);
+        return b.compare_quiet(Compare::Gt, x, y);
     case BuiltinId::IsGreaterEqual:
-        return b.compare(Compare::Ge, x, y, false);
+        return b.compare_quiet(Compare::Ge, x, y);
     case BuiltinId::IsLess:
-        return b.compare(Compare::Lt, x, y, false);
+        return b.compare_quiet(Compare::Lt, x, y);
     case BuiltinId::IsLessEqual:
-        return b.compare(Compare::Le, x, y, false);
+        return b.compare_quiet(Compare::Le, x, y);
     case BuiltinId::IsLessGreater: {
-        Value less = b.compare(Compare::Lt, x, y, false);
-        return op(Binary::Or, less, b.compare(Compare::Gt, x, y, false));
+        Value less = b.compare_quiet(Compare::Lt, x, y);
+        return op(Binary::Or, less, b.compare_quiet(Compare::Gt, x, y));
     }
     default: {
         Value x_is_nan = b.compare(Compare::Ne, x, x, false);

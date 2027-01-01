@@ -665,6 +665,12 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                          static_cast<unsigned>(in->flags & 15), selected);
         return;
     }
+    if (op == vir::Op::Fcmp && in->flags & vir::VirInsnFlagSignals &&
+        ((in->flags & 15) < 2 || (in->flags & 15) > 5)) {
+        vir::verify_fail(v, "T3", b, i,
+                         "fcmp: only olt, ole, ogt and oge signal");
+        return;
+    }
     if (op == vir::Op::Fcmp && (in->flags & 15) > 7) {
         vir::verify_fail(v, "T3", b, i,
                          "fcmp: condition code %u is not allowed",

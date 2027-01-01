@@ -775,7 +775,7 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
     }
 }
 
-static bool constexpr_type_is_variably_modified(Context *c, AstQualifiedType t)
+bool type_is_variably_modified(Context *c, AstQualifiedType t)
 {
     while (type_is_array(c, t) || type_is_pointer(c, t)) {
         if (type_at(c, t)->flags & AstTypeFlagVla)
@@ -792,7 +792,7 @@ bool constexpr_type_is_valid(Context *c, AstQualifiedType t)
     if ((ast_type_qualifiers(t) &
          (AstQualifierVolatile | AstQualifierRestrict)) ||
         (type_at(c, t)->flags & AstTypeFlagAtomic) ||
-        constexpr_type_is_variably_modified(c, t))
+        type_is_variably_modified(c, t))
         return false;
     if (type_is_array(c, t))
         return constexpr_type_is_valid(c, type_at(c, t)->base);

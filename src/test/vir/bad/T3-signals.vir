@@ -1,0 +1,13 @@
+; an equality comparison that signals
+vir 1
+target x86_64-linux
+sig %s = (f64) -> int
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:i32 = fcmp.ole v0, v0 signals
+  v2:i32 = fcmp.oeq v0, v0 signals
+  ret 0:i64
+}
+; ---
+@f b0.2: T3: fcmp: only olt, ole, ogt and oge signal

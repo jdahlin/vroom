@@ -20,7 +20,7 @@ struct VV {
 };
 inline int VV::v() { return 1; }
 //--- u.cpp
-// failed
+// missed
 #pragma options align = packed
 #include "a.h"
 int f() {
@@ -29,7 +29,7 @@ int f() {
 }
 #pragma options align = reset
 //--- u2.cpp
-// failed
+// shared
 #include "a.h"
 #pragma options align = packed
 #include "a.h"

@@ -1,3 +1,4 @@
+//% flags -frtti
 /* [stmt.ambig]: B::name(x); where the parser cannot look into a base of B,
    which another template computes, is a call or a declaration by what
    analysis finds (Boost.Statechart, Boost.OpenMethod, Boost.Signals2) */

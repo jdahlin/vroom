@@ -350,6 +350,8 @@ class WalkVolatileCopy
 bool walk_volatile_object(cc::Unit *c, uint32_t n);
 
 enum { WalkFloatCompareUnordered = 0x10000, WalkFloatCompareOrderedNotEqual };
+/* with an operator: isless and its like, which a quiet NaN raises nothing in */
+inline constexpr int WalkFloatCompareQuiet = 0x20000;
 enum {
     WalkAtomicLoad,
     WalkAtomicStore,

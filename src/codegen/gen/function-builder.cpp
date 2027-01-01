@@ -229,11 +229,12 @@ uint32_t pointer_bytes(vir::Target target)
 
 FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
                                  uint32_t symbol, Signature &signature,
-                                 bool windows, bool wraps)
+                                 bool windows, bool wraps, bool signals)
     : f(function)
 {
     microsoft = windows;
     signed_wraps = wraps;
+    comparisons_signal = signals;
     if (windows)
         signature.microsoft();
     x86_64 = target == vir::Target::X8664linux;
@@ -1482,12 +1483,19 @@ Value FunctionBuilder::difference(Value a, Value b)
     return emit<vir::Op::Psub>(0, a, b);
 }
 
+Value FunctionBuilder::compare_quiet(Compare c, Value a, Value b)
+{
+    /* fcmp: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge: Compare's order */
+    return emit<vir::Op::Fcmp>(static_cast<uint32_t>(c), a, b);
+}
+
 Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
 {
     auto code = static_cast<uint32_t>(c);
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64) {
-        /* fcmp: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge: Compare's order */
-        return emit<vir::Op::Fcmp>(code, a, b);
+        if (comparisons_signal && c != Compare::Eq && c != Compare::Ne)
+            return emit<vir::Op::Fcmp>(code | vir::VirInsnFlagSignals, a, b);
+        return compare_quiet(c, a, b);
     }
     /* icmp: 0 eq, 1 ne, 2-5 signed lt le gt ge, 6-9 unsigned */
     if (c != Compare::Eq && c != Compare::Ne && !is_signed)

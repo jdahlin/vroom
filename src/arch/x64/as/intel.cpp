@@ -293,7 +293,10 @@ int x64_intel_operand(as::Context *a, const char **pp, const char *e,
     /* zmm1{k1}{z}: read once the operand is */
     const char *decorations = as::x64_decorations_start(p, end);
 
-    if (x64_intel_operand_body(a, p, decorations, o, memory_size))
+    a->x64_intel_operand = true;
+    int failed = x64_intel_operand_body(a, p, decorations, o, memory_size);
+    a->x64_intel_operand = false;
+    if (failed)
         return -1;
     return as::x64_decorations(a, decorations, end, o);
 }

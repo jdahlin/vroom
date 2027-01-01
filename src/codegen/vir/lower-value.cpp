@@ -4116,9 +4116,19 @@ CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
     virbuild_fail(e, virbuild_failure(VirbuildFailureStringCompare));
 }
 
+bool virbuild_reads_floating_environment(const CodegenContext *e)
+{
+    return e->unit->options->fp_environment ||
+           e->compile_context->floating_environment ||
+           (e->vir_builder->f.flags & vir::VirFunctionFlagFenv);
+}
+
 CodegenValue virbuild_fcmp(CodegenContext *e, int op, cc::AstQualifiedType t,
                            CodegenValue a, CodegenValue b)
 {
+    const bool signals =
+        !(op & WalkFloatCompareQuiet) && virbuild_reads_floating_environment(e);
+    op &= ~WalkFloatCompareQuiet;
     if (codegen::virbuild_type_is_soft_float(e, t))
         return codegen::virbuild_soft_fcmp(e, op, t, a, b);
     vir::Type ty = virbuild_float_type(e, t);
@@ -4159,10 +4169,14 @@ CodegenValue virbuild_fcmp(CodegenContext *e, int op, cc::AstQualifiedType t,
         virbuild_tfree(e, a.register_number);
     if (b.kind == CodegenValueRegister)
         virbuild_tfree(e, b.register_number);
+    /* (IEEE 754, 5.11: the operators for an order are signaling) */
+    uint32_t flags = cc;
+    if (signals && cc >= 2 && cc <= 5)
+        flags |= vir::VirInsnFlagSignals;
     r = virbuild_treg(e);
     virbuild_register_write(
         e, r,
-        virbuild_insn_append(e, vir::Op::Fcmp, vir::Type::I32, cc, x, y, 0));
+        virbuild_insn_append(e, vir::Op::Fcmp, vir::Type::I32, flags, x, y, 0));
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
 }

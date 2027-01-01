@@ -224,7 +224,11 @@ struct Pass {
             case vir::Op::P2i:
             case vir::Op::Ptradd:
             case vir::Op::Icmp:
+                break;
             case vir::Op::Fcmp:
+                /* (may raise "invalid" where the source does not compare) */
+                if (!is_pure(f, op))
+                    return false;
                 break;
             case vir::Op::Select:
                 if (vir::type_is_vector(f->insns[q].type) ||

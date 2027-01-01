@@ -1,3 +1,4 @@
 gcc: accept
-vcc: accept
-verdict: agree
+vcc: reject
+verdict: we-reject
+error: fields must have a constant size: 'variable length array in structure' extension will never be supported

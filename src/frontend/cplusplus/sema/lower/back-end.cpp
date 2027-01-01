@@ -85,6 +85,12 @@ bool BackEnd::signed_wraps() const
     return cc::ast_builder_options(&unit)->wrapv != 0;
 }
 
+bool BackEnd::reads_floating_environment() const
+{
+    return cc::ast_builder_options(&unit)->fp_environment != 0 ||
+           cc::ast_builder_reads_floating_environment(unit);
+}
+
 bool BackEnd::aligns_accesses() const
 {
     return cc::ast_builder_options(&unit)->strict_align != 0;

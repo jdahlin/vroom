@@ -6250,8 +6250,10 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 
         a = walk_value_convert_t<Target>(e, a, at, ct);
         b2 = walk_value_convert_t<Target>(e, b2, bt, ct);
-        return Target::op_fcmp(
-            e, ops[x->builtin_id() - cc::BuiltinId::Isgreater], ct, a, b2);
+        return Target::op_fcmp(e,
+                               ops[x->builtin_id() - cc::BuiltinId::Isgreater] |
+                                   WalkFloatCompareQuiet,
+                               ct, a, b2);
     }
     case cc::BuiltinId::VaStart: {
         int r = walk_valist_emit_t<Target>(e, arg[0]);

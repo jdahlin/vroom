@@ -441,7 +441,9 @@ uint32_t far_word_find(State *state, uint32_t q, const Address *address)
 
 /* store q writes back what a load read from the same bytes, and nothing wrote them since
    (c -= c >> 8 of a byte c).  Without an alias tag: a store between of another type makes the
-   bytes an object of that type, and q makes them one of its own again. */
+   bytes an object of that type, and q makes them one of its own again.  So does q itself
+   where its tag is not the load's: it writes no new bytes, but a later access of its type is
+   then of this object, and must not move in front of the store that made the other type. */
 bool store_is_of_loaded(State *state, uint32_t q)
 {
     const vir::Function *f = state->f;
@@ -453,6 +455,7 @@ bool store_is_of_loaded(State *state, uint32_t q)
     if (load.op != vir::Op::Load ||
         ((load.flags | store.flags) & vir::VirInsnFlagVol) ||
         vir::insn_width_log2(load.flags) != vir::insn_width_log2(store.flags) ||
+        vir::access_tag(&load) != vir::access_tag(&store) ||
         !state->positions[v] || !state->positions[q] ||
         state->positions[v] >= state->positions[q])
         return false;

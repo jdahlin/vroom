@@ -451,10 +451,12 @@ class FunctionBuilder
   public:
     /* f is the function VIR's thread context builds into (vir::function_begin);
        symbol is the reference the back end resolves (reference_make).
-       wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told */
+       wraps: signed arithmetic wraps round (-fwrapv), whatever binary() is told;
+       signals: compare() of floating-point numbers raises "invalid" for any
+       NaN, but for == and != (the program reads the exceptions raised) */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
                     Signature &signature, bool windows = false,
-                    bool wraps = false);
+                    bool wraps = false, bool signals = false);
     /* for a fragment of a function another builder is making (the C walker's):
        instructions go on in f's last block; finish_fragment() ends it, with
        the last block open for the caller to go on in */
@@ -638,6 +640,9 @@ class FunctionBuilder
     bool constant_offset(Value v, uint64_t &bytes) const;
     /* an i32 0 or 1 */
     Value compare(Compare c, Value a, Value b, bool is_signed);
+    /* ... of floating-point numbers, as isless and its like: a quiet NaN
+       raises nothing, also where compare()'s do */
+    Value compare_quiet(Compare c, Value a, Value b);
     /* yes where condition, an i32, is not 0 */
     Value select(Value condition, Value yes, Value no);
     /* the value of a as type to (from's signedness extends) */
@@ -888,6 +893,7 @@ class FunctionBuilder
     /* Windows x64: every signature, the function's and its calls', is Microsoft's */
     bool microsoft = false;
     bool signed_wraps = false; /* -fwrapv */
+    bool comparisons_signal = false;
 };
 
 /* marks what only seldom runs in a function as a front end built it (vir/pass/cold-blocks.cpp), for the inliner */

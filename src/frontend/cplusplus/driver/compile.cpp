@@ -92,6 +92,7 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    b.rtti = co->rtti != 0;
     /* (-verify compares with clang, which analyses every template) */
     b.check_uninstantiated_templates =
         o->search && o->search->verify_prefix_count;

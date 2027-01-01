@@ -427,10 +427,44 @@ static void pack_pragma(SourceFiles &files, DiagnosticConsumer &diagnostics,
         files.pack_pragma = number.value;
 }
 
+/* [impl.clang] "options align=NAME" and "align=NAME": an entry on pack's
+   stack, which reset takes off.  A malformed one is ignored */
+static void align_pragma(SourceFiles &files, DiagnosticConsumer &diagnostics,
+                         LayoutPragmaReader read,
+                         const PreprocessingToken &name)
+{
+    if (spelled_as(files, name, "options") && !read.word("align"))
+        return;
+    if (!read.punctuator("="))
+        return;
+    bool reset = read.word("reset");
+    bool packed = !reset && read.word("packed");
+    bool natural =
+        !reset && !packed &&
+        (read.word("natural") || read.word("native") || read.word("power"));
+    /* (analysis has no rules for mac68k, which clang has for macOS alone) */
+    if (reset || read.word("mac68k"))
+        files.layout_pragma.unknown = !reset;
+    if (!read.at_end())
+        return;
+    if (packed || natural) {
+        files.pack_stack.append(files.pack_pragma);
+        files.pack_labels.append(0);
+        files.pack_pragma = static_cast<uint8_t>(packed);
+    } else if (reset && files.pack_stack.empty()) {
+        diagnostics.issue(DiagnosticId::PragmaPopFailed, name.location)
+            << "options align=reset" << "stack empty";
+    } else if (reset) {
+        files.pack_pragma = files.pack_stack.back();
+        files.pack_stack.resize(files.pack_stack.size() - 1);
+        files.pack_labels.resize(files.pack_labels.size() - 1);
+    }
+}
+
 /*
  * The state of the pragmas that change the layout of classes: pack,
- * "ms_struct on|off|reset", "options align=NAME" and "align", for which
- * analysis has no rules, vtordisp and init_seg.
+ * "ms_struct on|off|reset", "options align=NAME" and "align", vtordisp and
+ * init_seg.
  */
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
@@ -440,12 +474,9 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
     } else if (spelled_as(files, t[0], "ms_struct")) {
         files.layout_pragma.ms_struct =
             count > 1 && spelled_as(files, t[1], "on");
-    } else if (spelled_as(files, t[0], "options")) {
-        /* options align=reset ends it, any other alignment starts it */
-        if (count > 3 && spelled_as(files, t[1], "align"))
-            files.other_layout_pragma = !spelled_as(files, t[3], "reset");
-    } else if (spelled_as(files, t[0], "align")) {
-        files.other_layout_pragma = true;
+    } else if (spelled_as(files, t[0], "options") ||
+               spelled_as(files, t[0], "align")) {
+        align_pragma(files, diagnostics, {files, diagnostics, t, count}, t[0]);
     } else if (spelled_as(files, t[0], "vtordisp") &&
                files.behavior.microsoft_abi) {
         displacement_pragma(files, diagnostics, {files, diagnostics, t, count},
@@ -454,7 +485,6 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                files.behavior.microsoft_abi) {
         files.layout_pragma.initializer_segment = true;
     }
-    files.layout_pragma.unknown = files.other_layout_pragma;
     files.layout_pragma.alignment_limit = files.pack_pragma;
 }
 

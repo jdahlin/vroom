@@ -223,6 +223,7 @@ struct Context {
     /* x86: after .intel_syntax noprefix */
     bool x64_intel_syntax;
     obj::ElfObj *object;
+    bool x64_intel_operand; /* an operand is read: its operators have Intel's precedence */
     const char
         *incbin_directory;     /* relative .incbin paths (NULL: process cwd) */
     bool omits_included_bytes; /* included_bytes_omit */

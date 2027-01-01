@@ -214,14 +214,8 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 f.width = static_cast<uint16_t>(w);
             }
             attribute_list_parse(c, &d.at);
+            t = attribute_mode_apply(c, t, &d.at);
             attribute_merge(&d.at, &ds.at);
-            if (d.at.mode) {
-                const AstTypeKind k =
-                    attribute_mode_kind(c, d.at.mode, type_is_signed(c, t));
-
-                if (k != AstTypeKind::Void)
-                    t = type_basic(k);
-            }
             if (d.at.vecsize)
                 t = declarator_vector_attribute_apply(c, t, d.at.vecsize,
                                                       d.loc);
@@ -237,6 +231,13 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 report_error(c, d.loc, "field has sizeless type '%s'",
                              tyname(c, t));
                 f.invalid = 1;
+            } else if (type_is_variably_modified(c, t)) {
+                report_error(c, d.loc,
+                             "fields must have a constant size: 'variable "
+                             "length array in structure' extension will never "
+                             "be supported");
+                f.invalid = 1;
+                f.ty = type_basic(AstTypeKind::Int);
             } else if (!ds.invalid && !type_complete(c, t) &&
                        !(type_is_array(c, t) &&
                          (type_at(c, t)->flags & AstTypeFlagIncomplete))) {
@@ -282,6 +283,8 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
     next(c);
     c->in_struct--;
     attribute_list_parse(c, &post);
+    /* (an error: a record has no mode) */
+    attribute_mode_apply(c, ast_qualified_type(c->types.tags[ti].ty, 0), &post);
     Tag *r = &c->types.tags[ti];
     r->f = static_cast<Field *>(heap_allocate(c, (nf + 1) * sizeof(Field)));
     std::ranges::copy(x->fs.begin() + base, x->fs.begin() + base + nf, r->f);
@@ -446,11 +449,6 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                 }
             }
         }
-        if (!any || v < mn)
-            mn = v;
-        if (!any || v > mx)
-            mx = v;
-        any = true;
         {
             uint32_t o = symbol_lookup(c, name);
 
@@ -479,6 +477,14 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                              "(%s is too %s)",
                              b.data(), v < 0 ? "small" : "large");
         }
+        /* (clang: Microsoft's enumerations are int, whatever the value) */
+        if (!fixed && c->o->microsoft_abi)
+            v = static_cast<int32_t>(v);
+        if (!any || v < mn)
+            mn = v;
+        if (!any || v > mx)
+            mx = v;
+        any = true;
         s = symbol_new(
             c, AstSymbolKind::Enumerator, name,
             fixed ? ast_qualified_type(c->types.tags[ti].ty, 0)
@@ -505,6 +511,8 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
 
         if (fixed) {
             best = ast_type_unqualified(fixed);
+        } else if (c->o->microsoft_abi) {
+            best = type_basic(AstTypeKind::Int);
         } else if (after->packed || c->o->short_enums) {
             if (mn < 0) {
                 if (mn >= INT8_MIN && mx <= INT8_MAX) {
@@ -540,6 +548,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                 best = type_basic(integer_64_kind(c, true));
             }
         }
+        best = attribute_mode_apply(c, best, after);
         et->base = best;
         et->size = type_size(c, best);
         et->align = type_alignment(c, best);

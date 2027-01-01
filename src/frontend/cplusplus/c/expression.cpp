@@ -865,6 +865,17 @@ static VNOINLINE VCOLD VNORETURN void primary_invalid_report(Context *c,
     report_fatal(c, t->loc, "expected expression");
 }
 
+/* whether what is read now is in code that the unit has in any case: not an
+   operand that is not evaluated, nor a static or inline function's */
+static inline bool expression_is_emitted(const Context *c)
+{
+    if (c->unevaluated)
+        return false;
+    const Sym &function = c->syms[c->fn];
+    return !c->fn || (function.sc != AstStorageClass::Static &&
+                      !(function.flags & AstSymbolFlagInline));
+}
+
 /* a name bound to s (already consumed) */
 static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
                                                            uint32_t s,
@@ -926,10 +937,15 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
             /* cleared after the right side */ /* (an assignment in a nested branch keeps it: -Wsometimes-uninitialized) */
         }
         y->flags |= AstSymbolFlagReferenced;
-        y->nref += y->nref != 0xffff;
-        if (y->next && y->depth) [[unlikely]]
-            c->syms[y->next].flags |= cc::
-                AstSymbolFlagReferenced; /* a block-scope extern: the global */
+        if (y->depth || expression_is_emitted(c))
+            y->nref += y->nref != 0xffff;
+        if (y->next && y->depth) [[unlikely]] {
+            /* a block-scope extern: the global */
+            Sym &global = c->syms[y->next];
+            global.flags |= AstSymbolFlagReferenced;
+            if (!global.depth && expression_is_emitted(c))
+                global.nref += global.nref != 0xffff;
+        }
         return n;
     }
 }

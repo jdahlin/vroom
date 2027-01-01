@@ -532,6 +532,8 @@ class SourceReader
     bool vector_alignment_uncapped() const;
     /* -fexceptions: a handler runs */
     bool exceptions() const;
+    /* -frtti */
+    bool rtti() const;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin */
     bool builtin_memcpy() const;
     bool builtin_alloca() const;

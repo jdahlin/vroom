@@ -615,6 +615,8 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_operand_append(p, in, 0);
         vir::print_append(p, ", ");
         vir::print_operand_append(p, in, 1);
+        if (in->op == vir::Op::Fcmp && in->flags & vir::VirInsnFlagSignals)
+            vir::print_append(p, " signals");
         return;
     case vir::VirFormExt: {
         int selected = 0;

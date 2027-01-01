@@ -1166,7 +1166,6 @@ class SourceFiles
     uint8_t pack_pragma = 0;
     /* what #pragma vtordisp(push, N) put away */
     OwnedArray<uint8_t> displacement_stack;
-    bool other_layout_pragma = false;
     OwnedArray<uint8_t> pack_stack;
     /* the label of each entry: 0 none, else 1 + the offset of its spelling in
        pack_label_names (NUL-terminated strings, equal spellings once) */

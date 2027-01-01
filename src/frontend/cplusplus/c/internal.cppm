@@ -1014,6 +1014,8 @@ void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
                                         uint32_t op);
 bool constexpr_initializer_is_ok(Context *c, uint32_t n);
 void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to);
+/* [C23] 6.7.6: a variable length array, or an array of or pointer to one */
+bool type_is_variably_modified(Context *c, AstQualifiedType t);
 bool constexpr_type_is_valid(Context *c, AstQualifiedType t);
 bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
                               uint32_t *bad);
@@ -1224,7 +1226,8 @@ void attribute_table_init();
 uint32_t token_skip_balanced(Context *c);
 uint32_t attribute_string_parse(Context *c, uint32_t attr);
 /* Void: no kind of that mode */
-AstTypeKind attribute_mode_kind(Context *c, uint32_t id, bool sgn);
+AstQualifiedType attribute_mode_apply(Context *c, AstQualifiedType t,
+                                      const Attrs *at);
 inline bool token_at_attribute(Context *c);
 inline bool token_at_standard_attribute(Context *c);
 VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a);

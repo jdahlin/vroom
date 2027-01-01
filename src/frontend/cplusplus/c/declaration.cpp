@@ -274,13 +274,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         at.x86_target = 1;
     }
     common::keep_max(at.aligned, ds->align);
-    if (d->at.mode && type_is_arithmetic(c, t)) {
-        const AstTypeKind k =
-            attribute_mode_kind(c, d->at.mode, type_is_signed(c, t));
-
-        if (k != AstTypeKind::Void)
-            t = ast_qualified_type(k, ast_type_qualifiers(t));
-    }
+    t = attribute_mode_apply(c, t, &d->at);
     if (at.vecsize)
         t = declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
     if (at.fnabi != FunctionAbi::Default) [[unlikely]] {
@@ -740,20 +734,11 @@ void declaration_parse(Context *c, IdList *out, bool file)
         AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
         if (ds.constexpr_ && !type_is_function(c, t))
             t = type_qualify(c, t, AstQualifierConst);
-        if (file) {
-            AstQualifiedType vm = t;
-
-            while (type_is_array(c, vm) ||
-                   type_kind(c, vm) == AstTypeKind::Pointer) {
-                if (type_at(c, vm)->flags & AstTypeFlagVla) {
-                    report_error(c, d.loc,
-                                 "variably modified type declaration not "
-                                 "allowed at file scope");
-                    ds.invalid = true;
-                    break;
-                }
-                vm = type_at(c, vm)->base;
-            }
+        if (file && type_is_variably_modified(c, t)) {
+            report_error(c, d.loc,
+                         "variably modified type declaration not "
+                         "allowed at file scope");
+            ds.invalid = true;
         }
         c->ndops = first;
         uint32_t label_loc = asm_label_parse(c, &d.at);

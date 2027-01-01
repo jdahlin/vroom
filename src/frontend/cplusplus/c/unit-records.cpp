@@ -107,8 +107,8 @@ template <class Stream> struct UnitRecords {
     {
         auto &[x86_features, x86_target, aligned, section, alias, asmname,
                import_module, import_name, export_name, comdat, cleanup,
-               catch_list, catch_count, mode, vecsize, extvec, depr, deprmsg,
-               wur, nonnull, fmt, ifunc, counted_by, errmsg, interrupt,
+               catch_list, catch_count, mode, mode_loc, vecsize, extvec, depr,
+               deprmsg, wur, nonnull, fmt, ifunc, counted_by, errmsg, interrupt,
                preserve, ms_struct, gcc_struct, fnabi, fnabi_loc, dll, tlsloc,
                visibility, flags, musttail, packed, transparent, used, unused,
                weak, noreturn, constructor, destructor, nonstring, may_alias,
@@ -118,8 +118,8 @@ template <class Stream> struct UnitRecords {
                debug_type, debug_class, debug_owner, emit_owner] = attributes;
         stream(x86_features, x86_target, aligned, section, alias, asmname,
                import_module, import_name, export_name, comdat, cleanup,
-               catch_list, catch_count, mode, vecsize, extvec, depr, deprmsg,
-               wur, nonnull, fmt, ifunc);
+               catch_list, catch_count, mode, mode_loc, vecsize, extvec, depr,
+               deprmsg, wur, nonnull, fmt, ifunc);
         identifier(counted_by);
         stream(errmsg, interrupt, preserve, ms_struct, gcc_struct, fnabi,
                fnabi_loc, dll, tlsloc, visibility, flags, musttail, packed,

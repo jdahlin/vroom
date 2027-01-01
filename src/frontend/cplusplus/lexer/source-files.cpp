@@ -293,7 +293,6 @@ void SourceFiles::share_from(const SourceFiles &base)
     floating_point_pragma_stack.clone_from(base.floating_point_pragma_stack);
     layout_pragma = base.layout_pragma;
     pack_pragma = base.pack_pragma;
-    other_layout_pragma = base.other_layout_pragma;
     displacement_stack.clone_from(base.displacement_stack);
     pack_stack.clone_from(base.pack_stack);
     pack_labels.clone_from(base.pack_labels);
