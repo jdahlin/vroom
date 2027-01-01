@@ -405,7 +405,7 @@ static void walk_initializer_elements_store_t(CodegenContext *e,
     }
     if (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, ty)) {
         /* the literal's bytes (up to the array's size; the rest is zero) */
-        const Cstr *s = &c->strs[x->a];
+        const cc::Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
         CodegenLvalue src = {.kind = CodegenLvalueSymbol,
@@ -999,7 +999,7 @@ bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
                walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1],
                                                  cases_enter);
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement *a = &c->asms[x->a];
+        const cc::AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr,
                                                   cases_enter))
@@ -2062,7 +2062,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         e->is_reachable = false;
         return;
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement *a = &c->asms[x->a];
+        const cc::AstAsmStatement *a = &c->asms[x->a];
         bool empty = a->tmpl && !*c->strs[a->tmpl - 1].s && !a->nout &&
                      !a->nin && !a->go;
 
@@ -2095,7 +2095,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 
 /* ---------------- inlining ---------------- */
 
-#define WALK_INLINE_NODE_MAX 40 /* AST nodes: a few statements (as arm64) */
+static constexpr uint32_t WALK_INLINE_NODE_MAX =
+    40; /* AST nodes: a few statements (as arm64) */
 
 template <class Target>
 bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v)
@@ -2195,11 +2196,11 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
         }
         X86Features need = cc::x86_features_get(c, s),
                     have = cc::x86_features_get(c, caller);
-        if (!x86_features_subset(need, have)) {
+        if (!x64::x86_features_subset(need, have)) {
             if (y->flags & cc::AstSymbolFlagAlwaysInline)
                 for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
-                    if (x86_feature_has(need, bit) &&
-                        !x86_feature_has(have, bit))
+                    if (x64::x86_feature_has(need, bit) &&
+                        !x64::x86_feature_has(have, bit))
                         codegen_fatal_report(
                             e, e->current_location,
                             "always_inline function requires target feature "
@@ -2667,7 +2668,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
         codegen_fatal_report(e, y->loc, "out of memory");
     state->canary =
         e->unit->options->sprot && !(codegen_symbol_attributes(c, s)->flags &
-                                     CcAttributeFlagNoStackProtector);
+                                     cc::CcAttributeFlagNoStackProtector);
     if (ast_type_kind(c, state->return_type) != cc::AstTypeKind::Void) {
         cc::AstTypeKind k = ast_type_kind(c, state->return_type);
 

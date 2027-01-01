@@ -113,7 +113,7 @@ Program::Placed Program::place_once(OwnedArray<FieldLayout> &fields,
         uint32_t align = of.align;
         if (how.packed)
             align = std::min(align, how.packed);
-        field.offset = valign_up(made.end, align);
+        field.offset = common::valign_up(made.end, align);
         made.end = std::min(field.offset + of.size, largest_object);
         made.align = std::max(made.align, align);
         if (!made.first_align && (of.size || of.align > 1))
@@ -135,7 +135,7 @@ Program::Placed Program::place_fields(OwnedArray<FieldLayout> &fields,
         return first;
     const Niche niche = niche_among(fields.data(), fields.size(), false);
     const uint64_t size =
-        valign_up(first.end, std::max(first.align, how.least_align));
+        common::valign_up(first.end, std::max(first.align, how.least_align));
     if (!niche.count() || !niche.offset || niche.end() >= size)
         return first;
     OwnedArray<FieldLayout> others;
@@ -775,7 +775,7 @@ bool Program::fill_niche(Type *t, Layout &made,
             first_align = std::min(first_align, tagged.first_align);
         Placed part =
             place_fields(fields, {.least_align = a.representation.align});
-        part.end = valign_up(part.end, part.align);
+        part.end = common::valign_up(part.end, part.align);
         if (parts.empty() || part.end >= parts[made.largest].end)
             made.largest = v.index;
         parts.push_back(part);
@@ -783,7 +783,7 @@ bool Program::fill_niche(Type *t, Layout &made,
     }
     if (has_infinite_type)
         return false;
-    tagged_size = valign_up(tagged_size, tagged_align);
+    tagged_size = common::valign_up(tagged_size, tagged_align);
     uint32_t first = UINT32_MAX, last = 0;
     for (const Variant &v : a.variants) {
         made.align = std::max(made.align, parts[v.index].align);
@@ -799,13 +799,14 @@ bool Program::fill_niche(Type *t, Layout &made,
     made.is_at_end = parts[made.largest].is_at_end;
     made.tag = niche_among(variants[made.largest].items,
                            variants[made.largest].count, made.is_at_end);
-    made.size = valign_up(parts[made.largest].end, made.align);
+    made.size = common::valign_up(parts[made.largest].end, made.align);
     if (made.tag.count() < made.empty_count || tagged_size < made.size)
         return false;
     for (uint32_t i = 0; i < parts.size(); i++) {
         if (i == made.largest || parts[i].end <= made.tag.offset)
             continue;
-        const uint64_t behind = valign_up(made.tag.end(), parts[i].align);
+        const uint64_t behind =
+            common::valign_up(made.tag.end(), parts[i].align);
         if (behind + parts[i].end > made.size)
             return false;
         for (FieldLayout &field : variants[i])
@@ -948,7 +949,7 @@ Layout *Program::laid_out(Type *t)
                         made->align =
                             std::max(made->align, layout_of(field).align);
                 }
-            tag_size = valign_up(tag_size, made->align);
+            tag_size = common::valign_up(tag_size, made->align);
         }
         uint32_t first_align = UINT32_MAX;
         for (const Variant &v : t->adt->variants) {
@@ -1012,7 +1013,7 @@ Layout *Program::laid_out(Type *t)
     }
     if (variants.empty())
         made->align = static_cast<uint32_t>(std::max<uint64_t>(made->size, 1));
-    made->size = valign_up(made->size, made->align);
+    made->size = common::valign_up(made->size, made->align);
     made->variants = unit.pool.list(variants);
     return made;
 }

@@ -12,6 +12,7 @@
 #include <arm_neon.h>
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): #ifdef tests it
 #define LEX_X86_SIMD 1
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -484,7 +485,7 @@ static void simd_init_x86()
     if (cap && !strcmp(cap, "scalar"))
         return;
     if (!port::x86_native_features(&features, &disabled, &cpu) ||
-        !x86_feature_has(features, X86_FEATURE_AVX2))
+        !x64::x86_feature_has(features, X86_FEATURE_AVX2))
         return;
     lex::lex_bytes_classify = lex_bytes_classify_avx2;
     lex::lex_comment_end_find = lex_comment_end_find_avx2;
@@ -492,9 +493,9 @@ static void simd_init_x86()
     lex::lex_quote_find = lex_quote_find_avx2;
     if (cap && !strcmp(cap, "avx2"))
         return;
-    if (x86_feature_has(features, X86_FEATURE_AVX512F) &&
-        x86_feature_has(features, X86_FEATURE_AVX512BW) &&
-        x86_feature_has(features, X86_FEATURE_AVX512VBMI))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F) &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX512BW) &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI))
         lex::lex_bytes_classify = lex_bytes_classify_avx512;
 }
 #endif
@@ -1204,11 +1205,11 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
     return to;
 }
 
+// NOLINTBEGIN(cppcoreguidelines-macro-usage): parts of lex(), which jump to its labels and change its variables
 /* a token with a splice before its first character starts at the splice */
 #define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LexTokenFlagSpliced : 0)))
 
 /* the byte handlers: one id per label (a switch, since MSVC has no computed goto) */
-// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list of labels
 #define LEX_HANDLERS(X)                                                        \
     X(nul)                                                                     \
     X(high)                                                                    \
@@ -1330,7 +1331,7 @@ static void lex_statistics_dump()
         else if (fl & lex::LexTokenFlagSpliced)                                \
             i_ = lex::identifier_dirty_intern(s, st, p);                       \
         else if (gap == st)                                                    \
-            il[ni++] = (uint32_t)(uintptr_t)t;                                 \
+            il[ni++] = (uint32_t)std::bit_cast<uintptr_t>(t);                  \
         else                                                                   \
             i_ = port::intern_fast(ic, s + st, p - st);                        \
         t->off = (uint32_t)gap;                                                \
@@ -1343,6 +1344,7 @@ static void lex_statistics_dump()
         gap = p;                                                               \
         NEXT();                                                                \
     } while (0)
+// NOLINTEND(cppcoreguidelines-macro-usage)
 
 /* [lex.header]/2: whether the // or slash-star at `p` is in the <...> of an
    #include or a __has_include, and begins no comment ([impl.clang]).  The
@@ -1483,7 +1485,8 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 * the handlers skip them with NEON searches.
 	 */
     size_t cl_end = 0; /* blocks [.., cl_end) are classified */
-#define CHUNK 8
+    constexpr size_t CHUNK = 8;
+    // NOLINTNEXTLINE(cppcoreguidelines-macro-usage): changes cl_end, in the loop that is measured
 #define ENSURE(w)                                                              \
     do {                                                                       \
         if (w >= cl_end) [[unlikely]] {                                        \
@@ -1574,8 +1577,9 @@ fast:
 #if defined(__x86_64__)
         uint64_t rs = s_value, re = b_value & ~((w_value << 1) | 1);
 #else
-        uint64_t rs = vbits_reverse_u64(s_value);
-        uint64_t re = vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
+        uint64_t rs = common::vbits_reverse_u64(s_value);
+        uint64_t re =
+            common::vbits_reverse_u64(b_value & ~((w_value << 1) | 1));
 #endif
         unsigned pend = fl;
         lex::Token *const t0 = t;

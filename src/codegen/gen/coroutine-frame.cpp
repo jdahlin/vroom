@@ -76,7 +76,7 @@ class FrameConversion
     /* a place of `bytes` in the frame */
     uint64_t place(uint64_t bytes, uint64_t alignment)
     {
-        uint64_t at = valign_up(size, alignment);
+        uint64_t at = common::valign_up(size, alignment);
         size = at + bytes;
         return at;
     }
@@ -166,9 +166,9 @@ void FrameConversion::place_slots()
                 std::max<uint64_t>(slot_alignment, f->slot[s].align);
     /* (the first of them at a multiple of the largest alignment past the
        base made in the entry block) */
-    size = valign_up(size, FRAME_ALIGNMENT);
+    size = common::valign_up(size, FRAME_ALIGNMENT);
     /* (those with a hint may share bytes as in any frame, SPEC-vir.md 6.8) */
-    uint64_t shared = valign_up(size, slot_alignment);
+    uint64_t shared = common::valign_up(size, slot_alignment);
     for (uint32_t s = 0; s < f->slot_count; s++) {
         const vir::Slot &slot = f->slot[s];
         if (slot_places[s] || slot.hint < 0)
@@ -330,7 +330,7 @@ bool FrameConversion::run(uint64_t *frame_size)
     vir::Editor edit(f);
     editor = &edit;
     rebuild();
-    *frame_size = valign_up(size, FRAME_ALIGNMENT);
+    *frame_size = common::valign_up(size, FRAME_ALIGNMENT);
     return edit.finish();
 }
 

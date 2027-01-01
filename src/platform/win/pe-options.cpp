@@ -181,7 +181,7 @@ static uint16_t pe_inputs_machine()
         std::array<uint8_t, 2> bytes{};
         const bool is_read = port::file_read_bytes(fd, bytes.data(), 2) == 2;
         port::file_close(fd);
-        const uint16_t machine = vbytes_load_u16(bytes.data());
+        const uint16_t machine = common::vbytes_load_u16(bytes.data());
         if (is_read && (machine == ImageFileMachineAmd64 ||
                         machine == ImageFileMachineArm64))
             return machine;

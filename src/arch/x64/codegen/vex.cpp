@@ -27,8 +27,11 @@ static const struct {
     const char *name;
     int form;
 } x64_vex_forms[] = {
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_SAME(n) {n, X64VexSame},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_THREE(n) {n, X64VexThree},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_MERGE(n) {n, X64VexMerge},
 #include "arch/x64/vexforms.h"
 #undef VEX_SAME

@@ -271,6 +271,7 @@ inline void elf_section_bytes_copy(obj::ElfObj *o, uint32_t s, uint8_t *d)
 
 /* ... and every fixup in layout order (section, frag, fixup): `for` heads, the body follows;
    I names the fixup's index in FX, the fixup array (ElfFix *)o->fixes.base */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the heads of three loops
 #define ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)                                     \
     for (uint32_t elf_s_ = 1; elf_s_ < (o)->nsec; elf_s_++)                    \
         for (uint32_t elf_f_ = elf_s_; elf_f_;                                 \

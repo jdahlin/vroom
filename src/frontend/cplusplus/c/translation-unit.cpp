@@ -23,7 +23,7 @@ namespace cc
 {
 
 /* the per-TU tables, mapped once and reused (cc_translation_unit_init takes a set, cc_translation_unit_free gives it back) */
-static port::JobRegionPool region_pool = VJOB_REGION_POOL_INIT(22);
+static port::JobRegionPool region_pool = {.n = 22};
 static thread_local port::JobRegion *regions;
 
 /* ASan: keep at least half a window past end poisoned (common/region.h does the same) */
@@ -105,13 +105,13 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
         &regions[6], static_cast<size_t>(1) << 30, "cc.ipool"));
     c->fpool = static_cast<double *>(port::job_region_acquire(
         &regions[7], static_cast<size_t>(1) << 26, "cc.fpool"));
-    c->strs = static_cast<Cstr *>(port::job_region_acquire(
+    c->strs = static_cast<cc::Cstr *>(port::job_region_acquire(
         &regions[8], static_cast<size_t>(1) << 28, "cc.strs"));
-    c->labels = static_cast<Label *>(port::job_region_acquire(
+    c->labels = static_cast<cc::Label *>(port::job_region_acquire(
         &regions[9], static_cast<size_t>(1) << 26, "cc.labels"));
-    c->attr = static_cast<Attrs *>(port::job_region_acquire(
+    c->attr = static_cast<cc::Attrs *>(port::job_region_acquire(
         &regions[10], static_cast<size_t>(1) << 28, "cc.attr"));
-    c->asms = static_cast<AstAsmStatement *>(port::job_region_acquire(
+    c->asms = static_cast<cc::AstAsmStatement *>(port::job_region_acquire(
         &regions[11], static_cast<size_t>(1) << 28, "cc.asms"));
     c->sstack = static_cast<uint32_t *>(port::job_region_acquire(
         &regions[12], static_cast<size_t>(1) << 28, "cc.sstack"));
@@ -144,12 +144,12 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     c->ndops = 0;
     record_scratch_thread.n = 0;
     const HeapTableAllocator heap{c};
-    c->string_index = HeapIndex(heap);
+    c->string_index = cc::HeapIndex(heap);
     c->psabi_calls = decltype(c->psabi_calls)(heap);
     c->prototype_tags = decltype(c->prototype_tags)(heap);
-    c->type_index = HeapIndex(heap);
+    c->type_index = cc::HeapIndex(heap);
     c->type_index.reserve(1 << 13);
-    c->function_type_index = HeapIndex(heap);
+    c->function_type_index = cc::HeapIndex(heap);
     c->function_type_index.reserve(1 << 11);
     /* index 0 of every table is "none" */
     c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;

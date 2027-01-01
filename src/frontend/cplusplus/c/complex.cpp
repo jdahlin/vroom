@@ -229,7 +229,7 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
         format = 0;
     else if (!type_is_float128(c, et))
         format = 1;
-    else if (float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
+    else if (float_precision_bits(c, et) == common::VSOFTFLOAT_X87_80)
         format = 2;
     const char *name =
         names[op == lex::LexTokenSlash][static_cast<size_t>(format)];

@@ -60,7 +60,7 @@ VNOINLINE VCOLD void comment_encoding_check(pp::Context *p,
     for (uint32_t i = checked; i < to;) {
         /* (most text is ASCII: eight bytes at a time) */
         if (to - i >= 8 &&
-            !(vbytes_load_u64(text + i) & 0x8080'8080'8080'8080)) {
+            !(common::vbytes_load_u64(text + i) & 0x8080'8080'8080'8080)) {
             is_reported = false;
             i += 8;
             continue;

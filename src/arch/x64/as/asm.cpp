@@ -573,13 +573,13 @@ static void x64_field_store(uint8_t *dst, uint64_t value, int width)
         *dst = static_cast<uint8_t>(value);
         break;
     case 2:
-        vbytes_store_u16(dst, static_cast<uint16_t>(value));
+        common::vbytes_store_u16(dst, static_cast<uint16_t>(value));
         break;
     case 4:
-        vbytes_store_u32(dst, static_cast<uint32_t>(value));
+        common::vbytes_store_u32(dst, static_cast<uint32_t>(value));
         break;
     case 8:
-        vbytes_store_u64(dst, value);
+        common::vbytes_store_u64(dst, value);
         break;
     default:
         VBUG("unhandled operand size");
@@ -1283,7 +1283,7 @@ int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
         off = obj::elf_frag(a->object, fr)->size;
         p = obj::elf_grow(a->object, fr, 5);
         p[0] = 0xe8;
-        vbytes_store_u32(p + 1, 0);
+        common::vbytes_store_u32(p + 1, 0);
         target.c -= 4;
         obj::elf_fixup(a->object, fr, off + 1, p + 1, RX8664Plt32, target);
         if (mod == as::XmPlt)
@@ -1646,8 +1646,11 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
         const char *name;
         bool three, merge;
     } forms[] = {
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_SAME(n) {n, false, false},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_THREE(n) {n, true, false},
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): the list that is included has one for each row
 #define VEX_MERGE(n) {n, false, true},
 #include "arch/x64/vexforms.h"
 #include "common/fail.h"

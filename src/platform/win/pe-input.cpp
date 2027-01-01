@@ -191,7 +191,7 @@ static void pe_report_duplicate(ld::PeSymbol *existing, ld::PeFile *nf)
 static void pe_sym_set_coff(ld::PeSymbol *s, const uint8_t *cs)
 {
     s->storage_class = cs[16];
-    s->type = vbytes_load_u16(cs + 14);
+    s->type = common::vbytes_load_u16(cs + 14);
 }
 
 static ld::PeSymbol *pe_add_regular(ld::PeFile *f, const char *name, size_t n,
@@ -290,8 +290,8 @@ static ld::PeSymbol *pe_add_lazy(ld::PeArchive *a, const char *name,
 static const char *pe_obj_symbol_name(ld::PeFile *f, const uint8_t *cs,
                                       size_t *len)
 {
-    if (vbytes_load_u32(cs) == 0) {
-        uint32_t off = vbytes_load_u32(cs + 4);
+    if (common::vbytes_load_u32(cs) == 0) {
+        uint32_t off = common::vbytes_load_u32(cs + 4);
         if (off < 4 || off >= f->strtab_size) {
             pe_error("%s: invalid symbol name offset %u", pe_file_name(f), off);
             *len = 0;
@@ -341,7 +341,7 @@ static ld::PeChunk *pe_chunk_new(uint8_t kind)
 /* lld ObjFile::readSection: a chunk, or NULL when the section does not go to the output */
 static ld::PeChunk *pe_section_read(ld::PeFile *f, uint32_t i, bool comdat)
 {
-    CoffSectionHeader *h = &f->sections[i];
+    obj::CoffSectionHeader *h = &f->sections[i];
     const char *name = f->secnames[i];
     if (!strcmp(name, ".drectve")) {
         if (h->size_of_raw_data) {
@@ -377,7 +377,7 @@ static ld::PeChunk *pe_section_read(ld::PeFile *f, uint32_t i, bool comdat)
     c->chars = h->characteristics &
                (0xfe000000u | ImageScnCntCode | ImageScnCntInitializedData |
                 ImageScnCntUninitializedData);
-    c->align = coff_section_alignment(h->characteristics);
+    c->align = obj::coff_section_alignment(h->characteristics);
     c->size = h->size_of_raw_data;
     c->is_comdat = comdat;
     c->is_dwarf = !strncmp(name, ".debug_", 7);
@@ -415,25 +415,26 @@ static bool pe_obj_validate(ld::PeFile *f)
         pe_error("%s: file is too small to be a COFF object", fn);
         return false;
     }
-    uint16_t machine = vbytes_load_u16(d);
+    uint16_t machine = common::vbytes_load_u16(d);
     if (machine == ImageFileMachineAmd64 && (pe_machine_name || pe_arm64())) {
         pe_error("%s: machine type x64 conflicts with %s", fn,
                  pe_machine_text());
         return false;
     }
-    bool unknown_machine = machine == 0 && vbytes_load_u16(d + 2) != 0xffff;
+    bool unknown_machine =
+        machine == 0 && common::vbytes_load_u16(d + 2) != 0xffff;
     if (machine != pe_machine && !unknown_machine) {
-        if (machine == 0 && vbytes_load_u16(d + 2) == 0xffff)
+        if (machine == 0 && common::vbytes_load_u16(d + 2) == 0xffff)
             pe_error("%s: bigobj COFF objects are not supported by vlink", fn);
         else
             pe_error("%s: machine type %#x conflicts with %s", fn, machine,
                      pe_machine_text());
         return false;
     }
-    f->nsections = vbytes_load_u16(d + 2);
-    uint32_t symptr = vbytes_load_u32(d + 8);
-    f->nsyms = vbytes_load_u32(d + 12);
-    uint16_t opt = vbytes_load_u16(d + 16);
+    f->nsections = common::vbytes_load_u16(d + 2);
+    uint32_t symptr = common::vbytes_load_u32(d + 8);
+    f->nsyms = common::vbytes_load_u32(d + 12);
+    uint16_t opt = common::vbytes_load_u16(d + 16);
     uint64_t shoff = CoffFileHeaderSize + static_cast<uint64_t>(opt);
     if (shoff + static_cast<uint64_t>(f->nsections) * CoffSectionHeaderSize >
         size) {
@@ -450,7 +451,7 @@ static bool pe_obj_validate(ld::PeFile *f)
         f->symtab = d + symptr;
         const uint8_t *st =
             f->symtab + static_cast<size_t>(f->nsyms) * CoffSymbolSize;
-        f->strtab_size = vbytes_load_u32(st);
+        f->strtab_size = common::vbytes_load_u32(st);
         f->strtab_size = std::max<uint32_t>(f->strtab_size, 4);
         if (static_cast<uint64_t>(st - d) + f->strtab_size > size) {
             pe_error("%s: string table extends past the end of the file", fn);
@@ -462,25 +463,26 @@ static bool pe_obj_validate(ld::PeFile *f)
         f->strtab = empty;
         f->strtab_size = 4;
     }
-    f->sections = static_cast<CoffSectionHeader *>(pe_memory.allocate_zeroed(
-        (static_cast<size_t>(f->nsections) + 1) * sizeof *f->sections));
+    f->sections =
+        static_cast<obj::CoffSectionHeader *>(pe_memory.allocate_zeroed(
+            (static_cast<size_t>(f->nsections) + 1) * sizeof *f->sections));
     f->secnames = static_cast<const char **>(pe_memory.allocate_zeroed(
         (static_cast<size_t>(f->nsections) + 1) * sizeof *f->secnames));
     for (uint32_t i = 1; i <= f->nsections; i++) {
         const uint8_t *s =
             d + shoff + static_cast<size_t>(i - 1) * CoffSectionHeaderSize;
-        CoffSectionHeader *h = &f->sections[i];
+        obj::CoffSectionHeader *h = &f->sections[i];
         memcpy(h->name, s, 8);
         h->name[8] = 0;
-        h->virtual_size = vbytes_load_u32(s + 8);
-        h->virtual_address = vbytes_load_u32(s + 12);
-        h->size_of_raw_data = vbytes_load_u32(s + 16);
-        h->pointer_to_raw_data = vbytes_load_u32(s + 20);
-        h->pointer_to_relocations = vbytes_load_u32(s + 24);
-        h->pointer_to_linenumbers = vbytes_load_u32(s + 28);
-        h->number_of_relocations = vbytes_load_u16(s + 32);
-        h->number_of_linenumbers = vbytes_load_u16(s + 34);
-        h->characteristics = vbytes_load_u32(s + 36);
+        h->virtual_size = common::vbytes_load_u32(s + 8);
+        h->virtual_address = common::vbytes_load_u32(s + 12);
+        h->size_of_raw_data = common::vbytes_load_u32(s + 16);
+        h->pointer_to_raw_data = common::vbytes_load_u32(s + 20);
+        h->pointer_to_relocations = common::vbytes_load_u32(s + 24);
+        h->pointer_to_linenumbers = common::vbytes_load_u32(s + 28);
+        h->number_of_relocations = common::vbytes_load_u16(s + 32);
+        h->number_of_linenumbers = common::vbytes_load_u16(s + 34);
+        h->characteristics = common::vbytes_load_u32(s + 36);
         if (h->name[0] == '/') {
             uint64_t off = 0;
             bool ok = h->name[1] != 0;
@@ -532,7 +534,7 @@ static bool pe_obj_validate(ld::PeFile *f)
                         CoffRelocationSize <=
                     size)
                 h->number_of_relocations =
-                    vbytes_load_u32(d + h->pointer_to_relocations);
+                    common::vbytes_load_u32(d + h->pointer_to_relocations);
         }
         if (!(h->characteristics & ImageScnCntUninitializedData) &&
             h->size_of_raw_data &&
@@ -575,20 +577,20 @@ static ld::PeSymbol *pe_local_new(ld::PeFile *f, const uint8_t *cs,
 
 static bool pe_coff_is_section_definition(const uint8_t *cs)
 {
-    auto secnum = static_cast<int16_t>(vbytes_load_u16(cs + 12));
+    auto secnum = static_cast<int16_t>(common::vbytes_load_u16(cs + 12));
     uint8_t sc = cs[16], naux = cs[17];
     if (!naux)
         return false;
     bool appdomain = sc == ImageSymClassExternal && secnum == ImageSymAbsolute;
     if (!appdomain && sc != ImageSymClassStatic)
         return false;
-    return vbytes_load_u32(cs + 8) == 0;
+    return common::vbytes_load_u32(cs + 8) == 0;
 }
 
 /* lld ObjFile::createRegular */
 static ld::PeSymbol *pe_create_regular(ld::PeFile *f, const uint8_t *cs)
 {
-    auto secnum = static_cast<int16_t>(vbytes_load_u16(cs + 12));
+    auto secnum = static_cast<int16_t>(common::vbytes_load_u16(cs + 12));
     ld::PeChunk *sc = f->sparse[secnum];
     if (sc == PE_PENDING_COMDAT)
         sc = nullptr;
@@ -596,7 +598,8 @@ static ld::PeSymbol *pe_create_regular(ld::PeFile *f, const uint8_t *cs)
         size_t n = 0;
         const char *name = pe_obj_symbol_name(f, cs, &n);
         if (sc)
-            return pe_add_regular(f, name, n, cs, sc, vbytes_load_u32(cs + 8));
+            return pe_add_regular(f, name, n, cs, sc,
+                                  common::vbytes_load_u32(cs + 8));
         if (n > 6 && !memcmp(name, ".weak.", 6))
             return nullptr;
         return pe_add_undefined(name, n, f, false);
@@ -605,7 +608,7 @@ static ld::PeSymbol *pe_create_regular(ld::PeFile *f, const uint8_t *cs)
         return nullptr;
     ld::PeSymbol *s = pe_local_new(f, cs, ld::PeSymRegular);
     s->chunk = sc;
-    s->value = vbytes_load_u32(cs + 8);
+    s->value = common::vbytes_load_u32(cs + 8);
     return s;
 }
 
@@ -677,9 +680,9 @@ static bool pe_obj_parse(ld::PeFile *f)
 
     for (uint32_t i = 0; i < f->nsyms; i++) {
         const uint8_t *cs = pe_obj_sym(f, i);
-        auto secnum = static_cast<int16_t>(vbytes_load_u16(cs + 12));
+        auto secnum = static_cast<int16_t>(common::vbytes_load_u16(cs + 12));
         uint8_t sc = cs[16], naux = cs[17];
-        uint32_t value = vbytes_load_u32(cs + 8);
+        uint32_t value = common::vbytes_load_u32(cs + 8);
         if (static_cast<uint64_t>(i) + naux >= f->nsyms) {
             pe_error("%s: symbol %u: auxiliary records past the end of the "
                      "symbol table",
@@ -703,8 +706,8 @@ static bool pe_obj_parse(ld::PeFile *f)
             const uint8_t *aux = pe_obj_sym(f, i + 1);
             f->syms[i] = pe_add_undefined(name, nlen, f, true);
             weak[nweak].sym = f->syms[i];
-            weak[nweak].tag = vbytes_load_u32(aux);
-            weak[nweak].characteristics = vbytes_load_u32(aux + 4);
+            weak[nweak].tag = common::vbytes_load_u32(aux);
+            weak[nweak].characteristics = common::vbytes_load_u32(aux + 4);
             nweak++;
         } else if (secnum == ImageSymUndefined) {
             /* COMMON: external, section 0, value = size */
@@ -890,12 +893,12 @@ static bool pe_obj_parse(ld::PeFile *f)
     for (uint32_t k = 0; k < npending; k++) {
         uint32_t i = pending[k];
         const uint8_t *cs = pe_obj_sym(f, i);
-        auto secnum = static_cast<int16_t>(vbytes_load_u16(cs + 12));
+        auto secnum = static_cast<int16_t>(common::vbytes_load_u16(cs + 12));
         if (cs[17] && pe_coff_is_section_definition(cs) &&
             cs[16] == ImageSymClassStatic) {
             const uint8_t *def = pe_obj_sym(f, i + 1);
             if (def[14] == ImageComdatSelectAssociative) {
-                uint32_t parent = vbytes_load_u16(def + 12);
+                uint32_t parent = common::vbytes_load_u16(def + 12);
                 if (parent == 0 || parent > f->nsections ||
                     static_cast<int32_t>(parent) == secnum) {
                     pe_error("%s: associative comdat %s has invalid reference "
@@ -988,11 +991,11 @@ static bool pe_import_parse(ld::PeFile *f)
     const uint8_t *d = f->data;
     if (f->size < CoffImportHeaderSize ||
         f->size != CoffImportHeaderSize +
-                       static_cast<size_t>(vbytes_load_u32(d + 12))) {
+                       static_cast<size_t>(common::vbytes_load_u32(d + 12))) {
         pe_error("%s: broken import library", pe_file_name(f));
         return false;
     }
-    uint16_t machine = vbytes_load_u16(d + 6);
+    uint16_t machine = common::vbytes_load_u16(d + 6);
     if (machine != pe_machine) {
         pe_error("%s: machine type %#x conflicts with %s", pe_file_name(f),
                  machine, pe_machine_text());
@@ -1020,8 +1023,8 @@ static bool pe_import_parse(ld::PeFile *f)
     }
     const char *name = pe_strndup(p, static_cast<size_t>(z1 - p));
     f->dll_name = pe_strndup(dll, static_cast<size_t>(z2 - dll));
-    f->hint = vbytes_load_u16(d + 16);
-    uint16_t t = vbytes_load_u16(d + 18);
+    f->hint = common::vbytes_load_u16(d + 16);
+    uint16_t t = common::vbytes_load_u16(d + 18);
     f->import_type = t & 3;
     f->name_type = (t >> 2) & 7;
     switch (f->name_type) {
@@ -1166,16 +1169,18 @@ static void pe_archive_object_index(const common::ArchiveMember &member,
                                     common::vector<ld::PeArchiveSymbol> *out)
 {
     const uint8_t *d = member.data;
-    if (member.size < CoffFileHeaderSize || vbytes_load_u16(d) != pe_machine)
+    if (member.size < CoffFileHeaderSize ||
+        common::vbytes_load_u16(d) != pe_machine)
         return;
-    const uint64_t at = vbytes_load_u32(d + 8), n = vbytes_load_u32(d + 12);
+    const uint64_t at = common::vbytes_load_u32(d + 8),
+                   n = common::vbytes_load_u32(d + 12);
     const uint64_t strings = at + n * CoffSymbolSize;
     if (!at || strings > member.size)
         return;
     for (uint64_t i = 0; i < n;) {
         const uint8_t *symbol = d + at + i * CoffSymbolSize;
-        const uint16_t section = vbytes_load_u16(symbol + 12);
-        const bool is_common = !section && vbytes_load_u32(symbol + 8);
+        const uint16_t section = common::vbytes_load_u16(symbol + 12);
+        const bool is_common = !section && common::vbytes_load_u32(symbol + 8);
         i += 1 + uint64_t{symbol[17]};
         if (symbol[16] != ImageSymClassExternal &&
             symbol[16] != ImageSymClassWeakExternal)
@@ -1184,8 +1189,9 @@ static void pe_archive_object_index(const common::ArchiveMember &member,
             continue;
         const uint8_t *name = symbol;
         size_t limit = 8;
-        if (!vbytes_load_u32(symbol)) {
-            const uint64_t offset = strings + vbytes_load_u32(symbol + 4);
+        if (!common::vbytes_load_u32(symbol)) {
+            const uint64_t offset =
+                strings + common::vbytes_load_u32(symbol + 4);
             if (offset >= member.size)
                 return;
             name = d + offset;
@@ -1263,11 +1269,12 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         /* Microsoft's sorted table: members, offsets, symbols, 1-based indices, names */
         if (second_size < 4)
             goto bad;
-        uint32_t m = vbytes_load_u32(second);
+        uint32_t m = common::vbytes_load_u32(second);
         if (static_cast<uint64_t>(4) + static_cast<uint64_t>(m) * 4 + 4 >
             second_size)
             goto bad;
-        uint32_t n = vbytes_load_u32(second + 4 + static_cast<size_t>(m) * 4);
+        uint32_t n =
+            common::vbytes_load_u32(second + 4 + static_cast<size_t>(m) * 4);
         const uint8_t *idx = second + 8 + static_cast<size_t>(m) * 4;
         if (static_cast<uint64_t>(8) + static_cast<uint64_t>(m) * 4 +
                 static_cast<uint64_t>(n) * 2 >
@@ -1286,12 +1293,13 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
                 selected = nullptr;
             }
             const char *z = static_cast<const char *>(selected);
-            uint16_t ix = vbytes_load_u16(idx + static_cast<size_t>(i) * 2);
+            uint16_t ix =
+                common::vbytes_load_u16(idx + static_cast<size_t>(i) * 2);
             if (!z || ix == 0 || ix > m)
                 goto bad;
             a->symbols[i].name = names;
-            a->symbols[i].offset =
-                vbytes_load_u32(second + 4 + static_cast<size_t>(ix - 1) * 4);
+            a->symbols[i].offset = common::vbytes_load_u32(
+                second + 4 + static_cast<size_t>(ix - 1) * 4);
             names = z + 1;
         }
         a->nsymbols = n;

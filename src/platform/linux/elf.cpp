@@ -398,16 +398,16 @@ static void shdr(uint8_t *p, uint32_t name, uint32_t type, uint64_t flags,
                  uint64_t off, uint64_t size, uint32_t link, uint32_t info,
                  uint64_t align, uint64_t entsize)
 {
-    vbytes_store_u32(p, name);
-    vbytes_store_u32(p + 4, type);
-    vbytes_store_u64(p + 8, flags);
-    vbytes_store_u64(p + 16, 0);
-    vbytes_store_u64(p + 24, off);
-    vbytes_store_u64(p + 32, size);
-    vbytes_store_u32(p + 40, link);
-    vbytes_store_u32(p + 44, info);
-    vbytes_store_u64(p + 48, align);
-    vbytes_store_u64(p + 56, entsize);
+    common::vbytes_store_u32(p, name);
+    common::vbytes_store_u32(p + 4, type);
+    common::vbytes_store_u64(p + 8, flags);
+    common::vbytes_store_u64(p + 16, 0);
+    common::vbytes_store_u64(p + 24, off);
+    common::vbytes_store_u64(p + 32, size);
+    common::vbytes_store_u32(p + 40, link);
+    common::vbytes_store_u32(p + 44, info);
+    common::vbytes_store_u64(p + 48, align);
+    common::vbytes_store_u64(p + 56, entsize);
 }
 
 void elf_emit(obj::ElfObj *o, uint8_t *b)
@@ -422,15 +422,15 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     static std::array<const uint8_t, 16> ident = {0x7f, 'E', 'L', 'F',
                                                   2,    1,   1,   0};
     memcpy(b, ident.data(), 16);
-    vbytes_store_u16(b + 16, 1);
-    vbytes_store_u16(b + 18, o->machine);
-    vbytes_store_u32(b + 20, 1);
-    vbytes_store_u64(b + 40, w->shoff);
-    vbytes_store_u16(b + 52, 64);
-    vbytes_store_u16(b + 58, 64);
+    common::vbytes_store_u16(b + 16, 1);
+    common::vbytes_store_u16(b + 18, o->machine);
+    common::vbytes_store_u32(b + 20, 1);
+    common::vbytes_store_u64(b + 40, w->shoff);
+    common::vbytes_store_u16(b + 52, 64);
+    common::vbytes_store_u16(b + 58, 64);
     if (w->nshdr < shn_loreserve)
-        vbytes_store_u16(b + 60, static_cast<uint16_t>(w->nshdr));
-    vbytes_store_u16(b + 62, 1);
+        common::vbytes_store_u16(b + 60, static_cast<uint16_t>(w->nshdr));
+    common::vbytes_store_u16(b + 62, 1);
     /* section data */
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
@@ -459,7 +459,7 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         }
         if (section >= shn_loreserve) {
             shndx = shn_xindex;
-            vbytes_store_u32(
+            common::vbytes_store_u32(
                 b + w->shndx_off + 4 * (static_cast<uint64_t>(k) + 1), section);
         } else if (section)
             shndx = static_cast<uint16_t>(section);
@@ -500,12 +500,12 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
                 SttTls; /* MC: labels in a TLS section (CombineSymbolTypes keeps TLS over OBJECT) */
         if (type == obj::SttGnuIfunc || s->bind == 10)
             b[7] = 3; /* ELFOSABI_GNU (MC) */
-        vbytes_store_u32(y, s->size_sub);
+        common::vbytes_store_u32(y, s->size_sub);
         y[4] = static_cast<uint8_t>(s->bind << 4 | type);
         y[5] = s->vis;
-        vbytes_store_u16(y + 6, shndx);
-        vbytes_store_u64(y + 8, val);
-        vbytes_store_u64(y + 16, size);
+        common::vbytes_store_u16(y + 6, shndx);
+        common::vbytes_store_u64(y + 8, val);
+        common::vbytes_store_u64(y + 16, size);
     }
     /* rela */
     for (uint32_t s = 1; s < ns; s++) {
@@ -515,13 +515,13 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         uint8_t *r = b + w->relaoff[s];
         for (uint32_t i = w->relbeg[s]; i < w->relbeg[s + 1]; i++, r += 24) {
             Rel *e = &w->rel[i];
-            vbytes_store_u64(r, e->off);
-            vbytes_store_u64(r + 8,
-                             static_cast<uint64_t>(
-                                 e->sym ? obj::elf_symp(o, e->sym)->idx : 0)
-                                     << 32 |
-                                 e->type);
-            vbytes_store_u64(r + 16, static_cast<uint64_t>(e->addend));
+            common::vbytes_store_u64(r, e->off);
+            common::vbytes_store_u64(
+                r + 8, static_cast<uint64_t>(
+                           e->sym ? obj::elf_symp(o, e->sym)->idx : 0)
+                               << 32 |
+                           e->type);
+            common::vbytes_store_u64(r + 16, static_cast<uint64_t>(e->addend));
         }
     }
     memcpy(b + w->stroff, w->strtab, w->strsize);
@@ -536,13 +536,13 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         if (se->gidx) {
             uint8_t *g = b + w->goff[s];
             uint64_t n = 4;
-            vbytes_store_u32(g, se->comdat);
+            common::vbytes_store_u32(g, se->comdat);
             for (uint32_t k = s; k; k = w->next_member[k]) {
                 obj::ElfSec *m = obj::elf_sec(o, k);
-                vbytes_store_u32(g + n, m->idx);
+                common::vbytes_store_u32(g + n, m->idx);
                 n += 4;
                 if (m->rela_idx) {
-                    vbytes_store_u32(g + n, m->rela_idx);
+                    common::vbytes_store_u32(g + n, m->rela_idx);
                     n += 4;
                 }
             }

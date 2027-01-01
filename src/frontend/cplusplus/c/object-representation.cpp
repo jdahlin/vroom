@@ -567,7 +567,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
                              count, v, known, depth + 1);
     }
     if (x && x->op == AstNodeKind::String) {
-        const Cstr *s = &c->strs[x->a];
+        const cc::Cstr *s = &c->strs[x->a];
         for (unsigned i = 0; i < count; i++) {
             uint64_t b = off + i;
             if (b / 8 < static_cast<uint64_t>(s->n) * s->esz)

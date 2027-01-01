@@ -52,11 +52,11 @@ static uint64_t header_cache_chunk_hash(const void *s, size_t n, uint32_t esz)
 
         memcpy(&w0, b + i, 8);
         memcpy(&w1, b + i + 8, 8);
-        h0 = __crc32cd(h0, w0);
-        h1 = __crc32cd(h1, w1);
+        h0 = port::crc32cd(h0, w0);
+        h1 = port::crc32cd(h1, w1);
     }
     for (; i < n; i++)
-        h0 = __crc32cb(h0, b[i]);
+        h0 = port::crc32cb(h0, b[i]);
     return common::hash_combine(0, common::pair_key(h0, h1));
 }
 

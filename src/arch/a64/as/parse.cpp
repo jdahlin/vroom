@@ -9,6 +9,7 @@
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
 module;
 
+#include <string_view>
 #include <stdlib.h>
 
 #include <array>
@@ -84,6 +85,13 @@ static int arrangement(const char *s, size_t n)
         if (!strcmp(b.data(), t[static_cast<size_t>(i)]))
             return i;
     return -1;
+}
+
+/* a name of two or three letters as one number, for a switch */
+static constexpr uint32_t letters_3(char x, char y, char z)
+{
+    return static_cast<uint32_t>(x) << 16 | static_cast<uint32_t>(y) << 8 |
+           static_cast<uint32_t>(z);
 }
 
 /* Try to parse a register at p (identifier [s, s+n)); fill op. */
@@ -179,42 +187,40 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
                          (n == 3 ? static_cast<uint32_t>(as::char_to_lower(
                                        static_cast<unsigned char>(s[2])))
                                  : 0);
-#define K3(x, y, z) ((uint32_t)(x) << 16 | (uint32_t)(y) << 8 | (uint32_t)(z))
             switch (k) {
-            case K3('s', 'p', 0):
+            case letters_3('s', 'p', 0):
                 op->kind = A64oReg;
                 op->cls = A64X;
                 op->reg = 31;
                 op->sp = 1;
                 return 1;
-            case K3('w', 's', 'p'):
+            case letters_3('w', 's', 'p'):
                 op->kind = A64oReg;
                 op->cls = A64W;
                 op->reg = 31;
                 op->sp = 1;
                 return 1;
-            case K3('x', 'z', 'r'):
+            case letters_3('x', 'z', 'r'):
                 op->kind = A64oReg;
                 op->cls = A64X;
                 op->reg = 31;
                 return 1;
-            case K3('w', 'z', 'r'):
+            case letters_3('w', 'z', 'r'):
                 op->kind = A64oReg;
                 op->cls = A64W;
                 op->reg = 31;
                 return 1;
-            case K3('f', 'p', 0):
+            case letters_3('f', 'p', 0):
                 op->kind = A64oReg;
                 op->cls = A64X;
                 op->reg = 29;
                 return 1;
-            case K3('l', 'r', 0):
+            case letters_3('l', 'r', 0):
                 op->kind = A64oReg;
                 op->cls = A64X;
                 op->reg = 30;
                 return 1;
             }
-#undef K3
         }
         return 0;
     }
@@ -259,6 +265,12 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
     return 1;
 }
 
+static constexpr uint32_t letters_4(char a, char b, char c, char d)
+{
+    return static_cast<uint32_t>(a) | static_cast<uint32_t>(b) << 8 |
+           static_cast<uint32_t>(c) << 16 | static_cast<uint32_t>(d) << 24;
+}
+
 static int shift_kind(const char *s, size_t n)
 {
     if (n != 3 && n != 4)
@@ -268,38 +280,34 @@ static int shift_kind(const char *s, size_t n)
         k |= static_cast<uint32_t>(
                  as::char_to_lower(static_cast<unsigned char>(s[i])))
              << (8 * i);
-#define P(a, b, c, d)                                                          \
-    ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 |                \
-     (uint32_t)(d) << 24)
     switch (k) { /* the order of A64_LSL ... A64_SXTX */
-    case P('l', 's', 'l', 0):
+    case letters_4('l', 's', 'l', 0):
         return 0;
-    case P('l', 's', 'r', 0):
+    case letters_4('l', 's', 'r', 0):
         return 1;
-    case P('a', 's', 'r', 0):
+    case letters_4('a', 's', 'r', 0):
         return 2;
-    case P('r', 'o', 'r', 0):
+    case letters_4('r', 'o', 'r', 0):
         return 3;
-    case P('m', 's', 'l', 0):
+    case letters_4('m', 's', 'l', 0):
         return 4;
-    case P('u', 'x', 't', 'b'):
+    case letters_4('u', 'x', 't', 'b'):
         return 5;
-    case P('u', 'x', 't', 'h'):
+    case letters_4('u', 'x', 't', 'h'):
         return 6;
-    case P('u', 'x', 't', 'w'):
+    case letters_4('u', 'x', 't', 'w'):
         return 7;
-    case P('u', 'x', 't', 'x'):
+    case letters_4('u', 'x', 't', 'x'):
         return 8;
-    case P('s', 'x', 't', 'b'):
+    case letters_4('s', 'x', 't', 'b'):
         return 9;
-    case P('s', 'x', 't', 'h'):
+    case letters_4('s', 'x', 't', 'h'):
         return 10;
-    case P('s', 'x', 't', 'w'):
+    case letters_4('s', 'x', 't', 'w'):
         return 11;
-    case P('s', 'x', 't', 'x'):
+    case letters_4('s', 'x', 't', 'x'):
         return 12;
     }
-#undef P
     return -1;
 }
 
@@ -552,36 +560,37 @@ static int label_pos(const char *mn, size_t n, int nop)
  * m is lowercase */
 static int names_ops(const char *m, size_t n)
 {
-#define N(s) (n == sizeof(s) - 1 && !memcmp(m, s, n))
+    const std::string_view name(m, n);
     switch (m[0]) {
     case 'a':
-        return N("at");
+        return name == "at";
     case 'b':
-        return N("bti");
+        return name == "bti";
     case 'c':
-        return N("csel") || N("csinc") || N("csinv") || N("csneg") ||
-               N("cset") || N("csetm") || N("cinc") || N("cinv") || N("cneg") ||
-               N("ccmp") || N("ccmn") || N("clrex");
+        return name == "csel" || name == "csinc" || name == "csinv" ||
+               name == "csneg" || name == "cset" || name == "csetm" ||
+               name == "cinc" || name == "cinv" || name == "cneg" ||
+               name == "ccmp" || name == "ccmn" || name == "clrex";
     case 'd':
-        return N("dmb") || N("dsb") || N("dc");
+        return name == "dmb" || name == "dsb" || name == "dc";
     case 'f':
-        return N("fcsel") || N("fccmp") || N("fccmpe");
+        return name == "fcsel" || name == "fccmp" || name == "fccmpe";
     case 'h':
-        return N("hint");
+        return name == "hint";
     case 'i':
-        return N("isb") || N("ic");
+        return name == "isb" || name == "ic";
     case 'm':
-        return N("msr") || N("mrs");
+        return name == "msr" || name == "mrs";
     case 'p':
-        return N("prfm") || N("prfum") || N("psb") || N("prfb") || N("prfh") ||
-               N("prfw") || N("prfd");
+        return name == "prfm" || name == "prfum" || name == "psb" ||
+               name == "prfb" || name == "prfh" || name == "prfw" ||
+               name == "prfd";
     case 's':
-        return N("sys") || N("sysl") || N("sb");
+        return name == "sys" || name == "sysl" || name == "sb";
     case 't':
-        return N("tlbi") || N("tsb");
+        return name == "tlbi" || name == "tsb";
     }
     return 0;
-#undef N
 }
 
 using Pool = struct PoolS {
@@ -976,7 +985,7 @@ put:;
     obj::elf_code(o, a->fragment_current);
     uint64_t off = obj::elf_frag(o, a->fragment_current)->size;
     uint8_t *q = obj::elf_grow(o, a->fragment_current, 4);
-    vbytes_store_u32(q, w);
+    common::vbytes_store_u32(q, w);
     if (fx.type)
         obj::elf_fixup(o, a->fragment_current, off, q, fx.type, fx.v);
     if (as::trace_level)

@@ -30,7 +30,7 @@ namespace codegen
 int codegen_symbol_visibility(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a && a->visibility) {
         const char *v = c->strs[a->visibility - 1].s;
@@ -120,7 +120,7 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
             /* clang: -fPIC: every preemptible symbol; -fPIE: those not defined here.
 			 * Hidden/protected ones are direct. */
             uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
-            const Attrs *a = codegen_symbol_attributes(c, s);
+            const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
             /* (WebAssembly has no other way to a weak symbol that may stay
                undefined: a base's sum is never null) */
@@ -152,7 +152,7 @@ int sym_win64_indirect(cc::Unit *c, uint32_t ref)
 {
     uint32_t s = 0;
     SymbolInfo y{};
-    const Attrs *a = nullptr;
+    const cc::Attrs *a = nullptr;
 
     if (reference_kind(ref) != CodegenReferenceSymbol)
         return 0;

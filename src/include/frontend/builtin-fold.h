@@ -37,6 +37,9 @@
 #include <stdint.h>
 #include <string.h>
 
+namespace frontend
+{
+
 enum class VfoldOp : uint8_t {
     None,
     /* the integer operations (vfold_integer, vfold_rotate) */
@@ -122,10 +125,10 @@ enum class VfoldOp : uint8_t {
 /* the languages that evaluate a row (VFOLD_NEITHER: a builtin that is
    implemented and folds nowhere, which is said so that clang's answer, which
    is for clang's builtin, is not taken for it) */
-#define VFOLD_NEITHER 0
-#define VFOLD_C 1
-#define VFOLD_CXX 2
-#define VFOLD_BOTH 3
+inline constexpr uint8_t VFOLD_NEITHER = 0;
+inline constexpr uint8_t VFOLD_C = 1;
+inline constexpr uint8_t VFOLD_CXX = 2;
+inline constexpr uint8_t VFOLD_BOTH = 3;
 
 struct VfoldRow {
     const char *name;
@@ -548,8 +551,6 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
      .languages = VFOLD_NEITHER},
 });
 
-namespace frontend
-{
 /* the operation an integer builtin's row folds with */
 constexpr VfoldOp integer_fold_operation(IntegerFold fold)
 {
@@ -586,7 +587,6 @@ constexpr std::array<VfoldRow, integer_builtins.size()> integer_fold_rows()
                    .languages = VFOLD_BOTH};
     return rows;
 }
-} // namespace frontend
 
 /* integer-builtins.h's spellings: every front end folds them */
 inline constexpr auto vfold_integer_rows = frontend::integer_fold_rows();
@@ -672,9 +672,6 @@ inline unsigned vfold_trailing_zeros(common::UInt128 value)
     return 64 + static_cast<unsigned>(
                     std::countr_zero(static_cast<uint64_t>(value >> 64)));
 }
-
-namespace frontend
-{
 
 /*
  * The classification op of value, a value of format.  False when op is none.
@@ -778,8 +775,6 @@ inline common::UInt128 fold_float_extremum(VfoldOp op, common::UInt128 a,
         return ((a & sign) != 0) == maximum ? b : a;
     return common::softfloat_compare(a, b) == (maximum ? -1 : 1) ? b : a;
 }
-
-} // namespace frontend
 
 /*
  * The integer operation op of the low width bits of value.  False when the
@@ -913,5 +908,7 @@ inline int vfold_align_integer(int kind, common::UInt128 value,
         return 1;
     }
 }
+
+} // namespace frontend
 
 #endif

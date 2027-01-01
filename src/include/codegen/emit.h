@@ -14,11 +14,11 @@ namespace vir
 enum class Target : uint32_t;
 } // namespace vir
 
+namespace codegen
+{
 /* generate the TU; returns the number of errors */
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
 
-namespace codegen
-{
 namespace gen
 {
 class PrebuiltFunctions;

@@ -96,9 +96,9 @@ void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c, uint32_t symbol)
     for (uint32_t i = 0; i < n && !k->closed; i++) {
         uint32_t t = h[2 * i];
 
-        if (t & AST_CATCH_FILTER) {
+        if (t & cc::AST_CATCH_FILTER) {
             /* a filter: its types, the chain's last entry (the function's outermost scope) */
-            const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
+            const uint32_t *list = c->lists + (t & ~cc::AST_CATCH_FILTER);
             for (uint32_t j = 0; j < list[0]; j++)
                 k->filter.push_back(codegen_symbol_canonical(c, list[1 + j]));
             k->types.push_back(CODEGEN_EH_FILTER);

@@ -334,8 +334,9 @@ static uint32_t pragma_strings_join(Context *c, std::string_view text)
             text.remove_prefix(1);
     }
     keep[size] = 0;
-    c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, static_cast<uint32_t>(size + 1),
-                                   1, lex::LexTokenString);
+    c->strs[c->nstr] =
+        VCC_LITERAL(cc::Cstr, keep, static_cast<uint32_t>(size + 1), 1,
+                    lex::LexTokenString);
     return ++c->nstr;
 }
 
@@ -385,7 +386,7 @@ static void pragma_attribute_parse(Context *c, std::string_view text,
     std::string_view features = pragma_target_strings(text);
     if (features.empty())
         return;
-    Attrs parsed = {};
+    cc::Attrs parsed = {};
     x86_target_attribute_parse(c, &parsed, pragma_strings_join(c, features),
                                loc);
     if (!parsed.x86_target)
@@ -454,8 +455,8 @@ void pragma_parse(Context *c, const pp::Ptok *t)
                 auto *keep = static_cast<char *>(heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
-                c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1,
-                                               lex::LexTokenString);
+                c->strs[c->nstr] = VCC_LITERAL(
+                    cc::Cstr, keep, (uint32_t)(n + 1), 1, lex::LexTokenString);
                 c->visstk[c->nvis++] =
                     ++c->nstr; /* (string index + 1, as attrs.visibility) */
             }

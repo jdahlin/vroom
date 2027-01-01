@@ -88,7 +88,7 @@ bool a64_vir_scalable_must_save(const cc::Unit *c, const vir::Function *f)
         if (f->extra[at + 1] & KEPT_VECTORS)
             return true;
         /* (no value of VIR's is in a p register: only the text says) */
-        const AstAsmStatement *a = &c->asms[in->a];
+        const cc::AstAsmStatement *a = &c->asms[in->a];
         for (const uint32_t clobber : a->clobbers_range())
             if (clobbers_kept_predicate(c->strs[clobber - 1].s))
                 return true;

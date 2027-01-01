@@ -22,6 +22,9 @@
 #include <string.h>
 #include <type_traits>
 
+namespace common
+{
+
 /* v as stored in little-endian (big-endian) byte order, and back */
 template <class T> inline T vbytes_little_(T v)
 {
@@ -76,8 +79,6 @@ VBYTES_ACCESS_(32)
 VBYTES_ACCESS_(64)
 #undef VBYTES_ACCESS_
 
-namespace common
-{
 /* text as the bytes it is made of: opcode bytes written as a string literal, a file's text */
 inline const uint8_t *text_bytes(const char *text)
 {
@@ -102,8 +103,6 @@ template <class T> constexpr T align_up_power(T v, std::type_identity_t<T> a)
     return (v + a - 1) & ~(a - 1);
 }
 
-} // namespace common
-
 constexpr uint64_t valign_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
@@ -119,5 +118,7 @@ constexpr uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)
     skew %= a;
     return (v + a - 1 - skew) / a * a + skew;
 }
+
+} // namespace common
 
 #endif

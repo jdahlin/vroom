@@ -61,7 +61,7 @@ static bool compression_header_read(ld::Context *ctx, const ld::Object *o,
  * section's size */
 ld::Rewritten compressed_sections_expand(ld::Context *ctx, ld::Object *o)
 {
-    const size_t start = valign_up(o->size, size_t{8});
+    const size_t start = common::valign_up(o->size, size_t{8});
     size_t size = start;
     bool any = false;
 
@@ -72,7 +72,7 @@ ld::Rewritten compressed_sections_expand(ld::Context *ctx, ld::Object *o)
         if (!compression_header_read(ctx, o, s, &header))
             return ld::Rewritten::Invalid;
         any = true;
-        size = valign_up(size + header.ch_size, size_t{8});
+        size = common::valign_up(size + header.ch_size, size_t{8});
     }
     if (!any)
         return ld::Rewritten::No;
@@ -97,7 +97,7 @@ ld::Rewritten compressed_sections_expand(ld::Context *ctx, ld::Object *o)
         h->sh_offset = at;
         h->sh_size = header.ch_size;
         h->sh_addralign = header.ch_addralign;
-        at = valign_up(at + header.ch_size, size_t{8});
+        at = common::valign_up(at + header.ch_size, size_t{8});
     }
     ld::object_replace(o, copy, size);
     return ld::Rewritten::Yes;

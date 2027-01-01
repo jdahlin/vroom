@@ -291,7 +291,7 @@ void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
         if ((chunk.key & 1) || chunk.key >= uint64_t{1} << 62 ||
             function >= codegen_symbol_count(c))
             continue;
-        const Attrs *a = codegen_symbol_attributes(c, function);
+        const cc::Attrs *a = codegen_symbol_attributes(c, function);
         uint32_t priority = no_priority;
         if (a->prio)
             priority = a->prio;

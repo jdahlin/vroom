@@ -55,7 +55,7 @@ static void binary_input_wrap(ld::InputArgument &input, uint16_t machine)
     const size_t strings_size =
         section_names.size() + suffixes.size() * name_size;
     const size_t symbols_at =
-        valign_up(sizeof(ld::ElfFileHeader) + sizeof sections, 8);
+        common::valign_up(sizeof(ld::ElfFileHeader) + sizeof sections, 8);
     const size_t data_at = symbols_at + sizeof symbols;
     const size_t strings_at = data_at + input.size;
     const size_t total = strings_at + strings_size;

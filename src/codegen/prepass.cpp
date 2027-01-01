@@ -1134,7 +1134,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             state->unit->symbol_flags[state->fn] |= CodegenSymbolNoInline;
 
         if (callee && ((codegen_symbol_attributes(c, callee)->flags &
-                        CcAttributeFlagTailReturnsTwice) ||
+                        cc::CcAttributeFlagTailReturnsTwice) ||
                        codegen_name_returns_twice(c->syms[callee].name))) {
             codegen_prepass_frame_exposed(state);
             state->unit->function_flags[state->fn] |= CodegenNodeCallsSetjmp;
@@ -1352,7 +1352,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                  : 0);
         break;
     case cc::AstNodeKind::Asm: {
-        const AstAsmStatement *a = &c->asms[x->a];
+        const cc::AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = 0; i < a->nout + a->nin; i++) {
             if (i < a->nout ||

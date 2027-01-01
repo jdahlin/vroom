@@ -953,7 +953,7 @@ vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
         feature = X86_FEATURE_AVX512BW;
         type = vir::Type::I64x8;
     }
-    if (!x86_feature_has(
+    if (!x64::x86_feature_has(
             cc::x86_features_get(c, e->walk_state->function_symbol), feature))
         return vir::Type::Void;
     return type;

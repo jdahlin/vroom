@@ -13,7 +13,7 @@
  * starts threads per pass) and there are only as many sets as jobs that ran
  * at the same time:
  *
- *   static vjob_region_pool pool = VJOB_REGION_POOL_INIT(3);
+ *   static port::JobRegionPool pool = {.n = 3};
  *   vjob_region *r = vjob_region_pool_take(&pool);
  *   char *p = vjob_region_acquire(&r[0], n, "name");	// >= n bytes, all zero
  *   ...
@@ -191,12 +191,11 @@ inline void job_region_release(port::JobRegion *r, size_t used)
 /* ---- pools of region sets ---- */
 
 struct JobRegionPool {
-    port::Mutex mu;
-    int n;      /* regions per set */
-    void *free; /* sets handed back: a list through the word before the set */
+    port::Mutex mu = PORT_MUTEX_INIT;
+    int n = 0; /* regions per set */
+    void *free =
+        nullptr; /* sets handed back: a list through the word before the set */
 };
-
-#define VJOB_REGION_POOL_INIT(nreg) {PORT_MUTEX_INIT, (nreg), NULL}
 
 inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {

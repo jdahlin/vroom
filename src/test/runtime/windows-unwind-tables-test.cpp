@@ -23,12 +23,12 @@ uint64_t section_size(const uint8_t *object, size_t size, std::string_view name)
     if (size < HeaderSize)
         return 0;
     uint64_t total = 0;
-    size_t at = HeaderSize + size_t{vbytes_load_u16(object + 16)};
-    for (uint32_t i = vbytes_load_u16(object + 2); i && at + SectionSize <= size; i--) {
+    size_t at = HeaderSize + size_t{common::vbytes_load_u16(object + 16)};
+    for (uint32_t i = common::vbytes_load_u16(object + 2); i && at + SectionSize <= size; i--) {
         const char *text = reinterpret_cast<const char *>(object + at);
         const std::string_view field(text, 8);
         if (field.substr(0, field.find('\0')) == name)
-            total += vbytes_load_u32(object + at + 16);
+            total += common::vbytes_load_u32(object + at + 16);
         at += SectionSize;
     }
     return total;

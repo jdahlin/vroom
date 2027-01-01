@@ -56,21 +56,21 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
         if (rd != Sp) {
             for (hw = 0; hw < static_cast<unsigned>(chunks); hw++)
                 if (!(v & ~(0xffffull << 16 * hw))) {
-                    w[0] = a64_movz(
+                    w[0] = as::a64_movz(
                         x, static_cast<unsigned>(rd),
                         static_cast<unsigned>(v >> 16 * hw) & 0xffff, hw);
                     return 1;
                 }
             for (hw = 0; hw < static_cast<unsigned>(chunks); hw++)
                 if (!(~v & mask & ~(0xffffull << 16 * hw))) {
-                    w[0] = a64_movn(
+                    w[0] = as::a64_movn(
                         x, static_cast<unsigned>(rd),
                         static_cast<unsigned>(~v >> 16 * hw) & 0xffff, hw);
                     return 1;
                 }
         }
-        w[0] = a64_logic_imm(x, 1, static_cast<unsigned>(rd) & 31, 31,
-                             static_cast<unsigned>(a64_logimm(v, x)));
+        w[0] = as::a64_logic_imm(x, 1, static_cast<unsigned>(rd) & 31, 31,
+                                 static_cast<unsigned>(as::a64_logimm(v, x)));
         return 1;
     }
     neg = nf > nz;
@@ -87,17 +87,17 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
             continue;
         if (first) {
             if (neg) {
-                w[n++] = a64_movn(x, static_cast<unsigned>(rd),
-                                  static_cast<uint16_t>(~h),
-                                  static_cast<unsigned>(i));
+                w[n++] = as::a64_movn(x, static_cast<unsigned>(rd),
+                                      static_cast<uint16_t>(~h),
+                                      static_cast<unsigned>(i));
             } else {
-                w[n++] = a64_movz(x, static_cast<unsigned>(rd), h,
-                                  static_cast<unsigned>(i));
+                w[n++] = as::a64_movz(x, static_cast<unsigned>(rd), h,
+                                      static_cast<unsigned>(i));
             }
             first = false;
         } else {
-            w[n++] = a64_movk(x, static_cast<unsigned>(rd), h,
-                              static_cast<unsigned>(i));
+            w[n++] = as::a64_movk(x, static_cast<unsigned>(rd), h,
+                                  static_cast<unsigned>(i));
         }
     }
     return static_cast<unsigned>(n);
@@ -131,9 +131,9 @@ static uint32_t a64_encode_add_subtract_register(int sf, int op, int s, int rd,
                a64_encode_register_field(rm) << 16 | (sf ? 3u : 2u) << 13 |
                (amt & 7) << 10 | a64_encode_register_field(rn) << 5 |
                a64_encode_register_field(rd);
-    return a64_addsub_reg(sf, op, s, a64_encode_register_field(rd),
-                          a64_encode_register_field(rn),
-                          a64_encode_register_field(rm), kind, amt);
+    return as::a64_addsub_reg(sf, op, s, a64_encode_register_field(rd),
+                              a64_encode_register_field(rn),
+                              a64_encode_register_field(rm), kind, amt);
 }
 
 static constexpr uint8_t a64_load_opcodes[4][3] = {
@@ -184,7 +184,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                                                             {A64OpBic, 0},
                                                             {A64OpOrn, 1}});
 
-        w[0] = a64_logic_reg(
+        w[0] = as::a64_logic_reg(
             sf, opc[i->opcode], i->opcode == A64OpBic || i->opcode == A64OpOrn,
             a64_encode_register_field(i->rd), a64_encode_register_field(i->rn),
             a64_encode_register_field(i->rm), i->shift ? i->condition : 0,
@@ -233,20 +233,20 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
 
             n = 0;
             if (v >= 4096 && (v & 0xfff)) {
-                w[n++] = a64_addsub_imm(sf, sub, flags,
-                                        a64_encode_register_field(i->rd),
-                                        a64_encode_register_field(rn),
-                                        static_cast<unsigned>(v >> 12), 1);
+                w[n++] = as::a64_addsub_imm(sf, sub, flags,
+                                            a64_encode_register_field(i->rd),
+                                            a64_encode_register_field(rn),
+                                            static_cast<unsigned>(v >> 12), 1);
                 rn = i->rd;
                 v &= 0xfff;
             }
             if ((v & 0xfff) == 0 && v)
-                w[n++] = a64_addsub_imm(sf, sub, flags,
-                                        a64_encode_register_field(i->rd),
-                                        a64_encode_register_field(rn),
-                                        static_cast<unsigned>(v >> 12), 1);
+                w[n++] = as::a64_addsub_imm(sf, sub, flags,
+                                            a64_encode_register_field(i->rd),
+                                            a64_encode_register_field(rn),
+                                            static_cast<unsigned>(v >> 12), 1);
             else
-                w[n++] = a64_addsub_imm(
+                w[n++] = as::a64_addsub_imm(
                     sf, sub, flags, a64_encode_register_field(i->rd),
                     a64_encode_register_field(rn), static_cast<unsigned>(v), 0);
             return n;
@@ -273,10 +273,10 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             v = static_cast<uint32_t>(i->immediate);
         }
 
-        w[0] =
-            a64_logic_imm(sf, opc[i->opcode], a64_encode_register_field(i->rd),
-                          a64_encode_register_field(i->rn),
-                          static_cast<unsigned>(a64_logimm(v, sf)));
+        w[0] = as::a64_logic_imm(sf, opc[i->opcode],
+                                 a64_encode_register_field(i->rd),
+                                 a64_encode_register_field(i->rn),
+                                 static_cast<unsigned>(as::a64_logimm(v, sf)));
         return 1;
     }
     case A64OpMovi:
@@ -284,15 +284,17 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                                          static_cast<uint64_t>(i->immediate));
     case A64OpMov:
         if (i->rd == Sp || i->rn == Sp)
-            w[0] = a64_addsub_imm(sf, 0, 0, a64_encode_register_field(i->rd),
-                                  a64_encode_register_field(i->rn), 0, 0);
+            w[0] =
+                as::a64_addsub_imm(sf, 0, 0, a64_encode_register_field(i->rd),
+                                   a64_encode_register_field(i->rn), 0, 0);
         else
-            w[0] = a64_logic_reg(sf, 1, 0, a64_encode_register_field(i->rd), 31,
-                                 a64_encode_register_field(i->rn), 0, 0);
+            w[0] =
+                as::a64_logic_reg(sf, 1, 0, a64_encode_register_field(i->rd),
+                                  31, a64_encode_register_field(i->rn), 0, 0);
         return 1;
     case A64OpMadd:
     case A64OpMsub:
-        w[0] = a64_madd(
+        w[0] = as::a64_madd(
             sf, i->opcode == A64OpMsub, a64_encode_register_field(i->rd),
             a64_encode_register_field(i->rn), a64_encode_register_field(i->rm),
             a64_encode_register_field(i->ra));
@@ -310,9 +312,9 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                                                              {A64OpLsrv, 9},
                                                              {A64OpAsrv, 10}});
 
-        w[0] = a64_dp2(sf, opc[i->opcode], a64_encode_register_field(i->rd),
-                       a64_encode_register_field(i->rn),
-                       a64_encode_register_field(i->rm));
+        w[0] = as::a64_dp2(sf, opc[i->opcode], a64_encode_register_field(i->rd),
+                           a64_encode_register_field(i->rn),
+                           a64_encode_register_field(i->rm));
         return 1;
     }
     case A64OpSmulh:
@@ -325,23 +327,23 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpSbfm:
     case A64OpUbfm:
     case A64OpBfm:
-        w[0] = a64_bfm(sf,
-                       i->opcode == A64OpSbfm  ? 0
-                       : i->opcode == A64OpBfm ? 1
-                                               : 2,
-                       a64_encode_register_field(i->rd),
-                       a64_encode_register_field(i->rn),
-                       static_cast<unsigned>(i->immediate), i->shift);
+        w[0] = as::a64_bfm(sf,
+                           i->opcode == A64OpSbfm  ? 0
+                           : i->opcode == A64OpBfm ? 1
+                                                   : 2,
+                           a64_encode_register_field(i->rd),
+                           a64_encode_register_field(i->rn),
+                           static_cast<unsigned>(i->immediate), i->shift);
         return 1;
     case A64OpCsel:
     case A64OpCsinc:
     case A64OpCsinv:
     case A64OpCsneg:
-        w[0] = a64_csel(sf, i->opcode == A64OpCsinv || i->opcode == A64OpCsneg,
-                        i->opcode == A64OpCsinc || i->opcode == A64OpCsneg,
-                        a64_encode_register_field(i->rd),
-                        a64_encode_register_field(i->rn),
-                        a64_encode_register_field(i->rm), i->condition);
+        w[0] = as::a64_csel(
+            sf, i->opcode == A64OpCsinv || i->opcode == A64OpCsneg,
+            i->opcode == A64OpCsinc || i->opcode == A64OpCsneg,
+            a64_encode_register_field(i->rd), a64_encode_register_field(i->rn),
+            a64_encode_register_field(i->rm), i->condition);
         return 1;
     case A64OpClz:
     case A64OpCls:
@@ -399,15 +401,15 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             scaled = true;
         }
         if (scaled) {
-            w[n++] = a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
-                                   a64_encode_register_field(i->rd),
-                                   a64_encode_register_field(base),
-                                   static_cast<unsigned>(off >> sz));
+            w[n++] = as::a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
+                                       a64_encode_register_field(i->rd),
+                                       a64_encode_register_field(base),
+                                       static_cast<unsigned>(off >> sz));
         } else {
-            w[n++] = a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
-                                   a64_encode_register_field(i->rd),
-                                   a64_encode_register_field(base),
-                                   static_cast<int>(off));
+            w[n++] = as::a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
+                                       a64_encode_register_field(i->rd),
+                                       a64_encode_register_field(base),
+                                       static_cast<int>(off));
         }
         return n;
     }
@@ -434,7 +436,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         return 1;
     case A64OpLdp:
     case A64OpStp:
-        w[0] = a64_ldstp(
+        w[0] = as::a64_ldstp(
             2, 0,
             i->condition == 0   ? 2
             : i->condition == 1 ? 3
@@ -449,8 +451,8 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                          i->reference, i->offset);
         return 1;
     case A64OpAddlo:
-        w[0] = a64_addsub_imm(1, 0, 0, a64_encode_register_field(i->rd),
-                              a64_encode_register_field(i->rn), 0, 0);
+        w[0] = as::a64_addsub_imm(1, 0, 0, a64_encode_register_field(i->rd),
+                                  a64_encode_register_field(i->rn), 0, 0);
         *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, RAarch64AddAbsLo12Nc,
                          i->reference, i->offset);
         return 1;
@@ -466,8 +468,9 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             opc = a64_load_opcodes[i->size][i->condition];
         }
 
-        w[0] = a64_ldst_uoff(i->size, 0, opc, a64_encode_register_field(i->rd),
-                             a64_encode_register_field(i->rn), 0);
+        w[0] =
+            as::a64_ldst_uoff(i->size, 0, opc, a64_encode_register_field(i->rd),
+                              a64_encode_register_field(i->rn), 0);
         *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, lo12[i->size], i->reference,
                          i->offset);
         return 1;
@@ -475,15 +478,15 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpLdgot:
         /* two fixups: the caller handles A64_OP_LDGOT's second word */
         w[0] = 0x90000000u | a64_encode_register_field(i->rd);
-        w[1] = a64_ldst_uoff(3, 0, 1, a64_encode_register_field(i->rd),
-                             a64_encode_register_field(i->rd), 0);
+        w[1] = as::a64_ldst_uoff(3, 0, 1, a64_encode_register_field(i->rd),
+                                 a64_encode_register_field(i->rd), 0);
         *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, RAarch64AdrGotPage,
                          i->reference, 0);
         return 2;
     case A64OpAdr:
         if (loff) {
-            w[0] = a64_adr(a64_encode_register_field(i->rd),
-                           (static_cast<int64_t>(loff[i->label]) - at) * 4);
+            w[0] = as::a64_adr(a64_encode_register_field(i->rd),
+                               (static_cast<int64_t>(loff[i->label]) - at) * 4);
             return 1;
         }
         w[0] = 0x10000000u | a64_encode_register_field(i->rd);
@@ -516,19 +519,19 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
 
         switch (i->opcode) {
         case A64OpB:
-            w[0] = a64_b(d);
+            w[0] = as::a64_b(d);
             break;
         case A64OpBc:
-            w[0] = a64_bcond(i->condition, d);
+            w[0] = as::a64_bcond(i->condition, d);
             break;
         case A64OpTbz:
         case A64OpTbnz:
-            w[0] = a64_tbz(i->opcode == A64OpTbnz,
-                           a64_encode_register_field(i->rd), i->shift, d);
+            w[0] = as::a64_tbz(i->opcode == A64OpTbnz,
+                               a64_encode_register_field(i->rd), i->shift, d);
             break;
         default:
-            w[0] = a64_cbz(sf, i->opcode == A64OpCbnz,
-                           a64_encode_register_field(i->rd), d);
+            w[0] = as::a64_cbz(sf, i->opcode == A64OpCbnz,
+                               a64_encode_register_field(i->rd), d);
             break;
         }
         if (!loff)
@@ -555,13 +558,13 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                          0);
         return 1;
     case A64OpBlr:
-        w[0] = a64_blr(a64_encode_register_field(i->rn));
+        w[0] = as::a64_blr(a64_encode_register_field(i->rn));
         return 1;
     case A64OpBr:
-        w[0] = a64_br(a64_encode_register_field(i->rn));
+        w[0] = as::a64_br(a64_encode_register_field(i->rn));
         return 1;
     case A64OpRet:
-        w[0] = a64_ret(30);
+        w[0] = as::a64_ret(30);
         return 1;
     case A64OpBrk:
         w[0] = 0xd4200000u | (static_cast<uint32_t>(i->immediate) & 0xffff)
@@ -589,16 +592,16 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         case A64TlsInitialExec: /* mrs x1, tpidr_el0; adrp x0, :gottprel:; ldr x0, [x0, :gottprel_lo12:]; add x0, x1, x0 */
             w[0] = 0xd53bd041u;
             w[1] = 0x90000000u;
-            w[2] = a64_ldst_uoff(3, 0, 1, 0, 0, 0);
+            w[2] = as::a64_ldst_uoff(3, 0, 1, 0, 0, 0);
             w[3] = 0x8b000020u;
             *f = VCC_LITERAL(CodegenCommitFixup, 1, 0,
                              RAarch64TlsieAdrGottprelPage21, i->reference, 0);
             return 4;
         case A64TlsDescriptor: /* adrp x0; ldr x1, [x0]; add x0, x0; blr x1 (.tlsdesccall); mrs x1, tpidr_el0; add x0, x1, x0 */
             w[0] = 0x90000000u;
-            w[1] = a64_ldst_uoff(3, 0, 1, 1, 0, 0);
+            w[1] = as::a64_ldst_uoff(3, 0, 1, 1, 0, 0);
             w[2] = 0x91000000u;
-            w[3] = a64_blr(1);
+            w[3] = as::a64_blr(1);
             w[4] = 0xd53bd041u;
             w[5] = 0x8b000020u;
             *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, RAarch64TlsdescAdrPage21,
@@ -607,9 +610,9 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         }
         /* adrp x0, ref@TLVPPAGE; ldr x0, [x0, ref@TLVPPAGEOFF]; ldr x16, [x0]; blr x16 */
         w[0] = 0x90000000u;
-        w[1] = a64_ldst_uoff(3, 0, 1, 0, 0, 0);
-        w[2] = a64_ldst_uoff(3, 0, 1, 16, 0, 0);
-        w[3] = a64_blr(16);
+        w[1] = as::a64_ldst_uoff(3, 0, 1, 0, 0, 0);
+        w[2] = as::a64_ldst_uoff(3, 0, 1, 16, 0, 0);
+        w[3] = as::a64_blr(16);
         *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, RVccTlvpPage21, i->reference,
                          0);
         return 4;
@@ -883,7 +886,7 @@ int a64_function_commit(CodegenCommitContext *context,
             }
             n = a64_encode_record(i, wb + at, &pt[npt].fixup, nullptr, 0);
             if (i->opcode == A64OpMrs) [[unlikely]] {
-                int r = a64_sysreg(
+                int r = as::a64_sysreg(
                     context->compile_context->strs[i->reference].s,
                     strlen(context->compile_context->strs[i->reference].s), 0);
 
@@ -923,8 +926,8 @@ int a64_function_commit(CodegenCommitContext *context,
                         context, "internal: relaxing an unconditional b.al");
                 wb[a] = (i->opcode == A64OpBc ? wb[a] ^ 1 : wb[a] ^ 1u << 24) |
                         2u << 5;
-                wb[a + 1] =
-                    a64_b((static_cast<int64_t>(loff[i->label]) - (a + 1)) * 4);
+                wb[a + 1] = as::a64_b(
+                    (static_cast<int64_t>(loff[i->label]) - (a + 1)) * 4);
                 continue;
             }
             d = static_cast<int64_t>(loff[i->label]) - a;
@@ -1069,7 +1072,7 @@ int a64_function_commit(CodegenCommitContext *context,
             }
             n = a64_encode_record(i, w.data(), &f, nullptr, 0);
             if (i->opcode == A64OpMrs) [[unlikely]] {
-                int r = a64_sysreg(
+                int r = as::a64_sysreg(
                     context->compile_context->strs[i->reference].s,
                     strlen(context->compile_context->strs[i->reference].s), 0);
 

@@ -23,6 +23,9 @@
 #include <string.h>
 #include <time.h>
 
+namespace vasm
+{
+
 static const char *vasm_file_map(const char *path, size_t *n)
 {
     int fd = port::file_open_read(path);
@@ -155,7 +158,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     return 0;
 }
 
-int main(int argc, char **argv)
+static int run(int argc, char **argv)
 {
     const char *out = "a.out", *in = nullptr, *value{};
     static std::array<char, 4096> debug_directory;
@@ -292,4 +295,11 @@ int main(int argc, char **argv)
         return 1;
     }
     return 0;
+}
+
+} // namespace vasm
+
+int main(int argc, char **argv)
+{
+    return vasm::run(argc, argv);
 }

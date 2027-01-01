@@ -388,9 +388,10 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                 continue;
             if (at + size <= offsets[t])
                 break;
-            common::keep_max(at, valign_up(offsets[t] + std::max<uint64_t>(
-                                                            f->slot[t].size, 1),
-                                           align));
+            common::keep_max(
+                at, common::valign_up(
+                        offsets[t] + std::max<uint64_t>(f->slot[t].size, 1),
+                        align));
         }
         offsets[s] = at;
         common::keep_max(packed.size, at + size);

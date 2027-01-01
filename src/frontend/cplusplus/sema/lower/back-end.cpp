@@ -141,7 +141,7 @@ void BackEnd::thread_wrapper(Symbol function)
 {
     if (hides_thread_objects())
         cc::ast_builder_symbol_preserve(&unit, function.reference(),
-                                        AstPreserve::Thread);
+                                        cc::AstPreserve::Thread);
 }
 
 /* a defined symbol's storage and flags: global, or local to the object */
@@ -571,7 +571,7 @@ BackEnd::generic_stencil(const char *name,
 void BackEnd::variant_pcs(Symbol symbol)
 {
     cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
-                                               CcAttributeFlagVariantPcs);
+                                               cc::CcAttributeFlagVariantPcs);
 }
 
 void BackEnd::keep(Symbol object)
@@ -656,9 +656,9 @@ void BackEnd::preserve(Symbol function, CallingConvention convention)
         convention == CallingConvention::PreserveNone || /* (the signature) */
         convention == CallingConvention::Arm64Vector)
         return;
-    AstPreserve kept = AstPreserve::Most;
+    cc::AstPreserve kept = cc::AstPreserve::Most;
     if (convention == CallingConvention::PreserveAll)
-        kept = AstPreserve::All;
+        kept = cc::AstPreserve::All;
     cc::ast_builder_symbol_preserve(&unit, function.reference(), kept);
 }
 
@@ -733,23 +733,23 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
         uint32_t flag;
     };
     static constexpr auto rows = std::to_array<Row>({
-        {.request = SymbolRequest::Optnone, .flag = CcAttributeFlagOptnone},
+        {.request = SymbolRequest::Optnone, .flag = cc::CcAttributeFlagOptnone},
         {.request = SymbolRequest::ReturnsTwice,
-         .flag = CcAttributeFlagTailReturnsTwice},
+         .flag = cc::CcAttributeFlagTailReturnsTwice},
         {.request = SymbolRequest::NotTailCalled,
-         .flag = CcAttributeFlagTailNotCalled},
+         .flag = cc::CcAttributeFlagTailNotCalled},
         {.request = SymbolRequest::DisableTailCalls,
-         .flag = CcAttributeFlagTailDisable},
-        {.request = SymbolRequest::Retain, .flag = CcAttributeFlagRetain},
+         .flag = cc::CcAttributeFlagTailDisable},
+        {.request = SymbolRequest::Retain, .flag = cc::CcAttributeFlagRetain},
     });
     uint32_t flags = 0;
     for (const Row &row : rows)
         if (asked.asks(row.request))
             flags |= row.flag;
     if (asked.naked)
-        flags |= CcAttributeFlagNaked;
+        flags |= cc::CcAttributeFlagNaked;
     if (asked.used)
-        flags |= CcAttributeFlagUsed;
+        flags |= cc::CcAttributeFlagUsed;
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);
@@ -844,7 +844,7 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
         /* the targets are little-endian: the value's low bytes, as many
            as the scalar has */
         std::array<uint8_t, 8> bytes{};
-        vbytes_store_u64(bytes.data(), std::bit_cast<uint64_t>(value));
+        common::vbytes_store_u64(bytes.data(), std::bit_cast<uint64_t>(value));
         uint32_t size = codegen::gen::scalar_size(scalar);
         /* (wasm32: a pointer in memory has four bytes) */
         if (scalar == codegen::gen::Scalar::Ptr &&

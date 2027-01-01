@@ -287,8 +287,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (!always && e->reduces_functions && virbuild_inline_always(e, caller))
         return nullptr;
     if (target_is_x64(c) &&
-        !x86_features_subset(cc::x86_features_get(c, s),
-                             cc::x86_features_get(c, caller)))
+        !x64::x86_features_subset(cc::x86_features_get(c, s),
+                                  cc::x86_features_get(c, caller)))
         return nullptr;
     uint32_t max = INLINE_COST_MAX, optimized_max = INLINE_COST_OPTIMIZED_MAX;
     if (virbuild_inline_hinted(c, s, y)) {

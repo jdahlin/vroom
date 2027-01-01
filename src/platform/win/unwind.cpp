@@ -34,7 +34,8 @@ import :internal;
 
 extern "C++" {
 
-#define SEH_NO_FRAME ".seh_ directive must appear within an active frame"
+static constexpr const char *SEH_NO_FRAME =
+    ".seh_ directive must appear within an active frame";
 
 namespace obj
 {

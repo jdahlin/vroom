@@ -999,7 +999,7 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         common::buffer_format_append(b, ".Lfe%u:\n", s);
     codegen_debug_scopes_store(e, s);
     wasm::exception_table_append(&lowering, b);
-    const Attrs *attributes = codegen_symbol_attributes(c, s);
+    const cc::Attrs *attributes = codegen_symbol_attributes(c, s);
     if (attributes->constructor)
         codegen_constructor_entry_append(c, b, s, false);
     if (attributes->destructor)

@@ -45,7 +45,7 @@ void gap_fills_write(ld::Context *ctx)
         if (!v)
             continue;
         std::array<uint8_t, 4> f{};
-        vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
+        common::vbytes_store_u32_be(f.data(), v); /* (lld readFill) */
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {

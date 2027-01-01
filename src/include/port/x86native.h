@@ -49,18 +49,18 @@ inline bool x86_native_detect(const port::X86NativeIo *io,
         return false;
     /* LLVM's generic CPU has no identity predefines. Retain the mandatory
 	 * x86-64 baseline while allowing every detected negative to clear it. */
-    if (!name || !x86_cpu_features(name, features)) {
+    if (!name || !x64::x86_cpu_features(name, features)) {
         name = "";
-        x86_cpu_features("x86-64", features);
+        x64::x86_cpu_features("x86-64", features);
     }
     *disabled = VCC_LITERAL(X86Features, {0});
     for (unsigned int bit : x86_native_known) {
         if (values[bit])
-            x86_feature_apply(features, bit, true);
+            x64::x86_feature_apply(features, bit, true);
     }
     for (unsigned int bit : x86_native_known) {
         if (!values[bit]) {
-            x86_feature_apply(features, bit, false);
+            x64::x86_feature_apply(features, bit, false);
             disabled->bits[bit / 64] |= UINT64_C(1) << (bit % 64);
         }
     }

@@ -75,7 +75,7 @@ class RecordPlacement
 
     uint64_t next_offset(uint32_t alignment) const
     {
-        return union_ ? 0 : valign_up(data_bytes(), alignment);
+        return union_ ? 0 : common::valign_up(data_bytes(), alignment);
     }
 
     void take(uint64_t offset, uint64_t bytes)
@@ -125,9 +125,9 @@ class RecordPlacement
                        .alignment = bits_alignment(field, field.alignment)};
         if (!field.width ||
             (!limit && place.bit % aligned + field.width > field.size * 8))
-            place.bit = valign_up(place.bit, aligned);
+            place.bit = common::valign_up(place.bit, aligned);
         else if (field.asked && (!limit || field.asked <= limit))
-            place.bit = valign_up(place.bit, uint64_t{field.asked} * 8);
+            place.bit = common::valign_up(place.bit, uint64_t{field.asked} * 8);
         data_bits = std::max(data_bits, place.bit + field.width);
         size = std::max(size, data_bytes());
         return place;
@@ -153,8 +153,8 @@ class RecordPlacement
                     !field.asked &&
                     (nothing || (field.packed && field.width && !limit));
                 if (!at_bit)
-                    place.bit =
-                        valign_up(place.bit, uint64_t{place.alignment} * 8);
+                    place.bit = common::valign_up(
+                        place.bit, uint64_t{place.alignment} * 8);
                 end_unit();
             }
             if (field.width) {
@@ -166,7 +166,7 @@ class RecordPlacement
                 last_unit = unit;
             } else {
                 end_unit();
-                data_bits = valign_up(place.bit, 8);
+                data_bits = common::valign_up(place.bit, 8);
             }
         }
         size = std::max(size, data_bytes());

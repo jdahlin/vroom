@@ -131,7 +131,7 @@ void MicrosoftClassLayout::run()
         (union_ || !c.first_unnamed_bit_field()))
         size = 0;
     place_pointers();
-    size = valign_up(size, capped(alignment));
+    size = common::valign_up(size, capped(alignment));
     nonvirtual_size = size;
     /* (the class's own __declspec(align) and alignas come in here: they move
        nothing in its non-virtual part) */
@@ -191,7 +191,7 @@ void MicrosoftClassLayout::place_base(BaseClass base)
         base.place(context, 0);
         return;
     }
-    size = valign_up(size, std::max(wanted, type.required_alignment()));
+    size = common::valign_up(size, std::max(wanted, type.required_alignment()));
     base.place(context, size);
     size += type.nonvirtual_size();
 }
@@ -243,14 +243,14 @@ void MicrosoftClassLayout::place_pointers()
             base_table_pointer =
                 shared->offset + shared->base.base_table_pointer();
         } else {
-            base_table_pointer = valign_up(site, aligned);
-            move(site,
-                 valign_up(base_table_pointer + pointer.size - site, step));
+            base_table_pointer = common::valign_up(site, aligned);
+            move(site, common::valign_up(
+                           base_table_pointer + pointer.size - site, step));
             alignment = std::max(alignment, aligned);
         }
     }
     if (own_function_table_pointer()) {
-        uint64_t by = valign_up(pointer.size, step);
+        uint64_t by = common::valign_up(pointer.size, step);
         move(0, by);
         base_table_pointer += by;
         alignment = std::max(alignment, aligned);
@@ -337,7 +337,7 @@ void MicrosoftClassLayout::place_virtual_bases()
         bool apart = previous && previous->ends_with_empty() &&
                      type.leads_with_empty() && !overlaps_empty_bases;
         if (displaces || apart) {
-            size = valign_up(size, aligned) + displacement;
+            size = common::valign_up(size, aligned) + displacement;
             alignment = std::max(alignment, aligned);
         }
         if (displaces)
@@ -434,7 +434,7 @@ MicrosoftClassLayout::place_bit_field(const BitField &field)
         data_size = size;
         return {};
     }
-    uint64_t unit = valign_up(size, field.type.alignment);
+    uint64_t unit = common::valign_up(size, field.type.alignment);
     size = unit + field.type.size;
     data_size = size;
     alignment = std::max(alignment, field.type.alignment);
@@ -459,7 +459,7 @@ void MicrosoftClassLayout::end_unit(const BitField &field)
         data_size = size;
         return;
     }
-    size = valign_up(size, field.type.alignment);
+    size = common::valign_up(size, field.type.alignment);
     data_size = size;
     alignment = std::max(alignment, field.type.alignment);
 }
@@ -518,7 +518,7 @@ bool MicrosoftClassLayout::place_member(DataMember member)
             return not_shared(member.where());
         /* (cl.exe puts later ones into the room before this one) */
         if ((only_empty || size > data_size) &&
-            valign_up(data_size, wanted) != data_size)
+            common::valign_up(data_size, wanted) != data_size)
             return not_shared(member.where());
     }
     uint64_t offset =
@@ -553,7 +553,7 @@ uint64_t MicrosoftClassLayout::member_offset(const Component &wanted)
 {
     uint64_t offset = 0;
     if (!union_)
-        offset = valign_up(data_size, wanted.alignment);
+        offset = common::valign_up(data_size, wanted.alignment);
     size = std::max(size, offset + wanted.size);
     data_size = std::max(data_size, offset + wanted.size);
     return offset;
@@ -604,7 +604,8 @@ bool MicrosoftClassLayout::empty_member(DataMember member, Class type,
 void MicrosoftClassLayout::finalize()
 {
     alignment = std::max(alignment, required);
-    uint64_t total = valign_up(size, std::max(capped(alignment), required));
+    uint64_t total =
+        common::valign_up(size, std::max(capped(alignment), required));
     if (!total) {
         total = alignment;
         ends_with_empty = true;

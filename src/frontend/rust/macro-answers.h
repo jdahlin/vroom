@@ -52,7 +52,7 @@ class MacroAnswers
     struct KeyHash {
         uint32_t operator()(const Key &key) const
         {
-            return vbytes_load_u32(key.data());
+            return common::vbytes_load_u32(key.data());
         }
     };
     void read_member(std::string_view text);

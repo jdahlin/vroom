@@ -65,9 +65,9 @@ X86Features virbuild_function_features(CodegenContext *e)
 uint64_t virbuild_register_bytes(CodegenContext *e)
 {
     X86Features features = virbuild_function_features(e);
-    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
-    if (x86_feature_has(features, X86_FEATURE_AVX))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX))
         return 32;
     return 16;
 }
@@ -108,7 +108,8 @@ void virbuild_sysv_wide_classify(CodegenContext *e, cc::AstQualifiedType t,
         a->split_register_bytes = static_cast<uint8_t>(split);
     }
     if (a->is_in_memory && a->is_sse_up &&
-        !x86_feature_has(virbuild_function_features(e), X86_FEATURE_SSE2)) {
+        !x64::x86_feature_has(virbuild_function_features(e),
+                              X86_FEATURE_SSE2)) {
         a->is_sse_up = false;
         a->split_register_bytes = 0;
     }

@@ -221,34 +221,41 @@ static void header_cache_tokens_collect(pp::Context *p,
     e->has_content = 1;
 }
 
-#define PP_ROUND_UP_16(n) (((size_t)(n) + 15) & ~(size_t)15)
 /* bytes an entry holds before sharing, by kind (VXX_HC_DEBUG; VXX_HC_PUB=1: a line per entry) */
 static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
                                        const pp::HeaderCacheKey *k)
 {
     static std::atomic<int> pub_ = -1;
-    size_t rd = PP_ROUND_UP_16(e->guard_reads.n * sizeof(pp::HeaderCacheRead)) +
-                PP_ROUND_UP_16(e->undefined_reads.n * 4) +
-                PP_ROUND_UP_16(e->value_reads.n * sizeof(pp::HeaderCacheRead)) +
-                PP_ROUND_UP_16(e->counter_name_read_count *
-                               sizeof(pp::HeaderCacheCounterNameRead));
-    size_t dl = PP_ROUND_UP_16(e->writes.n * sizeof(pp::HeaderCacheRead)),
-           on = PP_ROUND_UP_16(e->once_mark_count *
-                               sizeof(pp::HeaderCacheOnceMark)) +
-                PP_ROUND_UP_16(e->once_addition_count * 8);
-    size_t fe = PP_ROUND_UP_16(e->file_count * sizeof(pp::HeaderCacheFile)),
+    size_t rd =
+        common::align_up_power<size_t>(
+            e->guard_reads.n * sizeof(pp::HeaderCacheRead), 16) +
+        common::align_up_power<size_t>(e->undefined_reads.n * 4, 16) +
+        common::align_up_power<size_t>(
+            e->value_reads.n * sizeof(pp::HeaderCacheRead), 16) +
+        common::align_up_power<size_t>(
+            e->counter_name_read_count * sizeof(pp::HeaderCacheCounterNameRead),
+            16);
+    size_t dl = common::align_up_power<size_t>(
+               e->writes.n * sizeof(pp::HeaderCacheRead), 16),
+           on = common::align_up_power<size_t>(
+                    e->once_mark_count * sizeof(pp::HeaderCacheOnceMark), 16) +
+                common::align_up_power<size_t>(e->once_addition_count * 8, 16);
+    size_t fe = common::align_up_power<size_t>(
+               e->file_count * sizeof(pp::HeaderCacheFile), 16),
            tx = 0,
-           sg = PP_ROUND_UP_16(e->segment_count *
-                               sizeof(pp::HeaderCacheSegment)) +
-                PP_ROUND_UP_16(e->counter_run_count *
-                               sizeof(pp::HeaderCacheCounterRun));
+           sg = common::align_up_power<size_t>(
+                    e->segment_count * sizeof(pp::HeaderCacheSegment), 16) +
+                common::align_up_power<size_t>(
+                    e->counter_run_count * sizeof(pp::HeaderCacheCounterRun),
+                    16);
     int pub = 0;
 
     for (uint32_t i = 0; i < e->file_count; i++)
-        fe += PP_ROUND_UP_16(e->files[i].namelen + 1) +
-              PP_ROUND_UP_16(strlen(e->files[i].spath) + 1);
-    tx = e->own_tokens ? PP_ROUND_UP_16(e->own_length * sizeof(*e->own_tokens))
-                       : PP_ROUND_UP_16(e->own_length + 1);
+        fe += common::align_up_power<size_t>(e->files[i].namelen + 1, 16) +
+              common::align_up_power<size_t>(strlen(e->files[i].spath) + 1, 16);
+    tx = e->own_tokens ? common::align_up_power<size_t>(
+                             e->own_length * sizeof(*e->own_tokens), 16)
+                       : common::align_up_power<size_t>(e->own_length + 1, 16);
     std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_rd, rd,
                                    std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_dl, dl,
@@ -261,9 +268,10 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
                                    std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_seg, sg,
                                    std::memory_order_relaxed);
-    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.b_ent,
-                                   PP_ROUND_UP_16(sizeof(pp::HeaderCacheEntry)),
-                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(
+        &pp::header_cache_statistics.b_ent,
+        common::align_up_power<size_t>(sizeof(pp::HeaderCacheEntry), 16),
+        std::memory_order_relaxed);
     if ((pub = std::atomic_load_explicit(&pub_, std::memory_order_relaxed)) < 0)
         std::atomic_store_explicit(&pub_, pub = getenv("VXX_HC_PUB") != nullptr,
                                    std::memory_order_relaxed);
@@ -354,15 +362,15 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *level,
             const pp::HeaderCacheRecordedChild *k =
                 &r->children[level->children_at_start + i];
 
-            kd[i] = VCC_LITERAL(
-                pp::HeaderCacheChild, k->e,
-                (const uint32_t
-                     *)(k->exclusion_count
-                            ? pp::header_cache_copy(
-                                  p, r->child_exclusions + k->exclusions_start,
-                                  k->exclusion_count * sizeof(uint32_t))
-                            : nullptr),
-                k->exclusion_count);
+            const uint32_t *exclusions = nullptr;
+            if (k->exclusion_count)
+                exclusions =
+                    static_cast<const uint32_t *>(pp::header_cache_copy(
+                        p, r->child_exclusions + k->exclusions_start,
+                        k->exclusion_count * sizeof(uint32_t)));
+            kd[i] = pp::HeaderCacheChild{.e = k->e,
+                                         .exclusions = exclusions,
+                                         .exclusion_count = k->exclusion_count};
         }
         e->children = kd;
         e->child_count = nk;

@@ -57,7 +57,7 @@ struct ObjectData {
     void store_integer(uint32_t offset, uint64_t value, uint32_t size = 8)
     {
         std::array<uint8_t, 8> stored{};
-        vbytes_store_u64(stored.data(), value);
+        common::vbytes_store_u64(stored.data(), value);
         memcpy(&bytes[offset], stored.data(), size);
     }
     void store_address(uint32_t offset, Symbol symbol, int64_t addend = 0)

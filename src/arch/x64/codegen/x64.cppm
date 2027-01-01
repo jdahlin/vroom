@@ -53,6 +53,12 @@ enum {
     X64RegisterFrame = 33,
     X64RegisterNone = 0xff
 };
+
+/* register r (an integer or an SSE one) in a mask of registers */
+constexpr uint64_t register_bit(auto r)
+{
+    return uint64_t{1} << r;
+}
 inline constexpr uint32_t X64_TEMPORARIES = 1u << Rax | 1u << Rcx | 1u << Rdx |
                                             1u << Rsi | 1u << Rdi | 1u << R8 |
                                             1u << R9 | 1u << R10;
@@ -543,7 +549,7 @@ struct X64AsmOperand {
 /* asm statement a's template with operands op (nplus "+" outputs) into rb: labels[k]
    is label k's, serial the statement's number (%=) */
 void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
-                                   const AstAsmStatement *a, uint32_t loc,
+                                   const cc::AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial);
 /* does constant v fit x86 immediate constraint letter ch */

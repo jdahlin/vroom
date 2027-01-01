@@ -300,7 +300,7 @@ static void pe_mini_object(common::Buffer *out, PeMiniSection *secs,
         uint8_t sc[2] = {syms[i].sclass, 0};
         common::buffer_append(out, sc, 2);
     }
-    vbytes_store_u32(strtab.p, static_cast<uint32_t>(strtab.n));
+    common::vbytes_store_u32(strtab.p, static_cast<uint32_t>(strtab.n));
     common::buffer_append(out, strtab.p, strtab.n);
     common::buffer_release(&strtab);
 }
@@ -330,7 +330,7 @@ static void pe_ar_header(common::Buffer *b, const char *name, size_t size)
 static void pe_be32_put(common::Buffer *b, uint32_t v)
 {
     uint32_t stored = 0;
-    vbytes_store_u32_be(&stored, v);
+    common::vbytes_store_u32_be(&stored, v);
     common::buffer_value_append<uint32_t>(b, stored);
 }
 

@@ -40,6 +40,9 @@
 
 import vir;
 
+namespace viralloc
+{
+
 static char *viralloc_file_read(const char *path, size_t *n)
 {
     FILE *fp = fopen(path, "rb");
@@ -124,8 +127,6 @@ void viralloc_debug_locations_print(common::Buffer *out, vir::Function *f,
 }
 } // namespace
 
-namespace viralloc
-{
 /* an asm with more inputs than a constraint holds, which the compiler never builds; 0: none */
 static uint32_t asm_over_limit(const vir::Function *f)
 {
@@ -137,7 +138,6 @@ static uint32_t asm_over_limit(const vir::Function *f)
     }
     return 0;
 }
-} // namespace viralloc
 
 /* allocate and check one function with one configuration; 0 ok */
 static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
@@ -591,7 +591,13 @@ static const auto viralloc_options = std::to_array<const common::CmdlibOption>(
       .description = nullptr,
       .attached = false}});
 
-int main(int argc, char **argv)
+static uint32_t random_next(uint32_t *seed)
+{
+    *seed = *seed * 1103515245u + 12345u;
+    return *seed >> 8;
+}
+
+static int run(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         port::cmdlib_print_help("Usage: viralloc [OPTIONS] FILE",
@@ -763,22 +769,21 @@ int main(int argc, char **argv)
 
                 if (!vir::alloc(&f, &lp, &t.registers, &opt, &o))
                     break;
-#define VIRALLOC_RANDOM() (seed = seed * 1103515245u + 12345u, seed >> 8)
-                what = VIRALLOC_RANDOM() % 4;
+                what = random_next(&seed) % 4;
                 if (what == 0 && o.operand_register_count) {
-                    uint32_t x = VIRALLOC_RANDOM() % o.operand_register_count;
+                    uint32_t x = random_next(&seed) % o.operand_register_count;
                     uint8_t r = o.operand_registers[x];
 
                     if (r == vir::VirRegisterNone || r >= 128)
                         continue;
                     o.operand_registers[x] = vir::register_make(
                         vir::register_class_of(r),
-                        (vir::register_number(r) + 1 + VIRALLOC_RANDOM() % 3) %
+                        (vir::register_number(r) + 1 + random_next(&seed) % 3) %
                             (vir::register_class_of(r) ? regs[1] : regs[0]));
                     if (o.operand_registers[x] == r)
                         continue;
                 } else if (what == 1 && o.edit_count) {
-                    vir::Edit *e = &o.edit[VIRALLOC_RANDOM() % o.edit_count];
+                    vir::Edit *e = &o.edit[random_next(&seed) % o.edit_count];
 
                     if (e->kind == vir::VirEditSwap)
                         continue;
@@ -798,7 +803,7 @@ int main(int argc, char **argv)
                                                                 : regs[0]));
                 } else if (what == 2 && o.move_count) {
                     vir::EdgeMove *e =
-                        &o.move[VIRALLOC_RANDOM() % o.move_count];
+                        &o.move[random_next(&seed) % o.move_count];
 
                     if (e->dst & vir::LOCATION_SLOT || e->dst >= 128)
                         continue;
@@ -810,7 +815,7 @@ int main(int argc, char **argv)
                 } else if (what == 3 && o.spill_count > 1) {
                     uint32_t v =
                         f.constant_count +
-                        VIRALLOC_RANDOM() % (f.insn_count - f.constant_count);
+                        random_next(&seed) % (f.insn_count - f.constant_count);
 
                     if (o.slot[v] == vir::BLOCK_NONE)
                         continue;
@@ -818,7 +823,6 @@ int main(int argc, char **argv)
                 } else {
                     continue;
                 }
-#undef VIRALLOC_RANDOM
                 tried++;
                 if (vir::alloc_check(&f, &t.registers, &o, &m, false))
                     caught++;
@@ -902,4 +906,11 @@ usage:
     fprintf(stderr, "usage: viralloc [--regs N,M[,C,D]] [--x86] [--pool W] "
                     "[--sweep] [--time R] [--bless] [--quiet] FILE\n");
     return 2;
+}
+
+} // namespace viralloc
+
+int main(int argc, char **argv)
+{
+    return viralloc::run(argc, argv);
 }

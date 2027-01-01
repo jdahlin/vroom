@@ -145,7 +145,7 @@ void codegen_string_quote_append(common::Buffer *b, const char *s)
     common::vtext_char_append(b, '"');
 }
 
-static port::JobRegionPool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
+static port::JobRegionPool codegen_context_pool = {.n = 17};
 
 static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
                                  port::JobRegion *r)
@@ -514,7 +514,7 @@ static void function_chunks_order(CodegenUnit *unit, cc::Unit *c)
 bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = y.attributes;
+    const cc::Attrs *a = y.attributes;
 
     if (y.local && !(y.kind == cc::AstSymbolKind::Variable &&
                      y.storage == cc::AstStorageClass::Static && a->used))
@@ -580,7 +580,7 @@ void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 }
 
 /* the object backend: header text, chunks (items), tail text */
-static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
+static port::JobRegionPool codegen_commit_pool = {.n = 3};
 
 static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
                                  const char *hp, size_t hn, const char *tp,
@@ -724,7 +724,7 @@ static void codegen_keep_make(CodegenKeep *keep, cc::Unit *c,
 }
 
 /* codegen_unit_round_emit's per-TU tables (E.*) and text buffers */
-static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
+static port::JobRegionPool codegen_round_pool = {.n = 20};
 
 /*
  * Windows x64: the .refptr.NAME pointers the code read (sym_win64_indirect), in symbol order, each
@@ -1102,7 +1102,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
+        const cc::AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, "\n\t.text\n");
@@ -1165,7 +1165,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 
             /* aliases */
             if (!y.local && codegen_symbol_attributes(c, s)->alias && y.name) {
-                const Attrs *a = codegen_symbol_attributes(c, s);
+                const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
@@ -1410,7 +1410,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
  * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
-int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
@@ -1430,7 +1429,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     port::Perf v0 = port::performance_now();
     const char *r = getenv("VCC_EMIT_REPEAT");
     int n = r ? atoi(r) : 1, err = 0;
-    static port::JobRegionPool mfpool = VJOB_REGION_POOL_INIT(1);
+    static port::JobRegionPool mfpool = {.n = 1};
     port::JobRegion *mfr = port::job_region_pool_take(&mfpool);
     auto *mf = static_cast<uint8_t *>(
         port::job_region_acquire(mfr, codegen_symbol_count(c) + 64, "emit.mf"));
@@ -1489,11 +1488,5 @@ int codegen_unit_reduce(cc::Unit *c)
                                    nullptr, nullptr, true);
 }
 } // namespace codegen
-
-/* the front end's entry (include/codegen/emit.h) */
-int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
-{
-    return codegen::codegen_unit_emit(c, o);
-}
 
 } // extern "C++"

@@ -150,8 +150,8 @@ inline F128U softfloat_round_to_integral(int s, int e, F128U m, int p, int emax)
     return static_cast<F128U>(s) << (p + eb) | static_cast<F128U>(e) << p | m;
 }
 
-#define VSOFTFLOAT_X87_80                                                      \
-    63 /* x87 extended: 63 fraction bits after the explicit integer bit */
+inline constexpr int VSOFTFLOAT_X87_80 =
+    63; /* x87 extended: 63 fraction bits after the explicit integer bit */
 
 /* vsoftfloat_round_to_integral for binary128's exponent at p fraction bits (112 or VSOFTFLOAT_X87_80), in
    binary128's layout; the value is m * 2^(e - 16383 - 115) as for p 112 */
@@ -563,15 +563,15 @@ inline void softfloat_to_x87(F128U a, uint8_t *out)
 
     if (e)
         m |= 1ull << 63; /* normal, infinity and NaN: the integer bit set */
-    vbytes_store_u64(out, m);
-    vbytes_store_u16(out + 8, static_cast<uint16_t>(se));
+    common::vbytes_store_u64(out, m);
+    common::vbytes_store_u16(out + 8, static_cast<uint16_t>(se));
 }
 
 /* softfloat_to_x87's inverse: the ten bytes as the value held here */
 inline F128U softfloat_of_x87(const uint8_t *in)
 {
-    uint64_t m = vbytes_load_u64(in);
-    unsigned se = vbytes_load_u16(in + 8);
+    uint64_t m = common::vbytes_load_u64(in);
+    unsigned se = common::vbytes_load_u16(in + 8);
     return static_cast<F128U>(se) << 112 |
            static_cast<F128U>(m & ((1ull << 63) - 1)) << 49;
 }

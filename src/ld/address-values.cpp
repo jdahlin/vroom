@@ -104,7 +104,7 @@ uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
     default:
         x = v.value;
     }
-    return valign_up(x, v.alignment);
+    return common::valign_up(x, v.alignment);
 }
 uint64_t expression_value_section_offset(ld::Context *ctx,
                                          ld::ExpressionValue v)

@@ -560,6 +560,7 @@ struct OwnedPlacement {};
 
 } // namespace common
 
+// NOLINTNEXTLINE(custom-module-namespace-function): an operator new is global
 inline void *operator new(size_t, common::OwnedPlacement, void *p) noexcept
 {
     return p;

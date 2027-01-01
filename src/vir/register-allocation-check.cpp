@@ -66,7 +66,10 @@ struct AllocChecker {
         writes; /* the observer's: since the last point */
 };
 
-#define VIR_ALLOC_CHECK_SLOT_LOCATION(s) (256u + (s))
+static constexpr uint32_t slot_location(uint32_t slot)
+{
+    return 256 + slot;
+}
 
 static void alloc_check_value_name(const vir::AllocChecker *c, char *o,
                                    uint32_t v)
@@ -162,9 +165,8 @@ static uint32_t alloc_check_parameter_location(const vir::AllocChecker *c,
 {
     if (r != vir::VirRegisterNone)
         return r;
-    return c->out->slot[q] == vir::BLOCK_NONE
-               ? vir::BLOCK_NONE
-               : VIR_ALLOC_CHECK_SLOT_LOCATION(c->out->slot[q]);
+    return c->out->slot[q] == vir::BLOCK_NONE ? vir::BLOCK_NONE
+                                              : slot_location(c->out->slot[q]);
 }
 
 /* register r given value v: one of r's class, and a `wide` register holds values of 64
@@ -206,11 +208,10 @@ static void alloc_check_slot_store(vir::AllocChecker *c, uint32_t b, uint32_t i,
     std::array<char, 40> t;
 
     if (held != v) {
-        vir::alloc_check_location_set(c, st, VIR_ALLOC_CHECK_SLOT_LOCATION(s),
-                                      0);
+        vir::alloc_check_location_set(c, st, slot_location(s), 0);
         return;
     }
-    vir::alloc_check_location_set(c, st, VIR_ALLOC_CHECK_SLOT_LOCATION(s), v);
+    vir::alloc_check_location_set(c, st, slot_location(s), v);
     if (vir::type_size(c->function->insns[v].type) <= c->out->slot_sizes[s])
         return;
     vir::alloc_check_value_name(c, t.data(), v);
@@ -273,10 +274,10 @@ static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
     std::array<char, 40> t;
 
     if (d & vir::LOCATION_SLOT) {
-        d = VIR_ALLOC_CHECK_SLOT_LOCATION(d & ~vir::LOCATION_SLOT);
+        d = slot_location(d & ~vir::LOCATION_SLOT);
     }
     if (s & vir::LOCATION_SLOT) {
-        s = VIR_ALLOC_CHECK_SLOT_LOCATION(s & ~vir::LOCATION_SLOT);
+        s = slot_location(s & ~vir::LOCATION_SLOT);
     }
     if (d >= c->location_count ||
         (m->kind != vir::VirEditRematerialize && s >= c->location_count) ||
@@ -411,8 +412,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     vir::alloc_check_location_set(c, st, d->dst, 0);
                 } else {
                     vir::alloc_check_location_set(c, st, d->dst, 0);
-                    if (st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])] ==
-                        d->value)
+                    if (st[slot_location(o->slot[d->value])] == d->value)
                         vir::alloc_check_location_set(c, st, d->dst, d->value);
                 }
                 vir::alloc_check_register_written_mark(c, d->dst);
@@ -482,9 +482,8 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 bool mem = (j < 32 && (fx.mem >> j & 1)) || rest;
 
                 if (r == vir::VirRegisterNone) {
-                    bool in_slot =
-                        o->slot[v] != vir::BLOCK_NONE &&
-                        st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[v])] == v;
+                    bool in_slot = o->slot[v] != vir::BLOCK_NONE &&
+                                   st[slot_location(o->slot[v])] == v;
 
                     if (mem && (v < f->constant_count || in_slot))
                         continue;

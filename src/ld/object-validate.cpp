@@ -1,6 +1,8 @@
 /* Validation of a relocatable ELF input (every offset and size is checked before use) and its parsing into an Obj. */
 module;
 
+#include "common/attributes.h"
+#include <stdarg.h>
 #include <atomic>
 #include <array>
 #include <bit>
@@ -70,23 +72,31 @@ static bool string_table_is_valid(const ld::Object *o, uint32_t k)
            o->file_bytes[h->sh_offset + h->sh_size - 1] == 0;
 }
 
+VFORMAT(2, 3)
+static bool object_invalid(ld::Context *ctx, const char *fmt, ...)
+{
+    va_list ap;
+
+    if (ctx->inputs.quiet)
+        return false;
+    va_start(ap, fmt);
+    ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
+    va_end(ap);
+    return false;
+}
+
 /* every offset, index and size the later passes use, checked once (as lld's
  * ObjFile: the message names what is wrong; the object is then dropped) */
 bool object_is_valid(ld::Context *ctx, ld::Object *o,
                      const ld::ElfFileHeader *eh)
 {
-#define LD_OBJECT_INVALID(...)                                                 \
-    do {                                                                       \
-        if (!ctx->inputs.quiet)                                                \
-            ld::error_report(ctx, __VA_ARGS__);                                \
-        return false;                                                          \
-    } while (0)
     uint64_t n = o->size;
 
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::ElfSectionHeader) ||
         eh->e_shoff % 8 || eh->e_shoff > n ||
         n - eh->e_shoff < sizeof(ld::ElfSectionHeader))
-        LD_OBJECT_INVALID("%s: invalid section header table offset", o->path);
+        return object_invalid(ctx, "%s: invalid section header table offset",
+                              o->path);
     o->section_headers = reinterpret_cast<const ld::ElfSectionHeader *>(
         o->file_bytes + eh->e_shoff);
     /* more than 0xff00 sections: the count in sh[0].sh_size, the index in sh_link */
@@ -104,8 +114,9 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
     }
 
     if (nsh == 0 || nsh > (n - eh->e_shoff) / sizeof(ld::ElfSectionHeader))
-        LD_OBJECT_INVALID(
-            "%s: section header table goes past the end of the file", o->path);
+        return object_invalid(
+            ctx, "%s: section header table goes past the end of the file",
+            o->path);
     o->section_header_count = static_cast<uint32_t>(nsh);
     for (uint32_t s = 0; s < o->section_header_count;
          s++) { /* (0 too: shstrndx and sh_link may name it) */
@@ -113,22 +124,25 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
 
         if (h->sh_type != ld::ShtNobits && h->sh_type != ld::ShtNull &&
             !common::checked_range(h->sh_offset, h->sh_size, n))
-            LD_OBJECT_INVALID("%s: section %u goes past the end of the file",
-                              o->path, s);
+            return object_invalid(
+                ctx, "%s: section %u goes past the end of the file", o->path,
+                s);
         if (std::popcount(h->sh_addralign) > 1)
-            LD_OBJECT_INVALID(
-                "%s: section %u: sh_addralign is not a power of 2", o->path, s);
+            return object_invalid(
+                ctx, "%s: section %u: sh_addralign is not a power of 2",
+                o->path, s);
         /* both are 32 bits in an input section, as lld's */
         if (h->sh_addralign > UINT32_MAX)
-            LD_OBJECT_INVALID("%s: section %u: sh_addralign is too large",
-                              o->path, s);
+            return object_invalid(
+                ctx, "%s: section %u: sh_addralign is too large", o->path, s);
         if (h->sh_entsize > UINT32_MAX)
-            LD_OBJECT_INVALID("%s: section %u: sh_entsize is too large",
-                              o->path, s);
+            return object_invalid(
+                ctx, "%s: section %u: sh_entsize is too large", o->path, s);
     }
     if (shstrndx >= o->section_header_count ||
         !ld::string_table_is_valid(o, shstrndx))
-        LD_OBJECT_INVALID("%s: invalid section name string table", o->path);
+        return object_invalid(ctx, "%s: invalid section name string table",
+                              o->path);
     o->section_name_table = reinterpret_cast<const char *>(o->file_bytes) +
                             o->section_headers[shstrndx].sh_offset;
     uint64_t shstrsz = o->section_headers[shstrndx].sh_size;
@@ -138,10 +152,12 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const ld::ElfSectionHeader *h = &o->section_headers[s];
 
         if (h->sh_name >= shstrsz)
-            LD_OBJECT_INVALID("%s: section %u: invalid sh_name", o->path, s);
+            return object_invalid(ctx, "%s: section %u: invalid sh_name",
+                                  o->path, s);
         if (h->sh_type == ld::ShtSymtab) {
             if (symtab)
-                LD_OBJECT_INVALID("%s: more than one SHT_SYMTAB", o->path);
+                return object_invalid(ctx, "%s: more than one SHT_SYMTAB",
+                                      o->path);
             symtab = h;
         }
         if (h->sh_type == ld::ShtSymtabShndx)
@@ -151,14 +167,16 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
 
     if (symtab) {
         if (symtab->sh_offset % 8 || symtab->sh_size % sizeof(ld::ElfSymbol))
-            LD_OBJECT_INVALID("%s: invalid SHT_SYMTAB", o->path);
+            return object_invalid(ctx, "%s: invalid SHT_SYMTAB", o->path);
         if (symtab->sh_link >= o->section_header_count ||
             !ld::string_table_is_valid(o, symtab->sh_link))
-            LD_OBJECT_INVALID("%s: invalid symbol string table", o->path);
+            return object_invalid(ctx, "%s: invalid symbol string table",
+                                  o->path);
         nsym = symtab->sh_size / sizeof(ld::ElfSymbol);
         if (nsym > UINT32_MAX || symtab->sh_info > nsym ||
             (nsym && symtab->sh_info == 0))
-            LD_OBJECT_INVALID("%s: invalid sh_info in symbol table", o->path);
+            return object_invalid(ctx, "%s: invalid sh_info in symbol table",
+                                  o->path);
         strsz = o->section_headers[symtab->sh_link].sh_size;
         const auto *y = reinterpret_cast<const ld::ElfSymbol *>(
             o->file_bytes + symtab->sh_offset);
@@ -169,26 +187,30 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
                 extended->sh_size != nsym * sizeof(uint32_t) ||
                 extended->sh_link >= o->section_header_count ||
                 &o->section_headers[extended->sh_link] != symtab)
-                LD_OBJECT_INVALID("%s: invalid SHT_SYMTAB_SHNDX", o->path);
+                return object_invalid(ctx, "%s: invalid SHT_SYMTAB_SHNDX",
+                                      o->path);
             indices = section_words(o, extended);
         }
         for (const auto &symbol : common::vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
-                LD_OBJECT_INVALID("%s: invalid symbol name offset", o->path);
+                return object_invalid(ctx, "%s: invalid symbol name offset",
+                                      o->path);
             uint32_t x = symbol.st_shndx;
 
             if (x == ld::ShnXindex) {
                 if (!indices)
-                    LD_OBJECT_INVALID("%s: SHN_XINDEX without a "
-                                      "SHT_SYMTAB_SHNDX section",
-                                      o->path);
+                    return object_invalid(ctx,
+                                          "%s: SHN_XINDEX without a "
+                                          "SHT_SYMTAB_SHNDX section",
+                                          o->path);
                 x = indices[&symbol - y];
                 if (x == ld::ShnUndef || x >= o->section_header_count)
-                    LD_OBJECT_INVALID("%s: invalid section index: %u", o->path,
-                                      x);
+                    return object_invalid(ctx, "%s: invalid section index: %u",
+                                          o->path, x);
             } else if (x != ld::ShnUndef && x < ld::ShnLoreserve &&
                        x >= o->section_header_count)
-                LD_OBJECT_INVALID("%s: invalid section index: %u", o->path, x);
+                return object_invalid(ctx, "%s: invalid section index: %u",
+                                      o->path, x);
         }
     }
     for (uint32_t s = 0; s < o->section_header_count; s++) {
@@ -198,14 +220,14 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
             if (h->sh_offset % 4 || h->sh_size % 4 || h->sh_size < 4 ||
                 !symtab || h->sh_link >= o->section_header_count ||
                 &o->section_headers[h->sh_link] != symtab || h->sh_info >= nsym)
-                LD_OBJECT_INVALID("%s: invalid SHT_GROUP section %u", o->path,
-                                  s);
+                return object_invalid(ctx, "%s: invalid SHT_GROUP section %u",
+                                      o->path, s);
             const auto *w = section_words(o, h);
 
             for (uint64_t k = 1; k < h->sh_size / 4; k++)
                 if (w[k] == 0 || w[k] >= o->section_header_count)
-                    LD_OBJECT_INVALID(
-                        "%s: invalid section index in group section %u",
+                    return object_invalid(
+                        ctx, "%s: invalid section index in group section %u",
                         o->path, s);
             continue;
         }
@@ -213,7 +235,8 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
             continue;
         if (h->sh_offset % 8 || h->sh_size % sizeof(ld::ElfRela) ||
             h->sh_info >= o->section_header_count)
-            LD_OBJECT_INVALID("%s: invalid relocation section %u", o->path, s);
+            return object_invalid(ctx, "%s: invalid relocation section %u",
+                                  o->path, s);
         const ld::ElfSectionHeader *t = &o->section_headers[h->sh_info];
         const auto *r =
             reinterpret_cast<const ld::ElfRela *>(o->file_bytes + h->sh_offset);
@@ -223,21 +246,21 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
 
         for (uint64_t k = 0; k < h->sh_size / sizeof(ld::ElfRela); k++) {
             if ((r[k].r_info >> 32) >= nsym && (r[k].r_info >> 32))
-                LD_OBJECT_INVALID(
-                    "%s: invalid symbol index in relocation section %u",
+                return object_invalid(
+                    ctx, "%s: invalid symbol index in relocation section %u",
                     o->path, s);
             uint32_t w = ld::relocation_width(
                 static_cast<uint32_t>(r[k].r_info), eh->e_machine);
 
             if (is_sized &&
                 (r[k].r_offset > t->sh_size || t->sh_size - r[k].r_offset < w))
-                LD_OBJECT_INVALID(
+                return object_invalid(
+                    ctx,
                     "%s: relocation at 0x%llx is past the end of section %u",
                     o->path, (unsigned long long)r[k].r_offset, h->sh_info);
         }
     }
     return true;
-#undef LD_OBJECT_INVALID
 }
 
 void object_parse(void *arg, size_t i)

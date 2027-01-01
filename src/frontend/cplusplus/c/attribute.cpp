@@ -346,7 +346,7 @@ static AstTypeKind machine_mode_floating(Context *c, char size)
 /* `t` with the machine mode that `at` asks for, if any: the type of the
    mode's width and form, of t's signedness and qualifiers */
 AstQualifiedType attribute_mode_apply(Context *c, AstQualifiedType t,
-                                      const Attrs *at)
+                                      const cc::Attrs *at)
 {
     if (!at->mode)
         return t;
@@ -449,7 +449,7 @@ static std::string_view attribute_name_correction(Context *c, int scope,
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
-VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
+VNOINLINE void attribute_list_parse_slow(Context *c, cc::Attrs *a)
 {
     for (;;) {
         bool std = token_at_standard_attribute(c);
@@ -956,7 +956,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 break;
             case AttributeKind::Used:
                 a->used = 1;
-                a->flags |= CcAttributeFlagUsed;
+                a->flags |= cc::CcAttributeFlagUsed;
                 break;
             case AttributeKind::Unused:
                 a->unused = 1;
@@ -981,9 +981,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                                  "'%s' is not supported for this target",
                                  attribute_names[static_cast<size_t>(an)]);
                 } else if (an == AttributeKind::PreserveAll) {
-                    a->preserve = AstPreserve::All;
-                } else if (a->preserve != AstPreserve::All) {
-                    a->preserve = AstPreserve::Most;
+                    a->preserve = cc::AstPreserve::All;
+                } else if (a->preserve != cc::AstPreserve::All) {
+                    a->preserve = cc::AstPreserve::Most;
                 }
                 break;
             case AttributeKind::PreserveNone:
@@ -999,25 +999,25 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 a->noinstr = 1;
                 break;
             case AttributeKind::Nodebug:
-                a->flags |= CcAttributeFlagNodebug;
+                a->flags |= cc::CcAttributeFlagNodebug;
                 break;
             case AttributeKind::NoStackProtector:
-                a->flags |= CcAttributeFlagNoStackProtector;
+                a->flags |= cc::CcAttributeFlagNoStackProtector;
                 break;
             case AttributeKind::ReturnsTwice:
-                a->flags |= CcAttributeFlagTailReturnsTwice;
+                a->flags |= cc::CcAttributeFlagTailReturnsTwice;
                 break;
             case AttributeKind::DisableTailCalls:
-                a->flags |= CcAttributeFlagTailDisable;
+                a->flags |= cc::CcAttributeFlagTailDisable;
                 break;
             case AttributeKind::NotTailCalled:
-                a->flags |= CcAttributeFlagTailNotCalled;
+                a->flags |= cc::CcAttributeFlagTailNotCalled;
                 break;
             case AttributeKind::Optnone:
-                a->flags |= CcAttributeFlagOptnone;
+                a->flags |= cc::CcAttributeFlagOptnone;
                 break;
             case AttributeKind::Naked: /* (clang inlines none either) */
-                a->flags |= CcAttributeFlagNaked;
+                a->flags |= cc::CcAttributeFlagNaked;
                 a->noinline = 1;
                 break;
             case AttributeKind::Overloadable:
@@ -1136,13 +1136,15 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
 }
 
 /* the 0/1 flags packed .. noinstr are 18 contiguous bytes after the u32 fields */
-static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
-                  offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
-                  offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
-                  offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
+static_assert(offsetof(cc::Attrs, packed) % sizeof(uint32_t) == 0 &&
+                  offsetof(cc::Attrs, noinstr) ==
+                      offsetof(cc::Attrs, packed) + 17 &&
+                  offsetof(cc::Attrs, pure) ==
+                      offsetof(cc::Attrs, noinstr) + 1 &&
+                  offsetof(cc::Attrs, unavail) == offsetof(cc::Attrs, pure) + 1,
               "attrs layout");
 
-void attribute_merge(Attrs *to, const Attrs *from)
+void attribute_merge(cc::Attrs *to, const cc::Attrs *from)
 {
     if (attribute_is_empty(from))
         return;
@@ -1224,7 +1226,7 @@ void attribute_merge(Attrs *to, const Attrs *from)
 
 /* GNU asm("label") after a declarator: the location of the label's string,
    0 none */
-uint32_t asm_label_parse(Context *c, Attrs *a)
+uint32_t asm_label_parse(Context *c, cc::Attrs *a)
 {
     int kw = token_keyword(tok(c));
 

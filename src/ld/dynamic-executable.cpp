@@ -706,7 +706,7 @@ void dyn_localize(ld::Context *ctx)
             }
 
             a = std::min<uint32_t>(a, 32);
-            coff = valign_up(coff, a);
+            coff = common::valign_up(coff, a);
             common::keep_max(calign, a);
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
@@ -1177,7 +1177,7 @@ static void x64_ifunc_plt_write(ld::Context *ctx, uint8_t *got, uint32_t first)
 
         memset(e, 0xcc, 16);
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        vbytes_store_u32(
+        common::vbytes_store_u32(
             e + 2, static_cast<uint32_t>(slot - (plt_address + offset + 6)));
         ld::ifunc_slot_write(ctx, ctx->dyn.ifuncs[k],
                              got + 8 * (static_cast<size_t>(first) + k), slot,
@@ -1202,7 +1202,7 @@ void dyn_write_gotplt(ld::Context *ctx)
         return;
     }
     if (ctx->dyn.dynexe)
-        vbytes_store_u64(
+        common::vbytes_store_u64(
             gp, ld::input_section_address(ctx, ctx->output.dynamic_section, 0));
     if (!ctx->dyn.dynexe || !ld::dyn_plt_count(ctx))
         return;
@@ -1218,9 +1218,10 @@ void dyn_write_gotplt(ld::Context *ctx)
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
     p[0] = 0xff, p[1] = 0x35;
-    vbytes_store_u32(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
+    common::vbytes_store_u32(p + 2, static_cast<uint32_t>(gva + 8 - (pva + 6)));
     p[6] = 0xff, p[7] = 0x25;
-    vbytes_store_u32(p + 8, static_cast<uint32_t>(gva + 16 - (pva + 12)));
+    common::vbytes_store_u32(p + 8,
+                             static_cast<uint32_t>(gva + 16 - (pva + 12)));
     memcpy(p + 12, "\x0f\x1f\x40\x00", 4);
     for (uint32_t i = 0; i < ctx->dyn.plts.size(); i++) {
         uint8_t *e = p + 16 * (i + 1);
@@ -1228,12 +1229,14 @@ void dyn_write_gotplt(ld::Context *ctx)
                  slot = gva + 8 * (3 + static_cast<uint64_t>(i));
 
         e[0] = 0xff, e[1] = 0x25; /* jmp *slot(%rip) */
-        vbytes_store_u32(e + 2, static_cast<uint32_t>(slot - (eva + 6)));
+        common::vbytes_store_u32(e + 2,
+                                 static_cast<uint32_t>(slot - (eva + 6)));
         e[6] = 0x68; /* pushq $i */
-        vbytes_store_u32(e + 7, i);
+        common::vbytes_store_u32(e + 7, i);
         e[11] = 0xe9; /* jmp PLT0 */
-        vbytes_store_u32(e + 12, static_cast<uint32_t>(pva - (eva + 16)));
-        vbytes_store_u64(
+        common::vbytes_store_u32(e + 12,
+                                 static_cast<uint32_t>(pva - (eva + 16)));
+        common::vbytes_store_u64(
             gp + 8 * (3 + i),
             eva + 6); /* lazy: back to the push (ld.so adds the load bias) */
         jr[i].r_offset = slot;
@@ -1329,31 +1332,31 @@ void dyn_write(ld::Context *ctx)
 
             memcpy(e, &ver, 2);
             memcpy(e + 2, &cnt, 2);
-            vbytes_store_u32(e + 4,
-                             ld::xstr_add(ctx, ctx->dso.dsos[d]->soname));
-            vbytes_store_u32(e + 8, 16);
+            common::vbytes_store_u32(
+                e + 4, ld::xstr_add(ctx, ctx->dso.dsos[d]->soname));
+            common::vbytes_store_u32(e + 8, 16);
             uint32_t selected = 0;
             if (last) {
                 selected = 0;
             } else {
                 selected = 16 + 16 * c;
             }
-            vbytes_store_u32(e + 12, selected);
+            common::vbytes_store_u32(e + 12, selected);
             for (uint32_t j = 0; j < c; j++) {
                 uint8_t *a = e + 16 + 16 * j;
                 uint16_t fl = 0, oth = ctx->dyn.needvers[k + j].other;
 
-                vbytes_store_u32(a, ctx->dyn.needvers[k + j].hash);
+                common::vbytes_store_u32(a, ctx->dyn.needvers[k + j].hash);
                 memcpy(a + 4, &fl, 2);
                 memcpy(a + 6, &oth, 2);
-                vbytes_store_u32(a + 8, ctx->dyn.needvers[k + j].name);
+                common::vbytes_store_u32(a + 8, ctx->dyn.needvers[k + j].name);
                 uint32_t selected_2 = 0;
                 if (j + 1 == c) {
                     selected_2 = 0;
                 } else {
                     selected_2 = 16;
                 }
-                vbytes_store_u32(a + 12, selected_2);
+                common::vbytes_store_u32(a + 12, selected_2);
             }
             at += 16 + 16 * c;
             k += c;
@@ -1366,8 +1369,8 @@ void dyn_write(ld::Context *ctx)
                  *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
                  *ch = bk + nb;
 
-        vbytes_store_u32(h, nb);
-        vbytes_store_u32(h + 4, nb);
+        common::vbytes_store_u32(h, nb);
+        common::vbytes_store_u32(h + 4, nb);
         for (uint32_t i = 0; i < n; i++) {
             uint32_t b = ld::symbol_name_elf_hash(
                              ld::global_name(ctx, ctx->dyn.xdsyms[i])) %
@@ -1385,10 +1388,10 @@ void dyn_write(ld::Context *ctx)
                      static_cast<void *>(gh + 16 + ctx->dyn.xgh_mw * 8)),
                  *gv = gb + ctx->dyn.xgh_nb, old = LD_NONE;
 
-        vbytes_store_u32(gh, ctx->dyn.xgh_nb);
-        vbytes_store_u32(gh + 4, ctx->dyn.xsymndx);
-        vbytes_store_u32(gh + 8, ctx->dyn.xgh_mw);
-        vbytes_store_u32(gh + 12, 26);
+        common::vbytes_store_u32(gh, ctx->dyn.xgh_nb);
+        common::vbytes_store_u32(gh + 4, ctx->dyn.xsymndx);
+        common::vbytes_store_u32(gh + 8, ctx->dyn.xgh_mw);
+        common::vbytes_store_u32(gh + 12, 26);
         for (uint32_t i = ctx->dyn.xsymndx - 1; i < n; i++) {
             uint32_t hv = ctx->dyn.xhash[i], b = hv % ctx->dyn.xgh_nb;
             bool last =
@@ -1432,82 +1435,102 @@ void dyn_write(ld::Context *ctx)
     /* .dynamic */
     uint8_t *dy = ld::isec_out(ctx, ctx->output.dynamic_section);
     uint32_t at = 0;
-#define XDYN(tag, v)                                                           \
-    do {                                                                       \
-        vbytes_store_u64(dy + 16 * at, (uint64_t)(tag));                       \
-        vbytes_store_u64(dy + 16 * at + 8, (uint64_t)(v));                     \
-        at++;                                                                  \
-    } while (0)
     for (auto needed : ctx->dyn.needed)
-        XDYN(1, needed); /* DT_NEEDED */
+        ld::dynamic_entry_append(dy, &at, 1, needed); /* DT_NEEDED */
     if (ctx->options.rpath) {
         uint64_t tag = 29; /* DT_RUNPATH */
         if (ctx->options.old_dtags)
             tag = 15; /* DT_RPATH */
-        XDYN(tag, ctx->dyn.rpath);
+        ld::dynamic_entry_append(dy, &at, tag, ctx->dyn.rpath);
     }
     if (ctx->dyn.shlib) {
         /* (without -soname the name is the base version definition's alone) */
         if (ctx->options.soname)
-            XDYN(14, ctx->dynamic.soname_offset); /* DT_SONAME */
+            ld::dynamic_entry_append(
+                dy, &at, 14, ctx->dynamic.soname_offset); /* DT_SONAME */
         if (ctx->script.version_definition_count) {
             ld::version_definitions_write(
                 ctx, ld::isec_out(ctx, ctx->output.verdef_section),
                 ctx->dynamic.soname_offset, ctx->dynamic.version_name_offsets);
-            XDYN(0x6ffffffc, /* DT_VERDEF */ ld::input_section_address(
-                     ctx, ctx->output.verdef_section, 0));
-            XDYN(0x6ffffffd, /* DT_VERDEFNUM */
-                 ctx->script.version_definition_count + 1);
+            ld::dynamic_entry_append(
+                dy, &at, 0x6ffffffc, /* DT_VERDEF */
+                ld::input_section_address(ctx, ctx->output.verdef_section, 0));
+            ld::dynamic_entry_append(dy, &at, 0x6ffffffd, /* DT_VERDEFNUM */
+                                     ctx->script.version_definition_count + 1);
         }
     } else {
-        XDYN(21, 0); /* DT_DEBUG */
+        ld::dynamic_entry_append(dy, &at, 21, 0); /* DT_DEBUG */
     }
     if (ld::input_section_is_live(ctx, ctx->output.rela_dyn_section) &&
         ctx->inputs.sections[ctx->output.rela_dyn_section].size) {
-        XDYN(7, ld::input_section_address(ctx, ctx->output.rela_dyn_section,
-                                          0)); /* DT_RELA */
-        XDYN(8, ctx->inputs.sections[ctx->output.rela_dyn_section]
-                    .size);           /* DT_RELASZ */
-        XDYN(9, sizeof(ld::ElfRela)); /* DT_RELAENT */
+        ld::dynamic_entry_append(
+            dy, &at, 7,
+            ld::input_section_address(ctx, ctx->output.rela_dyn_section,
+                                      0)); /* DT_RELA */
+        ld::dynamic_entry_append(
+            dy, &at, 8,
+            ctx->inputs.sections[ctx->output.rela_dyn_section]
+                .size); /* DT_RELASZ */
+        ld::dynamic_entry_append(dy, &at, 9,
+                                 sizeof(ld::ElfRela)); /* DT_RELAENT */
     }
     if (ld::dyn_plt_count(ctx)) {
-        XDYN(23, ld::input_section_address(ctx, ctx->dyn.relaplt_isec,
-                                           0)); /* DT_JMPREL */
-        XDYN(
-            2,
+        ld::dynamic_entry_append(
+            dy, &at, 23,
+            ld::input_section_address(ctx, ctx->dyn.relaplt_isec,
+                                      0)); /* DT_JMPREL */
+        ld::dynamic_entry_append(
+            dy, &at, 2,
             ctx->inputs.sections[ctx->dyn.relaplt_isec].size); /* DT_PLTRELSZ */
-        XDYN(3, ld::input_section_address(ctx, ctx->dyn.gotplt_isec,
-                                          0)); /* DT_PLTGOT */
-        XDYN(20, 7);                           /* DT_PLTREL: DT_RELA */
+        ld::dynamic_entry_append(dy, &at, 3,
+                                 ld::input_section_address(ctx,
+                                                           ctx->dyn.gotplt_isec,
+                                                           0)); /* DT_PLTGOT */
+        ld::dynamic_entry_append(dy, &at, 20, 7); /* DT_PLTREL: DT_RELA */
         if (ld::plt_has_variant_pcs(ctx))
-            XDYN(0x70000005, 0); /* DT_AARCH64_VARIANT_PCS */
+            ld::dynamic_entry_append(dy, &at, 0x70000005,
+                                     0); /* DT_AARCH64_VARIANT_PCS */
     }
-    XDYN(6, ld::input_section_address(ctx, ctx->output.dynsym_section,
-                                      0)); /* DT_SYMTAB */
-    XDYN(11, sizeof(ld::ElfSymbol));       /* DT_SYMENT */
-    XDYN(5, ld::input_section_address(ctx, ctx->output.dynstr_section,
-                                      0)); /* DT_STRTAB */
-    XDYN(10, ctx->dyn.xstr.size());        /* DT_STRSZ */
-    XDYN(0x6ffffef5, /* DT_GNU_HASH */ ld::input_section_address(
-             ctx, ctx->output.gnu_hash_section, 0));
-    XDYN(4, ld::input_section_address(ctx, ctx->output.hash_section,
-                                      0)); /* DT_HASH */
+    ld::dynamic_entry_append(
+        dy, &at, 6,
+        ld::input_section_address(ctx, ctx->output.dynsym_section,
+                                  0)); /* DT_SYMTAB */
+    ld::dynamic_entry_append(dy, &at, 11,
+                             sizeof(ld::ElfSymbol)); /* DT_SYMENT */
+    ld::dynamic_entry_append(
+        dy, &at, 5,
+        ld::input_section_address(ctx, ctx->output.dynstr_section,
+                                  0));                           /* DT_STRTAB */
+    ld::dynamic_entry_append(dy, &at, 10, ctx->dyn.xstr.size()); /* DT_STRSZ */
+    ld::dynamic_entry_append(
+        dy, &at, 0x6ffffef5, /* DT_GNU_HASH */
+        ld::input_section_address(ctx, ctx->output.gnu_hash_section, 0));
+    ld::dynamic_entry_append(dy, &at, 4,
+                             ld::input_section_address(ctx,
+                                                       ctx->output.hash_section,
+                                                       0)); /* DT_HASH */
     if (ld::input_section_is_live(ctx, ctx->output.versym_section))
-        XDYN(0x6ffffff0, /* DT_VERSYM */ ld::input_section_address(
-                 ctx, ctx->output.versym_section, 0));
+        ld::dynamic_entry_append(
+            dy, &at, 0x6ffffff0, /* DT_VERSYM */
+            ld::input_section_address(ctx, ctx->output.versym_section, 0));
     if (!ctx->dyn.needvers.empty()) {
-        XDYN(0x6ffffffe, ld::input_section_address(ctx, ctx->dyn.verneed_isec,
-                                                   0)); /* DT_VERNEED */
-        XDYN(0x6fffffff, ctx->dyn.nverneed);            /* DT_VERNEEDNUM */
+        ld::dynamic_entry_append(
+            dy, &at, 0x6ffffffe,
+            ld::input_section_address(ctx, ctx->dyn.verneed_isec,
+                                      0)); /* DT_VERNEED */
+        ld::dynamic_entry_append(dy, &at, 0x6fffffff,
+                                 ctx->dyn.nverneed); /* DT_VERNEEDNUM */
     }
     uint32_t g = 0;
 
     if ((g = ld::global_name_find(ctx, "_init")) != LD_NONE &&
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
-        XDYN(12, ld::global_symbol_address(ctx, g)); /* DT_INIT */
+        ld::dynamic_entry_append(
+            dy, &at, 12, ld::global_symbol_address(ctx, g)); /* DT_INIT */
     if ((g = ld::global_name_find(ctx, "_fini")) != LD_NONE &&
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
-        XDYN(13, ld::global_symbol_address(ctx, g)); /* DT_FINI */
+        ld::dynamic_entry_append(
+            dy, &at, 13, ld::global_symbol_address(ctx, g)); /* DT_FINI */
     static const struct {
         const char *name;
         uint32_t tag, sz;
@@ -1520,8 +1543,10 @@ void dyn_write(ld::Context *ctx)
         uint32_t o = ld::osec_named(ctx, entry.name);
 
         if (o != LD_NONE && ctx->script.sections[o].size) {
-            XDYN(entry.tag, ctx->script.sections[o].address);
-            XDYN(entry.sz, ctx->script.sections[o].size);
+            ld::dynamic_entry_append(dy, &at, entry.tag,
+                                     ctx->script.sections[o].address);
+            ld::dynamic_entry_append(dy, &at, entry.sz,
+                                     ctx->script.sections[o].size);
         }
     }
     uint32_t dt_flags = 0;
@@ -1542,14 +1567,14 @@ void dyn_write(ld::Context *ctx)
                 dt_flags |= 0x10;
     }
     if (dt_flags)
-        XDYN(30, dt_flags); /* DT_FLAGS */
+        ld::dynamic_entry_append(dy, &at, 30, dt_flags); /* DT_FLAGS */
     if (ctx->options.pie || ctx->options.znow || ctx->options.znodelete)
-        XDYN(0x6ffffffb,
-             (ctx->options.znow ? 1u : 0) | (ctx->options.znodelete ? 8u : 0) |
-                 (ctx->options.pie ? 0x08000000u
-                                   : 0)); /* DT_FLAGS_1: NOW, NODELETE, PIE */
-    XDYN(0, 0);
-#undef XDYN
+        ld::dynamic_entry_append(
+            dy, &at, 0x6ffffffb,
+            (ctx->options.znow ? 1u : 0) | (ctx->options.znodelete ? 8u : 0) |
+                (ctx->options.pie ? 0x08000000u
+                                  : 0)); /* DT_FLAGS_1: NOW, NODELETE, PIE */
+    ld::dynamic_entry_append(dy, &at, 0, 0);
 }
 
 /* ---- the default layout ---- */
@@ -1571,9 +1596,10 @@ uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
 
         if (split) {
             if (os->flags & ld::ShfTls)
-                d = valign_up(d, pg) + valign_up(d % pg, os->address_alignment);
+                d = common::valign_up(d, pg) +
+                    common::valign_up(d % pg, os->address_alignment);
             else
-                d = valign_up(d, pg) + d % pg;
+                d = common::valign_up(d, pg) + d % pg;
         }
     }
     ctx->dyn.dl_prev = oi;

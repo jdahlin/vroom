@@ -321,15 +321,15 @@ static bool pe_is_coff_object(const uint8_t *d, size_t n)
 {
     /* machine 0 (IMAGE_FILE_MACHINE_UNKNOWN): objects of the CRT that hold only debug sections, taken as x64 as lld does */
     return n >= CoffFileHeaderSize &&
-           (vbytes_load_u16(d) == ImageFileMachineAmd64 ||
-            vbytes_load_u16(d) == ImageFileMachineArm64 ||
-            vbytes_load_u16(d) == 0);
+           (common::vbytes_load_u16(d) == ImageFileMachineAmd64 ||
+            common::vbytes_load_u16(d) == ImageFileMachineArm64 ||
+            common::vbytes_load_u16(d) == 0);
 }
 
 static bool pe_is_short_import(const uint8_t *d, size_t n)
 {
-    return n >= 4 && vbytes_load_u16(d) == 0 &&
-           vbytes_load_u16(d + 2) == ImportObjectHdrSig2;
+    return n >= 4 && common::vbytes_load_u16(d) == 0 &&
+           common::vbytes_load_u16(d + 2) == ImportObjectHdrSig2;
 }
 
 static void pe_buffer_add(const char *path, const char *parent,
@@ -350,11 +350,11 @@ static void pe_buffer_add(const char *path, const char *parent,
         }
         return;
     }
-    if (n >= 2 &&
-        (vbytes_load_u16(d) == ImageFileMachineI386 ||
-         vbytes_load_u16(d) == 0x1c4 || vbytes_load_u16(d) == 0xa641)) {
+    if (n >= 2 && (common::vbytes_load_u16(d) == ImageFileMachineI386 ||
+                   common::vbytes_load_u16(d) == 0x1c4 ||
+                   common::vbytes_load_u16(d) == 0xa641)) {
         pe_error("%s: machine type %#x conflicts with %s", pe_file_name(f),
-                 vbytes_load_u16(d), pe_machine_text());
+                 common::vbytes_load_u16(d), pe_machine_text());
         return;
     }
     if (!pe_is_coff_object(d, n)) {
@@ -508,7 +508,7 @@ static bool pe_auto_import(ld::PeSymbol *s)
         refptr->chunk->size == 8 && refptr->chunk->kind == ld::PeChunkSection &&
         refptr->chunk->nrelocs == 1) {
         ld::PeChunk *rc = refptr->chunk;
-        uint32_t ix = vbytes_load_u32(rc->relocs + 4);
+        uint32_t ix = common::vbytes_load_u32(rc->relocs + 4);
         if (ix < rc->file->nsyms && rc->file->syms[ix] == s) {
             pe_log("Replacing .refptr.%s with %s", name, imp->name);
             rc->live = false;
@@ -538,12 +538,12 @@ static void pe_undefined_locations(ld::PeFile *f, uint32_t symindex, char **out,
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             const uint8_t *rel =
                 c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
-            if (vbytes_load_u32(rel + 4) != symindex)
+            if (common::vbytes_load_u32(rel + 4) != symindex)
                 continue;
             (*total)++;
             if (*shown >= 3)
                 continue;
-            uint32_t addr = vbytes_load_u32(rel);
+            uint32_t addr = common::vbytes_load_u32(rel);
             ld::PeSymbol *best = nullptr;
             for (uint32_t k = 0; k < f->nsyms; k++) {
                 ld::PeSymbol *s = f->syms[k];
@@ -696,6 +696,15 @@ static void pe_load_mingw_symbols()
     }
 }
 
+/* marks a chunk live and puts it on the work list, if it is not live yet */
+static void pe_chunk_mark(common::vector<ld::PeChunk *> *work, ld::PeChunk *c)
+{
+    if (!c || c->kind != ld::PeChunkSection || c->live)
+        return;
+    c->live = true;
+    work->push_back(c);
+}
+
 /* --gc-sections (lld markLive) */
 static void pe_mark_live()
 {
@@ -706,20 +715,12 @@ static void pe_mark_live()
                 work.push_back(c);
         }
     }
-#define PE_ENQUEUE(c)                                                          \
-    do {                                                                       \
-        ld::PeChunk *pe_c_ = (c);                                              \
-        if (pe_c_ && pe_c_->kind == ld::PeChunkSection && !pe_c_->live) {      \
-            pe_c_->live = true;                                                \
-            work.push_back(pe_c_);                                             \
-        }                                                                      \
-    } while (0)
     for (uint32_t pass = 0;; pass++) {
         /* roots once, then the work list */
         if (pass == 0)
             for (auto *b : pe_gc_roots) {
                 if (b->kind == ld::PeSymRegular)
-                    PE_ENQUEUE(b->chunk);
+                    pe_chunk_mark(&work, b->chunk);
                 else if (b->kind == ld::PeSymImportData)
                     b->file->live = true;
                 else if (b->kind == ld::PeSymImportThunk)
@@ -731,7 +732,7 @@ static void pe_mark_live()
         ld::PeChunk *c = work.back();
         work.pop_back();
         for (uint32_t r = 0; r < c->nrelocs; r++) {
-            uint32_t ix = vbytes_load_u32(
+            uint32_t ix = common::vbytes_load_u32(
                 c->relocs + static_cast<size_t>(r) * CoffRelocationSize + 4);
             ld::PeSymbol *b = nullptr;
             if (ix < c->file->nsyms) {
@@ -742,19 +743,18 @@ static void pe_mark_live()
             if (!b)
                 continue;
             if (b->kind == ld::PeSymRegular)
-                PE_ENQUEUE(b->chunk);
+                pe_chunk_mark(&work, b->chunk);
             else if (b->kind == ld::PeSymImportData)
                 b->file->live = true;
             else if (b->kind == ld::PeSymImportThunk)
                 b->wrapped->file->live = b->wrapped->file->thunk_live = true;
             else if (b->kind == ld::PeSymLocalImport && b->chunk->sym &&
                      b->chunk->sym->kind == ld::PeSymRegular)
-                PE_ENQUEUE(b->chunk->sym->chunk);
+                pe_chunk_mark(&work, b->chunk->sym->chunk);
         }
         for (ld::PeChunk *a = c->assoc_first; a; a = a->assoc_next)
-            PE_ENQUEUE(a);
+            pe_chunk_mark(&work, a);
     }
-#undef PE_ENQUEUE
     work.release();
 }
 

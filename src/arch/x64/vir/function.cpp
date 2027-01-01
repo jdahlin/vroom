@@ -578,7 +578,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     bool variadic = !naked && (f->flags & vir::VirFunctionFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
-    const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
+    const cc::Attrs *fattrs =
+        codegen_symbol_attributes(e->compile_context, sym);
     bool interrupt = fattrs && fattrs->interrupt;
     /* (a musttail call's stack arguments go to the incoming ones, from rbp) */
     bool musttail_stack = false;
@@ -638,15 +639,15 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
                                      .ms = ms};
     x64_vir_parameters_place(context, &x64_vir_context);
     x64_vir_context.has_returns_twice = builtin_setjmp;
-    x64_vir_context.avx = x86_feature_has(
+    x64_vir_context.avx = ::x64::x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVX);
-    x64_vir_context.avx_vnni = x86_feature_has(
+    x64_vir_context.avx_vnni = ::x64::x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_AVXVNNI);
-    x64_vir_context.bmi = x86_feature_has(
+    x64_vir_context.bmi = ::x64::x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_BMI);
-    x64_vir_context.lzcnt = x86_feature_has(
+    x64_vir_context.lzcnt = ::x64::x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_LZCNT);
-    x64_vir_context.bmi2 = x86_feature_has(
+    x64_vir_context.bmi2 = ::x64::x86_feature_has(
         cc::x86_features_get(e->compile_context, sym), X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {
         .alloc = {(X64_TEMPORARIES & ~(1u << R10)) | cs, (1u << 14) - 1},
@@ -666,8 +667,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
                                        &regs);
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (x64_vir_context.vector_size == 64 &&
-        x86_feature_has(cc::x86_features_get(e->compile_context, sym),
-                        X86_FEATURE_AVX512BW) &&
+        ::x64::x86_feature_has(cc::x86_features_get(e->compile_context, sym),
+                               X86_FEATURE_AVX512BW) &&
         x64_vir_high_vectors_fit(f)) {
         regs.wide[1] = X64_VIR_HIGH_VECTORS;
         regs.alloc[1] |= X64_VIR_HIGH_VECTORS;
@@ -708,8 +709,9 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             x64_vir_context.has_returns_twice = true;
         }
         if (f->insns[i].op == vir::Op::Popcnt &&
-            !x86_feature_has(cc::x86_features_get(e->compile_context, sym),
-                             X86_FEATURE_POPCNT)) {
+            !::x64::x86_feature_has(
+                cc::x86_features_get(e->compile_context, sym),
+                X86_FEATURE_POPCNT)) {
             snprintf(context->failure_detail, sizeof context->failure_detail,
                      "popcnt without POPCNT");
             *why = virbuild_failure(VirbuildFailureX64UnsupportedInstruction);

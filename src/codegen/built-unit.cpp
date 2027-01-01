@@ -30,7 +30,7 @@ int codegen_built_unit_emit(cc::Unit *c)
     if (c->o->emit && !c->errors)
         cc::ast_builder_unit_symbols_build(c);
     if (c->o->emit && !c->errors)
-        c->errors += ::codegen_unit_emit(c, c->o);
+        c->errors += codegen_unit_emit(c, c->o);
     return c->errors;
 }
 

@@ -29,6 +29,7 @@ struct DumpDescription {
 };
 
 static constexpr DumpDescription dump_descriptions[] = {
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): a row of CPLUSPLUS_DUMPS
 #define X(identifier, name, phase, what) {name, DumpPhase::phase, what},
     CPLUSPLUS_DUMPS(X)
 #undef X

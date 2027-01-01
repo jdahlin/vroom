@@ -10,10 +10,14 @@
 #include <stdint.h>
 
 inline constexpr int PmcN = 10;
+namespace port
+{
 extern const char *pmc_names[PmcN];
 extern int pmc_n;
 /* 0 if counting (root only); events: NULL or "EV1,EV2,..." besides cycles and instructions */
 int pmc_init(const char *events);
 void pmc_read(uint64_t v[PmcN]); /* this thread's counters */
+
+} // namespace port
 
 #endif

@@ -133,7 +133,7 @@ static void merge_shard_deduplicate(void *arg, size_t job_i)
                                d + m->input_offsets[p], len);
                 });
             if (added) {
-                size = valign_up(size, mg->alignment);
+                size = common::valign_up(size, mg->alignment);
                 m->output_offsets[p] = static_cast<uint32_t>(size);
                 size += len;
                 uint64_t piece = common::pair_key(mid, p);
@@ -173,7 +173,7 @@ void merges_finalize(ld::Context *ctx)
         uint64_t off = 0;
         for (int s = 0; s < 32; s++) {
             if (mg->shard_sizes[s])
-                off = valign_up(off, mg->alignment);
+                off = common::valign_up(off, mg->alignment);
             mg->shard_offsets[s] = off;
             off += mg->shard_sizes[s];
         }

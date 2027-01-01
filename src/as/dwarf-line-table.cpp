@@ -21,6 +21,7 @@
  * The names (dwarf::DW_*, the header's fields) are the specification's. */
 module;
 
+#include <string_view>
 #include <algorithm>
 #include <array>
 #include <stddef.h>
@@ -247,29 +248,28 @@ int directive_loc(as::Context *a, const char *p, const char *e)
         as::Text w = as::text_first_word(p, e);
         p = w.text + w.length;
         uint64_t v = 0;
-#define AS_DWARF_DIRECTIVE_IS(lit)                                             \
-    (w.length == sizeof lit - 1 && !memcmp(w.text, lit, w.length))
-        if (AS_DWARF_DIRECTIVE_IS("basic_block"))
+        const std::string_view flag(w.text, w.length);
+        if (flag == "basic_block")
             l->flags |= 2;
-        else if (AS_DWARF_DIRECTIVE_IS("prologue_end"))
+        else if (flag == "prologue_end")
             l->flags |= 4;
-        else if (AS_DWARF_DIRECTIVE_IS("epilogue_begin"))
+        else if (flag == "epilogue_begin")
             l->flags |= 8;
-        else if (AS_DWARF_DIRECTIVE_IS("is_stmt")) {
+        else if (flag == "is_stmt") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             if (v > 1)
                 return as::error_report(a, "is_stmt value not 0 or 1");
             l->flags = static_cast<uint8_t>((l->flags & ~1) | v);
-        } else if (AS_DWARF_DIRECTIVE_IS("isa")) {
+        } else if (flag == "isa") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             l->isa = static_cast<uint32_t>(v);
-        } else if (AS_DWARF_DIRECTIVE_IS("discriminator")) {
+        } else if (flag == "discriminator") {
             if (as::dwarf_number_parse(a, &p, e, &v))
                 return -1;
             l->discriminator = static_cast<uint32_t>(v);
-        } else if (AS_DWARF_DIRECTIVE_IS("view")) {
+        } else if (flag == "view") {
             p = as::whitespace_skip(p, e);
             while (p < e && *p != ' ' && *p != '\t')
                 p++;

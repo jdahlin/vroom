@@ -49,7 +49,7 @@ size_t ImageRegion::size_of(void *p)
 void *ImageRegion::allocate(size_t bytes)
 {
     constexpr uint32_t most_looked_at = 8;
-    bytes = valign_up(std::max(bytes, unit), unit);
+    bytes = common::valign_up(std::max(bytes, unit), unit);
     void **from = &free_of(bytes);
     for (uint32_t i = 0; *from && i < most_looked_at; i++) {
         void *found = *from;
@@ -174,7 +174,7 @@ LibraryImage::LibraryImage(const CompileOptions &options, int target)
 /* what is allocated from here on is in the range, behind what was loaded */
 bool LibraryImage::open_region()
 {
-    const size_t before = valign_up(mapped, port::page_size());
+    const size_t before = common::valign_up(mapped, port::page_size());
     if (!port::memory_map_at(static_cast<uint8_t *>(image_start()) + before,
                              ImageRegion::capacity - before))
         return false;

@@ -21,7 +21,6 @@ static constexpr auto X_DEAD_BLOCKS = 256;
 static constexpr auto X_DEAD_EDGES = 1024;
 static constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_FLAGS (UINT64_C(1) << 63)
-#define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)
 
 static thread_local struct {
@@ -42,10 +41,10 @@ static thread_local struct {
  */
 static uint64_t x64_dead_exit()
 {
-    return X_DEAD_BIT(Rax) | X_DEAD_BIT(Rdx) | X_DEAD_BIT(Xmm0) |
-           X_DEAD_BIT(Xmm0 + 1) | X_DEAD_BIT(Rsp) | X_DEAD_BIT(Rbp) |
-           X_DEAD_BIT(R12) | X_DEAD_BIT(Rbx) | X_DEAD_BIT(R13) |
-           X_DEAD_BIT(R14) | X_DEAD_BIT(R15);
+    return register_bit(Rax) | register_bit(Rdx) | register_bit(Xmm0) |
+           register_bit(Xmm0 + 1) | register_bit(Rsp) | register_bit(Rbp) |
+           register_bit(R12) | register_bit(Rbx) | register_bit(R13) |
+           register_bit(R14) | register_bit(R15);
 }
 
 static uint64_t x64_dead_use(RecordEffects f)

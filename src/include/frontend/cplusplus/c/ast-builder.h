@@ -49,7 +49,7 @@ Unit *ast_builder_open(pp::Context *p, const Options *o);
 void ast_builder_floating_environment(Unit *unit);
 bool ast_builder_reads_floating_environment(const Unit &unit);
 /* the AST to read (the first member of cc) */
-Ast *ast_builder_ast(Unit *unit);
+cc::Ast *ast_builder_ast(Unit *unit);
 /* the unit symbol table, built from the symbols the front end made, when it
    has made them all: the back end reads them there (SymbolInfo::of) and not in
    the parser's.  codegen_built_unit_emit (codegen/emit.h) calls it */
@@ -236,7 +236,8 @@ void ast_builder_symbol_weak(Unit *unit, uint32_t s);
 /* GNU C's __attribute__((pure)) on a function, or __attribute__((const)) */
 void ast_builder_symbol_purity(Unit *unit, uint32_t s, bool is_const);
 /* clang's preserve_most or preserve_all on a function */
-void ast_builder_symbol_preserve(Unit *unit, uint32_t s, AstPreserve preserve);
+void ast_builder_symbol_preserve(Unit *unit, uint32_t s,
+                                 cc::AstPreserve preserve);
 /* With options->eh: the run-time symbols the landing pads of cleanup variables call (_Unwind_Resume;
    C++: __cxa_begin_catch and std::terminate, C: abort, for a cleanup that throws) and the personality
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a

@@ -49,7 +49,7 @@ void emitted_relocations_collect(ld::Context *ctx)
 uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset)
 {
     for (auto &emitted : ctx->output.emitted) {
-        emitted.offset = valign_up(offset, 8);
+        emitted.offset = common::valign_up(offset, 8);
         offset = emitted.offset + emitted.count * sizeof(ld::ElfRela);
     }
     return offset;

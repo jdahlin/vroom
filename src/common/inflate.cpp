@@ -32,7 +32,7 @@ struct BitReader {
     void fill()
     {
         if (end - at >= 8) [[likely]] {
-            held |= vbytes_load_u64(at) << count;
+            held |= common::vbytes_load_u64(at) << count;
             at += (63 - count) >> 3;
             count |= 56;
             return;
@@ -242,8 +242,8 @@ bool Inflater::stored_block_read()
     bits.align();
     if (bits.end - bits.at < 4)
         return false;
-    const uint32_t size = vbytes_load_u16(bits.at),
-                   inverse = vbytes_load_u16(bits.at + 2);
+    const uint32_t size = common::vbytes_load_u16(bits.at),
+                   inverse = common::vbytes_load_u16(bits.at + 2);
     bits.at += 4;
     if ((size ^ inverse) != 0xffff || bits.end - bits.at < size ||
         end - out < size)

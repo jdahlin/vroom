@@ -435,12 +435,13 @@ static void x64_callee_save_cfi_append(common::Buffer *b, int r, int64_t off)
 
 /* ---------------- the Windows frame (PLAN-win64.md WIN3) ---------------- */
 
-#define XW_BIT(r) (UINT64_C(1) << (r))
 /* callee-saved: Microsoft's rbx rsi rdi r12-r15 xmm6-xmm15; System V's rbx r12-r15 (rbp: the frame) */
 #define XW_SYSV_CS                                                             \
-    (XW_BIT(Rbx) | XW_BIT(R12) | XW_BIT(R13) | XW_BIT(R14) | XW_BIT(R15))
+    (register_bit(Rbx) | register_bit(R12) | register_bit(R13) |               \
+     register_bit(R14) | register_bit(R15))
 #define XW_MS_CS                                                               \
-    (XW_SYSV_CS | XW_BIT(Rsi) | XW_BIT(Rdi) | (UINT64_C(0x3ff) << (Xmm0 + 6)))
+    (XW_SYSV_CS | register_bit(Rsi) | register_bit(Rdi) |                      \
+     (UINT64_C(0x3ff) << (Xmm0 + 6)))
 
 /* the registers an asm text names (%rsi, %esi, %xmm7, %ymm7 ...): it may write them */
 static uint64_t x64w_textregs(const char *p, size_t n)
@@ -463,7 +464,7 @@ static uint64_t x64w_textregs(const char *p, size_t n)
             nm[0] = 'x'; /* (a ymm/zmm write changes its xmm) */
         r = x64_asm_register_find(nm.data());
         if (r >= 0)
-            m |= XW_BIT(r);
+            m |= register_bit(r);
     }
     return m;
 }
@@ -501,7 +502,7 @@ static uint64_t x64w_saves(CodegenContext *e)
     uint64_t def = context->csmask | x64_registers_written(e);
 
     if (e->walk_state->frame_alignment > 16)
-        def |= XW_BIT(R12); /* the realigned frame base */
+        def |= register_bit(R12); /* the realigned frame base */
     if (x64_target_has_no_simd(e))
         def &= 0xffff; /* (a callee writes no vector register either) */
     return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
@@ -545,7 +546,7 @@ static void x64w_prologue(CodegenContext *e, common::Buffer *b, uint32_t s,
             common::buffer_format_append(b, "\t.seh_stackalloc %lld\n",
                                          static_cast<long long>(s_value));
         for (int r = Xmm0; r <= Xmm15; r++)
-            if (saves & XW_BIT(r)) {
+            if (saves & register_bit(r)) {
                 common::buffer_format_append(
                     b, "\tmovaps\t%%xmm%d, %lld(%%rsp)\n", r - Xmm0,
                     static_cast<long long>(off));
@@ -556,7 +557,7 @@ static void x64w_prologue(CodegenContext *e, common::Buffer *b, uint32_t s,
                 off += 16;
             }
         for (int r = 0; r < 16; r++)
-            if (saves & XW_BIT(r)) {
+            if (saves & register_bit(r)) {
                 common::buffer_format_append(b, "\tmovq\t%%%s, %lld(%%rsp)\n",
                                              x64_register_names_64[r],
                                              static_cast<long long>(off));
@@ -613,14 +614,14 @@ static void x64w_epilogue(CodegenContext *e, common::Buffer *b, uint64_t saves,
     int64_t s = e->x64_context->wsave, off = 0;
 
     for (int r = Xmm0; r <= Xmm15; r++)
-        if (saves & XW_BIT(r)) {
+        if (saves & register_bit(r)) {
             common::buffer_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
                                          static_cast<long long>(off - s),
                                          r - Xmm0);
             off += 16;
         }
     for (int r = 0; r < 16; r++)
-        if (saves & XW_BIT(r)) {
+        if (saves & register_bit(r)) {
             common::buffer_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
                                          static_cast<long long>(off - s),
                                          x64_register_names_64[r]);
@@ -1203,7 +1204,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
        a call's 32- or 64-byte aligned stack arguments) */
     if (a > 16)
         frame = common::align_up_power(frame, a);
-    bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
+    bool uintr =
+        x64::x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
         !context
@@ -1393,7 +1395,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     if (epilogue != ShortEpilogue::None)
         x64_returns_at_jumps(context, epilogue);
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
-    bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
+    bool vex =
+        x64::x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
     size_t printed = SIZE_MAX; /* where the last record's text begins */
     const bool end_reached = x64_end_is_reached(e);

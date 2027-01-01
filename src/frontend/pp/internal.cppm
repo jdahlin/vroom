@@ -188,7 +188,7 @@ struct Macro {
 inline constexpr auto PP_MACRO_PAGE_BITS = 11;
 inline constexpr auto PP_MACRO_PAGE_SIZE = 1u << PP_MACRO_PAGE_BITS;
 inline constexpr auto PP_MACRO_DIRECTORY_SIZE =
-    (1u << VINTERN_ID_BITS) >> PP_MACRO_PAGE_BITS;
+    (1u << port::VINTERN_ID_BITS) >> PP_MACRO_PAGE_BITS;
 
 /* ---------------- contexts ---------------- */
 

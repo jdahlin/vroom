@@ -320,7 +320,7 @@ void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
     if (is_kept) {
         cc::ast_builder_symbol_keep(&unit, s);
         cc::ast_builder_symbol_attribute_flags_add(&unit, s,
-                                                   CcAttributeFlagUsed);
+                                                   cc::CcAttributeFlagUsed);
     }
 }
 

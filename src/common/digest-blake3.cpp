@@ -3,6 +3,7 @@
  * computed over 1 MiB chunks and then over the concatenated chunk hashes):
  * four chunks per NEON lane set on aarch64, plain C elsewhere.
  */
+#include <bit>
 #include <array>
 #include "common/digest.h"
 #include "common/fail.h"
@@ -25,21 +26,19 @@ static std::array<const uint32_t, 8> b3_iv = {
     0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19};
 static constexpr int ChunkStart = 1, ChunkEnd = 2, Parent = 4, Root = 8;
 
-static inline uint32_t rotr32(uint32_t x, int r)
+/* the quarter round on the words a, b, c and d of the state */
+static inline void quarter_round(uint32_t *v, int a, int b, int c, int d,
+                                 uint32_t x, uint32_t y)
 {
-    return (x >> r) | (x << (32 - r));
+    v[a] += v[b] + x;
+    v[d] = std::rotr(v[d] ^ v[a], 16);
+    v[c] += v[d];
+    v[b] = std::rotr(v[b] ^ v[c], 12);
+    v[a] += v[b] + y;
+    v[d] = std::rotr(v[d] ^ v[a], 8);
+    v[c] += v[d];
+    v[b] = std::rotr(v[b] ^ v[c], 7);
 }
-#define G(a, b, c, d, x, y)                                                    \
-    do {                                                                       \
-        v[a] += v[b] + (x);                                                    \
-        v[d] = rotr32(v[d] ^ v[a], 16);                                        \
-        v[c] += v[d];                                                          \
-        v[b] = rotr32(v[b] ^ v[c], 12);                                        \
-        v[a] += v[b] + (y);                                                    \
-        v[d] = rotr32(v[d] ^ v[a], 8);                                         \
-        v[c] += v[d];                                                          \
-        v[b] = rotr32(v[b] ^ v[c], 7);                                         \
-    } while (0)
 
 static void b3compress(const uint32_t cv[8], const uint8_t block[64],
                        uint64_t ctr, uint32_t blen, uint32_t flags,
@@ -59,14 +58,14 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
     static std::array<const uint8_t, 16> perm = {2, 6,  3,  10, 7, 0,  4,  13,
                                                  1, 11, 12, 5,  9, 14, 15, 8};
     for (int r = 0; r < 7; r++) {
-        G(0, 4, 8, 12, m[0], m[1]);
-        G(1, 5, 9, 13, m[2], m[3]);
-        G(2, 6, 10, 14, m[4], m[5]);
-        G(3, 7, 11, 15, m[6], m[7]);
-        G(0, 5, 10, 15, m[8], m[9]);
-        G(1, 6, 11, 12, m[10], m[11]);
-        G(2, 7, 8, 13, m[12], m[13]);
-        G(3, 4, 9, 14, m[14], m[15]);
+        quarter_round(v, 0, 4, 8, 12, m[0], m[1]);
+        quarter_round(v, 1, 5, 9, 13, m[2], m[3]);
+        quarter_round(v, 2, 6, 10, 14, m[4], m[5]);
+        quarter_round(v, 3, 7, 11, 15, m[6], m[7]);
+        quarter_round(v, 0, 5, 10, 15, m[8], m[9]);
+        quarter_round(v, 1, 6, 11, 12, m[10], m[11]);
+        quarter_round(v, 2, 7, 8, 13, m[12], m[13]);
+        quarter_round(v, 3, 4, 9, 14, m[14], m[15]);
         if (r < 6) {
             std::array<uint32_t, 16> t;
             for (int i = 0; i < 16; i++)

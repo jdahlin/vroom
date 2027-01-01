@@ -167,7 +167,7 @@ void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 /* flag outputs ("=@cc<cond>"): the condition into the output's register, on
    each way out of the statement before anything changes the flags */
 static void x64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
-                                 const AstAsmStatement *a,
+                                 const cc::AstAsmStatement *a,
                                  const X64AsmOperand *op)
 {
     for (uint32_t k = 0; k < a->nout; k++) {
@@ -203,7 +203,7 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
         context->carry_bit = 0, context->fsetcc_value = 0;
         return;
     }
-    const AstAsmStatement *a = &c->asms[in->a];
+    const cc::AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin, nplus = 0;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     auto *op = VALLOCA(X64AsmOperand, nops + 1);

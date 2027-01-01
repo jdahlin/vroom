@@ -33,6 +33,9 @@
 #include "common/span.h"
 #include "common/vector.h"
 
+namespace lextest
+{
+
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
 {
@@ -219,7 +222,7 @@ static int lextest_core(const char *list, int repetitions)
     } else {
         lex::identifiers_not_interned = 0;
     }
-    int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
+    int pmc = getenv("PMC") && !port::pmc_init(getenv("PMC"));
     uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
     uint64_t h = common::fnv1a_seed;
@@ -227,7 +230,7 @@ static int lextest_core(const char *list, int repetitions)
     for (int r = 0; r < repetitions; r++) {
         toks = 0;
         if (pmc)
-            pmc_read(c0);
+            port::pmc_read(c0);
         v0 = port::performance_now();
         t0 = port::thread_cpu_seconds();
         for (size_t i = 0; i < lextest_paths.size(); i++)
@@ -238,7 +241,7 @@ static int lextest_core(const char *list, int repetitions)
         vbest.ins = std::min(v0.ins, vbest.ins);
         vbest.cyc = std::min(v0.cyc, vbest.cyc);
         if (pmc)
-            pmc_read(c1);
+            port::pmc_read(c1);
         if (t0 < best) {
             best = t0;
             for (int j = 0; j < PmcN; j++)
@@ -261,9 +264,9 @@ static int lextest_core(const char *list, int repetitions)
            static_cast<unsigned long long>(vbest.cyc), repetitions,
            static_cast<unsigned long long>(h));
     if (pmc)
-        for (int j = 0; j < pmc_n; j++)
-            printf("  %-28s %14llu  %8.3f /token  %8.4f /byte\n", pmc_names[j],
-                   static_cast<unsigned long long>(cb[j]),
+        for (int j = 0; j < port::pmc_n; j++)
+            printf("  %-28s %14llu  %8.3f /token  %8.4f /byte\n",
+                   port::pmc_names[j], static_cast<unsigned long long>(cb[j]),
                    static_cast<double>(cb[j]) / toks,
                    static_cast<double>(cb[j]) / bytes);
     return 0;
@@ -354,7 +357,7 @@ static constexpr common::CmdlibOption lextest_options[] = {
      .description = nullptr,
      .attached = false}};
 
-int main(int argc, char **argv)
+static int run(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         port::cmdlib_print_help("Usage: lextest COMMAND [OPTIONS] INPUT...",
@@ -409,4 +412,11 @@ int main(int argc, char **argv)
         stderr,
         "usage: lextest dump FILE... | bench [-j N] LIST | core LIST [REPS]\n");
     return 2;
+}
+
+} // namespace lextest
+
+int main(int argc, char **argv)
+{
+    return lextest::run(argc, argv);
 }

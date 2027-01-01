@@ -1475,7 +1475,7 @@ struct SymbolInfo {
     uint32_t location;       /* token of the declaration */
     uint32_t name_id;        /* the interned identifier (0: unnamed) */
     uint32_t typedef_symbol; /* declared with exactly this typedef's type */
-    const Attrs *attributes;
+    const cc::Attrs *attributes;
     int64_t value;  /* an enumerator's */
     uint32_t align; /* the declared alignment (0: none) */
     /* canonical: the symbol's first declaration (a redeclaration at block
@@ -1570,16 +1570,16 @@ inline uint32_t codegen_label_count(const cc::Unit *c)
 {
     return c->nlabel;
 }
-const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
+const cc::Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
 inline bool codegen_function_is_naked(const cc::Unit *c, uint32_t s)
 {
-    return (codegen_symbol_attributes(c, s)->flags & CcAttributeFlagNaked) != 0;
+    return (codegen_symbol_attributes(c, s)->flags & cc::CcAttributeFlagNaked) != 0;
 }
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
                                                   uint32_t *count)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (!a->catch_count)
         return nullptr;
@@ -1768,7 +1768,7 @@ bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s);
 inline bool codegen_symbol_is_variant_pcs(cc::Unit *c, uint32_t s)
 {
     return (codegen_symbol_attributes(c, s)->flags &
-            CcAttributeFlagVariantPcs) &&
+            cc::CcAttributeFlagVariantPcs) &&
            !target_is_windows(c) && !target_is_darwin(c);
 }
 int codegen_symbol_visibility(
@@ -1965,7 +1965,7 @@ struct A64AsmOperand {
     uint32_t name;
 };
 void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
-                                   const AstAsmStatement *a, uint32_t loc,
+                                   const cc::AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels);
 /* func.c */
@@ -2101,7 +2101,7 @@ uint32_t codegen_recursion_group(
 bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 cc::Unit *c, uint32_t callee,
                                                 uint32_t call);
-bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a);
+bool virbuild_asm_is_crc32q(cc::Unit *c, const cc::AstAsmStatement *a);
 bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir);
 const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
                                                      const cc::Unit *c,

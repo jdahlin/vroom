@@ -239,7 +239,7 @@ void x64_callee_save_use(CodegenContext *e, int r)
 }
 
 void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
-                             const AstAsmStatement *a, uint32_t loc,
+                             const cc::AstAsmStatement *a, uint32_t loc,
                              const X64AsmOperand *op, uint32_t nplus,
                              const uint32_t *labels, uint32_t serial)
 {
@@ -319,7 +319,7 @@ void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
-                        const Label *lb = &c->labels[a->labels[k]];
+                        const cc::Label *lb = &c->labels[a->labels[k]];
 
                         if (port::intern_ents[lb->name].len == len &&
                             !memcmp(port::intern_ents[lb->name].s, p + 1, len))

@@ -307,7 +307,7 @@ static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
         return answer(b, CheckKind::ConstexprBuiltin, name, length) != 0;
     if (builtin_not_of_target(b, name, length))
         return false;
-    int claim = vfold_claim(name, length, 1);
+    int claim = frontend::vfold_claim(name, length, 1);
     if (claim >= 0)
         return claim != 0;
     /* a builtin the front end implements and no evaluator folds */

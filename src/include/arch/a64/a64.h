@@ -73,6 +73,9 @@ inline constexpr int A64oNone = 0, A64oReg = 1, A64oVreg = 2, A64oVelem = 3,
 inline constexpr int A64mOff = 0, A64mPre = 1, A64mPost = 2,
                      A64mReg = 3; /* A64Op.mode */
 
+namespace as
+{
+
 struct A64Op {
     uint8_t kind;
     uint8_t cls;   /* REG/VREG/VELEM/LIST: register class */
@@ -105,11 +108,8 @@ struct A64Fix {
     obj::ElfVal v;
 }; /* type 0 = no fixup */
 
-namespace as
-{
 /* SVE predicate pattern (pow2, vl1 ... all) -> its number, else -1 */
 int sve_pattern(const char *s, size_t n);
-} // namespace as
 
 /* Assemble one instruction.  Returns 0 and sets *out (and *fix) or returns
  * -1 with *err pointing at a static message. */
@@ -277,5 +277,7 @@ constexpr uint32_t a64_adrp(unsigned rd, int64_t pages)
            (static_cast<uint32_t>(pages >> 2) & 0x7ffff) << 5 | rd;
 }
 inline constexpr auto A64_NOP = 0xd503201fu;
+
+} // namespace as
 
 #endif

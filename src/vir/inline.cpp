@@ -352,7 +352,7 @@ class CopiedSlots
   public:
     CopiedSlots(const vir::Function *g, int64_t base)
         : base(static_cast<int64_t>(
-              valign_up(static_cast<uint64_t>(base), place_align))),
+              common::valign_up(static_cast<uint64_t>(base), place_align))),
           end(this->base + slot_places_end(g))
     {
     }
@@ -371,7 +371,7 @@ class CopiedSlots
         if (align > place_align || size > INT32_MAX)
             return INT64_MIN;
         const auto at = static_cast<int64_t>(
-            valign_up(static_cast<uint64_t>(end), std::max(align, 1u)));
+            common::valign_up(static_cast<uint64_t>(end), std::max(align, 1u)));
         end = at + static_cast<int64_t>(size);
         return at;
     }
@@ -1762,7 +1762,7 @@ void slot_places_share(vir::Function *f)
         if (f->slot[k].hint != INT64_MIN)
             lowest = std::min(lowest, f->slot[k].hint);
     lowest = -static_cast<int64_t>(
-        valign_up(static_cast<uint64_t>(-lowest), place_align));
+        common::valign_up(static_cast<uint64_t>(-lowest), place_align));
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].hint != INT64_MIN)
             f->slot[k].hint -= lowest;
@@ -1800,8 +1800,8 @@ void slot_places_pack(vir::Function *f)
         if (hint >= end) { /* overlaps none before it */
             /* (at the same distance from an aligned address) */
             const auto start = static_cast<int64_t>(
-                valign_up(static_cast<uint64_t>(new_end),
-                          static_cast<uint64_t>(place_align)));
+                common::valign_up(static_cast<uint64_t>(new_end),
+                                  static_cast<uint64_t>(place_align)));
             moved = start + hint % place_align - hint;
         }
         slot.hint = hint + moved;

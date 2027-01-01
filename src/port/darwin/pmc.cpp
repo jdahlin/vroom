@@ -139,6 +139,9 @@ void pmc_read(uint64_t v[PmcN])
 #include <stdint.h>
 #include "port/darwin/pmc.h"
 
+namespace port
+{
+
 const char *pmc_names[PmcN] = {"cycles", "instructions"};
 int pmc_n = 2;
 
@@ -152,4 +155,7 @@ void pmc_read(uint64_t v[PmcN])
     for (int i = 0; i < PmcN; i++)
         v[i] = 0;
 }
+
+} // namespace port
+
 #endif

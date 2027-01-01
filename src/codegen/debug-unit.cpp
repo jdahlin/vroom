@@ -489,7 +489,7 @@ static void debug_namespace_close(DebugWriter *w, uint32_t depth)
 /* the source's name of a variable: C++'s identifier where its symbol is mangled */
 static void debug_die_source_name(cc::Unit *c, DebugDie *d, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_name)
         debug_die_text(d, dwarf::DW_AT_name, c->strs[a->debug_name - 1].s,
@@ -501,7 +501,7 @@ static void debug_die_source_name(cc::Unit *c, DebugDie *d, uint32_t s)
 /* the type a debugger is told symbol s has */
 static cc::AstQualifiedType debug_type_of(cc::Unit *c, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_type)
         return a->debug_type;
@@ -512,7 +512,7 @@ static cc::AstQualifiedType debug_type_of(cc::Unit *c, uint32_t s)
    have no types gave it */
 static const cc::Ctype *debug_function_type(cc::Unit *c, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_type &&
         ast_type(c, a->debug_type)->kind == cc::AstTypeKind::Function)
@@ -523,7 +523,7 @@ static const cc::Ctype *debug_function_type(cc::Unit *c, uint32_t s)
 /* the type a debugger is told function s returns */
 static cc::AstQualifiedType debug_result_type(cc::Unit *c, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a->debug_type &&
         ast_type(c, a->debug_type)->kind != cc::AstTypeKind::Function)
@@ -703,7 +703,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
 {
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool function = y.kind == cc::AstSymbolKind::Function;
     int tag_of = dwarf::DW_TAG_variable;
 
@@ -739,7 +739,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
 
         if (!i && y.parameter_count(c)) {
             uint32_t first = y.parameter(c, 0);
-            const Attrs *f = codegen_symbol_attributes(c, first);
+            const cc::Attrs *f = codegen_symbol_attributes(c, first);
 
             object =
                 f->debug_name && !strcmp(c->strs[f->debug_name - 1].s, "this");
@@ -800,7 +800,7 @@ static bool debug_is_defined(cc::Unit *c,
                              uint32_t name)
 {
     for (const DebugMember &member : defined) {
-        const Attrs *a = codegen_symbol_attributes(c, member.symbol);
+        const cc::Attrs *a = codegen_symbol_attributes(c, member.symbol);
         if (a->debug_name &&
             !strcmp(c->strs[a->debug_name - 1].s, c->strs[name - 1].s))
             return true;
@@ -1187,7 +1187,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
         return;
     DebugDie d = debug_die_new(dwarf::DW_TAG_variable, false);
 
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool member = a->debug_class &&
                   (c->types.tags[ast_type(c, a->debug_class)->aux].flags &
                    cc::AstRecordFlagComplete);
@@ -1312,7 +1312,7 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
                                const CodegenDebugFrame *frame)
 {
     SymbolInfo y = SymbolInfo::of(w->c, s, false);
-    const Attrs *a = codegen_symbol_attributes(w->c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(w->c, s);
     DebugDie d = debug_die_new(tag, false);
 
     debug_die_source_name(w->c, &d, s);
@@ -1356,7 +1356,7 @@ static bool debug_is_parameter(const cc::Unit *c, uint32_t function, uint32_t s)
    classes do not list yet */
 static bool debug_is_structor(cc::Unit *c, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     const cc::Tag *r = &c->types.tags[ast_type(c, a->debug_class)->aux];
     const char *name = nullptr;
 
@@ -1619,7 +1619,7 @@ static void debug_abstract_instance_write(DebugWriter *w, uint32_t function)
 {
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
-    const Attrs *a = codegen_symbol_attributes(c, function);
+    const cc::Attrs *a = codegen_symbol_attributes(c, function);
     DebugDie d = debug_die_new(dwarf::DW_TAG_subprogram, false);
 
     if (!c->from_ast_builder) {
@@ -1788,7 +1788,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
 {
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, function, false);
-    const Attrs *a = codegen_symbol_attributes(c, function);
+    const cc::Attrs *a = codegen_symbol_attributes(c, function);
     bool other = c->from_ast_builder;
     uint32_t parameters = 0;
 

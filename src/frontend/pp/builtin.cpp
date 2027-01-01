@@ -223,7 +223,7 @@ static int constexpr_builtin_answer(pp::Context *p, const char *name)
     size_t length = strlen(name);
     int claim = 0;
 
-    claim = vfold_claim(name, length, p->options->cxx != 0);
+    claim = frontend::vfold_claim(name, length, p->options->cxx != 0);
     if (claim >= 0)
         return claim;
     if (pp::builtin_known && pp::builtin_known(name))

@@ -1,6 +1,7 @@
 /*
  * SHA-256 (FIPS 180-4), for Mach-O code signatures.
  */
+#include <bit>
 #include <array>
 #include "common/bytes.h"
 #include "common/digest.h"
@@ -51,7 +52,6 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
     vst1q_u32(h + 4, vaddq_u32(s1, s1_saved));
 }
 #else
-#define ROR(x, n) ((x) >> (n) | (x) << (32 - (n)))
 
 static void sha_block(uint32_t h[8], const uint8_t *p)
 {
@@ -61,24 +61,26 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
                static_cast<uint32_t>(p[4 * i + 1]) << 16 |
                static_cast<uint32_t>(p[4 * i + 2]) << 8 | p[4 * i + 3];
     for (int i = 16; i < 64; i++) {
-        uint32_t s0 = ROR(w[i - 15], 7) ^ ROR(w[i - 15], 18) ^ (w[i - 15] >> 3);
-        uint32_t s1 = ROR(w[i - 2], 17) ^ ROR(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        uint32_t s0 = std::rotr(w[i - 15], 7) ^ std::rotr(w[i - 15], 18) ^
+                      (w[i - 15] >> 3);
+        uint32_t s1 = std::rotr(w[i - 2], 17) ^ std::rotr(w[i - 2], 19) ^
+                      (w[i - 2] >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
     a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6],
     k = h[7];
     for (int i = 0; i < 64; i++) {
-        uint32_t t1 = k + (ROR(e, 6) ^ ROR(e, 11) ^ ROR(e, 25)) +
+        uint32_t t1 = k +
+                      (std::rotr(e, 6) ^ std::rotr(e, 11) ^ std::rotr(e, 25)) +
                       ((e & f) ^ (~e & g)) + sha_k[static_cast<size_t>(i)] +
                       w[static_cast<size_t>(i)];
-        uint32_t t2 = (ROR(a, 2) ^ ROR(a, 13) ^ ROR(a, 22)) +
+        uint32_t t2 = (std::rotr(a, 2) ^ std::rotr(a, 13) ^ std::rotr(a, 22)) +
                       ((a & b) ^ (a & c) ^ (b & c));
         k = g, g = f, f = e, e = d + t1, d = c, c = b, b = a, a = t1 + t2;
     }
     h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e, h[5] += f, h[6] += g,
         h[7] += k;
 }
-#undef ROR
 #endif
 
 void digest_sha256(const void *data, size_t len, uint8_t out[32])
@@ -100,7 +102,7 @@ void digest_sha256(const void *data, size_t len, uint8_t out[32])
         tl = 128;
     }
     uint64_t bits = static_cast<uint64_t>(len) * 8;
-    vbytes_store_u64_be(t.data() + tl - 8, bits);
+    common::vbytes_store_u64_be(t.data() + tl - 8, bits);
     sha_block(h.data(), t.data());
     if (tl == 128)
         sha_block(h.data(), t.data() + 64);

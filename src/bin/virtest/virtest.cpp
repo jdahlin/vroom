@@ -67,6 +67,9 @@
 
 import vir;
 
+namespace virtest
+{
+
 /* the streams of the call in progress (one per thread: run_to) */
 static thread_local FILE *virtest_out = stdout, *virtest_err = stderr;
 
@@ -1964,8 +1967,6 @@ int virtest_interpret(int argc, char **argv, int i)
 
 } // namespace
 
-namespace virtest
-{
 int run(int argc, char **argv)
 {
     return run_to(argc, argv, stdout, stderr);
@@ -2445,4 +2446,5 @@ done:
     free(src);
     return rc;
 }
+
 } // namespace virtest

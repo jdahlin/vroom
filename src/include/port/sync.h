@@ -192,8 +192,10 @@ inline unsigned online_cpus()
 } // namespace port
 
 #define VLOCK_NAME2(a, b) a##b
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): a name made of a line number
 #define VLOCK_NAME(a, b) VLOCK_NAME2(a, b)
 /* VLOCK(mu): the lock is held to the end of the block (a name is made up) */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): declares a lock in its caller
 #define VLOCK(mu)                                                              \
     port::Lock VLOCK_NAME(vlock_, __LINE__)                                    \
     {                                                                          \

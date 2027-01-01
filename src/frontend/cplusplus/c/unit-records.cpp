@@ -103,7 +103,7 @@ template <class Stream> struct UnitRecords {
         }
     }
 
-    void record(Attrs &attributes)
+    void record(cc::Attrs &attributes)
     {
         auto &[x86_features, x86_target, aligned, section, alias, asmname,
                import_module, import_name, export_name, comdat, cleanup,
@@ -164,7 +164,7 @@ template <class Stream> struct UnitRecords {
             record(f[i]);
     }
 
-    void record(Cstr &string)
+    void record(cc::Cstr &string)
     {
         auto &[s, n, esz, kind] = string;
         stream(n, esz, kind);
@@ -179,14 +179,14 @@ template <class Stream> struct UnitRecords {
         }
     }
 
-    void record(Label &label)
+    void record(cc::Label &label)
     {
         auto &[name, loc, defined, shadow, depth, local, addr_taken] = label;
         identifier(name);
         stream(loc, defined, shadow, depth, local, addr_taken);
     }
 
-    void record(AstAsmStatement &statement)
+    void record(cc::AstAsmStatement &statement)
     {
         auto &[tmpl, nout, nin, nclob, nlabel, ops, clob, labels, vol, go, inl,
                extended] = statement;
@@ -347,7 +347,7 @@ template <class Stream> struct UnitRecords {
         uint32_t n = c->nasm;
         if constexpr (Stream::is_reading) {
             n = stream.count(1);
-            if (size_t{n} * sizeof(AstAsmStatement) > size_t{256} << 20)
+            if (size_t{n} * sizeof(cc::AstAsmStatement) > size_t{256} << 20)
                 stream.ok = false;
             c->nasm = n;
         } else {

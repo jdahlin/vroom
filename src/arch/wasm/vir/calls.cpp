@@ -209,7 +209,8 @@ void outside_names_append(cc::Unit *c, common::Buffer *b, uint32_t reference)
 {
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return;
-    const Attrs *a = codegen_symbol_attributes(c, reference_index(reference));
+    const cc::Attrs *a =
+        codegen_symbol_attributes(c, reference_index(reference));
     struct Named {
         const char *directive;
         uint32_t string;

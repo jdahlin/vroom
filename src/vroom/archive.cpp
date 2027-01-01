@@ -247,9 +247,11 @@ static void number_add(Archive &archive, uint64_t value)
     archive.bytes.append_range(common::VspanRange<const uint8_t>(
         bytes.data(), bytes.data() + bytes.size()));
 }
-constexpr auto big32_add = number_add<uint32_t, vbytes_big_<uint32_t>>;
-constexpr auto little32_add = number_add<uint32_t, vbytes_little_<uint32_t>>;
-constexpr auto little16_add = number_add<uint16_t, vbytes_little_<uint16_t>>;
+constexpr auto big32_add = number_add<uint32_t, common::vbytes_big_<uint32_t>>;
+constexpr auto little32_add =
+    number_add<uint32_t, common::vbytes_little_<uint32_t>>;
+constexpr auto little16_add =
+    number_add<uint16_t, common::vbytes_little_<uint16_t>>;
 
 static void header_add(Archive &archive, std::string_view name,
                        const char *mode, uint64_t size, uint32_t time = 0)

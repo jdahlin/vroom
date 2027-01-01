@@ -105,7 +105,7 @@ void layout_record(Context *c, Tag *r, uint32_t pack, const uint32_t *fa,
     }
     r->ualign = alignment;
     common::keep_max(alignment, static_cast<uint32_t>(r->maxalign));
-    r->size = valign_up(record.size, alignment);
+    r->size = common::valign_up(record.size, alignment);
     r->align = alignment;
     if (too_large || r->size >= record_size_limit) {
         report_error(c, r->loc,

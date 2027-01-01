@@ -443,11 +443,11 @@ void version_definitions_write(ld::Context *ctx, uint8_t *vd,
         memcpy(e + 2, &flags, 2);
         memcpy(e + 4, &ndx, 2);
         memcpy(e + 6, &cnt, 2);
-        vbytes_store_u32(e + 8, ld::symbol_name_elf_hash(nm));
-        vbytes_store_u32(e + 12, 20);
-        vbytes_store_u32(e + 16, next);
-        vbytes_store_u32(e + 20, name);
-        vbytes_store_u32(e + 24, 0);
+        common::vbytes_store_u32(e + 8, ld::symbol_name_elf_hash(nm));
+        common::vbytes_store_u32(e + 12, 20);
+        common::vbytes_store_u32(e + 16, next);
+        common::vbytes_store_u32(e + 20, name);
+        common::vbytes_store_u32(e + 24, 0);
     }
 }
 
@@ -497,8 +497,8 @@ void dynamic_sections_write(ld::Context *ctx)
     uint32_t nb = n + 1,
              *bk = static_cast<uint32_t *>(static_cast<void *>(h + 8)),
              *ch = bk + nb;
-    vbytes_store_u32(h, nb);
-    vbytes_store_u32(h + 4, nb);
+    common::vbytes_store_u32(h, nb);
+    common::vbytes_store_u32(h + 4, nb);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t b = ld::symbol_name_elf_hash(
                          ld::global_name(ctx, ctx->dynamic.symbols[i])) %
@@ -509,10 +509,10 @@ void dynamic_sections_write(ld::Context *ctx)
     /* .gnu.hash */
     uint8_t *gh =
         ld::input_section_image_pointer(ctx, ctx->output.gnu_hash_section);
-    vbytes_store_u32(gh, ctx->dynamic.gnu_hash_buckets);
-    vbytes_store_u32(gh + 4, ctx->dynamic.first_hashed_symbol);
-    vbytes_store_u32(gh + 8, ctx->dynamic.gnu_hash_mask_words);
-    vbytes_store_u32(gh + 12, 26);
+    common::vbytes_store_u32(gh, ctx->dynamic.gnu_hash_buckets);
+    common::vbytes_store_u32(gh + 4, ctx->dynamic.first_hashed_symbol);
+    common::vbytes_store_u32(gh + 8, ctx->dynamic.gnu_hash_mask_words);
+    common::vbytes_store_u32(gh + 12, 26);
     auto *bloom = static_cast<uint64_t *>(static_cast<void *>(gh + 16));
     uint32_t *gb = static_cast<uint32_t *>(static_cast<void *>(
                  gh + 16 + ctx->dynamic.gnu_hash_mask_words * 8)),
@@ -554,47 +554,42 @@ void dynamic_sections_write(ld::Context *ctx)
     uint8_t *dy =
         ld::input_section_image_pointer(ctx, ctx->output.dynamic_section);
     uint32_t at = 0;
-#define LD_DYNAMIC_ENTRY_APPEND(tag, v)                                        \
-    do {                                                                       \
-        vbytes_store_u64(dy + 16 * at, (uint64_t)(tag));                       \
-        vbytes_store_u64(dy + 16 * at + 8, (uint64_t)(v));                     \
-        at++;                                                                  \
-    } while (0)
     if (ctx->options.soname)
-        LD_DYNAMIC_ENTRY_APPEND(ld::DtSoname, ctx->dynamic.soname_offset);
+        ld::dynamic_entry_append(dy, &at, ld::DtSoname,
+                                 ctx->dynamic.soname_offset);
     if (ctx->options.rpath) {
         uint64_t tag = 29; /* DT_RUNPATH */
         if (ctx->options.old_dtags)
             tag = 15; /* DT_RPATH */
-        LD_DYNAMIC_ENTRY_APPEND(tag, ctx->dynamic.rpath_offset);
+        ld::dynamic_entry_append(dy, &at, tag, ctx->dynamic.rpath_offset);
     }
     if (ctx->options.bsymbolic)
-        LD_DYNAMIC_ENTRY_APPEND(ld::DtFlags, ld::DfSymbolic);
-    LD_DYNAMIC_ENTRY_APPEND(
-        ld::DtSymtab,
+        ld::dynamic_entry_append(dy, &at, ld::DtFlags, ld::DfSymbolic);
+    ld::dynamic_entry_append(
+        dy, &at, ld::DtSymtab,
         ld::input_section_address(ctx, ctx->output.dynsym_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(ld::DtSyment, sizeof(ld::ElfSymbol));
-    LD_DYNAMIC_ENTRY_APPEND(
-        ld::DtStrtab,
+    ld::dynamic_entry_append(dy, &at, ld::DtSyment, sizeof(ld::ElfSymbol));
+    ld::dynamic_entry_append(
+        dy, &at, ld::DtStrtab,
         ld::input_section_address(ctx, ctx->output.dynstr_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(ld::DtStrsz, ctx->dynamic.strings.size());
-    LD_DYNAMIC_ENTRY_APPEND(
-        DT_GNU_HASH,
+    ld::dynamic_entry_append(dy, &at, ld::DtStrsz, ctx->dynamic.strings.size());
+    ld::dynamic_entry_append(
+        dy, &at, DT_GNU_HASH,
         ld::input_section_address(ctx, ctx->output.gnu_hash_section, 0));
-    LD_DYNAMIC_ENTRY_APPEND(ld::DtHash, ld::input_section_address(
-                                            ctx, ctx->output.hash_section, 0));
+    ld::dynamic_entry_append(
+        dy, &at, ld::DtHash,
+        ld::input_section_address(ctx, ctx->output.hash_section, 0));
     if (ctx->output.versym_section != LD_NONE) {
-        LD_DYNAMIC_ENTRY_APPEND(
-            DT_VERSYM,
+        ld::dynamic_entry_append(
+            dy, &at, DT_VERSYM,
             ld::input_section_address(ctx, ctx->output.versym_section, 0));
-        LD_DYNAMIC_ENTRY_APPEND(
-            DT_VERDEF,
+        ld::dynamic_entry_append(
+            dy, &at, DT_VERDEF,
             ld::input_section_address(ctx, ctx->output.verdef_section, 0));
-        LD_DYNAMIC_ENTRY_APPEND(DT_VERDEFNUM,
-                                ctx->script.version_definition_count + 1);
+        ld::dynamic_entry_append(dy, &at, DT_VERDEFNUM,
+                                 ctx->script.version_definition_count + 1);
     }
-    LD_DYNAMIC_ENTRY_APPEND(ld::DtNull, 0);
-#undef LD_DYNAMIC_ENTRY_APPEND
+    ld::dynamic_entry_append(dy, &at, ld::DtNull, 0);
 }
 
 } // namespace ld

@@ -41,80 +41,80 @@ static int builtin_classify_type(Context *c, AstQualifiedType t)
 
 /* the operation of frontend/builtin-fold.h a builtin node on numbers is, or
    VfoldOp::None */
-static VfoldOp builtin_number_operation(BuiltinId id)
+static frontend::VfoldOp builtin_number_operation(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::Clz:
     case BuiltinId::Clzl:
     case BuiltinId::Clzll:
-        return VfoldOp::Clz;
+        return frontend::VfoldOp::Clz;
     case BuiltinId::Ctz:
     case BuiltinId::Ctzl:
     case BuiltinId::Ctzll:
-        return VfoldOp::Ctz;
+        return frontend::VfoldOp::Ctz;
     case BuiltinId::Ffs:
     case BuiltinId::Ffsl:
     case BuiltinId::Ffsll:
-        return VfoldOp::Ffs;
+        return frontend::VfoldOp::Ffs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountl:
     case BuiltinId::Popcountll:
-        return VfoldOp::Popcount;
+        return frontend::VfoldOp::Popcount;
     case BuiltinId::Parity:
     case BuiltinId::Parityl:
     case BuiltinId::Parityll:
-        return VfoldOp::Parity;
+        return frontend::VfoldOp::Parity;
     case BuiltinId::Clrsb:
     case BuiltinId::Clrsbl:
     case BuiltinId::Clrsbll:
-        return VfoldOp::Clrsb;
+        return frontend::VfoldOp::Clrsb;
     case BuiltinId::Bswap16:
     case BuiltinId::Bswap32:
     case BuiltinId::Bswap64:
-        return VfoldOp::Bswap;
+        return frontend::VfoldOp::Bswap;
     case BuiltinId::Bitreverse8:
     case BuiltinId::Bitreverse16:
     case BuiltinId::Bitreverse32:
     case BuiltinId::Bitreverse64:
-        return VfoldOp::Bitreverse;
+        return frontend::VfoldOp::Bitreverse;
     case BuiltinId::Rotl8:
     case BuiltinId::Rotl16:
     case BuiltinId::Rotl32:
     case BuiltinId::Rotl64:
-        return VfoldOp::RotateLeft;
+        return frontend::VfoldOp::RotateLeft;
     case BuiltinId::Rotr8:
     case BuiltinId::Rotr16:
     case BuiltinId::Rotr32:
     case BuiltinId::Rotr64:
-        return VfoldOp::RotateRight;
+        return frontend::VfoldOp::RotateRight;
     case BuiltinId::Isnan:
-        return VfoldOp::Isnan;
+        return frontend::VfoldOp::Isnan;
     case BuiltinId::Isinf:
-        return VfoldOp::Isinf;
+        return frontend::VfoldOp::Isinf;
     case BuiltinId::IsinfSign:
-        return VfoldOp::IsinfSign;
+        return frontend::VfoldOp::IsinfSign;
     case BuiltinId::Isfinite:
-        return VfoldOp::Isfinite;
+        return frontend::VfoldOp::Isfinite;
     case BuiltinId::Isnormal:
-        return VfoldOp::Isnormal;
+        return frontend::VfoldOp::Isnormal;
     case BuiltinId::Signbit:
-        return VfoldOp::Signbit;
+        return frontend::VfoldOp::Signbit;
     case BuiltinId::Issignaling:
-        return VfoldOp::Issignaling;
+        return frontend::VfoldOp::Issignaling;
     case BuiltinId::Isgreater:
-        return VfoldOp::Isgreater;
+        return frontend::VfoldOp::Isgreater;
     case BuiltinId::Isgreaterequal:
-        return VfoldOp::Isgreaterequal;
+        return frontend::VfoldOp::Isgreaterequal;
     case BuiltinId::Isless:
-        return VfoldOp::Isless;
+        return frontend::VfoldOp::Isless;
     case BuiltinId::Islessequal:
-        return VfoldOp::Islessequal;
+        return frontend::VfoldOp::Islessequal;
     case BuiltinId::Islessgreater:
-        return VfoldOp::Islessgreater;
+        return frontend::VfoldOp::Islessgreater;
     case BuiltinId::Isunordered:
-        return VfoldOp::Isunordered;
+        return frontend::VfoldOp::Isunordered;
     default:
-        return VfoldOp::None;
+        return frontend::VfoldOp::None;
     }
 }
 
@@ -127,7 +127,7 @@ static VfoldOp builtin_number_operation(BuiltinId id)
  */
 bool builtin_is_pure(BuiltinId id)
 {
-    if (builtin_number_operation(id) != VfoldOp::None)
+    if (builtin_number_operation(id) != frontend::VfoldOp::None)
         return true;
     switch (id) {
     case BuiltinId::ClassifyType:
@@ -159,8 +159,9 @@ static U128 value_float_bits(const Value &v, common::FloatFormat format,
 static bool builtin_float_fold(Context *c, const Node *x, Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
-    const VfoldOp operation = builtin_number_operation(x->builtin_id());
-    const bool compares = operation >= VfoldOp::Isgreater;
+    const frontend::VfoldOp operation =
+        builtin_number_operation(x->builtin_id());
+    const bool compares = operation >= frontend::VfoldOp::Isgreater;
     std::array<Value, 2> values{};
     common::FloatFormat format{};
     bool any = false;
@@ -265,7 +266,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         /* clang: an integer constant expression (the kernel's __is_constexpr
            picks __builtin_strlen over __fortify_strlen in static initializers);
            the library strlen("...") only folds (const.c) */
-        return library_string_fold(c, VfoldOp::Strlen, x, v);
+        return library_string_fold(c, frontend::VfoldOp::Strlen, x, v);
     case BuiltinId::HugeVal:
     case BuiltinId::HugeValf:
     case BuiltinId::Inf:
@@ -349,7 +350,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::Clrsbll: {
         unsigned bits = 0;
         U128 u = 0, r = 0;
-        VfoldOp operation = builtin_number_operation(x->builtin_id());
+        frontend::VfoldOp operation = builtin_number_operation(x->builtin_id());
 
         if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Integer)
             return false;
@@ -357,17 +358,18 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         bits = static_cast<unsigned>(type_size(c, at)) * 8;
         u = static_cast<U128>(constant_truncate(c, a.i, type_unsigned(c, at)));
         v->ice = a.ice;
-        if (operation == VfoldOp::RotateLeft ||
-            operation == VfoldOp::RotateRight) {
+        if (operation == frontend::VfoldOp::RotateLeft ||
+            operation == frontend::VfoldOp::RotateRight) {
             Value count{};
 
             if (x->c != 2 || !constant_eval(c, arg[1], &count) ||
                 count.kind != ValueKind::Integer)
                 return false;
-            r = vfold_rotate(u, bits, static_cast<U128>(count.i),
-                             operation == VfoldOp::RotateRight);
+            r = frontend::vfold_rotate(u, bits, static_cast<U128>(count.i),
+                                       operation ==
+                                           frontend::VfoldOp::RotateRight);
             v->ice = v->ice && count.ice;
-        } else if (!vfold_integer(operation, u, bits, &r)) {
+        } else if (!frontend::vfold_integer(operation, u, bits, &r)) {
             return false; /* clz and ctz of 0 are undefined */
         }
         v->i = constant_truncate(c, static_cast<I128>(r), x->ty);

@@ -207,7 +207,7 @@ void ifunc_slot_write(ld::Context *ctx, const ld::DynIfunc &f, uint8_t *data,
                 ld::symbol_section(o, &o->symbols[f.symbol]),
             o->symbols[f.symbol].st_value);
     }
-    vbytes_store_u64(data, 0);
+    common::vbytes_store_u64(data, 0);
     rela->r_offset = slot;
     rela->r_info = ld::dyn_reloc_type(ctx, ld::DynRelocKind::Irelative);
     rela->r_addend = static_cast<int64_t>(resolver);

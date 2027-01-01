@@ -233,8 +233,8 @@ bool x64_target_has_feature(CodegenContext *e, unsigned feature)
     } else {
         fn = e->walk_state->function_symbol;
     }
-    return x86_feature_has(cc::x86_features_get(e->compile_context, fn),
-                           feature);
+    return x64::x86_feature_has(cc::x86_features_get(e->compile_context, fn),
+                                feature);
 }
 
 bool x64_target_has_no_simd(CodegenContext *e)
@@ -373,9 +373,9 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
 {
     cc::Unit *c = e->compile_context;
     X64LoweringContext *context = e->x64_context;
-    AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
+    cc::AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
-    if (preserve == AstPreserve::Nothing)
+    if (preserve == cc::AstPreserve::Nothing)
         return;
     if (context->interrupt)
         codegen_fatal_report(e, c->syms[s].loc,
@@ -387,10 +387,10 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
     for (uint8_t r : general)
         if (!(result >> r & 1))
             context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
-    if (preserve != AstPreserve::All || x64_target_has_no_simd(e))
+    if (preserve != cc::AstPreserve::All || x64_target_has_no_simd(e))
         return;
     context->vector_save_bytes = 16;
-    if (x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))
+    if (x64::x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))
         context->vector_save_bytes = 32;
     for (int r = 0; r < 16; r++)
         if (!(result >> (Xmm0 + r) & 1))
@@ -474,7 +474,7 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
         common::vtext_string_append(b, "\n\t.popsection\n");
     }
     {
-        const Attrs *a = codegen_symbol_attributes(e->compile_context, s);
+        const cc::Attrs *a = codegen_symbol_attributes(e->compile_context, s);
 
         if (a->constructor)
             codegen_constructor_entry_append(e->compile_context, b, s, false);

@@ -491,20 +491,20 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
 {
     const char *d = w.text + 1;
     size_t n = w.length - 1;
-#define AS_DIRECTIVE_IS(x) (n == sizeof(x) - 1 && !memcmp(d, x, sizeof(x) - 1))
+    const std::string_view directive(d, n);
     if (a->is_coff) [[unlikely]] {
         int rc = 0;
         if (as::directive_coff(a, w, p, e, &rc))
             return rc;
     }
     if (a->object->machine == obj::EmX8664) {
-        if (AS_DIRECTIVE_IS("code64"))
+        if (directive == "code64")
             return 0;
-        if (AS_DIRECTIVE_IS("att_syntax")) {
+        if (directive == "att_syntax") {
             a->x64_intel_syntax = false;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("intel_syntax")) {
+        if (directive == "intel_syntax") {
             const char *q = as::whitespace_skip(p, e);
 
             if (e - q < 8 || memcmp(q, "noprefix", 8))
@@ -516,15 +516,15 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
     }
     switch (d[0]) {
     case 'a':
-        if (AS_DIRECTIVE_IS("altmacro")) {
+        if (directive == "altmacro") {
             a->altmacro_mode = 1;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("addrsig")) {
+        if (directive == "addrsig") {
             a->object->has_addrsig = 1;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("addrsig_sym")) {
+        if (directive == "addrsig_sym") {
             as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
@@ -532,31 +532,31 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
                 as::symbol_intern(a, nm.text, nm.length));
             return 0;
         }
-        if (AS_DIRECTIVE_IS("p2align") ||
-            (AS_DIRECTIVE_IS("align") && a->object->machine != obj::EmX8664))
+        if (directive == "p2align" ||
+            (directive == "align" && a->object->machine != obj::EmX8664))
             return as::directive_align(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("align"))
+        if (directive == "align")
             return as::directive_align(a, p, e,
                                        0); /* (x86: a byte count, as .balign) */
-        if (AS_DIRECTIVE_IS("ascii"))
+        if (directive == "ascii")
             return as::directive_ascii(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("asciz"))
+        if (directive == "asciz")
             return as::directive_ascii(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("arch") || AS_DIRECTIVE_IS("arch_extension"))
+        if (directive == "arch" || directive == "arch_extension")
             return 0;
         break;
     case 'b':
-        if (AS_DIRECTIVE_IS("byte"))
+        if (directive == "byte")
             return as::directive_data(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("balign"))
+        if (directive == "balign")
             return as::directive_align(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("balignw"))
+        if (directive == "balignw")
             return as::directive_align_width(a, p, e, 0, 2);
-        if (AS_DIRECTIVE_IS("balignl"))
+        if (directive == "balignl")
             return as::directive_align_width(a, p, e, 0, 4);
-        if (AS_DIRECTIVE_IS("base64"))
+        if (directive == "base64")
             return as::directive_base64(a, p, e);
-        if (AS_DIRECTIVE_IS("bss")) {
+        if (directive == "bss") {
             as::fragment_switch(a, as::section_standard_find(a, ".bss"));
             return 0;
         }
@@ -565,53 +565,53 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         if (n > 4 && !memcmp(d, "cfi_", 4))
             return as::directive_cfi(a, VCC_LITERAL(as::Text, d, (uint32_t)n),
                                      p, e);
-        if (AS_DIRECTIVE_IS("comm"))
+        if (directive == "comm")
             return as::directive_comm(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("cpu"))
+        if (directive == "cpu")
             return 0;
         break;
     case 'd':
-        if (AS_DIRECTIVE_IS("data")) {
+        if (directive == "data") {
             as::fragment_switch(a, as::section_standard_find(a, ".data"));
             return 0;
         }
-        if (AS_DIRECTIVE_IS("double") || AS_DIRECTIVE_IS("dc.d"))
+        if (directive == "double" || directive == "dc.d")
             return as::directive_float(a, p, e, 8);
-        if (AS_DIRECTIVE_IS("dc.s"))
+        if (directive == "dc.s")
             return as::directive_float(a, p, e, 4);
-        if (AS_DIRECTIVE_IS("dc.b"))
+        if (directive == "dc.b")
             return as::directive_data(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("dc") || AS_DIRECTIVE_IS("dc.w"))
+        if (directive == "dc" || directive == "dc.w")
             return as::directive_data(a, p, e, 2);
-        if (AS_DIRECTIVE_IS("dc.l"))
+        if (directive == "dc.l")
             return as::directive_data(a, p, e, 4);
-        if (AS_DIRECTIVE_IS("dc.a"))
+        if (directive == "dc.a")
             return as::directive_data(a, p, e, 8);
         break;
     case 'e':
-        if (AS_DIRECTIVE_IS("equ"))
+        if (directive == "equ")
             goto set;
-        if (AS_DIRECTIVE_IS("end")) {
+        if (directive == "end") {
             a->end_seen = 1;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("error")) {
+        if (directive == "error") {
             as::Text t = as::text_trim(p, e);
             return as::error_report(a, "%.*s", static_cast<int>(t.length),
                                     t.text);
         }
-        if (AS_DIRECTIVE_IS("exitm"))
+        if (directive == "exitm")
             return as::directive_exitm(a);
-        if (AS_DIRECTIVE_IS("extern"))
+        if (directive == "extern")
             return 0;
-        if (AS_DIRECTIVE_IS("endm") || AS_DIRECTIVE_IS("endmacro"))
+        if (directive == "endm" || directive == "endmacro")
             return as::error_report(
                 a, "unexpected '%.*s' in file, no current macro definition",
                 static_cast<int>(w.length), w.text);
-        if (AS_DIRECTIVE_IS("endr"))
+        if (directive == "endr")
             return as::error_report(
                 a, "unexpected '.endr' directive, no current .rept");
-        if (AS_DIRECTIVE_IS("equiv")) {
+        if (directive == "equiv") {
             as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
@@ -626,12 +626,12 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'f':
-        if (AS_DIRECTIVE_IS("fill"))
+        if (directive == "fill")
             return as::directive_fill(a, p, e);
-        if (AS_DIRECTIVE_IS("float"))
+        if (directive == "float")
             return as::directive_float(a, p, e, 4);
-        if (AS_DIRECTIVE_IS(
-                "file")) { /* .file "name": an STT_FILE symbol; .file N ...: DWARF */
+        if (directive ==
+            "file") { /* .file "name": an STT_FILE symbol; .file N ...: DWARF */
             p = as::whitespace_skip(p, e);
             if (p < e && as::char_is_digit(static_cast<unsigned char>(*p)))
                 return as::directive_file(a, p, e);
@@ -652,30 +652,30 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'g':
-        if (AS_DIRECTIVE_IS("globl") || AS_DIRECTIVE_IS("global"))
+        if (directive == "globl" || directive == "global")
             return as::directive_symbol_attribute(a, p, e, 'g');
 
         break;
     case 'h':
-        if (AS_DIRECTIVE_IS("hword") || AS_DIRECTIVE_IS("half"))
+        if (directive == "hword" || directive == "half")
             return as::directive_data(a, p, e, 2);
-        if (AS_DIRECTIVE_IS("hidden"))
+        if (directive == "hidden")
             return as::directive_symbol_attribute(a, p, e, 'h');
         break;
     case 'i':
-        if (AS_DIRECTIVE_IS("inst"))
+        if (directive == "inst")
             return as::directive_inst(a, p, e);
-        if (AS_DIRECTIVE_IS("int"))
+        if (directive == "int")
             return as::directive_data(a, p, e, 4);
-        if (AS_DIRECTIVE_IS("incbin"))
+        if (directive == "incbin")
             return as::directive_incbin(a, p, e);
-        if (AS_DIRECTIVE_IS("irp"))
+        if (directive == "irp")
             return as::directive_irp(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("irpc"))
+        if (directive == "irpc")
             return as::directive_irp(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("internal"))
+        if (directive == "internal")
             return as::directive_symbol_attribute(a, p, e, 'i');
-        if (AS_DIRECTIVE_IS("ident")) {
+        if (directive == "ident") {
             std::array<char, 4096> buf;
             size_t k = 0;
             if (static_cast<size_t>(e - p) > sizeof buf)
@@ -695,41 +695,41 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'l':
-        if (AS_DIRECTIVE_IS("loc"))
+        if (directive == "loc")
             return as::directive_loc(a, p, e);
-        if (AS_DIRECTIVE_IS("loc_mark_labels"))
+        if (directive == "loc_mark_labels")
             return 0;
-        if (AS_DIRECTIVE_IS("lcomm"))
+        if (directive == "lcomm")
             return as::directive_comm(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("long"))
+        if (directive == "long")
             return as::directive_data(a, p, e, 4);
-        if (AS_DIRECTIVE_IS("local"))
+        if (directive == "local")
             return as::directive_symbol_attribute(a, p, e, 'l');
-        if (AS_DIRECTIVE_IS("ltorg") || AS_DIRECTIVE_IS("pool"))
+        if (directive == "ltorg" || directive == "pool")
             return as::a64_as_pools_ltorg(a);
         break;
     case 'm':
-        if (AS_DIRECTIVE_IS("macro"))
+        if (directive == "macro")
             return as::directive_macro(a, p, e);
         break;
     case 'n':
-        if (AS_DIRECTIVE_IS("noaltmacro")) {
+        if (directive == "noaltmacro") {
             a->altmacro_mode = 0;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("no_dead_strip"))
+        if (directive == "no_dead_strip")
             return as::directive_symbol_attribute(a, p, e, 'n');
         break;
     case 'o':
-        if (AS_DIRECTIVE_IS("org"))
+        if (directive == "org")
             return as::directive_org(a, p, e);
-        if (AS_DIRECTIVE_IS("octa"))
+        if (directive == "octa")
             return as::directive_octa(a, p, e);
         break;
     case 'p':
-        if (AS_DIRECTIVE_IS("pushsection"))
+        if (directive == "pushsection")
             return as::directive_section(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("popsection")) {
+        if (directive == "popsection") {
             if (!a->section_stack_count)
                 return as::error_report(
                     a, ".popsection without corresponding .pushsection");
@@ -743,9 +743,9 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
                 a, a->section_stack[a->section_stack_count].prev);
             return 0;
         }
-        if (AS_DIRECTIVE_IS("prefalign"))
+        if (directive == "prefalign")
             return as::directive_prefalign(a, p, e);
-        if (AS_DIRECTIVE_IS("previous")) {
+        if (directive == "previous") {
             a->fragment_previous = as::fragment_latest(a, a->fragment_previous);
             uint32_t t = a->fragment_current;
             if (a->fragment_previous != t)
@@ -754,17 +754,17 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             a->fragment_previous = t;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("p2align"))
+        if (directive == "p2align")
             return as::directive_align(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("p2alignw"))
+        if (directive == "p2alignw")
             return as::directive_align_width(a, p, e, 1, 2);
-        if (AS_DIRECTIVE_IS("p2alignl"))
+        if (directive == "p2alignl")
             return as::directive_align_width(a, p, e, 1, 4);
-        if (AS_DIRECTIVE_IS("protected"))
+        if (directive == "protected")
             return as::directive_symbol_attribute(a, p, e, 'p');
-        if (AS_DIRECTIVE_IS("purgem"))
+        if (directive == "purgem")
             return as::directive_purgem(a, p, e);
-        if (AS_DIRECTIVE_IS("print")) {
+        if (directive == "print") {
             std::array<char, 4096> buf;
             size_t k = 0;
             if (static_cast<size_t>(e - p) > sizeof buf)
@@ -777,43 +777,43 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'q':
-        if (AS_DIRECTIVE_IS("quad"))
+        if (directive == "quad")
             return as::directive_data(a, p, e, 8);
         break;
     case 'r':
-        if (AS_DIRECTIVE_IS("rept") || AS_DIRECTIVE_IS("rep"))
+        if (directive == "rept" || directive == "rep")
             return as::directive_rept(a, p, e);
-        if (AS_DIRECTIVE_IS("reloc"))
+        if (directive == "reloc")
             return as::directive_reloc(a, p, e);
-        if (AS_DIRECTIVE_IS("rodata")) {
+        if (directive == "rodata") {
             as::fragment_switch(a, as::section_standard_find(a, ".rodata"));
             return 0;
         }
         break;
     case 's':
-        if (AS_DIRECTIVE_IS("section"))
+        if (directive == "section")
             return as::directive_section(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("set"))
+        if (directive == "set")
             goto set;
-        if (AS_DIRECTIVE_IS("size"))
+        if (directive == "size")
             return as::directive_size(a, p, e);
-        if (AS_DIRECTIVE_IS("subsections_via_symbols")) {
+        if (directive == "subsections_via_symbols") {
             a->object->macho_subsections = true;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("symver"))
+        if (directive == "symver")
             return as::directive_symver(a, p, e);
-        if (AS_DIRECTIVE_IS("sleb128"))
+        if (directive == "sleb128")
             return as::directive_leb128(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("short"))
+        if (directive == "short")
             return as::directive_data(a, p, e, 2);
-        if (AS_DIRECTIVE_IS("single"))
+        if (directive == "single")
             return as::directive_float(a, p, e, 4);
-        if (AS_DIRECTIVE_IS("space") || AS_DIRECTIVE_IS("skip"))
+        if (directive == "space" || directive == "skip")
             return as::directive_space(a, p, e);
-        if (AS_DIRECTIVE_IS("string"))
+        if (directive == "string")
             return as::directive_ascii(a, p, e, 1);
-        if (AS_DIRECTIVE_IS("subsection")) {
+        if (directive == "subsection") {
             int64_t sub = 0;
             if (as::whitespace_skip(p, e) < e &&
                 as::expression_absolute_parse(a, &p, e, &sub))
@@ -827,8 +827,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 't':
-        if (AS_DIRECTIVE_IS(
-                "tlsdesccall")) { /* R_AARCH64_TLSDESC_CALL on the next instruction */
+        if (directive ==
+            "tlsdesccall") { /* R_AARCH64_TLSDESC_CALL on the next instruction */
             as::Value v;
             if (as::expression_value_parse(a, &p, e, &v))
                 return -1;
@@ -839,17 +839,17 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
                 obj::elf_symp(a->object, v.add)->type = obj::SttTls;
             return 0;
         }
-        if (AS_DIRECTIVE_IS("text")) {
+        if (directive == "text") {
             as::fragment_switch(a, as::section_standard_find(a, ".text"));
             return 0;
         }
-        if (AS_DIRECTIVE_IS("type"))
+        if (directive == "type")
             return as::directive_type(a, p, e);
         break;
     case 'u':
-        if (AS_DIRECTIVE_IS("uleb128"))
+        if (directive == "uleb128")
             return as::directive_leb128(a, p, e, 0);
-        if (AS_DIRECTIVE_IS("unreq")) {
+        if (directive == "unreq") {
             as::Text nm = as::text_first_word(p, e);
             uint32_t i = as::alias_find(a, nm.text, nm.length);
             if (i == common::no_index)
@@ -863,9 +863,9 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'v':
-        if (AS_DIRECTIVE_IS("value") && a->object->machine == obj::EmX8664)
+        if (directive == "value" && a->object->machine == obj::EmX8664)
             return as::directive_data(a, p, e, 2);
-        if (AS_DIRECTIVE_IS("variant_pcs")) { /* STO_AARCH64_VARIANT_PCS */
+        if (directive == "variant_pcs") { /* STO_AARCH64_VARIANT_PCS */
             as::Text nm{};
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
@@ -876,7 +876,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'w':
-        if (AS_DIRECTIVE_IS("weakref")) { /* .weakref alias, target */
+        if (directive == "weakref") { /* .weakref alias, target */
             as::Text al{}, tg{};
             if (as::name_parse(a, &p, e, &al))
                 return -1;
@@ -891,7 +891,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             a->symvers.push_back({.orig = ya, .ver = yt, .rm = 2});
             return 0;
         }
-        if (AS_DIRECTIVE_IS("word")) {
+        if (directive == "word") {
             int size_2 = 0;
             if (a->object->machine == obj::EmX8664) {
                 size_2 = 2;
@@ -900,9 +900,9 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             }
             return as::directive_data(a, p, e, size_2);
         } /* (x86: 2 bytes, as GNU as) */
-        if (AS_DIRECTIVE_IS("weak"))
+        if (directive == "weak")
             return as::directive_symbol_attribute(a, p, e, 'w');
-        if (AS_DIRECTIVE_IS("warning")) {
+        if (directive == "warning") {
             as::Text t = as::text_trim(p, e);
             std::array<char, 4096> buf;
             size_t k = 0;
@@ -926,23 +926,23 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
         }
         break;
     case 'x':
-        if (AS_DIRECTIVE_IS("xword"))
+        if (directive == "xword")
             return as::directive_data(a, p, e, 8);
         break;
     case 'z':
-        if (AS_DIRECTIVE_IS("zero"))
+        if (directive == "zero")
             return as::directive_space(a, p, e);
         break;
     case '2':
-        if (AS_DIRECTIVE_IS("2byte"))
+        if (directive == "2byte")
             return as::directive_data(a, p, e, 2);
         break;
     case '4':
-        if (AS_DIRECTIVE_IS("4byte"))
+        if (directive == "4byte")
             return as::directive_data(a, p, e, 4);
         break;
     case '8':
-        if (AS_DIRECTIVE_IS("8byte"))
+        if (directive == "8byte")
             return as::directive_data(a, p, e, 8);
         break;
     }

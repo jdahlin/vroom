@@ -20,7 +20,7 @@ namespace cc
 {
 
 /* after the attribute list a, in a statement: musttail applies to the return statement that follows */
-void musttail_attribute_note(Context *c, const Attrs *a)
+void musttail_attribute_note(Context *c, const cc::Attrs *a)
 {
     if (!a->musttail)
         return;

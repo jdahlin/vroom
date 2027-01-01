@@ -65,8 +65,8 @@ FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
                     .bias = 16383,
                     .maximum = "1.18973149535723176508575932662800702E+4932",
                     .minimum = "6.47517511943802511092443895822764655E-4966"};
-        if (b.long_double_fraction_bits == VSOFTFLOAT_X87_80)
-            return {.fraction_bits = VSOFTFLOAT_X87_80,
+        if (b.long_double_fraction_bits == common::VSOFTFLOAT_X87_80)
+            return {.fraction_bits = common::VSOFTFLOAT_X87_80,
                     .maximum_exponent = 0x7FFF,
                     .bias = 16383,
                     .maximum = "1.18973149535723176502E+4932",
@@ -117,7 +117,7 @@ common::UInt128 round_to_format_exactly(const char *s, size_t n,
     /* (binary128's exponents are those of x87's and binary128's own values:
        the parse rounded once, subnormals too, and the result is binary128's
        layout) */
-    if (f.fraction_bits == 112 || f.fraction_bits == VSOFTFLOAT_X87_80)
+    if (f.fraction_bits == 112 || f.fraction_bits == common::VSOFTFLOAT_X87_80)
         return wide;
     int exponent =
         static_cast<int>((wide >> 112) & 0x7FFF) - 16383; /* unbiased */
@@ -223,7 +223,7 @@ void Lexer::convert_floating_point_literal(const lex::NumberSpelling &a,
         round_to_format(rounded_literals, significand_and_exponent, n, f);
     /* the literal has no sign: its bits are its magnitude */
     int exponent_at = f.fraction_bits;
-    if (f.fraction_bits == VSOFTFLOAT_X87_80)
+    if (f.fraction_bits == common::VSOFTFLOAT_X87_80)
         exponent_at = 112;
     common::UInt128 infinity = static_cast<common::UInt128>(f.maximum_exponent)
                                << exponent_at;

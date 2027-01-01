@@ -28,7 +28,7 @@ void input_section_write(void *arg, size_t j)
     case ld::LdSectionKindNormal:
         memcpy(dst, is->data, is->size);
         if (is->eh_frame_cie_piece) /* an FDE's CIE pointer: from the field to its CIE */
-            vbytes_store_u32(
+            common::vbytes_store_u32(
                 dst + 4,
                 static_cast<uint32_t>(ld::input_section_address(ctx, si, 4) -
                                       ld::input_section_address(
@@ -64,7 +64,7 @@ void input_section_write(void *arg, size_t j)
             uint64_t s = ld::a64_ld_thunk_destination(ctx, t),
                      p = ld::a64_ld_thunk_address(ctx, t);
             if (!ctx->relocations.thunks[t].is_long) {
-                vbytes_store_u32(
+                common::vbytes_store_u32(
                     b, 0x14000000 |
                            static_cast<uint32_t>(((s - p) & 0x0ffffffc) >> 2));
                 continue;
@@ -74,10 +74,10 @@ void input_section_write(void *arg, size_t j)
             uint32_t adrp =
                 0x90000010 | static_cast<uint32_t>((imm & 3) << 29 |
                                                    ((imm >> 2) & 0x7ffff) << 5);
-            vbytes_store_u32(b, adrp);
-            vbytes_store_u32(b + 4, 0x91000210 |
-                                        static_cast<uint32_t>(s & 0xfff) << 10);
-            vbytes_store_u32(b + 8, 0xd61f0200);
+            common::vbytes_store_u32(b, adrp);
+            common::vbytes_store_u32(
+                b + 4, 0x91000210 | static_cast<uint32_t>(s & 0xfff) << 10);
+            common::vbytes_store_u32(b + 8, 0xd61f0200);
         }
         break;
     }
@@ -110,7 +110,7 @@ void input_section_write(void *arg, size_t j)
                                  !ld::got_slot_is_symbolic(ctx, g);
             if (own_tls)
                 v -= ctx->layout.tls_start;
-            vbytes_store_u64(dst + 8 * k, own_tls ? 0 : v);
+            common::vbytes_store_u64(dst + 8 * k, own_tls ? 0 : v);
             if (ld::got_slot_is_symbolic(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
                 auto kind = ld::DynRelocKind::GlobDat;
@@ -156,7 +156,7 @@ void input_section_write(void *arg, size_t j)
                 ctx->dyn.shlib && !abs && (y->st_info & 15) == ld::SttTls;
             if (own_tls)
                 v -= ctx->layout.tls_start;
-            vbytes_store_u64(dst + at, own_tls ? 0 : v);
+            common::vbytes_store_u64(dst + at, own_tls ? 0 : v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
                 dyn[nd].r_info = ld::dyn_reloc_type(
@@ -175,7 +175,7 @@ void input_section_write(void *arg, size_t j)
             uint32_t dynsym = 0;
             bool symbolic = false;
 
-            vbytes_store_u64(dst + at, 0);
+            common::vbytes_store_u64(dst + at, 0);
             if (e.global != LD_NONE) {
                 symbolic = ld::tls_pair_is_symbolic(ctx, e.global);
                 dynsym = ctx->symbols.globals[e.global].dynamic_index;
@@ -202,7 +202,7 @@ void input_section_write(void *arg, size_t j)
                     static_cast<uint64_t>(dynsym) << 32 |
                     ld::dyn_reloc_type(ctx, ld::DynRelocKind::TlsDesc);
                 dyn[nd++].r_addend = static_cast<int64_t>(offset);
-                vbytes_store_u64(dst + at + 8, 0);
+                common::vbytes_store_u64(dst + at + 8, 0);
                 continue;
             }
             dyn[nd].r_info = static_cast<uint64_t>(dynsym) << 32 |
@@ -214,17 +214,17 @@ void input_section_write(void *arg, size_t j)
                     static_cast<uint64_t>(dynsym) << 32 |
                     ld::dyn_reloc_type(ctx, ld::DynRelocKind::DtpOff);
                 dyn[nd++].r_addend = 0;
-                vbytes_store_u64(dst + at + 8, 0);
+                common::vbytes_store_u64(dst + at + 8, 0);
             } else {
-                vbytes_store_u64(dst + at + 8, offset);
+                common::vbytes_store_u64(dst + at + 8, offset);
             }
         }
         break;
     }
     case ld::LdSectionKindBuildId:
-        vbytes_store_u32(dst, 4);
-        vbytes_store_u32(dst + 4, static_cast<uint32_t>(is->size) - 16);
-        vbytes_store_u32(dst + 8, 3);
+        common::vbytes_store_u32(dst, 4);
+        common::vbytes_store_u32(dst + 4, static_cast<uint32_t>(is->size) - 16);
+        common::vbytes_store_u32(dst + 8, 3);
         memcpy(dst + 12, "GNU", 4);
         break;
     default:

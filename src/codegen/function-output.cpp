@@ -52,7 +52,7 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool global =
         y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
     /* vague linkage (an inline function, a template's, a selectany
@@ -141,7 +141,7 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
    is given (ast_builder_symbol_comdat) */
 static void comdat_signature_append(cc::Unit *c, common::Buffer *b, uint32_t s)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     if (a->comdat)
         common::vtext_string_append(b, c->strs[a->comdat - 1].s);
     else
@@ -205,7 +205,7 @@ void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
         common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"");
         /* (dropped with the function: the table's words are relocations
            against its section) */
-        const Attrs *a = codegen_symbol_attributes(c, s);
+        const cc::Attrs *a = codegen_symbol_attributes(c, s);
         if (a->comdat) {
             common::buffer_format_append(b, ",associative,\"%s\"",
                                          c->strs[a->comdat - 1].s);
@@ -307,7 +307,7 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool global =
         y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
 
@@ -322,7 +322,7 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
     }
     /* [ext:gnu_attributes] used and retain: the linker keeps the section and
        the symbol, as clang (Emscripten's EM_JS is such an array) */
-    if (a->used || (a->flags & CcAttributeFlagRetain)) {
+    if (a->used || (a->flags & cc::CcAttributeFlagRetain)) {
         section_retain(b, directive);
         common::vtext_string_append(b, "\t.no_dead_strip\t");
         codegen_symbol_name_append(c, b, s);
@@ -365,7 +365,7 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
 {
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     bool global =
         y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
     if (target_is_wasm(c)) {
@@ -387,8 +387,8 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
        keeps, as clang */
     bool retained =
         !target_is_windows(c) && !target_is_darwin(c) &&
-        ((a->flags & CcAttributeFlagRetain) ||
-         ((a->flags & CcAttributeFlagUsed) && (c->o->sections & 4)));
+        ((a->flags & cc::CcAttributeFlagRetain) ||
+         ((a->flags & cc::CcAttributeFlagUsed) && (c->o->sections & 4)));
     size_t directive = b->n;
 
     if (target_is_windows(c)) {
@@ -597,7 +597,7 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
 static void wasm_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                           uint32_t s, bool fini)
 {
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
     const bool is_32 = c->o->target == pp::PpWasm32;
     const char *type = "i64", *word = "\t.quad\t";
     int alignment = 3;
@@ -648,7 +648,7 @@ void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
         wasm_constructor_entry_append(c, b, s, fini);
         return;
     }
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Attrs *a = codegen_symbol_attributes(c, s);
 
     if (target_is_darwin(c))
         return; /* (a64_darwin_start_table_append's, of the whole unit) */

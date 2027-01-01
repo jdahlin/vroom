@@ -120,7 +120,7 @@ using LocalArray = common::Owned<
 inline constexpr auto CC_DIRECTORY_BITS = 11;
 inline constexpr uint32_t CC_DIRECTORY_PAGE = 1u << CC_DIRECTORY_BITS;
 inline constexpr uint32_t CC_DIRECTORY_COUNT =
-    (1u << VINTERN_ID_BITS) >> CC_DIRECTORY_BITS;
+    (1u << port::VINTERN_ID_BITS) >> CC_DIRECTORY_BITS;
 
 namespace cc
 {
@@ -285,7 +285,7 @@ struct Context : Unit {
 
     /* the types by content; a function type, whose key has its parameters, is
        in its own */
-    HeapIndex type_index, function_type_index;
+    cc::HeapIndex type_index, function_type_index;
     uint32_t *
         ptrc; /* qty -> type index of a pointer to it (a cache, checked on use) */
     uint32_t
@@ -344,7 +344,7 @@ struct Context : Unit {
         nenable; /* pp's "#pragma diagnostic warning|error" count (ext_off holds while 0) */
     int in_extension; /* in what an __extension__ is before: no extension warnings */
     int bcp; /* in __builtin_constant_p's argument: unevaluated, but its names are used */
-    Attrs pend;            /* attributes before a block-scope declaration */
+    cc::Attrs pend;            /* attributes before a block-scope declaration */
     uint32_t musttail_loc; /* musttail before the return statement to come */
     bool in_musttail;      /* its operand: calls are not turned into builtins */
     int in_struct;         /* parsing a struct/union body */
@@ -525,7 +525,7 @@ inline const Node *node_at(const Unit *c, uint32_t i)
     return &c->nodes[i];
 }
 /* a symbol's attributes, null when it has none */
-inline const Attrs *symbol_attributes(const Context *c, const Sym *y)
+inline const cc::Attrs *symbol_attributes(const Context *c, const Sym *y)
 {
     if (!y->attrs)
         return {};
@@ -653,7 +653,7 @@ struct DeclarationSpecifiers {
     uint16_t sckw; /* the storage-class keyword, if any */
     uint32_t sgnloc, longloc,
         baseloc; /* signed/unsigned, the first long, short: for clang's errors */
-    Attrs at;
+    cc::Attrs at;
     uint32_t align; /* alignas */
     uint32_t loc;
     uint32_t tagdecl;  /* struct/union/enum defined or declared here: its tag */
@@ -679,7 +679,7 @@ struct DeclaratorOperation {
 
 struct Declarator {
     uint32_t name, loc;
-    Attrs at;
+    cc::Attrs at;
     uint32_t psyms,
         npsyms; /* the outermost function declarator's parameter syms (list) */
     uint32_t plb, ple; /* ... its parameter list: first token, the ')' */
@@ -949,7 +949,7 @@ uint32_t node_new(Context *c, AstNodeKind op, AstQualifiedType ty,
 inline void node_span_set(Context *c, uint32_t n, uint32_t b);
 diag::Span node_range(Context *c, uint32_t n);
 /* musttail.cpp */
-void musttail_attribute_note(Context *c, const Attrs *a);
+void musttail_attribute_note(Context *c, const cc::Attrs *a);
 void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
                            uint32_t attribute_loc);
 diag::Span node_range_bare(Context *c,
@@ -996,7 +996,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v);
 common::FloatFormat constant_float_format(Context *c, AstQualifiedType t);
 /* a number in binary128 */
 U128 constant_float128_get(const Value *v, bool sgn);
-bool library_string_fold(Context *c, VfoldOp op, const Node *x, Value *v);
+bool library_string_fold(Context *c, frontend::VfoldOp op, const Node *x, Value *v);
 bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
                              AstQualifiedType to);
 uint32_t bit_cast_build(Context *c, uint32_t loc);
@@ -1022,9 +1022,9 @@ bool constexpr_type_is_valid(Context *c, AstQualifiedType t);
 bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
                               uint32_t *bad);
 void deprecated_use_report(Context *c, uint32_t loc, uint32_t name,
-                           const Attrs *a, uint32_t dloc);
-void tag_deprecate(Context *c, uint32_t ti, const Attrs *a);
-uint32_t attribute_new(Context *c, const Attrs *a);
+                           const cc::Attrs *a, uint32_t dloc);
+void tag_deprecate(Context *c, uint32_t ti, const cc::Attrs *a);
+uint32_t attribute_new(Context *c, const cc::Attrs *a);
 void unused_result_check(Context *c, uint32_t e, bool last);
 uint32_t expression_location(Context *c, uint32_t n);
 AstQualifiedType node_promoted_type(Context *c, uint32_t n);
@@ -1229,12 +1229,12 @@ uint32_t token_skip_balanced(Context *c);
 uint32_t attribute_string_parse(Context *c, uint32_t attr);
 /* Void: no kind of that mode */
 AstQualifiedType attribute_mode_apply(Context *c, AstQualifiedType t,
-                                      const Attrs *at);
+                                      const cc::Attrs *at);
 inline bool token_at_attribute(Context *c);
 inline bool token_at_standard_attribute(Context *c);
-VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a);
-inline void attribute_list_parse(Context *c, Attrs *a);
-inline bool attribute_is_empty(const Attrs *a);
+VNOINLINE void attribute_list_parse_slow(Context *c, cc::Attrs *a);
+inline void attribute_list_parse(Context *c, cc::Attrs *a);
+inline bool attribute_is_empty(const cc::Attrs *a);
 /* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
    LLP64 for Windows (long 4 bytes, pointers 8: size_t is unsigned long long) */
 inline bool target_is_ilp32(const Unit *c)
@@ -1284,7 +1284,7 @@ inline bool target_is_windows(const Unit *c)
 {
     return pp::target_is_windows(c->o->target);
 }
-void attribute_merge(Attrs *to, const Attrs *from);
+void attribute_merge(cc::Attrs *to, const cc::Attrs *from);
 /* flow-warnings.cpp: -Wreturn-type, -Winvalid-noreturn, -Wuninitialized */
 void flow_warn(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
                uint32_t first_label, bool returns_value);
@@ -1295,10 +1295,10 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                   const AstQualifiedType *aty, const uint32_t *atd,
                   uint32_t nargs);
 void typo_c23_word_help(Context *c, diag::Record *d, uint32_t id);
-uint32_t asm_label_parse(Context *c, Attrs *a);
+uint32_t asm_label_parse(Context *c, cc::Attrs *a);
 bool asm_register_name_is_known(Context *c, const char *s);
 uint32_t asm_register_word(Context *c, uint32_t word);
-void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
+void x86_target_attribute_parse(Context *c, cc::Attrs *a, uint32_t str,
                                 uint32_t loc);
 /* declspec.c */
 void declaration_specifiers_unknown_type_report(Context *c,
@@ -1322,11 +1322,11 @@ AstQualifiedType type_name_parse(Context *c);
 /* record-parse.c */
 extern thread_local constinit RecordScratch record_scratch_thread;
 VNOINLINE void record_body_parse(Context *c, uint32_t ti);
-void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc);
+void enum_body_parse(Context *c, uint32_t ti, cc::Attrs *after, uint32_t loc);
 /* init.c */
 uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st);
 /* decl.c */
-void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a);
+void attribute_apply_symbol(Context *c, Sym *s, const cc::Attrs *a);
 uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc);
 bool library_builtin_is_known(const char *n);
 const char *library_builtin_signature(const char *n);
@@ -1423,7 +1423,7 @@ inline int float_precision_bits(Context *c, AstQualifiedType t)
         c->types.ty[ast_type_index(t)].size == 8)
         return 52;
     return target_is_x86_64(c) && type_kind(c, t) == AstTypeKind::LongDouble
-               ? VSOFTFLOAT_X87_80
+               ? common::VSOFTFLOAT_X87_80
                : 112;
 }
 /* the binary128 bits of a 16-byte long double constant: the two pool slots after its double */
@@ -1690,7 +1690,7 @@ inline bool token_at_standard_attribute(Context *c)
 }
 
 /* most declarators have none: keep the check inline */
-inline void attribute_list_parse(Context *c, Attrs *a)
+inline void attribute_list_parse(Context *c, cc::Attrs *a)
 {
     if (token_at_attribute(c) || token_at_standard_attribute(c))
         attribute_list_parse_slow(c, a);
@@ -1714,14 +1714,14 @@ inline uint32_t typedef_sugar_declared(Context *c, uint32_t td,
     return 0;
 }
 
-inline bool attribute_is_empty(const Attrs *a)
+inline bool attribute_is_empty(const cc::Attrs *a)
 {
     const auto *p =
         static_cast<const unsigned char *>(static_cast<const void *>(a));
     unsigned o =
         a->prio | static_cast<unsigned>(a->tlsmodel) | a->fmtarg | a->enable_if;
 
-    for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)
+    for (size_t i = 0; i <= offsetof(cc::Attrs, unavail); i++)
         o |= p[i];
     return !o;
 }

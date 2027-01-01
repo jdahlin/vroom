@@ -51,9 +51,10 @@ uint64_t records_fingerprint()
 {
     const auto parts = std::to_array<uint64_t>(
         {sizeof(cc::Ctype), sizeof(cc::Sym), sizeof(cc::Tag), sizeof(cc::Field),
-         sizeof(cc::Node), sizeof(Attrs), sizeof(Cstr), sizeof(Label),
-         sizeof(AstAsmStatement), sizeof(AstAsmOperand),
-         x64_x86_codes_fingerprint(), cc::builtin_names_fingerprint()});
+         sizeof(cc::Node), sizeof(cc::Attrs), sizeof(cc::Cstr),
+         sizeof(cc::Label), sizeof(cc::AstAsmStatement),
+         sizeof(cc::AstAsmOperand), x64_x86_codes_fingerprint(),
+         cc::builtin_names_fingerprint()});
     return common::hash_fnv1a(
         static_cast<const char *>(static_cast<const void *>(parts.data())),
         sizeof parts);
@@ -326,7 +327,7 @@ void LinkSymbols::find()
     common::Owned<common::vector<uint32_t>> owned; /* emitted with another */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         const uint32_t s = c->toplevel[i];
-        const Attrs *a = codegen_symbol_attributes(c, s);
+        const cc::Attrs *a = codegen_symbol_attributes(c, s);
         if (a->emit_owner)
             owned.push_back(s);
         if (codegen_symbol_is_root(c, s) || a->alias)
@@ -378,7 +379,7 @@ void LinkSymbols::print(common::Buffer *out)
 {
     /* a file-scope asm's own symbols: the text is the assembler's to read */
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement &a = c->asms[c->nodes[c->tlasm[i]].a];
+        const cc::AstAsmStatement &a = c->asms[c->nodes[c->tlasm[i]].a];
         common::vtext_string_append(out, c->strs[a.tmpl - 1].s);
         common::vtext_string_append(out, "\n\t.text\n");
     }
@@ -584,7 +585,7 @@ static void bodies_drop(cc::Unit *c, const common::vector<uint8_t> &reached)
     /* an asm's operands are in its instruction, but for their types */
     for (uint32_t i = 0; i < c->nasm; i++)
         for (uint32_t k = 0; k < c->asms[i].nout + c->asms[i].nin; k++) {
-            AstAsmOperand &operand = c->asms[i].ops[k];
+            cc::AstAsmOperand &operand = c->asms[i].ops[k];
             if (operand.expr)
                 operand.type = c->nodes[operand.expr].ty;
             operand.expr = 0;

@@ -444,9 +444,9 @@ CodegenLvalue x64_fr(int64_t off)
 /* the bytes of the widest vector register the features give */
 static uint64_t x64_abi_vector_register_bytes(X86Features features)
 {
-    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
-    if (x86_feature_has(features, X86_FEATURE_AVX))
+    if (x64::x86_feature_has(features, X86_FEATURE_AVX))
         return 32;
     return 16;
 }
@@ -489,7 +489,8 @@ static bool x64_abi_widths_differ(const WalkArgument *a, bool result,
 static void x64_abi_bool_vector_check(CodegenContext *e, uint64_t size,
                                       bool bool_vector, X86Features features)
 {
-    if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
+    if (bool_vector && size > 32 &&
+        x64::x86_feature_has(features, X86_FEATURE_AVX))
         codegen_fatal_report(e, e->current_location,
                              "x86-64: AVX vector argument or return ABI is not "
                              "supported yet");

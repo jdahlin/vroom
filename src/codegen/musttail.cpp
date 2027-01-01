@@ -40,8 +40,8 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, call);
     SymbolInfo own_info = SymbolInfo::of(c, function, false);
-    const Attrs *own = codegen_symbol_attributes(c, function);
-    const Attrs *theirs = nullptr;
+    const cc::Attrs *own = codegen_symbol_attributes(c, function);
+    const cc::Attrs *theirs = nullptr;
 
     if (ast_node(c, callee)->op == cc::AstNodeKind::Variable)
         theirs = codegen_symbol_attributes(c, ast_node(c, callee)->a);
@@ -97,7 +97,7 @@ void codegen_musttail_check(CodegenContext *e, uint32_t call, uint32_t function)
         c->syms[ast_node(c, callee)->a].kind == cc::AstSymbolKind::Builtin)
         codegen_musttail_refuse(e, "a builtin function");
     if (codegen_symbol_attributes(c, function)->preserve !=
-        AstPreserve::Nothing)
+        cc::AstPreserve::Nothing)
         codegen_musttail_preserved_check(e, call, function, callee);
 }
 } // namespace codegen

@@ -163,7 +163,7 @@ struct PeFile {
     uint32_t order;
     /* objects */
     uint32_t nsections;
-    CoffSectionHeader *sections; /* [1..nsections] */
+    obj::CoffSectionHeader *sections; /* [1..nsections] */
     const char **
         secnames; /* [1..nsections]: full names (long ones from the string table) */
     const uint8_t *symtab;
@@ -280,7 +280,9 @@ struct PeConfig {
     common::vector<Rename> merges;
 };
 
-#define PE_PENDING_COMDAT ((ld::PeChunk *)1)
+/* stands for the chunk of a COMDAT section whose symbol is not read yet */
+inline PeChunk pe_pending_comdat_chunk;
+inline constexpr PeChunk *PE_PENDING_COMDAT = &pe_pending_comdat_chunk;
 
 } // namespace ld
 #endif

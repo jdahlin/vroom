@@ -476,9 +476,9 @@ static bool x64_stencil_features(const char *&p, const X86Features &have)
             if (n && n < sizeof name) {
                 memcpy(name.data(), p, n);
                 name[n] = 0;
-                int bit = x86_feature_find(name.data());
+                int bit = x64::x86_feature_find(name.data());
                 one = bit >= 0 &&
-                      x86_feature_has(have, static_cast<unsigned>(bit));
+                      x64::x86_feature_has(have, static_cast<unsigned>(bit));
             }
             p += n;
         }
@@ -544,8 +544,9 @@ bool x86_builtin_available(const char *name, size_t length,
     for (const X64Instruction &in : frontend::x86_instructions) {
         if (strlen(in.name) != length || memcmp(in.name, name, length))
             continue;
-        int bit = x86_feature_find(in.feature);
-        return bit >= 0 && x86_feature_has(have, static_cast<unsigned>(bit));
+        int bit = x64::x86_feature_find(in.feature);
+        return bit >= 0 &&
+               x64::x86_feature_has(have, static_cast<unsigned>(bit));
     }
     /* (the builtins of frontend/cplusplus/c/builtins-registry.cpp's own rows) */
     struct FamilyFeature {
@@ -587,7 +588,7 @@ bool x86_builtin_available(const char *name, size_t length,
     for (const FamilyFeature &f : families) {
         size_t n = strlen(f.prefix);
         if (length >= n && !memcmp(name, f.prefix, n))
-            return x86_feature_has(have, f.feature);
+            return x64::x86_feature_has(have, f.feature);
     }
     size_t row = 0;
     for (const auto &stencil : frontend::x86_stencil_names) {
@@ -668,10 +669,10 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    int feature = x86_feature_find(in->feature);
+    int feature = x64::x86_feature_find(in->feature);
 
-    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
-                                        static_cast<unsigned>(feature)))
+    if (feature < 0 || !x64::x86_feature_has(cc::x86_features_get(c, fn),
+                                             static_cast<unsigned>(feature)))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                              in->name, in->feature);
     if (in->form == X64Form::Shift) /* (a constant count is no asm) */
@@ -720,8 +721,8 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
         if (e->walk_state->inline_call)
             function = e->walk_state->inline_call->function;
         if (x64_predicate_needs_avx(in, immediate) &&
-            !x86_feature_has(cc::x86_features_get(c, function),
-                             X86_FEATURE_AVX))
+            !x64::x86_feature_has(cc::x86_features_get(c, function),
+                                  X86_FEATURE_AVX))
             codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                                  in->name, "avx");
     }
@@ -870,7 +871,7 @@ void x64_x86_stencil_append(CodegenContext *e, common::Buffer *rb, uint32_t n)
          i < static_cast<unsigned>(shape->stored) + shape->patched; i++) {
         unsigned constant = (fixup[i] >> 24) - 1;
         std::array<uint8_t, 4> key_bytes{};
-        vbytes_store_u32(key_bytes.data(), key);
+        common::vbytes_store_u32(key_bytes.data(), key);
         code[fixup[i] & 0xffffff] = key_bytes[constant];
     }
     common::vtext_string_append(rb, "\tpushq\t%rbx\n\tmovq\t%rsp, %rbx\n"
@@ -1261,10 +1262,10 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     unsigned count = x->c - 1;
     auto row = static_cast<unsigned>(c->ipool[ast_node(c, arg[count])->a]);
     const X64Instruction *in = &frontend::x86_instructions[row];
-    int feature = x86_feature_find(in->feature);
+    int feature = x64::x86_feature_find(in->feature);
 
-    if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
-                                        static_cast<unsigned>(feature)))
+    if (feature < 0 || !x64::x86_feature_has(cc::x86_features_get(c, fn),
+                                             static_cast<unsigned>(feature)))
         return false; /* (the direct emitter reports it) */
     *code = row | X64X86Table;
     /* (one of the lane-wise operators, which the passes know) */
@@ -1287,7 +1288,7 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
             return false;
         }
         if (x64_predicate_needs_avx(in, static_cast<uint64_t>(value.i)) &&
-            !x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX))
+            !x64::x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX))
             return false; /* (as above) */
         *code |= X64X86Immediate | static_cast<uint32_t>(value.i & 0xff) << 16;
         if (in->form == X64Form::UnaryControl)
@@ -1403,7 +1404,7 @@ static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
         feature = X86_FEATURE_AVX512BW;
     else if (strcmp(name + length - 3, "256"))
         return false;
-    if (!x86_feature_has(cc::x86_features_get(c, fn), feature))
+    if (!x64::x86_feature_has(cc::x86_features_get(c, fn), feature))
         return false; /* (the direct emitter reports it) */
     for (const X64HalvedBuiltin &h : x64_halved_builtins)
         if (strlen(h.name) == length - 3 &&
@@ -1798,12 +1799,12 @@ static int64_t x64_mask_lanes(const char *mnemonic)
 static bool x64_has_extension(X86Features features, const char *mnemonic)
 {
     if (!strcmp(mnemonic, "permb") || !strcmp(mnemonic, "pmultishiftqb"))
-        return x86_feature_has(features, X86_FEATURE_AVX512VBMI);
+        return x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI);
     if (!strncmp(mnemonic, "pshld", 5) || !strncmp(mnemonic, "pshrd", 5))
-        return x86_feature_has(features, X86_FEATURE_AVX512VBMI2);
+        return x64::x86_feature_has(features, X86_FEATURE_AVX512VBMI2);
     if (!strcmp(mnemonic, "pmovd2m") || !strcmp(mnemonic, "pmovq2m") ||
         !strcmp(mnemonic, "shufi64x2"))
-        return x86_feature_has(features, X86_FEATURE_AVX512DQ);
+        return x64::x86_feature_has(features, X86_FEATURE_AVX512DQ);
     return true;
 }
 
@@ -1821,8 +1822,8 @@ static bool x64_mixed_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     auto held = [&](cc::AstQualifiedType type) {
         const uint64_t bytes = codegen_type_size(c, type);
         if (bytes == 64 || !strcmp(name, "ia32_cvttpd2udq256_mask"))
-            return x86_feature_has(features, X86_FEATURE_AVX512BW);
-        return x86_feature_has(features, X86_FEATURE_AVX2);
+            return x64::x86_feature_has(features, X86_FEATURE_AVX512BW);
+        return x64::x86_feature_has(features, X86_FEATURE_AVX2);
     };
     *out = {};
     if (!strcmp(name, "ia32_undef256") || !strcmp(name, "ia32_undef512")) {
@@ -1911,14 +1912,14 @@ static bool x64_gather_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     const X86Features features = cc::x86_features_get(c, fn);
     const bool masked = codegen_type_size(c, x->ty) != 64;
     if (masked) {
-        if (!x86_feature_has(features, X86_FEATURE_AVX2))
+        if (!x64::x86_feature_has(features, X86_FEATURE_AVX2))
             return false;
     } else {
         /* (a dword index: a lane of the result for each of its lanes) */
         int64_t lanes = 0xffff;
         if (codegen_type_size(c, ast_node(c, arg[2])->ty) == 32)
             lanes = 0xff;
-        if (!x86_feature_has(features, X86_FEATURE_AVX512BW) ||
+        if (!x64::x86_feature_has(features, X86_FEATURE_AVX512BW) ||
             !x64_known_argument(c, e, arg[3], &mask) || (mask & lanes) != lanes)
             return false;
     }
@@ -1948,10 +1949,10 @@ bool x64_load_code(cc::Unit *c, uint32_t n, uint32_t fn)
     const X86Features features = cc::x86_features_get(c, fn);
     if (x->builtin_id() == cc::BuiltinId::X86Instruction)
         return !strcmp(frontend::x86_instructions[row].mnemonic, "lddqu") &&
-               x86_feature_has(features, X86_FEATURE_SSE3);
+               x64::x86_feature_has(features, X86_FEATURE_SSE3);
     return x->builtin_id() == cc::BuiltinId::X86Stencil &&
            !strcmp(x64_x86_stencil_name(row), "ia32_lddqu256") &&
-           x86_feature_has(features, X86_FEATURE_AVX2);
+           x64::x86_feature_has(features, X86_FEATURE_AVX2);
 }
 
 /* AVX-512's loads and stores of the lanes that a mask names, with those lanes
@@ -2046,8 +2047,9 @@ bool x64_mask_memory_code(cc::Unit *c, uint32_t n, uint32_t fn,
             if (known.flags & (expand | compress))
                 feature = X86_FEATURE_AVX512VBMI2;
         }
-        if (!x86_feature_has(features, feature) ||
-            (!is_whole && !x86_feature_has(features, X86_FEATURE_AVX512VL)))
+        if (!x64::x86_feature_has(features, feature) ||
+            (!is_whole &&
+             !x64::x86_feature_has(features, X86_FEATURE_AVX512VL)))
             return false; /* (the stencil reports it) */
         out->kind = known.kind;
         out->code = known.flags;
@@ -2119,12 +2121,12 @@ static bool x64_ternary_code(cc::Unit *c, CodegenContext *e, uint32_t n,
     const char *name = x64_x86_stencil_name(
         static_cast<unsigned>(c->ipool[ast_node(c, arg[x->c - 1])->a]));
     const X86Features features = cc::x86_features_get(c, fn);
-    if (!x86_feature_has(features, X86_FEATURE_AVX512BW))
+    if (!x64::x86_feature_has(features, X86_FEATURE_AVX512BW))
         return false;
     for (const X64TernaryBuiltin &row : x64_ternary_builtins) {
         if (strcmp(name, row.name) != 0)
             continue;
-        if (!x86_feature_has(features, row.feature))
+        if (!x64::x86_feature_has(features, row.feature))
             return false;
         *out = {};
         out->kind = X86Operator::Kind::Dot;
@@ -2157,12 +2159,12 @@ static bool x64_ternary_code(cc::Unit *c, CodegenContext *e, uint32_t n,
 /* vpdpbusd of 32 or 64 bytes: AVX-512 VNNI's, or AVX-VNNI's of 32 */
 static bool x64_has_byte_dot(X86Features features, uint64_t bytes)
 {
-    const bool vnni = x86_feature_has(features, X86_FEATURE_AVX512VNNI);
+    const bool vnni = x64::x86_feature_has(features, X86_FEATURE_AVX512VNNI);
     if (bytes == 64)
-        return vnni && x86_feature_has(features, X86_FEATURE_AVX512BW);
+        return vnni && x64::x86_feature_has(features, X86_FEATURE_AVX512BW);
     return bytes == 32 &&
-           (x86_feature_has(features, X86_FEATURE_AVXVNNI) ||
-            (vnni && x86_feature_has(features, X86_FEATURE_AVX512VL)));
+           (x64::x86_feature_has(features, X86_FEATURE_AVXVNNI) ||
+            (vnni && x64::x86_feature_has(features, X86_FEATURE_AVX512VL)));
 }
 
 /* the stencils on whole vectors that are one instruction of a register: max,
@@ -2184,13 +2186,14 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
        VIR's other 64-byte values want) */
     bool foundation_only = false;
     if (bytes == 64) {
-        foundation_only = !x86_feature_has(features, X86_FEATURE_AVX512BW);
-        if (!x86_feature_has(features, X86_FEATURE_AVX512F))
+        foundation_only = !x64::x86_feature_has(features, X86_FEATURE_AVX512BW);
+        if (!x64::x86_feature_has(features, X86_FEATURE_AVX512F))
             return false;
     } else if (bytes == 32) {
-        if (!x86_feature_has(features, X86_FEATURE_AVX2))
+        if (!x64::x86_feature_has(features, X86_FEATURE_AVX2))
             return false;
-    } else if (bytes != 16 || !x86_feature_has(features, X86_FEATURE_SSE2)) {
+    } else if (bytes != 16 ||
+               !x64::x86_feature_has(features, X86_FEATURE_SSE2)) {
         return false; /* (16 bytes: only the square root below) */
     }
     const uint32_t *arg = &c->lists[x->b];
@@ -2232,7 +2235,7 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         mnemonic = "minps";
     } else if (bytes == 64 && is("elementwise_popcount/%.0s%si1/1") &&
                count == 1 &&
-               x86_feature_has(features, X86_FEATURE_AVX512BITALG)) {
+               x64::x86_feature_has(features, X86_FEATURE_AVX512BITALG)) {
         /* (AVX512_BITALG's vpopcntb on the whole zmm) */
         mnemonic = "popcntb";
         operands = 1;
@@ -2354,7 +2357,8 @@ static bool x64_float_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         fused = true;
         accumulate = true;
     } else if (is("elementwise_fma/%.0s%sf4/3") && count == 3 &&
-               (bytes == 64 || x86_feature_has(features, X86_FEATURE_FMA))) {
+               (bytes == 64 ||
+                x64::x86_feature_has(features, X86_FEATURE_FMA))) {
         operands = 3;
         fused = true;
     } else {
@@ -2438,7 +2442,7 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
         !strcmp(x64_x86_stencil_name(static_cast<unsigned>(
                     c->ipool[ast_node(c, c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
-        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2) &&
+        x64::x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2) &&
         x64_x86_operator_find("movmskps", &out.code)) {
         out.kind = X86Operator::Kind::Scalar;
         out.operands = 1;
@@ -2538,7 +2542,7 @@ int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
     uint32_t fn = e->walk_state->function_symbol;
     if (e->walk_state->inline_call)
         fn = e->walk_state->inline_call->function;
-    if (!x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
+    if (!x64::x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2))
         return 0;
     if (!strcmp(name, "ia32_movmskps256"))
         return 1;

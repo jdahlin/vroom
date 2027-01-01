@@ -37,10 +37,12 @@ extern "C++" {
  * (miette's narratable mode, for screen readers); =clang is clang's text.
  */
 
-#define DIAG_COLOR_RESET "\033[0m"
-#define DIAG_COLOR_MARK "\033[0;1;32m" /* bold green, clang's caret */
-#define DIAG_COLOR_NOTE "\033[0;1;34m" /* bold blue: a note's mark and label */
-#define DIAG_COLOR_FIXIT "\033[0;32m"  /* green */
+static constexpr const char *COLOR_RESET = "\033[0m";
+static constexpr const char *COLOR_MARK =
+    "\033[0;1;32m"; /* bold green, clang's caret */
+static constexpr const char *COLOR_NOTE =
+    "\033[0;1;34m"; /* bold blue: a note's mark and label */
+static constexpr const char *COLOR_FIXIT = "\033[0;32m"; /* green */
 
 namespace diag
 {
@@ -292,7 +294,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     }
     bar(engine, b, width);
     if (engine->color)
-        common::buffer_string_append(b, DIAG_COLOR_MARK);
+        common::buffer_string_append(b, COLOR_MARK);
     common::buffer_append(b, row, rn);
     inl = nlab && rn > 0 && anc[0] >= maxc0;
     if (inl) {
@@ -300,12 +302,12 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
         const Mark *x = &m[lab[0]];
 
         if (engine->color && x->ch == '-')
-            common::buffer_string_append(b, DIAG_COLOR_NOTE);
+            common::buffer_string_append(b, COLOR_NOTE);
         common::buffer_string_append(b, " ");
         common::buffer_string_append(b, x->label);
     }
     if (engine->color)
-        common::buffer_string_append(b, DIAG_COLOR_RESET);
+        common::buffer_string_append(b, COLOR_RESET);
     common::buffer_string_append(b, "\n");
     /* the others below, rightmost first: a line of '|' and the label's own line */
     for (int k = inl; k < nlab; k++) {
@@ -339,12 +341,11 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
             bar(engine, b, width);
             if (engine->color)
                 common::buffer_string_append(
-                    b, m[lab[static_cast<size_t>(k)]].ch == '-'
-                           ? DIAG_COLOR_NOTE
-                           : DIAG_COLOR_MARK);
+                    b, m[lab[static_cast<size_t>(k)]].ch == '-' ? COLOR_NOTE
+                                                                : COLOR_MARK);
             common::buffer_append(b, r.p, r.n);
             if (engine->color)
-                common::buffer_string_append(b, DIAG_COLOR_RESET);
+                common::buffer_string_append(b, COLOR_RESET);
             common::buffer_string_append(b, "\n");
             free(r.p);
         }
@@ -365,10 +366,10 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     if (anyfix) {
         bar(engine, b, width);
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+            common::buffer_string_append(b, COLOR_FIXIT);
         common::buffer_append(b, fl.p, fl.n);
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_RESET);
+            common::buffer_string_append(b, COLOR_RESET);
         common::buffer_string_append(b, "\n");
     }
     free(fl.p);
@@ -522,10 +523,10 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
         common::buffer_string_append(b, num.data());
         common::buffer_string_append(b, " + ");
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_FIXIT);
+            common::buffer_string_append(b, COLOR_FIXIT);
         common::buffer_append(b, f->s, fl - 1);
         if (engine->color)
-            common::buffer_string_append(b, DIAG_COLOR_RESET);
+            common::buffer_string_append(b, COLOR_RESET);
         common::buffer_string_append(b, "\n");
     }
 }

@@ -52,10 +52,10 @@ namespace codegen
 static bool virbuild_pass_x86_operators(CodegenContext *e)
 {
     uint64_t changes = 0;
-    const bool sse41 =
-        x86_feature_has(cc::x86_features_get(e->compile_context,
-                                             e->walk_state->function_symbol),
-                        X86_FEATURE_SSE4_1);
+    const bool sse41 = x64::x86_feature_has(
+        cc::x86_features_get(e->compile_context,
+                             e->walk_state->function_symbol),
+        X86_FEATURE_SSE4_1);
     bool changed = codegen::x64_vir_operators_combine(
         e->compile_context, &e->vir_builder->f, sse41, &changes);
 
@@ -78,9 +78,10 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
 
 static bool virbuild_pass_x86_population(CodegenContext *e)
 {
-    if (x86_feature_has(cc::x86_features_get(e->compile_context,
-                                             e->walk_state->function_symbol),
-                        X86_FEATURE_POPCNT))
+    if (x64::x86_feature_has(
+            cc::x86_features_get(e->compile_context,
+                                 e->walk_state->function_symbol),
+            X86_FEATURE_POPCNT))
         return false;
     const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
     if (vir::is_failed())
@@ -1366,12 +1367,12 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
             e->unit->options->x86_tuning.sum_accumulators);
         ctx.fused_addend_waits =
             e->unit->options->x86_tuning.fused_addend_waits != 0;
-        if (x86_feature_has(
+        if (x64::x86_feature_has(
                 cc::x86_features_get(e->compile_context,
                                      e->walk_state->function_symbol),
                 X86_FEATURE_AVX))
             ctx.vector_bytes = 32;
-        ctx.compares_long_lanes = x86_feature_has(
+        ctx.compares_long_lanes = x64::x86_feature_has(
             cc::x86_features_get(e->compile_context,
                                  e->walk_state->function_symbol),
             X86_FEATURE_SSE4_2);
@@ -1554,7 +1555,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
             const_cast<const char **>(none.data()); // const_cast: read only
         return;
     }
-    const AstAsmStatement *a = &c->asms[id];
+    const cc::AstAsmStatement *a = &c->asms[id];
     auto string = [&](uint32_t s) {
         if (s)
             return c->strs[s - 1].s;

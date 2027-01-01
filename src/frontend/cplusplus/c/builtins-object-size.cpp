@@ -28,7 +28,7 @@ static uint64_t builtin_object_size_initializer_extent(Context *c,
         return size;
     const Node *x = node_at(c, init);
     if (type_is_array(c, ty) && x->op == AstNodeKind::String) {
-        const Cstr *s = &c->strs[x->a];
+        const cc::Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
         if ((type_at(c, ty)->flags & AstTypeFlagIncomplete) && n > size) {
             return n;

@@ -189,7 +189,7 @@ static void initializer_list_expand(Context *c, InitializerList *s, uint32_t v)
     uint32_t loc = node_at(c, v)->loc;
 
     if (s->array && node_at(c, v)->op == AstNodeKind::String) {
-        const Cstr *str = &c->strs[node_at(c, v)->a];
+        const cc::Cstr *str = &c->strs[node_at(c, v)->a];
         AstQualifiedType et = type_at(c, s->ty)->base;
 
         for (uint32_t k = 0; k < str->n && (s->unknown || k < s->n); k++) {
@@ -376,7 +376,7 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
 {
     if (c->constexpr_init && type_is_array(c, arr) &&
         node_at(c, s)->op == AstNodeKind::String) [[unlikely]] {
-        const Cstr *str = &c->strs[node_at(c, s)->a];
+        const cc::Cstr *str = &c->strs[node_at(c, s)->a];
         AstQualifiedType from = type_at(c, node_at(c, s)->ty)->base,
                          to = type_at(c, arr)->base;
         uint64_t count = str->n;

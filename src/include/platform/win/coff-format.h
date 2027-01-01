@@ -117,6 +117,9 @@ inline constexpr int CoffFileHeaderSize = 20, CoffSectionHeaderSize = 40,
                      PeImportDirectorySize = 20, PeExportDirectorySize = 40,
                      PeDebugDirectorySize = 28, PeTlsDirectory64Size = 40;
 
+namespace obj
+{
+
 /* a COFF section header, decoded */
 struct CoffSectionHeader {
     char name
@@ -131,7 +134,7 @@ struct CoffSectionHeader {
 };
 
 /* alignment of a section from its characteristics (llvm::object::coff_section::getAlignment) */
-static inline uint32_t coff_section_alignment(uint32_t characteristics)
+inline uint32_t coff_section_alignment(uint32_t characteristics)
 {
     if (characteristics & ImageScnTypeNoPad)
         return 1;
@@ -141,5 +144,7 @@ static inline uint32_t coff_section_alignment(uint32_t characteristics)
     }
     return 16;
 }
+
+} // namespace obj
 
 #endif

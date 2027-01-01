@@ -17,7 +17,7 @@
 namespace port
 {
 
-inline JobRegionPool stable_memory_regions = VJOB_REGION_POOL_INIT(1);
+inline JobRegionPool stable_memory_regions = {.n = 1};
 
 class StableMemory : public PageSnapshots
 {

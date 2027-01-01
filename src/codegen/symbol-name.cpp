@@ -166,9 +166,9 @@ uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
     return ast_node(c, y->body)->flags;
 }
 
-const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
+const cc::Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)
 {
-    static const Attrs none = {};
+    static const cc::Attrs none = {};
 
     uint32_t attrs = c->syms[s].attrs;
     if (c->usyms)

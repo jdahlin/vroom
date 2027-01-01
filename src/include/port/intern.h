@@ -64,7 +64,7 @@ namespace port
 {
 
 /* identifier ids are below 1 << VINTERN_ID_BITS: tables indexed by id are sized by it */
-#define VINTERN_ID_BITS 23
+inline constexpr unsigned VINTERN_ID_BITS = 23;
 
 inline constexpr auto VINTERN_CACHE_BITS = 11;
 struct InternCache {
@@ -79,8 +79,10 @@ port::InternCache *intern_local();
 
 #ifdef VLEX_STATS
 extern unsigned long vlex_stat[512];
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): nothing without VLEX_STATS
 #define VI_STAT(i) (vlex_stat[310 + (i)]++)
 #else
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): nothing without VLEX_STATS
 #define VI_STAT(i) ((void)0)
 #endif
 
@@ -122,7 +124,7 @@ inline VALWAYS_INLINE uint32_t intern_fast(port::InternCache *c, const char *s,
         return port::intern_long(s, len);
     }
     port::intern_words16(s, len, &w0, &w1);
-    h = vcrc32c_two((uint32_t)len, w0, w1) * 0x9E3779B1u;
+    h = port::crc32c_pair(static_cast<uint32_t>(len), w0, w1) * 0x9E3779B1u;
     {
         decltype(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
 

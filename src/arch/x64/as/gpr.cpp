@@ -1147,7 +1147,7 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
     if (disp_size == 1)
         *p = static_cast<uint8_t>(rm->v.c);
     if (disp_size == 4)
-        vbytes_store_u32(p, static_cast<uint32_t>(rm->v.c));
+        common::vbytes_store_u32(p, static_cast<uint32_t>(rm->v.c));
     return true;
 }
 
@@ -1200,9 +1200,9 @@ int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value)
         *p++ = 0xb8 | (reg & 7);
     }
     if (imm64)
-        vbytes_store_u64(p, static_cast<uint64_t>(value));
+        common::vbytes_store_u64(p, static_cast<uint64_t>(value));
     else
-        vbytes_store_u32(p, static_cast<uint32_t>(value));
+        common::vbytes_store_u32(p, static_cast<uint32_t>(value));
     return 0;
 }
 
