@@ -126,6 +126,7 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
     uint32_t npairs = 0;
     std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> stand_ins = {};
     uint32_t nstand = 0;
+    uint8_t any_result = vir::VirRegisterNone;
 
     if (go && f->extra[in->c] != a->nlabel)
         a64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
@@ -148,6 +149,13 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
 
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
         o->register_number = vir_asm_template_register(d);
+        if (vir_asm_register_is_any(d)) {
+            /* (a result nothing reads has none: v31, the lowering's) */
+            any_result = res;
+            if (res == vir::VirRegisterNone)
+                any_result = vir::register_make(1, 31);
+            o->register_number = vir::register_number(any_result);
+        }
     }
     for (uint32_t j = 0; j < ni; j++) {
         uint32_t d = f->extra[in->b + 2 + no + 2 * j],
@@ -195,6 +203,18 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
         }
         if (vir_asm_has_stand_in(d))
             stand_ins[nstand++] = d;
+        if (vir_asm_register_is_any(d)) {
+            if (d &
+                VIR_ASM_INOUT) { /* (no other operand is in the result's register) */
+                a64_vir_register_copy(context, any_result,
+                                      context->operand_registers[j]);
+                continue;
+            }
+            o->kind = A64AsmOperandVectorRegister;
+            o->register_number =
+                vir::register_number(context->operand_registers[j]);
+            continue;
+        }
         if (d & VIR_ASM_INOUT) { /* (the output's register) */
             o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
             o->register_number = vir_asm_template_register(d);
@@ -341,7 +361,8 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
     if (no == 1 && res != vir::VirRegisterNone) {
         uint8_t r = vir_asm_output_register(f, in, 0);
 
-        codegen::a64_vir_register_copy(context, res, r);
+        if (r != vir::VirRegisterNone)
+            codegen::a64_vir_register_copy(context, res, r);
     }
 }
 } // namespace codegen

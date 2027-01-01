@@ -1241,6 +1241,46 @@ uint64_t asm_constant_bits(Scalar s)
 
 } // namespace gen
 
+/* arm64: leaves the vector operands that may be in any register to the allocator, so a value stays
+   where it is: an intrinsic of <arm_neon.h> is such a statement.  The others keep a register of
+   their own, as every one of a statement whose output is written before its inputs are read: a
+   register variable's, v0-v7 or v0-v15 ("x", "y"), an input an output shares, one of several
+   outputs (the results of `proj`) */
+static void asm_registers_leave(CodegenContext *e, const AstAsmStatement *a,
+                                AsmPlan *plan)
+{
+    const uint32_t nops = a->nout + a->nin;
+    uint32_t results = 0;
+
+    for (uint32_t i = 0; i < nops; i++) {
+        if (plan[i].kind == A64AsmOperandSve)
+            return; /* (their registers are the lowering's to load) */
+        if (i < a->nout && asm_is_result(&plan[i])) {
+            results++;
+            if (plan[i].kind == A64AsmOperandVectorRegister && plan[i].early)
+                return;
+        }
+    }
+    for (uint32_t i = 0; i < nops; i++) {
+        AsmPlan *o = &plan[i];
+
+        if (o->kind != A64AsmOperandVectorRegister || o->low ||
+            asm_vector_register_fixed(e, a, i) >= 0)
+            continue;
+        if (i >= a->nout) {
+            if (!o->inout)
+                o->bits = VIR_ASM_ANY_REGISTER;
+            continue;
+        }
+        bool shared = results > 1 || (o->inout && i);
+        for (uint32_t j = a->nout; j < nops; j++)
+            shared |=
+                asm_is_result(&plan[j]) && plan[j].inout && plan[j].reg == i;
+        if (!shared)
+            o->bits = VIR_ASM_ANY_REGISTER;
+    }
+}
+
 /* asm statement a with operands as a VIR asm (arm64, x86-64), true; false
    when it is not one this handles (the function then falls back) */
 bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
@@ -1811,12 +1851,17 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     for (uint32_t i = 0; i < nops; i++)
         if (plan[i].kind == A64AsmOperandRegister && plan[i].reg == R12)
             names_r12 = true;
+    if (!x64 && !a->nlabel && !clobbered_float)
+        asm_registers_leave(e, a, plan);
     /* registers: every operand its own, the register variables' as bound */
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
 
         if (asm_is_result(o) && i >= a->nout && o->inout)
             continue; /* (a tied input: its output's) */
+        if (o->bits & VIR_ASM_ANY_REGISTER &&
+            o->kind == A64AsmOperandVectorRegister)
+            continue;
         if (o->kind == A64AsmOperandVectorRegister) {
             int bound_vector = asm_vector_register_fixed(e, a, i);
             if (bound_vector >= 0) {
@@ -1887,7 +1932,8 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     for (uint32_t i = 0; i < a->nout; i++) {
         if (plan[i].kind == A64AsmOperandVectorRegister) {
             nreg++;
-            clobbered_float |= 1u << vir::register_number(plan[i].reg);
+            if (!(plan[i].bits & VIR_ASM_ANY_REGISTER))
+                clobbered_float |= 1u << vir::register_number(plan[i].reg);
             if (plan[i].inout)
                 nin++;
         } else if (plan[i].kind == A64AsmOperandRegister) {
@@ -2063,9 +2109,14 @@ void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
             vir_asm_descriptor_register(f->extra[in->b + 2 + no + 2 * j]);
 
         x->operands[j] = r;
-        if (r == vir::VirRegisterNone)
+        if (r == vir::VirRegisterNone &&
+            !vir_asm_register_is_any(f->extra[in->b + 2 + no + 2 * j]))
             x->mem |= 1u << j; /* (an immediate or zero: in the text) */
     }
+    /* (an in-out operand is the first: asm_registers_leave) */
+    if (no == 1 && ni && vir_asm_register_is_any(f->extra[in->b + 2]) &&
+        (f->extra[in->b + 3] & VIR_ASM_INOUT))
+        x->flags |= vir::VirConstraintFlagTied;
     x->clobbered[0] = f->extra[clobbers];
     x->clobbered[1] = f->extra[clobbers + 1];
     if (no == 1)

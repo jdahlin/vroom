@@ -161,6 +161,15 @@ static inline bool alloc_value_is_constant(const vir::Function *f, uint32_t v)
 {
     return v < f->constant_count;
 }
+/* the operand a two-address instruction's result replaces: its first value (an asm's `a` is its
+   template) */
+static inline uint32_t alloc_tied_operand(const vir::Function *f,
+                                          const vir::Insn &in)
+{
+    if (in.op != vir::Op::Asm)
+        return in.a;
+    return f->extra[in.b + 3 + f->extra[in.b]];
+}
 static inline uint32_t alloc_value_class(const vir::Function *f, uint32_t v)
 {
     return vir::register_class(f->insns[v].type);

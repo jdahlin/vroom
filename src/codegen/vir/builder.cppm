@@ -236,6 +236,9 @@ inline uint32_t vir_asm_sve_number(uint32_t d)
    a stand-in, moved to the real one before the template when it is read and
    from it after when it is written; the asm clobbers the real one */
 inline constexpr uint32_t VIR_ASM_STAND_IN = 1u << 25;
+/* a vector register operand (arm64) whose register the allocator chooses: the descriptor has none
+   (VIR_REGISTER_NONE), the template names the one it got */
+inline constexpr uint32_t VIR_ASM_ANY_REGISTER = 1u << 26;
 inline uint32_t vir_asm_descriptor(uint32_t index, uint32_t reg, uint32_t kind)
 {
     return index | reg << 8 | kind << 16;
@@ -251,6 +254,12 @@ inline uint8_t vir_asm_descriptor_register(uint32_t d)
 inline uint32_t vir_asm_descriptor_kind(uint32_t d)
 {
     return d >> 16 & 0xff;
+}
+inline bool vir_asm_register_is_any(uint32_t d)
+{
+    return vir_asm_descriptor_kind(d) == A64AsmOperandVectorRegister &&
+           (d & VIR_ASM_ANY_REGISTER) &&
+           vir_asm_descriptor_register(d) == vir::VirRegisterNone;
 }
 /* the number of the register the template names for descriptor d's operand */
 inline uint8_t vir_asm_template_register(uint32_t d)
