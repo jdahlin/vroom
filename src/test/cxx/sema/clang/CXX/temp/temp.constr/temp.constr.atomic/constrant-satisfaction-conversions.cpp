@@ -43,9 +43,9 @@ void f4(T);
 void f4(long);
 
 void g() {
-  f(0); // #FINST
-  f2(0); // #F2INST
-  f3(0); // #F3INST
+  f(0); // #FINST /*% error */
+  f2(0); // #F2INST /*% error */
+  f3(0); // #F3INST /*% error */
   f4(0);
 }
 

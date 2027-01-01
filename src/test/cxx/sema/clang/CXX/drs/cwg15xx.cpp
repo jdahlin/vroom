@@ -325,14 +325,14 @@ namespace std_example {
     //   since-cxx11-note@#cwg1518-x {{passing argument to parameter 't' here}}
   }
 
-  template void f<A>(); // #cwg1518-f-A
-  template void f<B>(); // #cwg1518-f-B
-  template void f<C>(); // #cwg1518-f-C
-  template void f<D>(); // #cwg1518-f-D
-  template void g<A>(); // #cwg1518-g-A
-  template void g<B>(); // #cwg1518-g-B
-  template void g<C>(); // #cwg1518-g-C
-  template void g<D>(); // #cwg1518-g-D
+  template void f<A>(); // #cwg1518-f-A /*% error */
+  template void f<B>(); // #cwg1518-f-B /*% error */
+  template void f<C>(); // #cwg1518-f-C /*% error */
+  template void f<D>(); // #cwg1518-f-D /*% error */
+  template void g<A>(); // #cwg1518-g-A /*% error */
+  template void g<B>(); // #cwg1518-g-B /*% error */
+  template void g<C>(); // #cwg1518-g-C /*% error */
+  template void g<D>(); // #cwg1518-g-D /*% error */
 }
 #endif // __cplusplus >= 201103L
 } // namespace cwg1518

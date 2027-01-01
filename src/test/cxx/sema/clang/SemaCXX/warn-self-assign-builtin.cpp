@@ -88,3 +88,4 @@ struct Foo {
     }(5);
   }
 };
+//% run -std=c++20

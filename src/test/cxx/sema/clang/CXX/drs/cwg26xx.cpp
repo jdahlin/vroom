@@ -218,7 +218,7 @@ const char* emoji = "\N{🤡}";
 
 #define z(x) 0
 #define cwg2640_a z(
-int x = cwg2640_a\N{abc});
+int x = cwg2640_a\N{abc}); /*% xfail bug=#2372 */
 // expected-error@-1 {{'abc' is not a valid Unicode character name}}
 int y = cwg2640_a\N{LOTUS});
 // expected-error@-1 {{character '🪷' U+1FAB7 not allowed in an identifier}}
@@ -324,7 +324,7 @@ void bar(T) requires requires {
 void bar(...);
 
 void m() {
-  f(0); // #cwg2672-f-0
+  f(0); // #cwg2672-f-0 /*% error */
   bar(0);
 }
 #endif

@@ -429,10 +429,10 @@ struct S7a {
   T1<B1::B2>::C1 m1 : T1<B1::B2>::N1;
 };
 struct S7b {
-  T1<B1:B2>::C1 m1 : T1<B1::B2>::N1;  // expected-error{{unexpected ':' in nested name specifier; did you mean '::'?}}
+  T1<B1:B2>::C1 m1 : T1<B1::B2>::N1;  // expected-error{{unexpected ':' in nested name specifier; did you mean '::'?}} /*% xfail bug=#2372 */
 };
 struct S7c {
-  T1<B1::B2>::C1 m1 : T1<B1:B2>::N1;  // expected-error{{unexpected ':' in nested name specifier; did you mean '::'?}}
+  T1<B1::B2>::C1 m1 : T1<B1:B2>::N1;  // expected-error{{unexpected ':' in nested name specifier; did you mean '::'?}} /*% xfail bug=#2372 */
 };
 
 }

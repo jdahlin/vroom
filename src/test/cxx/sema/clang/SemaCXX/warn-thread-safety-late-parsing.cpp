@@ -26,7 +26,7 @@ struct Methods {
                  Mutex *mu);
   // A class's attributes are late parsed in C++ regardless of the flag; one may
   // name a pointee parameter and a member of the class together.
-  void (*cb)(Holder *h) REQUIRES(h->lock, own);
+  void (*cb)(Holder *h) REQUIRES(h->lock, own); /*% error */
   Mutex own;
 };
 
@@ -39,13 +39,13 @@ void default_arg(void (*release)(int) RELEASE(mu), // early-error{{use of undecl
 // member or a global is ambiguous rather than silently rebound.
 Mutex global_mu; // both-note{{candidate found by name lookup is 'global_mu'}}
 struct Scoping {
-  void (*shadow)(Holder *own) REQUIRES(own->lock); // both-error{{reference to 'own' is ambiguous}} \
+  void (*shadow)(Holder *own) REQUIRES(own->lock); // both-error{{reference to 'own' is ambiguous}} /*% differs why=the run here leaves out -fexperimental-late-parse-attributes */ \
                                                    // both-note{{candidate found by name lookup is 'own'}}
   Holder *own; // both-note{{candidate found by name lookup is 'Scoping::own'}}
-  void (*shadow_global)(Mutex *global_mu) REQUIRES(global_mu); // both-error{{reference to 'global_mu' is ambiguous}} \
+  void (*shadow_global)(Mutex *global_mu) REQUIRES(global_mu); // both-error{{reference to 'global_mu' is ambiguous}} /*% differs why=the run here leaves out -fexperimental-late-parse-attributes */ \
                                                                // both-note{{candidate found by name lookup is 'global_mu'}}
   // It is in scope only for its own attributes.
-  void (*cb)(Holder *p) REQUIRES(p->lock);
+  void (*cb)(Holder *p) REQUIRES(p->lock); /*% error */
   int x __attribute__((guarded_by(p->lock))); // both-error{{use of undeclared identifier 'p'}}
 };
 
@@ -63,7 +63,7 @@ struct Guarded {
 // enclosing class.
 struct Outer {
   struct Inner {
-    void (*cb)(Holder *h) REQUIRES(h->lock, m);
+    void (*cb)(Holder *h) REQUIRES(h->lock, m); /*% error */
   };
   static Mutex m;
 };
@@ -75,7 +75,7 @@ template <typename T>
 struct InTemplate {
   void (*cb)(T *h) REQUIRES(h->lock); // both-error{{'requires_capability' attribute in a template cannot name pointee function parameter 'h'}}
   // Ambiguous, as outside a template.
-  void (*shadow)(T *own) REQUIRES(own->lock); // both-error{{reference to 'own' is ambiguous}} \
+  void (*shadow)(T *own) REQUIRES(own->lock); // both-error{{reference to 'own' is ambiguous}} /*% differs why=the run here leaves out -fexperimental-late-parse-attributes */ \
                                               // both-note{{candidate found by name lookup is 'own'}}
   T *own; // both-note{{candidate found by name lookup is 'InTemplate::own'}}
   void method(void (*release)(T) RELEASE(mu), // early-error{{use of undeclared identifier 'mu'}}
@@ -101,8 +101,8 @@ void use_put_earlier_template(Mutex *mu) { put_earlier_template<int>(mu, nullptr
 // prototype, not on how macros spell it.
 #define SWAP(a, b) b, a
 template <typename T>
-void swapped_later(SWAP(Mutex *mu, // early-error{{use of undeclared identifier 'mu'}}
-                        void (*release)(T) RELEASE(mu)));
+void swapped_later(SWAP(Mutex *mu, // early-error{{use of undeclared identifier 'mu'}} /*% differs why=the run here leaves out -fexperimental-late-parse-attributes */
+                        void (*release)(T) RELEASE(mu))); /*% error */
 void use_swapped_later(Mutex *mu) { swapped_later<int>(nullptr, mu); }
 template <typename T>
 void swapped_earlier(SWAP(void (*release)(T) RELEASE(mu), Mutex *mu)) {}

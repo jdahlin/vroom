@@ -328,7 +328,7 @@ namespace narrowing {
   // expected-error@-2 {{constant expression evaluates to 1234 which cannot be narrowed to type 'char'}}\
   // expected-note@-2 {{insert an explicit cast to silence this issue}}
 #endif
-  int k = v<char>;        // expected-note {{in instantiation of variable template specialization 'narrowing::v<char>' requested here}}
+  int k = v<char>;        // expected-note {{in instantiation of variable template specialization 'narrowing::v<char>' requested here}} /*% error */
 }
 
 namespace use_in_structs {

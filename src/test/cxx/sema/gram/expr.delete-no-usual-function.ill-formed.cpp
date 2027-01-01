@@ -7,5 +7,5 @@ struct B {
   static void operator delete(void *);
   static void operator delete(void *, int);
 };
-void f(A *a) { delete a; }
+void f(A *a) { delete a; } /*% error */
 void g(B *b) { delete b; }

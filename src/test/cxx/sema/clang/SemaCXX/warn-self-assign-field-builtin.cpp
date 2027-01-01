@@ -117,3 +117,4 @@ void f3(T &t, T &t2) {
   t.s->a = t.s->a;
   t2.s->a = t.s->a;
 }
+//% run -std=c++20

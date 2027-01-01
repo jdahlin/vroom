@@ -99,6 +99,6 @@ throwing_task throws() { // expected-error {{the expression 'co_await __promise.
 int main() {
   co_return; // expected-error {{'co_return' cannot be used in the 'main' function}}
 }
-constexpr void_task constant() {
+constexpr void_task constant() { /*% error */
   co_return; // expected-error {{'co_return' cannot be used in a constexpr function}}
 }

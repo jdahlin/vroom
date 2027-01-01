@@ -47,7 +47,7 @@ struct X2 {
 };
 
 template struct X2<int>; // okay
-template struct X2<int&>; // expected-note{{in instantiation of}}
+template struct X2<int&>; // expected-note{{in instantiation of}} /*% error */
 
 // Check that explicit instantiations instantiate member classes.
 template<typename T> struct X3 {
@@ -58,7 +58,7 @@ template<typename T> struct X3 {
 
 void f1(X3<int&>); // okay, Inner, not instantiated
 
-template struct X3<int&>; // expected-note{{instantiation}}
+template struct X3<int&>; // expected-note{{instantiation}} /*% error */
 
 template<typename T> struct X4 {
   struct Inner {
@@ -71,8 +71,8 @@ template<typename T> struct X4 {
 void f2(X4<int&>); // okay, Inner, not instantiated
 void f3(X4<int&>::Inner); // okay, Inner::VeryInner, not instantiated
 
-template struct X4<int&>; // expected-note{{instantiation}}
-template struct X4<float&>; // expected-note{{instantiation}}
+template struct X4<int&>; // expected-note{{instantiation}} /*% error */
+template struct X4<float&>; // expected-note{{instantiation}} /*% error */
 
 // Check explicit instantiation of member classes
 namespace N2 {
@@ -95,10 +95,10 @@ struct X5 {
 template struct N2::X5<void>::Inner2;
 
 using namespace N2;
-template struct X5<int&>::Inner2; // expected-note{{instantiation}}
+template struct X5<int&>::Inner2; // expected-note{{instantiation}} /*% error */
 
 void f4(X5<float&>::Inner2);
-template struct X5<float&>::Inner2; // expected-note{{instantiation}}
+template struct X5<float&>::Inner2; // expected-note{{instantiation}} /*% error */
 
 namespace N3 {
   template struct N2::X5<int>::Inner2;

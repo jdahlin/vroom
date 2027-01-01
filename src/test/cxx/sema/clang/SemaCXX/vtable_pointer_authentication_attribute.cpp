@@ -13,7 +13,7 @@ namespace basic {
 
 TEST_AUTH(NoParams);
 // expected-error@-1{{'clang::ptrauth_vtable_pointer' attribute takes at least 3 arguments}}
-TEST_AUTH(NoAuth, no_authentication, default_address_discrimination, default_extra_discrimination);
+TEST_AUTH(NoAuth, no_authentication, default_address_discrimination, default_extra_discrimination); /*% error */
 TEST_AUTH(InvalidKey, wat, default_address_discrimination, default_extra_discrimination);
 // expected-error@-1{{invalid authentication key 'wat'}}
 TEST_AUTH(InvalidAddressDiscrimination, no_authentication, wat, default_extra_discrimination);
@@ -24,20 +24,20 @@ TEST_AUTH(InvalidNoCustomDiscrimination, no_authentication, default_address_disc
 // expected-error@-1{{missing custom discrimination}}
 TEST_AUTH(InvalidCustomDiscrimination, no_authentication, default_address_discrimination, custom_discrimination, wat);
 // expected-error@-1{{invalid custom discrimination}}
-TEST_AUTH(Default, default_key, default_address_discrimination, default_extra_discrimination);
+TEST_AUTH(Default, default_key, default_address_discrimination, default_extra_discrimination); /*% error */
 TEST_AUTH(InvalidDefaultExtra, default_key, default_address_discrimination, default_extra_discrimination, 1);
 // expected-error@-1{{'clang::ptrauth_vtable_pointer' attribute takes no more than 3 arguments}}
-TEST_AUTH(ProcessDependentKey, process_dependent, default_address_discrimination, default_extra_discrimination);
-TEST_AUTH(ProcessIndependentKey, process_independent, default_address_discrimination, default_extra_discrimination);
-TEST_AUTH(DefaultAddressDiscrimination, process_independent, default_address_discrimination, default_extra_discrimination);
-TEST_AUTH(NoAddressDiscrimination, process_independent, no_address_discrimination, default_extra_discrimination);
-TEST_AUTH(AddressDiscrimination, process_independent, address_discrimination, default_extra_discrimination);
-TEST_AUTH(DefaultExtraDiscrimination, process_independent, default_address_discrimination, default_extra_discrimination);
-TEST_AUTH(NoExtraDiscrimination, process_independent, default_address_discrimination, no_extra_discrimination);
-TEST_AUTH(TypeExtraDiscrimination, process_independent, default_address_discrimination, type_discrimination);
+TEST_AUTH(ProcessDependentKey, process_dependent, default_address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(ProcessIndependentKey, process_independent, default_address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(DefaultAddressDiscrimination, process_independent, default_address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(NoAddressDiscrimination, process_independent, no_address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(AddressDiscrimination, process_independent, address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(DefaultExtraDiscrimination, process_independent, default_address_discrimination, default_extra_discrimination); /*% error */
+TEST_AUTH(NoExtraDiscrimination, process_independent, default_address_discrimination, no_extra_discrimination); /*% error */
+TEST_AUTH(TypeExtraDiscrimination, process_independent, default_address_discrimination, type_discrimination); /*% error */
 TEST_AUTH(InvalidCustomExtraDiscrimination, process_independent, default_address_discrimination, custom_discrimination);
 // expected-error@-1{{missing custom discrimination}}
-TEST_AUTH(ValidCustomExtraDiscrimination, process_independent, default_address_discrimination, custom_discrimination, 1);
+TEST_AUTH(ValidCustomExtraDiscrimination, process_independent, default_address_discrimination, custom_discrimination, 1); /*% error */
 
 // Basic valid authentication configuration
 #define generic_authenticated \
@@ -76,11 +76,11 @@ struct UnauthedPolymorphicTemplateClass : T {
   virtual ~UnauthedPolymorphicTemplateClass(){};
 };
 
-ExplicitlyAuthedMonomorphicTemplateClass<ValidPolymorphic> test1;
+ExplicitlyAuthedMonomorphicTemplateClass<ValidPolymorphic> test1; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedMonomorphicTemplateClass<basic::ValidPolymorphic>' requested here}}
-ExplicitlyAuthedMonomorphicTemplateClass<ValidMonomorphic> test2;
+ExplicitlyAuthedMonomorphicTemplateClass<ValidMonomorphic> test2; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedMonomorphicTemplateClass<basic::ValidMonomorphic>' requested here}}
-ExplicitlyAuthedPolymorphicTemplateClass<ValidPolymorphic> test3;
+ExplicitlyAuthedPolymorphicTemplateClass<ValidPolymorphic> test3; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedPolymorphicTemplateClass<basic::ValidPolymorphic>' requested here}}
 ExplicitlyAuthedPolymorphicTemplateClass<ValidMonomorphic> test4;
 
@@ -123,7 +123,7 @@ struct generic_authenticated ExplicitlyAuthedMonomorphicTemplateClassNoBase {
   // expected-error@-2{{cannot set vtable pointer authentication on monomorphic type 'ExplicitlyAuthedMonomorphicTemplateClassNoBase<int>'}}
 };
 
-ExplicitlyAuthedMonomorphicTemplateClassNoBase<int> X;
+ExplicitlyAuthedMonomorphicTemplateClassNoBase<int> X; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedMonomorphicTemplateClassNoBase<int>' requested here}}
 
 template <typename T>
@@ -132,7 +132,7 @@ struct generic_authenticated ExplicitlyAuthedTemplateClassValidBase : ValidMonom
   // expected-error@-2{{cannot set vtable pointer authentication on monomorphic type 'ExplicitlyAuthedTemplateClassValidBase<int>'}}
 };
 
-ExplicitlyAuthedTemplateClassValidBase<int> Y;
+ExplicitlyAuthedTemplateClassValidBase<int> Y; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedTemplateClassValidBase<int>' requested here}}
 
 template <typename T>
@@ -141,7 +141,7 @@ struct generic_authenticated ExplicitlyAuthedTemplateClassInvalidBase : ValidPol
   // expected-error@-2{{cannot set vtable pointer authentication on 'ExplicitlyAuthedTemplateClassInvalidBase<int>' which is a subclass of polymorphic type 'ValidPolymorphic'}}
 };
 
-ExplicitlyAuthedTemplateClassInvalidBase<int> Z;
+ExplicitlyAuthedTemplateClassInvalidBase<int> Z; /*% error */
 // expected-note@-1{{in instantiation of template class 'basic::ExplicitlyAuthedTemplateClassInvalidBase<int>' requested here}}
 
 template <class test1, class test2>
@@ -162,7 +162,7 @@ class generic_authenticated TestPolymorphicTemplateSpecialization<test1, double>
 };
 
 TestPolymorphicTemplateSpecialization<double, float> b;
-TestPolymorphicTemplateSpecialization<double, double> b2;
+TestPolymorphicTemplateSpecialization<double, double> b2; /*% error */
 // expected-note@-1 {{in instantiation of template class 'basic::TestPolymorphicTemplateSpecialization<double, double>' requested here}}
 
 template <typename A> class generic_authenticated TestMonomorphic {};
@@ -183,9 +183,9 @@ template <typename T> struct generic_authenticated TestMonomorphicSubclass2 : Te
 };
 
 TestMonomorphicSubclass tms_1;
-TestMonomorphicSubclass2<int> tms2_1;
+TestMonomorphicSubclass2<int> tms2_1; /*% error */
 // expected-note@-1 {{in instantiation of template class 'basic::TestMonomorphicSubclass2<int>' requested here}}
-TestMonomorphicSubclass2<double> tms2_2;
+TestMonomorphicSubclass2<double> tms2_2; /*% error */
 // expected-note@-1 {{in instantiation of template class 'basic::TestMonomorphicSubclass2<double>' requested here}}
 // expected-note@-2 {{in instantiation of template class 'basic::TestMonomorphicSubclass2<double>' requested here}}
 
@@ -207,7 +207,7 @@ struct Foo {
   virtual ~Foo();
 };
 
-dependent_type2<Foo> thing;
+dependent_type2<Foo> thing; /*% error */
 // expected-note@-1 {{in instantiation of template class 'basic::dependent_type2<basic::Foo>' requested here}}
 
 template <class>

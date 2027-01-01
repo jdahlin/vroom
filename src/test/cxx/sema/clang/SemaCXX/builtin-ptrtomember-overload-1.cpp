@@ -40,7 +40,8 @@ void foo1(C1 c1, int A::* pmf) {
 }
 
 void foo1(C1 c1, int E::* pmf) {
-        int i = c1->*pmf;	// expected-error {{use of overloaded operator '->*' is ambiguous}} \
+        int i = c1->*pmf;	// expected-error {{use of overloaded operator '->*' is ambiguous}} /*% error */ \
                                 // expected-note {{because of ambiguity in conversion of 'C1' to 'E *'}} \
                                 // expected-note 2 {{built-in candidate operator}}
 }
+//% run -std=c++20

@@ -67,19 +67,19 @@ void *operator new[](size_t, void*, bool) throw();
 void *NP = 0;
 
 void test_typo_in_args() {
-  __builtin_operator_new(DNE);          // expected-error {{undeclared identifier 'DNE'}}
-  __builtin_operator_new(DNE, DNE2);    // expected-error {{undeclared identifier 'DNE'}} expected-error {{'DNE2'}}
-  __builtin_operator_delete(DNE);       // expected-error {{'DNE'}}
-  __builtin_operator_delete(DNE, DNE2); // expected-error {{'DNE'}} expected-error {{'DNE2'}}
+  __builtin_operator_new(DNE);          // expected-error {{undeclared identifier 'DNE'}} /*% error */
+  __builtin_operator_new(DNE, DNE2);    // expected-error {{undeclared identifier 'DNE'}} expected-error {{'DNE2'}} /*% error */
+  __builtin_operator_delete(DNE);       // expected-error {{'DNE'}} /*% error */
+  __builtin_operator_delete(DNE, DNE2); // expected-error {{'DNE'}} expected-error {{'DNE2'}} /*% error */
 }
 
 void test_arg_types() {
-  __builtin_operator_new(NP);                      // expected-error {{no matching function for call to 'operator new'}}
-  __builtin_operator_new(NP, std::align_val_t(0)); // expected-error {{no matching function for call to 'operator new'}}
+  __builtin_operator_new(NP);                      // expected-error {{no matching function for call to 'operator new'}} /*% error */
+  __builtin_operator_new(NP, std::align_val_t(0)); // expected-error {{no matching function for call to 'operator new'}} /*% error */
 }
 void test_return_type() {
-  int w = __builtin_operator_new(42);        // expected-error {{cannot initialize a variable of type 'int' with an rvalue of type 'void *'}}
-  int y = __builtin_operator_delete(NP);     // expected-error {{cannot initialize a variable of type 'int' with an rvalue of type 'void'}}
+  int w = __builtin_operator_new(42);        // expected-error {{cannot initialize a variable of type 'int' with an rvalue of type 'void *'}} /*% error */
+  int y = __builtin_operator_delete(NP);     // expected-error {{cannot initialize a variable of type 'int' with an rvalue of type 'void'}} /*% error */
 }
 
 void test_aligned_new() {
@@ -109,8 +109,8 @@ void operator delete(void *, bool); // expected-note 1+ {{candidate}}
 // expected-note@-1 {{non-usual 'operator delete' declared here}}
 
 void test_non_usual() {
-  __builtin_operator_new(42, true);     // expected-error {{call to '__builtin_operator_new' selects non-usual allocation function}}
-  __builtin_operator_delete(NP, false); // expected-error {{call to '__builtin_operator_delete' selects non-usual deallocation function}}
+  __builtin_operator_new(42, true);     // expected-error {{call to '__builtin_operator_new' selects non-usual allocation function}} /*% error */
+  __builtin_operator_delete(NP, false); // expected-error {{call to '__builtin_operator_delete' selects non-usual deallocation function}} /*% error */
 }
 
 template <int ID>
@@ -126,20 +126,20 @@ void operator delete(void *, Tag<0>); // expected-note 0+ {{candidate}}
 void test_ambiguous() {
 #ifdef __cpp_aligned_new
   ConvertsToTypes cvt;
-  __builtin_operator_new(42, cvt);    // expected-error {{call to 'operator new' is ambiguous}}
-  __builtin_operator_delete(NP, cvt); // expected-error {{call to 'operator delete' is ambiguous}}
+  __builtin_operator_new(42, cvt);    // expected-error {{call to 'operator new' is ambiguous}} /*% error */
+  __builtin_operator_delete(NP, cvt); // expected-error {{call to 'operator delete' is ambiguous}} /*% error */
 #endif
 }
 
 void test_no_args() {
-  __builtin_operator_new();    // expected-error {{no matching function for call to 'operator new'}}
-  __builtin_operator_delete(); // expected-error {{no matching function for call to 'operator delete'}}
+  __builtin_operator_new();    // expected-error {{no matching function for call to 'operator new'}} /*% error */
+  __builtin_operator_delete(); // expected-error {{no matching function for call to 'operator delete'}} /*% error */
 }
 
 void test_no_matching_fn() {
   Tag<1> tag;
-  __builtin_operator_new(42, tag);    // expected-error {{no matching function for call to 'operator new'}}
-  __builtin_operator_delete(NP, tag); // expected-error {{no matching function for call to 'operator delete'}}
+  __builtin_operator_new(42, tag);    // expected-error {{no matching function for call to 'operator new'}} /*% error */
+  __builtin_operator_delete(NP, tag); // expected-error {{no matching function for call to 'operator delete'}} /*% error */
 }
 
 template <class Tp, class Up, class RetT>
@@ -155,3 +155,4 @@ void test_const_attribute() {
   __builtin_operator_new(42, std::align_val_t(8)); // expected-warning {{ignoring return value of function declared with const attribute}}
 #endif
 }
+//% run -std=c++20

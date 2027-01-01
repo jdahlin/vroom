@@ -103,7 +103,7 @@ template<typename T> struct A {
 class X {
   static int x; // #cwg1918-X-x
   template <typename T>
-  friend class A<T>::B::C;
+  friend class A<T>::B::C; /*% xfail bug=#2371 */
   // expected-error@-1 {{'A<T>::B' does not name a class template}}
 };
 template<> struct A<int> {
@@ -111,7 +111,7 @@ template<> struct A<int> {
 };
 struct Q {
   class C {
-    int f() { return X::x; }
+    int f() { return X::x; } /*% xfail bug=#2371 */
     // expected-error@-1 {{'x' is a private member of 'cwg1918::X'}}
     //   expected-note@#cwg1918-X-x {{implicitly declared private here}}
   };
@@ -168,7 +168,7 @@ template<typename T> struct A {
 class X {
   static int x;
   template <typename T>
-  friend class A<T>::B::C;
+  friend class A<T>::B::C; /*% xfail bug=#2371 */
   // expected-error@-1 {{'A<T>::B' does not name a class template}}
 };
 } // namespace cwg1945

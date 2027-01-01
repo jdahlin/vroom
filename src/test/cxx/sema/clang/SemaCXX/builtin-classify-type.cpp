@@ -34,7 +34,7 @@ void foo() {
   cl cl_obj;
   union { int a; float b; } u_obj;
   int arr[10];
-  int (^block)();
+  int (^block)(); /*% error */
   __attribute__((vector_size(16))) int vec;
   typedef __attribute__((ext_vector_type(4))) int evec_t;
   evec_t evec;
@@ -75,12 +75,13 @@ namespace GH175589 {
     void f() {}
   };
   // expected-error@+1 {{reference to overloaded function could not be resolved}}
-  int x1 = __builtin_classify_type(&C::f);
+  int x1 = __builtin_classify_type(&C::f); /*% error */
 
   void g(int);
   void g(double);
   // expected-error@+3 {{reference to overloaded function could not be resolved}}
   // expected-note@-3 {{possible target for call}}
   // expected-note@-3 {{possible target for call}}
-  int x2 = __builtin_classify_type(g);
+  int x2 = __builtin_classify_type(g); /*% error */
 }
+//% run -std=c++20

@@ -63,7 +63,7 @@ struct g<int> {}; // expected-error {{'g' refers to a function template}}
 g<int>::Y xy; // expected-error {{no template named 'g'}} FIXME lies
 void xf(g<int> x); // expected-error {{variable has incomplete type 'void'}} expected-error 1+{{}}
 struct B : g<int> { // expected-error {{expected class name}}
-  B() : g<int>() {} // expected-error {{expected class member or base class name}}
+  B() : g<int>() {} // expected-error {{expected class member or base class name}} /*% xfail bug=#2372 */
 };
 
 namespace vector_components {

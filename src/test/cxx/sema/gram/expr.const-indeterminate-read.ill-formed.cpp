@@ -8,4 +8,4 @@ constexpr int f(bool b)
     return x;
 }
 static_assert(f(true) == 1, "");
-static_assert(f(false) == 1, "");
+static_assert(f(false) == 1, ""); /*% error */

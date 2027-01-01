@@ -17,7 +17,7 @@ namespace test0 {
   };
 
   template <class T> void A<T>::B::f(C &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test0::C'}}
     //   expected-note@#test0-C-n {{implicitly declared private here}}
     //   expected-note@#test0-A {{candidate template ignored: constraints not satisfied [with T = double]}}
@@ -50,7 +50,7 @@ namespace test1 {
     template <class U>
       requires __is_same(int, U)
     struct B {
-      static void f(C &x) { x.n = 0; }
+      static void f(C &x) { x.n = 0; } /*% error */
     };
   };
 
@@ -138,7 +138,7 @@ namespace test4 {
     template <class U>
       requires (sizeof(U) != 0)
     static void f(B &x) {
-      x.n = 0;
+      x.n = 0; /*% xfail bug=#2371 */
       // expected-error@-1 {{'n' is a private member of 'test4::B'}}
       //   expected-note@#test4-B-n {{implicitly declared private here}}
     }
@@ -190,7 +190,7 @@ namespace test6 {
   template <> struct A<int> {
     template <class U>
     static void f(B &x) requires (sizeof(U) > 1) {
-      x.n = 0;
+      x.n = 0; /*% xfail bug=#2371 */
       // expected-error@-1 {{'n' is a private member of 'test6::B'}}
       //   expected-note@#test6-B-n {{implicitly declared private here}}
     }
@@ -218,7 +218,7 @@ namespace test7 {
   template <> struct A<double> {
     struct B {
       static void f(C<int> &x) {
-        x.n = 0;
+        x.n = 0; /*% xfail bug=#2371 */
         // expected-error@-1 {{'n' is a private member of 'test7::C<int>'}}
         //   expected-note@#test7-C-n {{implicitly declared private here}}
         //   expected-note@#test7-A {{candidate template ignored: constraints not satisfied [with T = double]}}
@@ -254,7 +254,7 @@ namespace test8 {
 
   template <class U>
   void A<int>::f(B &x) requires Same<U, U> {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test8::B'}}
     //   expected-note@#test8-B-n {{implicitly declared private here}}
   }

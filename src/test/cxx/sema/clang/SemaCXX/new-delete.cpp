@@ -135,7 +135,7 @@ void bad_news(int *ip)
 #else
   // expected-error@-4 {{array is too large}}
 #endif
-  (void)new int[2000000000]; // expected-error {{array is too large}}
+  (void)new int[2000000000]; // expected-error {{array is too large}} /*% differs why=the run here leaves out -triple=i686-pc-linux-gnu, where the array is too large */
   (void)new int[*(S*)0];
 #if __cplusplus <= 199711L
   // expected-error@-2 {{array size expression must have integral or enumeration type, not 'S'}}
@@ -208,7 +208,7 @@ void const_template_placement_new(const T* storage) {
 
 void const_template_placement_new_instantiation() {
   int x = 5;
-  const_template_placement_new(&x); // expected-note {{in instantiation of function template specialization 'const_template_placement_new<int>' requested here}}
+  const_template_placement_new(&x); // expected-note {{in instantiation of function template specialization 'const_template_placement_new<int>' requested here}} /*% error */
 }
 
 void good_deletes()
@@ -712,7 +712,7 @@ template<typename ...T> int *dependent_array_size(T ...v) {
 }
 int *p0 = dependent_array_size();
 int *p3 = dependent_array_size(1, 2, 3);
-int *fail = dependent_array_size("hello"); // expected-note {{instantiation of}}
+int *fail = dependent_array_size("hello"); // expected-note {{instantiation of}} /*% error */
 #endif
 
 // FIXME: Our behavior here is incredibly inconsistent. GCC allows

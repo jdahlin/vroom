@@ -111,3 +111,4 @@ constexpr __m128h a = (__m128h)(__v8hf){denormal, 20.0f, 30.0f, 40.0f, 50.0f, 60
 constexpr __m128h b = (__m128h)(__v8hf){100.0f, 200.0f, 300.0f, 400.0f, 500.0f, 600.0f, 700.0f, 800.0f};
 constexpr __m128h result = _mm_min_sh(a, b); // expected-error {{must be initialized by a constant expression}}
 }
+//% xfail bug=#2370

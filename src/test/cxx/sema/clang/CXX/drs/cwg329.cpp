@@ -19,9 +19,9 @@ namespace cwg329 { // cwg329: 3.5
     //   expected-note@#cwg329-i {{previous definition is here}}
   };
   A<int> a;
-  A<char> b; // #cwg329-b
+  A<char> b; // #cwg329-b /*% error */
 
   void test() {
-    h(a); // #cwg329-h-call
+    h(a); // #cwg329-h-call /*% error */
   }
 } // namespace cwg329

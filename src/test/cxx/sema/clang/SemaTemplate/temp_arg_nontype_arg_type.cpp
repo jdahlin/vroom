@@ -58,7 +58,7 @@ namespace ex7 {
   template <decltype(auto) x> short *f(G<x> *);
   const int j = 0;
   short *g1(G<(j)> *ap) { return f(ap); }
-  long *g2(G<j> *ap) { return f(ap); }
+  long *g2(G<j> *ap) { return f(ap); } /*% error */
 }
 
 namespace partial_spec {

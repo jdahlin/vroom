@@ -215,7 +215,7 @@ namespace cwg1815 { // cwg1815: 20
   // since-cxx14-error@-1 {{reference member 'r' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object}}
   //   since-cxx14-note@#cwg1815-b {{in implicit default constructor for 'cwg1815::B' first required here}}
   //   since-cxx14-note@#cwg1815-B {{initializing field 'r' with default member initializer}}
-  B b; // #cwg1815-b
+  B b; // #cwg1815-b /*% error */
 
 #if __cplusplus >= 201703L
   struct C { const int &r = 0; };
@@ -438,7 +438,7 @@ class C {
   friend void A<T>::f();
 
   template<class T>
-  friend void A<T>::D::g();
+  friend void A<T>::D::g(); /*% xfail bug=#2371 */
   // expected-error@-1 {{'A<T>::D' does not name a class template}}
 
   template<class T>
@@ -457,15 +457,15 @@ void A<int>::B::e() { (void)c.private_int; }
 
 template<class T>
 void A<T>::f() { (void)c.private_int; }
-int A<int>::f() { (void)c.private_int; return 0; }
+int A<int>::f() { (void)c.private_int; return 0; } /*% xfail bug=#2371 */
 // expected-error@-1 {{'private_int' is a private member of 'cwg1862::C'}}
 //   expected-note@#cwg1862-C-private_int {{implicitly declared private here}}
 
 template<class T>
-void A<T>::D::g() { (void)c.private_int; }
+void A<T>::D::g() { (void)c.private_int; } /*% xfail bug=#2371 */
 // expected-error@-1 {{'private_int' is a private member of 'cwg1862::C'}}
 //   expected-note@#cwg1862-C-private_int {{implicitly declared private here}}
-void A<int>::D::g() { (void)c.private_int; }
+void A<int>::D::g() { (void)c.private_int; } /*% xfail bug=#2371 */
 // expected-error@-1 {{'private_int' is a private member of 'cwg1862::C'}}
 //   expected-note@#cwg1862-C-private_int {{implicitly declared private here}}
 

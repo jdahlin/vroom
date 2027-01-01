@@ -24,4 +24,4 @@ template<typename T> struct Ugly {
   friend T operator>=(const Ugly&, const Ugly&) = default; // expected-error {{return type}}
 };
 template struct Ugly<bool>;
-template struct Ugly<int>; // expected-note {{in instantiation of}}
+template struct Ugly<int>; // expected-note {{in instantiation of}} /*% error */

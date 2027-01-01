@@ -64,22 +64,22 @@ nocopy mt3(nocopy x) { return x; }
 
 #elif !defined(SYSTEM)
 
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 
 namespace {
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 } // namespace
 
 namespace foo {
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 namespace std {
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 } // namespace std
@@ -87,18 +87,18 @@ nocopy ut3(nocopy x) { return x; }
 
 namespace std {
 
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 
 namespace {
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 } // namespace
 
 namespace foo {
-int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&ut1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &ut2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy ut3(nocopy x) { return x; }
 } // namespace foo
@@ -109,22 +109,22 @@ nocopy ut3(nocopy x) { return x; }
 
 #pragma GCC system_header
 
-int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 
 namespace {
-int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 } // namespace
 
 namespace foo {
-int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 namespace std {
-int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // cxx20-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // cxx23-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 } // namespace std
@@ -132,18 +132,18 @@ nocopy st3(nocopy x) { return x; }
 
 namespace std {
 
-int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // new-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 
 namespace {
-int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // new-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 } // namespace
 
 namespace foo {
-int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}}
+int &&st1(int &&x) { return x; } // old-error {{cannot bind to lvalue}} /*% differs why=the run here leaves out the version of -fms-compatibility-version */
 int &st2(int &&x) { return x; }  // new-error {{cannot bind to a temporary}}
 nocopy st3(nocopy x) { return x; }
 } // namespace foo

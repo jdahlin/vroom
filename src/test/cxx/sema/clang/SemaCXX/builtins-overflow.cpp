@@ -176,3 +176,4 @@ static_assert(subcb(0, 255, 1) == CarryResult<unsigned char>{1, 0});
 // If support for carry outside of 0-1 is removed, change this test to check
 // that it is not supported.
 static_assert(subcb(0, 255, 2) == CarryResult<unsigned char>{1, 255});
+//% run -std=c++20

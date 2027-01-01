@@ -44,7 +44,7 @@ namespace cwg1004 { // cwg1004: 5
   // expected-error@-1 {{ISO C++ specifies that qualified reference to 'A' is a constructor name rather than a template name in this context, despite preceding 'typename' keyword}}
   //   cxx98-note@#cwg1004-t {{in instantiation of default argument for 'Third<A<int> >' required here}}
   //   since-cxx11-note@#cwg1004-t {{in instantiation of default argument for 'Third<A<int>>' required here}}
-  Third<A<int> > t; // #cwg1004-t
+  Third<A<int> > t; // #cwg1004-t /*% error */
 } // namespace cwg1004
 
 namespace cwg1012 { // cwg1012: 2.7
@@ -149,17 +149,17 @@ constexpr E from_double(double d) { return static_cast<E>(d); }
 
 static_assert(static_cast<E>(0.0) == E::Zero, "");
 static_assert(static_cast<E>(-0.0) == E::Zero, "");
-static_assert(static_cast<E>(0.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(static_cast<E>(-0.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(static_cast<E>(2.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(static_cast<E>(__builtin_nan("")) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
+static_assert(static_cast<E>(0.5) == E::One, "");
+static_assert(static_cast<E>(-0.5) == E::One, "");
+static_assert(static_cast<E>(2.5) == E::One, "");
+static_assert(static_cast<E>(__builtin_nan("")) == E::One, "");
 
 static_assert(from_double(0.0) == E::Zero, "");
 static_assert(from_double(-0.0) == E::Zero, "");
-static_assert(from_double(0.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(from_double(-0.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(from_double(2.5) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
-static_assert(from_double(__builtin_nan("")) == E::One, ""); /*% differs why=the test is newer than clang 23: CWG1094, a floating value converts to an enumeration as to its underlying type, bool */
+static_assert(from_double(0.5) == E::One, "");
+static_assert(from_double(-0.5) == E::One, "");
+static_assert(from_double(2.5) == E::One, "");
+static_assert(from_double(__builtin_nan("")) == E::One, "");
 
 enum class G : unsigned char { Zero, One, Two };
 

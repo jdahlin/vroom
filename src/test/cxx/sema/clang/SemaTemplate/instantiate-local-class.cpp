@@ -406,35 +406,35 @@ namespace PR21332 {
                                   // expected-note {{in instantiation of default function argument expression for 'g1<int>' required here}}
     };
   }
-  template void f1<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f1<int>' requested here}}
+  template void f1<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f1<int>' requested here}} /*% error */
 
   template<typename T> void f2() {
     struct S {  // expected-note{{in instantiation of member class 'S' requested here}}
       void g2() noexcept(T::error);  // expected-error{{type 'int' cannot be used prior to '::' because it has no members}}
     };
   }
-  template void f2<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f2<int>' requested here}}
+  template void f2<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f2<int>' requested here}} /*% error */
 
   template<typename T> void f3() {
     enum S {
       val = T::error;  // expected-error{{expected '}' or ','}} expected-error{{type 'int' cannot be used prior to '::' because it has no members}}
     };
   }
-  template void f3<int>();  //expected-note{{in instantiation of function template specialization 'PR21332::f3<int>' requested here}}
+  template void f3<int>();  //expected-note{{in instantiation of function template specialization 'PR21332::f3<int>' requested here}} /*% error */
 
   template<typename T> void f4() {
     enum class S {
       val = T::error;  // expected-error{{expected '}' or ','}} expected-error{{type 'int' cannot be used prior to '::' because it has no members}}
     };
   }
-  template void f4<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f4<int>' requested here}}
+  template void f4<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f4<int>' requested here}} /*% error */
 
   template<typename T> void f5() {
     class S {  // expected-note {{in instantiation of default member initializer 'PR21332::f5()::S::val' requested here}}
       int val = T::error;  // expected-error {{type 'int' cannot be used prior to '::' because it has no members}}
      };
   }
-  template void f5<int>();  // expected-note {{in instantiation of function template specialization 'PR21332::f5<int>' requested here}}
+  template void f5<int>();  // expected-note {{in instantiation of function template specialization 'PR21332::f5<int>' requested here}} /*% error */
 
   template<typename T> void f6() {
     class S {  // expected-note {{in instantiation of member function 'PR21332::f6()::S::get' requested here}}
@@ -446,7 +446,7 @@ namespace PR21332 {
       }
     };
   }
-  template void f6<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f6<int>' requested here}}
+  template void f6<int>();  // expected-note{{in instantiation of function template specialization 'PR21332::f6<int>' requested here}} /*% error */
 
   template<typename T> void f7() {
     struct S { void g() noexcept(undefined_val); };  // expected-error{{use of undeclared identifier 'undefined_val'}}
@@ -469,7 +469,7 @@ namespace rdar23721638 {
     };
     Inner()();
   }
-  template void foo<A>(); // expected-note {{in instantiation}}
+  template void foo<A>(); // expected-note {{in instantiation}} /*% error */
 
   template <typename T> void bar() {
     auto lambda = [](T a = "") {}; // expected-error {{conversion function from 'const char[1]' to 'rdar23721638::A' invokes a deleted function}} \
@@ -477,7 +477,7 @@ namespace rdar23721638 {
                                    // expected-note  {{passing argument to parameter 'a' here}}
     lambda();
   }
-  template void bar<A>(); // expected-note {{in instantiation}}
+  template void bar<A>(); // expected-note {{in instantiation}} /*% error */
 }
 
 namespace anon_union_default_member_init {
@@ -498,7 +498,7 @@ namespace PR45000 {
   // expected-note@-2  {{in instantiation of default function argument expression for 'operator()<int>' required here}}
   // expected-note@-3  {{passing argument to parameter 'x' here}}
 
-  void g() { f<int>(); }
+  void g() { f<int>(); } /*% error */
   // expected-note@-1 {{in instantiation of default function argument expression for 'f<int>' required here}}
 }
 

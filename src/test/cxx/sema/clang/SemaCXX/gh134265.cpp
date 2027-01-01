@@ -27,9 +27,9 @@ struct BarBaz {
 };
 
 void foobar() {
-  Baz *B = new Baz[10]();
+  Baz *B = new Baz[10](); /*% error */
   delete [] B; // expected-error {{attempt to use a deleted function}}
-  BarBaz *BB = new BarBaz[10]();
+  BarBaz *BB = new BarBaz[10](); /*% error */
 }
 
 struct BaseDelete1 {
@@ -69,10 +69,10 @@ struct DeclaredOnlyArr {
 };
 
 void foo() {
-    Final* a = new Final[10]();
-    FinalExplicit* b = new FinalExplicit[10]();
+    Final* a = new Final[10](); /*% error */
+    FinalExplicit* b = new FinalExplicit[10](); /*% error */
     DeclaredOnly *d = new DeclaredOnly[5]();
-    DeclaredOnlyArr *e = new DeclaredOnlyArr[5]();
+    DeclaredOnlyArr *e = new DeclaredOnlyArr[5](); /*% error */
 }
 
 // Make sure there is no double diagnosing for forward declared destructors
@@ -86,4 +86,4 @@ struct A {
 struct B : private A { using A::operator delete; }; //expected-note {{declared private here}}
 struct D : B { virtual ~D(); }; //ms-note {{while checking implicit 'delete this' for virtual destructor}}
 void f() { new D[5]; }
-D::~D() {} // noms-note {{while checking implicit 'delete this' for virtual destructor}}
+D::~D() {} // noms-note {{while checking implicit 'delete this' for virtual destructor}} /*% error */

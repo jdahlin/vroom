@@ -23,7 +23,7 @@ template <typename T>
 int f(T a, Invalid<T> = {}); // #note-f
 
 // sanity check
-int e1 = f(0);
+int e1 = f(0); /*% error */
 //expected-error@#err-invalid {{static assertion failed: instantiated Invalid}}
 //expected-note@-2 {{in instantiation of default function argument expression for 'f<int>' required here}}
 //expected-note@#note-f {{in instantiation of template class 'Invalid<int>' requested here}}
@@ -36,7 +36,7 @@ int e4 = f((const int&)(ok1));
 int f(int, int = 0);
 int ok2 = f(0, 0);
 
-int e2  = f(0L);
+int e2  = f(0L); /*% error */
 //expected-error@#err-invalid {{static assertion failed: instantiated Invalid}}
 //expected-note@-2 {{in instantiation of default function argument expression for 'f<long>' required here}}
 //expected-note@#note-f {{in instantiation of template class 'Invalid<long>' requested here}}
@@ -52,7 +52,7 @@ template <typename T>
 int ref(T a, Invalid2<T> = {}); // expected-note 2{{here}}
 int ref(int&);
 int ref1 = ref(ok3);
-int ref2 = ref((const int&)ok3); // expected-note {{here}}
+int ref2 = ref((const int&)ok3); // expected-note {{here}} /*% error */
 //expected-error@#err-qualifiers {{static assertion failed: instantiated Invalid2}}
 
 
@@ -131,7 +131,7 @@ struct Members {
 };
 
 static_assert(Members<int[1]>{}.f(0) == 2);
-static_assert(Members<int[2]>{}.g(0) == 0);
+static_assert(Members<int[2]>{}.g(0) == 0); /*% error */
 // expected-error@#err-qualified-member {{static assertion failed: instantiated member}} \
 // expected-note@-1{{in instantiation of function template specialization 'Members<int[2]>::g<int>' }}
 Members<int[3]> m1;
@@ -194,7 +194,7 @@ template <Operator OP> void f(OP op); // // #GH62096-note2
 void f(int);
 
 void g(int n) { f(n); } // OK
-void h(short n) { f(n); }
+void h(short n) { f(n); } /*% error */
 // expected-error@#GH62096-err {{static assertion failed due to requirement 'sizeof(short) == 0'}} \
 // expected-note@-1{{while substituting deduced template arguments}} \
 // expected-note@-1{{while checking constraint satisfaction for template}}

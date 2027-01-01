@@ -119,18 +119,18 @@ void bar() {
   TemplateFromEnclosing<float> S4;
   TemplateFromEnclosing<float>::ChildOfEnclosing S4b;
   Redefinition<int> S5;
-  Redefinition<float> S6;
+  Redefinition<float> S6; /*% error */
   // expected-error@#REDEF {{redefinition of 'foo'}}
   // expected-note@-2{{in instantiation of template class }}
   // expected-note@#REDEF {{previous definition is here}}
   Redefinition<int>::ChildOfRedef S7;
-  Redefinition<float>::ChildOfRedef S8;
+  Redefinition<float>::ChildOfRedef S8; /*% error */
   // expected-error@#REDEF2 {{redefinition of 'foo2'}}
   // expected-note@-2{{in instantiation of member class }}
   // expected-note@#REDEF2 {{previous definition is here}}
 
   Redefinition<int>::ChildOfRedef2<int> S9;
-  Redefinition<float>::ChildOfRedef2<float> S10;
+  Redefinition<float>::ChildOfRedef2<float> S10; /*% error */
   // expected-error@#REDEF3 {{redefinition of 'foo3'}}
   // expected-note@-2{{in instantiation of template class }}
   // expected-note@#REDEF3 {{previous definition is here}}
@@ -172,17 +172,17 @@ struct Redefinition {
   {}
 };
 void bar() {
-  NonTemplateFriend<int> S1;
+  NonTemplateFriend<int> S1; /*% error */
   // expected-error@#NTF2 {{redefinition of 'foo'}}
   // expected-note@-2{{in instantiation of template class}}
   // expected-note@#NTF1 {{previous definition is here}}
 
-  TemplateFromEnclosing<int> S2;
+  TemplateFromEnclosing<int> S2; /*% error */
   // expected-error@#TFE2 {{redefinition of 'foo'}}
   // expected-note@-2{{in instantiation of template class}}
   // expected-note@#TFE1 {{previous definition is here}}
 
-  Redefinition<int> S3;
+  Redefinition<int> S3; /*% error */
   // expected-error@#RD2 {{redefinition of 'foo'}}
   // expected-note@-2{{in instantiation of template class}}
   // expected-note@#RD1 {{previous definition is here}}
@@ -238,7 +238,7 @@ template <class _Tp> struct __range_adaptor_closure2 {
 };
 
 struct A2 : __range_adaptor_closure2<A2> {};
-struct B2 : __range_adaptor_closure2<B2> {};
+struct B2 : __range_adaptor_closure2<B2> {}; /*% error */
 // expected-error@#FUNC1{{redefinition of 'R2func1'}}
 // expected-note@-2{{in instantiation of template class}}
 // expected-note@#FUNC1{{previous definition is here}}
@@ -310,7 +310,7 @@ template <class _Tp> struct __range_adaptor_closure6 {
   template <same_as<_Tp> U>
   friend void foo() {} // #RAC6FOO2
 };
-struct A6 : __range_adaptor_closure6<A6> {};
+struct A6 : __range_adaptor_closure6<A6> {}; /*% error */
 // expected-error@#RAC6FOO2{{redefinition of 'foo'}}
 // expected-note@-2{{in instantiation of template class}}
 // expected-note@#RAC6FOO1{{previous definition is here}}
@@ -363,7 +363,7 @@ template <class T> struct S7 {
 
 void useS() {
   S1<int> s1;
-  S2<double> s2;
+  S2<double> s2; /*% error */
   // expected-error@#S2DUPE{{redefinition}}
   // expected-note@-2{{in instantiation of template class}}
   // expected-note@#S1DUPE{{previous definition is here}}
@@ -401,7 +401,7 @@ namespace NamedDeclRefs {
     };
   void use() {
     Proxy<int> p;
-    Proxy<float> p2;
+    Proxy<float> p2; /*% error */
     // expected-error@#NOREFOUTER {{redefinition of 'NoRefOuter'}}
     // expected-note@-2{{in instantiation of template class}}
     // expected-note@#NOREFOUTER{{previous definition is here}}

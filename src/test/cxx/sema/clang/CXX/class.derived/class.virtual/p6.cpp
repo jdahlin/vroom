@@ -17,5 +17,5 @@ class B : A<T> {
 template<typename T> struct C : T {void f() requires true; };
 // expected-error@-1{{virtual function cannot have a requires clause}}
 struct D { virtual void f(); };
-template struct C<D>;
+template struct C<D>; /*% error */
 // expected-note@-1{{in instantiation of template class 'C<D>' requested here}}

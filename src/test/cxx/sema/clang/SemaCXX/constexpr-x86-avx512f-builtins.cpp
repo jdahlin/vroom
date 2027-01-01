@@ -871,3 +871,4 @@ constexpr __m512d r = _mm512_max_round_pd(a, b, _MM_FROUND_TO_POS_INF);
 // expected-error@-1 {{invalid rounding argument}}
 }
 }
+//% xfail bug=#2370

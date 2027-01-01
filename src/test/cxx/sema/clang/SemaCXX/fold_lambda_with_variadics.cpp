@@ -98,7 +98,7 @@ template <class = void> void f() {
 #endif
 }
 
-template void f(); // #instantiate-f
+template void f(); // #instantiate-f /*% error */
 
 } // namespace GH85667
 

@@ -6,6 +6,7 @@ struct S {
 };
 
 int main() {
-  new (__builtin_strchr) S; // expected-error {{builtin functions must be directly called}}
-  new ((__builtin_strlen)) S; // expected-error {{builtin functions must be directly called}}
+  new (__builtin_strchr) S; // expected-error {{builtin functions must be directly called}} /*% error */
+  new ((__builtin_strlen)) S; // expected-error {{builtin functions must be directly called}} /*% error */
 }
+//% run -std=c++20

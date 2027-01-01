@@ -60,8 +60,8 @@ using C = char __attribute__((vector_size(16)));
 C t1 = test1<C>(~1);
 
 constexpr C t2 = test1<C>(~1);
-static_assert(t2[0] == -2);
-static_assert(t2[15] == -2);
+static_assert(t2[0] == -2); /*% error */
+static_assert(t2[15] == -2); /*% error */
 
 using I = int __attribute__((vector_size(16)));
 

@@ -5,3 +5,4 @@ void f() {
 }
 
 int malloc(double);
+//% run -std=c++20

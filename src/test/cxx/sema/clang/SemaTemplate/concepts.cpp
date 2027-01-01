@@ -79,7 +79,7 @@ namespace PR50306 {
     [](NotInt auto) {}(T()); // expected-error {{no matching function}} expected-note {{constraints not satisfied}} expected-note {{because}}
   }
   template void f<char>(); // OK
-  template void f<int>(); // expected-note {{in instantiation of}}
+  template void f<int>(); // expected-note {{in instantiation of}} /*% error */
 }
 
 namespace PackInTypeConstraint {
@@ -97,7 +97,7 @@ namespace PackInTypeConstraint {
     ([]<C<T> U>(U u){}(T()), ...); // expected-error {{no match}} expected-note 2{{}}
   }
   template void f2<int, int, int>(); // OK
-  template void f2<int, char, double>(); // expected-note {{in instantiation of}}
+  template void f2<int, char, double>(); // expected-note {{in instantiation of}} /*% error */
   void f3() {
     ([]<typename ...T, C<T> U>(U u){}(0), // expected-error {{type constraint contains unexpanded parameter pack 'T'}}
      ...); // expected-error {{does not contain any unexpanded}}
@@ -110,7 +110,7 @@ namespace PackInTypeConstraint {
     ([](C<T> auto){}(T()), ...); // expected-error {{no matching function}} expected-note {{constraints not satisfied}} expected-note {{because}}
   }
   template void g2<int, int, int>(); // OK
-  template void g2<int, char, double>(); // expected-note {{in instantiation of}}
+  template void g2<int, char, double>(); // expected-note {{in instantiation of}} /*% error */
   void g3() {
     ([]<typename ...T>(C<T> auto){}(1), // expected-error {{type constraint contains unexpanded parameter pack 'T'}}
      ...); // expected-error {{does not contain any unexpanded}}
@@ -125,7 +125,7 @@ namespace PackInTypeConstraint {
      }(), ...);
   }
   template void g5<int, int, int>(); // OK
-  template void g5<int, char, double>(); // expected-note {{in instantiation of}}
+  template void g5<int, char, double>(); // expected-note {{in instantiation of}} /*% error */
   void g6() {
     ([]<typename ...T>() -> C<T> auto{ // expected-error {{declaration type contains unexpanded parameter pack 'T'}}
      return T(); // expected-error {{expression contains unexpanded parameter pack 'T'}}
@@ -351,7 +351,7 @@ struct not_complete_itr {
 
 template <typename T> class NotComplete {
   using ItrType = ItrTraits<not_complete_itr>;
-  ItrType begin() noexcept { return ItrType(); }
+  ItrType begin() noexcept { return ItrType(); } /*% error */
   // expected-error@#TRAITS_PTR{{no type named 'type' in }}
   // expected-note@-2{{in instantiation of template class }}
 };
@@ -520,7 +520,7 @@ void test_dependent() {
   int v = 0;
   float will_fail;
   SingleDepthReferencesTop(v);
-  SingleDepthReferencesTop(will_fail);
+  SingleDepthReferencesTop(will_fail); /*% error */
   // expected-error@#SDRT_CALL{{no matching function for call to object of type 'lc'}}
   // expected-note@-2{{in instantiation of function template specialization}}
   // expected-note@#SDRT_OP{{candidate function not viable}}
@@ -529,16 +529,16 @@ void test_dependent() {
   SingleDepthReferencesTopNotCalled(v);
   // Won't error unless we try to call it.
   SingleDepthReferencesTopNotCalled(will_fail);
-  SingleDepthReferencesTopCalled(v); // #SDRTC
+  SingleDepthReferencesTopCalled(v); // #SDRTC /*% error */
   SingleDepthReferencesTopLambda(v);
-  SingleDepthReferencesTopLambda(will_fail);
+  SingleDepthReferencesTopLambda(will_fail); /*% error */
   // expected-note@-1{{in instantiation of function template specialization}}
   // expected-error@#SDRTL_OP{{no matching function for call to object of type}}
   // expected-note@#SDRTL_OP{{candidate function not viable: constraints not satisfied}}
   // expected-note@#SDRTL_REQ{{because 'IsInt<decltype(u)>' evaluated to false}}
 
   DoubleDepthReferencesTop(v);
-  DoubleDepthReferencesTop(will_fail);
+  DoubleDepthReferencesTop(will_fail); /*% error */
   // expected-error@#DDRT_CALL{{no matching function for call to object of type 'lc2'}}
   // expected-note@-2{{in instantiation of function template specialization}}
   // expected-note@#DDRT_STRCT{{in instantiation of member function}}
@@ -546,14 +546,14 @@ void test_dependent() {
   // expected-note@#DDRT_REQ{{'IsInt<decltype(u)>' evaluated to false}}
 
   DoubleDepthReferencesTopLambda(v);
-  DoubleDepthReferencesTopLambda(will_fail);
+  DoubleDepthReferencesTopLambda(will_fail); /*% error */
   // expected-note@-1{{in instantiation of function template specialization}}
   // expected-error@#DDRTL_OP{{no matching function for call to object of type}}
   // expected-note@#DDRTL_OP{{candidate function not viable: constraints not satisfied}}
   // expected-note@#DDRTL_OP{{while substituting into a lambda expression here}}
   // expected-note@#DDRTL_REQ{{because 'IsInt<decltype(u)>' evaluated to false}}
   DoubleDepthReferencesAll(v);
-  DoubleDepthReferencesAll(will_fail);
+  DoubleDepthReferencesAll(will_fail); /*% error */
   // expected-error@#DDRA_CALL{{no matching function for call to object of type 'lc2'}}
   // expected-note@-2{{in instantiation of function template specialization}}
   // expected-note@#DDRA_STRCT{{in instantiation of member function}}
@@ -561,7 +561,7 @@ void test_dependent() {
   // expected-note@#DDRA_REQ{{'IsInt<decltype(u)>' evaluated to false}}
 
   DoubleDepthReferencesAllLambda(v);
-  DoubleDepthReferencesAllLambda(will_fail);
+  DoubleDepthReferencesAllLambda(will_fail); /*% error */
   // expected-note@-1{{in instantiation of function template specialization}}
   // expected-note@#DDRAL_OP1{{while substituting into a lambda expression here}}
   // expected-error@#DDRAL_OP2{{no matching function for call to object of type}}
@@ -579,7 +579,7 @@ void test_dependent() {
   // ChecksCapture(v);
 
   ChecksLocalVar(v);
-  ChecksLocalVar(will_fail);
+  ChecksLocalVar(will_fail); /*% error */
   // expected-note@-1{{in instantiation of function template specialization}}
   // expected-error@#CLV_OP{{no matching function for call to object of type}}
   // expected-note@#CLV_OP{{candidate function not viable: constraints not satisfied}}
@@ -588,7 +588,7 @@ void test_dependent() {
 
 
   LocalStructMemberVar(v);
-  LocalStructMemberVar(will_fail);
+  LocalStructMemberVar(will_fail); /*% error */
   // expected-error@#LSMV_CALL{{invalid reference to function 'foo'}}
   // expected-note@-2{{in instantiation of function template specialization}}
   // expected-note@#LSMV_REQ{{because 'IsInt<decltype(this->local)>' evaluated to false}}
@@ -667,7 +667,7 @@ public:
 
 constexpr bool test() {
   counted_iterator<int> iter;
-  auto x = 2 + iter; // expected-note{{in instantiation of member function 'InlineFriendOperator::operator+'}}
+  auto x = 2 + iter; // expected-note{{in instantiation of member function 'InlineFriendOperator::operator+'}} /*% error */
 
   return true;
 }
@@ -691,7 +691,7 @@ template < typename T > struct Parent {
 // expected-note@+3{{in instantiation of template class}}
 // expected-note@#ChildF{{evaluated to false}}
 // expected-note@#ConstraintF{{because 'false' evaluated to false}}
-Parent<int> Inst;
+Parent<int> Inst; /*% error */
 } // namespace ClassTemplateInstantiation
 
 namespace SelfFriend {
@@ -716,7 +716,7 @@ namespace SelfFriend {
 
   Iterator<int*> I;
   Iterator<char*> I2;
-  IteratorBad<int*> I3; // expected-error@#ITER_BAD_FRIEND{{constraint differs}}
+  IteratorBad<int*> I3; // expected-error@#ITER_BAD_FRIEND{{constraint differs}} /*% error */
                         // expected-note@-1{{in instantiation of template class}}
                         // expected-note@#ITER_BAD{{previous template declaration}}
 } // namespace SelfFriend
@@ -957,7 +957,7 @@ void(*ptr)() = l;
 // expected-error-re@-1 {{no viable conversion from '(lambda {{.*}})' to 'void (*)()'}}
 }
 
-template void f<false, int>(); // expected-note {{in instantiation of function template specialization 'GH63181::f<false, int>' requested here}}
+template void f<false, int>(); // expected-note {{in instantiation of function template specialization 'GH63181::f<false, int>' requested here}} /*% error */
 template void f<true, int>();
 
 template<class T> concept C = __is_same(T, int); // expected-note{{because '__is_same(char, int)' evaluated to false}}
@@ -970,7 +970,7 @@ template<class... Ts> void f() {
 }
 
 template void f<int, int, int>();
-template void f<int, int, char>();
+template void f<int, int, char>(); /*% error */
 //expected-note@-1{{in instantiation of function template specialization 'GH63181::f<int, int, char>' requested here}}
 
 
@@ -989,7 +989,7 @@ void params() {
 
 void test_params() {
     params<int, true>();
-    params<int, false>(); // expected-note {{in instantiation of function template specialization 'GH63181::params<int, false>' requested here}}
+    params<int, false>(); // expected-note {{in instantiation of function template specialization 'GH63181::params<int, false>' requested here}} /*% error */
 }
 
 }
@@ -1277,7 +1277,7 @@ constexpr bool f(C auto) { // #GH61824_f
   return true;
 }
 
-C auto x = 0;
+C auto x = 0; /*% error */
 // expected-error@#T_Type {{type 'int' cannot be used prior to '::'}} \
 // expected-note@-1 {{in instantiation of default argument}}
 
@@ -1343,8 +1343,8 @@ template <class _Iter>
 concept __cpp17_iterator = __cpp17_copy_constructible<_Iter>; // #__cpp17_copy_constructible
 
 struct not_move_constructible {};
-static_assert(__cpp17_iterator<not_move_constructible>); \
-// expected-error {{static assertion failed}} \
+static_assert(__cpp17_iterator<not_move_constructible>); /*% error */ \
+// expected-error {{static assertion failed}} /*% differs why=the test is newer than clang 23: clang 23 has no error here either */ \
 // expected-note {{because 'not_move_constructible' does not satisfy '__cpp17_iterator'}} \
 // expected-note@#__cpp17_copy_constructible {{because 'not_move_constructible' does not satisfy '__cpp17_copy_constructible'}} \
 // expected-note@#__cpp17_move_constructible {{because 'parameter_mapping_regressions::case3::not_move_constructible' does not satisfy '__cpp17_move_constructible'}} \

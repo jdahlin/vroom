@@ -130,7 +130,7 @@ auto explicit_return_type = [](auto x) -> int { return x.get(); };
 decltype(explicit_return_type(0)) c;  // OK
 
 auto deduced_return_type = [](auto x) { return x.get(); }; //expected-error{{not a structure or union}}
-decltype(deduced_return_type(0)) d;  //expected-note{{requested here}}
+decltype(deduced_return_type(0)) d;  //expected-note{{requested here}} /*% error */
 
 
   

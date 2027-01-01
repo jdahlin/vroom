@@ -32,7 +32,7 @@ namespace N {
 
   constexpr bool operator==(const A&, const A&) noexcept;
   constexpr bool (*test_a_equal)(const A&, const A&) noexcept = &operator==;
-  static_assert((*test_a_equal)(A(), A())); /*% differs why=a defaulted comparison declared again after its class is defined ([dcl.fct.def.default]/5) and constexpr; clang 23 takes the last declaration for the definition, a FIXME of the test's */
+  static_assert((*test_a_equal)(A(), A()));
 }
 
 struct B1 {
@@ -42,7 +42,7 @@ bool (B1::*test_b)(const B1&) const = &B1::operator==;
 
 struct C1 : B1 {
   // OK, B1::operator== is virtual.
-  bool operator==(const B1&) const override;
+  bool operator==(const B1&) const override; /*% error */
 };
 
 struct B2 {
@@ -166,7 +166,7 @@ struct non_constexpr_type {
     }
 };
 
-my_struct<non_constexpr_type> obj; // cxx2a-note {{in instantiation of template class 'GH61238::my_struct<GH61238::non_constexpr_type>' requested here}}
+my_struct<non_constexpr_type> obj; // cxx2a-note {{in instantiation of template class 'GH61238::my_struct<GH61238::non_constexpr_type>' requested here}} /*% error */
 }
 
 namespace Constrained {
@@ -188,7 +188,7 @@ struct A {
 
 constexpr bool operator ==(const A &, const A &) noexcept;
 
-static_assert( ((bool(*)(const A &, const A &))&operator==)( A{}, A{} ) ); /*% differs why=a defaulted comparison declared again after its class is defined ([dcl.fct.def.default]/5) and constexpr; clang 23 takes the last declaration for the definition, a FIXME of the test's */
+static_assert( ((bool(*)(const A &, const A &))&operator==)( A{}, A{} ) );
 
 }
 

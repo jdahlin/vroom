@@ -30,7 +30,7 @@ template <class T> struct partition_indices {
   static constexpr auto right = compute_right; // #cwg2335-ex2-right
   static constexpr int I = sizeof(T); // #cwg2335-ex2-I
 };
-template struct partition_indices<int>; // #cwg2335-ex2-inst
+template struct partition_indices<int>; // #cwg2335-ex2-inst /*% error */
 } // namespace ex2
 
 namespace ex3 {

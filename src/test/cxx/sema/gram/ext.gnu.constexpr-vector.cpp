@@ -21,7 +21,7 @@ constexpr v4 mul(v4 t, v4 u) {
 }
 constexpr v4 m = mul(a, a);
 static_assert(a[1] == 2 && m[1] == 4, "");
-static_assert(c[0] == 12, "");
+static_assert(c[0] == 12, ""); /*% error */
 // a vector returned out of an inner scope keeps its lanes
 constexpr v4 block(v4 v) {
   for (int i = 0; i < 2; i++) {

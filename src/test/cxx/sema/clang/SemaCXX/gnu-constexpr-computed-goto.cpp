@@ -11,7 +11,7 @@
 
 constexpr int GNUConstexprComputedGoto() {
   return 0; // beforecxx14-note {{previous}}
-  goto *(&&x); // beforecxx23-warning {{use of this statement in a constexpr function is a C++23 extension}}
+  goto *(&&x); // beforecxx23-warning {{use of this statement in a constexpr function is a C++23 extension}} /*% error */
   x:;
     return 0; // beforecxx14-warning {{multiple return}}
 }

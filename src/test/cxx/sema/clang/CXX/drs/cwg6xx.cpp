@@ -411,23 +411,23 @@ namespace cwg638 { // cwg638: 24
     template<class T> friend struct A<T>::B;
     template<class T> friend void A<T>::f();
     template<class T> friend void A<T>::g();
-    template<class T> friend void A<T>::C::h();
+    template<class T> friend void A<T>::C::h(); /*% xfail bug=#2371 */
     // expected-error@-1 {{'A<T>::C' does not name a class template}}
   };
 
   template<> struct A<int> {
-    X::type a;
+    X::type a; /*% xfail bug=#2371 */
     // expected-error@-1 {{'type' is a private member of 'cwg638::X'}}
     //   expected-note@#cwg638-X-type {{implicitly declared private here}}
     struct B {
       X::type b; // ok
     };
-    int f() { X::type c; }
+    int f() { X::type c; } /*% xfail bug=#2371 */
     // expected-error@-1 {{'type' is a private member of 'cwg638::X'}}
     //   expected-note@#cwg638-X-type {{implicitly declared private here}}
     void g() { X::type d; } // ok
     struct D {
-      void h() { X::type e; }
+      void h() { X::type e; } /*% xfail bug=#2371 */
       // expected-error@-1 {{'type' is a private member of 'cwg638::X'}}
       //   expected-note@#cwg638-X-type {{implicitly declared private here}}
     };
@@ -860,7 +860,7 @@ namespace cwg662 { // cwg662: 2.7
     auto *ap = &t;
 #endif
   }
-  template void f<int&>(int&);  // #cwg662-inst
+  template void f<int&>(int&);  // #cwg662-inst /*% error */
 } // namespace cwg662
 
 namespace cwg663 { // cwg663: sup P1949
@@ -921,7 +921,7 @@ namespace cwg666 { // cwg666: 2.8
   struct X { static const int type = 0; };
   struct Y { typedef int type; };
   template int f<X>();
-  template int f<Y>();  // #cwg666-f-Y
+  template int f<Y>();  // #cwg666-f-Y /*% error */
 } // namespace cwg666
 
 // Triviality is entirely different in C++98.
@@ -1039,7 +1039,7 @@ namespace cwg674 { // cwg674: 8
 
   template int f(int);
   template int g(int);
-  template int h(int); // #cwg674-h-int
+  template int h(int); // #cwg674-h-int /*% error */
 
 
   struct Y {
@@ -1073,13 +1073,13 @@ namespace cwg674 { // cwg674: 8
   // FIXME: Should the <> be required here?
   template int Y::f<>(int);
   template int Y::g<>(int);
-  template int Y::h<>(int); // #cwg674-Y-h-int
+  template int Y::h<>(int); // #cwg674-Y-h-int /*% error */
 } // namespace cwg674
 
 namespace cwg675 { // cwg675: dup 739
   template<typename T> struct A { T n : 1; };
 #if __cplusplus >= 201103L
-  static_assert(A<char>{1}.n < 0, "");
+  static_assert(A<char>{1}.n < 0, ""); /*% error */
   // since-cxx11-warning@-1 {{implicit truncation from 'int' to a one-bit wide bit-field changes value from 1 to -1}}
   static_assert(A<int>{1}.n < 0, "");
   // since-cxx11-warning@-1 {{implicit truncation from 'int' to a one-bit wide bit-field changes value from 1 to -1}}

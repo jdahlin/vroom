@@ -18,22 +18,22 @@ public:
 template <typename T>
 class CustomSpan {
 public:
-  [[clang::unsafe_buffer_usage("container")]]
+  [[clang::unsafe_buffer_usage("container")]] /*% error */
   CustomSpan(T* ptr, size_t size);
 
   template <typename It>
-  [[clang::unsafe_buffer_usage("container")]]
+  [[clang::unsafe_buffer_usage("container")]] /*% error */
   CustomSpan(It first, It last);
 };
 
 template <typename T>
-[[clang::unsafe_buffer_usage("container")]]
+[[clang::unsafe_buffer_usage("container")]] /*% error */
 CustomSpan<T> MakeCustomSpan(T* ptr, size_t size) {
   return CustomSpan<T>(ptr, size);
 }
 
 template <typename T>
-[[clang::unsafe_buffer_usage("container")]]
+[[clang::unsafe_buffer_usage("container")]] /*% error */
 CustomSpan<T> MakeCustomSpan(T* first, T* last) {
   return CustomSpan<T>(first, last);
 }
@@ -139,5 +139,5 @@ void test_in_container_spelling(int* p, size_t n, custom::MyVector<int>& vec) {
   auto s4 = MakeCustomSpanAlt(vec.data(), vec.size()); // no-warning
 }
 
-[[clang::unsafe_buffer_usage("invalid")]] // expected-warning{{'clang::unsafe_buffer_usage' attribute argument not supported: invalid}} nowarn-warning{{'clang::unsafe_buffer_usage' attribute argument not supported: invalid}}
+[[clang::unsafe_buffer_usage("invalid")]] // expected-warning{{'clang::unsafe_buffer_usage' attribute argument not supported: invalid}} nowarn-warning{{'clang::unsafe_buffer_usage' attribute argument not supported: invalid}} /*% error */
 void test_unsupported_category(int* p, size_t n);

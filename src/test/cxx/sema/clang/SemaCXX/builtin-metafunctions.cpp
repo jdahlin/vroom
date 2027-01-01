@@ -8,7 +8,7 @@
 #if __has_builtin(__builtin_meta_is_type)
 #error has the builtin
 #else
-#error does not have the builtin
+#error does not have the builtin /*% error */
 #endif
 // metabuiltin-error@-4 {{has the builtin}}
 // nometabuiltin-error@-3 {{does not have the builtin}}
@@ -16,7 +16,8 @@
 #if __has_constexpr_builtin(__builtin_meta_is_type)
 #error has the constexpr builtin
 #else
-#error does not have the constexpr builtin
+#error does not have the constexpr builtin /*% error */
 #endif
 // metabuiltin-error@-4 {{has the constexpr builtin}}
 // nometabuiltin-error@-3 {{does not have the constexpr builtin}}
+//% run -std=c++20

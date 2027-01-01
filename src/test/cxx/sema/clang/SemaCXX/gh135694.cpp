@@ -27,5 +27,5 @@ void a(...);
 template<typename T, auto F> void b() {
   decltype(F(void())) *p; // expected-error {{cannot pass expression of type 'void' to variadic function}}
 }
-void c() { b<void, a>(); } // expected-note {{in instantiation}}
+void c() { b<void, a>(); } // expected-note {{in instantiation}} /*% error */
 }

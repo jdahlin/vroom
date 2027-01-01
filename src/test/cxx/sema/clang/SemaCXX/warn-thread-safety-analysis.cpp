@@ -8398,10 +8398,10 @@ struct Guarded {
   int data GUARDED_BY(mu);
 };
 Mutex &mu_ref_impl(Guarded &g) LOCK_RETURNED(g.mu);
-Mutex *(*mu_of)(Guarded *g) LOCK_RETURNED(&g->mu);
+Mutex *(*mu_of)(Guarded *g) LOCK_RETURNED(&g->mu); /*% error */
 // As with the other attributes (see testReassignIncompatible), the initializer
 // is not checked against the attribute: the analysis trusts the declaration.
-Mutex &(&mu_ref_of)(Guarded &g) LOCK_RETURNED(g.mu) = mu_ref_impl;
+Mutex &(&mu_ref_of)(Guarded &g) LOCK_RETURNED(g.mu) = mu_ref_impl; /*% error */
 
 void testLockReturned(Guarded *g) {
   mu_of(g)->Lock();

@@ -33,7 +33,7 @@ void test(X<Poly> xp, X<Poly, Poly&> xpr, X<NonPoly> xnp, X<NonPoly, NonPoly&> x
   xnpr.g(NonPoly());
 
   // Triggers an error (as it should);
-  xpr.g(Poly()); // expected-note{{instantiation of member function}}
+  xpr.g(Poly()); // expected-note{{instantiation of member function}} /*% error */
 }
 
 #if __cplusplus >= 202002L

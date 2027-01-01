@@ -20,7 +20,7 @@ namespace cwg390 { // cwg390: 3.3
   // expected-error@-1 {{type 'int' cannot be used prior to '::' because it has no members}}
   //   expected-note@#cwg390-A-int {{in instantiation of member function 'cwg390::A<int>::~A' requested here}}
   template<typename T> void A<T>::f() { T::error; } // ok, not odr-used
-  struct B : A<int> { // #cwg390-A-int
+  struct B : A<int> { // #cwg390-A-int /*% error */
     void f() {}
   } b;
 } // namespace cwg390

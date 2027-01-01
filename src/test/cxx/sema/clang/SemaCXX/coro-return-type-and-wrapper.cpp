@@ -116,7 +116,7 @@ void use_std_function() {
   std::function<Gen<int>(bool)> test3 = foo_coro;
 
   foo(true);   // Fine.
-  test1(true); // expected-note 2 {{in instantiation of member}}
+  test1(true); // expected-note 2 {{in instantiation of member}} /*% error */
   test2(true);
   test3(true);
 }

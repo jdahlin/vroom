@@ -215,6 +215,6 @@ template <typename T> struct T3 {
 template <typename... Args> void t3(Args... args) { (..., T3<int>::m(args)); }
 // expected-error@-1 {{no matching function for call to 'm'}}
 
-template void t3<int>(int); // expected-note {{requested here}}
+template void t3<int>(int); // expected-note {{requested here}} /*% error */
 
 } // namespace PR48656

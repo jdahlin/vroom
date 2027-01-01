@@ -79,7 +79,7 @@ void initializer_list_expansion() {
 }
 
 template void initializer_list_expansion<1, 2, 3, 4, 5>();
-template void initializer_list_expansion<1, 2, 3, 4, 5, 6>(); // expected-note{{in instantiation of function template specialization 'initializer_list_expansion<1, 2, 3, 4, 5, 6>' requested here}}
+template void initializer_list_expansion<1, 2, 3, 4, 5, 6>(); // expected-note{{in instantiation of function template specialization 'initializer_list_expansion<1, 2, 3, 4, 5, 6>' requested here}} /*% error */
 
 namespace PR8977 {
   struct A { };
@@ -134,7 +134,7 @@ HasMixins<Mixins...>::HasMixins(int i): Mixins(i)... { }
 void test_has_mixins() {
   HasMixins<A, B> ab;
   HasMixins<A, B> ab2 = ab;
-  HasMixins<A, B> ab3(17); // expected-note{{in instantiation of member function 'HasMixins<A, B>::HasMixins' requested here}}
+  HasMixins<A, B> ab3(17); // expected-note{{in instantiation of member function 'HasMixins<A, B>::HasMixins' requested here}} /*% error */
 }
 
 template<typename T>

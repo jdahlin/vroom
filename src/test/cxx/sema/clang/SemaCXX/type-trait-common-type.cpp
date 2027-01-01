@@ -241,4 +241,4 @@ private:
 };
 
 // expected-note@+1 {{while substituting deduced template arguments into function template 'common_type_sfinae'}}
-static_assert(__is_same(decltype(common_type_sfinae<int, InvalidConversion>()), empty_type));
+static_assert(__is_same(decltype(common_type_sfinae<int, InvalidConversion>()), empty_type)); /*% error */

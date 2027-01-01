@@ -234,7 +234,7 @@ template <class> // expected-error {{extraneous}}
 template <class T> requires(T{})
 constexpr bool e_v = true;
 
-static_assert(e_v<bool>);
+static_assert(e_v<bool>); /*% differs why=the test is newer than clang 23: clang 23 has no error here either */
 // expected-error@-1 {{constraints not satisfied for variable template 'e_v'}}
 
 } // namespace GH73885

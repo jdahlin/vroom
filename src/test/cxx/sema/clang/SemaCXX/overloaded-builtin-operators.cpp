@@ -290,3 +290,4 @@ namespace PR12964 {
 
   bool e = x == y;
 }
+//% run -std=c++20

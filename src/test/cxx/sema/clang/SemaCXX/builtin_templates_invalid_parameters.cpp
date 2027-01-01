@@ -5,20 +5,21 @@ using SizeT = decltype(sizeof(int));
 
 // 1. Check pack expansion into non-pack parameter
 template <SizeT... Seq>
-using error_expansion = __type_pack_element<Seq...>; 
+using error_expansion = __type_pack_element<Seq...>; /*% error */
 // expected-error@-1 {{pack expansion used as argument for non-pack parameter of builtin template}}
 
 // 2. Check Arity mismatch (Too many/few)
 template <int N> struct S; // expected-note 1+ {{template parameter is declared here}}
-using too_many_args = __make_integer_seq<S, int, 2, int>;
+using too_many_args = __make_integer_seq<S, int, 2, int>; /*% error */
 // expected-error@* {{template argument for non-type template parameter must be an expression}}
 // expected-note@* {{template template argument has different template parameters}}
 
-using too_few_args = __type_pack_element<>;
+using too_few_args = __type_pack_element<>; /*% error */
 // expected-error@-1 {{too few template arguments for template '__type_pack_element'}}
 
 // Verify that the compiler survives even if the alias refers back to an invalid one
 // (We expect an 'undeclared identifier' here because error_expansion failed above)
 template <typename T>
-using bis = __make_integer_seq<error_expansion, T>;
+using bis = __make_integer_seq<error_expansion, T>; /*% error */
 // expected-error@-1 {{use of undeclared identifier 'error_expansion'}}
+//% run -std=c++20

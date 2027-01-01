@@ -57,7 +57,7 @@ std::size_t s3 = S<std::size_t>(~0ULL)[42];
 constexpr std::size_t ssmall = S<std::size_t>(100)[42];
 
 // We can allocate this array but we hikt the number of steps
-constexpr std::size_t s4 = S<std::size_t>(1024)[42]; // expected-error {{constexpr variable 's4' must be initialized by a constant expression}} \
+constexpr std::size_t s4 = S<std::size_t>(1024)[42]; // expected-error {{constexpr variable 's4' must be initialized by a constant expression}} /*% differs why=the run here leaves out -fconstexpr-steps=1024, the limit */ \
                                    // expected-note@#construct {{constexpr evaluation hit maximum step limit of 1024; possible infinite loop?}} \
                                    // expected-note@#construct {{use -fconstexpr-steps}} \
                                    // expected-note@#construct_call {{in call}} \
@@ -65,7 +65,7 @@ constexpr std::size_t s4 = S<std::size_t>(1024)[42]; // expected-error {{constex
 
 
 
-constexpr std::size_t s5 = S<std::size_t>(1025)[42]; // expected-error{{constexpr variable 's5' must be initialized by a constant expression}} \
+constexpr std::size_t s5 = S<std::size_t>(1025)[42]; // expected-error{{constexpr variable 's5' must be initialized by a constant expression}} /*% differs why=the run here leaves out -fconstexpr-steps=1024, the limit */ \
                                    // expected-note@#alloc {{cannot allocate array; evaluated array bound 1025 exceeds the limit (1024)}} \
                                    // expected-note@#alloc {{use -fconstexpr-steps}} \
                                    // expected-note@#call {{in call to 'this->alloc.allocate(1025)'}} \
@@ -86,7 +86,7 @@ int a = stack_array<~0U>();
 int c = stack_array<1024>();
 int d = stack_array<1025>();
 constexpr int e = stack_array<1024>();
-constexpr int f = stack_array<1025>(); // expected-error {{constexpr variable 'f' must be initialized by a constant expression}} \
+constexpr int f = stack_array<1025>(); // expected-error {{constexpr variable 'f' must be initialized by a constant expression}} /*% differs why=the run here leaves out -fconstexpr-steps=1024, the limit */ \
                                        //  expected-note {{in call}}
 void ohno() {
   int bar[stack_array<1024>()];

@@ -3,7 +3,7 @@
 // constructor is never used; a deleted one (a reference member) is not.
 struct W {
   int a = 1;
-  int n = undeclared();
+  int n = undeclared(); /*% error */
 };
 struct V {
   int a = 1;

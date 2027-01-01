@@ -251,7 +251,7 @@ namespace nttp_ref {
   template <template <decltype(auto)> class TT> using XRef_DecltypeAuto = TakesXRef<TT>;
   template <X &> struct XRefClass;
   using XRef_XRefClass = TakesXRef<XRefClass>;
-  template <template <X &...> class> struct TakesXRefPack; /*% differs why=the test is newer than clang 23, which refuses a pack of references to a class */
+  template <template <X &...> class> struct TakesXRefPack;
   template <template <X &...> class TT> using XRefPack_XRefPack = TakesXRefPack<TT>;
 
   // The argument for P's parameter must be a valid argument for A's parameter.

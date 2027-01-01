@@ -371,33 +371,33 @@ void Init() {
   const TemplateVectorType<int, 32>::type Works2 = {};
   // expected-error@#1 {{invalid vector element type 'bool'}}
   // expected-note@+1 {{in instantiation of template class 'Templates::TemplateVectorType<bool, 32>' requested here}}
-  const TemplateVectorType<bool, 32>::type NoBool = {};
+  const TemplateVectorType<bool, 32>::type NoBool = {}; /*% error */
   // expected-error@#1 {{invalid vector element type 'int __attribute__((ext_vector_type(4)))' (vector of 4 'int' values)}}
   // expected-note@+1 {{in instantiation of template class 'Templates::TemplateVectorType<int __attribute__((ext_vector_type(4))), 32>' requested here}}
-  const TemplateVectorType<vi4, 32>::type NoComplex = {};
+  const TemplateVectorType<vi4, 32>::type NoComplex = {}; /*% error */
   // expected-error@#1 {{vector size not an integral multiple of component size}}
   // expected-note@+1 {{in instantiation of template class 'Templates::TemplateVectorType<int, 33>' requested here}}
-  const TemplateVectorType<int, 33>::type BadSize = {};
+  const TemplateVectorType<int, 33>::type BadSize = {}; /*% error */
   const TemplateVectorType<int, 3200>::type Large = {};
   // expected-error@#1 {{vector size too large}}
   // expected-note@+1 {{in instantiation of template class 'Templates::TemplateVectorType<int, 68719476736>' requested here}}
-  const TemplateVectorType<int, 0x1000000000>::type TooLarge = {};
+  const TemplateVectorType<int, 0x1000000000>::type TooLarge = {}; /*% error */
   // expected-error@#1 {{zero vector size}}
   // expected-note@+1 {{in instantiation of template class 'Templates::TemplateVectorType<int, 0>' requested here}}
-  const TemplateVectorType<int, 0>::type Zero = {};
+  const TemplateVectorType<int, 0>::type Zero = {}; /*% error */
 
   // expected-error@#2 {{vector size too large}}
   // expected-error@#3 {{vector size not an integral multiple of component size}}
   // expected-note@+1 {{in instantiation of template class 'Templates::PR15730<8, int>' requested here}}
-  const PR15730<8, int>::type PR15730_1 = {};
+  const PR15730<8, int>::type PR15730_1 = {}; /*% error */
   // expected-error@#2 {{vector size too large}}
   // expected-note@+1 {{in instantiation of template class 'Templates::PR15730<8, char>' requested here}}
-  const PR15730<8, char>::type2 PR15730_2 = {};
+  const PR15730<8, char>::type2 PR15730_2 = {}; /*% error */
 }
 
 template <unsigned long long N>
 struct GH165458 {
-  typedef bool __attribute__((ext_vector_type(N))) type; // #GH165458
+  typedef bool __attribute__((ext_vector_type(N))) type; // #GH165458 /*% differs why=the test is newer than clang 23: the size of a vector of bool */
 };
 // expected-error@#GH165458 {{vector size too large}}
 // expected-note@+1 {{in instantiation of template class 'Templates::GH165458<187553262>' requested here}}
@@ -513,9 +513,9 @@ void use() {
   ConstantValueNoDiagDependentValue<double, 1>().f(theFloat4);
   DiagTrunc<double>().f(theFloat4);
   // expected-note@+1{{in instantiation of member function}}
-  DiagTruncDependentValue<double, 0>().f(theFloat4);
+  DiagTruncDependentValue<double, 0>().f(theFloat4); /*% error */
   // expected-note@+1{{in instantiation of member function}}
-  DiagTruncDependentType<double>().f(theFloat4);
+  DiagTruncDependentType<double>().f(theFloat4); /*% error */
   PR45298Consumer<double>().f(theFloat4);
 #endif // __cplusplus >= 201103L
 }
@@ -831,7 +831,7 @@ typedef int v_ext_neg_size2 __attribute__((ext_vector_type(-1 * 8))); // expecte
 #if __cplusplus >= 201103L
 
 template <int N> using templated_v_size = int  __attribute__((vector_size(N))); // expected-error{{vector must have non-negative size}}
-templated_v_size<-8> templated_v_neg_size; //expected-note{{in instantiation of template type alias 'templated_v_size' requested here}}
+templated_v_size<-8> templated_v_neg_size; //expected-note{{in instantiation of template type alias 'templated_v_size' requested here}} /*% error */
 
 #endif
 

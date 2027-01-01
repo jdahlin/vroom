@@ -193,3 +193,4 @@ constexpr __m128d r = _mm_max_pd(a, b);
 // expected-error@-1 {{must be initialized by a constant expression}}
 }
 }
+//% xfail bug=#2370

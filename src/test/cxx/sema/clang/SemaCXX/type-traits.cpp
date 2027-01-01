@@ -2141,7 +2141,7 @@ void is_signed()
   static_assert(__is_signed(long));
   static_assert(__is_signed(short));
   static_assert(__is_signed(signed char));
-  static_assert(__is_signed(wchar_t));
+  static_assert(__is_signed(wchar_t)); /*% error */
   static_assert(__is_signed(float));
   static_assert(__is_signed(double));
   static_assert(__is_signed(long double));
@@ -2178,9 +2178,9 @@ void is_unsigned()
   static_assert(!__is_unsigned(float));
   static_assert(!__is_unsigned(double));
   static_assert(!__is_unsigned(long double));
-  static_assert(!__is_unsigned(char));
+  static_assert(!__is_unsigned(char)); /*% error */
   static_assert(!__is_unsigned(signed char));
-  static_assert(!__is_unsigned(wchar_t));
+  static_assert(!__is_unsigned(wchar_t)); /*% error */
   static_assert(!__is_unsigned(short));
   static_assert(!__is_unsigned(int));
   static_assert(!__is_unsigned(long));
@@ -3504,7 +3504,7 @@ static_assert(__has_unique_object_representations(const int *), "as are pointers
 static_assert(__has_unique_object_representations(volatile int *), "as are pointers");
 static_assert(__has_unique_object_representations(const volatile int *), "as are pointers");
 
-static_assert(__has_unique_object_representations(_Atomic(int)), "layout-identical atomics are");
+static_assert(__has_unique_object_representations(_Atomic(int)), "layout-identical atomics are"); /*% error */
 static_assert(!__has_unique_object_representations(_Atomic(float)), "value type is not unique");
 // Sema rejects _Atomic directly on a _BitInt (Sema::BuildAtomicType), so go
 // through a trivially copyable wrapper to reach the _BitInt padding-bit check.
@@ -3512,13 +3512,13 @@ struct AtomicReprBitIntPadded { _BitInt(12) x; };
 static_assert(!__has_unique_object_representations(_Atomic(AtomicReprBitIntPadded)),
               "_BitInt(12) has padding bits");
 struct AtomicReprBitIntExact { _BitInt(32) x; };
-static_assert(__has_unique_object_representations(_Atomic(AtomicReprBitIntExact)),
+static_assert(__has_unique_object_representations(_Atomic(AtomicReprBitIntExact)), /*% error */
               "_BitInt(32) has no padding bits");
 struct AtomicReprThreeChars { char a, b, c; };
 static_assert(!__has_unique_object_representations(_Atomic(AtomicReprThreeChars)),
               "atomic size rounded up to a power of two adds padding");
 struct AtomicReprMember { _Atomic(int) x; };
-static_assert(__has_unique_object_representations(AtomicReprMember), "atomic member, no padding");
+static_assert(__has_unique_object_representations(AtomicReprMember), "atomic member, no padding"); /*% error */
 struct AtomicReprPadded { char c; _Atomic(int) x; };
 static_assert(!__has_unique_object_representations(AtomicReprPadded), "padding before atomic member");
 
@@ -4991,39 +4991,39 @@ void make_signed() {
   check_make_signed<UnscopedUInt128, __int128>();
   check_make_signed<ScopedUInt128, __int128>();
 
-  { using ExpectedError = __make_signed(bool); }
+  { using ExpectedError = __make_signed(bool); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'bool'}}
-  { using ExpectedError = __make_signed(UnscopedBool); }
+  { using ExpectedError = __make_signed(UnscopedBool); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'UnscopedBool' whose underlying type is 'bool'}}
-  { using ExpectedError = __make_signed(ScopedBool); }
+  { using ExpectedError = __make_signed(ScopedBool); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'ScopedBool' whose underlying type is 'bool'}}
-  { using ExpectedError = __make_signed(unsigned _BitInt(1)); }
+  { using ExpectedError = __make_signed(unsigned _BitInt(1)); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-_BitInt(1) integers and enum types, but was given 'unsigned _BitInt(1)'}}
-  { using ExpectedError = __make_signed(int[]); }
+  { using ExpectedError = __make_signed(int[]); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int[]'}}
-  { using ExpectedError = __make_signed(int[5]); }
+  { using ExpectedError = __make_signed(int[5]); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int[5]'}}
-  { using ExpectedError = __make_signed(void); }
+  { using ExpectedError = __make_signed(void); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'void'}}
-  { using ExpectedError = __make_signed(int *); }
+  { using ExpectedError = __make_signed(int *); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int *'}}
-  { using ExpectedError = __make_signed(int &); }
+  { using ExpectedError = __make_signed(int &); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int &'}}
-  { using ExpectedError = __make_signed(int &&); }
+  { using ExpectedError = __make_signed(int &&); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int &&'}}
-  { using ExpectedError = __make_signed(float); }
+  { using ExpectedError = __make_signed(float); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'float'}}
-  { using ExpectedError = __make_signed(double); }
+  { using ExpectedError = __make_signed(double); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'double'}}
-  { using ExpectedError = __make_signed(long double); }
+  { using ExpectedError = __make_signed(long double); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'long double'}}
-  { using ExpectedError = __make_signed(S); }
+  { using ExpectedError = __make_signed(S); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'S'}}
-  { using ExpectedError = __make_signed(S *); }
+  { using ExpectedError = __make_signed(S *); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'S *'}}
-  { using ExpectedError = __make_signed(int S::*); }
+  { using ExpectedError = __make_signed(int S::*); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int S::*'}}
-  { using ExpectedError = __make_signed(int(S::*)()); }
+  { using ExpectedError = __make_signed(int(S::*)()); } /*% error */
   // expected-error@*:*{{'make_signed' is only compatible with non-bool integers and enum types, but was given 'int (S::*)()'}}
 }
 
@@ -5079,39 +5079,39 @@ void make_unsigned() {
   check_make_unsigned<UnscopedUInt128, unsigned __int128>();
   check_make_unsigned<ScopedUInt128, unsigned __int128>();
 
-  { using ExpectedError = __make_unsigned(bool); }
+  { using ExpectedError = __make_unsigned(bool); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'bool'}}
-  { using ExpectedError = __make_unsigned(UnscopedBool); }
+  { using ExpectedError = __make_unsigned(UnscopedBool); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'UnscopedBool' whose underlying type is 'bool'}}
-  { using ExpectedError = __make_unsigned(ScopedBool); }
+  { using ExpectedError = __make_unsigned(ScopedBool); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'ScopedBool' whose underlying type is 'bool'}}
-  { using ExpectedError = __make_unsigned(unsigned _BitInt(1)); }
+  { using ExpectedError = __make_unsigned(unsigned _BitInt(1)); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-_BitInt(1) integers and enum types, but was given 'unsigned _BitInt(1)'}}
-  { using ExpectedError = __make_unsigned(int[]); }
+  { using ExpectedError = __make_unsigned(int[]); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int[]'}}
-  { using ExpectedError = __make_unsigned(int[5]); }
+  { using ExpectedError = __make_unsigned(int[5]); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int[5]'}}
-  { using ExpectedError = __make_unsigned(void); }
+  { using ExpectedError = __make_unsigned(void); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'void'}}
-  { using ExpectedError = __make_unsigned(int *); }
+  { using ExpectedError = __make_unsigned(int *); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int *'}}
-  { using ExpectedError = __make_unsigned(int &); }
+  { using ExpectedError = __make_unsigned(int &); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int &'}}
-  { using ExpectedError = __make_unsigned(int &&); }
+  { using ExpectedError = __make_unsigned(int &&); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int &&'}}
-  { using ExpectedError = __make_unsigned(float); }
+  { using ExpectedError = __make_unsigned(float); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'float'}}
-  { using ExpectedError = __make_unsigned(double); }
+  { using ExpectedError = __make_unsigned(double); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'double'}}
-  { using ExpectedError = __make_unsigned(long double); }
+  { using ExpectedError = __make_unsigned(long double); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'long double'}}
-  { using ExpectedError = __make_unsigned(S); }
+  { using ExpectedError = __make_unsigned(S); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'S'}}
-  { using ExpectedError = __make_unsigned(S *); }
+  { using ExpectedError = __make_unsigned(S *); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'S *'}}
-  { using ExpectedError = __make_unsigned(int S::*); }
+  { using ExpectedError = __make_unsigned(int S::*); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int S::*'}}
-  { using ExpectedError = __make_unsigned(int(S::*)()); }
+  { using ExpectedError = __make_unsigned(int(S::*)()); } /*% error */
   // expected-error@*:*{{'make_unsigned' is only compatible with non-bool integers and enum types, but was given 'int (S::*)()'}}
 }
 
@@ -5200,7 +5200,7 @@ concept C = __is_base_of(B, D);
 
 struct T;
 struct S;
-bool b = C<T, S>;
+bool b = C<T, S>; /*% error */
 // expected-note@-1 {{while checking the satisfaction of concept 'C<T, S>' requested here}}
 #endif
 }

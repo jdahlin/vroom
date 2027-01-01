@@ -318,4 +318,4 @@ void test_builtin_elementwise_popcount() {
   static_assert(!is_const<decltype(__builtin_elementwise_popcount(a))>::value);
   static_assert(!is_const<decltype(__builtin_elementwise_popcount(b))>::value);  
 }
-
+//% run -std=c++20

@@ -39,7 +39,7 @@ template<int ...N> void null_ptr() {
   void *p = (N || ...); // expected-error {{rvalue of type 'bool'}}
   void *q = (N , ...); // expected-error {{rvalue of type 'void'}}
 }
-template void null_ptr<>(); // expected-note {{in instantiation of}}
+template void null_ptr<>(); // expected-note {{in instantiation of}} /*% error */
 
 template<int ...N> void bad_empty() {
   (N + ...); // expected-error {{empty expansion for operator '+' with no fallback}}
@@ -51,7 +51,7 @@ template<int ...N> void bad_empty() {
   (N % ...); // expected-error {{empty expansion for operator '%' with no fallback}}
   (N = ...); // expected-error {{empty expansion for operator '=' with no fallback}}
 }
-template void bad_empty<>(); // expected-note {{in instantiation of}}
+template void bad_empty<>(); // expected-note {{in instantiation of}} /*% error */
 
 template<int ...N> void empty_with_base() {
   extern int k;
@@ -100,7 +100,7 @@ namespace PR41845 {
     template <int... Js> using type = Constant<((Is + Js) + ... + 0)>; // expected-error {{pack expansion contains parameter pack 'Js' that has a different length (1 vs. 2) from outer parameter packs}}
   };
 
-  Sum<1>::type<1, 2> x; // expected-note {{instantiation of}}
+  Sum<1>::type<1, 2> x; // expected-note {{instantiation of}} /*% error */
 }
 
 namespace PR30738 {
@@ -122,7 +122,7 @@ namespace PR30738 {
   int test_h1 = h<N::S>(1, 2, 3);
   N::S test_h2 = h<N::S>(N::S(), N::S(), N::S());
   int test_h3 = h<struct X>(1, 2, 3);
-  N::S test_h4 = h<struct X>(N::S(), N::S(), N::S()); // expected-note {{instantiation of}}
+  N::S test_h4 = h<struct X>(N::S(), N::S(), N::S()); // expected-note {{instantiation of}} /*% error */
 }
 
 namespace GH67395 {
@@ -152,8 +152,8 @@ namespace comparison_warning {
   }
 
   void test() {
-    f(0, 1, 2); // expected-note{{in instantiation}}
-    f(0, 1); // expected-note{{in instantiation}}
+    f(0, 1, 2); // expected-note{{in instantiation}} /*% error */
+    f(0, 1); // expected-note{{in instantiation}} /*% error */
     f(S{}, S{});
     f(0);
   }

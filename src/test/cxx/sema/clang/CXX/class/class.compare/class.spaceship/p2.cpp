@@ -96,7 +96,7 @@ namespace Deduction {
   template void f<std::partial_ordering, weak, partial, strong>();
 
   // Check that the above mechanism works.
-  template void f<std::strong_ordering, weak>(); // expected-note {{instantiation of}}
+  template void f<std::strong_ordering, weak>(); // expected-note {{instantiation of}} /*% error */
 
   std::strong_ordering x = A<strong>() <=> A<strong>();
 }

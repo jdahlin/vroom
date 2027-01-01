@@ -105,7 +105,7 @@ struct S6 {
   enum E2 : E1; // expected-error{{invalid underlying type}}
 };
 
-template struct S6<int>; // expected-note{{in instantiation of template class 'S6<int>' requested here}}
+template struct S6<int>; // expected-note{{in instantiation of template class 'S6<int>' requested here}} /*% error */
 
 
 template <typename T>
@@ -192,7 +192,7 @@ struct S15 {
   enum E : T; // expected-error {{invalid underlying type}}
 };
 
-template struct S15<float>; // expected-note {{in instantiation of template class 'S15<float>' requested here}}
+template struct S15<float>; // expected-note {{in instantiation of template class 'S15<float>' requested here}} /*% error */
 
 
 

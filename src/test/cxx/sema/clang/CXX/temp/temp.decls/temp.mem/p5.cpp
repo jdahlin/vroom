@@ -83,8 +83,8 @@ struct X0 {
   }
 };
 
-template X0::operator const char*() const; // expected-note{{'X0::operator const char *<char>' requested here}}
-template X0::operator const int*(); // expected-note{{'X0::operator const int *<const int>' requested here}}
+template X0::operator const char*() const; // expected-note{{'X0::operator const char *<char>' requested here}} /*% error */
+template X0::operator const int*(); // expected-note{{'X0::operator const int *<const int>' requested here}} /*% error */
 // FIXME: These diagnostics are printing canonical types.
 template X0::operator float*() const; // expected-error{{explicit instantiation of undefined function template 'operator type-parameter-0-0 *'}}
 template X0::operator B<0>() const; // expected-error {{undefined function template 'operator B<value-parameter-0-0>'}}
@@ -96,7 +96,7 @@ template X0::operator D<int, 0>() const; // expected-error {{undefined function 
 #endif
 
 void test_X0(X0 x0, const X0 &x0c) {
-  x0.operator const int*(); // expected-note{{in instantiation of function template specialization}}
+  x0.operator const int*(); // expected-note{{in instantiation of function template specialization}} /*% error */
   x0.operator float *();
   x0c.operator const char*();
 }

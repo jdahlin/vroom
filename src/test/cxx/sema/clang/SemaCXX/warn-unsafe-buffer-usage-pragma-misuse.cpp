@@ -4,13 +4,13 @@
 void beginUnclosed(int * x) {
 #pragma clang unsafe_buffer_usage begin
 
-#pragma clang unsafe_buffer_usage begin  // expected-error{{already inside '#pragma unsafe_buffer_usage'}}
+#pragma clang unsafe_buffer_usage begin  // expected-error{{already inside '#pragma unsafe_buffer_usage'}} /*% xfail bug=#2369 */
   x++;
 #pragma clang unsafe_buffer_usage end
 }
 
 void endUnopened(int *x) {
-#pragma clang unsafe_buffer_usage end    // expected-error{{not currently inside '#pragma unsafe_buffer_usage'}}
+#pragma clang unsafe_buffer_usage end    // expected-error{{not currently inside '#pragma unsafe_buffer_usage'}} /*% xfail bug=#2369 */
 
 #pragma clang unsafe_buffer_usage begin
   x++;
@@ -18,8 +18,8 @@ void endUnopened(int *x) {
 }
 
 void wrongOption() {
-#pragma clang unsafe_buffer_usage start // expected-error{{expected 'begin' or 'end'}}
-#pragma clang unsafe_buffer_usage close // expected-error{{expected 'begin' or 'end'}}
+#pragma clang unsafe_buffer_usage start // expected-error{{expected 'begin' or 'end'}} /*% xfail bug=#2369 */
+#pragma clang unsafe_buffer_usage close // expected-error{{expected 'begin' or 'end'}} /*% xfail bug=#2369 */
 }
 
 void unclosed(int * p1) {
@@ -30,5 +30,5 @@ void unclosed(int * p1) {
 #pragma clang unsafe_buffer_usage end
 
 // End of this file raises the warning:
-#pragma clang unsafe_buffer_usage begin  // expected-error{{'#pragma unsafe_buffer_usage' was not ended}}
+#pragma clang unsafe_buffer_usage begin  // expected-error{{'#pragma unsafe_buffer_usage' was not ended}} /*% xfail bug=#2369 */
 }

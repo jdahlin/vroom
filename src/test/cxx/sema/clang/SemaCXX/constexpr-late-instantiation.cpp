@@ -33,7 +33,7 @@ constexpr int f() {
 template <typename T>
 constexpr void g(T) {}
 
-constexpr auto z = f();
+constexpr auto z = f(); /*% error */
 }
 
 namespace ex2 {
@@ -85,7 +85,7 @@ private:
 };
 
 // check that g is instantiated here.
-constexpr int x = X().f( 1 );
+constexpr int x = X().f( 1 ); /*% error */
 }
 
 #if __cplusplus > 202002L

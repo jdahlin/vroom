@@ -108,7 +108,7 @@ void doit() {
       F_CALL(x, a); //expected-error{{'x' cannot be implicitly captured}}
     };
     ASSERT_NO_CAPTURES(L);
-    L('s'); //expected-note{{in instantiation of}}
+    L('s'); //expected-note{{in instantiation of}} /*% error */
   }
   {
     // Does not capture because no default capture in inner most lambda 'b'
@@ -271,7 +271,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}} /*% error */
 }
 
 
@@ -298,7 +298,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}} /*% error */
 }
 namespace more_nested_captures_1_2 {
 template<class T> struct Y {
@@ -351,7 +351,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}} /*% error */
 }
 
 
@@ -383,7 +383,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo('a'), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo('a'), 0); //expected-note{{in instantiation of}} /*% error */
 }
 
 
@@ -437,7 +437,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}} /*% error */
 
 }
 
@@ -464,7 +464,7 @@ template<class T> struct Y {
   }
 };
 Y<int> yi;
-int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}}
+int run = (yi.foo(3.14), 0); //expected-note{{in instantiation of}} /*% error */
 
 }
 
@@ -535,7 +535,7 @@ struct X {
         f(a); //expected-error{{this}}
       };
       L(3.13);
-      L(2); //expected-note{{in instantiation}}
+      L(2); //expected-note{{in instantiation}} /*% error */
     }
   }
   
@@ -573,7 +573,7 @@ struct X {
     auto M = L(0.0);  
     auto N = M(3);
     N(5.32); // OK 
-    L(3); // expected-note{{instantiation}}
+    L(3); // expected-note{{instantiation}} /*% error */
     return 0;
   }
 };
@@ -596,7 +596,7 @@ struct X {
     };
     auto M = L(0.0);  // OK
     auto N = M(3.3); //OK
-    auto M_int = L(0); //expected-note{{instantiation}}
+    auto M_int = L(0); //expected-note{{instantiation}} /*% error */
     return 0;
   }
 };
@@ -619,7 +619,7 @@ struct X {
       };
     };
     auto M_double = L(0.0);  // OK
-    auto N = M_double(3); //expected-note{{instantiation}}
+    auto N = M_double(3); //expected-note{{instantiation}} /*% error */
     
     return 0;
   }
@@ -643,7 +643,7 @@ struct X {
     };
     auto M = L(0.0); 
     auto N = M(3);
-    N(5); // NOT OK expected-note{{in instantiation of}}
+    N(5); // NOT OK expected-note{{in instantiation of}} /*% error */
     return 0;
   }
 };
@@ -910,7 +910,7 @@ struct X {
   }
   int g2() {
     auto lam = [](auto a) { f(a); }; // expected-error{{'this'}} expected-note {{explicitly capture 'this'}}
-    lam(0); // expected-note{{in instantiation of}}
+    lam(0); // expected-note{{in instantiation of}} /*% error */
     lam(0.0); // ok.
     return 0;
   }
@@ -1089,7 +1089,7 @@ struct X {
 };
 
 int run = X{}.g(0.0); // OK.
-int run2 = X{}.g(0);  // expected-note{{in instantiation of}}
+int run2 = X{}.g(0);  // expected-note{{in instantiation of}} /*% error */
 
 
 }
@@ -1221,7 +1221,7 @@ struct X {
     };
     auto M = L(0.0); 
     auto N = M(3);
-    N(5); //expected-note {{in instantiation of}}
+    N(5); //expected-note {{in instantiation of}} /*% error */
     N(3.14); // OK.    
     return 0;
   }
@@ -1247,7 +1247,7 @@ struct X {
     };
     auto M = L(0.0); 
     auto N = M(3);
-    N(5); //expected-note {{in instantiation of}}
+    N(5); //expected-note {{in instantiation of}} /*% error */
     N(3.14); // OK.    
     return 0;
   }

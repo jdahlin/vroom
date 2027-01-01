@@ -200,7 +200,7 @@ class TPLa : B {
   using B::a; // expected-error{{target of using declaration}}
 };
 
-TPLa<Base> a; // expected-note{{in instantiation}}
+TPLa<Base> a; // expected-note{{in instantiation}} /*% error */
 
 } // namespace Eleven
 

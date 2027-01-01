@@ -212,7 +212,7 @@ template <class Ctx> int handle_replacement_field(Ctx arg) {
   return 0;
 }
 
-int x = handle_replacement_field(0);
+int x = handle_replacement_field(0); /*% error */
 // expected-note@-1 {{template specialization 'GH58548::handle_replacement_field<int>' requested here}}
 // expected-note@#primary-template {{is declared here}}
 

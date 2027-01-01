@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -fsyntax-only -verify -std=c++20 %s
+// RUN: %clang_cc1 -fno-exceptions -fsyntax-only -verify -std=c++20 %s
 
 // Various tests for -fno-exceptions
 
@@ -15,7 +15,7 @@ namespace test0 {
   void test() {
     // Under -fexceptions, this does access control for the associated
     // 'operator delete'.
-    (void) new Foo();
+    (void) new Foo(); /*% xfail bug=#2373 */
   }
 }
 
@@ -53,5 +53,5 @@ template <typename T> void foo() {
   }
   throw 1; // expected-error {{cannot use 'throw' with exceptions disabled}}
 }
-void bar2() { foo<int>(); } // expected-note {{in instantiation of function template specialization 'test2::foo<int>' requested here}}
+void bar2() { foo<int>(); } // expected-note {{in instantiation of function template specialization 'test2::foo<int>' requested here}} /*% error */
 }

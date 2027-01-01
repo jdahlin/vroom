@@ -7,10 +7,10 @@ namespace GH46386 {
   // CHECK:      error: templates must have C++ linkage
   // CHECK-NEXT: {{^}}  void f(auto) {}
   // CHECK-NEXT: {{^}}  ^~~~~~~~~~~~{{$}}
-  void f(auto) {} // expected-error {{templates must have C++ linkage}}
+  void f(auto) {} // expected-error {{templates must have C++ linkage}} /*% error */
 
   void f(void) { // expected-note {{candidate function not viable: requires 0 arguments, but 1 was provided}}
-    f(1);        // expected-error {{no matching function for call to 'f'}}
+    f(1);        // expected-error {{no matching function for call to 'f'}} /*% error */
   }
 }
 }
@@ -34,9 +34,9 @@ template<typename T> void C();
 
 extern "C" { // expected-note 1+{{begins here}}
   // templates
-  template<typename T> struct A; // expected-error {{templates must have C++ linkage}}
-  template<typename T> int B; // expected-error {{templates must have C++ linkage}}
-  template<typename T> void C(); // expected-error {{templates must have C++ linkage}}
+  template<typename T> struct A; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> int B; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> void C(); // expected-error {{templates must have C++ linkage}} /*% error */
 
   // non-template members of a template
   // FIXME: Should these really be valid?
@@ -46,31 +46,31 @@ extern "C" { // expected-note 1+{{begins here}}
   template<typename T> enum class A<T>::d {};
 
   // templates
-  template<typename T> template<typename U> int A<T>::e; // expected-error {{templates must have C++ linkage}}
-  template<typename T> template<typename U> struct A<T>::f {}; // expected-error {{templates must have C++ linkage}}
-  template<typename T> template<typename U> void A<T>::g() {} // expected-error {{templates must have C++ linkage}}
+  template<typename T> template<typename U> int A<T>::e; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> template<typename U> struct A<T>::f {}; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> template<typename U> void A<T>::g() {} // expected-error {{templates must have C++ linkage}} /*% error */
 
   // partial specializations
-  template<typename T> struct A<int*>; // expected-error {{templates must have C++ linkage}}
-  template<typename T> int B<int*>; // expected-error {{templates must have C++ linkage}}
-  template<typename T> template<typename U> int A<T>::e<U*>; // expected-error {{templates must have C++ linkage}}
-  template<typename T> template<typename U> struct A<T>::f<U*> {}; // expected-error {{templates must have C++ linkage}}
+  template<typename T> struct A<int*>; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> int B<int*>; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> template<typename U> int A<T>::e<U*>; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<typename T> template<typename U> struct A<T>::f<U*> {}; // expected-error {{templates must have C++ linkage}} /*% error */
 
   // explicit specializations of templates
-  template<> struct A<char> {}; // expected-error {{templates must have C++ linkage}}
-  template<> int B<char>; // expected-error {{templates must have C++ linkage}}
-  template<> void C<char>() {} // expected-error {{templates must have C++ linkage}}
+  template<> struct A<char> {}; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> int B<char>; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> void C<char>() {} // expected-error {{templates must have C++ linkage}} /*% error */
 
   // explicit specializations of members of a template
-  template<> int A<int>::a; // expected-error {{templates must have C++ linkage}}
-  template<> struct A<int>::b {}; // expected-error {{templates must have C++ linkage}}
-  template<> void A<int>::c() {} // expected-error {{templates must have C++ linkage}}
-  template<> enum class A<int>::d {}; // expected-error {{templates must have C++ linkage}}
+  template<> int A<int>::a; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> struct A<int>::b {}; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> void A<int>::c() {} // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> enum class A<int>::d {}; // expected-error {{templates must have C++ linkage}} /*% error */
 
   // explicit specializations of member templates
-  template<> template<typename U> int A<int>::e; // expected-error {{templates must have C++ linkage}}
-  template<> template<typename U> struct A<int>::f {}; // expected-error {{templates must have C++ linkage}}
-  template<> template<typename U> void A<int>::g() {} // expected-error {{templates must have C++ linkage}}
+  template<> template<typename U> int A<int>::e; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> template<typename U> struct A<int>::f {}; // expected-error {{templates must have C++ linkage}} /*% error */
+  template<> template<typename U> void A<int>::g() {} // expected-error {{templates must have C++ linkage}} /*% error */
 }
 
 // Provide valid definitions for the explicit instantiations below.

@@ -7,4 +7,4 @@ union U {
 constexpr U u = U();
 static_assert(u.a == 0, "");
 constexpr const int *bp = &u.b;
-constexpr int b = *bp;
+constexpr int b = *bp; /*% error */

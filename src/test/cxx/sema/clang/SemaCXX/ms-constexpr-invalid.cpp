@@ -8,16 +8,16 @@
 
 void runtime() {} // expected-note {{declared here}}
 
-[[msvc::constexpr]] void f0() { runtime(); } // expected-error {{constexpr function never produces a constant expression}} \
+[[msvc::constexpr]] void f0() { runtime(); } // expected-error {{constexpr function never produces a constant expression}} /*% differs why=the run here leaves out -fms-compatibility-version=19.33, which msvc::constexpr needs */ \
                                              // expected-note {{non-constexpr function 'runtime' cannot be used in a constant expression}}
-[[msvc::constexpr]] constexpr void f1() {} // expected-error {{attribute 'msvc::constexpr' cannot be applied to the constexpr function 'f1'}}
+[[msvc::constexpr]] constexpr void f1() {} // expected-error {{attribute 'msvc::constexpr' cannot be applied to the constexpr function 'f1'}} /*% differs why=the run here leaves out -fms-compatibility-version=19.33, which msvc::constexpr needs */
 #if __cplusplus >= 202202L
 [[msvc::constexpr]] consteval void f2() {} // expected-error {{attribute 'msvc::constexpr' cannot be applied to the consteval function 'f1'}}
 #endif
 
 struct B1 {};
 struct D1 : virtual B1 { // expected-note {{virtual base class declared here}}
-    [[msvc::constexpr]] D1() {} // expected-error {{constexpr constructor not allowed in struct with virtual base class}}
+    [[msvc::constexpr]] D1() {} // expected-error {{constexpr constructor not allowed in struct with virtual base class}} /*% differs why=the run here leaves out -fms-compatibility-version=19.33, which msvc::constexpr needs */
 };
 
 struct [[msvc::constexpr]] S2{}; // expected-error {{'msvc::constexpr' attribute only applies to functions and return statements}}
@@ -28,7 +28,7 @@ struct [[msvc::constexpr]] S2{}; // expected-error {{'msvc::constexpr' attribute
                                                                         // expected-note {{declared here}} \
                                                                         // expected-note {{declared here}} \
                                                                         // expected-note {{declared here}}
-constexpr bool f5() { [[msvc::constexpr]] return f4(32) == 5; } // expected-note {{in call to 'f4(32)'}}
+constexpr bool f5() { [[msvc::constexpr]] return f4(32) == 5; } // expected-note {{in call to 'f4(32)'}} /*% error */
 static_assert(f5()); // expected-error {{static assertion expression is not an integral constant expression}} \
                      // expected-note {{in call to 'f5()'}}
 

@@ -57,7 +57,7 @@ void g(int x) {
   [[assume(B{})]]; // expected-warning {{assumption is ignored because it contains (potential) side-effects}} // ext-warning {{C++23 extension}}
   [[assume((1, 2))]]; // expected-warning {{has no effect}} // ext-warning {{C++23 extension}}
 
-  f3<A>(); // expected-note {{in instantiation of}}
+  f3<A>(); // expected-note {{in instantiation of}} /*% error */
   f3<B>(); // expected-note {{in instantiation of}}
   [[assume]]; // expected-error {{takes one argument}}
   [[assume(z)]]; // expected-error {{undeclared identifier}}

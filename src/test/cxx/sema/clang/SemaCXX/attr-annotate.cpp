@@ -34,9 +34,9 @@ namespace test0 {
     [[clang::annotate("test", (typename enable_if<!is_same<long, T>::value, int>::type)v)]] void t1() {}
     // expected-error@-1 {{failed requirement}}
   };
-  A<int, 9> a;
+  A<int, 9> a; /*% error */
 // expected-note@-1 {{in instantiation of template class}}
-  A<long, 7> a1;
+  A<long, 7> a1; /*% error */
 // expected-note@-1 {{in instantiation of template class}}
   A<unsigned long, 6> a2;
 
@@ -46,7 +46,7 @@ namespace test0 {
     // expected-error@-1 {{cannot create object of function type 'void ()'}}
   };
   B<int> b;
-  B<void ()> b1;
+  B<void ()> b1; /*% error */
 // expected-note@-1 {{in instantiation of template class}}
 }
 
@@ -77,7 +77,7 @@ struct B {
   };
 };
 
-static B<int long, -1>::foo<unsigned, 9> gf; // expected-note {{in instantiation of}}
+static B<int long, -1>::foo<unsigned, 9> gf; // expected-note {{in instantiation of}} /*% error */
 static B<int long, -2> gf1;
 
 } // namespace test1

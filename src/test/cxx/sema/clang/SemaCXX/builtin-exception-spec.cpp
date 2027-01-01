@@ -6,3 +6,4 @@
 extern "C" {
 void *malloc(__SIZE_TYPE__);
 }
+//% run -std=c++20

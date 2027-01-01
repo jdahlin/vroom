@@ -35,7 +35,7 @@ short *g(G<(j)> *ap) { // OK, q has type const int &
   return f(ap);        // OK, only #2 matches
 }
 long *g(G<j> *ap) { // OK, q has type int
-  return f(ap);     // OK, #1 is more specialized
+  return f(ap);     // OK, #1 is more specialized /*% error */
 }
 #endif
 } // namespace cwg2900

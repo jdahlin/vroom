@@ -55,11 +55,11 @@ void test() {
 
   // FIXME: We would benefit from a note identifying the member of 'X' we were comparing here and below.
   // expected-error@#x {{call to deleted constructor of 'E'}}
-  void(X<E>() == X<E>()); // expected-note {{in defaulted equality comparison operator for 'X<E>' first required here}}
+  void(X<E>() == X<E>()); // expected-note {{in defaulted equality comparison operator for 'X<E>' first required here}} /*% error */
 
   // FIXME: We would benefit from a note pointing at the selected 'operator==' here.
   // expected-error@#x {{value of type 'void' is not contextually convertible to 'bool'}}
-  void(X<F>() == X<F>()); // expected-note {{in defaulted equality comparison operator for 'X<F>' first required here}}
+  void(X<F>() == X<F>()); // expected-note {{in defaulted equality comparison operator for 'X<F>' first required here}} /*% error */
 
   void(X<G>() == X<G>()); // expected-error {{cannot be compared because its 'operator==' is implicitly deleted}}
 

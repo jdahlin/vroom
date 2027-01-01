@@ -56,8 +56,9 @@ char *defines_of(const char *options)
                  (n > 5 && !memcmp(p, "-Wno-", 5)) ||
                  (n > 8 && !memcmp(p, "-Werror=", 8)) ||
                  (n == 8 && !memcmp(p, "-fblocks", 8)) ||
+                 (n == 15 && !memcmp(p, "-fno-exceptions", 15)) ||
                  (n == 15 && !memcmp(p, "-fenable-matrix", 15)) ||
-                 (n > 5 && !memcmp(p, "-fms-", 5));
+                 (n > 5 && !memcmp(p, "-fms-", 5) && !memchr(p, '=', n));
         if (include || joined)
             out = text_format("%s %.*s", out, static_cast<int>(n), p);
         p = end;
@@ -147,6 +148,11 @@ bool prefixes_find(const char *source, const char *standard,
             continue;
         found = true;
         known = prefixes_add(run, out) && known;
+    }
+    /* (a test of ours without a RUN line is checked too) */
+    if (!strstr(source, "RUN:")) {
+        out->push_back(text_dup("expected"));
+        return true;
     }
     return found && known;
 }
@@ -272,10 +278,57 @@ size_t directive_length(const char *at, int *lines)
     return n;
 }
 
+/* the line that a directive at AT, on LINE, counts from: of a // comment that a backslash continues, its first */
+int comment_line(const char *source, const char *at, int line)
+{
+    const char *start = at;
+    while (start > source && start[-1] != '\n')
+        start--;
+    int first = line;
+    while (start - source > 1 && start[-2] == '\\') {
+        const char *previous = start - 1;
+        while (previous > source && previous[-1] != '\n')
+            previous--;
+        first--;
+        const char *comment = strstr(previous, "//");
+        if (comment && comment < start)
+            line = first;
+        start = previous;
+    }
+    return line;
+}
+
 /* the name that stands for the lines after the conditional directive on LINE */
 char *region_name(int line)
 {
     return text_format("vtest_region_%d;", line);
+}
+
+/* the words of a RUN line with %S and %p as the test's directory */
+char *directory_substituted(const char *run)
+{
+    char *out = text_dup(run);
+    for (char *p = out; *p; p++)
+        if (*p == '%' && (p[1] == 'S' || p[1] == 'p')) {
+            *p = '.';
+            memmove(p + 1, p + 2, strlen(p + 2) + 1);
+        }
+    return out;
+}
+
+void run_add(const char *options, bool x86, common::vector<TestRun> *out)
+{
+    char *standard = cxx20(options);
+    if (!standard)
+        return;
+    char *defines = defines_of(options);
+    for (const TestRun &run : *out)
+        if (!strcmp(run.standard, standard) && !strcmp(run.defines, defines))
+            return;
+    TestRun &run = out->emplace_back();
+    run.standard = standard;
+    run.defines = defines;
+    run.x86 = x86;
 }
 
 } // namespace
@@ -314,6 +367,21 @@ char *conditional_text(const char *source)
     common::buffer_append(&out, end, strlen(end));
     common::buffer_append(&out, "\n", 1);
     return out.p;
+}
+
+void runs_read(const char *source, common::vector<TestRun> *out)
+{
+    constexpr const char *run_marker = "//% run ";
+    for (const char *at = source; (at = strstr(at, "RUN:")); at += 4) {
+        char *run = run_text(at + 4);
+        if (strstr(run, "%clang_cc1") && strstr(run, "%s"))
+            run_add(directory_substituted(run), false, out);
+    }
+    if (const char *at = strstr(source, run_marker))
+        run_add(text_format("%.*s", static_cast<int>(strcspn(at, "\n")), at),
+                true, out);
+    if (!strstr(source, "RUN:"))
+        run_add("-std=c++20", false, out);
 }
 
 LineExpectation VerifyLines::at(int line) const
@@ -355,7 +423,8 @@ void verify_lines_read(const char *source, const char *standard,
             }
         }
         if (active && !strncmp(at, error_kind, strlen(error_kind)))
-            directive_read(source, at, line, prefixes, out);
+            directive_read(source, at, comment_line(source, at, line), prefixes,
+                           out);
     }
 }
 

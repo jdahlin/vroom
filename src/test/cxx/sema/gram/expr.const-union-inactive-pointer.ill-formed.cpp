@@ -69,13 +69,13 @@ constexpr int stored_through()
     *p = 4;
     return *p;
 }
-static_assert(other_type() || true);
-static_assert(same_type() || true);
-static_assert(reference() || true);
-static_assert(subobject() || true);
-static_assert(element() || true);
-static_assert(copy_assigned() || true);
-static_assert(stored_through() || true);
+static_assert(other_type() || true); /*% error */
+static_assert(same_type() || true); /*% error */
+static_assert(reference() || true); /*% error */
+static_assert(subobject() || true); /*% error */
+static_assert(element() || true); /*% error */
+static_assert(copy_assigned() || true); /*% error */
+static_assert(stored_through() || true); /*% error */
 
 // the member active again, and copies of a union, stay constant
 constexpr int active_again()

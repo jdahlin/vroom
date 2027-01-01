@@ -16,5 +16,5 @@ void f() __attribute((diagnose_if(vals, "message", "error"))) { // expected-erro
 void g() {
   f<>();
   f<false>();
-  f<true, true>(); // expected-note {{in instantiation of}}
+  f<true, true>(); // expected-note {{in instantiation of}} /*% error */
 }

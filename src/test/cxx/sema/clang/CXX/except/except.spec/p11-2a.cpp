@@ -58,7 +58,7 @@ namespace Eq {
   // (but we do when defining the function).
   struct F {
     D<F> d;
-    bool operator==(const F&) const = default; // expected-note {{in instantiation}}
+    bool operator==(const F&) const = default; // expected-note {{in instantiation}} /*% error */
   };
   bool equal = F() == F();
   static_assert(!noexcept(F() == F()));
@@ -207,11 +207,11 @@ namespace DefineBeforeComputingExceptionSpec {
     friend bool operator!=(const A&, const A&) = default; // expected-error 3{{call to deleted constructor}}
   };
 
-  bool a0 = A<0>() != A<0>(); // expected-note {{in defaulted equality comparison operator}}
-  bool a1 = operator!=(A<1>(), A<1>()); // expected-note {{in defaulted equality comparison operator}}
+  bool a0 = A<0>() != A<0>(); // expected-note {{in defaulted equality comparison operator}} /*% error */
+  bool a1 = operator!=(A<1>(), A<1>()); // expected-note {{in defaulted equality comparison operator}} /*% error */
 
   template struct A<2>;
-  bool operator!=(const A<2>&, const A<2>&) noexcept; // expected-note {{in evaluation of exception specification}}
+  bool operator!=(const A<2>&, const A<2>&) noexcept; // expected-note {{in evaluation of exception specification}} /*% error */
 
   template<int> struct B {
     B();
@@ -220,7 +220,7 @@ namespace DefineBeforeComputingExceptionSpec {
     bool operator!=(const B&) const = default; // expected-error 3{{call to deleted constructor}}
   };
 
-  bool b0 = B<0>() != B<0>(); // expected-note {{in defaulted equality comparison operator}}
-  bool b1 = B<1>().operator!=(B<1>()); // expected-note {{in defaulted equality comparison operator}}
-  int b2 = sizeof(&B<2>::operator!=); // expected-note {{in evaluation of exception specification}}
+  bool b0 = B<0>() != B<0>(); // expected-note {{in defaulted equality comparison operator}} /*% error */
+  bool b1 = B<1>().operator!=(B<1>()); // expected-note {{in defaulted equality comparison operator}} /*% error */
+  int b2 = sizeof(&B<2>::operator!=); // expected-note {{in evaluation of exception specification}} /*% error */
 }

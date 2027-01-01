@@ -45,7 +45,7 @@ namespace convert_param {
   void delete_C(C *c) { delete c; } // expected-error {{cannot cast 'C' to its private base class 'A'}}
 
   // expected-error@-7 {{cannot cast 'convert_param::D' to its private base class 'A'}}
-  struct D : B { virtual ~D() {} }; // expected-note {{while checking implicit 'delete this' for virtual destructor}}
+  struct D : B { virtual ~D() {} }; // expected-note {{while checking implicit 'delete this' for virtual destructor}} /*% error */
 }
 
 namespace delete_selection {

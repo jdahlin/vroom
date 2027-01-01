@@ -32,3 +32,4 @@ static_assert(__is_bitwise_cloneable(U));
 static_assert(__is_bitwise_cloneable(S[2]));
 static_assert(__is_bitwise_cloneable(Derived));
 #endif
+//% run -std=c++20

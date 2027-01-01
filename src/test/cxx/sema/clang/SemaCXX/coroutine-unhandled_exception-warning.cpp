@@ -8,7 +8,7 @@
 // RUN:    -DDISABLE_WARNING -Wno-coroutine-missing-unhandled-exception
 
 #if __has_feature(cxx_exceptions)
-#error This test requires exceptions be disabled
+#error This test requires exceptions be disabled /*% error */
 #endif
 
 #include "Inputs/std-coroutine.h"
@@ -31,11 +31,11 @@ template <typename... T>
 struct std::coroutine_traits<void, T...> { using promise_type = promise_void; };
 
 #ifndef DISABLE_WARNING
-void test0() { // expected-warning {{'promise_void' is required to declare the member 'unhandled_exception()' when exceptions are enabled}}
+void test0() { // expected-warning {{'promise_void' is required to declare the member 'unhandled_exception()' when exceptions are enabled}} /*% error run=1 */
   co_return;
 }
 #else
-void test0() { // expected-no-diagnostics
+void test0() { // expected-no-diagnostics /*% error run=2 */
   co_return;
 }
 #endif

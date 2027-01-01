@@ -275,7 +275,7 @@ consteval void disallow_function_types(bool b, const T* p) {
   }
 }
 void g() {
-  disallow_function_types<void ()>(false, &f);
+  disallow_function_types<void ()>(false, &f); /*% error */
   // expected-note@-1 {{in instantiation of function template specialization 'disallow_function_types<void ()>' requested here}}
 }
 

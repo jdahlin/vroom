@@ -52,5 +52,5 @@ void test_template(T s) {
 }
 
 void test_template_instantiation(S s) {
-  test_template(s); /*% differs why=the test expects the error in the template alone; clang 23 has another at its instantiation */
+  test_template(s);
 }

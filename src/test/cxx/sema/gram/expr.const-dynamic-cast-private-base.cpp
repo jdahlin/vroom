@@ -8,4 +8,4 @@ struct G : F {};
 
 constexpr G g;
 static_assert(dynamic_cast<const F *>((const E *)&g) == nullptr);
-constexpr int bad = (dynamic_cast<const F &>((const E &)g), 0);
+constexpr int bad = (dynamic_cast<const F &>((const E &)g), 0); /*% error */

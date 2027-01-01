@@ -6,5 +6,6 @@ struct BoolRef {
 
 void foo(BoolRef br) {
   // C++ [over.built]p3: Increment for bool was removed in C++17.
-  bool b = br++; // expected-error{{cannot increment value of type 'BoolRef'}}
+  bool b = br++; // expected-error{{cannot increment value of type 'BoolRef'}} /*% error */
 }
+//% run -std=c++20

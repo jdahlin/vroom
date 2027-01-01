@@ -59,7 +59,7 @@ namespace cwg1417 { // cwg1417: 3.5
     typedef T &R;
     // expected-error@-1 {{reference to function type 'void () const' cannot have 'const' qualifier}}
   };
-  S<void() const> s; // #cwg1417-s
+  S<void() const> s; // #cwg1417-s /*% error */
 }
 
 namespace cwg1423 { // cwg1423: 11

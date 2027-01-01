@@ -480,7 +480,7 @@ struct X {
 };
 
 void test() {
-    G<X>{}.g(); // expected-note {{instantiation}}
+    G<X>{}.g(); // expected-note {{instantiation}} /*% error */
 }
 
 
@@ -654,7 +654,7 @@ struct scope_exit {
     // expected-note@-1 {{implicit use of 'this' pointer is only allowed within the evaluation}}
 };
 
-scope_exit guard( // expected-note {{in instantiation of member function}}
+scope_exit guard( // expected-note {{in instantiation of member function}} /*% error */
     []() { undefined(); }
 );
 

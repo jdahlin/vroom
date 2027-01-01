@@ -28,7 +28,7 @@ namespace ambiguous_resolution {
     // Here, we have two overloads: `const S&` and `volatile S&`
     // Neither conversion should win the tie-break, and so we should
     // instead error on ambiguous overloads
-    S<int> s; return s.f();
+    S<int> s; return s.f(); /*% differs why=the test is newer than clang 23: clang 23 and v++ find one best function */
     // expected-error@-1 {{call to member function 'f' is ambiguous}}
     // expected-note@#S-const-overload {{candidate function}}
     // expected-note@#S-volatile-overload {{candidate function}}

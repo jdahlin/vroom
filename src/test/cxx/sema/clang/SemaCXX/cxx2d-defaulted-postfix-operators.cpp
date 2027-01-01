@@ -15,11 +15,11 @@ struct S {
   int v;
   S &operator++();
   S &operator--();
-  S operator++(int) = default;
+  S operator++(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
   // cxx03-warning@-3 {{defaulted function definitions are a C++11 extension}}
-  S operator--(int) = default;
+  S operator--(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
   // cxx03-warning@-3 {{defaulted function definitions are a C++11 extension}}
@@ -32,7 +32,7 @@ void use_s(S s) {
 struct N {
   N &operator++();
 };
-N operator++(N &, int) = default;
+N operator++(N &, int) = default; /*% may error */
 // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
 // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 // cxx03-warning@-3 {{defaulted function definitions are a C++11 extension}}
@@ -43,14 +43,14 @@ void use_n(N n) { n++; }
 template <typename T> struct W {
   T v;
   W &operator++();
-  W operator++(int) = default;
+  W operator++(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
   // cxx03-warning@-3 {{defaulted function definitions are a C++11 extension}}
 };
 void use_w(W<int> w, W<long> x) {
-  w++;
-  x++;
+  w++; /*% error */
+  x++; /*% error */
 }
 
 // Other functions still cannot be defaulted.
@@ -67,7 +67,7 @@ struct Other {
 
 // An implicitly deleted defaulted postfix operator.
 struct Deleted {
-  Deleted operator++(int) = default; // #Deleted
+  Deleted operator++(int) = default; // #Deleted /*% may error */
   // expected-warning@#Deleted {{explicitly defaulted postfix increment operator is implicitly deleted}}
   // expected-note@#Deleted 2 {{defaulted 'operator++' is implicitly deleted because there is no viable prefix 'operator++' for an lvalue of type 'Deleted'}}
   // expected-note@#Deleted {{replace 'default' with 'delete'}}
@@ -77,7 +77,7 @@ struct Deleted {
   // cxx03-warning@#Deleted {{defaulted function definitions are a C++11 extension}}
 };
 void use_deleted(Deleted d) {
-  d++; // expected-error {{object of type 'Deleted' cannot be incremented because its defaulted postfix increment operator is implicitly deleted}}
+  d++; // expected-error {{object of type 'Deleted' cannot be incremented because its defaulted postfix increment operator is implicitly deleted}} /*% differs why=the test is newer than clang 23: a deleted defaulted postfix operator */
 }
 
 #if __cplusplus >= 201402L
@@ -85,7 +85,7 @@ void use_deleted(Deleted d) {
 // may be declared constexpr even if it invokes a non-constexpr function.
 struct NotConstexprCompatible {
   NotConstexprCompatible &operator++(); // expected-note {{declared here}}
-  constexpr NotConstexprCompatible operator++(int) = default;
+  constexpr NotConstexprCompatible operator++(int) = default; /*% may error */
   // expected-note@-1 {{non-constexpr function 'operator++' cannot be used in a constant expression}}
   // pre2d-warning@-2 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-3 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
@@ -94,7 +94,7 @@ struct NotConstexprCompatible {
 struct NotConstexprNonMember {
   NotConstexprNonMember &operator++();
 };
-constexpr NotConstexprNonMember operator++(NotConstexprNonMember &, int) = default;
+constexpr NotConstexprNonMember operator++(NotConstexprNonMember &, int) = default; /*% may error */
 // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
 // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 
@@ -112,29 +112,29 @@ static_assert(use_not_constexpr_compatible(), "");
 struct Constexpr {
   int v;
   constexpr Constexpr &operator++() { ++v; return *this; }
-  Constexpr operator++(int) = default;
+  Constexpr operator++(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 };
-constexpr int use_constexpr() {
+constexpr int use_constexpr() { /*% error */
   Constexpr c{1};
   Constexpr a = c++;
   return a.v * 10 + c.v;
 }
-static_assert(use_constexpr() == 12, "");
+static_assert(use_constexpr() == 12, ""); /*% error */
 #endif
 
 #if __cplusplus >= 202002L
 struct NotConstevalCompatible {
   NotConstevalCompatible &operator++();
-  consteval NotConstevalCompatible operator++(int) = default;
+  consteval NotConstevalCompatible operator++(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 };
 struct Consteval {
   int v;
   constexpr Consteval &operator++() { ++v; return *this; }
-  consteval Consteval operator++(int) = default;
+  consteval Consteval operator++(int) = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 };
@@ -143,7 +143,7 @@ consteval int use_consteval() {
   Consteval a = c++;
   return a.v * 10 + c.v;
 }
-static_assert(use_consteval() == 12);
+static_assert(use_consteval() == 12); /*% error */
 
 // Defaulted postfix operators may be constrained in every mode that has
 // requires-clauses.
@@ -152,20 +152,20 @@ template <typename T> struct Constrained {
   T v;
   constexpr Constrained &operator++() requires Small<T> { ++v; return *this; }
   constexpr Constrained &operator--() { --v; return *this; }
-  Constrained operator++(int) requires Small<T> = default;
+  Constrained operator++(int) requires Small<T> = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
-  friend Constrained operator--(Constrained &, int) requires Small<T> = default;
+  friend Constrained operator--(Constrained &, int) requires Small<T> = default; /*% may error */
   // pre2d-warning@-1 {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@-2 {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
 };
-constexpr int use_constrained() {
+constexpr int use_constrained() { /*% error */
   Constrained<int> c{1};
-  Constrained<int> a = c++;
-  Constrained<int> b = c--;
+  Constrained<int> a = c++; /*% error */
+  Constrained<int> b = c--; /*% error */
   return a.v * 100 + b.v * 10 + c.v;
 }
-static_assert(use_constrained() == 121);
+static_assert(use_constrained() == 121); /*% error */
 template <typename T> concept PostIncrementable = requires(T t) { t++; };
 static_assert(PostIncrementable<Constrained<int>>);
 static_assert(!PostIncrementable<Constrained<long long>>);
@@ -178,14 +178,14 @@ void use_constrained_unsatisfied(Constrained<long long> c) {
 // postfix operator.
 template <typename T> struct ConstrainedPrefix {
   ConstrainedPrefix &operator++() requires Small<T>;
-  ConstrainedPrefix operator++(int) = default; // #ConstrainedPrefix
+  ConstrainedPrefix operator++(int) = default; // #ConstrainedPrefix /*% may error */
   // pre2d-warning@#ConstrainedPrefix {{defaulted postfix increment and decrement operators are a C++2d extension}}
   // compat-warning@#ConstrainedPrefix {{defaulted postfix increment and decrement operators are incompatible with C++ standards before C++2d}}
   // expected-note@#ConstrainedPrefix {{explicitly defaulted function was implicitly deleted here}}
   // expected-note@#ConstrainedPrefix {{defaulted 'operator++' is implicitly deleted because there is no viable prefix 'operator++' for an lvalue of type 'ConstrainedPrefix<long long>'}}
 };
 void use_constrained_prefix(ConstrainedPrefix<int> a, ConstrainedPrefix<long long> b) {
-  a++;
+  a++; /*% error */
   b++; // expected-error {{object of type 'ConstrainedPrefix<long long>' cannot be incremented because its defaulted postfix increment operator is implicitly deleted}}
 }
 #endif

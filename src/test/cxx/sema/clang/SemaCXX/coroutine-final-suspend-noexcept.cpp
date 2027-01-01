@@ -60,7 +60,7 @@ coro_t f_dep(T n) { // expected-error {{the expression 'co_await __promise.final
 }
 
 void foo() {
-  f_dep<int>(5); // expected-note {{in instantiation of function template specialization 'f_dep<int>' requested here}}
+  f_dep<int>(5); // expected-note {{in instantiation of function template specialization 'f_dep<int>' requested here}} /*% error */
 }
 
 struct PositiveFinalSuspend {

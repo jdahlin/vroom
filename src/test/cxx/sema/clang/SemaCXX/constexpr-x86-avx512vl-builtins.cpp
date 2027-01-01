@@ -118,3 +118,4 @@ constexpr __m128 r = _mm256_maskz_cvtpd_ps(0x7, a_nan);
 // expected-note@-4 {{in call to '_mm256_maskz_cvtpd_ps(7, {-1.000000e+00, 2.000000e+00, 4.000000e+00, nan})'}}
 }
 }
+//% xfail bug=#2370

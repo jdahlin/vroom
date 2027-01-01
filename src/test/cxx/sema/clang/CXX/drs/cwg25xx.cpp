@@ -66,7 +66,7 @@ void f(T t) {
 }
 
 template void f(int);
-template void f(char);  // #cwg2518-f-char
+template void f(char);  // #cwg2518-f-char /*% error */
 
 template <typename Ty>
 struct S {
@@ -84,7 +84,7 @@ struct S<float> {};
 int test_specialization() {
   S<int> s1;
   S<float> s2;
-  S<double> s3; // #cwg2518-S-double
+  S<double> s3; // #cwg2518-S-double /*% error */
 }
 #endif
 

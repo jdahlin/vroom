@@ -18,19 +18,19 @@ void func() {
     static_assert(is_same<T, int>); // expected-error {{static assertion failed}}
   };
   L0(0);
-  L0(0.0); // expected-note {{in instantiation}}
+  L0(0.0); // expected-note {{in instantiation}} /*% error */
 
   auto L1 = []<int I> {
     static_assert(I == 5); // expected-error {{static assertion failed}}
   };
   L1.operator()<5>();
-  L1.operator()<6>(); // expected-note {{in instantiation}}
+  L1.operator()<6>(); // expected-note {{in instantiation}} /*% error */
 
   auto L2 = []<template<typename> class T, class U>(T<U> &&arg) {
     static_assert(is_same<T<U>, DummyTemplate<float> >); // // expected-error {{static assertion failed}}
   };
   L2(DummyTemplate<float>());
-  L2(DummyTemplate<double>()); // expected-note {{in instantiation}}
+  L2(DummyTemplate<double>()); // expected-note {{in instantiation}} /*% error */
 }
 
 template<typename T> // expected-note {{declared here}}
@@ -51,7 +51,7 @@ constexpr T outer() {
         cxx14-note {{non-literal type}}
 }
 static_assert(outer<int>() == 123); // cxx11-cxx14-error {{not an integral constant expression}} cxx11-cxx14-note {{in call}}
-template int *outer<int *>(); // expected-note {{in instantiation}}
+template int *outer<int *>(); // expected-note {{in instantiation}} /*% error */
 #endif
 
 #if __cplusplus >= 202002L

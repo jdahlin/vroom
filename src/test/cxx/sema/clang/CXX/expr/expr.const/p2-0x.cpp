@@ -257,9 +257,9 @@ namespace UndefinedBehavior {
     char melchizedek[2200000000];
     typedef decltype(melchizedek[1] - melchizedek[0]) ptrdiff_t;
     constexpr ptrdiff_t d1 = &melchizedek[0x7fffffff] - &melchizedek[0]; // ok
-    constexpr ptrdiff_t d2 = &melchizedek[0x80000000u] - &melchizedek[0]; // expected-error {{constant expression}} expected-note {{ 2147483648 }}
+    constexpr ptrdiff_t d2 = &melchizedek[0x80000000u] - &melchizedek[0]; // expected-error {{constant expression}} expected-note {{ 2147483648 }} /*% differs why=the run here leaves out -triple i686-pc-linux-gnu, whose ptrdiff_t is too small */
     constexpr ptrdiff_t d3 = &melchizedek[0] - &melchizedek[0x80000000u]; // ok
-    constexpr ptrdiff_t d4 = &melchizedek[0] - &melchizedek[0x80000001u]; // expected-error {{constant expression}} expected-note {{ -2147483649 }}
+    constexpr ptrdiff_t d4 = &melchizedek[0] - &melchizedek[0x80000001u]; // expected-error {{constant expression}} expected-note {{ -2147483649 }} /*% differs why=the run here leaves out -triple i686-pc-linux-gnu, whose ptrdiff_t is too small */
 
     // Unsigned int overflow.
     static_assert(65536u * 65536u == 0u, ""); // ok

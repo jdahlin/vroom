@@ -30,7 +30,7 @@ concept C4 = U::add(1, 2) == 3;
 // expected-error@-1{{substitution into constraint expression resulted in a non-constant expression}}
 // expected-note@-2{{non-constexpr function 'add' cannot be used in a constant expression}}
 static_assert(C4<A>);
-static_assert(!C4<B>); // expected-note {{while checking the satisfaction of concept 'C4<B>' requested here}}
+static_assert(!C4<B>); // expected-note {{while checking the satisfaction of concept 'C4<B>' requested here}} /*% error */
 
 template<typename T, typename U>
 constexpr bool is_same_v = false;
@@ -53,7 +53,7 @@ static_assert(Same<bool, decltype(C3<int*>)>);
 static_assert(Same<bool, decltype(C4<A>)>);
 
 template<typename T> concept C5 = T{}; // expected-error {{atomic constraint must be of type 'bool' (found 'int')}}
-constexpr bool x = C5<int>; // expected-note {{while checking the satisfaction of concept 'C5<int>' requested here}}
+constexpr bool x = C5<int>; // expected-note {{while checking the satisfaction of concept 'C5<int>' requested here}} /*% error */
 
 template<int x>
 concept IsEven = (x % 2) == 0;
@@ -140,10 +140,10 @@ concept C7 = sizeof(T) == 1 || sizeof(
         ::type) == 1;
 
 static_assert(!C6<short>);
-static_assert(!C6<char>);
+static_assert(!C6<char>); /*% error */
 // expected-note@-1 {{while checking the satisfaction of concept 'C6<char>' requested here}}
 static_assert(C7<char>);
-static_assert(!C7<short>); // expected-note{{while checking the satisfaction of concept 'C7<short>' requested here}}
+static_assert(!C7<short>); // expected-note{{while checking the satisfaction of concept 'C7<short>' requested here}} /*% error */
 
 // Make sure argument list is converted when instantiating a CSE.
 

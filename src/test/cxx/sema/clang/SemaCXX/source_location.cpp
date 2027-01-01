@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -std=c++1z -fcxx-exceptions -fexceptions -verify %s /*% differs why=clang 23 fails the static assertions after the #line directive that names TestLambda.cpp; the test expects none */
+// RUN: %clang_cc1 -std=c++1z -fcxx-exceptions -fexceptions -verify %s
 // RUN: %clang_cc1 -std=c++2a -fcxx-exceptions -DUSE_CONSTEVAL -fexceptions -verify %s
 // RUN: %clang_cc1 -std=c++2b -fcxx-exceptions -DUSE_CONSTEVAL -DPAREN_INIT -fexceptions -verify %s
 // RUN: %clang_cc1 -std=c++1z -fcxx-exceptions -fms-extensions -DMS -fexceptions -fms-compatibility -verify %s
@@ -905,7 +905,7 @@ static_assert(S(0).i == S{0}.i);
 static_assert(S(0).j == S{0}.j);
 static_assert(S(0).j == S{0}.i);
 }
-#endif /*% differs why=the record is taken with a bare file name, for which clang fails the assertion that this one is not the test's name */
+#endif
 
 namespace GH78128 {
 

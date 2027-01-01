@@ -19,3 +19,4 @@ struct ABC { // expected-note {{'ABC' declared here}} expected-note {{definition
   ABCD ptr; // expected-error {{unknown type name 'ABCD'}} expected-error {{field has incomplete type 'ABC'}}
 };
 static_assert(!__is_bitwise_cloneable(ABC));
+//% run -std=c++20

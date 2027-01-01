@@ -27,5 +27,5 @@ T t(5);
 // expected-note@20{{in instantiation of function template specialization}}
 // expected-note@30{{while substituting deduced template arguments}}
 // expected-note@30{{in instantiation of function template specialization}}
-T t2(5.0f);
+T t2(5.0f); /*% error */
 } // namespace deferred_instantiation

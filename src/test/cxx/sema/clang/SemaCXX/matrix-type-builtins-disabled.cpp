@@ -3,6 +3,7 @@
 // Make sure we fail without -fenable-matrix when
 // __builtin_matrix_column_major_load is used to construct a new matrix type.
 void column_major_load_with_stride(int *Ptr) {
-  auto m = __builtin_matrix_column_major_load(Ptr, 2, 2, 2);
+  auto m = __builtin_matrix_column_major_load(Ptr, 2, 2, 2); /*% error */
   // expected-error@-1 {{matrix types extension is disabled. Pass -fenable-matrix to enable it}}
 }
+//% run -std=c++20

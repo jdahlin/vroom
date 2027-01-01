@@ -19,9 +19,9 @@ void diagnostics() {
   foo(auto{{}}); // expected-error {{cannot deduce actual type for 'auto' from nested initializer list}} cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}}
 
   // - If the initializer is a parenthesized expression-list, the expression-list shall be a single assignmentexpression and E is the assignment-expression.
-  foo(auto(a)); // cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}}
+  foo(auto(a)); // cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}} /*% error */
   // - If the initializer is a braced-init-list, it shall consist of a single brace-enclosed assignment-expression and E is the assignment-expression.
-  foo(auto{a});   // cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}}
+  foo(auto{a});   // cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}} /*% error */
   foo(auto({a})); // expected-error {{cannot deduce actual type for 'auto' from parenthesized initializer list}} cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}}
   foo(auto{{a}}); // expected-error {{cannot deduce actual type for 'auto' from nested initializer list}} cxx20-warning {{'auto' as a functional-style cast is a C++23 extension}}
 

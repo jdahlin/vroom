@@ -10,8 +10,8 @@ template <> struct S<A::P> {};
 template <class T> struct U {};
 template struct U<A::P>;
 template <class T> T vt = 0;
-template <> A::P vt<A::P> = A::v;
+template <> A::P vt<A::P> = A::v; /*% error */
 template <class T> void g(T);
-template <> void g<A::P>(A::P) { (void)A::v; }
+template <> void g<A::P>(A::P) { (void)A::v; } /*% error */
 template <class T> void h(T) {}
 template void h<A::P>(A::P);

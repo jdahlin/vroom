@@ -13,21 +13,21 @@ struct S {
   int y;
 };
 
-constexpr bool cb_eq  = FIELD_OFFSET(S, y) == 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_ne  = FIELD_OFFSET(S, y) != 0; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_lt  = FIELD_OFFSET(S, y) < 8; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_le  = FIELD_OFFSET(S, y) <= 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_gt  = FIELD_OFFSET(S, y) > 0; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_ge  = FIELD_OFFSET(S, y) >= 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cb_bool = FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr bool cb_eq  = FIELD_OFFSET(S, y) == 4;
+constexpr bool cb_ne  = FIELD_OFFSET(S, y) != 0;
+constexpr bool cb_lt  = FIELD_OFFSET(S, y) < 8;
+constexpr bool cb_le  = FIELD_OFFSET(S, y) <= 4;
+constexpr bool cb_gt  = FIELD_OFFSET(S, y) > 0;
+constexpr bool cb_ge  = FIELD_OFFSET(S, y) >= 4;
+constexpr bool cb_bool = FIELD_OFFSET(S, y);
 
-static_assert(FIELD_OFFSET(S, y) == 4); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y) != 0); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y) < 8); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y) <= 4); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y) > 0); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y) >= 4); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-static_assert(FIELD_OFFSET(S, y)); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+static_assert(FIELD_OFFSET(S, y) == 4);
+static_assert(FIELD_OFFSET(S, y) != 0);
+static_assert(FIELD_OFFSET(S, y) < 8);
+static_assert(FIELD_OFFSET(S, y) <= 4);
+static_assert(FIELD_OFFSET(S, y) > 0);
+static_assert(FIELD_OFFSET(S, y) >= 4);
+static_assert(FIELD_OFFSET(S, y));
 
 
 enum E {
@@ -49,50 +49,50 @@ struct TplInt {};
 template<bool B>
 struct TplBool {};
 
-TplInt<FIELD_OFFSET(S, y)> tpl_int; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-TplBool<FIELD_OFFSET(S, y) == 4> tpl_bool; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+TplInt<FIELD_OFFSET(S, y)> tpl_int;
+TplBool<FIELD_OFFSET(S, y) == 4> tpl_bool;
 
-void f() noexcept(FIELD_OFFSET(S, y) == 4) {} /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+void f() noexcept(FIELD_OFFSET(S, y) == 4) {}
 
 template<class T>
 void g() {
-  if constexpr (FIELD_OFFSET(S, y) == 4) { /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+  if constexpr (FIELD_OFFSET(S, y) == 4) {
   } else {
   }
 }
 
 struct ExplicitCtor {
-  explicit(FIELD_OFFSET(S, y) == 4) ExplicitCtor(int) {} /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+  explicit(FIELD_OFFSET(S, y) == 4) ExplicitCtor(int) {}
 };
 
-alignas(FIELD_OFFSET(S,y)) int __g; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+alignas(FIELD_OFFSET(S,y)) int __g;
 
-constinit int constinit_offset = FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constinit bool constinit_bool = FIELD_OFFSET(S, y) == 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constinit int constinit_offset = FIELD_OFFSET(S, y);
+constinit bool constinit_bool = FIELD_OFFSET(S, y) == 4;
 
-constexpr int constexpr_offset = FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int constexpr_cmp_as_int = FIELD_OFFSET(S, y) == 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool constexpr_bool = FIELD_OFFSET(S, y) == 4; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int constexpr_offset = FIELD_OFFSET(S, y);
+constexpr int constexpr_cmp_as_int = FIELD_OFFSET(S, y) == 4;
+constexpr bool constexpr_bool = FIELD_OFFSET(S, y) == 4;
 
 int switch_test(int v) {
   switch (v) {
-  case FIELD_OFFSET(S, y): /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+  case FIELD_OFFSET(S, y):
     return 1;
-  case FIELD_OFFSET(S, x): /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+  case FIELD_OFFSET(S, x):
     return 2;
   default:
     return 0;
   }
 }
 
-template<int N = FIELD_OFFSET(S, y)> /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+template<int N = FIELD_OFFSET(S, y)>
 struct DefaultTplInt {};
 
-template<bool B = FIELD_OFFSET(S, y) == 4> /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+template<bool B = FIELD_OFFSET(S, y) == 4>
 struct DefaultTplBool {};
 
-DefaultTplInt<> default_tpl_int; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-DefaultTplBool<> default_tpl_bool; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+DefaultTplInt<> default_tpl_int;
+DefaultTplBool<> default_tpl_bool;
 
 struct ArrayMember {
   int a[FIELD_OFFSET(S, y)];
@@ -106,37 +106,37 @@ union U {
 typedef char typedef_arr[FIELD_OFFSET(S, y)];
 using using_arr = char[FIELD_OFFSET(S, y)];
 
-constexpr int ternary_offset = /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int ternary_offset =
     FIELD_OFFSET(S, y) == 4 ? FIELD_OFFSET(S, y) : -1;
 
-constexpr bool logical_and = /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr bool logical_and =
     FIELD_OFFSET(S, y) == 4 && FIELD_OFFSET(S, x) == 0;
 
-constexpr bool logical_or = /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr bool logical_or =
     FIELD_OFFSET(S, y) == 4 || FIELD_OFFSET(S, x) == 123;
 
-constexpr bool logical_not = /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr bool logical_not =
     !FIELD_OFFSET(S, x);
 
-constexpr int arithmetic_add = FIELD_OFFSET(S, y) + 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int arithmetic_sub = FIELD_OFFSET(S, y) - 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int arithmetic_mul = FIELD_OFFSET(S, y) * 2; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int arithmetic_div = FIELD_OFFSET(S, y) / 2; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int arithmetic_mod = FIELD_OFFSET(S, y) % 3; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int arithmetic_add = FIELD_OFFSET(S, y) + 1;
+constexpr int arithmetic_sub = FIELD_OFFSET(S, y) - 1;
+constexpr int arithmetic_mul = FIELD_OFFSET(S, y) * 2;
+constexpr int arithmetic_div = FIELD_OFFSET(S, y) / 2;
+constexpr int arithmetic_mod = FIELD_OFFSET(S, y) % 3;
 
-constexpr int bit_or  = FIELD_OFFSET(S, y) | 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int bit_and = FIELD_OFFSET(S, y) & 7; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int bit_xor = FIELD_OFFSET(S, y) ^ 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int bit_shl = FIELD_OFFSET(S, y) << 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr int bit_shr = FIELD_OFFSET(S, y) >> 1; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int bit_or  = FIELD_OFFSET(S, y) | 1;
+constexpr int bit_and = FIELD_OFFSET(S, y) & 7;
+constexpr int bit_xor = FIELD_OFFSET(S, y) ^ 1;
+constexpr int bit_shl = FIELD_OFFSET(S, y) << 1;
+constexpr int bit_shr = FIELD_OFFSET(S, y) >> 1;
 
-constexpr int comma_expr = (0, FIELD_OFFSET(S, y)); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int comma_expr = (0, FIELD_OFFSET(S, y));
 
-constexpr int cast_int = (int)FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr long cast_long = (long)FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
-constexpr bool cast_bool = (bool)FIELD_OFFSET(S, y); /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+constexpr int cast_int = (int)FIELD_OFFSET(S, y);
+constexpr long cast_long = (long)FIELD_OFFSET(S, y);
+constexpr bool cast_bool = (bool)FIELD_OFFSET(S, y);
 
 template<class T, int N>
 struct DependentTpl {};
 
-DependentTpl<S, FIELD_OFFSET(S, y)> dependent_tpl; /*% differs why=the test is newer than clang 23: an offset taken through a null pointer is a constant with -fms-compatibility */
+DependentTpl<S, FIELD_OFFSET(S, y)> dependent_tpl;

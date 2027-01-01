@@ -21,7 +21,7 @@ struct default_compare_not_found {
   // expected-error@+1 {{cannot default 'operator<=>' because type 'std::strong_ordering' was not found; include <compare>}}
   friend int operator<=>(const default_compare_not_found&, const default_compare_not_found&) = default;
 };
-bool b = default_compare_not_found() < default_compare_not_found(); // expected-note {{first required here}}
+bool b = default_compare_not_found() < default_compare_not_found(); // expected-note {{first required here}} /*% error run=1 */
 
 namespace std {
 inline namespace __1 {

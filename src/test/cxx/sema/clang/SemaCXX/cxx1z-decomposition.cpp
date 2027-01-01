@@ -170,7 +170,7 @@ namespace lambdas {
       ++capture;
       return n;
     };
-    return a(a); // expected-note {{in instantiation of}}
+    return a(a); // expected-note {{in instantiation of}} /*% error */
   }
 
   int h() {

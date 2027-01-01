@@ -20,5 +20,5 @@ namespace PR46377 {
   using a = decltype(non_dependent_alias<void, void>());
   using a = decltype(non_dependent_via_sizeof<float, float>());
 
-  using b = decltype(non_dependent_via_sizeof<float, void>()); // expected-note {{instantiation of}}
+  using b = decltype(non_dependent_via_sizeof<float, void>()); // expected-note {{instantiation of}} /*% error */
 }

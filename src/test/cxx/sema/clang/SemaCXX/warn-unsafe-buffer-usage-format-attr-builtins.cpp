@@ -29,3 +29,4 @@ void test_format_attr(char * Str, std::string StdStr) {
   __builtin_os_log_format(nullptr, "hello %"); // expected-format-warning{{incomplete format specifier}}
   __builtin_os_log_format(nullptr, "hello %d", .42); // expected-format-warning{{format specifies type 'int' but the argument has type 'double'}} 
 }
+//% run -std=c++20

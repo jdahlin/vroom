@@ -23,6 +23,6 @@ struct S {
   }
 };
 struct Q { typedef int type; } q;
-S s(q); // #cwg1736-s
+S s(q); // #cwg1736-s /*% error */
 #endif
 } // namespace cwg1736

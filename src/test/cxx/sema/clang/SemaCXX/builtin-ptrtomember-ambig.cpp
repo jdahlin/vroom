@@ -17,8 +17,8 @@ struct C : B {
 
 
 void foo(C c, int A::* pmf) {
-	int i = c->*pmf; 	// expected-error {{use of overloaded operator '->*' is ambiguous}} \
+	int i = c->*pmf; 	// expected-error {{use of overloaded operator '->*' is ambiguous}} /*% error */ \
 				// expected-note {{built-in candidate operator->*(const struct A *, int A::*)}} \
 				// expected-note {{built-in candidate operator->*(struct A *, int A::*)}}
 }
-
+//% run -std=c++20

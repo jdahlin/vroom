@@ -11,4 +11,4 @@ struct S {
 extern S a[2];
 static_assert((a[0].*&S::f)() == 42);
 static_assert((a[1].*&S::f)() == 42);
-static_assert((a[1].*&S::g)() == 0);
+static_assert((a[1].*&S::g)() == 0); /*% error */

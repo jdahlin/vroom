@@ -23,7 +23,7 @@ namespace N0 {
     };
   }
 
-  template void f<int>(); // expected-note 2{{in instantiation of}}
+  template void f<int>(); // expected-note 2{{in instantiation of}} /*% error */
 
 }
 

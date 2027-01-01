@@ -18,7 +18,7 @@ template<A a, typename T> void check() {
 
 using T = C<A{1}>;
 template void check<A{1}, T>();
-template void check<A{2}, T>(); // expected-note {{instantiation of}}
+template void check<A{2}, T>(); // expected-note {{instantiation of}} /*% error */
 
 // Different types with the same value are unequal.
 struct A2 { int n; };

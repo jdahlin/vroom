@@ -16,7 +16,7 @@ namespace std {
 template<typename T> constexpr T *addr(T &&r) { return &r; }
 
 int builtin;
-static_assert(addr(std::move(builtin)) == &BUILTIN);
-static_assert(addr(std::move_if_noexcept(builtin)) == &BUILTIN);
-static_assert(addr(std::forward(builtin)) == &BUILTIN);
-static_assert(addr(std::forward_like<int&>(builtin)) == &BUILTIN);
+static_assert(addr(std::move(builtin)) == &BUILTIN); /*% error run=2 */
+static_assert(addr(std::move_if_noexcept(builtin)) == &BUILTIN); /*% error run=2 */
+static_assert(addr(std::forward(builtin)) == &BUILTIN); /*% error run=2 */
+static_assert(addr(std::forward_like<int&>(builtin)) == &BUILTIN); /*% error run=2 */

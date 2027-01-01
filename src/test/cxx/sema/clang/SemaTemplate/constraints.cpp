@@ -21,5 +21,5 @@ namespace PR45589 {
   static_assert(test<true, char> == 2); // satisfaction of second term of || not considered
   static_assert(test<false, False> == 1);
   static_assert(test<false, True> == 2); // constraints are partially ordered
-  static_assert(test<false, char> == 1); // expected-note {{while}} expected-note {{during}}
+  static_assert(test<false, char> == 1); // expected-note {{while}} expected-note {{during}} /*% error */
 }

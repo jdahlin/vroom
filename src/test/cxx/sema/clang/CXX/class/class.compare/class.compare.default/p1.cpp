@@ -50,7 +50,7 @@ struct Good { using type = const Dependent<Good>&; };
 template struct Dependent<Good>;
 
 struct Bad { using type = Dependent<Bad>&; };
-template struct Dependent<Bad>; // expected-note {{in instantiation of}}
+template struct Dependent<Bad>; // expected-note {{in instantiation of}} /*% error */
 
 
 namespace std {
@@ -144,8 +144,8 @@ template <class T> struct Weird {
 struct evil {
   using Weird_ = Weird<evil>;
 };
-template struct Bad<float>;   // expected-note{{evil1::Bad<float>' requested}}
-template struct Weird<float>; // expected-note{{evil1::Weird<float>' requested}}
+template struct Bad<float>;   // expected-note{{evil1::Bad<float>' requested}} /*% error */
+template struct Weird<float>; // expected-note{{evil1::Weird<float>' requested}} /*% error */
 template struct Weird<evil>;
 
 } // namespace evil1
@@ -217,11 +217,11 @@ template <class T> struct S6 {
 // expected-error@+1{{found 'const float &'}}
 template <class T> bool S6<T>::operator==(T const &) const = default;
 
-template struct S6<int>; // expected-note{{S6<int>::operator==' requested}}
+template struct S6<int>; // expected-note{{S6<int>::operator==' requested}} /*% error */
 
 void f1() {
   S6<float> a;
-  (void)(a == 0); // expected-note{{S6<float>::operator==' requested}}
+  (void)(a == 0); // expected-note{{S6<float>::operator==' requested}} /*% error */
 }
 
 template <class T> struct S7 {
@@ -235,10 +235,10 @@ template <class T> bool S7<T>::operator==(typename T::S7_ const &) const = defau
 struct evil {
   using S7_ = S7<evil>;
 };
-template struct S7<float>; // expected-note{{S7<float>' requested}}
+template struct S7<float>; // expected-note{{S7<float>' requested}} /*% error */
 
 void f2() {
-  S7<int> a; // expected-note{{S7<int>' requested}}
+  S7<int> a; // expected-note{{S7<int>' requested}} /*% error */
   S7<evil> b;
   (void)(a == 0); // expected-error{{invalid operands}}
   (void)(b == 0);

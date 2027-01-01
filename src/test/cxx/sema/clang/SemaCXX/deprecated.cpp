@@ -44,7 +44,7 @@ void stuff(register int q) {
   // expected-warning@-4 {{'register' storage class specifier is deprecated}}
 #endif
 
-  register int m asm("rbx"); // no-warning
+  register int m asm("rbx"); // no-warning /*% error */
 
   int k = to_int(n); // no-warning
   bool b;

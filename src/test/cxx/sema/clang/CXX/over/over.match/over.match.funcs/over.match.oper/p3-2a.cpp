@@ -11,7 +11,7 @@ namespace bullet3 {
   enum E { e };
 
   // Suppress both builtin operator<=>(E, E) and operator<(E, E).
-  void operator<=>(E, E); // expected-note {{while rewriting}}
+  void operator<=>(E, E); // expected-note {{while rewriting}} /*% error run=1 */
   bool cmp = e < e; // expected-error {{invalid operands to binary expression ('void' and 'int')}}
 
   // None of the other bullets have anything to test here. In principle we

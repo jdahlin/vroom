@@ -98,9 +98,9 @@ struct Implicit : B {
 
 void testImplicit() {
   Implicit<BaseNonEmpty> nonempty;
-  Implicit<BaseEmpty> empty; // expected-note {{in instantiation}}
+  Implicit<BaseEmpty> empty; // expected-note {{in instantiation}} /*% error */
   nonempty.use();
-  empty.use(); // expected-note {{in instantiation}}
+  empty.use(); // expected-note {{in instantiation}} /*% error */
 }
 
 template <class>
@@ -128,8 +128,8 @@ struct F2 {
 };
 S<F1, F2> b;
 
-S<E1, F2> c; // expected-note{{in instantiation of template class}}
-S<F1, E2> d; // expected-note{{in instantiation of template class}}
+S<E1, F2> c; // expected-note{{in instantiation of template class}} /*% error */
+S<F1, E2> d; // expected-note{{in instantiation of template class}} /*% error */
 
 template <class... Ts>
 struct S2 : Ts... {
@@ -138,10 +138,10 @@ struct S2 : Ts... {
   x mem(); // expected-error 3 {{reference to unresolved using declaration}}
 };
 
-S2<E1, E2> e; // expected-note{{in instantiation of template class}}
+S2<E1, E2> e; // expected-note{{in instantiation of template class}} /*% error */
 S2<F1, F2> f;
-S2<E1, F2> g; // expected-note{{in instantiation of template class}}
-S2<F1, E2> h; // expected-note{{in instantiation of template class}}
+S2<E1, F2> g; // expected-note{{in instantiation of template class}} /*% error */
+S2<F1, E2> h; // expected-note{{in instantiation of template class}} /*% error */
 
 template <class... Ts>
 struct S3 : protected Ts... {
@@ -152,7 +152,7 @@ struct B1 {
 };
 struct B2 {};
 
-S3<B1, B2> i; // expected-note{{in instantiation of template}}
+S3<B1, B2> i; // expected-note{{in instantiation of template}} /*% error */
 S<B2, B1> j;
 
 } // namespace test_using_pack

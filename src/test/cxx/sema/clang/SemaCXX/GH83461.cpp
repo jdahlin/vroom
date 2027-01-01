@@ -46,7 +46,7 @@ struct HasFriendClassTempl2 {
 };
 
 void Inst2() {
-  HasFriendClassTempl2<int>(); // #INST2
+  HasFriendClassTempl2<int>(); // #INST2 /*% error */
 }
 
 // expected-error@+2{{template parameter missing a default argument}}

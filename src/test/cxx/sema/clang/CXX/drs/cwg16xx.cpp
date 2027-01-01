@@ -520,7 +520,7 @@ namespace cwg1696 { // cwg1696: 7
       //   since-cxx14-note@#cwg1696-A2-a {{initializing field 'v' with default member initializer}}
       const int &v = 42;  // #cwg1696-A2-a
     };
-    A2 a1;    // #cwg1696-A2-b
+    A2 a1;    // #cwg1696-A2-b /*% error */
     
     A2 a2(1); // OK, unfortunately
 #endif
@@ -571,7 +571,7 @@ namespace cwg1696 { // cwg1696: 7
   //   since-cxx11-note@#cwg1696-D3-a {{initializing field 'a' with default member initializer}}
     const A &a = A(); // #cwg1696-D3-a
   };
-  D3 d3; // #cwg1696-d3
+  D3 d3; // #cwg1696-d3 /*% error */
 
   struct haslist1 {
     std::initializer_list<int> il; // #cwg1696-il-1
@@ -598,7 +598,7 @@ namespace cwg1696 { // cwg1696: 7
   //   since-cxx11-note@#cwg1696-il-4 {{initializing field 'il' with default member initializer}}
     std::initializer_list<int> il = {1, 2, 3}; // #cwg1696-il-4
   };
-  haslist4 hl4; // #cwg1696-hl4
+  haslist4 hl4; // #cwg1696-hl4 /*% error */
 
   struct haslist5 {
     std::initializer_list<int> il = {1, 2, 3}; // #cwg1696-il-5

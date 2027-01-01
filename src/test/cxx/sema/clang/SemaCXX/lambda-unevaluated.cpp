@@ -106,7 +106,7 @@ auto fun(T const &t) -> alias<T> {
 
 void f() {
   int i;
-  auto const error = fun(i); // expected-note{{in instantiation}}
+  auto const error = fun(i); // expected-note{{in instantiation}} /*% error */
 }
 
 } // namespace GH50376
@@ -162,7 +162,7 @@ concept lambda_works = requires {
                         // expected-note@-4{{while substituting template arguments into constraint expression here}}
 };
 
-static_assert(!lambda_works<int>); // expected-note {{while checking the satisfaction of concept 'lambda_works<int>' requested here}}
+static_assert(!lambda_works<int>); // expected-note {{while checking the satisfaction of concept 'lambda_works<int>' requested here}} /*% error */
 static_assert(lambda_works<WithFoo>);
 
 template <class T>
@@ -172,7 +172,7 @@ int* func(T) requires requires { []() { T::foo(); }; }; // expected-error{{type 
                                                         // expected-note@-3{{while substituting template arguments into constraint expression here}}
 double* func(...);
 
-static_assert(__is_same(decltype(func(0)), double*)); // expected-note {{while checking constraint satisfaction for template 'func<int>' required here}}
+static_assert(__is_same(decltype(func(0)), double*)); // expected-note {{while checking constraint satisfaction for template 'func<int>' required here}} /*% error */
                                                       // expected-note@-1 {{while substituting deduced template arguments into function template 'func' [with T = int]}}
 static_assert(__is_same(decltype(func(WithFoo())), int*));
 
@@ -181,10 +181,10 @@ auto direct_lambda(T) -> decltype([] { T::foo(); }) {}
 void direct_lambda(...) {}
 
 void recursive() {
-    direct_lambda(0); // expected-error@-4 {{type 'int' cannot be used prior to '::'}}
+    direct_lambda(0); // expected-error@-4 {{type 'int' cannot be used prior to '::'}} /*% error */
                       // expected-note@-1 {{while substituting deduced template arguments}}
                       // expected-note@-6 {{while substituting into a lambda}}
-    bool x = requires { direct_lambda(0); }; // expected-error@-7 {{type 'int' cannot be used prior to '::'}}
+    bool x = requires { direct_lambda(0); }; // expected-error@-7 {{type 'int' cannot be used prior to '::'}} /*% error */
                                              // expected-note@-1 {{while substituting deduced template arguments}}
                                              // expected-note@-9 {{while substituting into a lambda}}
 
@@ -259,7 +259,7 @@ S s("a"); // #use
 void func() {
   S::foo(42);
   S::bar("str");
-  S::bar(0.618);
+  S::bar(0.618); /*% error */
   // expected-error-re@#bar-body {{cannot initialize return object of type {{.*}} (aka 'double') with an lvalue of type 'const char[2]'}}
   // expected-note@-2 {{requested here}}
 }

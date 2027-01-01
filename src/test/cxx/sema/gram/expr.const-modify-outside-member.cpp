@@ -7,4 +7,4 @@ constexpr bool f(B &r) {
   r.a.x = 1;
   return true;
 }
-static_assert(f(b), "");
+static_assert(f(b), ""); /*% error */

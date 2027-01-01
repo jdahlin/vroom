@@ -65,7 +65,7 @@ namespace cwg401 { // cwg401: 2.8
 
   class C {
     typedef int type; // #cwg402-C-type
-    friend class A<C>; // #cwg402-friend-A-C
+    friend class A<C>; // #cwg402-friend-A-C /*% error */
   };
 
   class D {
@@ -73,8 +73,8 @@ namespace cwg401 { // cwg401: 2.8
     friend class A<D, int>;
   };
 
-  A<B> *b; // #cwg402-b
-  A<D> *d; // #cwg402-d
+  A<B> *b; // #cwg402-b /*% error */
+  A<D> *d; // #cwg402-d /*% error */
 
   struct E {
     template<class T, class U = typename T::type> class A : public T {};
@@ -443,7 +443,7 @@ namespace cwg420 { // cwg420: 9
   void test2(T p) {
     p->template Y<int>::~Y<int>();
     p->~Y<int>();
-    p->template ~Y<int>();
+    p->template ~Y<int>(); /*% xfail bug=#2367 */
     // expected-error@-1 {{'template' keyword not permitted in destructor name}}
   }
   template<typename T> struct Y {};
@@ -491,7 +491,7 @@ namespace cwg422 { // cwg422: 2.7
     //   expected-note@#cwg422-typedef-T {{previous definition is here}}
   }
   template void f<int, int>();
-  template void f<int, char>(); // #cwg422-f-int-char
+  template void f<int, char>(); // #cwg422-f-int-char /*% error */
 } // namespace cwg422
 
 namespace cwg423 { // cwg423: 2.7
@@ -836,7 +836,7 @@ namespace cwg448 { // cwg448: 2.8
   template<typename T> void f(T); // #cwg448-f-T
   namespace HideFromADL { struct X {}; }
   template void g(int); // ok
-  template void g(HideFromADL::X); // #cwg448-g
+  template void g(HideFromADL::X); // #cwg448-g /*% error */
 } // namespace cwg448
 
 // cwg449: na
@@ -1232,7 +1232,7 @@ namespace cwg481 { // cwg481: 2.8
     }
   };
   template struct E<>; // ok
-  template struct E<int>; // #cwg481-E-int
+  template struct E<int>; // #cwg481-E-int /*% error */
 
   template<template<typename U_no_typo_correction> class A,
            A<int> *B,

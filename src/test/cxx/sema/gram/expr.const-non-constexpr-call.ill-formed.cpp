@@ -3,4 +3,4 @@
 constexpr int f(int x) { return x; }
 int g(int x) { return x; }
 static_assert(f(1) == 1, "");
-static_assert(g(1) == 1, "");
+static_assert(g(1) == 1, ""); /*% error */

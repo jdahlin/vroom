@@ -9,5 +9,5 @@ undefined; // expected-error {{a type specifier is required for all declarations
 
 template <typename d> concept g = e<d>;
 template <g> struct h
-template <g d>
+template <g d> /*% differs why=the test is newer than clang 23: clang 23 has no error here either */
 struct h<d>;

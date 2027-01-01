@@ -8,20 +8,20 @@
 // RUN: not %clang_cc1 -std=c++20 -fsyntax-only %s -fcxx-exceptions -fexceptions -Wunused-result 2>&1 | FileCheck %s
 
 void no_coroutine_traits_bad_arg_await() {
-  co_await a; // expected-error {{use of undeclared identifier 'a'}}
+  co_await a; // expected-error {{use of undeclared identifier 'a'}} /*% error run=2 */
 }
 
 void no_coroutine_traits_bad_arg_yield() {
-  co_yield a; // expected-error {{use of undeclared identifier 'a'}}
+  co_yield a; // expected-error {{use of undeclared identifier 'a'}} /*% error run=2 */
 }
 
 
 void no_coroutine_traits_bad_arg_return() {
-  co_return a; // expected-error {{use of undeclared identifier 'a'}}
+  co_return a; // expected-error {{use of undeclared identifier 'a'}} /*% error run=2 */
 }
 
 void no_coroutine_traits() {
-  co_await 4; // expected-error {{std::coroutine_traits type was not found; include <coroutine>}}
+  co_await 4; // expected-error {{std::coroutine_traits type was not found; include <coroutine>}} /*% error run=2 */
 }
 
 namespace std {
@@ -79,25 +79,25 @@ struct auto_await_suspend {
 };
 
 struct DummyVoidTag {};
-DummyVoidTag no_specialization() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<DummyVoidTag>' has no member named 'promise_type'}}
+DummyVoidTag no_specialization() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<DummyVoidTag>' has no member named 'promise_type'}} /*% error run=2 */
   co_await a;
 }
 
 template <typename... T>
 struct std::coroutine_traits<int, T...> {};
 
-int no_promise_type() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<int>' has no member named 'promise_type'}}
+int no_promise_type() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<int>' has no member named 'promise_type'}} /*% error run=2 */
   co_await a;
 }
 
-int no_promise_type_multiple_awaits(int) { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<int, int>' has no member named 'promise_type'}}
+int no_promise_type_multiple_awaits(int) { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<int, int>' has no member named 'promise_type'}} /*% error run=2 */
   co_await a;
   co_await a;
 }
 
 template <>
 struct std::coroutine_traits<double, double> { typedef int promise_type; };
-double bad_promise_type(double) { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<double, double>::promise_type' (aka 'int') is not a class}}
+double bad_promise_type(double) { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<double, double>::promise_type' (aka 'int') is not a class}} /*% error run=2 */
   co_await a;
 }
 
@@ -105,8 +105,8 @@ template <>
 struct std::coroutine_traits<double, int> {
   struct promise_type {};
 };
-double bad_promise_type_2(int) { // expected-error {{no member named 'initial_suspend'}}
-  co_yield 0;                    // expected-error {{no member named 'yield_value' in 'std::coroutine_traits<double, int>::promise_type'}}
+double bad_promise_type_2(int) { // expected-error {{no member named 'initial_suspend'}} /*% error run=2 */
+  co_yield 0;                    // expected-error {{no member named 'yield_value' in 'std::coroutine_traits<double, int>::promise_type'}} /*% error run=2 */
 }
 
 struct promise; // expected-note {{forward declaration}}
@@ -118,7 +118,7 @@ template <typename... T>
 struct std::coroutine_traits<void, void_tag, T...> { using promise_type = promise_void; };
 
 // FIXME: This diagnostic is terrible.
-void undefined_promise() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<void>::promise_type' (aka 'promise') is an incomplete type}}
+void undefined_promise() { // expected-error {{this function cannot be a coroutine: 'std::coroutine_traits<void>::promise_type' (aka 'promise') is an incomplete type}} /*% error run=2 */
   co_await a;
 }
 
@@ -145,7 +145,7 @@ struct promise_void {
   void unhandled_exception();
 };
 
-void no_coroutine_handle() { // expected-error {{std::coroutine_handle type was not found; include <coroutine> before defining a coroutine}}
+void no_coroutine_handle() { // expected-error {{std::coroutine_handle type was not found; include <coroutine> before defining a coroutine}} /*% error run=2 */
   //expected-note@-1 {{call to 'initial_suspend' implicitly required by the initial suspend point}}
   co_return 5; //expected-note {{function is a coroutine due to use of 'co_return' here}}
 }
@@ -169,12 +169,12 @@ struct coroutine_handle<void> {
 void yield() {
   co_yield 0;
   co_yield {"foo", 1, 2};
-  co_yield {1e100}; // expected-error {{cannot be narrowed}} expected-note {{explicit cast}} expected-warning {{implicit conversion}} expected-warning {{braces around scalar}}
-  co_yield {"foo", __LONG_LONG_MAX__}; // expected-error {{cannot be narrowed}} expected-note {{explicit cast}} expected-warning {{changes value}}
+  co_yield {1e100}; // expected-error {{cannot be narrowed}} expected-note {{explicit cast}} expected-warning {{implicit conversion}} expected-warning {{braces around scalar}} /*% error run=2 */
+  co_yield {"foo", __LONG_LONG_MAX__}; // expected-error {{cannot be narrowed}} expected-note {{explicit cast}} expected-warning {{changes value}} /*% error run=2 */
   co_yield {"foo"};
-  co_yield "foo"; // expected-error {{no matching}}
+  co_yield "foo"; // expected-error {{no matching}} /*% error run=2 */
   co_yield 1.0;
-  co_yield yield; // expected-error {{no member named 'await_ready' in 'not_awaitable'}}
+  co_yield yield; // expected-error {{no member named 'await_ready' in 'not_awaitable'}} /*% error run=2 */
 }
 
 void check_auto_await_suspend() {
@@ -188,7 +188,7 @@ void coreturn(int n) {
   if (n == 1)
     co_return {4}; // expected-warning {{braces around scalar initializer}}
   if (n == 2)
-    co_return "foo"; // expected-error {{cannot initialize a parameter of type 'int' with an lvalue of type 'const char[4]'}}
+    co_return "foo"; // expected-error {{cannot initialize a parameter of type 'int' with an lvalue of type 'const char[4]'}} /*% error run=2 */
   co_return 42;
 }
 
@@ -200,17 +200,17 @@ template void co_await_non_dependent_arg(int);
 
 void mixed_yield() {
   co_yield 0; // expected-note {{use of 'co_yield'}}
-  return; // expected-error {{not allowed in coroutine}}
+  return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 void mixed_yield_invalid() {
-  co_yield blah; // expected-error {{use of undeclared identifier}}
+  co_yield blah; // expected-error {{use of undeclared identifier}} /*% error run=2 */
   return;
 }
 
 void mixed_yield_return_first(bool b) {
   if (b) {
-    return; // expected-error {{return statement not allowed in coroutine}}
+    return; // expected-error {{return statement not allowed in coroutine}} /*% error run=2 */
   }
   co_yield 0; // expected-note {{function is a coroutine due to use of 'co_yield'}}
 }
@@ -218,7 +218,7 @@ void mixed_yield_return_first(bool b) {
 template<typename T>
 void mixed_return_for_range(bool b, T t) {
   if (b) {
-    return; // expected-error {{return statement not allowed in coroutine}}
+    return; // expected-error {{return statement not allowed in coroutine}} /*% error run=2 */
   }
   for co_await (auto i : t){}; // expected-warning {{'for co_await' belongs to CoroutineTS instead of C++20, which is deprecated}}
   // expected-note@-1 {{function is a coroutine due to use of 'co_await'}}
@@ -226,7 +226,7 @@ void mixed_return_for_range(bool b, T t) {
 
 template <class T>
 void mixed_yield_template(T) {
-  co_yield blah; // expected-error {{use of undeclared identifier}}
+  co_yield blah; // expected-error {{use of undeclared identifier}} /*% error run=2 */
   return;
 }
 
@@ -234,41 +234,41 @@ template <class T>
 void mixed_yield_template2(T) {
   co_yield 42;
   // expected-note@-1 {{function is a coroutine due to use of 'co_yield'}}
-  return; // expected-error {{return statement not allowed in coroutine}}
+  return; // expected-error {{return statement not allowed in coroutine}} /*% error run=2 */
 }
 
 template <class T>
 void mixed_yield_template3(T v) {
   co_yield blah(v);
   // expected-note@-1 {{function is a coroutine due to use of 'co_yield'}}
-  return; // expected-error {{return statement not allowed in coroutine}}
+  return; // expected-error {{return statement not allowed in coroutine}} /*% error run=2 */
 }
 
 void mixed_await() {
   co_await a; // expected-note {{use of 'co_await'}}
-  return; // expected-error {{not allowed in coroutine}}
+  return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 void mixed_await_invalid() {
-  co_await 42; // expected-error {{'int' is not a structure or union}}
+  co_await 42; // expected-error {{'int' is not a structure or union}} /*% error run=2 */
   // expected-note@-1 {{function is a coroutine due to use of 'co_await'}}
-  return; // expected-error {{not allowed in coroutine}}
+  return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 template <class T>
 void mixed_await_template(T) {
   co_await 42;
   // expected-note@-1 {{function is a coroutine due to use of 'co_await'}}
-  return; // expected-error {{not allowed in coroutine}}
+  return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 template <class T>
 void mixed_await_template2(T v) {
-  co_await v; // expected-error {{'long' is not a structure or union}}
+  co_await v; // expected-error {{'long' is not a structure or union}} /*% error run=2 */
   // expected-note@-1 {{function is a coroutine due to use of 'co_await'}}
-  return; // expected-error {{not allowed in coroutine}}
+  return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
-template void mixed_await_template2(long); // expected-note {{requested here}}
+template void mixed_await_template2(long); // expected-note {{requested here}} /*% error */
 
 void only_coreturn(void_tag) {
   co_return; // OK
@@ -278,38 +278,38 @@ void mixed_coreturn(void_tag, bool b) {
   if (b)
     co_return; // expected-note {{use of 'co_return'}}
   else
-    return; // expected-error {{not allowed in coroutine}}
+    return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 void mixed_coreturn_return_first(void_tag, bool b) {
   if (b)
-    return; // expected-error {{not allowed in coroutine}}
+    return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
   else
     co_return; // expected-note {{use of 'co_return'}}
 }
 
 void mixed_coreturn_invalid(bool b) {
   if (b)
-    co_return; // expected-note {{use of 'co_return'}}
+    co_return; // expected-note {{use of 'co_return'}} /*% error run=2 */
     // expected-error@-1 {{no member named 'return_void' in 'promise'}}
   else
-    return; // expected-error {{not allowed in coroutine}}
+    return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
 
 template <class T>
 void mixed_coreturn_template(void_tag, bool b, T v) {
   if (b)
-    co_return v; // expected-note {{use of 'co_return'}}
+    co_return v; // expected-note {{use of 'co_return'}} /*% error run=2 */
     // expected-error@-1 {{no member named 'return_value' in 'promise_void'}}
   else
-    return; // expected-error {{not allowed in coroutine}}
+    return; // expected-error {{not allowed in coroutine}} /*% error run=2 */
 }
-template void mixed_coreturn_template(void_tag, bool, int); // expected-note {{requested here}}
+template void mixed_coreturn_template(void_tag, bool, int); // expected-note {{requested here}} /*% error */
 
 template <class T>
 void mixed_coreturn_template2(bool b, T) {
   if (b)
-    co_return v; // expected-error {{use of undeclared identifier 'v'}}
+    co_return v; // expected-error {{use of undeclared identifier 'v'}} /*% error run=2 */
   else
     return;
 }
@@ -333,7 +333,7 @@ struct promise_handle {
 
 Handle mixed_return_value() {
   co_await a; // expected-note {{function is a coroutine due to use of 'co_await' here}}
-  return 0; // expected-error {{return statement not allowed in coroutine}}
+  return 0; // expected-error {{return statement not allowed in coroutine}} /*% error run=2 */
   // expected-error@-1 {{no viable conversion from returned value of type}}
   // Check that we first show that return is not allowed in coroutine.
   // The error about bad conversion is most likely spurious so we prefer to have it afterwards.
@@ -344,33 +344,33 @@ Handle mixed_return_value() {
 
 Handle mixed_return_value_return_first(bool b) {
   if (b) {
-    return 0; // expected-error {{no viable conversion from returned value of type}}
+    return 0; // expected-error {{no viable conversion from returned value of type}} /*% error run=2 */
     // expected-error@-1 {{return statement not allowed in coroutine}}
   }
   co_await a; // expected-note {{function is a coroutine due to use of 'co_await' here}}
-  co_return 0; // expected-error {{no member named 'return_value' in 'promise_handle'}}
+  co_return 0; // expected-error {{no member named 'return_value' in 'promise_handle'}} /*% error run=2 */
 }
 
 Handle mixed_multiple_returns(bool b) {
   if (b) {
-    return 0; // expected-error {{no viable conversion from returned value of type}}
+    return 0; // expected-error {{no viable conversion from returned value of type}} /*% error run=2 */
     // expected-error@-1 {{return statement not allowed in coroutine}}
   }
   co_await a; // expected-note {{function is a coroutine due to use of 'co_await' here}}
   // The error 'return statement not allowed in coroutine' should appear only once.
-  return 0; // expected-error {{no viable conversion from returned value of type}}
+  return 0; // expected-error {{no viable conversion from returned value of type}} /*% error run=2 */
 }
 
 struct CtorDtor {
   CtorDtor() {
-    co_yield 0; // expected-error {{'co_yield' cannot be used in a constructor}}
+    co_yield 0; // expected-error {{'co_yield' cannot be used in a constructor}} /*% error run=2 */
   }
   CtorDtor(awaitable a) {
     // The spec doesn't say this is ill-formed, but it must be.
-    co_await a; // expected-error {{'co_await' cannot be used in a constructor}}
+    co_await a; // expected-error {{'co_await' cannot be used in a constructor}} /*% error run=2 */
   }
   ~CtorDtor() {
-    co_return 0; // expected-error {{'co_return' cannot be used in a destructor}}
+    co_return 0; // expected-error {{'co_return' cannot be used in a destructor}} /*% error run=2 */
   }
   void operator=(CtorDtor&) {
     co_yield 0; // OK.
@@ -392,39 +392,39 @@ struct CtorDtor {
 namespace std { class type_info; }
 
 void unevaluated() {
-  decltype(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}}
+  decltype(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 void unevaluated2() {
-  sizeof(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}}
+  sizeof(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 void unevaluated3() {
-  typeid(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}}
+  typeid(co_await a); // expected-error {{'co_await' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 void unevaluated4() {
-  decltype(co_yield 1); // expected-error {{'co_yield' cannot be used in an unevaluated context}}
+  decltype(co_yield 1); // expected-error {{'co_yield' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 void unevaluated5() {
-  sizeof(co_yield 2); // expected-error {{'co_yield' cannot be used in an unevaluated context}}
+  sizeof(co_yield 2); // expected-error {{'co_yield' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 void unevaluated6() {
-  typeid(co_yield 3); // expected-error {{'co_yield' cannot be used in an unevaluated context}}
+  typeid(co_yield 3); // expected-error {{'co_yield' cannot be used in an unevaluated context}} /*% error run=2 */
 }
 
 // [expr.await]p2: "An await-expression shall not appear in a default argument."
 // FIXME: A better diagnostic would explicitly state that default arguments are
 // not allowed. A user may not understand that this is "outside a function."
-void default_argument(int arg = co_await 0) {} // expected-error {{'co_await' cannot be used outside a function}}
+void default_argument(int arg = co_await 0) {} // expected-error {{'co_await' cannot be used outside a function}} /*% error run=2 */
 
 void await_in_catch_coroutine() {
   try {
   } catch (...) { // FIXME: Emit a note diagnostic pointing out the try handler on this line.
     []() -> void { co_await a; }(); // OK
-    co_await a; // expected-error {{'co_await' cannot be used in the handler of a try block}}
+    co_await a; // expected-error {{'co_await' cannot be used in the handler of a try block}} /*% error run=2 */
   }
 }
 
@@ -432,7 +432,7 @@ void await_nested_in_catch_coroutine() {
   try {
   } catch (...) { // FIXME: Emit a note diagnostic pointing out the try handler on this line.
     try {
-      co_await a; // expected-error {{'co_await' cannot be used in the handler of a try block}}
+      co_await a; // expected-error {{'co_await' cannot be used in the handler of a try block}} /*% error run=2 */
       []() -> void { co_await a; }(); // OK
     } catch (...) {
       co_return 123;
@@ -450,7 +450,7 @@ void await_in_lambda_in_catch_coroutine() {
 void yield_in_catch_coroutine() {
   try {
   } catch (...) {
-    co_yield 1; // expected-error {{'co_yield' cannot be used in the handler of a try block}}
+    co_yield 1; // expected-error {{'co_yield' cannot be used in the handler of a try block}} /*% error run=2 */
   }
 }
 
@@ -462,16 +462,16 @@ void return_in_catch_coroutine() {
 }
 
 constexpr auto constexpr_deduced_return_coroutine() {
-  co_yield 0; // expected-error {{'co_yield' cannot be used in a constexpr function}}
+  co_yield 0; // expected-error {{'co_yield' cannot be used in a constexpr function}} /*% error run=2 */
   // expected-error@-1 {{'co_yield' cannot be used in a function with a deduced return type}}
 }
 
 void varargs_coroutine(const char *, ...) {
-  co_await a; // expected-error {{'co_await' cannot be used in a varargs function}}
+  co_await a; // expected-error {{'co_await' cannot be used in a varargs function}} /*% error run=2 */
 }
 
 auto deduced_return_coroutine() {
-  co_await a; // expected-error {{'co_await' cannot be used in a function with a deduced return type}}
+  co_await a; // expected-error {{'co_await' cannot be used in a function with a deduced return type}} /*% error run=2 */
 }
 
 struct outer {};
@@ -486,7 +486,7 @@ awaitable operator co_await(coawait_arg_type) noexcept;
 namespace dependent_operator_co_await_lookup {
   template<typename T> void await_template(T t) {
     // no unqualified lookup results
-    co_await t; // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::not_awaitable'}}
+    co_await t; // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::not_awaitable'}} /*% error run=2 */
     // expected-error@-1 {{call to function 'operator co_await' that is neither visible in the template definition nor found by argument-dependent lookup}}
   };
   template void await_template(awaitable);
@@ -496,13 +496,13 @@ namespace dependent_operator_co_await_lookup {
   template void await_template(indirectly_awaitable);
 
   struct not_awaitable {};
-  template void await_template(not_awaitable); // expected-note {{instantiation}}
+  template void await_template(not_awaitable); // expected-note {{instantiation}} /*% error */
 
   template<typename T> void await_template_2(T t) {
     // one unqualified lookup result
     co_await t;
   };
-  template void await_template(outer); // expected-note {{instantiation}}
+  template void await_template(outer); // expected-note {{instantiation}} /*% error */
   template void await_template_2(outer);
 
   struct transform_awaitable {};
@@ -539,7 +539,7 @@ namespace dependent_operator_co_await_lookup {
   template <class T, int I = 0>
   struct dependent_member {
     coro<T> mem_fn() const {
-      co_await typename T::await_arg{}; // expected-error {{call to function 'operator co_await'}}}
+      co_await typename T::await_arg{}; // expected-error {{call to function 'operator co_await'}}} /*% error run=2 */
     }
     template <class U>
     coro<T> dep_mem_fn(U t) {
@@ -550,10 +550,10 @@ namespace dependent_operator_co_await_lookup {
   template <>
   struct dependent_member<long> {
     // FIXME this diagnostic is terrible
-    coro<transform_promise> mem_fn() const { // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::transformed'}}
+    coro<transform_promise> mem_fn() const { // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::transformed'}} /*% error run=2 */
       // expected-note@-1 {{call to 'initial_suspend' implicitly required by the initial suspend point}}
       // expected-note@+1 {{function is a coroutine due to use of 'co_await' here}}
-      co_await transform_awaitable{};
+      co_await transform_awaitable{}; /*% error run=2 */
       // expected-error@-1 {{no member named 'await_ready'}}
     }
     template <class R, class U>
@@ -563,15 +563,15 @@ namespace dependent_operator_co_await_lookup {
   awaitable operator co_await(await_arg_2); // expected-note {{'operator co_await' should be declared prior to the call site}}
 
   template struct dependent_member<basic_promise<await_arg_1>, 0>;
-  template struct dependent_member<basic_promise<await_arg_2>, 0>; // expected-note {{in instantiation}}
+  template struct dependent_member<basic_promise<await_arg_2>, 0>; // expected-note {{in instantiation}} /*% error */
 
   template <>
   coro<transform_promise>
       // FIXME this diagnostic is terrible
-      dependent_member<long>::dep_mem_fn<transform_promise>(int) { // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::transformed'}}
+      dependent_member<long>::dep_mem_fn<transform_promise>(int) { // expected-error {{no member named 'await_ready' in 'dependent_operator_co_await_lookup::transformed'}} /*% error run=2 */
     //expected-note@-1 {{call to 'initial_suspend' implicitly required by the initial suspend point}}
     //expected-note@+1 {{function is a coroutine due to use of 'co_await' here}}
-    co_await transform_awaitable{};
+    co_await transform_awaitable{}; /*% error run=2 */
     // expected-error@-1 {{no member named 'await_ready'}}
   }
 
@@ -617,18 +617,18 @@ namespace placeholder {
   awaitable f(), f(int); // expected-note 4{{possible target}}
   int g(), g(int); // expected-note 2{{candidate}}
   void x() {
-    co_await f; // expected-error {{reference to overloaded function}}
+    co_await f; // expected-error {{reference to overloaded function}} /*% error run=2 */
   }
   void y() {
-    co_yield g; // expected-error {{no matching member function for call to 'yield_value'}}
+    co_yield g; // expected-error {{no matching member function for call to 'yield_value'}} /*% error run=2 */
   }
   void z() {
     co_await a;
-    co_return g; // expected-error {{address of overloaded function 'g' does not match required type 'int'}}
+    co_return g; // expected-error {{address of overloaded function 'g' does not match required type 'int'}} /*% error run=2 */
   }
 
   void x(yield_fn_tag) {
-    co_await f; // expected-error {{reference to overloaded function}}
+    co_await f; // expected-error {{reference to overloaded function}} /*% error run=2 */
   }
   void y(yield_fn_tag) {
     co_yield g;
@@ -645,7 +645,7 @@ struct bad_promise_1 {
   void unhandled_exception();
   void return_void();
 };
-coro<bad_promise_1> missing_get_return_object() { // expected-error {{no member named 'get_return_object' in 'bad_promise_1'}}
+coro<bad_promise_1> missing_get_return_object() { // expected-error {{no member named 'get_return_object' in 'bad_promise_1'}} /*% error run=2 */
   co_await a;
 }
 
@@ -656,7 +656,7 @@ struct bad_promise_2 {
   void return_void();
 };
 // FIXME: This shouldn't happen twice
-coro<bad_promise_2> missing_initial_suspend() { // expected-error {{no member named 'initial_suspend' in 'bad_promise_2'}}
+coro<bad_promise_2> missing_initial_suspend() { // expected-error {{no member named 'initial_suspend' in 'bad_promise_2'}} /*% error run=2 */
   co_await a;
 }
 
@@ -666,7 +666,7 @@ struct bad_promise_3 {
   void unhandled_exception();
   void return_void();
 };
-coro<bad_promise_3> missing_final_suspend() noexcept { // expected-error {{no member named 'final_suspend' in 'bad_promise_3'}}
+coro<bad_promise_3> missing_final_suspend() noexcept { // expected-error {{no member named 'final_suspend' in 'bad_promise_3'}} /*% error run=2 */
   co_await a;
 }
 
@@ -677,7 +677,7 @@ struct bad_promise_4 {
   void return_void();
 };
 // FIXME: This diagnostic is terrible.
-coro<bad_promise_4> bad_initial_suspend() { // expected-error {{no member named 'await_ready' in 'not_awaitable'}}
+coro<bad_promise_4> bad_initial_suspend() { // expected-error {{no member named 'await_ready' in 'not_awaitable'}} /*% error run=2 */
   // expected-note@-1 {{call to 'initial_suspend' implicitly required by the initial suspend point}}
   co_await a; // expected-note {{function is a coroutine due to use of 'co_await' here}}
 }
@@ -689,7 +689,7 @@ struct bad_promise_5 {
   void return_void();
 };
 // FIXME: This diagnostic is terrible.
-coro<bad_promise_5> bad_final_suspend() { // expected-error {{no member named 'await_ready' in 'not_awaitable'}}
+coro<bad_promise_5> bad_final_suspend() { // expected-error {{no member named 'await_ready' in 'not_awaitable'}} /*% error run=2 */
   // expected-note@-1 {{call to 'final_suspend' implicitly required by the final suspend point}}
   co_await a; // expected-note {{function is a coroutine due to use of 'co_await' here}}
 }
@@ -703,15 +703,15 @@ struct bad_promise_6 {
   void return_value(int) const; // expected-note 2 {{member 'return_value' first declared here}}
   void return_value(int);
 };
-coro<bad_promise_6> bad_implicit_return() { // expected-error {{'bad_promise_6' declares both 'return_value' and 'return_void'}}
+coro<bad_promise_6> bad_implicit_return() { // expected-error {{'bad_promise_6' declares both 'return_value' and 'return_void'}} /*% error run=2 */
   co_await a;
 }
 
 template <class T>
-coro<T> bad_implicit_return_dependent(T) { // expected-error {{'bad_promise_6' declares both 'return_value' and 'return_void'}}
+coro<T> bad_implicit_return_dependent(T) { // expected-error {{'bad_promise_6' declares both 'return_value' and 'return_void'}} /*% error run=2 */
   co_await a;
 }
-template coro<bad_promise_6> bad_implicit_return_dependent(bad_promise_6); // expected-note {{in instantiation}}
+template coro<bad_promise_6> bad_implicit_return_dependent(bad_promise_6); // expected-note {{in instantiation}} /*% error */
 
 struct bad_promise_7 { // expected-note 2 {{defined here}}
   coro<bad_promise_7> get_return_object();
@@ -719,15 +719,15 @@ struct bad_promise_7 { // expected-note 2 {{defined here}}
   suspend_always final_suspend() noexcept;
   void return_void();
 };
-coro<bad_promise_7> no_unhandled_exception() { // expected-error {{'bad_promise_7' is required to declare the member 'unhandled_exception()'}}
+coro<bad_promise_7> no_unhandled_exception() { // expected-error {{'bad_promise_7' is required to declare the member 'unhandled_exception()'}} /*% error run=2 */
   co_await a;
 }
 
 template <class T>
-coro<T> no_unhandled_exception_dependent(T) { // expected-error {{'bad_promise_7' is required to declare the member 'unhandled_exception()'}}
+coro<T> no_unhandled_exception_dependent(T) { // expected-error {{'bad_promise_7' is required to declare the member 'unhandled_exception()'}} /*% error run=2 */
   co_await a;
 }
-template coro<bad_promise_7> no_unhandled_exception_dependent(bad_promise_7); // expected-note {{in instantiation}}
+template coro<bad_promise_7> no_unhandled_exception_dependent(bad_promise_7); // expected-note {{in instantiation}} /*% error */
 
 struct bad_promise_base {
 private:
@@ -741,19 +741,19 @@ struct bad_promise_8 : bad_promise_base {
   void unhandled_exception() const;
   void unhandled_exception(void *) const;
 };
-coro<bad_promise_8> calls_unhandled_exception() {
+coro<bad_promise_8> calls_unhandled_exception() { /*% error run=2 */
   // expected-error@-1 {{'unhandled_exception' is unavailable}}
   // expected-error@-2 {{'return_void' is a private member}}
   co_await a;
 }
 
 template <class T>
-coro<T> calls_unhandled_exception_dependent(T) {
+coro<T> calls_unhandled_exception_dependent(T) { /*% error run=2 */
   // expected-error@-1 {{'unhandled_exception' is unavailable}}
   // expected-error@-2 {{'return_void' is a private member}}
   co_await a;
 }
-template coro<bad_promise_8> calls_unhandled_exception_dependent(bad_promise_8); // expected-note {{in instantiation}}
+template coro<bad_promise_8> calls_unhandled_exception_dependent(bad_promise_8); // expected-note {{in instantiation}} /*% error */
 
 struct bad_promise_9 {
   coro<bad_promise_9> get_return_object();
@@ -765,7 +765,7 @@ struct bad_promise_9 {
   void unhandled_exception();
 };
 coro<bad_promise_9> calls_await_transform() {
-  co_await 42; // expected-error {{'await_transform' is unavailable}}
+  co_await 42; // expected-error {{'await_transform' is unavailable}} /*% error run=2 */
 }
 
 struct bad_promise_10 {
@@ -778,7 +778,7 @@ struct bad_promise_10 {
 };
 coro<bad_promise_10> bad_coawait() {
   // FIXME this diagnostic is terrible
-  co_await 42; // expected-error {{called object type 'int' is not a function or function pointer}}
+  co_await 42; // expected-error {{called object type 'int' is not a function or function pointer}} /*% error run=2 */
   // expected-note@-1 {{call to 'await_transform' implicitly required by 'co_await' here}}
 }
 
@@ -821,7 +821,7 @@ template void ok_generic_lambda_coawait_PR41909<int>(); // expected-note {{in in
 template <> struct std::coroutine_traits<int, int, const char **> { using promise_type = promise; };
 
 int main(int, const char**) {
-  co_await a; // expected-error {{'co_await' cannot be used in the 'main' function}}
+  co_await a; // expected-error {{'co_await' cannot be used in the 'main' function}} /*% error run=2 */
 }
 
 struct good_promise_2 {
@@ -835,7 +835,7 @@ template <> struct std::coroutine_handle<good_promise_2> {};
 
 template <> struct std::coroutine_traits<float> { using promise_type = good_promise_2; };
 
-float badly_specialized_coro_handle() { // expected-error {{std::coroutine_handle must have a member named 'from_address'}}
+float badly_specialized_coro_handle() { // expected-error {{std::coroutine_handle must have a member named 'from_address'}} /*% error run=2 */
   //expected-note@-1 {{call to 'initial_suspend' implicitly required by the initial suspend point}}
   co_return; //expected-note {{function is a coroutine due to use of 'co_return' here}}
 }
@@ -861,7 +861,7 @@ struct std::coroutine_traits<int, promise_on_alloc_failure_tag> {
     suspend_always initial_suspend() { return {}; }
     suspend_always final_suspend() noexcept { return {}; }
     void return_void() {}
-    int get_return_object_on_allocation_failure(); // expected-error{{'promise_type': 'get_return_object_on_allocation_failure()' must be a static member function}}
+    int get_return_object_on_allocation_failure(); // expected-error{{'promise_type': 'get_return_object_on_allocation_failure()' must be a static member function}} /*% error run=2 */
     void unhandled_exception();
   };
 };
@@ -880,17 +880,17 @@ struct bad_promise_11 {
 private:
   static coro<bad_promise_11> get_return_object_on_allocation_failure(); // expected-note 2 {{declared private here}}
 };
-coro<bad_promise_11> private_alloc_failure_handler() {
+coro<bad_promise_11> private_alloc_failure_handler() { /*% error run=2 */
   // expected-error@-1 {{'get_return_object_on_allocation_failure' is a private member of 'bad_promise_11'}}
   co_return; // FIXME: Add a "declared coroutine here" note.
 }
 
 template <class T>
-coro<T> dependent_private_alloc_failure_handler(T) {
+coro<T> dependent_private_alloc_failure_handler(T) { /*% error run=2 */
   // expected-error@-1 {{'get_return_object_on_allocation_failure' is a private member of 'bad_promise_11'}}
   co_return; // FIXME: Add a "declared coroutine here" note.
 }
-template coro<bad_promise_11> dependent_private_alloc_failure_handler(bad_promise_11);
+template coro<bad_promise_11> dependent_private_alloc_failure_handler(bad_promise_11); /*% error */
 // expected-note@-1 {{requested here}}
 
 struct bad_promise_12 {
@@ -901,7 +901,7 @@ struct bad_promise_12 {
   void return_void();
   static coro<bad_promise_12> get_return_object_on_allocation_failure();
 
-  static void* operator new(SizeT);
+  static void* operator new(SizeT); /*% error run=2 */
   // expected-error@-1 2 {{'operator new' is required to have a non-throwing noexcept specification when the promise type declares 'get_return_object_on_allocation_failure()'}}
 };
 coro<bad_promise_12> throwing_in_class_new() { // expected-note {{call to 'operator new' implicitly required by coroutine function here}}
@@ -912,7 +912,7 @@ template <class T>
 coro<T> dependent_throwing_in_class_new(T) { // expected-note {{call to 'operator new' implicitly required by coroutine function here}}
    co_return;
 }
-template coro<bad_promise_12> dependent_throwing_in_class_new(bad_promise_12); // expected-note {{requested here}}
+template coro<bad_promise_12> dependent_throwing_in_class_new(bad_promise_12); // expected-note {{requested here}} /*% error */
 
 
 struct good_promise_13 {
@@ -985,7 +985,7 @@ struct std::coroutine_traits<int, mismatch_gro_type_tag1> {
   };
 };
 
-extern "C" int f(mismatch_gro_type_tag1) {
+extern "C" int f(mismatch_gro_type_tag1) { /*% error run=2 */
   // expected-error@-1 {{cannot initialize return object of type 'int' with an rvalue of type 'void'}}
   co_return; //expected-note {{function is a coroutine due to use of 'co_return' here}}
 }
@@ -1002,7 +1002,7 @@ struct std::coroutine_traits<int, mismatch_gro_type_tag2> {
   };
 };
 
-extern "C" int f(mismatch_gro_type_tag2) {
+extern "C" int f(mismatch_gro_type_tag2) { /*% error run=2 */
   // cxx23-error@-1 {{cannot initialize return object of type 'int' with an rvalue of type 'void *'}}
   // cxx14_20-error@-2 {{cannot initialize return object of type 'int' with an lvalue of type 'void *'}}
   co_return; //expected-note {{function is a coroutine due to use of 'co_return' here}}
@@ -1021,7 +1021,7 @@ struct std::coroutine_traits<int, mismatch_gro_type_tag3> {
   };
 };
 
-extern "C" int f(mismatch_gro_type_tag3) {
+extern "C" int f(mismatch_gro_type_tag3) { /*% error run=2 */
   // expected-error@-1 {{cannot initialize return object of type 'int' with an rvalue of type 'void'}}
   co_return; //expected-note {{function is a coroutine due to use of 'co_return' here}}
 }
@@ -1040,7 +1040,7 @@ struct std::coroutine_traits<int, mismatch_gro_type_tag4> {
   };
 };
 
-extern "C" int f(mismatch_gro_type_tag4) {
+extern "C" int f(mismatch_gro_type_tag4) { /*% error run=2 */
   // expected-error@-1 {{cannot initialize return object of type 'int' with an rvalue of type 'char *'}}
   co_return; //expected-note {{function is a coroutine due to use of 'co_return' here}}
 }
@@ -1068,17 +1068,17 @@ coro<promise_no_return_func> no_return_value_or_return_void() {
 // The following two tests that it would emit correct diagnostic message
 // if we co_return in `promise_no_return_func`.
 coro<promise_no_return_func> no_return_value_or_return_void_2() {
-  co_return; // expected-error {{no member named 'return_void'}}
+  co_return; // expected-error {{no member named 'return_void'}} /*% error run=2 */
 }
 
 coro<promise_no_return_func> no_return_value_or_return_void_3() {
-  co_return 43; // expected-error {{no member named 'return_value'}}
+  co_return 43; // expected-error {{no member named 'return_value'}} /*% error run=2 */
 }
 
 struct bad_await_suspend_return {
   bool await_ready();
   // expected-error@+1 {{return type of 'await_suspend' is required to be 'void' or 'bool' (have 'char')}}
-  char await_suspend(std::coroutine_handle<>);
+  char await_suspend(std::coroutine_handle<>); /*% error run=2 */
   void await_resume();
 };
 struct bad_await_ready_return {
@@ -1100,7 +1100,7 @@ struct await_suspend_type_test {
   bool await_ready();
   // expected-error@+2 {{return type of 'await_suspend' is required to be 'void' or 'bool' (have 'bool &')}}
   // expected-error@+1 {{return type of 'await_suspend' is required to be 'void' or 'bool' (have 'bool &&')}}
-  SuspendTy await_suspend(std::coroutine_handle<>);
+  SuspendTy await_suspend(std::coroutine_handle<>); /*% error run=2 */
   // cxx20_23-warning@-1 {{volatile-qualified return type 'const volatile bool' is deprecated}}
   void await_resume();
 };
@@ -1109,7 +1109,7 @@ void test_bad_suspend() {
     // FIXME: The actual error emitted here is terrible, and no number of notes can save it.
     bad_await_ready_return a;
     // expected-error@+1 {{value of type 'void' is not contextually convertible to 'bool'}}
-    co_await a; // expected-note {{call to 'await_ready' implicitly required by coroutine function here}}
+    co_await a; // expected-note {{call to 'await_ready' implicitly required by coroutine function here}} /*% error run=2 */
   }
   {
     bad_await_suspend_return b;
@@ -1136,13 +1136,13 @@ struct NoCopy {
   NoCopy(NoCopy const&) = delete; // expected-note 2 {{deleted here}}
 };
 template <class T, class U>
-void test_dependent_param(T t, U) {
+void test_dependent_param(T t, U) { /*% error run=2 */
   // expected-error@-1 {{call to deleted constructor of 'NoCopy<>'}}
   // expected-error@-2 {{call to deleted constructor of 'NoCopy<1>'}}
   ((void)t);
   co_return 42;
 }
-template void test_dependent_param(NoCopy<0>, NoCopy<1>); // expected-note {{requested here}}
+template void test_dependent_param(NoCopy<0>, NoCopy<1>); // expected-note {{requested here}} /*% error */
 
 namespace CoroHandleMemberFunctionTest {
 struct CoroMemberTag {};
@@ -1205,8 +1205,8 @@ struct TestType {
 
   CoroMemberTag test_asserts(int *) const {
     auto TC = co_yield 0;
-    static_assert(TC.MatchesArgs<const TestType &>, ""); // expected-error {{static assertion failed}}
-    static_assert(TC.MatchesArgs<const TestType &>, ""); // expected-error {{static assertion failed}}
+    static_assert(TC.MatchesArgs<const TestType &>, ""); // expected-error {{static assertion failed}} /*% error run=2 */
+    static_assert(TC.MatchesArgs<const TestType &>, ""); // expected-error {{static assertion failed}} /*% error run=2 */
     static_assert(TC.MatchesArgs<const TestType &, int *>, "");
   }
 
@@ -1274,16 +1274,16 @@ struct TestType {
     static_assert(!TCT::MatchesArgs<TestType &, const char *volatile &, unsigned>, "");
   }
 
-  BadCoroMemberTag test_diagnostics() {
+  BadCoroMemberTag test_diagnostics() { /*% error run=2 */
     // expected-error@-1 {{this function cannot be a coroutine: 'std::coroutine_traits<CoroHandleMemberFunctionTest::BadCoroMemberTag, CoroHandleMemberFunctionTest::TestType &>' has no member named 'promise_type'}}
     co_return;
   }
-  BadCoroMemberTag test_diagnostics(int) const && {
+  BadCoroMemberTag test_diagnostics(int) const && { /*% error run=2 */
     // expected-error@-1 {{this function cannot be a coroutine: 'std::coroutine_traits<CoroHandleMemberFunctionTest::BadCoroMemberTag, const CoroHandleMemberFunctionTest::TestType &&, int>' has no member named 'promise_type'}}
     co_return;
   }
 
-  static BadCoroMemberTag test_static_diagnostics(long *) {
+  static BadCoroMemberTag test_static_diagnostics(long *) { /*% error run=2 */
     // expected-error@-1 {{this function cannot be a coroutine: 'std::coroutine_traits<CoroHandleMemberFunctionTest::BadCoroMemberTag, long *>' has no member named 'promise_type'}}
     co_return;
   }
@@ -1297,8 +1297,8 @@ struct DepTestType {
 
   CoroMemberTag test_asserts(int *) const {
     auto TC = co_yield 0;
-    static_assert(TC.template MatchesArgs<const DepTestType &>, ""); // expected-error {{static assertion failed}}
-    static_assert(TC.template MatchesArgs<>, ""); // expected-error {{static assertion failed}}
+    static_assert(TC.template MatchesArgs<const DepTestType &>, ""); // expected-error {{static assertion failed}} /*% error run=2 */
+    static_assert(TC.template MatchesArgs<>, ""); // expected-error {{static assertion failed}} /*% error run=2 */
     static_assert(TC.template MatchesArgs<const DepTestType &, int *>, "");
   }
 
@@ -1361,7 +1361,7 @@ struct DepTestType {
     static_assert(!TCT::MatchesArgs<DepTestType *>, "");
 
     // Ensure diagnostics are actually being generated here
-    static_assert(TCT::MatchesArgs<int>, ""); // expected-error {{static assertion failed}}
+    static_assert(TCT::MatchesArgs<int>, ""); // expected-error {{static assertion failed}} /*% error run=2 */
   }
 
   static CoroMemberTag test_static(volatile void *const, char &&) {
@@ -1379,7 +1379,7 @@ struct DepTestType {
   }
 };
 
-template struct DepTestType<int>; // expected-note 2{{requested here}}
+template struct DepTestType<int>; // expected-note 2{{requested here}} /*% error */
 template CoroMemberTag DepTestType<int>::test_member_template(long, const char *) const &&;
 
 template CoroMemberTag DepTestType<int>::test_static_template<void>(const char *volatile &, unsigned);
@@ -1395,7 +1395,7 @@ struct bad_promise_deleted_constructor {
 };
 
 coro<bad_promise_deleted_constructor>
-bad_coroutine_calls_deleted_promise_constructor() {
+bad_coroutine_calls_deleted_promise_constructor() { /*% error run=2 */
   // expected-error@-1 {{call to deleted constructor of 'std::coroutine_traits<coro<bad_promise_deleted_constructor>>::promise_type' (aka 'CoroHandleMemberFunctionTest::bad_promise_deleted_constructor')}}
   co_return;
 }
@@ -1462,14 +1462,14 @@ struct bad_promise_no_matching_constructor {
 };
 
 coro<bad_promise_no_matching_constructor>
-bad_coroutine_calls_with_no_matching_constructor(int, int) {
+bad_coroutine_calls_with_no_matching_constructor(int, int) { /*% error run=2 */
   // expected-error@-1 {{call to deleted constructor of 'std::coroutine_traits<coro<bad_promise_no_matching_constructor>, int, int>::promise_type' (aka 'CoroHandleMemberFunctionTest::bad_promise_no_matching_constructor')}}
   co_return;
 }
 
 struct some_class2 {
 coro<bad_promise_no_matching_constructor>
-bad_coroutine_calls_with_no_matching_constructor(int, int, int) {
+bad_coroutine_calls_with_no_matching_constructor(int, int, int) { /*% error run=2 */
   // expected-error@-1 {{call to deleted constructor}}
   co_return;
 }
@@ -1531,9 +1531,9 @@ struct missing_await_resume {
 };
 
 void test_missing_awaitable_members() {
-  co_await missing_await_ready{}; // expected-error {{no member named 'await_ready' in 'missing_await_ready'}}
-  co_await missing_await_suspend{}; // expected-error {{no member named 'await_suspend' in 'missing_await_suspend'}}
-  co_await missing_await_resume{}; // expected-error {{no member named 'await_resume' in 'missing_await_resume'}}
+  co_await missing_await_ready{}; // expected-error {{no member named 'await_ready' in 'missing_await_ready'}} /*% error run=2 */
+  co_await missing_await_suspend{}; // expected-error {{no member named 'await_suspend' in 'missing_await_suspend'}} /*% error run=2 */
+  co_await missing_await_resume{}; // expected-error {{no member named 'await_resume' in 'missing_await_resume'}} /*% error run=2 */
 }
 
 __attribute__((__always_inline__))
@@ -1551,15 +1551,15 @@ struct Awaiter : suspend_never {
   int await_resume() { return 0; }
 };
 
-void f(int x = co_await Awaiter{});
+void f(int x = co_await Awaiter{}); /*% error run=2 */
 // expected-error@-1 {{'co_await' cannot be used outside a function}}
 
 void g() {
-    void g1(int x = co_await Awaiter{});
+    void g1(int x = co_await Awaiter{}); /*% error run=2 */
     // expected-error@-1 {{'co_await' cannot be used outside a function}}
-    void g2(int x = ((co_yield 0), 1));
+    void g2(int x = ((co_yield 0), 1)); /*% error run=2 */
     // expected-error@-1 {{'co_yield' cannot be used outside a function}}
-    auto g3 = [&](int x = co_await Awaiter{}) -> void{
+    auto g3 = [&](int x = co_await Awaiter{}) -> void{ /*% error run=2 */
     // expected-error@-1 {{'co_await' cannot be used outside a function}}
         co_return 0;
     };
@@ -1568,13 +1568,13 @@ void g() {
 }
 
 namespace GH194298 {
-coro<promise_void> f1() : bar { co_await suspend_always{} }; // expected-error {{only constructors take base initializers}}
-coro<promise> f2() : bar { co_yield 0 }; // expected-error {{only constructors take base initializers}}
-coro<promise_void> f3() : bar { co_return }; // expected-error {{expected expression}} \
+coro<promise_void> f1() : bar { co_await suspend_always{} }; // expected-error {{only constructors take base initializers}} /*% error run=2 */
+coro<promise> f2() : bar { co_yield 0 }; // expected-error {{only constructors take base initializers}} /*% error run=2 */
+coro<promise_void> f3() : bar { co_return }; // expected-error {{expected expression}} /*% error run=2 */ \
                                              // expected-error {{only constructors take base initializers}}
-coro<good_promise_13> f4() try : bar { co_await suspend_always{} } { } catch (...) {} // expected-error {{only constructors take base initializers}}
+coro<good_promise_13> f4() try : bar { co_await suspend_always{} } { } catch (...) {} // expected-error {{only constructors take base initializers}} /*% error run=2 */
 struct S {
-  coro<good_promise_13> m1() : bar { co_await suspend_always{} } { } // expected-error {{only constructors take base initializers}}
-  coro<good_promise_13> m2() try : bar { co_await suspend_always{} } { } catch (...) {} // expected-error {{only constructors take base initializers}}
+  coro<good_promise_13> m1() : bar { co_await suspend_always{} } { } // expected-error {{only constructors take base initializers}} /*% error run=2 */
+  coro<good_promise_13> m2() try : bar { co_await suspend_always{} } { } catch (...) {} // expected-error {{only constructors take base initializers}} /*% error run=2 */
 };
 }

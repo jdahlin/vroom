@@ -30,7 +30,7 @@ extern "C" {
   extern void *memcpy(void *d, const void *s, size_t n);
   extern void *memmove(void *d, const void *s, size_t n);
 }
-# 25 "SemaCXX/constexpr-string.cpp" 2
+# 34 "SemaCXX/constexpr-string.cpp" 2
 
 # 27 "/usr/include/wchar.h" 1 3 4  // expected-warning {{this style of line directive is a GNU extension}}
 extern "C" {
@@ -50,7 +50,7 @@ extern "C" {
   extern wchar_t *wmemmove(wchar_t *d, const wchar_t *s, size_t n);
 }
 
-# 51 "SemaCXX/constexpr-string.cpp" 2
+# 54 "SemaCXX/constexpr-string.cpp" 2
 namespace Strlen {
   constexpr int n = __builtin_strlen("hello"); // ok
   static_assert(n == 5);
@@ -369,11 +369,11 @@ namespace StrchrEtc {
   static_assert(__builtin_strchr(kStr, 'd') == nullptr);
   static_assert(__builtin_strchr(kStr, 'e') == nullptr);
   static_assert(__builtin_strchr(kStr, '\0') == kStr + 5);
-  static_assert(__builtin_strchr(kStr, 'a' + 256) == kStr); // adding 256 should wrap around to same character
-  static_assert(__builtin_strchr(kStr, 'a' - 256) == kStr); // subtracting 256 should wrap around to same character
+  static_assert(__builtin_strchr(kStr, 'a' + 256) == kStr); // adding 256 should wrap around to same character /*% error */
+  static_assert(__builtin_strchr(kStr, 'a' - 256) == kStr); // subtracting 256 should wrap around to same character /*% error */
   static_assert(__builtin_strchr(kStr, '\xff') == kStr + 4);
-  static_assert(__builtin_strchr(kStr, '\xff' + 256) == kStr + 4);
-  static_assert(__builtin_strchr(kStr, '\xff' - 256) == kStr + 4);
+  static_assert(__builtin_strchr(kStr, '\xff' + 256) == kStr + 4); /*% error */
+  static_assert(__builtin_strchr(kStr, '\xff' - 256) == kStr + 4); /*% error */
   constexpr char kStr2[] = "\x80\x41";
   static_assert(__builtin_strchr(kStr2, 128) == kStr2);
   static_assert(__builtin_strchr(kFoo, 'o') == kFoo + 1);
@@ -702,3 +702,4 @@ void f() {
 }
 }
 #pragma clang diagnostic pop
+/*% error elsewhere run=3 */

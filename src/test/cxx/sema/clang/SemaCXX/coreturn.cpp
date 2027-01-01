@@ -159,7 +159,7 @@ struct Ctx {
 template <typename T>
 coro f(Ctx &ctx) {
   auto &v = ctx.get<T>();
-  co_return ctx.f(v); /*% differs why=the test is newer than clang 23, which refuses co_return of a dependent call of type void */
+  co_return ctx.f(v);
 }
 
 void use(Ctx &ctx) { f<int>(ctx); }

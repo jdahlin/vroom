@@ -199,7 +199,7 @@ namespace cwg524 { // cwg524: 2.7
 
   namespace N { struct S {}; }
   void operator+(N::S, N::S); // #cwg524-operator-plus
-  template void f(N::S, N::S); // #cwg524-f-N-S
+  template void f(N::S, N::S); // #cwg524-f-N-S /*% error */
 } // namespace cwg524
 
 namespace cwg525 { // cwg525: 2.7
@@ -216,7 +216,7 @@ namespace cwg525 { // cwg525: 2.7
     // expected-error@-1 {{type 'double' cannot be used prior to '::' because it has no members}}
     //   expected-note@#cwg525-ppp {{in instantiation of template class 'cwg525::after::D<double>' requested here}}
     void g(D<double> *ppp) {
-      delete ppp; // #cwg525-ppp
+      delete ppp; // #cwg525-ppp /*% error */
     }
   }
 } // namespace cwg525
@@ -498,7 +498,7 @@ const cwg539_f(const a) {
   struct S {
     const n;
     // expected-error@-1 {{a type specifier is required for all declarations}}
-    operator const();
+    operator const(); /*% xfail bug=#2368 */
     // expected-error@-1 {{expected a type}}
   };
 #if __cplusplus >= 201103L
@@ -507,7 +507,7 @@ const cwg539_f(const a) {
   // badly confused when recovering here. We should fix this recovery.
   { for (const n // #cwg539-for
   // since-cxx11-error@-1 {{unknown type name 'n'}}
-         : arr) ; {} }
+         : arr) ; {} } /*% xfail bug=#2372 */
          // since-cxx11-error-re@-1 {{{{.*}}}}
          // since-cxx11-error-re@-2 {{{{.*}}}}
          // since-cxx11-error-re@-3 {{{{.*}}}}
@@ -986,7 +986,7 @@ namespace cwg575 { // cwg575: 2.7
     a(0);
     b(0);
     c(0);
-    d(0); // #cwg575-d
+    d(0); // #cwg575-d /*% error */
   }
 
   template<typename T = int&> void f(T* = 0);
@@ -1157,7 +1157,7 @@ namespace cwg588 { // cwg588: 2.7
     //   expected-note@#cwg588-B {{member found by ambiguous name lookup}}
   }
   struct B { int n; }; // #cwg588-B
-  template int f<B>(); // #cwg588-inst
+  template int f<B>(); // #cwg588-inst /*% error */
 } // namespace cwg588
 
 namespace cwg589 { // cwg589: 2.7

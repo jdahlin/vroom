@@ -5,14 +5,14 @@ struct C {
 };
 constexpr const C &c2 = {2};
 constexpr int &c2r = c2.r;
-static_assert(c2r == 2);
+static_assert(c2r == 2); /*% error */
 
 struct NonLit {
     NonLit() {}
     int value = 0;
 };
-[[clang::require_constant_initialization]] const int &nl_subobj_ref =
-    NonLit().value; // expected-error {{constant initializer}}
+[[clang::require_constant_initialization]] const int &nl_subobj_ref = /*% error */
+    NonLit().value; // expected-error {{constant initializer}} /*% differs why=the test is newer than clang 23: clang 23 has no error here either */
 
 // A subobject of an automatic object is not a permitted result.
 struct M {

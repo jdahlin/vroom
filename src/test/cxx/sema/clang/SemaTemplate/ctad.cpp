@@ -22,7 +22,7 @@ namespace Access {
     struct type {}; // #Access-B-type
   };
   template<typename T> struct D : B { // #Access-D
-    D(T, typename T::type); // #Access-D-ctor
+    D(T, typename T::type); // #Access-D-ctor /*% differs why=the test is newer than clang 23: clang 23 has no error here either */
     // expected-error@-1 {{'type' is a private member of 'Access::Y'}}
     //   expected-note@#Access-Y-type {{implicitly declared private here}}
     //   expected-note@#Access-D-ctor {{implicit deduction guide declared as 'template <typename T> D(T, typename T::type) -> Access::D<T>'}}

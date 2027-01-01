@@ -4,24 +4,24 @@
 
 namespace plain {
 struct A {
-  auto m;
+  auto m; /*% error */
 };
 }
 
 namespace initialized {
 struct A {
-  auto m = 1;
+  auto m = 1; /*% error */
 };
 }
 
 namespace pointer {
 struct A {
-  auto *m;
+  auto *m; /*% error */
 };
 }
 
 namespace bit_field {
 struct A {
-  auto m : 3;
+  auto m : 3; /*% error */
 };
 }

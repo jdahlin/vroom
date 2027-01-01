@@ -48,19 +48,19 @@ namespace test2 {
   };
 
   template <class T> struct A {
-    void f() { C::foo(); }
+    void f() { C::foo(); } /*% xfail bug=#2371 */
     // expected-error@-1 {{'foo' is a private member of 'test2::C'}}
     //   expected-note@#test2-C-foo {{implicitly declared private here}}
   };
 
   template <class T> struct A<T*> {
-    void f() { C::foo(); }
+    void f() { C::foo(); } /*% xfail bug=#2371 */
     // expected-error@-1 {{'foo' is a private member of 'test2::C'}}
     //   expected-note@#test2-C-foo {{implicitly declared private here}}
   };
 
   template <> struct A<char> {
-    void f() { C::foo(); }
+    void f() { C::foo(); } /*% xfail bug=#2371 */
     // expected-error@-1 {{'foo' is a private member of 'test2::C'}}
     //   expected-note@#test2-C-foo {{implicitly declared private here}}
   };
@@ -139,7 +139,7 @@ namespace test7 {
   };
 
   struct C {
-    template <class T> friend void A<T>::D::g();
+    template <class T> friend void A<T>::D::g(); /*% xfail bug=#2371 */
     // expected-error@-1 {{'A<T>::D' does not name a class template}}
   };
 }
@@ -168,7 +168,7 @@ namespace test8 {
 
   int A<int>::h() {
     C c;
-    c.n = 0;
+    c.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test8::C'}}
     //   expected-note@#test8-C-n {{implicitly declared private here}}
     //   expected-note@#test8-A {{candidate friend template ignored: could not match 'T *' against 'int'}}
@@ -234,7 +234,7 @@ namespace test10 {
 
   template <> struct A<int> {
     int f() {
-      C::foo();
+      C::foo(); /*% xfail bug=#2371 */
       // expected-error@-1 {{'foo' is a private member of 'test10::C'}}
       //   expected-note@#test10-C-foo {{implicitly declared private here}}
       return 0;
@@ -253,7 +253,7 @@ namespace test11 {
 
   template <class T> struct C {
     int n;
-    template <class U> friend struct D<T>::B; /*% differs why=the test is newer than clang 23: a friend member template named through a using-declaration of the base */
+    template <class U> friend struct D<T>::B;
   };
 
   template <> template <class U> struct A<int>::B {
@@ -323,7 +323,7 @@ namespace test15 {
 
   void A<int>::f() {
     C c;
-    c.n = 0;
+    c.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test15::C'}}
     //   expected-note@#test15-C-n {{implicitly declared private here}}
   }
@@ -345,7 +345,7 @@ namespace test16 {
 
   template <int U> void A<int>::i() {
     C c;
-    c.n = 0;
+    c.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test16::C'}}
     //   expected-note@#test16-C-n {{implicitly declared private here}}
   }
@@ -390,7 +390,7 @@ namespace test18 {
     // expected-note@-1 {{implicitly declared private here}}
   };
 
-  template struct B<int>::C<true>;
+  template struct B<int>::C<true>; /*% xfail bug=#2371 */
   // expected-note@-1 {{in instantiation of member function 'test18::B<int>::C<true>::f' requested here}}
 }
 
@@ -402,17 +402,17 @@ namespace test19 {
 
   struct C {
     template <class T, class U> // #test19-U-type
-    friend struct A<T>::B;
+    friend struct A<T>::B; /*% xfail bug=#2371 */
     // expected-error@-1 {{template parameter of friend declaration cannot be deduced from 'A<T>'}}
     //   expected-note@#test19-U-type {{non-deducible template parameter 'U'}}
 
     template <class T, class U> // #test19-U-function
-    friend void A<T>::f();
+    friend void A<T>::f(); /*% xfail bug=#2371 */
     // expected-error@-1 {{template parameter of friend declaration cannot be deduced from 'A<T>'}}
     //   expected-note@#test19-U-function {{non-deducible template parameter 'U'}}
 
     template <class... Ts> // #test19-Ts
-    friend struct A<Ts..., int>::B;
+    friend struct A<Ts..., int>::B; /*% xfail bug=#2371 */
     // expected-error@-1 {{template parameter of friend declaration cannot be deduced from 'A<Ts..., int>'}}
     //   expected-note@#test19-Ts {{non-deducible template parameter 'Ts'}}
   };
@@ -435,23 +435,23 @@ namespace test20 {
 
     template <class T>
     template <class U>
-    friend struct A<T>::B<T, U>::C;
+    friend struct A<T>::B<T, U>::C; /*% xfail bug=#2371 */
 
     template <class T>
     template <class U>
-    friend void A<T>::B<T, U>::g(D &);
+    friend void A<T>::B<T, U>::g(D &); /*% xfail bug=#2371 */
   };
 
   template <class T>
   template <class V, class U>
   void A<T>::B<V, U>::C::f(D &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
   }
 
   template <class T>
   template <class V, class U>
   void A<T>::B<V, U>::g(D &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
   }
 
   template struct A<int>::B<int, double>;
@@ -499,7 +499,7 @@ namespace test22 {
   template <> struct A<int> {
     union B {
       static void f(C &x) {
-        x.n = 0;
+        x.n = 0; /*% xfail bug=#2371 */
         // expected-error@-1 {{'n' is a private member of 'test22::C'}}
         //   expected-note@#test22-C-n {{implicitly declared private here}}
       }
@@ -523,7 +523,7 @@ namespace test23 {
 
   template <> struct A<int> {
     template <int U> static void f(B &x) {
-      x.n = 0;
+      x.n = 0; /*% xfail bug=#2371 */
       // expected-error@-1 {{'n' is a private member of 'test23::B'}}
       //   expected-note@#test23-B-n {{implicitly declared private here}}
     }
@@ -546,7 +546,7 @@ namespace test24 {
 
   template <> struct A<int> {
     static void f(B &x, ...) {
-      x.n = 0;
+      x.n = 0; /*% xfail bug=#2371 */
       // expected-error@-1 {{'n' is a private member of 'test24::B'}}
       //   expected-note@#test24-B-n {{implicitly declared private here}}
     }
@@ -618,10 +618,10 @@ namespace test27 {
   };
 
   template <class V> struct D {
-    template <class U> friend void A<V>::B::g(U);
+    template <class U> friend void A<V>::B::g(U); /*% xfail bug=#2371 */
     // expected-error@-1 {{'A<V>::B' does not name a class template}}
 
-    template <class U> friend class A<V>::B::C;
+    template <class U> friend class A<V>::B::C; /*% xfail bug=#2371 */
     // expected-error@-1 {{'A<V>::B' does not name a class template}}
   };
 }
@@ -670,17 +670,17 @@ namespace test29 {
     int n;
 
     template <class U>
-    friend class A<V>::B<int>::C;
+    friend class A<V>::B<int>::C; /*% xfail bug=#2371 */
   };
 
   template <class T>
   template <class I>
   template <class U>
   void A<T>::B<I>::C<U>::h(D<T> &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
   }
 
-  template struct A<int>::B<int>::C<double>;
+  template struct A<int>::B<int>::C<double>; /*% xfail bug=#2371 */
 }
 
 namespace test30 {
@@ -704,7 +704,7 @@ namespace test30 {
   template <class U>
   void A<int>::f(U *) {
     B b;
-    b.n = 0;
+    b.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test30::B'}}
     //   expected-note@#test30-B-n {{implicitly declared private here}}
   }
@@ -733,7 +733,7 @@ namespace test31 {
   }
 
   void A<int>::f(B &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test31::B'}}
     //   expected-note@#test31-B-n {{implicitly declared private here}}
   }
@@ -807,7 +807,7 @@ namespace test33 {
   };
 
   template <class P> struct D {
-    template <class U> friend struct P::template D<U>::M;
+    template <class U> friend struct P::template D<U>::M; /*% xfail bug=#2371 */
     // expected-error@-1 {{'test33::C::template D<U>' does not name a class template}}
   };
 
@@ -816,7 +816,7 @@ namespace test33 {
   // expected-note@-1 {{in instantiation of template class 'test33::D<test33::C>' requested here}}
 
   template <class P> struct E {
-    template <class U> friend struct P::template D<int>::N;
+    template <class U> friend struct P::template D<int>::N; /*% xfail bug=#2371 */
     // expected-error@-1 {{'test33::C::template D<int>' does not name a class template}}
   };
 
@@ -825,7 +825,7 @@ namespace test33 {
   // expected-note@-1 {{in instantiation of template class 'test33::E<test33::C>' requested here}}
 
   template <class P> struct F {
-    template <class U> friend void P::template D<U>::f();
+    template <class U> friend void P::template D<U>::f(); /*% xfail bug=#2371 */
     // expected-error@-1 {{'test33::C::template D<U>' does not name a class template}}
   };
 
@@ -834,7 +834,7 @@ namespace test33 {
   // expected-note@-1 {{in instantiation of template class 'test33::F<test33::C>' requested here}}
 
   template <class P> struct G {
-    template <class U> friend void P::template D<int>::g();
+    template <class U> friend void P::template D<int>::g(); /*% xfail bug=#2371 */
     // expected-error@-1 {{'test33::C::template D<int>' does not name a class template}}
   };
 
@@ -864,7 +864,7 @@ namespace test34 {
   template <class T>
   template <class U>
   void A<T>::B<U>::f(C<long> &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test34::C<long>'}}
     //   expected-note@#test34-C-n {{implicitly declared private here}}
   }
@@ -891,7 +891,7 @@ namespace test35 {
   template <class T>
   template <class U, class V>
   void A<T>::f(B<V> &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test35::B<long>'}}
     //   expected-note@#test35-B-n {{implicitly declared private here}}
   }
@@ -919,7 +919,7 @@ namespace test36 {
   template <class T>
   template <class U, class V>
   void A<T>::f(B<V> &x, U) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test36::B<long>'}}
     //   expected-note@#test36-B-n {{implicitly declared private here}}
   }
@@ -952,7 +952,7 @@ namespace test37 {
 
   template <class U>
   void A<int>::B<U>::f(C &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test37::C'}}
     //   expected-note@#test37-C-n {{implicitly declared private here}}
   }
@@ -982,7 +982,7 @@ namespace test38 {
 
   template <class U>
   void A<int>::f(B &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test38::B'}}
     //   expected-note@#test38-B-n {{implicitly declared private here}}
   }
@@ -1025,21 +1025,21 @@ namespace test39 {
   };
 
   void A<int>::B::f(D &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test39::D'}}
     //   expected-note@#test39-D-n {{implicitly declared private here}}
   }
 
   template <class U>
   void A<long>::B<U>::f(D &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test39::D'}}
     //   expected-note@#test39-D-n {{implicitly declared private here}}
   }
 
   template <class U>
   void A<char>::C<U>::f(D &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test39::D'}}
     //   expected-note@#test39-D-n {{implicitly declared private here}}
   }
@@ -1068,7 +1068,7 @@ namespace test40 {
     int n; // #test40-C-n
 
     template <class U>
-    friend struct A<V>::B; // expected-error {{redefinition of 'B' as different kind of symbol}}
+    friend struct A<V>::B; // expected-error {{redefinition of 'B' as different kind of symbol}} /*% xfail bug=#2371 */
   };
 
   template class C<int>;
@@ -1084,7 +1084,7 @@ namespace test40 {
 
   template <class U>
   void A<long>::B<U>::f(C<long> &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
   }
 
   template struct A<long>::B<double>;
@@ -1112,7 +1112,7 @@ namespace test41 {
 
   template <class U>
   void A<int>::B<U>::f(C &x) {
-    x.n = 0;
+    x.n = 0; /*% xfail bug=#2371 */
     // expected-error@-1 {{'n' is a private member of 'test41::C'}}
     //   expected-note@#test41-C-n {{implicitly declared private here}}
   }

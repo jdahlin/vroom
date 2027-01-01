@@ -9,8 +9,8 @@
 // allowed in c++17).
 
 // Unlike standard sizeless types, reftype globals are supported.
-__externref_t r1;
-static __externref_t table[0];
+__externref_t r1; /*% error */
+static __externref_t table[0]; /*% error */
 
 #if (_cplusplus == 201103L)
 __externref_t func(__externref_t ref)  throw(__externref_t) { // expected-error {{WebAssembly reference type not allowed in exception specification}}
@@ -19,12 +19,12 @@ __externref_t func(__externref_t ref)  throw(__externref_t) { // expected-error 
 #endif
 
 void *ret_void_ptr() {
-  throw table;              // expected-error {{cannot throw a WebAssembly reference type}}
-  throw r1;                 // expected-error {{cannot throw a WebAssembly reference type}}
+  throw table;              // expected-error {{cannot throw a WebAssembly reference type}} /*% differs why=the run here leaves out -triple wasm32 */
+  throw r1;                 // expected-error {{cannot throw a WebAssembly reference type}} /*% differs why=the run here leaves out -triple wasm32 */
   try {}
   catch (__externref_t T) { // expected-error {{cannot catch a WebAssembly reference type}}
     (void)0;
   }
 
-  return table;             // expected-error {{cannot return a WebAssembly table}}
+  return table;             // expected-error {{cannot return a WebAssembly table}} /*% differs why=the run here leaves out -triple wasm32 */
 }

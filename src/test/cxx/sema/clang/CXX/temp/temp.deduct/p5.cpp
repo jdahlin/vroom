@@ -3,4 +3,4 @@
 
 template <typename T> concept C = true;
 void bar(C auto foo);
-int y = bar(
+int y = bar( /*% may error */

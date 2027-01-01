@@ -11,7 +11,7 @@ constexpr bool same()
     D d{};
     return (E *)(L *)&d == (E *)(R *)&d;
 }
-static_assert(same());
+static_assert(same()); /*% error */
 struct F : E { int x; };
 constexpr bool single()
 {

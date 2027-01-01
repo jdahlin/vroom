@@ -23,3 +23,4 @@ void test_builtin_empty_parentheses_diags(void) {
     __has_nothrow_copy(); // expected-error {{expected a type}}
     __has_nothrow_copy(1); // expected-error {{expected a type}}
 }
+//% run -std=c++20

@@ -16,5 +16,5 @@ int main() {
     Derived<int> d;
     // expected-note@19 {{in instantiation of member function 'Derived<int>::f' requested here}}
     // expected-note@19 {{in instantiation of member function 'Derived<int>::f' requested here}}
-    d.f(0);
+    d.f(0); /*% error */
 }

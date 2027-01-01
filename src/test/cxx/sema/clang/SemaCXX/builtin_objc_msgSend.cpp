@@ -12,3 +12,4 @@ inline void TCFReleaseGC(void * object)
  static SEL SEL_release;
  objc_msgSend((id)object, SEL_release);
 }
+//% run -std=c++20

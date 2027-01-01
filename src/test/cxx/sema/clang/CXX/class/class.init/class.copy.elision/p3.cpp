@@ -496,7 +496,7 @@ CopyOnly test2(bool b) {
 
 template <class T> T &&test3(T &&x) { return x; } // cxx98_20-error {{cannot bind to lvalue of type}}
 template MoveOnly& test3<MoveOnly&>(MoveOnly&);
-template MoveOnly &&test3<MoveOnly>(MoveOnly &&); // cxx98_20-note {{in instantiation of function template specialization}}
+template MoveOnly &&test3<MoveOnly>(MoveOnly &&); // cxx98_20-note {{in instantiation of function template specialization}} /*% error */
 
 MoveOnly &&test4() {
   MoveOnly &&x = rref();
@@ -533,7 +533,7 @@ template <class T> X<T> test_dependent_invalid_decl() {
   auto x = X<T>().foo(); // expected-error {{no member named 'foo'}}
   return x;
 }
-template X<int> test_dependent_invalid_decl<int>(); // expected-note {{requested here}}
+template X<int> test_dependent_invalid_decl<int>(); // expected-note {{requested here}} /*% error */
 
 } // namespace test_auto_variables
 
@@ -553,8 +553,8 @@ template <class b> b f() {
 
   return d;
 }
-template a1 f<a1>(); // expected-note-re {{in instantiation {{.*}} requested here}}
-template a2 f<a2>(); // expected-note-re {{in instantiation {{.*}} requested here}}
+template a1 f<a1>(); // expected-note-re {{in instantiation {{.*}} requested here}} /*% error */
+template a2 f<a2>(); // expected-note-re {{in instantiation {{.*}} requested here}} /*% error */
 
 template <class b> b g() {
   // expected-error@-1 {{incomplete result type 'PR51708::a1' in function definition}}
@@ -566,7 +566,7 @@ template <class b> b g() {
 
   return d;
 }
-template a1 g<a1>(); // expected-note-re {{in instantiation {{.*}} requested here}}
-template a2 g<a2>(); // expected-note-re {{in instantiation {{.*}} requested here}}
+template a1 g<a1>(); // expected-note-re {{in instantiation {{.*}} requested here}} /*% error */
+template a2 g<a2>(); // expected-note-re {{in instantiation {{.*}} requested here}} /*% error */
 
 } // namespace PR51708

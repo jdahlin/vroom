@@ -99,7 +99,7 @@ template <class T> void g(...) { }
 
 void h() {
   f<int>(0); // OK, substituting return type causes deduction to fail
-  g<int>(0); // #cwg1227-g-int
+  g<int>(0); // #cwg1227-g-int /*% error */
 }
 #endif
 } // namespace cwg1227

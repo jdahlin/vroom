@@ -50,3 +50,4 @@ int test_printf(const char *fmt, ...) {
   va_end(ap);
   return result;
 }
+//% run -std=c++20

@@ -2,10 +2,10 @@
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fsyntax-only -verify=expected,spirv %s
 
 bool predicate(bool x);
-void pass_by_value(__amdgpu_feature_predicate_t x);
+void pass_by_value(__amdgpu_feature_predicate_t x); /*% error */
 
-void invalid_uses(int *p, int x, const __amdgpu_feature_predicate_t &lv,
-                  __amdgpu_feature_predicate_t &&rv) {
+void invalid_uses(int *p, int x, const __amdgpu_feature_predicate_t &lv, /*% error */
+                  __amdgpu_feature_predicate_t &&rv) { /*% error */
     __amdgpu_feature_predicate_t a;
     // expected-error@-1 {{'a' has type __amdgpu_feature_predicate_t, which is not constructible}}
     __amdgpu_feature_predicate_t b = __builtin_amdgcn_processor_is("gfx906");
@@ -48,3 +48,4 @@ bool return_needs_cast() {
     return __builtin_amdgcn_processor_is("gfx900");
     // expected-error@-1 {{'__builtin_amdgcn_processor_is("gfx900")' must be explicitly cast to 'bool'; however, please note that this is almost always an error and that it prevents the effective guarding of target dependent code, and thus should be avoided}}
 }
+//% run -std=c++20

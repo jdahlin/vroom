@@ -118,7 +118,7 @@ namespace test10 {
 // Ensure we don't assert here.
 int f(); // expected-note {{candidate}}
 template<typename T> const int k = f(T()); // expected-error {{no matching function}}
-static_assert(k<int> == 1, ""); // expected-note {{instantiation of}}
+static_assert(k<int> == 1, ""); // expected-note {{instantiation of}} /*% error */
 }
 
 namespace test11 {

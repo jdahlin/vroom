@@ -14,3 +14,4 @@ volatile _Atomic unsigned an_volatile_atomic_uint;
 void enum3() { an_volatile_atomic_uint += an_enum_value; }
 
 void enum4() { an_volatile_atomic_uint |= an_enum_value; }
+//% run -std=c++20

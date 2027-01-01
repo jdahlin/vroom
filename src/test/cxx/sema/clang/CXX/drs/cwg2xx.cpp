@@ -75,7 +75,7 @@ constexpr int DefaultValue(int(T::*m)) {
   //   since-cxx20-note@#cwg203-ex2-A-f {{unimplemented pure virtual method 'f' in 'A'}}
 } // #cwg203-ex2-DefaultValue
 
-int a = DefaultValue(&B::i); // #cwg203-ex2-a
+int a = DefaultValue(&B::i); // #cwg203-ex2-a /*% error */
 static_assert(DefaultValue(&C::j) == 5, "");
 } // namespace ex2
 #endif
@@ -275,7 +275,7 @@ namespace cwg213 { // cwg213: 2.7
   };
   char &f(B);
 
-  template void A<B>::h(B); // #cwg213-instantiation
+  template void A<B>::h(B); // #cwg213-instantiation /*% error */
 } // namespace cwg213
 
 namespace cwg214 { // cwg214: 2.7
@@ -524,7 +524,7 @@ template<typename T> void cwg225_f(T t) { cwg225_g(t); }
 //   expected-note@#cwg225-f {{in instantiation of function template specialization 'cwg225_f<int>' requested here}}
 //   expected-note@#cwg225-g {{'cwg225_g' should be declared prior to the call site}}
 void cwg225_g(int); // #cwg225-g
-template void cwg225_f(int); // #cwg225-f
+template void cwg225_f(int); // #cwg225-f /*% error */
 
 namespace cwg226 { // cwg226: no
   // FIXME: This appears to be wrong: default arguments for function templates
@@ -792,7 +792,7 @@ namespace cwg244 { // cwg244: 11
       // expected-error@-1 {{no type named 'T' in 'cwg244::QualifiedLookupInScope::N::S<int>'}}
       //   expected-note@#cwg244-f {{in instantiation of function template specialization 'cwg244::QualifiedLookupInScope::f<int>' requested here}}
     }
-    template void f<int>(N::S<int>::Inner *); // #cwg244-f
+    template void f<int>(N::S<int>::Inner *); // #cwg244-f /*% error */
 
     template <typename U> void g(U *p) {
       typedef U T;
@@ -936,7 +936,7 @@ namespace cwg254 { // cwg254: 2.9
   struct B { struct type {}; };
   struct C { typedef struct {} type; }; // #cwg254-C
   A<B>::type n;
-  A<C>::type n; // #cwg254-instantiation
+  A<C>::type n; // #cwg254-instantiation /*% error */
 } // namespace cwg254
 
 namespace cwg255 { // cwg255: 2.7
@@ -1346,7 +1346,7 @@ namespace cwg289 { // cwg289: 2.7
   template<typename T> struct C { typename T::error error; };
   // expected-error@-1 {{type 'int' cannot be used prior to '::' because it has no members}}
   //   expected-note@#cwg289-C-int {{in instantiation of template class 'cwg289::C<int>' requested here}}
-  struct D : C<int> {}; // #cwg289-C-int
+  struct D : C<int> {}; // #cwg289-C-int /*% error */
 } // namespace cwg289
 
 // cwg290: na

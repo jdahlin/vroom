@@ -20,9 +20,9 @@ N n;
 struct F;
 void bad(F *fd, int i)
 {
-    __builtin_get_vtable_pointer(0);
-    __builtin_get_vtable_pointer(p);
-    __builtin_get_vtable_pointer(&n);
-    __builtin_get_vtable_pointer(fd);
-    __builtin_get_vtable_pointer(i);
+    __builtin_get_vtable_pointer(0); /*% error */
+    __builtin_get_vtable_pointer(p); /*% error */
+    __builtin_get_vtable_pointer(&n); /*% error */
+    __builtin_get_vtable_pointer(fd); /*% error */
+    __builtin_get_vtable_pointer(i); /*% error */
 }

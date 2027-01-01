@@ -10,3 +10,4 @@ struct X
 void test_char16t(X<char16_t> x) {
    bool b = x == char16_t();
 }
+//% run -std=c++20

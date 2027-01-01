@@ -141,7 +141,7 @@ namespace cwg1310 { // cwg1310: 5
     (void)w.template W<int>::W::n;
     (void)w.template W<int>::template W<int>::n;
   }
-  template void wt_test<W<int> >(); // #cwg1310-W-int
+  template void wt_test<W<int> >(); // #cwg1310-W-int /*% error */
   template void wt_test_good<W<int> >();
 } // namespace cwg1310
 
@@ -291,7 +291,7 @@ namespace cwg1330 { // cwg1330: 4 c++11
   void f(D &d) { d = d; } // ok
 
   struct E : C<int> {}; // #cwg1330-C-int
-  E e; // #cwg1330-e
+  E e; // #cwg1330-e /*% error */
 } // namespace cwg1330
 
 // cwg1334: sup 1719
@@ -365,7 +365,7 @@ namespace cwg1346 { // cwg1346: 3.5
     // expected-error@-2 {{initializer for variable 'x' with type 'auto' is empty}}
     //   expected-note@#cwg1346-f {{in instantiation of function template specialization 'cwg1346::f<>' requested here}}
   }
-  template void f(); // #cwg1346-f
+  template void f(); // #cwg1346-f /*% error */
 
 #if __cplusplus >= 201402L
   void init_capture() {
@@ -676,14 +676,14 @@ namespace cwg1391 { // cwg1391: partial
   void test_b() {
     b(0, 0); // ok, deduction fails prior to forming a conversion sequence and instantiating C<int>
     // FIXME: The "while substituting" note should point at the overload candidate.
-    b<int>(0, 0); // #cwg1391-b
+    b<int>(0, 0); // #cwg1391-b /*% error */
   }
 
   template<typename T> struct Id { typedef T type; };
   template<typename T> void c(T, typename Id<C<T> >::type);
   void test_c() {
     // Implicit conversion sequences for dependent types are checked later.
-    c(0.0, 0); // #cwg1391-c
+    c(0.0, 0); // #cwg1391-c /*% error */
   }
 
   namespace partial_ordering {

@@ -2241,7 +2241,7 @@ namespace BadDefaultInit {
 
   struct A { // expected-error {{default member initializer for 'k' needed within definition of enclosing class}}
     int k = // expected-note {{default member initializer declared here}}
-        X<A().k>::n; // expected-note {{in evaluation of exception specification for 'BadDefaultInit::A::A' needed here}}
+        X<A().k>::n; // expected-note {{in evaluation of exception specification for 'BadDefaultInit::A::A' needed here}} /*% error */
   };
 
   struct B {
@@ -2529,7 +2529,7 @@ namespace array_size {
   }
   void g(array<3> a) {
     f1(a);
-    f2(a); // cxx11_20-note {{in instantiation of function template}}
+    f2(a); // cxx11_20-note {{in instantiation of function template}} /*% error */
     f3(a);
   }
 
@@ -2538,7 +2538,7 @@ namespace array_size {
   };
   void h(array_nonstatic<3> a) {
     f1(a);
-    f2(a); // cxx11_20-note {{instantiation of}}
+    f2(a); // cxx11_20-note {{instantiation of}} /*% error */
   }
   //static_assert(f2(array_size::array<3>{}));
 }
@@ -2755,3 +2755,4 @@ namespace GH111378 {
     auto &&L = [&]() { return b; };
   }
 }
+/*% error elsewhere */

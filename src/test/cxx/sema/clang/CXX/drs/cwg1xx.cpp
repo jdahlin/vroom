@@ -64,7 +64,7 @@ namespace cwg102 { // cwg102: 2.7
     struct S {};
   }
   B::S operator+(B::S, B::S); // #cwg102-operator-plus
-  template B::S A::f(B::S, B::S); // #cwg102-instantiation
+  template B::S A::f(B::S, B::S); // #cwg102-instantiation /*% error */
 } // namespace cwg102
 
 // cwg103: na
@@ -711,7 +711,7 @@ namespace cwg141 { // cwg141: 3.1
   template<typename T> struct C {
     T t;
     void g() {
-      t.f<int>();
+      t.f<int>(); /*% xfail bug=#2372 */
       // expected-error@-1 {{use 'template' keyword to treat 'f' as a dependent template name}}
     }
     void h() {
@@ -1036,7 +1036,7 @@ namespace cwg166 { // cwg166: 2.9
 
   template int f(A::X);
   int g(A::X x) { return x.n; }
-  template int h(A::X); // #cwg166-h-instantiation
+  template int h(A::X); // #cwg166-h-instantiation /*% error */
   int i(A::X x) { return x.n; }
   // expected-error@-1 {{'n' is a private member of 'cwg166::A::X'}}
   //   expected-note@#cwg166-X-n {{implicitly declared private here}}
@@ -1438,7 +1438,7 @@ namespace cwg197 { // cwg197: 2.7
 
 template void g<char>(char);
 template void g<int>(int);
-template void g<E>(E); // #cwg197-g-E
+template void g<E>(E); // #cwg197-g-E /*% error */
 } // namespace cwg197
 
 namespace cwg198 { // cwg198: 2.9

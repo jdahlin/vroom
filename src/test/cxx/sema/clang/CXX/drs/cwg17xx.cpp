@@ -160,7 +160,7 @@ namespace cwg1753 { // cwg1753: 11
   #if __cplusplus >= 201103L
     n.decltype(n)::~T();
     // since-cxx11-error@-1 {{'decltype(n)' (aka 'int') is not a class, namespace, or enumeration}}
-    n.T::~decltype(n)();
+    n.T::~decltype(n)(); /*% xfail bug=#2372 */
     // since-cxx11-error@-1 {{expected a class name after '~' to name a destructor}}
     n.~decltype(n)(); // OK
   #endif

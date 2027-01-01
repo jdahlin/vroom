@@ -161,7 +161,7 @@ namespace Templates {
   template <typename T> auto instantiate() { T::error; } // expected-error {{has no members}} \
     // expected-note {{candidate template ignored: could not match 'auto ()' against 'void ()'}}
   extern template auto instantiate<int>(); // ok
-  int k = instantiate<int>(); // expected-note {{in instantiation of}}
+  int k = instantiate<int>(); // expected-note {{in instantiation of}} /*% error */
   template<> auto instantiate<char>() {} // ok
   template<> void instantiate<double>() {} // expected-error {{no function template matches}}
 
@@ -482,13 +482,13 @@ namespace CurrentInstantiation {
     int g() { return f(); } // expected-error {{cannot be used before it is defined}}
  #else
     auto f();
-    int g() { return f(); }
+    int g() { return f(); } /*% error run=2 */
  #endif
   };
  #ifndef DELAYED_TEMPLATE_PARSING
-  template int U<int>::g(); // expected-note {{in instantiation of}}
+  template int U<int>::g(); // expected-note {{in instantiation of}} /*% error run=1 */
  #else
-  template int U<int>::g();
+  template int U<int>::g(); /*% error run=2 */
  #endif
   template<typename T> auto U<T>::f() { return T(); }
   template int U<short>::g(); // ok
@@ -533,7 +533,7 @@ extern "C" int puts(const char *s);
 template <typename T>
 auto foo(T x) -> decltype(x) {
 #ifdef DELAYED_TEMPLATE_PARSING
-  ::rnk::bar();
+  ::rnk::bar(); /*% error run=2 */
 #endif
   return x;
 }
@@ -694,7 +694,7 @@ auto parseMulExpr3(T node) { // expected-note {{declared here}}
 void foo() {
   parseMulExpr(new Node{});
   parseMulExpr2(new Node{});
-  parseMulExpr3(new Node{}); // expected-note {{in instantiation}}
+  parseMulExpr3(new Node{}); // expected-note {{in instantiation}} /*% error */
 }
 
 auto f(auto x) { // cxx14-warning {{'auto' parameters are a C++20 extension}}

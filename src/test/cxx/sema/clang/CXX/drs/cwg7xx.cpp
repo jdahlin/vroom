@@ -208,10 +208,10 @@ namespace cwg727 { // cwg727: partial
     D<int>::C<int>();
     di.f<int>();
     D<int>::C<int*>();
-    D<int>::C<float>();  // #cwg727-C-float
+    D<int>::C<float>();  // #cwg727-C-float /*% error */
   }
 
-  template void D<int>::f<float>();  // #cwg727-f-float
+  template void D<int>::f<float>();  // #cwg727-f-float /*% error */
 
 #if __cplusplus >= 201402L
   template<typename>
@@ -225,7 +225,7 @@ namespace cwg727 { // cwg727: partial
   void e() {
     int a = E<int>::N<int>;
     int b = E<int>::N<int*>;
-    int c = E<int>::N<float>; // #cwg727-N-float
+    int c = E<int>::N<float>; // #cwg727-N-float /*% error */
   }
 #endif
 
@@ -340,7 +340,7 @@ namespace cwg727 { // cwg727: partial
     //   cxx98-11-note@#cwg727-Collision-int-int {{in instantiation of template class 'cwg727::Collision<int, int>' requested here}}
     //   expected-note@#cwg727-S2-T {{previous definition is here}}
   };
-  Collision<int, int> c; // #cwg727-Collision-int-int
+  Collision<int, int> c; // #cwg727-Collision-int-int /*% error */
 } // namespace cwg727
 
 namespace cwg730 { // cwg730: 2.7

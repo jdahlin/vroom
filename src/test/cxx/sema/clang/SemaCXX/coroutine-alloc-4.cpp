@@ -35,7 +35,7 @@ struct task2 {
 };
 
 // no diagnostic expected
-task2 f1() {
+task2 f1() { /*% error */
     co_return 43;
 }
 
@@ -69,7 +69,7 @@ struct task4 {
 };
 
 // no diagnostic expected
-task4 f3(int, double, int) {
+task4 f3(int, double, int) { /*% error */
     co_return 43;
 }
 
@@ -111,6 +111,6 @@ task6 f5() { // expected-error 1+{{unable to find '::operator new(size_t, align_
 
 void *operator new(std::size_t, std::align_val_t, std::nothrow_t) noexcept;
 
-task6 f6() {
+task6 f6() { /*% error */
     co_return 43;
 }

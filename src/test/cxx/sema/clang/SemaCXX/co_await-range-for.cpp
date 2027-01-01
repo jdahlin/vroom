@@ -83,7 +83,7 @@ ForLoopAwaiterBadBeginTransform bad_begin_template(Dummy) {
   // expected-error@-1 {{call to deleted member function 'await_transform'}}
   // expected-note@-2 {{'await_transform' implicitly required by 'co_await' here}}
 }
-template ForLoopAwaiterBadBeginTransform bad_begin_template(int); // expected-note {{requested here}}
+template ForLoopAwaiterBadBeginTransform bad_begin_template(int); // expected-note {{requested here}} /*% error */
 
 template <class Iter>
 Awaiter<Iter> operator co_await(CoawaitTag<Iter, true>) = delete;
@@ -118,7 +118,7 @@ ForLoopAwaiterBadIncTransform bad_inc_transform_template(Dummy) {
   // expected-error@-1 {{overload resolution selected deleted operator 'co_await'}}
   // expected-note@-2 {{in implicit call to 'operator++' for iterator of type 'Iter<long>'}}
 }
-template ForLoopAwaiterBadIncTransform bad_inc_transform_template(long); // expected-note {{requested here}}
+template ForLoopAwaiterBadIncTransform bad_inc_transform_template(long); // expected-note {{requested here}} /*% error */
 
 // Ensure we mark and check the function as a coroutine even if it's
 // never instantiated.
@@ -152,7 +152,7 @@ ForLoopAwaiterCoawaitLookup test_coawait_lookup(T) {
   for co_await(auto i : R) {} // expected-warning {{'for co_await' belongs to CoroutineTS instead of C++20, which is deprecated}}
   // expected-error@-1 {{no member named 'await_ready' in 'CoawaitTag<Iter<int>>'}}
 }
-template ForLoopAwaiterCoawaitLookup test_coawait_lookup(int); // expected-note {{requested here}}
+template ForLoopAwaiterCoawaitLookup test_coawait_lookup(int); // expected-note {{requested here}} /*% error */
 
 // FIXME: This test should fail as well since the newly declared operator co_await
 // should not be found by lookup.

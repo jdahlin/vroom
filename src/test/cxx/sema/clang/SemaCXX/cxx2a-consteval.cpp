@@ -684,7 +684,7 @@ struct derp {
   derp(int); // expected-note {{declared here}}
   consteval operator int() const { return 5; }
 };
-Bar<derp> a; // expected-note {{in instantiation of member function 'issue_55601::Bar<issue_55601::derp>::Bar' requested here}}
+Bar<derp> a; // expected-note {{in instantiation of member function 'issue_55601::Bar<issue_55601::derp>::Bar' requested here}} /*% error */
 
 struct constantDerp {
   // Can be used in a constant expression.
@@ -1199,7 +1199,7 @@ struct T {
                                              // expected-error {{cannot initialize a parameter of type 'int' with an rvalue of type 'char *'}}
 };
 
-template class T<char*>; // expected-note {{in instantiation}}
+template class T<char*>; // expected-note {{in instantiation}} /*% error */
 
 }
 

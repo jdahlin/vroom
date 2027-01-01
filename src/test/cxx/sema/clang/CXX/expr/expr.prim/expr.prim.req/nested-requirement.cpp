@@ -197,5 +197,5 @@ template <typename U> auto foo() {
 }
 
 auto baz = foo<int>();
-int qux = baz(S{}); // expected-note {{in instantiation of function template specialization 'GH213575::foo()::(lambda)::operator()<GH213575::S>' requested here}}
+int qux = baz(S{}); // expected-note {{in instantiation of function template specialization 'GH213575::foo()::(lambda)::operator()<GH213575::S>' requested here}} /*% error */
 }

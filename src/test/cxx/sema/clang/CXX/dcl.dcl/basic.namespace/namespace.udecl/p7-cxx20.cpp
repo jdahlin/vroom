@@ -148,7 +148,7 @@ struct DER : TPL<int> {
 #endif
 };
 
-DER<float> x; // expected-note{{requested here}}
+DER<float> x; // expected-note{{requested here}} /*% error */
 DER<int> y;
 #if __cplusplus < 202002L
 // expected-note@-2{{requested here}}
@@ -188,7 +188,7 @@ template <unsigned I> struct Fido {
   using Quux<I, I>::Q::nothing; // expected-error{{implicit instantiation of undefined}}
 };
 
-Fido<2> a; // expected-note{{in instantiation}}
+Fido<2> a; // expected-note{{in instantiation}} /*% error */
 
 } // namespace Six
 

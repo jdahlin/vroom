@@ -9,8 +9,8 @@
 // RUN: %clang_cc1 -std=c++2c -verify=expected,cxx26 %s "-DNEW=::operator new" "-DDELETE=::operator delete" -fexperimental-new-constant-interpreter
 
 constexpr bool alloc_from_user_code() {
-  void *p = NEW(sizeof(int)); // expected-note {{cannot allocate untyped memory in a constant expression; use 'std::allocator<T>::allocate'}}
-  DELETE(p);
+  void *p = NEW(sizeof(int)); // expected-note {{cannot allocate untyped memory in a constant expression; use 'std::allocator<T>::allocate'}} /*% error run=2 */
+  DELETE(p); /*% error run=2 */
   return true;
 }
 static_assert(alloc_from_user_code()); // expected-error {{constant expression}} expected-note {{in call}}
@@ -19,10 +19,10 @@ namespace std {
   using size_t = decltype(sizeof(0));
   template<typename T> struct allocator {
     constexpr T *allocate(size_t N) {
-      return (T*)NEW(sizeof(T) * N);
+      return (T*)NEW(sizeof(T) * N); /*% error run=2 */
     }
     constexpr void deallocate(void *p) {
-      DELETE(p); // #dealloc expected-note 2{{'std::allocator<...>::deallocate' used to delete pointer to object allocated with 'new'}}
+      DELETE(p); // #dealloc expected-note 2{{'std::allocator<...>::deallocate' used to delete pointer to object allocated with 'new'}} /*% error run=2 */
     }
   };
 }
@@ -33,23 +33,23 @@ constexpr bool alloc_via_std_allocator() {
   alloc.deallocate(p);
   return true;
 }
-static_assert(alloc_via_std_allocator());
+static_assert(alloc_via_std_allocator()); /*% error run=2 */
 
 template<> struct std::allocator<void()> {
-  constexpr void *allocate() { return NEW(8); } // expected-note {{cannot allocate memory of function type 'void ()'}}
+  constexpr void *allocate() { return NEW(8); } // expected-note {{cannot allocate memory of function type 'void ()'}} /*% error run=2 */
 };
 constexpr void *fn = std::allocator<void()>().allocate(); // expected-error {{constant expression}} expected-note {{in call}}
 
 struct Incomplete;
 template<> struct std::allocator<Incomplete> {
-  constexpr void *allocate() { return NEW(8); } // expected-note {{cannot allocate memory of incomplete type 'Incomplete'}}
+  constexpr void *allocate() { return NEW(8); } // expected-note {{cannot allocate memory of incomplete type 'Incomplete'}} /*% error run=2 */
 };
 constexpr void *incomplete = std::allocator<Incomplete>().allocate(); // expected-error {{constant expression}} expected-note {{in call}}
 
 struct WrongSize { char x[5]; };
 static_assert(sizeof(WrongSize) == 5);
 template<> struct std::allocator<WrongSize> {
-  constexpr void *allocate() { return NEW(7); } // expected-note {{allocated size 7 is not a multiple of size 5 of element type 'WrongSize'}}
+  constexpr void *allocate() { return NEW(7); } // expected-note {{allocated size 7 is not a multiple of size 5 of element type 'WrongSize'}} /*% error run=2 */
 };
 constexpr void *wrong_size = std::allocator<WrongSize>().allocate(); // expected-error {{constant expression}} expected-note {{in call}}
 
@@ -83,7 +83,7 @@ static_assert(mismatched(0, 2)); // expected-error {{constant expression}} expec
 static_assert(mismatched(1, 2)); // expected-error {{constant expression}} expected-note {{in call}}
 static_assert(mismatched(2, 0)); // expected-error {{constant expression}} expected-note {{in call}}
 static_assert(mismatched(2, 1)); // expected-error {{constant expression}} expected-note {{in call}}
-static_assert(mismatched(2, 2));
+static_assert(mismatched(2, 2)); /*% error run=2 */
 
 constexpr int *escape = std::allocator<int>().allocate(3); // expected-error {{constant expression}} expected-note {{pointer to subobject of heap-allocated}} \
                                                            // expected-note {{heap allocation performed here}}
@@ -131,7 +131,7 @@ constexpr bool call_std_construct_at() {
   std::allocator<int>().deallocate(p);
   return good;
 }
-static_assert(call_std_construct_at());
+static_assert(call_std_construct_at()); /*% error run=2 */
 
 constexpr bool bad_construct_at_type() {
   int a;
@@ -223,7 +223,7 @@ namespace PR48606 {
     alloc.deallocate(p);
     return true;
   }
-  static_assert(h());
+  static_assert(h()); /*% error run=2 */
 }
 
 namespace GH62462 {

@@ -99,15 +99,15 @@ void test_invalid_type() {
 }
 
 void test_basic_errors() {
-  test_invalid_type<float>();
+  test_invalid_type<float>(); /*% error */
   // expected-note@-1 {{in instantiation of function template specialization 'test_invalid_type<float>' requested here}}
   // expected-error@#invalid_type_use {{1st argument must be a scalar integer type (was 'float')}}
   
-  test_invalid_type<double>(); 
+  test_invalid_type<double>(); /*% error */
   // expected-note@-1 {{in instantiation of function template specialization 'test_invalid_type<double>' requested here}}
   // expected-error@#invalid_type_use {{1st argument must be a scalar integer type (was 'double')}}
 
-  test_invalid_type<void*>(); 
+  test_invalid_type<void*>(); /*% error */
   // expected-note@-1 {{in instantiation of function template specialization 'test_invalid_type<void *>' requested here}}
   // expected-error@#invalid_type_use {{1st argument must be a scalar integer type (was 'void *')}}
 }
@@ -134,13 +134,13 @@ void test_lambda_errors() {
     return __builtin_bswapg(x); // #lambda_use
   };
   
-  lambda(1.0f);
+  lambda(1.0f); /*% error */
   // expected-error@#lambda_use {{1st argument must be a scalar integer type (was 'float')}}
   // expected-note@-2 {{in instantiation of function template specialization 'test_lambda_errors()::(lambda)::operator()<float>' requested here}}
-  lambda(1.0l);
+  lambda(1.0l); /*% error */
   // expected-error@#lambda_use {{1st argument must be a scalar integer type (was 'long double')}}
   // expected-note@-2 {{in instantiation of function template specialization 'test_lambda_errors()::(lambda)::operator()<long double>' requested here}}
-  lambda("hello");
+  lambda("hello"); /*% error */
   // expected-error@#lambda_use {{1st argument must be a scalar integer type (was 'const char *')}}
   // expected-note@-2 {{in instantiation of function template specialization 'test_lambda_errors()::(lambda)::operator()<const char *>' requested here}}
 }
@@ -149,11 +149,11 @@ template <class... Args> void test_variadic_template_argument_count(Args... args
    int result = __builtin_bswapg(args...); // #arg_use
 }
 void test_variadic_template_args() {
-  test_variadic_template_argument_count();
+  test_variadic_template_argument_count(); /*% error */
   // expected-error@#arg_use {{too few arguments to function call, expected 1, have 0}}
 	// expected-note@-2 {{in instantiation of function template specialization 'test_variadic_template_argument_count<>' requested here}}
   test_variadic_template_argument_count(1);
-  test_variadic_template_argument_count(1, 2);
+  test_variadic_template_argument_count(1, 2); /*% error */
   // expected-error@#arg_use {{too many arguments to function call, expected 1, have 2}}
 	// expected-note@-2 {{in instantiation of function template specialization 'test_variadic_template_argument_count<int, int>' requested here}}
 }
@@ -231,3 +231,4 @@ void test_bitint() {
   static_assert(__builtin_bswapg((_BitInt(4))0x7) == (_BitInt(4))0x7, "");
   // expected-error@-1 {{_BitInt type '_BitInt(4)' (4 bits) must be a multiple of 16 bits for byte swapping}}
 }
+//% run -std=c++20

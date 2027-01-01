@@ -105,7 +105,7 @@ struct constexpr_value {
 
 template <auto v> constexpr static inline auto c_ = constexpr_value<v>{};
 // expected-note@-1 {{in instantiation of template}}
-auto k = c_<1>; // expected-note {{in instantiation of variable}}
+auto k = c_<1>; // expected-note {{in instantiation of variable}} /*% error */
 
 }
 
@@ -117,7 +117,7 @@ namespace GH207565 {
 };
 
 template struct S<>;
-template struct S<1>; // expected-note {{in instantiation}}
+template struct S<1>; // expected-note {{in instantiation}} /*% error */
 
 }
 

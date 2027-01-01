@@ -29,17 +29,17 @@ concept is_destructurable = requires {
 static_assert(__builtin_structured_binding_size(S0) == 0);
 static_assert(__is_same_as(decltype(__builtin_structured_binding_size(S0)), decltype(sizeof(void*))));
 
-static_assert(__builtin_structured_binding_size(S1) == 0);
+static_assert(__builtin_structured_binding_size(S1) == 0); /*% error */
 // expected-error@-1 {{static assertion failed due to requirement '__builtin_structured_binding_size(S1) == 0'}} \
 // expected-note@-1 {{expression evaluates to '1 == 0'}}
 static_assert(__builtin_structured_binding_size(S1) == 1);
 static_assert(__builtin_structured_binding_size(S2) == 2);
 static_assert(__builtin_structured_binding_size(S3) == 3);
 static_assert(__builtin_structured_binding_size(S4) == 2);
-static_assert(__builtin_structured_binding_size(S5) == 2);
+static_assert(__builtin_structured_binding_size(S5) == 2); /*% error */
 // expected-error@-1 {{static assertion failed due to requirement '__builtin_structured_binding_size(S5) == 2'}} \
 // expected-note@-1 {{expression evaluates to '1 == 2'}}
-static_assert(__builtin_structured_binding_size(S6) == 2);
+static_assert(__builtin_structured_binding_size(S6) == 2); /*% error */
 // expected-error@-1 {{cannot bind class type 'S6' because it has an anonymous union member}} \
 // expected-error@-1 {{type 'S6' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}} \
@@ -48,15 +48,15 @@ static_assert(__builtin_structured_binding_size(S7) == 1);
 
 
 static_assert(__builtin_structured_binding_size(SD) == 1);
-static_assert(__builtin_structured_binding_size(SE1) == 1);
+static_assert(__builtin_structured_binding_size(SE1) == 1); /*% error */
 // expected-error@-1 {{cannot bind class type 'SE1': both it and its base class 'S1' have non-static data members}} \
 // expected-error@-1 {{type 'SE1' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
 
-static_assert(__builtin_structured_binding_size(U1) == 0);
+static_assert(__builtin_structured_binding_size(U1) == 0); /*% error */
 // expected-error@-1 {{type 'U1' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
-static_assert(__builtin_structured_binding_size(U2) == 0);
+static_assert(__builtin_structured_binding_size(U2) == 0); /*% error */
 // expected-error@-1 {{type 'U2' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
 
@@ -74,7 +74,7 @@ static_assert(__builtin_structured_binding_size(decltype(__builtin_complex(0., 0
 
 
 int VLASize; // expected-note {{declared here}}
-static_assert(__builtin_structured_binding_size(int[VLASize]) == 42);
+static_assert(__builtin_structured_binding_size(int[VLASize]) == 42); /*% error */
 // expected-error@-1 {{type 'int[VLASize]' cannot be bound}} \
 // expected-warning@-1 {{variable length arrays in C++ are a Clang extension}} \
 // expected-note@-1 {{read of non-const variable 'VLASize' is not allowed in a constant expression}} \
@@ -82,11 +82,11 @@ static_assert(__builtin_structured_binding_size(int[VLASize]) == 42);
 
 
 struct Incomplete; // expected-note {{forward declaration of 'Incomplete'}}
-static_assert(__builtin_structured_binding_size(Incomplete) == 1);
+static_assert(__builtin_structured_binding_size(Incomplete) == 1); /*% error */
 // expected-error@-1 {{incomplete type 'Incomplete' where a complete type is required}} \
 // expected-error@-1 {{type 'Incomplete' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
-static_assert(__builtin_structured_binding_size(Incomplete[]) == 1);
+static_assert(__builtin_structured_binding_size(Incomplete[]) == 1); /*% error */
 // expected-error@-1 {{type 'Incomplete[]' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
 static_assert(__builtin_structured_binding_size(Incomplete[0]) == 0);
@@ -94,14 +94,14 @@ static_assert(__builtin_structured_binding_size(Incomplete[1]) == 1);
 static_assert(__builtin_structured_binding_size(Incomplete[42]) == 42);
 
 
-static_assert(__builtin_structured_binding_size(P1) == 0);
+static_assert(__builtin_structured_binding_size(P1) == 0); /*% error */
 // expected-error@-1 {{static assertion failed due to requirement '__builtin_structured_binding_size(P1) == 0'}} \
 // expected-note@-1 {{expression evaluates to '1 == 0'}} \
 // expected-error@-1 {{cannot bind private member 'a' of 'P1}} \
 // expected-note@#note-private {{implicitly declared private here}}
 
 
-void func(int array[14], int x = __builtin_structured_binding_size(decltype(array)));
+void func(int array[14], int x = __builtin_structured_binding_size(decltype(array))); /*% error */
 //expected-error@-1 {{type 'decltype(array)' (aka 'int *') cannot be bound}}
 
 struct SM {
@@ -109,12 +109,12 @@ struct SM {
     static_assert(__builtin_structured_binding_size(decltype(array)) == 14);
 };
 
-template <typename Ty, int N = __builtin_structured_binding_size(Ty)> // #tpl-1
+template <typename Ty, int N = __builtin_structured_binding_size(Ty)> // #tpl-1 /*% error */
 struct T {
     static constexpr int value = N;
 };
 
-T<int> t1;
+T<int> t1; /*% error */
 // expected-error@#tpl-1 {{type 'int' cannot be bound}} \
 // expected-error@#tpl-1 {{non-type template argument is not a constant expression}} \
 // expected-note@-1 {{in instantiation of default argument for 'T<int>' required here}} \
@@ -182,7 +182,7 @@ static_assert(!is_destructurable<T0&>);
 
 static_assert(__builtin_structured_binding_size(T1) == 1);
 static_assert(__builtin_structured_binding_size(T42) == 42);
-static_assert(__builtin_structured_binding_size(TSizeError) == 42);
+static_assert(__builtin_structured_binding_size(TSizeError) == 42); /*% error */
 // expected-error@-1 {{cannot bind this type; 'std::tuple_size<TSizeError>::value' is not a valid integral constant expression}} \
 // expected-error@-1 {{type 'TSizeError' cannot be bound}} \
 // expected-error@-1 {{static assertion expression is not an integral constant expression}}
@@ -193,7 +193,7 @@ static_assert(!is_destructurable<TSizeError>);
 struct S {
   int x;
   int y;
-  static_assert(__builtin_structured_binding_size(S) == 2);
+  static_assert(__builtin_structured_binding_size(S) == 2); /*% error */
   //expected-error@-1 {{incomplete type 'S' where a complete type is required}} \
   // expected-error@-1 {{type 'S' cannot be bound}} \
   // expected-error@-1 {{static assertion expression is not an integral constant expression}} \
@@ -211,22 +211,22 @@ template <typename T>
 requires (__builtin_structured_binding_size(T) >=2)
 consteval auto tag_of_impl(T& t) {
     auto && [tag, ..._] = t;
-    return type_identity<decltype(auto(tag))>{};
+    return type_identity<decltype(auto(tag))>{}; /*% error */
 }
 
 template <typename T>
 requires (__builtin_structured_binding_size(T) >=2) // #tag-of-constr
-using tag_of_t = decltype(tag_of_impl(declval<T&>()))::type;
+using tag_of_t = decltype(tag_of_impl(declval<T&>()))::type; /*% error */
 
-static_assert(__is_same_as(tag_of_t<S2>, int));
-static_assert(__is_same_as(tag_of_t<S3>, double));
+static_assert(__is_same_as(tag_of_t<S2>, int)); /*% error */
+static_assert(__is_same_as(tag_of_t<S3>, double)); /*% error */
 
 
-static_assert(__is_same_as(tag_of_t<S1>, int));
+static_assert(__is_same_as(tag_of_t<S1>, int)); /*% error */
 // expected-error@-1 {{constraints not satisfied for alias template 'tag_of_t' [with T = S1]}} \
 // expected-note@#tag-of-constr {{because '__builtin_structured_binding_size(S1) >= 2' (1 >= 2) evaluated to false}}
 
-static_assert(__is_same_as(tag_of_t<int>, int)); // error
+static_assert(__is_same_as(tag_of_t<int>, int)); // error /*% error */
 // expected-error@-1 {{constraints not satisfied for alias template 'tag_of_t' [with T = int]}}
 // expected-note@#tag-of-constr {{because substituted constraint expression is ill-formed: type 'int' cannot be bound}}
 
@@ -234,7 +234,7 @@ struct MinusOne;
 template <> struct ::std::tuple_size<MinusOne> {
   static constexpr int value = -1;
 };
-int minus_one = __builtin_structured_binding_size(MinusOne);
+int minus_one = __builtin_structured_binding_size(MinusOne); /*% error */
 // expected-error@-1 {{cannot bind this type; 'std::tuple_size<MinusOne>::value' is not a valid size: -1}}
 // expected-error@-2 {{type 'MinusOne' cannot be bound}}
 
@@ -242,6 +242,7 @@ struct UintMax;
 template <> struct ::std::tuple_size<UintMax> {
   static constexpr unsigned value = -1;
 };
-int uint_max = __builtin_structured_binding_size(UintMax);
+int uint_max = __builtin_structured_binding_size(UintMax); /*% error */
 // expected-error@-1 {{cannot bind this type; 'std::tuple_size<UintMax>::value' is not a valid size: 4294967295}}
 // expected-error@-2 {{type 'UintMax' cannot be bound}}
+//% run -std=c++20

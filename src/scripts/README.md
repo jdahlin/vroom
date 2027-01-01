@@ -7,7 +7,7 @@ Most tests are suites and checks of `vtest` (`../bin/vtest/`), listed in `../tes
 | `vcc-ctests.py`, `ctests_lib.py`, `test-vcc-ctests.py` | the C test runner and its tests |
 | `vcc-diff.py`, `vcc-sema.py` | preprocessor and front-end comparison with clang |
 | `vcc-builtins.py`, `vcc-f80.sh`, `vlink-macho.py` | builtin tables, x87 folding, the Mach-O linker |
-| `cxx-pp.py`, `cxx-parse.py`, `sema-oracle.py`, `cxx-spec.py`, `itanium-abi.py`, `clangdiag.py` | C++ front end comparisons and reference material |
+| `cxx-pp.py`, `cxx-parse.py`, `cxx-spec.py`, `itanium-abi.py`, `clangdiag.py` | C++ front end comparisons and reference material |
 | `kbuild.py`, `boot-test.py` | build and boot the Linux kernel |
 | `msvc-*` | the MSVC target, on a Windows VM |
 | `fetch-testsuites.sh` | external suites, into `work/testsuites` |

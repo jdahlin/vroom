@@ -28,4 +28,4 @@ struct DPtr {
 int test(D d, DPtr dptr) {
  return d->*dptr;
 }
-
+//% run -std=c++20

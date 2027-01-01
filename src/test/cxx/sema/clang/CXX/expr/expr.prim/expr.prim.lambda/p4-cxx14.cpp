@@ -48,7 +48,7 @@ int test_multiple_returns()  {
         return 5; //expected-error{{deduced as 'int' here}}
     };
     M(3); // OK
-    M('a'); //expected-note{{in instantiation of}}
+    M('a'); //expected-note{{in instantiation of}} /*% error */
   return 0;
 }
 int test_no_parameter_list()

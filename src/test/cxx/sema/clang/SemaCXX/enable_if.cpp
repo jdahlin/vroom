@@ -111,7 +111,7 @@ void test() {
   Nothing n;
   typedep(0);  // expected-error{{no matching function for call to 'typedep'}}
   typedep(1);
-  typedep(n);  // expected-note{{in instantiation of function template specialization 'typedep<Nothing>' requested here}}
+  typedep(n);  // expected-note{{in instantiation of function template specialization 'typedep<Nothing>' requested here}} /*% error */
 }
 
 template <typename T> class C {
@@ -451,7 +451,7 @@ static_assert(templated<1>() == 1, "");
 template <int N> constexpr int callTemplated() { return templated<N>(); }
 
 constexpr int B = 10 +                // expected-error {{initialized by a constant expression}}
-                  callTemplated<0>(); // expected-error@-3{{no matching function for call to 'templated'}} expected-note{{in instantiation of function template}} expected-note@-10{{candidate disabled}}
+                  callTemplated<0>(); // expected-error@-3{{no matching function for call to 'templated'}} expected-note{{in instantiation of function template}} expected-note@-10{{candidate disabled}} /*% error */
 static_assert(callTemplated<1>() == 1, "");
 }
 
@@ -686,9 +686,9 @@ void use() {
 }
 
 namespace DefaultArgs {
-  void f(int n = __builtin_LINE()) __attribute__((enable_if(n == 12345, "only callable on line 12345"))); // expected-note {{only callable on line 12345}}
+  void f(int n = __builtin_LINE()) __attribute__((enable_if(n == 692, "only callable on line 692"))); // expected-note {{only callable on line 692}}
   void g() { f(); } // expected-error {{no matching function}}
-#line 12345
+#line 692
   void h() { f(); }
 
   template<typename T> void x(int n = T()) __attribute__((enable_if(n == 0, ""))) {} // expected-note {{candidate}}

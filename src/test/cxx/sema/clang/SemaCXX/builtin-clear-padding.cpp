@@ -96,3 +96,4 @@ void testVLA(WithVLA* w1, WithVLA2* w2, WithVLA3* w3) {
   __builtin_clear_padding(w2); // expected-error {{'WithVLA2' has flexible array member, which is unsupported by __builtin_clear_padding}}
   __builtin_clear_padding(w3); // expected-error {{'WithVLA3' has flexible array member, which is unsupported by __builtin_clear_padding}}
 }
+//% run -std=c++20

@@ -16,7 +16,7 @@ void take_by_ref(auto &...args) {
 
 void foo() {
   X x;
-  take_by_copy(x); // expected-note {{in instantiation of function template specialization}}
+  take_by_copy(x); // expected-note {{in instantiation of function template specialization}} /*% error */
   take_by_ref(x);
 }
 }

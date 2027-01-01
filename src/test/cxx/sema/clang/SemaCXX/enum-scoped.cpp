@@ -80,7 +80,7 @@ struct X {
   };
 };
 
-X<bool> X2; // expected-note{{in instantiation of template}}
+X<bool> X2; // expected-note{{in instantiation of template}} /*% error */
 
 enum Incomplete1; // expected-error{{C++ forbids forward references}}
 
@@ -250,7 +250,7 @@ namespace test9 {
   // The implicit instantiation of S<short> causes the implicit instantiation of
   // all declarations of member enumerations, so is ill-formed, even though we
   // never instantiate the definitions of S<short>::ET nor S<short>::Eint.
-  S<short> s; // expected-note {{in instantiation of}}
+  S<short> s; // expected-note {{in instantiation of}} /*% error */
 }
 
 namespace test10 {
@@ -263,7 +263,7 @@ namespace test10 {
     return x;
   }
   int k = f<int>();
-  int l = f<short>(); // expected-note {{here}}
+  int l = f<short>(); // expected-note {{here}} /*% error */
 
   template<typename T> int g() {
     enum class E : int;
@@ -274,7 +274,7 @@ namespace test10 {
     return (int)x;
   }
   int m = g<int>();
-  int n = g<short>(); // expected-note {{here}}
+  int n = g<short>(); // expected-note {{here}} /*% error */
 }
 
 namespace pr13128 {
@@ -363,9 +363,9 @@ struct S {
 };
 
 // Okay, was previously rejected. The underlying type is int.
-S<_Atomic(int)> s; // expected-warning {{'_Atomic' is a C11 extension}}
+S<_Atomic(int)> s; // expected-warning {{'_Atomic' is a C11 extension}} /*% error */
                    // expected-note@-1 {{in instantiation of template class 'GH147736::S<_Atomic(int)>' requested here}}
-static_assert(__is_same(__underlying_type(S<_Atomic(long long)>::OhBoy), long long), ""); // expected-warning {{'_Atomic' is a C11 extension}}
+static_assert(__is_same(__underlying_type(S<_Atomic(long long)>::OhBoy), long long), ""); // expected-warning {{'_Atomic' is a C11 extension}} /*% error */
                                                                                           // expected-note@-1 {{in instantiation of template class 'GH147736::S<_Atomic(long long)>' requested here}}
 }
 

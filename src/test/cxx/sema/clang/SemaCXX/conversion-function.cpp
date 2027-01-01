@@ -193,7 +193,7 @@ namespace source_locations {
     () const;
   };
 
-  E2<int&> e2i; // expected-note{{in instantiation}}
+  E2<int&> e2i; // expected-note{{in instantiation}} /*% error */
 }
 
 namespace crazy_declarators {
@@ -482,12 +482,12 @@ namespace GH218261 {
     }
 
     template <>
-    constexpr operator int() const { /*% differs why=the test is newer than clang 23, which takes the specialization of a conversion function template for one of another type */
+    constexpr operator int() const {
       return 4;
     }
   };
 
-  static_assert(S().operator int() == 4, ""); /*% differs why=the test is newer than clang 23, which takes the specialization of a conversion function template for one of another type */
+  static_assert(S().operator int() == 4, "");
 }
 #endif
 
