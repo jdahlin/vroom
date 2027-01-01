@@ -14,7 +14,7 @@ adopted, adjusted, or replaced by a routine that C++ has too.
 | 2b | C's files in the C++ side's style, before more is replaced (section "Style") | done |
 | 3 | C's routines replaced by common ones (table "Left") | attributes, feature queries, warning groups, literals and complex constants done |
 | 4 | One set of options and one way to report a diagnostic (section "Options and diagnostics") | done |
-| 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator | to do |
+| 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator (section "What the code generator asks of C") | designed |
 
 ## Style
 
@@ -206,6 +206,63 @@ Two things stay apart, each for a reason:
 
 An option that both languages obey is in `cc::Options`, `pp::Opts` or
 `diag::Options`; `cplusplus::FrontEndOptions` has what only C++ has.
+
+## What the code generator asks of C
+
+The design of step 5.  Nothing of it is written yet.
+
+Today the code generator is above the module `cc`, and `cc` is all of C: 40,500 lines
+of parser and analysis.  So C cannot be in `cplusplus`, which is above the code
+generator, and C++ and Rust open a C parser's context for each unit, to have
+somewhere to put their types and symbols.  What the code generator takes is three
+things, which have nothing to do with each other:
+
+| What | Who makes it | Who reads it |
+|---|---|---|
+| The unit: types, records, symbols, attributes, data, assembly, options | C, C++, Rust | all of `codegen/` and `arch/` |
+| The tree: `Node`, `AstNodeKind` | C; C++ and Rust in two places (U1) | the walker, `opt/`, `prepass.cpp`, 30 files in all |
+| Answers about the tree: constant evaluation first | C | 46 calls of `eval`, five calls of four others |
+
+**The unit becomes a module of its own, `unit`, below the code generator and every front
+end.**  The tree stays C's.  The code generator gets its answers through a table of
+functions that C fills in, as `translation_unit_run` is given the generator today.
+
+```
+lex, diag, pp  <  unit  <  codegen  <  cplusplus (with C), rust  <  driver
+```
+
+| Step | What | Shows that it is done |
+|---|---|---|
+| U1 | C++ and Rust make no nodes.  `ast_builder_asm` gives the number of the assembly statement, which is all its callers read.  A processor's builtin is a record of its id and its operands' types and constants, which `arch/x64/codegen/simd.cpp` reads in place of a node | no `ast_builder_node` outside C |
+| U2 | `src/unit/`: the record types of `cc.h` and `ast.h`, `Unit`, the options, the making of types and symbols, record layout, `ast-builder`, `unit-records`, and the builtins' ids, names and library kinds.  A C type rule that reports an error stays in C.  C++ and Rust open a `Unit`, not a C context | `codegen` and `rust` compile without C's headers, but for the tree's |
+| U3 | `UnitQueries`, a table in `Unit`: `eval`, `initializer_subobject_find`, `bit_cast_object_read`, `builtin_object_size`, `type_diagnostic_name`.  A unit without a tree has none | `codegen` calls no function of C's |
+| U4 | `frontend/cplusplus/c/` joins the module `cplusplus`; `cc` is gone.  `vtest --check layering` gets the row `unit`, and `codegen` loses `c` | the check holds it |
+
+Each is a pull request.  U1 and U3 do not need each other; U2 comes after U1, U4 last.
+
+**The tree's header.**  The walker reads nodes as long as it is there, so `Node` and
+`AstNodeKind` go to `unit/c-tree.h`, included only by C and by the files that read
+them.  When C's walker is on `codegen/gen/` (#2158), that header, `UnitQueries` and the
+30 readers are C's or gone.
+
+**Not chosen:**
+
+- *The walker first* (#2158).  It would leave no tree to move, but it replaces over
+  11,000 lines of walker and much of `codegen/vir/lower-*.cpp`, and C's code must stay as good at every
+  level.  U1 to U4 are not in its way and are not undone by it.
+- *Constant evaluation into `unit`.*  It would take the builtins' rules, object
+  representation and the diagnostics with it: most of C's analysis.
+- *Functions that `codegen` declares and C defines.*  The layering check sees includes, not
+  calls, so the edge would be there and hidden.
+
+**Cost.**  `eval` becomes a call through a pointer, 46 places, none of them in the
+parser.  The layout of `Ast` stays: the per-node tables first, under 504 bytes.  Names stay
+in the namespace `cc` while files move, and are renamed in one change at the end.
+Each step is measured with SQLite in C and C++ and with `-c` at `-O0` and `-O2`, and
+U1 to U4 must give byte for byte the objects they gave before.
+
+**Gain.**  One front end as a module, and C can then call the C++ side's routines
+directly, without a home below both.  Few lines go by themselves; that is #2158.
 
 ## Left
 
