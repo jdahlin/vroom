@@ -212,7 +212,7 @@ OT7 waits for #1775.
 
 ## Not in this plan
 
-libc and libc++; the sanitizers' and the profiler's run time; `libatomic` until a project asks for it;
+libc; libc++, whose replacement is proposed in [PLAN-std-library.md](PLAN-std-library.md); the sanitizers' and the profiler's run time; `libatomic` until a project asks for it;
 decimal floating point, split stacks and nested functions' trampolines; the tables of predefined macros
 and `__has_*` answers, which were taken from clang once and are allowed to be.
 
