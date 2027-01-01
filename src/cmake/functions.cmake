@@ -1,7 +1,8 @@
 # vcc_objects() and vcc_tool().  After flags.cmake.
 # The library headers most files include: precompiled with clang for each group of eight files or more, 18 % of the
-# instructions of a build from scratch.  Headers of vcc's own are in module files.  Not with v++, which takes no `module;`
-# after a precompiled header.  A file still includes what it uses: v++, GCC and cl compile it without these.
+# instructions of a build from scratch.  Headers of vcc's own are in module files.  Not with v++, which reads the header
+# again at each use (doc/PLAN-pch.md): building itself so took 7 % more instructions.  A file still includes what it
+# uses: v++, GCC and cl compile it without these.
 # Not with libc++ (macOS) either: with them and a module, clang 23 finds no operator== for std::string_view in
 # arch/wasm/vir/function.cpp.
 include(CheckCXXSymbolExists)

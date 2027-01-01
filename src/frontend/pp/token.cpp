@@ -250,6 +250,8 @@ VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
             if (p->diagnostics.pragma_transition_count) [[unlikely]]
                 diag::pragma_file_end(&p->diagnostics,
                                       p->files[c->file_index].included_from);
+            if (c->lex_file == p->builtin_file && !p->precompiled_end)
+                p->precompiled_end = p->next_location_base;
             p->file_context_count--;
             p->context_depth--;
             if (p->output_text_mode) [[unlikely]]

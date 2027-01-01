@@ -33,9 +33,11 @@ struct ModuleFile {
 };
 
 /* `text` is a unit's -E output; false: it declares no module that another
-   unit can import (no module-declaration, or an implementation unit's) */
+   unit can import (no module-declaration, or an implementation unit's).
+   `precompiled`: the text begins with a precompiled header's declarations,
+   and has them in the global module fragment in the file */
 bool module_file_make(const ModuleFileOptions &options, std::string_view text,
-                      common::Buffer &file);
+                      bool precompiled, common::Buffer &file);
 
 enum class ModuleLineKind : uint8_t { Module, Import };
 

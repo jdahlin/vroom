@@ -212,6 +212,7 @@ static void macros_make(const CompileJob &job, const CompileTarget &target,
             options.predef_incl = static_cast<unsigned>(text.n);
         files_add(layer.actions, setup);
         include_add(layer.header, text);
+        options.predef_precompiled = static_cast<unsigned>(text.n);
     }
     definitions_add(own, text);
     if (setup.layers.empty())

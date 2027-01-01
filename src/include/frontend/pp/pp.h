@@ -120,6 +120,8 @@ struct Opts : diag::Options {
     int markers{}; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl{},
         predef_incl{}; /* ... and its -imacros/-include part */
+    unsigned
+        predef_precompiled{}; /* where the #includes that stand for a precompiled header end; 0: none */
     int imacros{};
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
@@ -350,6 +352,8 @@ int location_is_in_system_header(const pp::Context *p, uint32_t loc);
 bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
+/* ... of a precompiled header (Opts::predef_precompiled) */
+bool location_is_precompiled(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */
 uint32_t location_included_from(const pp::Context *p, uint32_t loc);
 /* the line table of every file entered, made now: what a location's line

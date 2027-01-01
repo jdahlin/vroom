@@ -1675,6 +1675,7 @@ class Parser
     bool at_phase4_keyword(PreprocessingTokenKind kind, unsigned ahead = 0);
     bool at_module_declaration();
     bool at_private_module_fragment();
+    bool at_global_module_fragment();
     NodeIndex module_name();
     NodeIndex module_partition();
     NodeIndex module_declaration();
@@ -1682,8 +1683,10 @@ class Parser
     void imported_unit();
     uint32_t module_read(ModuleUnitNumber unit) const;
     void translation_unit_declarations();
+    void precompiled_unit_declarations();
     NodeIndex export_declaration();
-    NodeIndex module_unit_rest(bool global_fragment);
+    void module_unit();
+    void module_purview();
     /* [basic.link]/2: what ends each part of a module unit */
     enum class ModulePartEnd : uint8_t {
         ModuleDeclaration, /* a global module fragment's */

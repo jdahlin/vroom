@@ -963,6 +963,9 @@ struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
+    /* where the locations behind a precompiled header's begin, 0: it is still
+       being read, or there is none */
+    uint32_t precompiled_end;
     /* LaterMain::definitions as a file, or null: no dependency */
     const lex::File *later_definitions;
     pp::PermanentVector<pp::UnusedMacro> unused_macros;
