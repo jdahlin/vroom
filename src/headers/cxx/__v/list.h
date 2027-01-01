@@ -159,7 +159,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class list
     using const_reverse_iterator = __v1::reverse_iterator<const_iterator>;
 
     // [list.cons]
-    list() noexcept(noexcept(_Al())) : __a()
+    list() noexcept(__is_nothrow_constructible(_Al)) : __a()
     {
     }
     explicit list(const _Al &__al) noexcept : __a(__al)
@@ -716,7 +716,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class forward_list
     using const_iterator = __chain_iterator<const _Tp>;
 
     // [forward.list.cons]
-    forward_list() noexcept(noexcept(_Al())) : __a()
+    forward_list() noexcept(__is_nothrow_constructible(_Al)) : __a()
     {
     }
     explicit forward_list(const _Al &__al) noexcept : __a(__al)

@@ -80,3 +80,5 @@ than it should be is a fault of the compiler to look into, not something to live
    `std` for an unqualified call that has a pointer among its arguments and finds nothing else (`sort(v.begin(), v.end())`).
    That lookup is not made where a failure only takes a candidate away (SFINAE, a constraint).
 10. The standard allocator is asked nothing: `if constexpr (__is_plain<_Al>)`.  Another one goes through `allocator_traits`.
+    The standard deleter is not called either: `__deletes_plainly<_Dp>`.  Both are false for a program's specialization, and
+    the deleter's for a class that only its deleter may delete.

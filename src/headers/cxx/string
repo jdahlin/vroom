@@ -67,7 +67,7 @@ class basic_string
     };
 
     // [string.cons]
-    _VXX_CONSTEXPR20 basic_string() noexcept(noexcept(_Al())) : __n(0), __a()
+    _VXX_CONSTEXPR20 basic_string() noexcept(__is_nothrow_constructible(_Al)) : __n(0), __a()
     {
         __start();
     }
