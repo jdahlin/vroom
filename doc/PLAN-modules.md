@@ -306,8 +306,10 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   - CMake does not scan precompiled headers, so none has an import: the code generator's
     internal headers go on including vir.  An import in one would also not be seen by the
     files compiled with it (clang 23).
-  - ccache does not hash module files, and a changed interface was a hit: importers name the file in
-    `CCACHE_EXTRAFILES`.
+  - ccache does not hash module files, and a changed interface was a hit: `cmake/ccache-importer.cmake`
+    names in `CCACHE_EXTRAFILES` those an importer reads, from its `.modmap`.  The module files have to be
+    the same in every build: clang 23 writes an uninitialized word for a `consteval` call in a template's
+    `constexpr` variable, so such a function is `constexpr` (`syntax_pattern_anchor`).
 - MO8: go on.  `v++`, `vtest`, `virtest` and `viralloc`, one core, no ccache, clang 23 (user-mode instructions):
 
   | | before | `vir` a module |
