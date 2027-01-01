@@ -1020,6 +1020,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                            (facts.type_specifier_seq ||
                             !at(PreprocessingOpOrPunc::LeftParenthesis,
                                 length))) ||
+                          (facts.of_parameter && length > 1 &&
+                           (facts.after_parameter ||
+                            operand_undeclared(length))) ||
                           (facts.type_specifier_seq && length > 1 &&
                            (at(PreprocessingOpOrPunc::Star, length) ||
                             at(PreprocessingOpOrPunc::Ampersand, length) ||

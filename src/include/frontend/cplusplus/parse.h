@@ -1439,6 +1439,10 @@ struct DeclSpecifierFacts {
     bool implicit_typename = false;
     /* ... nor can anything but a type be named: an exception-declaration's */
     bool only_type = false;
+    /* in: a parameter-declaration's ([dcl.ambig.res]/1), and whether one
+       before it in the clause could be no expression: then it is a parameter
+       whatever its names are */
+    bool of_parameter = false, after_parameter = false;
     /* in: an enum-base, after whose type a { or a ; follows */
     bool enum_base = false;
     /* in: an alias-declaration's type-id, whose first specifier is a type
@@ -2129,7 +2133,11 @@ class Parser
     bool declared_for_member(const DeclaratorFacts &facts, uint32_t name);
     bool parameter_types_implied(const DeclaratorFacts &facts);
     NodeIndex parameter_declaration_clause(Optional<bool &> placeholder = {});
-    NodeIndex parameter_declaration(Optional<bool &> placeholder = {});
+    /* certain: whether a parameter-declaration before it could be no
+       expression, and out: or this one */
+    NodeIndex parameter_declaration(Optional<bool &> placeholder = {},
+                                    Optional<bool &> certain = {});
+    bool operand_undeclared(unsigned ahead);
     NodeIndex trailing_return_type();
     bool after_placeholder(size_t mark, TokenIndex first) const;
     NodeIndex type_id();
