@@ -82,6 +82,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`shared-constants`](passes/shared-constants.md) | Loads a floating-point constant once when a block uses it more than once. |
 | [`slot-address-loads`](passes/slot-address-loads.md) | Chooses between two loaded values instead of between two addresses. |
 | [`slot-forwarding`](passes/slot-forwarding.md) | Replaces a load from a frame slot with the value that was just stored there. |
+| [`slots-around-calls`](passes/slots-around-calls.md) | Keeps a variable in registers, except around calls that seldom run and get its address. |
 | [`unread-stores`](passes/unread-stores.md) | Removes a store to a frame slot when no path from it reads those bytes before the function ends or writes them again. |
 | [`unused-allocations`](passes/unused-allocations.md) | Removes memory that a function allocates and fills in but never reads. |
 | [`wide-logic`](passes/wide-logic.md) | Joins bytes that go side by side with others, 4, 8 or 16 at once. |
@@ -253,6 +254,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `assumptions` | [`assumptions`](passes/assumptions.md) |  | yes | yes | yes | yes |  |
 | `memory-calls-again` | [`memory-calls`](passes/memory-calls.md) |  | yes | yes | yes | yes |  |
 | `join-blocks-inlined` | [`join-blocks`](passes/join-blocks.md) |  | yes | yes | yes | yes |  |
+| `slots-around-calls` | [`slots-around-calls`](passes/slots-around-calls.md) |  | yes | yes |  |  |  |
 | `promote-simplified` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes |  |
 | `aggregate-copy` | [`aggregate-copy`](passes/aggregate-copy.md) |  |  | yes | yes | yes |  |
 | `vector-constants` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
