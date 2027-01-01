@@ -37,11 +37,6 @@ int main(int argc, char **argv)
     ld::standalone = true;
     ld::units_compiler.compile = vroom::link_units_compile;
     port::stack_limit_raise(16u << 20); /* (as v++: compiles recurse) */
-    /* VLD_REPEAT=N: link N times in one process (for profilers) */
-    const char *rep = getenv("VLD_REPEAT");
-    for (int i = rep ? atoi(rep) : 1; i > 1; i--)
-        if (ld::ld_main(argc, argv, port::CURRENT_DIR, stderr))
-            return 1;
     ld::keep_mappings = true;
     return ld::ld_main(argc, argv, port::CURRENT_DIR, stderr);
 }

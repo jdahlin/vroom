@@ -85,7 +85,7 @@ sources or this linker's.
   prepared: `ImplementationDefinedBehavior` carries `pointer_width` and
   `long_width` (`include/frontend/cplusplus/cplusplus.h:151`).
 - vtest has one `Host` (`bin/vtest/host.cpp`), with arm64 as the only second
-  target (`VTEST_QEMU=1`); "`expect_arch` is set" means arm64 in several
+  target (`--qemu`); "`expect_arch` is set" means arm64 in several
   places.  Per-target files exist: `NAME.<arch>.expect`, `skip-<arch>.tsv`
   (verbs `skip`, `xfail`, `unlist`), `NAME.<arch>.symbols`; directives
   `vcc-requires: cpu= os=`, `cxx-run-requires: cpu=|os!=`, `cxx-run-xfail`.

@@ -4,7 +4,7 @@
  * -fPIC -pie; -fPIE -ffunction-sections -pie -rdynamic --gc-sections), linked by vlink with the host's C
  * runtime, run: the exit status is 0 and the output is NAME.expected, or NAME.expected-MODE when the mode changes it (what clang + ld.lld's program printed, taken
  * once), the image has no DT_TEXTREL and names libc.so.6 in DT_NEEDED.  On an arm64 target (a native arm64 host,
- * or VTEST_QEMU=1 on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
+ * or --qemu on another CPU: the image runs under qemu-aarch64, not on arm64 hardware) the same files
  * run, and NAME.aarch64.expected[-MODE] replaces the expectation where the arm64 program prints something
  * else; NAME.aarch64.c files are arm64's alone.  A NAME.cpp is linked with the system's libstdc++ too.
  */

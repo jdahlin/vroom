@@ -834,6 +834,8 @@ analyse_translation_unit(const CompileOptions *o, pp::Context *p,
         analysis.translation_unit(none_value);
     } else {
         SyntaxRelease release(*parse.tree, leading.kept);
+        if (o->options->released_syntax_checked)
+            release.check_reads();
         analysis.translation_unit(release);
     }
     if (leading.analysed && !leading.missed && analysis.leading_missed()) {

@@ -19,28 +19,11 @@ namespace pp
 {
 
 /* the header cache's mode: text for pp_text_render, tokens for pp_token_next */
-static int header_cache_disabled;
-
-/* once: a thread that saw the flag but not pp_header_cache_memory_limit stored without a cap (TSan) */
-static void header_cache_environment_read()
-{
-    const char *m = getenv("VXX_HC_MAX_MB");
-
-    if (m) {
-        pp::header_cache_memory_limit = static_cast<size_t>(atol(m)) << 20;
-    } else {
-        pp::header_cache_memory_limit = static_cast<size_t>(8) << 30;
-    }
-    pp::header_cache_disabled = getenv("VXX_NOHC") != nullptr;
-}
-
 void header_cache_mode_set(pp::Context *p, int mode)
 {
-    static port::Once once = PORT_ONCE_INIT;
-
-    port::once(&once, pp::header_cache_environment_read);
     p->header_cache_on =
-        !pp::header_cache_disabled && !p->options->show_includes &&
+        /* (it keys on files, and a hook's change with each call) */
+        !lex::file_get_hook && !p->options->show_includes &&
         !p->options->dump_defines && !p->options->comments &&
         !p->options->verify_prefix_count && !p->options->markers &&
         !p->options->imacros; /* -H: a replay has no nesting to print */

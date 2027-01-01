@@ -120,7 +120,7 @@ Done when: the generator finds the liblzma bug with the fix reverted.
 
 Built: `vtest --gen asm-shapes [x86-64|aarch64] [SEED]` writes one program,
 `vtest asm-random` builds and runs 48 of them, each as C and as C++
-(`VTEST_PROGRAMS`, `VTEST_SEED`, `VTEST_QEMU=1` for arm64).  The oracle is the
+(`--set asm-random.programs=N`, `--set asm-random.seed=N`, `--qemu` for arm64).  The oracle is the
 generator's own integer model of each template, not clang: the programs check
 themselves, so a run needs no reference compiler.
 

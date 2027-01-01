@@ -298,7 +298,6 @@ int relocatable_link(ld::Context *ctx)
         r->rela_count += is->rela_count;
         r->sections.push_back(i);
     }
-    ld::phase_time_report(ctx, "-r: output sections");
 
     /* section header indices and names */
     uint32_t sh = 1;
@@ -388,7 +387,6 @@ int relocatable_link(ld::Context *ctx)
                       sizeof(ld::ElfSectionHeader);
     ctx->relocatable.image =
         static_cast<uint8_t *>(ld::region_large_alloc(fsize));
-    ld::phase_time_report(ctx, "-r: layout");
 
     /* contents and relocations */
     ctx->output.write_jobs.clear();
@@ -454,7 +452,6 @@ int relocatable_link(ld::Context *ctx)
                 .st_shndx = (uint16_t)(ctx->relocatable.sections[i]
                                            .section_header_index));
     }
-    ld::phase_time_report(ctx, "-r: copy, relocations, symbols");
 
     /* headers */
     char *shstr = reinterpret_cast<char *>(ctx->relocatable.image) +
@@ -540,7 +537,6 @@ int relocatable_link(ld::Context *ctx)
     ctx->output.image = ctx->relocatable.image;
     ctx->layout.file_size = fsize;
     int rc = ld::output_file_write(ctx);
-    ld::phase_time_report(ctx, "-r: write");
     ld::region_unmap(ctx->relocatable.image, fsize);
     ctx->output.image = nullptr;
     for (auto *object : ctx->inputs.objects)

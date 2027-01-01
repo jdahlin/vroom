@@ -667,6 +667,8 @@ struct VirAids {
     bool
         refuse_allocation; /* -fvir-check-fails: that check fails, to test what a failure does */
     bool
+        refuse_landing_pads; /* -fvir-lowering-fails: the lowering refuses a function with one, to test what a refusal does */
+    bool
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */

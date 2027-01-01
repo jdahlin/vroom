@@ -1,6 +1,6 @@
 // The speed suite: the standard set of generated-code speed benchmarks (doc/TESTING.md, "Generated-code speed").
 // The programs are rows of PROGRAMS, in groups by the kind of work.  Their sources are in work/testsuites, fetched by
-// src/scripts/fetch-testsuites.sh (VROOM_WORK names another work directory); a library has its driver, the program
+// src/scripts/fetch-testsuites.sh; a library has its driver, the program
 // around it, in src/test/speed.  v++ compiles and links each at -O0, -O1 and -O2 (or at the one level of -O), it runs
 // under `perf stat`, and it is judged twice: what it prints is what clang's build prints, and the instructions it
 // retires (user mode) are at most LIMIT times those of clang's build at the same level.  The limits are a ratchet: a

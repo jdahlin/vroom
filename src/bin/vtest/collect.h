@@ -36,8 +36,10 @@ bool source_directives(const Host &h, const Options &o, Collector &collector,
                        const char *name, const char *path, const char *source,
                        struct DirectiveSpec *spec);
 
-/* clang's include directory (LLVM=DIR: DIR/lib/clang/N/include), or null */
+/* clang's include directory (of LLVM 23), or null */
 char *clang_resource_find();
+/* libc++'s headers, of LLVM 23: Debian's, else Homebrew's */
+const char *libcxx_headers();
 
 /* a fetched test's own copy in src/test/SUITE, if it has one, else PATH: tests that are not ours are not
    edited where they were fetched, so one that is known to fail is copied, and the copy says why */
@@ -46,7 +48,7 @@ char *marked_copy(const Host &h, const char *suite, const char *relative,
 
 char *work_directory(const Host &h);
 
-/* vcc-require: program=process (the only requirement; another key or value ends collection with exit 2), vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+/* vcc-require: program=process (the only requirement; another key or value ends collection with exit 2), vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (times case.timeout-scale) */
 void case_settings_read(Case *c, const char *source);
 
 /* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */

@@ -439,9 +439,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
             (f->flags & vir::VirFunctionFlagVariadic) && !target_is_darwin(c);
-        if (e->unit->options->optimize.shrink_wrap &&
-            !e->unit->cleanups_disabled && !variadic_saves && !scalable &&
-            !(e->unit->options->cfi && !target_is_darwin(c)) &&
+        if (e->unit->options->optimize.shrink_wrap && !variadic_saves &&
+            !scalable && !(e->unit->options->cfi && !target_is_darwin(c)) &&
             !target_is_winarm64(c)) {
             memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
                    f->insn_count);
@@ -519,7 +518,6 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         .chase = a64_vir_context.chases,
         .path = a64_vir_thread_state_instance.path.data(),
         .block_label = a64_vir_context.labels,
-        .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
         .reorder = e->unit->options->optimize.reorder_blocks,
         .operand_value = a64_vir_context.operand_values,
@@ -564,10 +562,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      (e->unit->options->cfi || e->compile_context->o->ms_eh);
-    // TODO: #2062 test switches are read from the environment in many places
-    /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
-        (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))
+        (!e->eh_function || e->unit->options->vir_aid.refuse_landing_pads))
         a64_vir_fail(&a64_vir_context,
                      virbuild_failure(VirbuildFailureExceptionsLowering));
     e->case_count = 0;

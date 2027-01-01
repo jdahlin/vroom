@@ -19,8 +19,7 @@ uint32_t layout_order(vir::Function *f, const vir::Loops *lp,
                       uint32_t *order, uint32_t *position, uint32_t *rotation);
 bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
                       const uint32_t *rotation, uint32_t from, uint32_t to,
-                      uint32_t vir_parse_token_next, unsigned depth,
-                      bool optimize);
+                      uint32_t vir_parse_token_next, unsigned depth);
 
 } // namespace vir
 #endif

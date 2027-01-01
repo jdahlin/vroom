@@ -2,7 +2,7 @@
 
 Run them with `vtest vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
 built by vcc, linked by vlink against the host's C library and run natively
-(arm64 under qemu-aarch64 with `VTEST_QEMU=1`); vcc passes when it prints and
+(arm64 under qemu-aarch64 with `--qemu`); vcc passes when it prints and
 exits as the checked-in `NAME.expect` says (clang's output, taken once).
 
 | dir | what | source | upstream commit | license |

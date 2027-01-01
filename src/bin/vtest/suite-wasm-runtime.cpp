@@ -325,26 +325,14 @@ char *judge(void *, const Instance &instance)
     return nullptr;
 }
 
-/* the toolchain's program beside this one */
-char *tool_beside(const char *name)
-{
-    std::array<char, 4096> self = {};
-    if (port::process_executable(self.data(), self.size()) > 0)
-        if (char *slash = port::path_last_separator(self.data())) {
-            *slash = 0;
-            return text_format("%s/%s", self.data(), name);
-        }
-    return nullptr;
-}
-
 int run_suite(const Host &h, const Options &o)
 {
     suite_host = h;
     Collector collector;
     runs = collector.fixtures().add<Context, runs_up>("runs", FixtureSuite);
-    /* the linker: --linker's (suite.cpp hands it on as VTEST_LINKER), else the vlink beside this program */
+    /* the linker: --linker's else the vlink beside this program */
     const char *why = nullptr;
-    if (const char *other = getenv("VTEST_LINKER")) {
+    if (const char *other = o.linker) {
         suite_linker = tool_path(other);
         if (!suite_linker)
             why = "the linker of --linker is not on PATH";

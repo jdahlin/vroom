@@ -76,7 +76,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   and unlocks (`failure.cpp`), CRC32C (`crc32c.h`), `-march=native` on x86
   (`x86native.h`), the shared thread pool and CPU budget (`task.h`,
   `vtask_*`: parallel-for, jobs, blocking regions;
-  `-j`/`VCC_JOBS`), Apple PMU counters
+  `-j`), Apple PMU counters
   (`darwin/pmc.cpp`).
 - `headers/`: vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_sve.h>`,
   `<stdatomic.h>`, the compiled program's resource headers (`VCC_INCDIR`);

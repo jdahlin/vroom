@@ -12,7 +12,6 @@
  * either written as text or replayed into the object (replay, obj.c).  Diagnostics from workers are
  * serialised with E->emu.  Errors that cannot continue longjmp to the item's e->bail and fail that
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
- * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
 module;
 
@@ -74,7 +73,6 @@ VFORMAT(3, 4)
 void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
                                ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap;
 
     VLOCK(e->unit->diagnostic_mutex);
@@ -87,7 +85,6 @@ void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
 VFORMAT(3, 4)
 void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap;
 
     /* (the walk goes on, as clang's, to report the function's other errors;
@@ -106,7 +103,6 @@ VFORMAT(3, 4)
 VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
                                     const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap;
 
     if (e->vir_try &&
@@ -782,7 +778,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         nthr = 1;
     }
     CodegenContext *ctx = nullptr;
-    double t0 = port::clock_seconds(), t1 = 0.0, t2 = 0.0;
     common::Buffer hdr = {};
     int errors = 0;
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
@@ -874,13 +869,9 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         if (!unit.debug_inline_trees)
             common::out_of_memory();
     }
-    unit.stats = getenv("VCC_EMIT_STATS") != nullptr;
     unit.vir_statistics = o->vir_aid.stats;
     virbuild_pass_switch_read(&unit.vir_pass_switch, o->vir_aid.passes,
                               o->vir_aid.dump_after);
-    unit.record_statistics = getenv("VCC_REC_STATS") != nullptr;
-    unit.cleanups_disabled = getenv("VCC_NOOPT") != nullptr;
-    unit.object_text = getenv("VCC_OBJ_TEXT") != nullptr;
     /* WebAssembly: the lowering writes text, arch/wasm/as assembles it */
     if (target_is_wasm(c))
         unit.object_text = true;
@@ -956,7 +947,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             }
         }
     }
-    t1 = port::clock_seconds();
     common::keep_min(nthr, 64);
     ctx = static_cast<CodegenContext *>(
         calloc(static_cast<size_t>(nthr), sizeof(CodegenContext)));
@@ -1017,7 +1007,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     if (!only_reduces)
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_drain_slot_run, ctx, 0);
-    t2 = port::clock_seconds();
     if (unit.inline_sizes)
         port::job_region_release(
             &er[18],
@@ -1342,34 +1331,11 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             }
         }
         free(iov);
-        if (getenv("VCC_EMIT_STATS")) {
-            size_t bytes = hdr.n + tail.n;
-
-            for (const auto &chunk : unit.chunks_range())
-                bytes += chunk.length;
-            fprintf(stderr,
-                    "vcc emit: %llu functions, %llu objects, %llu inlined, "
-                    "%llu instructions (%.1f KB code); "
-                    "setup %.2f ms, emit %.2f ms (%d threads; %.2f ms "
-                    "printing, %.2f ms prepass over %llu functions), %.1f MB "
-                    "text; %.0f MB/s machine code\n",
-                    static_cast<unsigned long long>(unit.function_total),
-                    static_cast<unsigned long long>(unit.object_total),
-                    static_cast<unsigned long long>(unit.inline_total),
-                    static_cast<unsigned long long>(unit.record_total),
-                    unit.record_total * 4 / 1024.0, (t1 - t0) * 1e3,
-                    (t2 - t1) * 1e3, nthr, unit.print_nanoseconds / 1e6,
-                    unit.walk_nanoseconds / 1e6,
-                    static_cast<unsigned long long>(unit.walk_total),
-                    bytes / 1e6, unit.record_total * 4 / 1e6 / (t2 - t1));
-        }
         if (unit.vir_statistics && write_out &&
             !*again) /* (the final round's: objects and text alike) */
             virbuild_statistics_print(&unit);
         port::job_region_release(&er[13], tail.n);
     }
-    if (unit.record_statistics)
-        rp_print(&unit);
     port::job_region_release(&er[12], hdr.n);
     for (int i = 0; i < nthr; i++)
         ecx_free(&ctx[i], xr[i]);
@@ -1410,7 +1376,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 }
 
 /*
- * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
@@ -1431,8 +1396,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 
     double t0 = port::clock_seconds();
     port::Perf v0 = port::performance_now();
-    const char *r = getenv("VCC_EMIT_REPEAT");
-    int n = r ? atoi(r) : 1, err = 0;
+    int err = 0;
     static port::JobRegionPool mfpool = VJOB_REGION_POOL_INIT(1);
     port::JobRegion *mfr = port::job_region_pool_take(&mfpool);
     auto *mf = static_cast<uint8_t *>(
@@ -1442,10 +1406,6 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 
     memset(keep.data(), 0, sizeof(keep));
     codegen_frame_sizes_begin(c);
-    for (int i = 1; i < n; i++)
-        if (codegen_unit_round_emit(c, o, false, mf, &again, false, nullptr,
-                                    nullptr))
-            break;
     for (int round = 0; round < 8; round++) {
         CodegenKeep *prev = &keep[round & 1], *next = &keep[(round + 1) & 1];
 

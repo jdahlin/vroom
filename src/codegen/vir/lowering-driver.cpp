@@ -391,9 +391,8 @@ void virbuild_lower_body(VirbuildLowering *d)
     vir::Function *f = d->f;
 
     vir::layout_chases_compute(f, d->o, d->chase, d->path);
-    d->usual = vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize,
-                                 d->reorder && d->optimize, d->order,
-                                 d->position, d->rotation);
+    d->usual = vir::layout_order(f, d->lp, d->chase, d->rotate, d->reorder,
+                                 d->order, d->position, d->rotation);
     virbuild_labels_place(d);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
@@ -409,7 +408,7 @@ void virbuild_lower_body(VirbuildLowering *d)
             cold = !t->before_cold || t->before_cold(d->ctx, b);
         if (t->before_label)
             t->before_label(d->ctx, b);
-        if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
+        if (t->loop_align && virbuild_block_tops_loop(d, b))
             t->loop_align(d->ctx);
         t->label(d->ctx, d->block_label[b]);
         virbuild_labels_name(d, b);

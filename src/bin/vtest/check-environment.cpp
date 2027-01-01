@@ -1,12 +1,12 @@
 /*
  * vtest --check environment: a switch is an option, so no environment variable
- * is read that was not read before.
+ * of our own is read.
  *
  * In C++: the name given to getenv, and in src/command/, which has the
  * variables as a list, the one a `name` is compared with.  In CMake: $ENV{NAME}
- * and DEFINED ENV{NAME}.  A name has to be in `accepted` or `ours`, and leaves
- * its list when nothing reads it.  One that is computed is refused outside the
- * files in `computed`.
+ * and DEFINED ENV{NAME}.  A name has to be in `accepted`, and leaves it when
+ * nothing reads it.  One that is computed is refused outside the files in
+ * `computed`.
  */
 #include <algorithm>
 #include <array>
@@ -41,74 +41,10 @@ constexpr auto accepted = std::to_array<std::string_view>({
     "VSCMD_VER",
 });
 
-// TODO: #2384 remove each of these, or turn it into a command-line option
-constexpr auto ours = std::to_array<std::string_view>({
-    /* the compiler and the linker */
-    "VCC_CRC",
-    "VCC_DC_MAX_MB",
-    "VCC_DIAG_DOCS",
-    "VCC_EAGER",
-    "VCC_EMIT_REPEAT",
-    "VCC_EMIT_STATS",
-    "VCC_JOBS",
-    "VCC_LAZY_REPORT",
-    "VCC_LEX_SIMD",
-    "VCC_NODC",
-    "VCC_NOOPT",
-    "VCC_OBJ_TEXT",
-    "VCC_REC_STATS",
-    "VCC_SYNTAX_RELEASE_CHECK",
-    "VCC_TEST_DELAYED_BUG",
-    "VCC_TEST_EXCEPTIONS_LOWERING",
-    "VCC_TEST_VBUG",
-    "VCC_TRACK_DIAG",
-    "VCC_VMREG_CHECK",
-    "VCC_VMREG_STATS",
-    "VLD_REPEAT",
-    "VLD_TIME",
-    "VLEX_IO_THREADS",
-    "VXX_HC_DEBUG",
-    "VXX_HC_MAX_MB",
-    "VXX_HC_PUB",
-    "VXX_NODIRCACHE",
-    "VXX_NOHC",
-    "VXX_NOPREFETCH",
-    /* the tests */
-    "LIBCXX_INC",
-    "LLVM",
-    "NOINTERN",
-    "PMC",
-    "PREFETCH",
-    "VCC_BIN",
-    "VCC_BUILD",
-    "VCC_SPEC",
-    "VCC_TIMEOUT_SCALE",
-    "VROOM_WORK",
-    "VTEST_AFTER",
-    "VTEST_DUMP",
-    "VTEST_EXEC",
-    "VTEST_INTRINSICS_INCLUDE",
-    "VTEST_KEEP_KB",
-    "VTEST_LINKER",
-    "VTEST_MUTANTS",
-    "VTEST_PROGRAMS",
-    "VTEST_QEMU",
-    "VTEST_QEMU_BIN",
-    "VTEST_QEMU_SYSROOT",
-    "VTEST_ROOT",
-    "VTEST_SAVE",
-    "VTEST_SEED",
-    "VTEST_STRIDE",
-    "VTEST_TIMES",
-    /* the build */
-    "CI_FULL",
-});
-
 /* the files that read a variable whose name is computed */
 constexpr auto computed = std::to_array<std::string_view>({
-    "src/CMakeLists.txt",           /* CC and CXX, by language */
-    "src/bin/vtest/run-record.cpp", /* what a run's record says was set */
-    "src/bin/vtest/test-list.cpp",  /* to restore what a test was given */
+    "src/CMakeLists.txt",          /* CC and CXX, by language */
+    "src/bin/vtest/test-list.cpp", /* to restore what a test was given */
     "src/frontend/rust/parse-builtin-macros.cpp", /* env!, the program's */
     "src/include/host-windows/host/posix.h",      /* setenv itself */
     "src/port/msvc-toolchain.cpp",                /* both ProgramFiles */
@@ -117,7 +53,6 @@ constexpr auto computed = std::to_array<std::string_view>({
 struct Reads {
     Context *c = nullptr;
     std::array<bool, accepted.size()> accepted_read = {};
-    std::array<bool, ours.size()> ours_read = {};
     int refused = 0;
 };
 
@@ -135,8 +70,7 @@ bool mark(const std::array<std::string_view, N> &names,
 void name_read(Reads &reads, const SourceFile &f, int line,
                std::string_view name)
 {
-    if (mark(accepted, &reads.accepted_read, name) ||
-        mark(ours, &reads.ours_read, name))
+    if (mark(accepted, &reads.accepted_read, name))
         return;
     reads.c->print("%s:%d: reads the environment variable %.*s", f.path, line,
                    static_cast<int>(name.size()), name.data());
@@ -279,19 +213,19 @@ int run_environment(Context &c)
     }
     int old = 0;
     if (!c.partial)
-        old = outdated(c, accepted, reads.accepted_read) +
-              outdated(c, ours, reads.ours_read);
+        old = outdated(c, accepted, reads.accepted_read);
     if (reads.refused)
-        c.print("environment: %d new: a switch is a command-line option, or a "
+        c.print("environment: %d of our own: a switch is a command-line "
+                "option, or a "
                 "CMake cache option",
                 reads.refused);
     else
-        c.print("environment: 0 new");
+        c.print("environment: none of our own");
     return verdict(reads.refused || old);
 }
 
 Check environment = {.name = "environment",
-                     .about = "no new environment variable",
+                     .about = "no environment variable of our own",
                      .run = run_environment};
 CheckRegistration environment_registration(&environment);
 

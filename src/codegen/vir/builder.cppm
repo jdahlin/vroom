@@ -593,8 +593,6 @@ struct VirbuildLowering {
     uint32_t usual{}; /* the layout: from this place in `order` on, blocks seldom reached or cold */
     const uint32_t *block_label{};
     bool
-        optimize{}; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
-    bool
         rotate{}; /* -frotate-loops: the layout puts a loop's test at its end (else VIR's block order) */
     bool
         reorder{}; /* -freorder-blocks: what a branch seldom goes to stands behind the other blocks */

@@ -142,8 +142,7 @@ bool em_sibling_values(CodegenContext *e, uint32_t n)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n), *a = nullptr, *b = nullptr;
-    if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeKind::Binary ||
+    if (!e->unit->options->opt || x->op != cc::AstNodeKind::Binary ||
         (x->aux != lex::LexTokenPlus && x->aux != lex::LexTokenMinus &&
          x->aux != lex::LexTokenStar && x->aux != lex::LexTokenAmpersand &&
          x->aux != lex::LexTokenPipe && x->aux != lex::LexTokenCaret))
@@ -197,8 +196,7 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
     const cc::Node *d = nullptr, *r = nullptr;
     const cc::Sym *s = nullptr;
     uint32_t expr = 0;
-    if (!e->unit->options->opt || e->unit->cleanups_disabled || !decl ||
-        !consumer)
+    if (!e->unit->options->opt || !decl || !consumer)
         return false;
     d = ast_node(c, decl);
     r = ast_node(c, consumer);
@@ -393,7 +391,7 @@ bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
     std::array<uint32_t, 8> killed;
     std::array<uint32_t, 8> writes;
     uint32_t nkilled = 0;
-    if (!e->unit->options->opt || e->unit->cleanups_disabled || i <= first)
+    if (!e->unit->options->opt || i <= first)
         return false;
     consumer = c->lists[block->b + i];
     if (ast_node(c, consumer)->op == cc::AstNodeKind::Expression) {

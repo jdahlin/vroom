@@ -375,8 +375,6 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
     else if (d->werror)
         common::buffer_string_append(b, " [-Werror]");
     if (engine->options->diag_show_id) {
-        const char *docs =
-            getenv("VCC_DIAG_DOCS"); /* where `vcc --explain` pages are (D6) */
         const char *id = nullptr;
         if (d->id) {
             id = d->id;
@@ -384,14 +382,8 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
             id = "vcc_unknown";
         }
 
-        if (engine->color && docs && *docs)
-            common::buffer_format_append(
-                b, " [\033]8;;%s/%s.md\033\\%s\033]8;;\033\\]", docs, id, id);
-        else
-            common::buffer_format_append(b, " [%s]", id);
+        common::buffer_format_append(b, " [%s]", id);
     }
-    if (engine->track)
-        diag::report_site_text(b, d->track);
     if (engine->color)
         common::buffer_string_append(b, DIAG_COLOR_RESET);
     common::buffer_string_append(b, "\n");

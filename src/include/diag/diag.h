@@ -161,8 +161,6 @@ struct Record {
         *help; /* an action that fixes it, in words ("= help: ..."), or NULL */
     const char *
         art; /* a text-art diagram under the snippet (lines, no final newline), or NULL */
-    const void *
-        track; /* the return address in vcc's reporting function (VCC_TRACK_DIAG) */
     const char
         *ms; /* the diagnosed token's spelling when it came from a macro */
     RecordSpan *span;
@@ -214,9 +212,8 @@ struct Engine {
     int color{};                 /* diagnostics in colour */
     uint32_t
         last_file{}; /* the file of the last diagnostic + 1 (for "In file included from") */
-    Record *head{}, *tail{}; /* the unit's records */
-    bool track{};    /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
-    bool finished{}; /* finish ran (JSON flushed, SARIF written) */
+    Record *head{}, *tail{};    /* the unit's records */
+    bool finished{};            /* finish ran (JSON flushed, SARIF written) */
     bool fatal_returns{};       /* (fatal_returns_set) */
     bool limit_reached{};       /* Options::error_limit's fatal error is out */
     const char *closing_note{}; /* (closing_note_set) */
@@ -316,15 +313,6 @@ void record_promoted_set(Record *d);
 /* render (and keep) the record; a fatal error ends the unit */
 void record_emit(Engine *engine, Record *d);
 
-/*
- * VCC_TRACK_DIAG=1 prints with each diagnostic where in vcc it was reported
- * (rustc's -Z track-diagnostics): each reporting function (cc_report_error, report,
- * report_extended, ...) leaves its return address here, and the record keeps it;
- * it is symbolized (atos) only when printed.  Nothing at the call sites:
- * a __FILE_NAME__:__LINE__ argument or a thread-local store there changed
- * the hot paths' code (+0.6 % / +1.5 % pp).
- */
-extern thread_local const void *report_site_pc;
 /* the next record's id when its format serves several (then NULL) */
 extern thread_local const char *next_id;
 /* the id of a format, for a caller that formats the message itself */

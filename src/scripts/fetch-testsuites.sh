@@ -338,7 +338,7 @@ sort -o "$DST/MANIFEST" "$DST/MANIFEST.all"
 rm "$DST/MANIFEST.new" "$DST/MANIFEST.all"
 
 if [ -n "$spec" ]; then
-  out=${VCC_SPEC:-work/spec}
+  out=work/spec
   stamp="$CXX_DRAFT_TAG $(git -C "$DST/itanium-abi" rev-parse HEAD) $(git hash-object src/scripts/cxx-spec.py src/scripts/itanium-abi.py | tr '\n' ' ')"
   if [ -f "$out/STAMP" ] && [ "$(cat "$out/STAMP")" = "$stamp" ]; then
     echo "spec: $out (current)"
@@ -350,6 +350,6 @@ if [ -n "$spec" ]; then
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
   # as src/test/cxx/parse/spec changes)
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen parse-examples
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen spec-examples
+  "${VTEST:-build/linux/src/vtest}" --gen parse-examples
+  "${VTEST:-build/linux/src/vtest}" --gen spec-examples
 fi

@@ -64,25 +64,27 @@ uint32_t (*crc32cb)(uint32_t, uint8_t) = crc_byte_soft;
 uint32_t (*crc32cd)(uint32_t, uint64_t) = crc_word_soft;
 uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
 
-static void init_host_crc();
-static common::AtStartup init_host_crc_startup{init_host_crc};
-
-static void init_host_crc()
+void crc32c_select(bool hardware)
 {
-    const char *cap = getenv("VCC_CRC");
+    port::crc32cb = crc_byte_soft;
+    port::crc32cd = crc_word_soft;
+    port::crc32c_pair = crc_pair_soft;
+#ifndef __FILC__ /* Fil-C runs no inline assembly (cpuid, crc32): the software loop */
     unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
-    if (cap && !strcmp(cap, "software"))
-        return;
-#ifdef __FILC__
-    return; /* Fil-C runs no inline assembly (cpuid, crc32): the software loop */
-#endif
     port::x86_native_host_cpuid(nullptr, 1, 0, &eax, &ebx, &ecx, &edx);
-    if (!(ecx & (1u << 20)))
+    if (!hardware || !(ecx & (1u << 20)))
         return;
     port::crc32cb = crc_byte_hw;
     port::crc32cd = crc_word_hw;
     port::crc32c_pair = crc_pair_hw;
+#endif
 }
+
+static void init_host_crc()
+{
+    crc32c_select(true);
+}
+static common::AtStartup init_host_crc_startup{init_host_crc};
 #endif
 
 } // namespace port

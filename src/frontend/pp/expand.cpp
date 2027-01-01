@@ -481,7 +481,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                         runs[nr] = rc;
                         roff[nr++] = static_cast<uint32_t>(w - b);
                     } else {
-                        pp::header_cache_region_reject(p, __LINE__);
+                        pp::header_cache_region_reject(p);
                     }
                     rc = p->recording.counter_provenance[rc].next_run;
                 }
@@ -495,7 +495,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                 *w++ = s[j];
             }
             if (rc)
-                pp::header_cache_region_reject(p, __LINE__);
+                pp::header_cache_region_reject(p);
         } else {
             for (; rc; rc = p->recording.counter_provenance[rc].next_run) {
                 if (nr < 64) {
@@ -503,7 +503,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                     roff[nr++] = static_cast<uint32_t>(w - b) +
                                  p->recording.counter_provenance[rc].offset;
                 } else {
-                    pp::header_cache_region_reject(p, __LINE__);
+                    pp::header_cache_region_reject(p);
                 }
             }
             w = pp::token_spell_to_padded(w, &t[i]); /* (cap has 16 to spare) */

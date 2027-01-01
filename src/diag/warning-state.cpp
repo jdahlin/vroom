@@ -181,7 +181,6 @@ const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
 bool warning_report(diag::Engine *engine, const diag::Nature &nature,
                     const diag::Info *di, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     const int level = diag::warning_level(engine, nature, di->loc);
     va_list ap;
 

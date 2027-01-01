@@ -151,7 +151,7 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
                     &p->diagnostics, diag::extension_of("variadic-macros"), &d,
                     "named variadic macros are a GNU extension"))
                 pp::header_cache_region_reject(
-                    p, __LINE__); /* (a replay would not say it) */
+                    p); /* (a replay would not say it) */
             return;
         }
 }

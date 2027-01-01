@@ -209,7 +209,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     r->token_count += e->total_length;
                     reserve = true;
                 } else {
-                    pp::header_cache_region_reject(p, __LINE__);
+                    pp::header_cache_region_reject(p);
                 }
             }
             pp::header_cache_serve_push(p, e, p->next_location_base, c0, 1,
@@ -236,7 +236,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheRecordedSegment, st,
                                 p->output_length, e, c0, 0);
             else
-                pp::header_cache_region_reject(p, __LINE__);
+                pp::header_cache_region_reject(p);
         }
     }
     if (p->output_mode != 2 && p->output_text_mode)
@@ -259,7 +259,7 @@ static void header_cache_entry_apply(pp::Context *p,
             if (r->once_mark_count < PP_HEADER_CACHE_ONCE_MARK_MAX)
                 r->once_marks[r->once_mark_count++] = e->once_marks[i];
             else
-                pp::header_cache_region_reject(p, __LINE__);
+                pp::header_cache_region_reject(p);
         }
         for (uint32_t i = 0; i < e->counter_name_read_count; i++) {
             const pp::HeaderCacheCounterNameRead *c = &e->counter_name_reads[i];
@@ -269,7 +269,7 @@ static void header_cache_entry_apply(pp::Context *p,
                     VCC_LITERAL(pp::HeaderCacheCounterRead, c->s, c->len,
                                 c->off, c->digit_length, c0 + c->relative);
             else
-                pp::header_cache_region_reject(p, __LINE__);
+                pp::header_cache_region_reject(p);
         }
     }
     for (uint32_t i = 0; i < e->file_count; i++) {
@@ -300,77 +300,9 @@ static void header_cache_entry_apply(pp::Context *p,
                                    e->total_length, std::memory_order_relaxed);
 }
 
-static void header_cache_miss_explain(const pp::Context *p,
-                                      const pp::HeaderCacheKey *k,
-                                      const pp::HeaderCacheEntry *e)
-{
-    std::array<char, 512> b;
-    int n = 0;
-
-    for (const pp::HeaderCacheRead *x :
-         pp::header_cache_elements<pp::HeaderCacheRead>(e->guard_reads))
-        if (!n && static_cast<bool>(pp::macro_table_get(p, x->id)) !=
-                      static_cast<bool>(x->value)) {
-            const port::Vident *d = &port::intern_ents[x->id];
-
-            const char *selected = nullptr;
-            if (x->value) {
-                selected = "def/undef";
-            } else {
-                selected = "undef/def";
-            }
-            n = snprintf(b.data(), sizeof(b), "hc-miss %s: guard %.*s %s\n",
-                         k->spath, static_cast<int>(d->len), d->s, selected);
-        }
-    for (uint32_t i = 0; i < e->once_mark_count && !n; i++)
-        if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
-            static_cast<bool>(e->once_marks[i].was_present))
-            n = snprintf(b.data(), sizeof(b), "hc-miss %s: once %s\n", k->spath,
-                         e->once_marks[i].f->path);
-    for (const uint32_t *x :
-         pp::header_cache_elements<uint32_t>(e->undefined_reads))
-        if (!n && pp::macro_table_get(p, *x)) {
-            const port::Vident *d = &port::intern_ents[*x];
-
-            n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
-                         k->spath, static_cast<int>(d->len), d->s);
-        }
-    for (const pp::HeaderCacheRead *x :
-         pp::header_cache_elements<pp::HeaderCacheRead>(e->value_reads)) {
-        pp::MacroEntry c = pp::macro_table_get(p, x->id).enabled(),
-                       v = x->value;
-
-        if (!n && (v == pp::MacroEntry::defined_only() ? !c : c != v)) {
-            const port::Vident *d = &port::intern_ents[x->id];
-
-            const char *selected_2 = nullptr;
-            if (c) {
-                selected_2 = "def";
-            } else {
-                selected_2 = "undef";
-            }
-            const char *selected_3 = nullptr;
-            if (v == pp::MacroEntry::defined_only()) {
-                selected_3 = "def";
-            } else {
-                selected_3 = "val";
-            }
-            n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s %s/%s\n",
-                         k->spath, static_cast<int>(d->len), d->s, selected_3,
-                         selected_2);
-        }
-    }
-    if (!n)
-        n = snprintf(b.data(), sizeof(b),
-                     "hc-miss %s: counter name or a child entry\n", k->spath);
-    (void)!port::file_write_bytes(2, b.data(), static_cast<size_t>(n));
-}
-
 /* replay a matching entry for this #include; true if done */
 bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
 {
-    static std::atomic<int> dbg_ = -1;
-    int dbg = 0;
     const pp::HeaderCacheEntry *h =
         std::atomic_load_explicit(&k->head, std::memory_order_acquire);
 
@@ -380,12 +312,6 @@ bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
             pp::header_cache_entry_apply(p, e);
             return true;
         }
-    if ((dbg = std::atomic_load_explicit(&dbg_, std::memory_order_relaxed)) < 0)
-        std::atomic_store_explicit(&dbg_,
-                                   dbg = getenv("VXX_HC_DEBUG") != nullptr,
-                                   std::memory_order_relaxed);
-    if (dbg && h)
-        pp::header_cache_miss_explain(p, k, h);
     return false;
 }
 /* an entry's text, children spliced in, __COUNTER__ values from base */

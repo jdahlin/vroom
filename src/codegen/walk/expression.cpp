@@ -1896,7 +1896,7 @@ static CodegenValue walk_arithmetic_emit_t(CodegenContext *e, int op,
     if (a.kind == CodegenValueConstant && b.kind == CodegenValueConstant &&
         walk_integer_fold_t<Target>(c, op, t, a.integer, b.integer, &r))
         return codegen_value_constant(r);
-    if (e->unit->options->opt && !e->unit->cleanups_disabled &&
+    if (e->unit->options->opt &&
         (op == lex::LexTokenStar || op == lex::LexTokenCaret)) {
         /* Constants commute here; both operands have already been evaluated. */
         if (a.kind == CodegenValueConstant && b.kind != CodegenValueConstant) {
@@ -6909,12 +6909,7 @@ template <class Target> int walk_condition_fold_t(CodegenContext *e, uint32_t n)
     I128 v = 0;
     if (!e->unit->options->opt)
         return -1;
-    int known = 0;
-    if (!e->unit->cleanups_disabled) {
-        known = em_const_truth(e, n, walk_builtin_constant_p_t<Target>);
-    } else {
-        known = -1;
-    }
+    const int known = em_const_truth(e, n, walk_builtin_constant_p_t<Target>);
     if (known >= 0)
         return known;
     if (codegen_expression_has_side_effects(e->compile_context, n))

@@ -26,8 +26,7 @@ void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
     uint64_t span = 0, lo = 0;
 
     uint32_t first = 0;
-    if (vir::switch_is_dense(f, in, &lo, &span, &first) &&
-        !e->unit->cleanups_disabled) {
+    if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
         uint32_t tab = a64_label_new(e), off = e->jump_table_labels.size();
         int ix = r;
 

@@ -844,12 +844,6 @@ void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
             .llo = UINT32_MAX,
             .record_calls =
                 unit->inline_sizes && codegen_inline_search_walks(c, s)};
-        double t = 0.0;
-        if (unit->stats) {
-            t = port::clock_seconds();
-        } else {
-            t = 0;
-        }
         SymbolInfo y = SymbolInfo::of(c, s, false);
 
         for (uint32_t i = 0; i < y.parameter_count(c);
@@ -892,10 +886,6 @@ void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
             unit->call_edge_offsets[s] = k,
             unit->call_edge_counts[s] = codegen_prepass_calls.size();
         }
-        if (unit->stats)
-            unit->walk_nanoseconds +=
-                static_cast<uint64_t>((port::clock_seconds() - t) * 1e9),
-                unit->walk_total++;
         std::atomic_store_explicit(&unit->walked[s], 2,
                                    std::memory_order_release);
         return;

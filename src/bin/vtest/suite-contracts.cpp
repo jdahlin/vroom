@@ -238,8 +238,6 @@ char *judge_replay(ContractsContext *c, const char *target)
     fclose(jobs);
     if (!problem) {
         const char *needle = "decl cache: [1-9][0-9]* restores";
-        /* (a variable prefix is not cmd's syntax: the child inherits it) */
-        unsetenv("VCC_NODC");
         char *command = text_format("%s --batch %s -j 1 -C %s", c->vcc,
                                     jobs_path, directory);
         char *output = nullptr;

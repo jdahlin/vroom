@@ -28,7 +28,6 @@ ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
     ctx->diagnostics.error_limit = 20;
     ctx->diagnostics.limit_is_announced = true;
     ctx->diagnostics.blank_line_after_multiline = true;
-    ctx->timing.enabled = getenv("VLD_TIME") != nullptr;
     ld::Output *o = &ctx->output;
     o->rela_dyn_section = o->build_id_section = o->comment_section =
         o->got_section = LD_NONE;

@@ -4,7 +4,7 @@
  *
  * em_cmpbounds(e, n, &operand) returns 0 or 1 when the comparison n is constant, else -1; operand
  * is the non-constant side, which the caller must still evaluate and discard (it may have effects).
- * Only 4- and 8-byte integers, and only at -O1 and up (cc_options.opt, not VCC_NOOPT).  em_bound_constant
+ * Only 4- and 8-byte integers, and only at -O1 and up (cc_options.opt).  em_bound_constant
  * proves a small expression pure and constant within a budget before asking the constant evaluator,
  * so enumerators and casts of them fold but nothing with a call or a volatile read is traversed.
  * Called by the shared walker (walk/expression.c), arm64's emitter.
@@ -97,8 +97,7 @@ int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
     I128 v = 0, min = 0, max = 0;
     uint64_t sz = 0;
 
-    if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeKind::Binary)
+    if (!e->unit->options->opt || x->op != cc::AstNodeKind::Binary)
         return -1;
     op = x->aux;
     if (op != lex::LexTokenLess && op != lex::LexTokenLessEqual &&

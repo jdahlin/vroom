@@ -23,7 +23,6 @@ namespace pp
 {
 static std::atomic<pp::HeaderCacheKey *>
     header_cache_key_table[1u << PP_HEADER_CACHE_KEY_TABLE_BITS];
-size_t header_cache_memory_limit;
 
 /*
  * Signatures.  The base signature is every option that decides what a

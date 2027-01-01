@@ -137,21 +137,6 @@ void task_budget_set(int n)
     port::mutex_unlock(&mu);
 }
 
-int task_jobs_from_environment(int fallback)
-{
-    const char *s = getenv("VCC_JOBS");
-    char *end = nullptr;
-    long n = 0;
-
-    if (!s || !*s)
-        return fallback;
-    n = strtol(s, &end, 10);
-    if (*end || n <= 0 || n > 4096) {
-        return fallback;
-    }
-    return static_cast<int>(n);
-}
-
 /* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
 static size_t main_stack_size()
 {
