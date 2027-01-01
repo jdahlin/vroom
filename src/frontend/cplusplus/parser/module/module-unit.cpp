@@ -295,7 +295,7 @@ void Parser::module_unit()
 }
 
 /*
- * [ext:clang] The declarations of a precompiled header that the unit begins
+ * [impl.clang] The declarations of a precompiled header that the unit begins
  * with, and the rest: the unit's first own token may still begin a module
  * unit, whose global module fragment they are then at the start of.
  */
