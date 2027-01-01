@@ -1,3 +1,4 @@
+/*% xfail stage=compile why=a variable length array in a structure, a GCC extension clang does not have either */
 void foo(int n)
 {
   typedef struct

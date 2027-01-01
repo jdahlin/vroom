@@ -132,12 +132,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             }
             if (leading && ptys.empty()) {
                 attribute_merge(&ds.at, leading);
-                if (leading->mode) {
-                    const AstTypeKind kind = attribute_mode_kind(
-                        c, leading->mode, type_is_signed(c, ds.ty));
-                    if (kind != AstTypeKind::Void)
-                        ds.ty = type_basic(kind);
-                }
+                ds.ty = attribute_mode_apply(c, ds.ty, leading);
             }
             if (ds.constexpr_)
                 report_error(c, ds.loc,
@@ -150,6 +145,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             attribute_list_parse(c, &d.at);
             prefer += d.at.enable_if + ds.at.enable_if;
             AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
+            t = attribute_mode_apply(c, t, &d.at);
             c->ndops = first;
             {
                 /* int __attribute__((vector_size(16))) p: a vector parameter, as a declaration */

@@ -108,6 +108,10 @@ Analysed<Expression> ExpressionRules::dynamic_cast_value(Location at, Type to,
     if (!d->is_polymorphic())
         return context.ill_formed(at, "expr.dynamic.cast",
                                   "'{}' is not polymorphic", source);
+    /* (the most derived object's address is in the virtual table without) */
+    if (!context.rtti() && !to_void)
+        return context.ill_formed(at, "impl.clang",
+                                  "use of dynamic_cast requires -frtti");
     if (pointer)
         return new (context) DynamicCastNode(at, operand, to.unqualified(),
                                              ValueCategory::Prvalue);

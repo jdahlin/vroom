@@ -179,6 +179,46 @@ static std::string_view pragma_token_take(const char **s, const char *e,
     return {b, static_cast<size_t>(p - b)};
 }
 
+static void pragma_pack_push(Context *c, uint64_t label)
+{
+    uint32_t current = 0;
+
+    if (c->npack)
+        current = c->pack[c->npack - 1];
+    else
+        c->pack[0] = 0, c->npack = 1;
+    if (c->npack == 64)
+        return;
+    c->packid[c->npack - 1] = label;
+    c->pack[c->npack] = current, c->packid[c->npack] = 0;
+    c->npack++;
+}
+
+/* [impl.clang] "options align=NAME" and "align=NAME", `s` after align: an
+   entry on #pragma pack's stack, which reset takes off */
+static void pragma_align_parse(Context *c, const char *s, const char *e,
+                               uint32_t loc)
+{
+    bool assigned = pragma_token_take(&s, e, false) == "=";
+    std::string_view name = pragma_token_take(&s, e, false);
+
+    if (!assigned || !pragma_token_take(&s, e, false).empty())
+        return;
+    if (name == "reset") {
+        if (c->npack > 1)
+            c->npack--, c->packid[c->npack - 1] = 0;
+    } else if (name == "packed") {
+        pragma_pack_push(c, 0);
+        pragma_pack_set(c, 1);
+    } else if (name == "natural" || name == "native" || name == "power") {
+        pragma_pack_push(c, 0);
+        pragma_pack_set(c, 0);
+    } else if (name == "mac68k") {
+        report_error(c, loc,
+                     "mac68k alignment pragma is not supported on this target");
+    }
+}
+
 static void pragma_pack_parse(Context *c, const char *s, const char *e)
 {
     std::array<std::string_view, PragmaPack::most_tokens> tokens;
@@ -195,16 +235,7 @@ static void pragma_pack_parse(Context *c, const char *s, const char *e)
     if (!asked.label.empty())
         label = common::hash_fnv1a(asked.label.data(), asked.label.size()) | 1;
     if (asked.action == PragmaPack::Action::Push) {
-        uint32_t current = 0;
-        if (c->npack)
-            current = c->pack[c->npack - 1];
-        else
-            c->pack[0] = 0, c->npack = 1;
-        if (c->npack == 64)
-            return;
-        c->packid[c->npack - 1] = label;
-        c->pack[c->npack] = current, c->packid[c->npack] = 0;
-        c->npack++;
+        pragma_pack_push(c, label);
     } else if (asked.action == PragmaPack::Action::Pop && c->npack > 1) {
         if (!label)
             c->npack--;
@@ -440,6 +471,14 @@ void pragma_parse(Context *c, const pp::Ptok *t)
         while (s < e && (*s == ' ' || *s == '\t'))
             s++;
         c->ms_struct = e - s >= 2 && !memcmp(s, "on", 2);
+        return;
+    }
+    const char *after = s;
+    std::string_view word = pragma_token_take(&after, e, false);
+    if (word == "options")
+        word = pragma_token_take(&after, e, false);
+    if (word == "align") {
+        pragma_align_parse(c, after, e, t->loc);
         return;
     }
     if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))

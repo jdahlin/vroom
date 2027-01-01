@@ -1,0 +1,19 @@
+no-rtti.cpp:8:24: error: use of dynamic_cast requires -frtti [impl.clang]
+    8 | B *down(A *a) { return dynamic_cast<B *>(a); }
+      |                        ^
+no-rtti.cpp:9:24: error: use of dynamic_cast requires -frtti [impl.clang]
+    9 | B &down(A &a) { return dynamic_cast<B &>(a); }
+      |                        ^
+no-rtti.cpp:10:32: error: use of typeid requires -frtti [impl.clang]
+   10 | const char *of_type() { return typeid(int).name(); }
+      |                                ^
+no-rtti.cpp:11:38: error: use of typeid requires -frtti [impl.clang]
+   11 | const char *of_object(A &a) { return typeid(a).name(); }
+      |                                      ^
+no-rtti.cpp:12:47: error: use of dynamic_cast requires -frtti [impl.clang]
+   12 | template <class T> T dependent(A *a) { return dynamic_cast<T>(a); }
+      |                                               ^
+   13 | B *instantiated(A *a) { return dependent<B *>(a); }
+      |                                - in instantiation of function template specialization 'dependent<B *>' requested here
+no-rtti.cpp:13:32: note: in instantiation of function template specialization 'dependent<B *>' requested here
+5 errors generated.

@@ -274,52 +274,126 @@ uint32_t attribute_string_parse(Context *c, uint32_t attr)
     return node_at(c, n)->a + 1;
 }
 
-/* TODO: #2215 the complex and wide floating modes (DC, TC, TF ...) are ignored */
-AstTypeKind attribute_mode_kind(Context *c, uint32_t id, bool sgn)
-{
-    int l = 0;
-    const char *s = identifier_name(id, &l);
-    std::array<char, 16> b = {0};
+/* The size letter of a machine mode's name, and its form: an integer (I), a
+   floating-point (F) or a complex (C) type. */
+struct MachineMode {
+    const char *name;
+    char size, form;
+};
 
-    if (l > 2 && s[0] == '_' && s[1] == '_')
-        s += 2, l -= 4;
-    if (l <= 0 || l >= 15)
-        return AstTypeKind::Void;
-    memcpy(b.data(), s, static_cast<size_t>(l));
-    (void)c;
-    if (!strcmp(b.data(), "SF"))
+static constexpr auto machine_modes = std::to_array<MachineMode>({
+    {.name = "QI", .size = 'Q', .form = 'I'},
+    {.name = "byte", .size = 'Q', .form = 'I'},
+    {.name = "HI", .size = 'H', .form = 'I'},
+    {.name = "SI", .size = 'S', .form = 'I'},
+    {.name = "DI", .size = 'D', .form = 'I'},
+    {.name = "TI", .size = 'T', .form = 'I'},
+    {.name = "word", .size = 'P', .form = 'I'},
+    {.name = "pointer", .size = 'P', .form = 'I'},
+    {.name = "unwind_word", .size = 'P', .form = 'I'},
+    {.name = "HF", .size = 'H', .form = 'F'},
+    {.name = "SF", .size = 'S', .form = 'F'},
+    {.name = "DF", .size = 'D', .form = 'F'},
+    {.name = "XF", .size = 'X', .form = 'F'},
+    {.name = "TF", .size = 'T', .form = 'F'},
+    {.name = "KF", .size = 'K', .form = 'F'},
+    {.name = "HC", .size = 'H', .form = 'C'},
+    {.name = "SC", .size = 'S', .form = 'C'},
+    {.name = "DC", .size = 'D', .form = 'C'},
+    {.name = "XC", .size = 'X', .form = 'C'},
+    {.name = "TC", .size = 'T', .form = 'C'},
+});
+
+static AstTypeKind machine_mode_integer(Context *c, char size, bool is_unsigned)
+{
+    switch (size) {
+    case 'Q':
+        return is_unsigned ? AstTypeKind::UnsignedChar
+                           : AstTypeKind::SignedChar;
+    case 'H':
+        return is_unsigned ? AstTypeKind::UnsignedShort : AstTypeKind::Short;
+    case 'S':
+        return is_unsigned ? AstTypeKind::UnsignedInt : AstTypeKind::Int;
+    case 'D':
+        return integer_64_kind(c, is_unsigned);
+    case 'P':
+        return integer_pointer_kind(c, is_unsigned);
+    default:
+        return is_unsigned ? AstTypeKind::Uint128 : AstTypeKind::Int128;
+    }
+}
+
+/* Void: the target has no such type */
+static AstTypeKind machine_mode_floating(Context *c, char size)
+{
+    bool x87 = target_is_x86_64(c) && !target_is_windows(c);
+
+    if (size == 'H')
+        return AstTypeKind::Float16;
+    if (size == 'S')
         return AstTypeKind::Float;
-    if (!strcmp(b.data(), "DF"))
+    if (size == 'D')
         return AstTypeKind::Double;
-    if (!strcmp(b.data(), "QI")) {
-        if (sgn) {
-            return AstTypeKind::SignedChar;
-        }
-        return AstTypeKind::UnsignedChar;
-    }
-    if (!strcmp(b.data(), "HI")) {
-        if (sgn) {
-            return AstTypeKind::Short;
-        }
-        return AstTypeKind::UnsignedShort;
-    }
-    if (!strcmp(b.data(), "SI")) {
-        if (sgn) {
-            return AstTypeKind::Int;
-        }
-        return AstTypeKind::UnsignedInt;
-    }
-    if (!strcmp(b.data(), "DI"))
-        return integer_64_kind(c, !sgn);
-    if (!strcmp(b.data(), "word") || !strcmp(b.data(), "pointer"))
-        return integer_pointer_kind(c, !sgn); /* the pointer's width */
-    if (!strcmp(b.data(), "TI")) {
-        if (sgn) {
-            return AstTypeKind::Int128;
-        }
-        return AstTypeKind::Uint128;
-    }
+    if (x87 && size == 'X')
+        return AstTypeKind::LongDouble;
+    if (x87)
+        return AstTypeKind::Float128;
+    if (size == 'T' && type_size(c, type_basic(AstTypeKind::LongDouble)) == 16)
+        return AstTypeKind::LongDouble;
     return AstTypeKind::Void;
+}
+
+/* `t` with the machine mode that `at` asks for, if any: the type of the
+   mode's width and form, of t's signedness and qualifiers */
+AstQualifiedType attribute_mode_apply(Context *c, AstQualifiedType t,
+                                      const Attrs *at)
+{
+    if (!at->mode)
+        return t;
+    int length = 0;
+    const char *spelled = identifier_name(at->mode, &length);
+    std::string_view name(spelled, static_cast<size_t>(length));
+    if (name.size() > 4 && name.starts_with("__") && name.ends_with("__"))
+        name = name.substr(2, name.size() - 4);
+    size_t found = 0;
+    while (found < machine_modes.size() && name != machine_modes[found].name)
+        found++;
+    if (found == machine_modes.size()) {
+        report_error(c, at->mode_loc, "unknown machine mode '%.*s'",
+                     static_cast<int>(name.size()), name.data());
+        return t;
+    }
+    if (!type_is_arithmetic(c, t) && !type_is_complex(c, t)) {
+        report_error(c, at->mode_loc,
+                     "mode attribute only supported for integer and "
+                     "floating-point types");
+        return t;
+    }
+    const MachineMode mode = machine_modes[found];
+    bool matches = type_is_integer(c, t);
+    if (mode.form == 'F')
+        matches = !matches;
+    else if (mode.form == 'C')
+        matches = type_is_complex(c, t);
+    if (!matches) {
+        report_error(c, at->mode_loc,
+                     "type of machine mode does not match type of base type");
+        return t;
+    }
+    AstTypeKind kind = AstTypeKind::Void;
+    if (mode.form == 'I')
+        kind = machine_mode_integer(c, mode.size, !type_is_signed(c, t));
+    else
+        kind = machine_mode_floating(c, mode.size);
+    if (kind == AstTypeKind::Void) {
+        report_error(c, at->mode_loc, "unsupported machine mode '%.*s'",
+                     static_cast<int>(name.size()), name.data());
+        return t;
+    }
+    AstQualifiedType made = type_basic(kind);
+    if (mode.form == 'C')
+        made = type_complex(c, made);
+    return type_qualify(c, made, ast_type_qualifiers(t));
 }
 
 /* scope of a [[...]] attribute as clang prints it: "" (none), "gnu::", "clang::" */
@@ -606,7 +680,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
             case AttributeKind::Mode:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 if (token_is(c, lex::LexTokenIdentifier))
-                    a->mode = tok(c)->id;
+                    a->mode = tok(c)->id, a->mode_loc = loc;
                 next(c);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
@@ -1098,7 +1172,7 @@ void attribute_merge(Attrs *to, const Attrs *from)
     if (from->catch_count)
         to->catch_list = from->catch_list, to->catch_count = from->catch_count;
     if (from->mode)
-        to->mode = from->mode;
+        to->mode = from->mode, to->mode_loc = from->mode_loc;
     if (from->vecsize)
         to->vecsize = from->vecsize;
     if (from->extvec)

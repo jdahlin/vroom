@@ -81,6 +81,9 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
         return context.ill_formed(at, "expr.typeid",
                                   "you need to include <typeinfo> before "
                                   "using the 'typeid' operator");
+    if (!context.rtti())
+        return context.ill_formed(at, "impl.clang",
+                                  "use of typeid requires -frtti");
     Type result = Type::of_class(*information).qualified({.const_ = true});
     if (type.is_dependent() || (operand && operand->is_type_dependent()))
         return new (context) TypeIdentity(at, result, type, operand, false);

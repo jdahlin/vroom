@@ -1171,13 +1171,7 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
         else
             ds->ty = type_complex(c, ds->ty);
     }
-    if (ds->at.mode) {
-        const AstTypeKind k =
-            attribute_mode_kind(c, ds->at.mode, type_is_signed(c, ds->ty));
-
-        if (k != AstTypeKind::Void)
-            ds->ty = type_basic(k);
-    }
+    ds->ty = attribute_mode_apply(c, ds->ty, &ds->at);
     if (atomic)
         ds->ty = type_atomic(c, ds->ty, atomic);
     ds->ty = type_qualify(c, ds->ty, q);
