@@ -28,7 +28,7 @@ What it has so far:
 | Strings | `<string>`, `<string_view>` |
 | Input and output | `<fstream>`, `<iomanip>`, `<ios>`, `<iosfwd>`, `<iostream>`, `<istream>`, `<locale>`, `<ostream>`, `<sstream>`, `<streambuf>` |
 | Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
-| Algorithms | `<algorithm>`, `<iterator>`, `<numeric>`, `<random>` |
+| Algorithms | `<algorithm>`, `<iterator>`, `<numeric>`, `<random>`, `<regex>` |
 | Time and threads | `<atomic>`, `<chrono>`, `<condition_variable>`, `<future>`, `<mutex>`, `<shared_mutex>`, `<thread>` |
 | From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 

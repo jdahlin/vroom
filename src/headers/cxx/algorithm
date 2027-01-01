@@ -797,7 +797,9 @@ template <class _It, class _Rng> void shuffle(_It __f, _It __l, _Rng &&__g)
 {
     // a number below n, each as likely: the high half of a product, where the low half is not too small (Lemire's method)
     using _Word = unsigned long long;
-    constexpr _Word __range = static_cast<_Word>(__g.max() - __g.min());
+    using _Engine = __remove_reference_t(_Rng);
+    constexpr _Word __range =
+        static_cast<_Word>(_Engine::max() - _Engine::min());
     const auto __word = [&]() -> _Word {
         if constexpr (__range == ~_Word(0)) {
             return static_cast<_Word>(__g() - __g.min());

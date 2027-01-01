@@ -237,12 +237,14 @@ template <class _Tp> class shared_ptr
     {
         static_assert(sizeof(_Yp) > 0,
                       "the type is complete [util.smartptr.shared.const]/3");
-        using _Dp = conditional_t<__is_array(_Tp), default_delete<_Yp[]>,
-                                  default_delete<_Yp>>;
-        _Dp __d;
-        __own(__q, __d, allocator<char>());
-        if constexpr (!__is_array(_Tp))
+        if constexpr (__is_array(_Tp)) {
+            default_delete<_Yp[]> __d;
+            __own(__q, __d, allocator<char>());
+        } else {
+            default_delete<_Yp> __d;
+            __own(__q, __d, allocator<char>());
             __enable(__q, __q);
+        }
     }
     template <
         class _Yp, class _Dp,
