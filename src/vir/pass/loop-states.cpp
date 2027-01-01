@@ -77,7 +77,7 @@ void scratch_reserve()
 }
 
 struct LoopStates {
-    vir::Function *f;
+    vir::Function *f = nullptr;
     LoopFinder finder;
     uint32_t header = 0, before = 0; /* ... and the block in front of it */
     uint32_t count = 0;
@@ -115,7 +115,7 @@ bool LoopStates::is_relay(uint32_t b) const
 {
     const vir::Block &k = f->blocks[b];
 
-    if (b == header || k.insn_count != k.parameter_count + 1 ||
+    if (b == header || k.insn_count != k.parameter_count + 1U ||
         k.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr))
         return false;
     const vir::Insn &br = f->insns[k.first + k.parameter_count];
@@ -197,7 +197,8 @@ bool LoopStates::loop_find(uint32_t h)
         return false;
     std::copy_n(finder.queue, count, blocks.begin());
     exits_add();
-    std::sort(blocks.begin(), blocks.begin() + count);
+    std::sort(blocks.begin(), blocks.begin() + count,
+              [](uint32_t x, uint32_t y) { return x < y; });
     for (uint32_t i = 0; i < count; i++) {
         const vir::Block &k = f->blocks[blocks[i]];
         const uint32_t t = vir::block_terminator(f, blocks[i]);
