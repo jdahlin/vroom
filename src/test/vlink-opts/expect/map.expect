@@ -1,0 +1,26 @@
+             VMA              LMA     Size Align Out     In      Symbol
+        40080000         40080000       58     8 .eh_frame
+        40080000         40080000       14     8         a.o:(.eh_frame)
+        40080014         40080014       24     1         a.o:(.eh_frame)
+        40080038         40080038       1c     1         lib/libx.a(x.o):(.eh_frame)
+        40080054         40080054        4     1         a.o:(.eh_frame)
+        40080058         40080058       44     4 .text
+        40080058         40080058       30     4         a.o:(.text)
+        40080058         40080058        0     1                 $x
+        40080058         40080058       30     1                 _start
+        40080088         40080088       14     4         lib/libx.a(x.o):(.text)
+        40080088         40080088        0     1                 $x
+        40080088         40080088       14     1                 x_fn
+        4008009c         4008009c        0     1 .init_array
+        4008009c         4008009c        0     1 .fini_array
+        4008009c         4008009c        4     4 .data
+        4008009c         4008009c        4     4         a.o:(.data)
+        4008009c         4008009c        0     1                 $d
+        4008009c         4008009c        4     1                 d
+        400800a0         400800a0        0     1 .tdata
+               0                0      150     8 .symtab
+               0                0      150     8         <internal>:(.symtab)
+               0                0       50     1 .shstrtab
+               0                0       50     1         <internal>:(.shstrtab)
+               0                0       88     1 .strtab
+               0                0       88     1         <internal>:(.strtab)

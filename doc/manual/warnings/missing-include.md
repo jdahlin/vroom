@@ -1,6 +1,6 @@
 # Forgotten header: `-Wmissing-include`
 
-With [`-stdlib=vroom`](../options/cxx-library.md), this warning names a standard header that your program needs and doesn't include.
+With [`-stdlib=vroom`](../options/cxx-library.md), this error names a standard header that your program needs and doesn't include.
 
 ```cpp
 #include <iostream>
@@ -13,13 +13,16 @@ int main() {
 
 ```console
 $ v++ -stdlib=vroom -c numbers.cpp
-numbers.cpp:4:8: warning: 'vector' is declared in <vector>, which is not included [-Wmissing-include]
-1 warning generated.
+numbers.cpp:4:8: error: 'vector' is declared in <vector>, which is not included [-Wmissing-include]
+numbers.cpp:4:18: error: expected '(' or a braced-init-list after the simple-type-specifier ([expr.type.conv])
+    4 |   std::vector<int> numbers = {1, 2, 3};
+      |                  ^
+2 errors generated.
 ```
 
-Other libraries include many headers from each other, so a program can use a name without its header and never notice. vroom's headers include little, which makes them fast. When a file fails to compile for this reason, `v++` compiles it again with the missing headers included first, and the file builds.
+Other libraries include many headers from each other, so a program can use a name without its header and never notice. vroom's headers include little, which makes them fast.
 
-Add the header to fix it. That also makes the file compile faster, since `v++` then reads it once.
+Add the header to fix it. `v++` puts this error first, since others often follow from it. When a file lacks several headers, you may have to compile more than once to see them all.
 
 ```cpp
 #include <iostream>
@@ -31,10 +34,10 @@ int main() {
 }
 ```
 
-`v++` does the same for a header that comes too late, when one of your headers uses a name and the program includes the standard header after it. The warning then says `which is included after this`.
+When one of your headers uses a name and the program includes the standard header after it, the error says `which is included after this`. Include the standard header in the header that needs it.
 
-Only `v++` has this warning.
+Only `v++` has this error.
 
 ## Turn it on or off
 
-It's on by default. `-Wno-missing-include` turns it off, and the file still builds. `-Werror=missing-include` makes it an error.
+It's on by default. With `-Wno-missing-include`, you get only the other errors. The file doesn't compile either way.

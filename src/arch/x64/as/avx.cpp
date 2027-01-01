@@ -1837,29 +1837,22 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 
 /* The EVEX instructions (AVX-512 at 128, 256 and 512 bits, writemasks,
  * xmm16-31). */
-enum X64EvexForm {
-    Load,
-    Binary,
-    Test,
-    ToMask,
-    Shift,
-    Compare,
-    VectorStore,      /* vmovdqu64 zmm, m512 */
-    Broadcast,        /* the low element of an xmm register to every lane */
-    MoveShift,        /* shift by an immediate: the digit in `digit` */
-    CountShift,       /* shift by the count in an xmm register */
-    FromMask,         /* a mask register's bits to a vector's lanes */
-    BroadcastGeneral, /* a 64-bit general register to every lane */
-    BinaryImmediate,  /* imm8, r/m, source, destination */
-    UnaryImmediate,   /* imm8, r/m, destination */
-    Insert,     /* imm8, narrow r/m, source, destination; tuple: its bytes */
-    Extract,    /* imm8, source, narrow r/m; tuple: its bytes */
-    Widen,      /* narrower r/m, destination; tuple: a zmm's r/m bytes */
-    Narrow,     /* source, narrower r/m (vpmovdw); tuple: a zmm's r/m bytes */
-    NarrowFrom, /* wide r/m, half-width destination (vcvtqq2ps) */
-    Compress,   /* source, r/m as wide; tuple: an element's bytes */
-    Expand,     /* r/m, destination as wide; tuple: an element's bytes */
-};
+static constexpr int Load = 0, Binary = 1, Test = 2, ToMask = 3, Shift = 4,
+                     Compare = 5, VectorStore = 6, /* vmovdqu64 zmm, m512 */
+    Broadcast = 7,  /* the low element of an xmm register to every lane */
+    MoveShift = 8,  /* shift by an immediate: the digit in `digit` */
+    CountShift = 9, /* shift by the count in an xmm register */
+    FromMask = 10,  /* a mask register's bits to a vector's lanes */
+    BroadcastGeneral = 11, /* a 64-bit general register to every lane */
+    BinaryImmediate = 12,  /* imm8, r/m, source, destination */
+    UnaryImmediate = 13,   /* imm8, r/m, destination */
+    Insert = 14,  /* imm8, narrow r/m, source, destination; tuple: its bytes */
+    Extract = 15, /* imm8, source, narrow r/m; tuple: its bytes */
+    Widen = 16,   /* narrower r/m, destination; tuple: a zmm's r/m bytes */
+    Narrow = 17,  /* source, narrower r/m (vpmovdw); tuple: a zmm's r/m bytes */
+    NarrowFrom = 18, /* wide r/m, half-width destination (vcvtqq2ps) */
+    Compress = 19,   /* source, r/m as wide; tuple: an element's bytes */
+    Expand = 20;     /* r/m, destination as wide; tuple: an element's bytes */
 
 /* what may stand behind an instruction's operands: EVEX.b broadcasts an element
  * of 32 or 64 bits, EVEX.aaa masks lanes; without a tuple type that has them

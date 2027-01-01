@@ -122,15 +122,12 @@ struct VaddressRange {
     size_t scattered;   /* bytes mapped for touches away from it */
 };
 
-enum {
-    VaddressRanges = 1 << 14,
-    VaddressGuard = 1 << 16,
-    VaddressFirstChunkShift = 16, /* 64 KiB */
-    VaddressChunkDoublings = 10,  /* up to 64 MiB */
-    VaddressScattered = 1 << 12,  /* a touch away from the frontier: a page */
+static constexpr int VaddressRanges = 1 << 14, VaddressGuard = 1 << 16,
+                     VaddressFirstChunkShift = 16, /* 64 KiB */
+    VaddressChunkDoublings = 10,                   /* up to 64 MiB */
+    VaddressScattered = 1 << 12, /* a touch away from the frontier: a page */
     VaddressScatteredPerDoubling = 64,
-    VaddressScatteredDoublings = 9, /* up to 2 MiB */
-};
+                     VaddressScatteredDoublings = 9; /* up to 2 MiB */
 
 static std::array<VaddressRange, port::VaddressRanges> vaddress_ranges;
 static uint32_t vaddress_range_count;

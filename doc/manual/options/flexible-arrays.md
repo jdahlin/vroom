@@ -18,4 +18,4 @@ Because of that, the compiler treats any array at the end as if it could be long
 | 2 | `[]` and `[0]` |
 | 3 | only `[]`, as the C standard says |
 
-New code should use `char data[];` and level 3. The option works in C. In C++, `v++` accepts it but always uses level 0.
+New code should use `char data[];` and level 3.

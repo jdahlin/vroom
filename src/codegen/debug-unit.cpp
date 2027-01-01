@@ -33,13 +33,12 @@ namespace codegen
 
 /* what an attribute's value is: one of DWARF's forms (dwarf::DW_FORM_*), or one of these, written
    otherwise: a function's length (data4) and, below DWARF 4, its end (addr) */
-enum {
+static constexpr int
     DebugFormLength = 0xf0,
     DebugFormEnd = 0xf1,
     /* expressions (exprloc, below DWARF 4 block1): a register as the frame base, an offset from
        the frame base, a symbol's address */
-    DebugFormFrameRegister = 0xf2,
-    DebugFormFrameOffset = 0xf3,
+    DebugFormFrameRegister = 0xf2, DebugFormFrameOffset = 0xf3,
     DebugFormSymbol = 0xf4,
     DebugFormMember = 0xf5, /* ref4: a member's declaration in its class */
     /* an expression: from an object's address, that of its virtual base */
@@ -60,9 +59,8 @@ enum {
     /* sec_offset: range list number of this unit's inlined calls */
     DebugFormRanges = 0xfc,
     /* sec_offset: location list number (PLAN-debuginfo D5d) */
-    DebugFormLocationList = 0xfd,
-};
-enum { DebugAttributes = 8, DebugShapes = 96 };
+    DebugFormLocationList = 0xfd;
+static constexpr int DebugAttributes = 8, DebugShapes = 96;
 
 struct DebugAttribute {
     uint16_t attribute;

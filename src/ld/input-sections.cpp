@@ -1,6 +1,7 @@
-/* Turning an object's section headers into input sections, and dropping .note.gnu.property. */
+/* Turning an object's section headers into input sections, and merging .note.gnu.property. */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -98,10 +99,9 @@ void input_sections_fill(void *arg, size_t i)
     }
 }
 
-/* .note.gnu.property: lld keeps one synthetic note holding the AND of every
- * input's FEATURE_1_AND (an input without the note counts as 0).  Only the
- * common case is done: when the AND is 0 every input note is dropped, as lld
- * emits none; otherwise the inputs stay as they are (TODO: the merged note) */
+/* .note.gnu.property: as lld, one note with the AND of every input's
+ * FEATURE_1_AND (an input without the note counts as 0), and none when that is
+ * 0: a program is ready for shadow stacks only when all of it is */
 void gnu_property_drop(ld::Context *ctx)
 {
     uint32_t selected = 0;
@@ -150,17 +150,32 @@ void gnu_property_drop(ld::Context *ctx)
         }
         property_mask &= f;
     }
-    if (property_mask)
-        return;
+    /* (a note's header and name, the property's type and size, its word) */
+    const std::array<uint32_t, 8> words = {
+        4, 16, 5, 0x00554e47, want, 4, property_mask, 0};
+    bool is_kept = false;
     for (auto *object : ctx->inputs.objects) {
         ld::Object *o = object;
 
-        for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)
-            if (o->section_headers[s].sh_type == ld::ShtNote &&
-                !strcmp(ctx->inputs.sections[o->first_input_section + s].name,
-                        ".note.gnu.property"))
-                ctx->inputs.sections[o->first_input_section + s].kind =
-                    ld::LdSectionKindNone;
+        for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
+             s++) {
+            ld::InputSection &in =
+                ctx->inputs.sections[o->first_input_section + s];
+            if (o->section_headers[s].sh_type != ld::ShtNote ||
+                strcmp(in.name, ".note.gnu.property"))
+                continue;
+            if (!property_mask || is_kept) {
+                in.kind = ld::LdSectionKindNone;
+                continue;
+            }
+            auto *merged =
+                static_cast<uint8_t *>(ld::region_alloc(sizeof words));
+            memcpy(merged, words.data(), sizeof words);
+            in.data = merged;
+            in.size = sizeof words;
+            in.alignment = 8;
+            is_kept = true;
+        }
     }
 }
 

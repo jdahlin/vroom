@@ -17,7 +17,7 @@ inline namespace __v1
 
 namespace regex_constants
 {
-#define _VXX_BITMASK(_Bm)                                                      \
+#define _VXX_REGEX_BITMASK(_Bm)                                                \
     constexpr _Bm operator&(_Bm __x, _Bm __y) noexcept                         \
     {                                                                          \
         return static_cast<_Bm>(static_cast<unsigned>(__x) &                   \
@@ -63,7 +63,7 @@ enum syntax_option_type : unsigned {
     egrep = 512,
     multiline = 1024
 };
-_VXX_BITMASK(syntax_option_type)
+_VXX_REGEX_BITMASK(syntax_option_type)
 
 enum match_flag_type : unsigned {
     match_default = 0,
@@ -80,8 +80,8 @@ enum match_flag_type : unsigned {
     format_no_copy = 512,
     format_first_only = 1024
 };
-_VXX_BITMASK(match_flag_type)
-#undef _VXX_BITMASK
+_VXX_REGEX_BITMASK(match_flag_type)
+#undef _VXX_REGEX_BITMASK
 
 enum error_type {
     error_collate = 1,

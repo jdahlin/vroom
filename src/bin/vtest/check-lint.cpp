@@ -560,9 +560,19 @@ int run_lint(Context &c)
         char *errors = vtest_suite::text_format("%s/stderr", wrapper_dir);
         command = vtest_suite::text_format("%s 2>'%s' || echo '%s'", command,
                                            errors, run_failed);
-        char *out = vtest_suite::command_output(command);
-        if (!out)
+        /* in a file: all the paths are longer than one argument of the shell may be (128 KB on Linux) */
+        char *script = vtest_suite::text_format("%s/run.sh", wrapper_dir);
+        FILE *s = fopen(script, "w");
+        if (!s)
             return 2;
+        fprintf(s, "%s\n", command);
+        fclose(s);
+        char *out = vtest_suite::command_output(
+            vtest_suite::text_format("sh '%s'", script));
+        if (!out) {
+            c.print("cxx-lint: cannot run %s", script);
+            return 1;
+        }
         /* each finding once: check, file, line, column */
         common::vector<char *> seen;
         int broken = 0;

@@ -40,16 +40,8 @@ static const char *vasm_file_map(const char *path, size_t *n)
     return static_cast<const char *>(p);
 }
 
-enum VasmOption {
-    OptBench = 1,
-    OptTrace,
-    OptTraceAll,
-    OptOutput,
-    OptDebug,
-    OptProducer,
-    OptDwarf,
-    OptTarget
-};
+static constexpr int OptBench = 1, OptTrace = 2, OptTraceAll = 3, OptOutput = 4,
+                     OptDebug = 5, OptProducer = 6, OptDwarf = 7, OptTarget = 8;
 
 static constexpr common::CmdlibOption vasm_options[] = {
     {.id = OptBench,

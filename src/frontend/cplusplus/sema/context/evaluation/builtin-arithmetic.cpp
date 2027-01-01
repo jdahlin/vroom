@@ -28,25 +28,25 @@ static Optional<VfoldOp> integer_operation_of(BuiltinId id)
     switch (id) {
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
-        return VfoldClz;
+        return VfoldOp::Clz;
     case BuiltinId::Ctz:
     case BuiltinId::Ctzg:
-        return VfoldCtz;
+        return VfoldOp::Ctz;
     case BuiltinId::Ffs:
-        return VfoldFfs;
+        return VfoldOp::Ffs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
-        return VfoldPopcount;
+        return VfoldOp::Popcount;
     case BuiltinId::Parity:
-        return VfoldParity;
+        return VfoldOp::Parity;
     case BuiltinId::Clrsb:
-        return VfoldClrsb;
+        return VfoldOp::Clrsb;
     case BuiltinId::Bswap:
     case BuiltinId::Bswapg:
-        return VfoldBswap;
+        return VfoldOp::Bswap;
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
-        return VfoldBitreverse;
+        return VfoldOp::Bitreverse;
     default:
         return none_value;
     }
@@ -85,35 +85,35 @@ static Optional<VfoldOp> float_operation_of(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::IsNan:
-        return VfoldIsnan;
+        return VfoldOp::Isnan;
     case BuiltinId::IsInf:
-        return VfoldIsinf;
+        return VfoldOp::Isinf;
     case BuiltinId::IsInfSign:
-        return VfoldIsinfSign;
+        return VfoldOp::IsinfSign;
     case BuiltinId::IsFinite:
-        return VfoldIsfinite;
+        return VfoldOp::Isfinite;
     case BuiltinId::IsNormal:
-        return VfoldIsnormal;
+        return VfoldOp::Isnormal;
     case BuiltinId::IsSubnormal:
-        return VfoldIssubnormal;
+        return VfoldOp::Issubnormal;
     case BuiltinId::IsZero:
-        return VfoldIszero;
+        return VfoldOp::Iszero;
     case BuiltinId::IsSignaling:
-        return VfoldIssignaling;
+        return VfoldOp::Issignaling;
     case BuiltinId::Signbit:
-        return VfoldSignbit;
+        return VfoldOp::Signbit;
     case BuiltinId::IsGreater:
-        return VfoldIsgreater;
+        return VfoldOp::Isgreater;
     case BuiltinId::IsGreaterEqual:
-        return VfoldIsgreaterequal;
+        return VfoldOp::Isgreaterequal;
     case BuiltinId::IsLess:
-        return VfoldIsless;
+        return VfoldOp::Isless;
     case BuiltinId::IsLessEqual:
-        return VfoldIslessequal;
+        return VfoldOp::Islessequal;
     case BuiltinId::IsLessGreater:
-        return VfoldIslessgreater;
+        return VfoldOp::Islessgreater;
     case BuiltinId::IsUnordered:
-        return VfoldIsunordered;
+        return VfoldOp::Isunordered;
     default:
         return none_value;
     }

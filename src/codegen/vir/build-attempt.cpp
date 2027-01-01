@@ -7,8 +7,8 @@
  *   -fvir-verify           run the verifier on it (failures to stderr)
  *   -fvir-dump             print it to stderr
  *   -fvir-report           one line per function to stderr: built, lowered, or why not
- *   -fno-vir-check         without the allocation checker, which runs after the allocator
- *                          on every function (virbuild_allocation_check)
+ *   -fvir-check            run the allocation checker after the allocator on every
+ *                          function (virbuild_allocation_check); the default in CI
  *   -fvir-stats            per TU, on stderr, how many functions went through VIR
  *                          and why the others did not (reasons: failure.h); see
  *                          virbuild_statistics_print
@@ -138,11 +138,8 @@ void virbuild_statistics_print(CodegenUnit *unit)
 }
 
 /* what virbuild_function_try does with a function besides compiling it */
-enum {
-    VirbuildModeVerify = 2,
-    VirbuildModeDump = 4,
-    VirbuildModeReport = 8,
-};
+static constexpr int VirbuildModeVerify = 2, VirbuildModeDump = 4,
+                     VirbuildModeReport = 8;
 
 static int virbuild_mode_get(const cc::Options *o)
 {
@@ -1042,8 +1039,8 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
     return false;
 }
 
-/* The allocation of f checked, on both targets and at every level: a wrong one must
- * not become a wrong program.  False: the failures are in the builder's
+/* The allocation of f checked, on both targets and at every level, where -fvir-check
+ * or the build asks for it: a wrong one must not become a wrong program.  False: the failures are in the builder's
  * failure_detail, the first one, and all on stderr. */
 bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                const vir::TargetRegisters *registers,
@@ -1051,14 +1048,14 @@ bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
 {
     VirbuildContext *context = e->vir_builder;
 
-    if (e->unit->options->vir_aid.no_check)
+    if (!e->unit->options->vir_aid.check_allocation)
         return true;
     common::Buffer message = {.p = nullptr};
     uint32_t failures = vir::alloc_check(f, registers, &context->allocation,
                                          &message, returns_twice);
-    if (!failures && getenv("VCC_TEST_ALLOCATION_CHECK") != nullptr) {
-        /* (vtest: what a failure does) */
-        common::buffer_format_append(&message, "VCC_TEST_ALLOCATION_CHECK\n");
+    if (!failures && e->unit->options->vir_aid.refuse_allocation) {
+        /* (what a failure does, for a test) */
+        common::buffer_format_append(&message, "-fvir-check-fails\n");
         failures = 1;
     }
     if (failures) {

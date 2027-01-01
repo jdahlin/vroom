@@ -1,13 +1,14 @@
 // -*- C++ -*-
 // <cwchar>: <wchar.h> in namespace std.
 #pragma once
+#include <__v/size.h> // (one declaration of std::size_t, whichever header is first)
 #include <wchar.h>
 
 namespace std
 {
 inline namespace __v1
 {
-using ::mbstate_t, ::size_t, ::wint_t, ::tm, ::fwprintf, ::fwscanf, ::swprintf,
+using ::mbstate_t, ::wint_t, ::tm, ::fwprintf, ::fwscanf, ::swprintf,
     ::swscanf, ::vfwprintf, ::vfwscanf, ::vswprintf, ::vswscanf, ::vwprintf,
     ::vwscanf, ::wprintf, ::wscanf, ::fgetwc, ::fgetws, ::fputwc, ::fputws,
     ::fwide, ::getwc, ::getwchar, ::putwc, ::putwchar, ::ungetwc, ::wcstod,

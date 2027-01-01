@@ -625,11 +625,19 @@ void developer()
     const vroom::InspectionOptions &options = parsed.invocation()->inspection;
     check(options.cxx.outputs == "syntax" &&
               options.cxx.speculation_limit == 9U && options.vir.verified &&
-              !options.vir.allocation_checked && options.vir.pass_limit == 0U &&
+              options.vir.allocation_checked == false && options.vir.pass_limit == 0U &&
               options.vir.probes == 31 &&
               options.vir.compares == vroom::CompareMerging::All &&
               options.tokens.hashed && options.tokens.counted,
           "each in its component's group");
+    const command::ParsedCommand plain = parse({"-c", "a.cc"});
+    const command::ParsedCommand checked =
+        parse({"-c", "a.cc", "-fvir-check", "-fvir-check-fails"});
+    check(plain.invocation() && checked.invocation() &&
+              !plain.invocation()->inspection.vir.allocation_checked &&
+              checked.invocation()->inspection.vir.allocation_checked == true &&
+              checked.invocation()->inspection.vir.allocation_refused,
+          "-fvir-check, and the build's choice without it");
     const command::ParsedCommand lint = parse({"--lint", "a.c"});
     check(lint.invocation() && lint.invocation()->action == vroom::Action::Check,
           "--lint makes no code");

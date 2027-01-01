@@ -31,11 +31,8 @@
 namespace vir
 {
 
-enum {
-    VirRegisterNone = 0xff,
-    VirRegisterScratch0 = 0xfe,
-    VirRegisterScratch1 = 0xfd
-};
+inline constexpr int VirRegisterNone = 0xff, VirRegisterScratch0 = 0xfe,
+                     VirRegisterScratch1 = 0xfd;
 /* the most value operands an instruction may have: a call of more arguments
    is refused */
 inline constexpr uint32_t OPERANDS_MAX = 1024;
@@ -68,7 +65,7 @@ inline uint32_t register_class(vir::Type ty)
 
 /* ---- 15.1: what the target says about one instruction ---- */
 inline constexpr uint32_t REGISTER_CONSTRAINT_MAX = 32;
-enum {
+inline constexpr int
     VirConstraintFlagTied =
         1, /* the result must be in the first operand's register (x86 two-address) */
     VirConstraintFlagCommutative =
@@ -76,8 +73,7 @@ enum {
     VirConstraintFlagRestMemory =
         4, /* operands past nopnd are constants or in their spill slots (call arguments) */
     VirConstraintFlagOverChoice =
-        8 /* the result is best made over the second or the third operand (x86's cmov) */
-};
+        8; /* the result is best made over the second or the third operand (x86's cmov) */
 struct RegisterConstraint {
     uint8_t
         operand_count; /* operands described in opnd[]; the rest are unconstrained (or VIR_CONSTRAINT_FLAG_REST_MEMORY) */
@@ -131,14 +127,9 @@ struct TargetRegisters {
 };
 
 /* ---- 15.2: the output ---- */
-enum {
-    VirEditReload,
-    VirEditRematerialize,
-    VirEditMove,
-    VirEditSwap,
-    VirEditExchange,
-    VirEditStore
-};
+inline constexpr int VirEditReload = 0, VirEditRematerialize = 1,
+                     VirEditMove = 2, VirEditSwap = 3, VirEditExchange = 4,
+                     VirEditStore = 5;
 struct Edit {     /* 12 bytes */
     uint32_t pos; /* before instruction pos (VIR_EDIT_SWAP: of it) */
     uint8_t kind, dst, src,

@@ -23,24 +23,24 @@
 namespace common
 {
 
-enum { VarchiveMagicSize = 8, VarchiveHeaderSize = 60 };
+inline constexpr int VarchiveMagicSize = 8, VarchiveHeaderSize = 60;
 
-enum ArchiveFormat {
-    VarchiveFormatNone,    /* not an archive (or shorter than its magic) */
-    VarchiveFormatRegular, /* "!<arch>\n" */
-    VarchiveFormatThin,    /* "!<thin>\n" */
+enum class ArchiveFormat : uint8_t {
+    None,    /* not an archive (or shorter than its magic) */
+    Regular, /* "!<arch>\n" */
+    Thin,    /* "!<thin>\n" */
 };
 
-enum ArchiveMemberKind {
-    VarchiveMemberSymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
-    VarchiveMemberLongNames,   /* "//" */
-    VarchiveMemberFile,        /* a member file */
+enum class ArchiveMemberKind : uint8_t {
+    SymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
+    LongNames,   /* "//" */
+    File,        /* a member file */
 };
 
-enum ArchiveNameKind {
-    VarchiveNameShort, /* in the header: up to the first '/', else without trailing spaces */
-    VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" or a zero byte */
-    VarchiveNameBsd,  /* "#1/LENGTH": the first LENGTH bytes of the data */
+enum class ArchiveNameKind : uint8_t {
+    Short, /* in the header: up to the first '/', else without trailing spaces */
+    Long,  /* "/OFFSET" into "//", up to "/\n" or a zero byte */
+    Bsd,   /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
 
 struct ArchiveMember {

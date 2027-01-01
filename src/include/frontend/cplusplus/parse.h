@@ -197,6 +197,9 @@ class TokenStream
     /* the floating-point rounding mode in effect before token i
        (source_files::floating_point_pragma) */
     SourceFiles::FloatingRoundingMode floating_pragma_at(TokenIndex i);
+    /* ... and whether a * b + c may round once (contraction_pragma): a pragma
+       in a block is in effect to the block's end */
+    SourceFiles::Contraction contraction_at(TokenIndex i);
     /* the tokens made so far */
     size_t made() const
     {
@@ -263,6 +266,17 @@ class TokenStream
     OwnedArray<SourceFiles::FloatingRoundingMode> floating_change_to;
     SourceFiles::FloatingRoundingMode floating_pragma_before =
         SourceFiles::FloatingRoundingMode::Default;
+    struct ContractionChange {
+        TokenIndex at = 0;
+        SourceFiles::Contraction to = SourceFiles::Contraction::Default;
+        /* the tokens read to find the end of its block, the braces open
+           there, and whether the end was among them */
+        TokenIndex read = 0;
+        uint32_t open = 0;
+        bool ended = false;
+    };
+    OwnedArray<ContractionChange> contraction_changes;
+    uint32_t contraction_pragmas_before = 0;
     /* A token is made from one preprocessing token, its own `preprocessing`,
        except a string literal concatenated from several ([lex.phases]/1.6)
        or one the conversion changed: those have their preprocessing tokens

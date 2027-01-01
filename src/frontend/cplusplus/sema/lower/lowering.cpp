@@ -651,6 +651,10 @@ void Lowering::scope(Scope region)
         } else if (auto n = d.as_namespace()) {
             scope(n->members());
         } else if (auto c = d.as_class()) {
+            /* (one the unit only declares has no members in it: theirs, with no
+               place in its order, would come before all that is explicit) */
+            if (context.is_beyond_unit(*c))
+                continue;
             if (c->has_module_tables() && !context.is_other_units(d))
                 define_tables(*c);
             scope(c->members());
@@ -4245,6 +4249,31 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     return made;
 }
 
+/* [expr.pre]/6: whether the sum e may be computed with a product in it and
+   rounded once: -ffp-contract, the pragmas before it, and a processor that
+   does ([impl.clang]: within an expression) */
+bool Lowering::may_contract(Expression e)
+{
+    SourceFiles::Contraction asked = context.contraction_at(e.where());
+    if (asked == SourceFiles::Contraction::Off ||
+        (asked == SourceFiles::Contraction::Default &&
+         !back_end.contracts_products()))
+        return false;
+    return building && back_end.fuses_products(*building);
+}
+
+/* an operator's value, which a product may be: one of a call or of a
+   statement expression is of another expression */
+bool Lowering::may_be_product(Expression e)
+{
+    while (e.kind() == ExpressionKind::Comma)
+        e = e.right();
+    return e.kind() == ExpressionKind::Binary ||
+           e.kind() == ExpressionKind::Unary ||
+           (e.kind() == ExpressionKind::Conversion &&
+            may_be_product(e.operand()));
+}
+
 /* the operation e, of the left operand's value when it is known */
 Value Lowering::binary(Expression e, Optional<Value> known_left,
                        FunctionBuilder &b)
@@ -4346,6 +4375,13 @@ Value Lowering::binary(Expression e, Optional<Value> known_left,
             from = *scalar_of(e.right().type());
         right = b.convert(right, from, *scalar_of(operands));
     }
+    bool adds = o.binary == Binary::Add || o.binary == Binary::Sub;
+    if (adds && (left.type == vir::Type::F32 || left.type == vir::Type::F64) &&
+        may_contract(e))
+        if (auto fused = b.fused_with_product(o.binary == Binary::Sub, left,
+                                              may_be_product(e.left()), right,
+                                              may_be_product(e.right())))
+            return *fused;
     /* [expr.pre]/4: a signed result out of its type's range is undefined
        (no signed wrap); a shift's is defined ([expr.shift]/2) */
     bool no_signed_wrap =

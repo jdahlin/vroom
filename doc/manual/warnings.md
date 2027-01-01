@@ -90,7 +90,7 @@ The last two columns say when you get the warning in C and in C++:
 | [`-Wreturn-stack-address`](warnings/return-stack-address.md) | a pointer or reference to something that's gone after the `return` | on | on |
 | [`-Wdangling`](warnings/dangling.md) | keeping the address of an object that's destroyed at once |  | on |
 | [`-Waddress-of-temporary`](warnings/address-of-temporary.md) | `&` on an object without a name |  | error |
-| [`-Wmissing-include`](warnings/missing-include.md) | a name of `-stdlib=vroom` whose header isn't included |  | on |
+| [`-Wmissing-include`](warnings/missing-include.md) | a name of `-stdlib=vroom` whose header isn't included (an error) |  | on |
 | [`-Wlambda-escape`](warnings/lambda-escape.md) | storing a lambda that captures by reference |  | by name |
 | [`-Warray-bounds`](warnings/array-bounds.md) | a constant index past the end of an array | on | no |
 | [`-Wnonnull`](warnings/nonnull.md) | passing null to a parameter that can't be null | on | on |

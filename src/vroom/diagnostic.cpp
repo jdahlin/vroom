@@ -72,6 +72,11 @@ void Diagnostics::add(const Diagnostic &diagnostic)
         error_seen = true;
 }
 
+void Diagnostics::move_to_front(uint32_t first)
+{
+    std::rotate(records.begin(), records.begin() + first, records.end());
+}
+
 Status refuse(Diagnostics &diagnostics, Status status, std::string_view id,
               std::initializer_list<std::string_view> message)
 {

@@ -43,6 +43,7 @@
 namespace cc
 {
 
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): one enumerator for each row of KEYWORDS
 enum {
     KwNone,
 #define X(k) KW_##k,

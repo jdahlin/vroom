@@ -29,13 +29,14 @@ namespace codegen
 
 namespace
 {
-enum SoftKind {
+enum class SoftKind : uint8_t {
     SoftNone,   /* float or double: VIR's own */
     SoftQuad,   /* IEEE binary128 */
     SoftHalf,   /* _Float16 */
     SoftBfloat, /* __bf16 */
     SoftX87,    /* x86-64's long double: 80 bits in a 16-byte object */
 };
+using enum SoftKind;
 
 SoftKind soft_kind_of(CodegenContext *e, cc::AstQualifiedType t)
 {

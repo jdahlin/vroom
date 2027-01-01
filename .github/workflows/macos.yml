@@ -38,7 +38,8 @@ jobs:
           path: ~/Library/Caches/ccache
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+      # (a workflow preset takes no -D; the cache keeps it)
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7

@@ -422,13 +422,15 @@ template <class V> void fields_visit(V &visitor, const CxxInspection &options)
 
 template <class V> void fields_visit(V &visitor, const VirInspection &options)
 {
-    const auto &[verified, reread, allocation_checked, dumped, dumped_after,
-                 stops, functions_reported, loops_reported, statistics, passes,
-                 pass_limit, limited_function, limited_listed, compares, probes,
+    const auto &[verified, reread, allocation_checked, allocation_refused,
+                 dumped, dumped_after, stops, functions_reported,
+                 loops_reported, statistics, passes, pass_limit,
+                 limited_function, limited_listed, compares, probes,
                  edits_mapped, mapped_function] = options;
     visitor(Effect::Everything, verified);
     visitor(Effect::Everything, reread);
     visitor(Effect::Everything, allocation_checked);
+    visitor(Effect::Everything, allocation_refused);
     visitor(Effect::Everything, dumped);
     visitor(Effect::Everything, dumped_after);
     visitor(Effect::Everything, stops);

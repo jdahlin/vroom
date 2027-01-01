@@ -72,7 +72,7 @@ static Status member_read(Archive &archive, std::string_view path)
     }
     if (archive.job.thin &&
         common::archive_format_detect(contents->data(), contents->size()) !=
-            common::VarchiveFormatNone)
+            common::ArchiveFormat::None)
         return unimplemented(archive.result.diagnostics,
                              "an archive as a member of a thin one");
     Member member = {.path = path,

@@ -411,7 +411,7 @@ static void pe_task_run(PeTask *t)
     const uint8_t *d = pe_file_map(t->path, &n);
     if (!d)
         return;
-    if (common::archive_format_detect(d, n) != common::VarchiveFormatNone) {
+    if (common::archive_format_detect(d, n) != common::ArchiveFormat::None) {
         pe_log("Reading %s", t->path);
         ld::PeArchive *a = pe_archive_open(t->path, d, n);
         if (!a)
@@ -423,7 +423,7 @@ static void pe_task_run(PeTask *t)
                 common::ArchiveMember member{};
                 if (!pe_archive_read(a, &cursor, &member))
                     return;
-                if (member.kind == common::VarchiveMemberFile &&
+                if (member.kind == common::ArchiveMemberKind::File &&
                     a->seen.insert(static_cast<uint32_t>(member.header_offset))
                         .second)
                     pe_buffer_add(pe_strndup(member.name, member.name_length),

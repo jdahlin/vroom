@@ -55,6 +55,13 @@ repos:
         files: ^src/.*\.(cpp|h|inc)$
         exclude: ^src/(test|headers|runtime)/
         pass_filenames: false
+      # A switch is an option: no environment variable that was not read before.
+      - id: environment
+        name: no new environment variable
+        language: system
+        entry: .github/ci/pre-commit-vtest-check.sh environment
+        files: ^src/.*(\.(cpp|h|inc|cmake)|CMakeLists\.txt)$
+        pass_filenames: false
       # Types and enumerators are CamelCase (vtest --check type-names, CI's
       # type-names step).
       - id: type-names

@@ -53,7 +53,8 @@ void inputs_load(ld::Context *ctx)
                     .size = SIZE_MAX));
             continue;
         }
-        if (common::archive_format_detect(b, n) != common::VarchiveFormatNone) {
+        if (common::archive_format_detect(b, n) !=
+            common::ArchiveFormat::None) {
             if (lazy && !ctx->options.inputs[i].whole) {
                 uint32_t before = ctx->inputs.pending.size(),
                          c0 = ctx->inputs.lazy_candidates.size();

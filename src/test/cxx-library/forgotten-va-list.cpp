@@ -1,5 +1,5 @@
 // a function of <cstdio> that takes a va_list, in a template, with the header behind it (perfetto)
-// warns 'vsnprintf' is declared in <cstdio>, which is not included [-Wmissing-include]
+// refused 'vsnprintf' is declared in <cstdio>, which is not included [-Wmissing-include]
 #include <stdarg.h>
 #include <string>
 

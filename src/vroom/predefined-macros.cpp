@@ -662,8 +662,14 @@ void predefined_macros_append(const CompileJob &job,
                               : "#undef __CHAR_UNSIGNED__\n");
     if (target.is_darwin() && !target.target.system_version.empty())
         macos_version_append(lines, target.target.system_version);
-    if (target.is_x64())
+    if (target.is_x64()) {
         x64_append(lines, target);
+        const BranchProtection &branches = source.job.codegen.settings.branches;
+        const uint32_t cet = (branches.targets_marked ? 1u : 0u) +
+                             (branches.shadow_stack ? 2u : 0u);
+        if (cet)
+            lines.define("__CET__", cet);
+    }
     if (target.is_a64())
         a64_append(lines, source);
 }

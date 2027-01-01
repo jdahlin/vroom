@@ -21,15 +21,10 @@ namespace codegen
 
 /* ---------------- classification (System V 3.2.3) ---------------- */
 
-enum {
-    X64AbiClassNone,
-    X64AbiClassInteger,
-    X64AbiClassSse,
-    X64AbiClassMemory,
-    X64AbiClassSseUp,
-    X64AbiClassX87,
-    X64AbiClassX87Up
-};
+static constexpr int X64AbiClassNone = 0, X64AbiClassInteger = 1,
+                     X64AbiClassSse = 2, X64AbiClassMemory = 3,
+                     X64AbiClassSseUp = 4, X64AbiClassX87 = 5,
+                     X64AbiClassX87Up = 6;
 
 static int x64_abi_class_merge(int a, int b)
 {

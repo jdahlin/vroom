@@ -3,7 +3,8 @@
  *
  * Each program of src/test/cxx-library is built with `v++ -stdlib=vroom` and run, in every edition from C++17 on.
  * It checks itself and ends with status 0.  A program with a `// since 20` line starts at that edition, and the
- * compiler says TEXT of one with a `// warns TEXT` line.
+ * compiler refuses one with `// refused TEXT` lines and says each TEXT,
+ * and none that is in a `// unsaid TEXT` line.
  */
 #include "check.h"
 #include "collector.h"
@@ -25,7 +26,9 @@ struct LibraryProgram {
     char *source = nullptr;
     char *image = nullptr;
     char *standard = nullptr;
-    char *warning = nullptr;
+    /* what it is refused with; empty: it builds and runs */
+    common::vector<char *> refusals;
+    common::vector<char *> unsaid;
 };
 
 struct Library {
@@ -35,6 +38,19 @@ struct Library {
 };
 
 Library library;
+
+/* what is behind `mark`, to the end of each line that has it */
+common::vector<char *> lines_after(const char *text, const char *mark)
+{
+    common::vector<char *> lines;
+    for (const char *line = strstr(text, mark); line;
+         line = strstr(line, mark)) {
+        line += strlen(mark);
+        lines.push_back(
+            text_format("%.*s", static_cast<int>(strcspn(line, "\n")), line));
+    }
+    return lines;
+}
 
 char *judge(void *, const Instance &instance)
 {
@@ -49,13 +65,24 @@ char *judge(void *, const Instance &instance)
         text_dup("-lpthread"),
     };
     char *messages = nullptr;
-    if (compile_capture(library.programs, words.data(),
-                        static_cast<int>(words.size()), &messages, nullptr,
-                        "v++"))
-        return text_format("build: %s", messages);
-    if (program.warning && !(messages && strstr(messages, program.warning)))
-        return text_format("build: it does not say \"%s\": %s", program.warning,
-                           messages ? messages : "");
+    const int status = compile_capture(library.programs, words.data(),
+                                       static_cast<int>(words.size()),
+                                       &messages, nullptr, "v++");
+    const char *said = messages ? messages : "";
+    if (program.refusals.empty() && status)
+        return text_format("build: %s", said);
+    if (!program.refusals.empty()) {
+        if (!status)
+            return text_dup("build: it is not refused");
+        for (const char *refusal : program.refusals)
+            if (!strstr(said, refusal))
+                return text_format("build: it does not say \"%s\": %s", refusal,
+                                   said);
+        for (const char *text : program.unsaid)
+            if (strstr(said, text))
+                return text_format("build: it says \"%s\": %s", text, said);
+        return nullptr;
+    }
 
     char *log = text_format("%s.log", program.image);
     const int fd = port::file_create(log);
@@ -109,12 +136,6 @@ int run_cxx_library(const Host &h, const Options &o)
         int since = 17;
         if (const char *line = strstr(text, "// since "))
             since = atoi(line + strlen("// since "));
-        char *warning = nullptr;
-        if (const char *line = strstr(text, "// warns ")) {
-            line += strlen("// warns ");
-            warning = text_format("%.*s", static_cast<int>(strcspn(line, "\n")),
-                                  line);
-        }
         for (const int edition : {17, 20, 23, 26}) {
             if (edition < since)
                 continue;
@@ -123,7 +144,8 @@ int run_cxx_library(const Host &h, const Options &o)
                 {.source = source,
                  .image = text_format("%s/%s-%d", scratch, file, edition),
                  .standard = text_format("-std=c++%d", edition),
-                 .warning = warning});
+                 .refusals = lines_after(text, "// refused "),
+                 .unsaid = lines_after(text, "// unsaid ")});
         }
     }
     return collector_run("cxx-library", collector, judge, nullptr, o, true);

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -151,6 +152,18 @@ static void files()
                All(top, fs::directory_options::follow_directory_symlink)) ==
           Names{"a", "a/b", "a/b/c", "a/b/two", "a/link", "a/link/c",
                 "a/link/two", "a/one"});
+    // (two directories that are alike: pop goes to the other in any order)
+    fs::create_directories(top / "twins/x/in");
+    fs::create_directories(top / "twins/y/in");
+    All twin(top / "twins");
+    ++twin;
+    CHECK(twin.depth() == 1);
+    twin.disable_recursion_pending();
+    twin.pop();
+    CHECK(twin != All() && twin.depth() == 0 && !twin.recursion_pending());
+    ++twin;
+    CHECK(twin == All());
+    fs::remove_all(top / "twins");
     Names shallow;
     for (All i(top); i != All(); ++i) {
         shallow.push_back(i->path().filename().string());
@@ -209,6 +222,13 @@ static void files()
 
 int main()
 {
+    {
+        const string name = "dir/file";
+        const std::locale classic = std::locale::classic();
+        CHECK(fs::path(name, classic) == fs::path("dir/file"));
+        CHECK(fs::path(name.begin(), name.end(), classic) ==
+              fs::path("dir/file"));
+    }
     paths();
     files();
     return failures != 0;

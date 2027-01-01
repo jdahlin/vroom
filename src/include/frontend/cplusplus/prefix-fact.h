@@ -44,7 +44,8 @@
  * a directive, a pragma or a token leaves for later text goes on this list, into
  * the comparison, and into a file src/test/vbuild/boundary/within-*.cpp.
  *  - the layout pragmas (pack, ms_struct, options align, vtordisp, init_seg),
- *    GCC visibility, clang attribute push, the floating-point environment:
+ *    GCC visibility, clang attribute push, the floating-point environment,
+ *    FP_CONTRACT:
  *    the value and each one that a pop would give back
  *    (SourceFiles::pragmas_hash)
  *  - weak and redefine_extname: none before it in the unit
@@ -72,7 +73,7 @@
  * After it: each -include file, and each file that one includes, leaves all of
  * this as it found it but macros, or nothing is shared (pp::prefix_unbalanced;
  * and a floating-point pragma, which the lowering of the whole unit goes by).
- * The other pragmas (poison, STDC FP_CONTRACT, optimize, section, ...) keep
+ * The other pragmas (poison, optimize, section, ...) keep
  * nothing that vcc acts on.
  */
 #pragma once

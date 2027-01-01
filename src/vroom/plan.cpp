@@ -190,7 +190,7 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
                              source_headers(invocation, *source, toolchain,
                                             library, plan.storage)));
         /* (its headers include little: what others bring is not there) */
-        plan.compiles.back().preprocessor.forgotten_headers_included =
+        plan.compiles.back().preprocessor.forgotten_headers_told =
             library == CxxLibrary::Vroom &&
             std::holds_alternative<CxxOptions>(source->language);
     }

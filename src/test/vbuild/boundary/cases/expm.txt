@@ -1,0 +1,27 @@
+an explicit specialization, and the members of a class that the unit only declares
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+class Stream;
+template <class T> constexpr bool is_view = false;
+//--- b.h
+#pragma once
+#include "a.h"
+class Stream {
+  public:
+    static constexpr int flag = 1;
+};
+//--- u1.cpp
+// shared
+#include "a.h"
+int first[4];
+template <> constexpr bool is_view<int> = true;
+int f() { return first[0]; }
+//--- u2.cpp
+// shared
+#include "b.h"
+int first[4];
+template <> constexpr bool is_view<int> = true;
+int f() { return first[0] + Stream::flag; }

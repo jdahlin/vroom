@@ -31,12 +31,8 @@
 namespace pp
 {
 
-enum {
-    PpDirectoryUnknown,
-    PpDirectoryProbing,
-    PpDirectoryExists,
-    PpDirectoryMissing
-};
+static constexpr int PpDirectoryUnknown = 0, PpDirectoryProbing = 1,
+                     PpDirectoryExists = 2, PpDirectoryMissing = 3;
 
 struct DirectoryNode {
     pp::DirectoryNode
