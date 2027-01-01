@@ -87,10 +87,6 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
             static_cast<CodegenValue *>(codegen_memory_reserve(
                 (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
                 sizeof(CodegenValue)));
-        state->constant_p_generations =
-            static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                sizeof(uint32_t)));
         state->label_instances = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(codegen_label_count(c)) + 64) *
             sizeof(uint32_t)));
@@ -163,9 +159,6 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
         port::memory_unmap(state->constant_values,
                            (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
                                sizeof(CodegenValue));
-        port::memory_unmap(state->constant_p_generations,
-                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                               sizeof(uint32_t));
         port::memory_unmap(state->label_instances,
                            (static_cast<size_t>(codegen_label_count(c)) + 64) *
                                sizeof(uint32_t));
@@ -695,7 +688,6 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
             return;
         }
     }
-    e->walk_state->constant_p_generations[s] = 0;
     if (e->unit->options->opt && x->b &&
         !(e->unit->symbol_flags[s] &
           (CodegenSymbolWritten | CodegenSymbolConstantWritten |
@@ -752,9 +744,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
                 walk_value_free_t<Target>(e, &k);
                 v = codegen_value_constant(
                     0); /* (not reached: an integer's conversion of a constant folds) */
-            } else
-                e->walk_state->constant_p_generations[s] =
-                    e->walk_state->generation;
+            }
         }
         {
             CodegenLvalue l = {.kind = CodegenLvalueFrame,
@@ -2094,8 +2084,6 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 
 /* ---------------- inlining ---------------- */
 
-#define WALK_INLINE_NODE_MAX 40 /* AST nodes: a few statements (as arm64) */
-
 template <class Target>
 bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v)
 {
@@ -2107,12 +2095,6 @@ bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v)
     return true;
 }
 
-/*
- * As clang -O2 sees it: always_inline functions, and small inline ones (the
- * kernel and the gcc tests lean on __builtin_constant_p and folding after
- * inlining).  Not: variadic or unprototyped, recursive, a label address
- * taken (one copy only), deeper than 16.
- */
 /* whether a function of type t passes or returns a 32-byte vector */
 template <class Target>
 static bool walk_passes_wide_vector_t(cc::Unit *c, cc::AstQualifiedType t)
@@ -2161,8 +2143,8 @@ static bool walk_unprototyped_call_fits(cc::Unit *c, const cc::Sym *y,
     return true;
 }
 
-/* a tiny static function clang would inline: no opaque inline asm, no locals aligned above 16
-   (either could need registers the caller's frame holds) */
+/* a static function whose call VIR cannot make, as it passes a 32-byte vector (all others are inlined on VIR).  Not:
+   variadic or unprototyped, recursive, a label address taken (one copy only), deeper than 16 */
 template <class Target>
 bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 {
@@ -2185,28 +2167,6 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
         !codegen::walk_unprototyped_call_fits(c, y, call))
         return false;
-    if (target_is_x64(c)) {
-        uint32_t caller = 0;
-        if (e->walk_state->inline_call) {
-            caller = e->walk_state->inline_call->function;
-        } else {
-            caller = e->walk_state->function_symbol;
-        }
-        X86Features need = cc::x86_features_get(c, s),
-                    have = cc::x86_features_get(c, caller);
-        if (!x86_features_subset(need, have)) {
-            if (y->flags & cc::AstSymbolFlagAlwaysInline)
-                for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
-                    if (x86_feature_has(need, bit) &&
-                        !x86_feature_has(have, bit))
-                        codegen_fatal_report(
-                            e, e->current_location,
-                            "always_inline function requires target feature "
-                            "'%s', but the caller is compiled without it",
-                            x86_feature_names[bit]);
-            return false;
-        }
-    }
     for (uint32_t i = 0; i < ast_node(c, y->body)->aux; i++)
         if (codegen_type_is_variably_modified(
                 c, c->syms[c->lists[ast_node(c, y->body)->a + i]].ty))
@@ -2221,99 +2181,17 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
             codegen_type_is_record(
                 c, c->syms[c->lists[ast_node(c, y->body)->a + i]].ty))
             return false;
-    /* VIR passes no 32-byte vector: a static function that does is inlined
-       whatever its shape, as its call would take the caller out of VIR */
-    bool wide = false;
-    wide = e->vir_try && target_is_x64(c) &&
-           y->sc == cc::AstStorageClass::Static &&
-           walk_passes_wide_vector_t<Target>(c, y->ty);
-    if (!(y->flags & cc::AstSymbolFlagAlwaysInline)) {
-        uint32_t lim = WALK_INLINE_NODE_MAX;
-
-        if (!e->unit->options->opt)
-            return false;
-        /* (the others are inlined on VIR.  A function that needs its source may ask of what a call of it returns:
-           __builtin_constant_p(f(1))) */
-        if (e->saves_functions && !wide &&
-            !codegen_inline_needs_source(e->unit, c, s) &&
-            !codegen_inline_needs_source(e->unit, c,
-                                         e->walk_state->function_symbol))
-            return false;
-        if (codegen_is_noinline(e->unit, y->flags))
-            return false;
-        if (codegen::inline_frame_too_large(e->unit, c, s))
-            return false;
-        /* VIR inlines an external function of this unit too, as clang, unless
-		 * it is weak; the direct emitter only static and inline ones */
-        bool external = !(y->flags & (cc::AstSymbolFlagInline |
-                                      cc::AstSymbolFlagLinkonce)) &&
-                        y->sc != cc::AstStorageClass::Static;
-        bool vir_walk = false;
-        vir_walk = e->vir_try;
-        if (external && (!vir_walk || (y->flags & cc::AstSymbolFlagWeak)))
-            return false;
-        /* each copy keeps a by-value record in the caller's frame, one per
-		 * call: a large one stays a call (gcc bounds the frame's growth) */
-        for (uint32_t i = 0; external && i < ast_node(c, y->body)->aux; i++) {
-            cc::AstQualifiedType pt =
-                c->syms[c->lists[ast_node(c, y->body)->a + i]].ty;
-
-            if (codegen_type_is_record(c, pt) && codegen_type_size(c, pt) > 256)
-                return false;
-        }
-        /* VIR: per call site by the callee's size with the callees it inlines itself
-		   (codegen_inline_size, bottom-up as LLVM), so nested copies cannot grow exponentially; a
-		   static function called once is its only copy, so inlined up to a large body
-		   (clang's last-call-to-static bonus) */
-        if (e->vir_try && e->unit->inline_sizes) {
-            uint32_t caller = 0;
-            if (e->walk_state->inline_call) {
-                caller = e->walk_state->inline_call->function;
-            } else {
-                caller = e->walk_state->function_symbol;
-            }
-            /* Keep the ordinary/context budget when the caller already
-			 * exceeds the large-copy budget: even one copy can grow its
-			 * allocation unit and register pressure substantially. */
-            bool once = false;
-            uint32_t size = 0;
-
-            codegen_function_walk_ensure(e->unit, c, caller);
-            once =
-                (e->unit->once[s] & 1) &&
-                y->sc == cc::AstStorageClass::Static &&
-                !codegen_symbol_attributes(c, s)->used &&
-                e->unit->function_node_counts[caller] <= walk_inline_once_max;
-            lim = walk_inline_vir_max;
-            if (once)
-                lim = walk_inline_once_max;
-            /* codegen_inline_size includes the same constant-argument sites bottom-up,
-			 * so selected nested copies are included in the caller's bound. */
-            if (once) {
-                size = 0;
-            } else {
-                size = codegen_inline_size(e->unit, c, s);
-            }
-            if (!once && size > lim &&
-                size <= walk_inline_constant_factor * walk_inline_vir_max &&
-                codegen_inline_has_constant_argument(e->unit, c, s, call))
-                lim = walk_inline_constant_factor * walk_inline_vir_max;
-            codegen_function_prepass_request(e, s);
-            if (!once && !wide && size > lim)
-                return false;
-            if (wide)
-                lim = walk_inline_once_max;
-        }
-        codegen_function_prepass_request(e, s);
-        if (e->unit->function_node_counts[s] > lim)
-            return false; /* (a tiny static function too, as clang: an empty stub drops its arguments) */
-        if (!wide &&
-            !(y->flags &
-              (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce)) &&
-            !codegen_statement_is_tiny(c, y->body, true))
-            return false;
-    }
+    if (!e->unit->options->opt || !target_is_x64(c) ||
+        y->sc != cc::AstStorageClass::Static ||
+        codegen_is_noinline(e->unit, y->flags) ||
+        !walk_passes_wide_vector_t<Target>(c, y->ty) ||
+        !x86_features_subset(
+            cc::x86_features_get(c, s),
+            cc::x86_features_get(c, e->walk_state->function_symbol)))
+        return false;
     codegen_function_walk_ensure(e->unit, c, s);
+    if (e->unit->function_node_counts[s] > walk_inline_once_max)
+        return false;
     if (e->unit->symbol_flags[s] & CodegenSymbolNoInline)
         return false;
     /* VIR names each address-taken label once per function: no copies */
@@ -2323,13 +2201,6 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
         return false; /* (calls setjmp: prepass.c) */
     if (s == e->walk_state->function_symbol || e->walk_state->depth >= 16)
         return false;
-    if (e->vir_try && e->unit->inline_sizes &&
-        codegen_recursion_group(e->unit, c, s) ==
-            codegen_recursion_group(e->unit, c,
-                                    e->walk_state->inline_call
-                                        ? e->walk_state->inline_call->function
-                                        : e->walk_state->function_symbol))
-        return false; /* (its own recursion group: codegen_recursion_group) */
     for (WalkInlineCall *walk_inline_call = e->walk_state->inline_call;
          walk_inline_call; walk_inline_call = walk_inline_call->outer)
         if (walk_inline_call->function == s)
@@ -2364,7 +2235,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     memcpy(call.caller_array_elements, state->array_elements,
            sizeof call.caller_array_elements),
         call.caller_array_element_count = state->array_element_count;
-    codegen_function_prepass_request(e, s);
+    codegen_function_walk_ensure(e->unit, c, s);
     if (ast_type_kind(c, call.return_type) != cc::AstTypeKind::Void) {
         uint64_t size = codegen_type_size(c, call.return_type);
         if (!size)
@@ -2633,7 +2504,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
                      sizeof(WalkArgument))
             : pabuf.data());
 
-    codegen_function_prepass_request(e, s);
+    codegen_function_walk_ensure(e->unit, c, s);
     state->generation++;
     state->frame_offset = 0;
     codegen_debug_function_begin(e);

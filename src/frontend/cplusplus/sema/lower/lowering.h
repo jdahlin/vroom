@@ -126,6 +126,10 @@ class Lowering
           types_alias_apart(back_end.strict_aliasing() &&
                             !context.has_may_alias())
     {
+        if (!back_end.is_unoptimized()) {
+            folding.leave_questions();
+            conditions.leave_questions();
+        }
     }
     uint64_t constant_visits() const
     {

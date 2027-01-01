@@ -113,12 +113,6 @@ void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
         if (!std::atomic_exchange(&unit->claimed[o], 1))
             codegen_work_enqueue(unit, o);
 }
-
-void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
-{
-    codegen_log_append(e, CodegenLogWalk, s);
-    codegen_function_walk_ensure(e->unit, e->compile_context, s);
-}
 } // namespace codegen
 
 } // extern "C++"

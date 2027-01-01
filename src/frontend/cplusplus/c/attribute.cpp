@@ -61,6 +61,7 @@ enum class AttributeKind : uint8_t {
     Naked,
     Nocf,
     Error,
+    Warning,
     Overloadable,
     EnableIf,
     PassObjectSize,
@@ -141,6 +142,7 @@ static constexpr auto attribute_names =
          {AttributeKind::Naked, "naked"},
          {AttributeKind::Nocf, "nocf_check"},
          {AttributeKind::Error, "error"},
+         {AttributeKind::Warning, "warning"},
          {AttributeKind::Overloadable, "overloadable"},
          {AttributeKind::EnableIf, "enable_if"},
          {AttributeKind::PassObjectSize, "pass_object_size"},
@@ -1068,9 +1070,10 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 a->may_alias = 1;
                 c->may_alias_count++;
                 break;
-            case cc::AttributeKind::
-                Error: /* a call left after folding is a build error */
-                a->error_fn = 1;
+            /* a call that is left when code is made for it is reported */
+            case AttributeKind::Error:
+            case AttributeKind::Warning:
+                a->error_fn = an == AttributeKind::Warning ? 2 : 1;
                 if (token_is(c, lex::LexTokenLeftParen) &&
                     token_kind_is_string(token_peek(c, 1)->kind)) {
                     next(c);

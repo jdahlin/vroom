@@ -280,6 +280,9 @@ void ast_builder_symbol_comdat(Unit *unit, uint32_t s, const char *name,
                                size_t length);
 void ast_builder_symbol_section(Unit *unit, uint32_t s, const char *name,
                                 size_t length);
+/* GNU C's __attribute__((error(message))) on a function, or warning(message) */
+void ast_builder_symbol_call_diagnosed(Unit *unit, uint32_t s, bool is_warning,
+                                       std::string_view message);
 /* WebAssembly's import_module, import_name and export_name of a function: a
    null one is not said */
 void ast_builder_symbol_wasm_names(Unit *unit, uint32_t s,

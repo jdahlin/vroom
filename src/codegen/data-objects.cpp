@@ -595,26 +595,58 @@ bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t)
     return false;
 }
 
-void codegen_sole_member_find(const cc::Unit *c, cc::AstQualifiedType *type,
-                              uint32_t *initializer)
+bool codegen_initial_scalar_find(const cc::Unit *c, cc::AstQualifiedType *type,
+                                 uint32_t *initializer, uint64_t offset,
+                                 uint32_t width)
 {
-    while (*initializer && codegen_type_is_record(c, *type)) {
-        const cc::Node *x = ast_node(c, *initializer);
+    for (;;) {
+        if (offset + width > codegen_type_size(c, *type) ||
+            (cc::ast_type_qualifiers(*type) & cc::AstQualifierVolatile) ||
+            (ast_type(c, *type)->flags & cc::AstTypeFlagAtomic))
+            return false;
+        const bool is_array = codegen_type_is_array(c, *type);
+        if (!is_array && !codegen_type_is_record(c, *type))
+            return !offset && codegen_type_size(c, *type) == width;
+        const cc::Node *x = nullptr;
+        if (*initializer) {
+            x = ast_node(c, *initializer);
+            if (x->op != cc::AstNodeKind::Initializer ||
+                (x->aux == 1) != is_array)
+                return false;
+        }
+        if (is_array) {
+            *type = ast_type(c, *type)->base;
+            const uint64_t size = codegen_type_size(c, *type);
+            if (!size)
+                return false;
+            const uint64_t k = offset / size;
+            offset %= size;
+            *initializer = 0;
+            /* (low index, high index, value) triples: a later one wins, as the emitter stores them */
+            for (uint32_t i = 0; x && i < x->c; i++) {
+                const uint32_t *v = &c->lists[x->b + 3 * i];
+                if (v[0] <= k && k <= v[1])
+                    *initializer = v[2];
+            }
+            continue;
+        }
         const cc::Tag &record = c->types.tags[ast_type(c, *type)->aux];
-        uint32_t k = 0;
-
-        if (x->op != cc::AstNodeKind::Initializer || x->aux == 1)
-            return;
-        if (x->aux == 2)
-            k = x->a; /* (a union's member) */
-        if (k >= x->c || k >= record.nfield)
-            return;
-        const cc::Field &member = record.f[k];
-        if (!c->lists[x->b + k] || member.bitfield || member.off ||
-            codegen_type_size(c, member.ty) != codegen_type_size(c, *type))
-            return;
-        *type = member.ty;
-        *initializer = c->lists[x->b + k];
+        const cc::Field *found = nullptr;
+        for (uint32_t k = 0; k < record.nfield && !found; k++) {
+            const cc::Field &member = record.f[k];
+            /* (a union's: the one it is initialized by) */
+            if ((x && x->aux == 2 && k != x->a) || member.off > offset ||
+                offset + width > member.off + codegen_type_size(c, member.ty))
+                continue;
+            found = &member;
+            *initializer = 0;
+            if (x && k < x->c)
+                *initializer = c->lists[x->b + k];
+        }
+        if (!found || found->bitfield)
+            return false;
+        *type = found->ty;
+        offset -= found->off;
     }
 }
 

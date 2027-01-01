@@ -135,6 +135,7 @@ The last two columns say when you get the warning in C and in C++:
 | [`-Wvisibility`](warnings/visibility.md) | a structure whose name is first used as a parameter | on |  |
 | [`-Winvalid-noreturn`](warnings/invalid-noreturn.md) | a `noreturn` function that can return | on | on |
 | [`-Wmain`](warnings/main.md) | a `main` with parameters that nobody passes | no | on |
+| [`-Wattribute-warning`](warnings/attribute-warning.md) | calling a function that its author warns about | on | on |
 | [`-Wuser-defined-warnings`](warnings/user-defined-warnings.md) | a condition that a function's author checks | no | on |
 
 ## Classes and templates

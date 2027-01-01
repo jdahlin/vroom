@@ -31,6 +31,7 @@ AssemblyLowering::AssemblyLowering(Lowering &lowering, FunctionBuilder &b,
       x64(target == vir::Target::X8664linux), at(written.where()),
       assembly(written.assembly())
 {
+    lowering.debug.reported_at(at, b);
 }
 
 /* false, for the caller to return */
@@ -347,6 +348,12 @@ bool AssemblyLowering::input_kind(const char *constraint,
         made.kind = Kind::Memory;
         return true;
     }
+    if (scalar && !codegen::gen::scalar_is_float(*scalar)) {
+        made.kind = Kind::Immediate;
+        made.bits = codegen::gen::asm_open_bits(*scalar);
+        made.open = codegen::gen::asm_open_scalar(target, constraint, *scalar);
+        return true;
+    }
     return refuse("an asm immediate that is not an integer constant");
 }
 
@@ -532,6 +539,12 @@ uint32_t AssemblyLowering::take_vector(bool low)
 bool AssemblyLowering::immediate_operand(Operand &made)
 {
     auto scalar = lowering.scalar_of(made.expression.type());
+    if (made.open) {
+        Value value = lowering.expression(made.expression, b);
+        value = b.convert(value, *scalar, *made.open);
+        made.value = b.convert(value, *made.open, Scalar::I64);
+        return !lowering.failed;
+    }
     if (scalar && *scalar != Scalar::Ptr) {
         made.value = b.integer(vir::Type::I64, made.printed);
         return true;
@@ -546,7 +559,7 @@ bool AssemblyLowering::immediate_operand(Operand &made)
     }
     made.value = b.constant_address(made.value);
     if (!b.is_constant(made.value))
-        return refuse("an asm operand that is not a constant address");
+        made.bits = codegen::gen::asm_open_bits(Scalar::Ptr);
     return true;
 }
 

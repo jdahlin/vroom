@@ -115,9 +115,11 @@ Most passes start here ("The passes" below).  Besides them:
 ### Inlining
 
 - **C and C++**, on VIR (`vir/inline.cpp`, limits in `codegen/vir/build-attempt.cpp`), from `-O1`.  C's functions are walked to VIR
-  before any code is made (`codegen_functions_save`).  C's walker still inlines `always_inline` functions, those that pass
-  32-byte vectors, and those that need an argument as source (`__builtin_constant_p`, an asm's `i` operand,
-  `__builtin_object_size`).  Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
+  before any code is made (`codegen_functions_save`).  What `__builtin_constant_p`, `__builtin_object_size` and an
+  asm's `i` operand ask of a parameter is answered behind the inliner (the row `constant-questions`), and a call of a
+  function declared with `error` is reported where it is left (`late-errors`), so nothing is inlined on C's tree for
+  them; C's walker still inlines static functions that pass 32-byte vectors.
+  Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
   Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
@@ -156,7 +158,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop, also with up to four operations on its result that come to one (`f(x) + 1 + f(y)`) (today also with `-fno-optimize-sibling-calls`: #1871) |
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
-| `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
+| `memory-calls`, `memory-calls-again`, `memory-calls-answered`* | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there; from `-O1` a copy of up to 64 bytes out of a slot whose bytes are all known is up to eight stores |
@@ -164,6 +166,8 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands, and a select a constant decides |
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
 | `unused-allocations`, `unused-allocations-again` | `-O1` | memory from `malloc`, `calloc`, a new-expression or `__builtin_operator_new` that is only written, tested for null and freed is not allocated, and the loop that filled it in goes |
+| `constant-questions` | `-O0`, required | `isconst` and `objsize` that no pass answered are 0, and -1 or 0; the sizes of allocations and of block parameters are found here.  Not of a function that is optimized to be inlined: its caller may know |
+| `simplify-answered`*, `promote-answered`* | `-O1` | the ways that those answers close go, and what was in memory for them |
 | `dead-branches` | `-O1` | a branch whose two ways do nothing and meet again with the same values is a jump |
 | `fill-loops` | `-O1` | a loop that stores one repeated byte to consecutive addresses is a call of `memset`, one that copies elements to an object of its own a call of `memcpy` (not with `-ffreestanding`, `-fno-builtin`) |
 | `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product; a pointer that runs to `p != end` is `end` behind it |
@@ -171,7 +175,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
 | `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, `x % 8 == 0` of a signed `x` tests the low bits, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  Behind `n > 3`, `n - 3 > n` is false (the check in `string_view::substr`); a compare of a block parameter is decided when all the constants passed for it answer alike; a `bool` read from memory is 0 or 1 (`bits 1`, `SPEC-vir.md` 7.2), as with clang's `-fstrict-bool`.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `scaled-tests` | `-O1` | a loop's test of a multiple of its counter (`4 * k < 128`) is of the counter, which the loop passes read |
-| `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to |
+| `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to, and a `switch` has no case for one it was found unequal to |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
 | `join-blocks-inlined`, `promote-simplified` | `-O1` | the block chains of inlined calls joined, then promotion of the slots whose addresses the simplifier found |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
@@ -252,6 +256,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
 | `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
+| `late-errors` | `-O0`, required | changes nothing but with `-fvcc-kernel`: reports what is an error only now, a call that is left of a function declared with `error` (`warning`: a warning) and an operand of assembly that is still no constant (`codegen/vir/late-errors.cpp`) |
 | `compact` | off | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | `-O1` | see the options below |
 | `demanded-bytes` | `-O1` | an extension or mask that changes only bytes nobody reads is its operand; x86-64 System V narrow parameters come extended.  Not done: a variable shift's range, bits instead of bytes, `bswap` |

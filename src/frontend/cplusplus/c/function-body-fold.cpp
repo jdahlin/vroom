@@ -156,6 +156,83 @@ static bool function_local_is_constant(Context *c, uint32_t n,
     }
 }
 
+/* node x is __builtin_constant_p or __builtin_object_size */
+static bool is_question(const Node &x)
+{
+    return x.op == AstNodeKind::Builtin &&
+           (x.builtin_id() == BuiltinId::ConstantP ||
+            x.builtin_id() == BuiltinId::ObjectSize ||
+            x.builtin_id() == BuiltinId::DynamicObjectSize);
+}
+
+/* whether the largest size is asked for, or the least; of an object closest to the address the least is not known of
+   the whole one */
+enum class Least : uint8_t { No, OfWhole, OfClosest };
+static Least question_least(Context *c, const Node &x)
+{
+    Value v{};
+    if (!constant_eval(c, c->lists[x.b + 1], &v) ||
+        v.kind != ValueKind::Integer || v.i == 3)
+        return Least::OfClosest;
+    return v.i == 2 ? Least::OfWhole : Least::No;
+}
+
+/* [impl.clang]: whether an answer that is no comes only from the code: of an
+   operand without an effect, a number for __builtin_constant_p */
+static bool question_is_open(Context *c, const Node &x)
+{
+    const uint32_t operand = c->lists[x.b];
+    const AstQualifiedType t = node_at(c, operand)->ty;
+    if (builtin_has_effects(c, operand, true))
+        return false;
+    if (x.builtin_id() == BuiltinId::ConstantP)
+        return (type_is_integer(c, t) || type_is_float(c, t)) &&
+               type_size(c, t) <= 8;
+    /* (the least of what surrounds the closest object is not known of the whole) */
+    return question_least(c, x) != Least::OfClosest;
+}
+
+/* __builtin_constant_p and __builtin_object_size in the body whose nodes start
+   at node0: what has no answer here has no value from now on */
+void function_questions_leave(Context *c, uint32_t node0)
+{
+    if (!c->o->opt)
+        return;
+    const uint32_t end = c->nnode;
+    for (uint32_t n = node0; n < end; n++) {
+        Node *x = node_at(c, n);
+        if (!is_question(*x))
+            continue;
+        const bool is_size = x->builtin_id() != BuiltinId::ConstantP;
+        Value v{};
+        if (!constant_eval(c, n, &v) || v.kind != ValueKind::Integer)
+            continue;
+        /* (what an unknown size is) */
+        uint64_t unknown = 0;
+        if (is_size && question_least(c, *x) == Least::No)
+            unknown = UINT64_MAX;
+        const bool is_answer = static_cast<uint64_t>(v.i) != unknown;
+        if (is_answer || !question_is_open(c, *x))
+            continue;
+        x->aux = static_cast<uint16_t>(is_size ? BuiltinId::ObjectSizeAsked
+                                               : BuiltinId::ConstantAsked);
+    }
+}
+
+/* ... and in the initializer of a static object, which has its value now */
+void initializer_questions_decide(Context *c, uint32_t node0)
+{
+    const uint32_t end = c->nnode;
+    for (uint32_t n = node0; n < end; n++) {
+        const Node x = *node_at(c, n);
+        Value v{};
+        if (!is_question(x) || !constant_eval(c, n, &v) ||
+            v.kind != ValueKind::Integer)
+            continue;
+        *node_at(c, n) = *node_at(c, node_integer_new(c, v.i, x.ty, x.loc));
+    }
+}
+
 void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
 {
     if (!c->o->opt)

@@ -72,7 +72,6 @@ Shape shape_of(const vir::Function *g, bool always)
         switch (in.op) {
         case vir::Op::Labeladdr:
         case vir::Op::Ibr:
-        case vir::Op::Asmgoto:
         case vir::Op::VaStart:
         case vir::Op::VaArg:
         case vir::Op::Alloca:
@@ -110,9 +109,10 @@ Shape shape_of(const vir::Function *g, bool always)
                 return s;
         }
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
-            in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
-            in.op == vir::Op::Br || in.op == vir::Op::Switch ||
-            in.op == vir::Op::Landingpad || in.op == vir::Op::Data)
+            in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto ||
+            in.op == vir::Op::Ret || in.op == vir::Op::Br ||
+            in.op == vir::Op::Switch || in.op == vir::Op::Landingpad ||
+            in.op == vir::Op::Data)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -664,10 +664,13 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         uint32_t open = ids[b];
         for (uint32_t q = k.first; q < k.first + k.insn_count; q++) {
             const vir::Insn &from = g->insns[q];
-            while (locations && run < g->location_count &&
-                   g->locations[run].first <= q)
-                location =
-                    locations->location(g->locations[run++].source_location);
+            while (run < g->location_count && g->locations[run].first <= q) {
+                const uint32_t own = g->locations[run++].source_location;
+                if (locations)
+                    location = locations->location(own);
+                else if (own)
+                    location = own;
+            }
             if (from.op == vir::Op::Param || from.op == vir::Op::Nop)
                 continue;
             if (from.op == vir::Op::Ret) {
@@ -733,7 +736,8 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 else
                     in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
-            case vir::Op::Asm: {
+            case vir::Op::Asm:
+            case vir::Op::Asmgoto: {
                 /* [outputs, inputs, output descriptors, (descriptor, value)
                    per input, two words of clobbered registers]: the values
                    are the callee's */
@@ -743,6 +747,13 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                     uint32_t &value = f->extra[in.b + 3 + no + 2 * p];
                     value = s.values[value];
                 }
+                if (in.op == vir::Op::Asm)
+                    break;
+                /* [labels, the block behind it, a block per label] */
+                const uint32_t targets = 1 + g->extra[from.c];
+                in.c = extra(&g->extra[from.c], 1 + targets);
+                for (uint32_t t = 1; !vir::is_failed() && t <= targets; t++)
+                    f->extra[in.c + t] = ids[f->extra[in.c + t]];
                 break;
             }
             case vir::Op::Call:
@@ -1632,6 +1643,8 @@ class SiteConstants
                 if (constant(in.a, &a) &&
                     constant(static_cast<int32_t>(a) ? in.b : in.c, &values[i]))
                     known[i] = 1;
+            } else if (in.op == vir::Op::Isconst) {
+                values[i] = known[i] = constant(in.a, &a);
             } else if ((operands || in.op == vir::Op::Icmp ||
                         in.op == vir::Op::Ext || in.op == vir::Op::Trunc) &&
                        constant(in.a, &a) &&

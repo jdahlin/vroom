@@ -75,13 +75,14 @@ int main()
     wrong += p->value != 7;
     int local = 0;
     wrong += __builtin_constant_p(count()) != 0;
-    wrong += __builtin_constant_p(local) != 0;
+    /* (the optimizer knows the value of a local variable) */
+    wrong += __builtin_constant_p(*(volatile int *)&local) != 0;
     wrong += __builtin_constant_p(three) != 1;
     wrong += __builtin_constant_p("text") != 1;
     wrong += counted != 0;
     volatile int runtime = 1;
     wrong += known(runtime) != 0;
-    wrong += overload(__builtin_constant_p(local)) != 0;
+    wrong += overload(__builtin_constant_p(*(volatile int *)&local)) != 0;
     wrong += overload(0) != 0;
     void *a = __builtin_alloca(sizeof(int) * 4);
     void *b = __builtin_alloca(sizeof(int) * 4);

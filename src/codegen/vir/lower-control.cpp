@@ -176,6 +176,18 @@ CodegenValue virbuild_jump_frame(CodegenContext *e)
 /* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
 CodegenValue virbuild_stack_allocate(CodegenContext *e, CodegenValue n)
 {
+    /* (FunctionBuilder::stack_allocate) */
+    if (!e->vir_builder->current_block && n.kind == CodegenValueConstant &&
+        n.integer >= 0 && n.integer <= gen::STATIC_ALLOCATION_MAX) {
+        const auto size = static_cast<uint64_t>(n.integer);
+        const CodegenLvalue frame = {.kind = CodegenLvalueFrame,
+                                     .align = 16,
+                                     .offset = virbuild_walk_slot_permanent(
+                                         e, std::max<uint64_t>(size, 1), 16)};
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number =
+                               static_cast<uint8_t>(virbuild_laddr(e, &frame)));
+    }
     uint32_t size = virbuild_walker_value_get(e, &n, vir::Type::I64);
     int r = 0;
 

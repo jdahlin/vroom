@@ -49,6 +49,9 @@ class AssemblyLowering
         codegen::gen::Value value;
         /* an immediate, as the text has it */
         int64_t printed = 0;
+        /* ... that is no constant yet: the scalar of its size whose value,
+           extended, the text has */
+        Optional<codegen::gen::Scalar> open = none_value;
         codegen::gen::Place place{};
         /* [class.bit]: an output that is one, place its unit */
         Optional<DataMember> field = none_value;

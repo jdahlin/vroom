@@ -317,6 +317,10 @@ struct SymbolAttributes {
     Optional<Name> asm_label;
     /* section("name"): the section it is placed in */
     Optional<Name> section;
+    /* error("message"), warning("message") (SymbolRequest::CallDiagnosed):
+       what is said of a call that is left, and whether it is a warning */
+    Optional<Name> call_message;
+    bool call_warned = false;
     /* [ext:clang_wasm_names] import_module("m"), import_name("n"),
        export_name("n"): a function's names outside the module */
     Optional<Name> import_module;
@@ -486,6 +490,10 @@ struct SymbolAttributes {
             asm_label = other.asm_label;
         if (other.section)
             section = other.section;
+        if (other.call_message) {
+            call_message = other.call_message;
+            call_warned = other.call_warned;
+        }
         if (other.import_module)
             import_module = other.import_module;
         if (other.import_name)

@@ -627,6 +627,8 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 | 125 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
 | 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
+| 131 | `isconst` | i32 | v:any | - | - | P | `__builtin_constant_p`: 1 when `a` is a constant.  The simplifier makes it 1 as soon as it is; the row `constant-questions` makes what is left 0.  Not in a function that is lowered |
+| 132 | `objsize` | i64 | v:ptr | imm | - | P | `__builtin_object_size`: the bytes from `a` to the end of its object.  `b` is 1 for the least of several objects, and 0 where none is known; else it is the largest, and -1.  Answered as `isconst` is.  Neither lets `a` escape |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -1145,6 +1147,10 @@ Details the table leaves out, as implemented:
   as many labels, and `asm` has none; the result is `void`, one value, or
   `multi` for `nout` 0, 1, more. An operand whose constraint contains `m`,
   `o`, `V` or `Q` is a memory operand. It needs the unit's template table.
+- An input that must be an immediate and has no value yet is an immediate
+  operand whose descriptor has the bit `VIR_ASM_OPEN` and its width.  Its value
+  is any i64 or `ptr` until the row `late-errors`, which reports one that is
+  no constant or does not fit its constraint; the lowerings see constants only.
 - D1 for the result of an `asmgoto`: the block that uses it must be strictly
   dominated by the block of the `asmgoto`.
 - M1's exposure check runs when the function has `VF_EXPOSURE`.
@@ -1773,7 +1779,7 @@ now than after more passes rely on it.
 | R14 a fixed pass list; no pass manager | 10.4, 14 |
 | R15 calls carry the function type; the target classifies | 9 |
 | R16 inline asm keeps its constraints until register allocation | 8.6, 15.2 |
-| R17 `__builtin_constant_p` has one resolution point, the front end | no VIR instruction |
+| R17 `__builtin_constant_p` and `__builtin_object_size` are answered by the front end if the source tells, else once the function is inlined; what is still asked then is not known | `isconst`, `objsize` (7), the row `constant-questions` |
 | R18 `unreachable` is a trap | 8.1, 15.4 |
 | R19 memory accesses have explicit width, alignment and volatility | 6.10, 7.2 |
 | R20 one set of floating-point operations plus a function flag | 7.3, 7.4 |

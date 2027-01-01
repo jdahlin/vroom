@@ -171,6 +171,11 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     /* (all is also what is done to a function before it is inlined, for vtest vir-equiv) */
     const bool dumps = !measures || (e->reduces_functions && w->dump_after_all);
     n = std::min(n, end_row);
+    /* (without optimization all that the source names is emitted, as by clang) */
+    const bool notes_first =
+        !e->unit->options->opt && !measures && !e->saves_functions;
+    if (notes_first)
+        virbuild_references_note(e);
     if (virbuild_reads_floating_environment(e))
         e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
     /* (here and not in a pass: a pass does not change what a call is) */
@@ -243,8 +248,11 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     }
     if (w->dump_after_all && dumps)
         codegen::virbuild_dump_slots_unnumber(e);
-    if (!measures && !e->saves_functions)
+    if (!measures && !e->saves_functions) {
+        if (!notes_first)
+            virbuild_references_note(e);
         virbuild_data_place(e);
+    }
     return true;
 }
 } // namespace codegen

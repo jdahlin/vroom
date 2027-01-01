@@ -3,7 +3,7 @@
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
 to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
-L0, L1 and L2 are done: L1 holds its limits (section 4).**
+L0 to L3 are done: L1 holds its limits (section 4).**
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
 C's walker (`codegen/walk/`) and what only it uses are gone.  Nothing gets slower: not
@@ -223,6 +223,17 @@ L3 gives VIR the two questions as instructions, an assembly operand that shall b
 printed, and the report of an `error` function's call when code is made for it, as LLVM does it.
 At `-O0` the answers become clang's (0, an error, an error, -1); today C's are as with
 optimization.  The kernel depends on all four, so L3 boots Debian on arm64 before it lands.
+
+**Done**: the instructions are `isconst` and `objsize`, the pass is `constant-questions`, and `late-errors` reports the
+rest; each answer in the table is now clang's in both languages, `warning` is C++'s too.  The walker inlines on the tree
+only static functions that pass 32-byte vectors, until L6.  The rounds in which `unit-emit.cpp` made code again are gone.
+What it costs: at `-O0` a C file with an `always_inline` function keeps the VIR of all its functions before
+it compiles the first (SQLite: 4.5 % more instructions, 9 MB).  With the walker gone (L10), only the `always_inline` ones
+are kept: each other function is made, has its calls inlined and is compiled at once.
+The arm64 kernel (7.4-rc2, a small configuration, 1,097 files) links and boots Debian 13.  It found what no suite had:
+a function with an `asm goto` was not inlined, a bit count of a constant was no constant, a `switch` kept the case that
+a branch had excluded, if-conversion put an instruction between a call's two results, and an arm64 prologue in
+the wrong place (`doc/CODEGEN-miscompiles.md`).
 
 ## 6. U1
 

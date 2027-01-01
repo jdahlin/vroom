@@ -212,6 +212,11 @@ std::optional<uint32_t> asm_vector_register(vir::Target target,
    arm64's I, K, L, M and N zero-extended (a signed type's too) */
 bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
                    uint64_t bits, int64_t &printed);
+/* [impl.clang] the descriptor bits of an immediate operand of scalar s whose value is no constant yet: whether it
+   is one, and fits the constraint, is asked when its code is made, as LLVM asks (-O1 and up: it may be inlined) */
+uint32_t asm_open_bits(Scalar s);
+/* ... and the scalar of that size whose value, extended to an i64, its text has */
+Scalar asm_open_scalar(vir::Target target, const char *constraint, Scalar s);
 /* the width of a constant of scalar s for asm_immediate */
 uint64_t asm_constant_bits(Scalar s);
 
@@ -464,6 +469,9 @@ Product product_of(const vir::Function &f, uint32_t v);
    one operation that rounds once; a negated operand is a flag */
 vir::Insn fused_sum(const vir::Function &f, bool subtracts, Product product,
                     bool product_is_left, uint32_t left, uint32_t right);
+
+/* the most bytes that stack_allocate makes a slot of */
+inline constexpr int64_t STATIC_ALLOCATION_MAX = 1 << 20;
 
 class FunctionBuilder
 {
@@ -808,6 +816,12 @@ class FunctionBuilder
        on another target */
     Value next_argument(Value list, const Passing &p);
 
+    /* __builtin_constant_p of a number: 1 where a is a constant once this is
+       inlined and simplified, else 0 */
+    Value is_known(Value a);
+    /* __builtin_object_size: the bytes from address to the end of its object
+       where that is known then; else -1, or 0 where the least is asked for */
+    Value object_size(Value address, bool least);
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
     /* x o y in infinite precision, `stored` its low bits; whether `to`

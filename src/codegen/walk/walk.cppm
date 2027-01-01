@@ -15,7 +15,7 @@
  *
  * Part of the codegen unity TU, next to arch/a64/codegen/: every name here
  * starts with wk_ (virbuild_walk_ in the VIR instantiation).  The helpers it shares
- * with the other backends (note_ref, codegen_function_prepass_request, codegen_chunk_add, codegen_symbol_header_append,
+ * with the other backends (note_ref, codegen_chunk_add, codegen_symbol_header_append,
  * codegen_symbol_is_local_variable, ...) are in codegen/ (references.c, function-output.c, ...).
  */
 module;
@@ -204,9 +204,6 @@ struct WalkState {
     /* Constants for locals or parameters never written, bound per sym when kgen == gen. */
     uint32_t *constant_generations{};
     CodegenValue *constant_values{};
-    /* locals never written whose initializer was a constant only once generated (an inlined call's result,
-       float a = move(1)): __builtin_constant_p's 1, as clang's optimizer folds it; kgen == gen */
-    uint32_t *constant_p_generations{};
     /* inlining: the copy being generated (0: the function itself), labels per copy */
     uint32_t instance{}, instance_count{}, *label_instances{},
         *case_instances{};

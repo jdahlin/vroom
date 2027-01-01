@@ -365,13 +365,15 @@ Value Lowering::call(CallTree e)
     if (named) {
         const Sym &y = symbol(*named);
         is_noreturn = y.flags & AstSymbolFlagNoreturn;
-        if (y.attrs && (unit->attr[y.attrs].error_fn ||
-                        unit->attr[y.attrs].preserve != AstPreserve{})) {
+        if (y.attrs && unit->attr[y.attrs].preserve != AstPreserve{}) {
             decline("a function with an attribute that its calls obey");
             return {};
         }
-        if ((y.flags & AstSymbolFlagAlwaysInline) && !unit->o->opt) {
-            decline("an always_inline callee at -O0");
+        if (y.body && (y.flags & AstSymbolFlagAlwaysInline) &&
+            !x86_features_subset(
+                x86_features_get(unit, static_cast<uint32_t>(*named)),
+                x86_features_get(unit, static_cast<uint32_t>(function)))) {
+            decline("an always_inline callee of more target features");
             return {};
         }
         if (y.kind == AstSymbolKind::Builtin) {
@@ -564,6 +566,21 @@ Value Lowering::builtin(BuiltinTree e)
         b->copy(to, list.align, from, list.align, list.size);
         return none;
     }
+    /* (what the source does not say: function_questions_leave) */
+    case BuiltinId::ConstantAsked: {
+        const Value v = value(arguments[0]);
+        if (is_declined())
+            return {};
+        return b->is_known(v);
+    }
+    case BuiltinId::ObjectSizeAsked: {
+        const Value v = value(arguments[0]);
+        const auto mode = constant(arguments[1]);
+        if (is_declined())
+            return {};
+        return b->convert(b->object_size(v, mode && (*mode & 2) != 0),
+                          Scalar::U64, scalar(e.type()));
+    }
     case BuiltinId::Bswap32:
     case BuiltinId::Bswap64: {
         const Value v = value(arguments[0]);
@@ -592,7 +609,6 @@ Value Lowering::builtin(BuiltinTree e)
     default:
         break;
     }
-    /* __builtin_constant_p, __builtin_object_size: what the source says, if it does */
     if (const auto known = constant(e))
         return integer(*known, scalar(e.type()));
     decline("this builtin");

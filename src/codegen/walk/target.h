@@ -58,6 +58,8 @@ struct VirbuildWalkTarget {
     static constexpr auto op_fabs = &virbuild_fabs;
     static constexpr auto op_frame = &virbuild_frame;
     static constexpr auto op_fsqrt = &virbuild_fsqrt;
+    static constexpr auto op_is_known = &virbuild_is_known;
+    static constexpr auto op_object_size = &virbuild_object_size;
     static constexpr auto op_ftreg = &virbuild_ftreg;
     static constexpr auto op_i128mem = &virbuild_i128mem;
     static constexpr auto op_jumpr = &virbuild_jumpr;

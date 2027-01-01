@@ -469,6 +469,8 @@ Evaluated Evaluator::probe(Expression e)
         return unsupported(e.where(), "temp.dep.constexpr",
                            "a value-dependent constant expression");
     Expression operand = e.operand();
+    if (leaves_questions && !e.value().low && asked_when_inlined(operand))
+        return violated(Violation::None, e);
     if (folding() || (!depth && !of_call) || operand.type().as_class() ||
         operand.kind() == ExpressionKind::StringLiteral)
         return valued(e.value());

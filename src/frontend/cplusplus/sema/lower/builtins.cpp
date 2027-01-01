@@ -1237,10 +1237,13 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
             refuse(e.where(), "expr.call", "an object size of this kind");
             return none;
         }
-        int64_t size = -1;
-        if (*kind & 2)
-            size = 0;
-        return to_word(b.integer(vir::Type::I64, size), b);
+        const bool least = (*kind & 2) != 0;
+        /* [impl.clang]: where the function is inlined the whole object may
+           be known, which is no least size of a part of it */
+        if (!back_end.is_unoptimized() && *kind != 3 && !b.is_terminated())
+            return to_word(
+                b.object_size(expression(*e.arguments().begin(), b), least), b);
+        return to_word(b.integer(vir::Type::I64, least ? 0 : -1), b);
     }
     /* (what is not known to be lock-free libatomic says) */
     if (id == BuiltinId::AlwaysLockFree || id == BuiltinId::IsLockFree)

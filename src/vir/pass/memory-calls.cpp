@@ -5,13 +5,15 @@
  *     call @__memcpy_chk (v0, v1, 8, -1)    =>    memcpy v0, v1, 8
  *     call @memmove (v0, v1, 8)             =>    v2 = load.8 v1;  store.8 v0, v2
  *     call @__memset_chk (v0, 0, v2, -1)    =>    call @memset (v0, 0, v2)
+ *     call @__strcpy_chk (v0, v1, -1)       =>    call @strcpy (v0, v1)
  *
  * With _FORTIFY_SOURCE, which distributions turn on, every memcpy of a program is the checked one, whose last
  * argument is the size of the object written to: -1 where it is not known.
  *
  * As a call each of them costs what its caller keeps in registers, and takes the address of a local.
- * The row stands in front of the first promotion of slots, and once more where the simplifier has found
- * lengths that were no constants (an inlined constructor's, of an initializer list).
+ * The row stands in front of the first promotion of slots, once more where the simplifier has found
+ * lengths that were no constants (an inlined constructor's, of an initializer list), and once more behind
+ * constant-questions, which answers what an object's size is.
  */
 #include "../vir-internal.h"
 #include "common/scoped-cleanup.h"
@@ -45,7 +47,8 @@ struct MemoryCall {
     Form form = Form::None;
     vir::LibraryFunction function = vir::LibraryFunction::None;
     uint64_t bytes = 0;
-    uint32_t callee = 0; /* Unchecked: the symbol */
+    /* Unchecked: the symbol, and the arguments that it takes */
+    uint32_t callee = 0, argument_count = 3;
 };
 
 /* the function that a checked one calls, the function itself for the others */
@@ -70,6 +73,40 @@ bool is_word(const vir::Function *f, uint32_t v)
            f->insns[v].type == vir::Type::Ptr;
 }
 
+/* whether the check of a call with these arguments (their count, then each), the last the room there
+   is and the one before it, if `has_length`, how much is written, cannot fail */
+bool check_passes(const vir::Function *f, const uint32_t *list, bool has_length)
+{
+    int64_t bytes = 0, room = 0;
+    if (!vir::alias::integer_constant(f, list[list[0]], &room))
+        return false;
+    /* (what does not fit is the library's to report) */
+    return room == -1 ||
+           (has_length &&
+            vir::alias::integer_constant(f, list[list[0] - 1], &bytes) &&
+            static_cast<uint64_t>(bytes) <= static_cast<uint64_t>(room));
+}
+
+/* a checked function of strings: the compiler knows their names */
+MemoryCall string_call(const vir::Function *f, const vir::PassContext *ctx,
+                       const vir::Insn &in)
+{
+    MemoryCall call;
+    const vir::Insn &callee = f->insns[in.a];
+    const uint32_t *list = &f->extra[in.c];
+
+    if (callee.op != vir::Op::Symaddr || !ctx->simplify_host || list[0] < 3 ||
+        list[0] > 4 || !check_passes(f, list, list[0] == 4))
+        return call;
+    call.callee = ctx->simplify_host->function_unchecked(
+        ctx->simplify_host->host, callee.a);
+    if (call.callee != vir::NO_LIBRARY_SYMBOL) {
+        call.form = MemoryCall::Form::Unchecked;
+        call.argument_count = list[0] - 1;
+    }
+    return call;
+}
+
 MemoryCall memory_call(const vir::Function *f, const vir::PassContext *ctx,
                        uint32_t q)
 {
@@ -85,23 +122,17 @@ MemoryCall memory_call(const vir::Function *f, const vir::PassContext *ctx,
     const bool is_set = call.function == vir::LibraryFunction::Memset;
     if (!is_set && call.function != vir::LibraryFunction::Memcpy &&
         call.function != vir::LibraryFunction::Memmove)
-        return call;
+        return string_call(f, ctx, in);
     const bool is_checked = called != call.function;
     const uint32_t *list = &f->extra[in.c];
     if (list[0] != 3u + is_checked || !is_word(f, list[1]) ||
         (!is_set && !is_word(f, list[2])) ||
         f->insns[list[3]].type != vir::Type::I64)
         return call;
-    int64_t bytes = 0, room = 0;
+    int64_t bytes = 0;
     const bool is_known = vir::alias::integer_constant(f, list[3], &bytes);
-    if (is_checked) {
-        if (!vir::alias::integer_constant(f, list[4], &room))
-            return call;
-        /* (what does not fit is the library's to report) */
-        if (room != -1 && (!is_known || static_cast<uint64_t>(bytes) >
-                                            static_cast<uint64_t>(room)))
-            return call;
-    }
+    if (is_checked && !check_passes(f, list, true))
+        return call;
     call.bytes = static_cast<uint64_t>(bytes);
     if (is_known) {
         int64_t byte = 1;
@@ -223,16 +254,19 @@ void Rewriter::call_unchecked(const MemoryCall &call) const
     vir::Function *f = ed->f;
     vir::Insn in = f->insns[at];
     const uint32_t *list = &f->extra[in.c], *signature = &f->extra[in.b];
-    const std::array<uint32_t, 4> arguments = {
-        3, ed->resolve(list[1]), ed->resolve(list[2]), ed->resolve(list[3])};
+    const uint32_t count = call.argument_count;
+    std::array<uint32_t, 4> arguments = {count};
+    /* (two words for the result and for each argument) */
     std::array<uint32_t, 9> shorter = {};
 
-    std::copy_n(signature, shorter.size(), shorter.begin());
-    shorter[0] =
-        vir::signature_header(3, false) | (signature[0] & vir::SIGNATURE_MS);
+    for (uint32_t k = 1; k <= count; k++)
+        arguments[k] = ed->resolve(list[k]);
+    std::copy_n(signature, 3 + 2 * count, shorter.begin());
+    shorter[0] = vir::signature_header(count, false) |
+                 (signature[0] & vir::SIGNATURE_MS);
     in.a = insn(vir::Op::Symaddr, vir::Type::Ptr, call.callee);
-    in.b = vir::extra_add(f, shorter.data(), shorter.size());
-    in.c = vir::extra_add(f, arguments.data(), arguments.size());
+    in.b = vir::extra_add(f, shorter.data(), 3 + 2 * count);
+    in.c = vir::extra_add(f, arguments.data(), 1 + count);
     ed->replace(at, ed->insert(in, at));
 }
 

@@ -322,6 +322,10 @@ class BackEnd final : public codegen::gen::LaneTables
     void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
+    /* a call of `function` that is left when its code is made is an error, or
+       a warning, that says `message` */
+    void call_diagnosed(Symbol function, bool is_warning,
+                        std::string_view message);
     /* WebAssembly's names of a function outside the module; null: unsaid */
     void wasm_names(Symbol function, std::string_view import_module,
                     std::string_view import_name, std::string_view export_name);

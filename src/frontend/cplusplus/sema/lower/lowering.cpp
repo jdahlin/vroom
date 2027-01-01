@@ -2830,12 +2830,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
-    /* (clang reports the calls left after optimization) */
-    if (named && asked_of(*named).asks(SymbolRequest::CallDiagnosed)) {
-        refuse(e.where(), "ext:gnu_attributes",
-               "a call of a function declared with 'error' or 'warning' "
-               "attribute");
-        return b.integer(vir::Type::Ptr, 0);
+    if (named) {
+        const SymbolAttributes asked = asked_of(*named);
+        if (asked.asks(SymbolRequest::CallDiagnosed) || asked.always_inline)
+            debug.reported_at(e.where(), b);
     }
     Value callee = callee_of(e, named, !base, object_pointer, b);
     /* [class.ctor]/2: a constructor's object is the one the prvalue
@@ -3224,6 +3222,9 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.tls_model != ThreadModel::Unsaid)
         back_end.thread_model(made, asked.tls_model);
     code_attributes(asked, made);
+    if (asked.asks(SymbolRequest::CallDiagnosed))
+        back_end.call_diagnosed(made, asked.call_warned,
+                                spelled(asked.call_message));
     if (context.is_wasm() &&
         (asked.import_module || asked.import_name || asked.export_name))
         back_end.wasm_names(made, spelled(asked.import_module),
@@ -3595,6 +3596,9 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
         if (assignment && assignment->old_left)
             return *assignment->old_left;
         break;
+    /* [impl.clang]: asked where the function is inlined (Evaluator::probe) */
+    case ExpressionKind::ConstantProbe:
+        return b.is_known(expression(e.operand(), b));
     case ExpressionKind::TypeId:
     case ExpressionKind::Caught:
     case ExpressionKind::Literal:
@@ -3614,7 +3618,6 @@ Value Lowering::unextended(Expression e, FunctionBuilder &b)
     case ExpressionKind::VectorElement:
     case ExpressionKind::Assignment:
     case ExpressionKind::Noexcept:
-    case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:

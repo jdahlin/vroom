@@ -441,6 +441,26 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)},
+    /* what __builtin_constant_p and __builtin_object_size ask, now that the calls are inlined and what they pass
+       is simplified; then the ways that the answers close (not of a function that is optimized to be inlined, whose
+       caller may know more; vir/pass/constant-questions.cpp) */
+    {.name = "constant-questions",
+     .run = nullptr,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOwnForm,
+     .vir = vir::pass_find("constant-questions", 18)},
+    {.name = "simplify-answered",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
+    {.name = "promote-answered",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("promote", 7)},
+    /* ... the calls of _FORTIFY_SOURCE, whose sizes are known or never will be */
+    {.name = "memory-calls-answered",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("memory-calls", 12)},
     /* what nothing reads once the calls are inlined, simplified and their objects are values: a
        branch that only chose such a value, then a loop (a std::vector destroying its ints), then
        the memory that it alone read (Misc/lowercase) */
@@ -1063,6 +1083,10 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("shared-constants",
                            16)}, /* vir/pass/shared-constants.cpp */
+    /* behind all that could find a call dead or an operand constant */
+    {.name = "late-errors",
+     .run = virbuild_pass_late_errors,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOwnForm},
     {.name = "compact",
      .run = nullptr,
      .flags = PassOffByDefault,

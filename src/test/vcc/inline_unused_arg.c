@@ -3,5 +3,11 @@ struct ctx;
 extern const struct ctx *RCU;
 static inline __attribute__((always_inline)) void acq(const struct ctx *v) { }
 int g;
-void f(void) { acq(RCU); g = 1; }
+void f(void)
+{
+#ifdef __OPTIMIZE__ /* (read at -O0, as by clang) */
+	acq(RCU);
+#endif
+	g = 1;
+}
 int main(void) { f(); return g != 1; }

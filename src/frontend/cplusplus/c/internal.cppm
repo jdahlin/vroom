@@ -1383,6 +1383,8 @@ void translation_unit_parse(Context *c);
 uint32_t instrument_functions(Context *c, uint32_t fn, uint32_t body);
 void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0);
 void function_body_fold(Context *c, uint32_t sym0, uint32_t node0);
+void function_questions_leave(Context *c, uint32_t node0);
+void initializer_questions_decide(Context *c, uint32_t node0);
 /* type-name.c, layout-check.c */
 const char *tyname(Context *c, AstQualifiedType t);
 void layout_check(Context *c);

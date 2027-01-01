@@ -497,8 +497,24 @@ Value FunctionBuilder::next_argument_x64(Value list, const Passing &p)
     return load(found);
 }
 
+Value FunctionBuilder::is_known(Value a)
+{
+    if (is_constant(a) && a.type != vir::Type::Ptr)
+        return integer(vir::Type::I32, 1);
+    return emit<vir::Op::Isconst>(0, a);
+}
+
+Value FunctionBuilder::object_size(Value address, bool least)
+{
+    return emit<vir::Op::Objsize>(0, address,
+                                  least ? vir::OBJECT_SIZE_LEAST : 0);
+}
+
 Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
 {
+    if (const auto known =
+            folded({.op = op, .type = a.type, .flags = flags, .a = a.id}))
+        return *known;
     return emit_of<vir::Op::Clz, vir::Op::Ctz, vir::Op::Popcnt, vir::Op::Bswap>(
         op, a.type, flags, a);
 }
@@ -767,6 +783,12 @@ Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint,
 
 Value FunctionBuilder::stack_allocate(Value bytes)
 {
+    uint64_t known = 0;
+    /* (in the block that the function begins with, one of a size known is an object of the frame, as LLVM's: where the
+       function is inlined, of the caller's, once for all the calls of a loop) */
+    if (f->block_count == 1 && !terminated && constant_bits(bytes, known) &&
+        known <= STATIC_ALLOCATION_MAX)
+        return slot(std::max<uint64_t>(known, 1), 16);
     return emit<vir::Op::Alloca>(0, bytes);
 }
 
@@ -1222,8 +1244,8 @@ std::optional<Value> FunctionBuilder::folded(const vir::Insn &operation)
 {
     uint64_t left = 0, right = 0;
     const vir::Op op = operation.op;
-    const bool is_unary =
-        op == vir::Op::Ext || op == vir::Op::Trunc || op == vir::Op::Neg;
+    const bool is_unary = op == vir::Op::Ext || op == vir::Op::Trunc ||
+                          vir::integer_operands(operation) == 1;
     if (!is_unary && op != vir::Op::Icmp && !vir::integer_operands(operation))
         return {};
     const vir::Insn &a = f->insns[operation.a];

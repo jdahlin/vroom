@@ -30,7 +30,7 @@ Status (2026-12-29): C and C++ inline on VIR (`vir/inline.cpp`); I1 to I5 are do
   order.
 - Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
   callee with pads of its own stays a call there.
-- Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,
+- Not inlined: variadic and noreturn callees, labels' addresses,
   `va_arg`, `alloca`, `setjmp`, `musttail`.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.

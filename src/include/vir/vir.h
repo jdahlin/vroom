@@ -297,6 +297,10 @@ enum class Op : uint8_t {
         129, /* x86-64: whether the add, sub, addc or subb a, right in front of it, carried or borrowed */
     Data =
         130, /* the address of constant 32-bit words that the instruction has itself: f->extra[a] is their number, and they follow */
+    Isconst =
+        131, /* __builtin_constant_p of a: 1 where it is a constant when constant-questions looks */
+    Objsize =
+        132, /* the bytes from a to the end of its object; b: OBJECT_SIZE_LEAST */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -358,6 +362,9 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 {
     return (c >> 8) & 15;
 }
+
+/* objsize's b: of several objects the smallest, and 0 where none is known (else the largest, -1) */
+inline constexpr uint32_t OBJECT_SIZE_LEAST = 1;
 
 /* ---- 7.2: instruction flags ---- */
 inline constexpr int

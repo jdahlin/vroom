@@ -1,0 +1,4 @@
+always-inline-features.c:10:5: error: always_inline function requires target feature 'crc32', but the caller is compiled without it
+   10 |     return checksum(x);
+      |     ^
+1 error generated.

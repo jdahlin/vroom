@@ -717,9 +717,9 @@ void virbuild_functions_reduce(CodegenContext *e, bool all)
     e->vir_try = e->measures_inline_cost = e->reduces_functions = false;
 }
 
-/* the symbols the function refers to are emitted, as the walker notes each one
-   it builds an address of (an x86-64 lowering does not again) */
-static void virbuild_references_note(CodegenContext *e)
+/* the symbols the function refers to after its passes are emitted (an x86-64
+   lowering does not note them again) */
+void virbuild_references_note(CodegenContext *e)
 {
     const VirbuildContext *context = e->vir_builder;
     for (uint32_t i = 0; i < context->f.insn_count; i++) {
@@ -767,33 +767,9 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     uint32_t made = 0;
     if (!virbuild_prebuilt_inline(e, e->walk_state->function_symbol, &made))
         virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
-    if (made && !e->measures_inline_cost)
-        virbuild_references_note(e);
     return made != 0;
 }
 
-/* whether f calls a function whose copy is the walker's to make: one that asks what its parameters are
-   (__builtin_constant_p, an immediate operand of asm) */
-static bool calls_walker_copies(CodegenContext *e, const vir::Function &f)
-{
-    if (!e->unit->options->opt)
-        return false;
-    for (uint32_t i = 0; i < f.constant_count; i++) {
-        const vir::Insn &in = f.insns[i];
-        if (in.op != vir::Op::Symaddr ||
-            reference_kind(in.a) != CodegenReferenceSymbol)
-            continue;
-        const SymbolInfo y =
-            SymbolInfo::of(e->compile_context, reference_index(in.a), false);
-        if (y.kind == cc::AstSymbolKind::Function && y.has_body &&
-            codegen_inline_needs_source(e->unit, e->compile_context,
-                                        reference_index(in.a)))
-            return true;
-    }
-    return false;
-}
-
-/* s's function made by C's own lowering, in the context; false: it has none of it, or is not asked */
 static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
                                     gen::NamedBlocks &named)
 {
@@ -812,10 +788,8 @@ static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
         return false;
     if (e->unit->options->fail_walk) [[unlikely]]
         codegen_walk_fail_named(e->unit, c, s);
-    std::string_view declined =
+    const std::string_view declined =
         c->build_function(c, s, target, &context->f, &named);
-    if (declined.empty() && calls_walker_copies(e, context->f))
-        declined = "a callee that the walker copies";
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());
@@ -882,6 +856,7 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
         return true;
     }
     const int untag_depth = e->volatile_untag_depth;
+    const int errors_before = e->unit->errors;
 
     e->vir_try = e->saves_functions = true;
     e->vir_failure_reason = nullptr;
@@ -891,6 +866,8 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
         !e->vir_failure_reason && !vir::is_failed() && !e->unit->errors;
     if (built)
         virbuild_walked_keep(e, s);
+    if (e->unit->errors != errors_before)
+        e->unit->reported.push_back(s);
     e->volatile_untag_depth = untag_depth;
     e->copy_reads_volatile = false;
     e->copy_writes_volatile = false;
@@ -922,7 +899,6 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     uint32_t made = 0;
     if (!virbuild_prebuilt_inline(e, s, &made))
         return true;
-    virbuild_references_note(e);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());
@@ -943,7 +919,6 @@ static bool virbuild_lowered_function(CodegenContext *e, uint32_t s)
     context->indirect_targets.clear();
     virbuild_made_begin(e, s, named.unprotected);
     codegen::debug_prebuilt_locals(e, s);
-    virbuild_references_note(e);
     virbuild_made_emit(e);
     return true;
 }
@@ -1183,6 +1158,9 @@ static bool virbuild_failure_is_internal(const char *why)
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
 void virbuild_function_compile(CodegenContext *e, uint32_t s)
 {
+    for (const uint32_t reported : e->unit->reported)
+        if (reported == s)
+            return;
     e->vir_local_variable_max = 0;
     if (virbuild_function_try(e, s))
         return;

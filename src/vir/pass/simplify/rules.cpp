@@ -963,7 +963,20 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
     return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
 }
 
-/* the address of a slot, or what a new-expression allocates */
+/* ... a symaddr inside the variable or the string literal it names, or one past its end */
+bool symbol_address_inside(const State *state, uint32_t v)
+{
+    const vir::Insn &x = state->f->insns[v];
+    uint64_t size = 0;
+
+    if (x.op != vir::Op::Symaddr || !state->host || !state->host->object_size ||
+        !state->host->object_size(state->host->host, x.a, true, &size))
+        return false;
+    const auto offset = static_cast<int64_t>(uint64_t{x.c} << 32 | x.b);
+    return offset >= 0 && static_cast<uint64_t>(offset) <= size;
+}
+
+/* the address of an object, or what a new-expression allocates */
 bool is_never_null(const State *state, uint32_t v)
 {
     const vir::Function *f = state->f;
@@ -976,7 +989,7 @@ bool is_never_null(const State *state, uint32_t v)
         return true;
     if (in.op == vir::Op::Param && (in.flags & vir::VirInsnFlagNonnull))
         return true;
-    return slot_address_inside(f, v);
+    return slot_address_inside(f, v) || symbol_address_inside(state, v);
 }
 
 /* how many of v's low bits are known to be 0: the alignment of an address, a scaled number */
@@ -1805,7 +1818,7 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
                               compare_constants(cc, vir::Type::I64, 0, 0));
         return false;
     }
-    /* a stack slot's address is never null (an address inside it, up to one past its end:
+    /* an object's address is never null (an address inside it, up to one past its end:
        another addend may wrap to 0), nor is what a new-expression allocates */
     if ((cc == 0 /* eq */ || cc == 1 /* ne */) &&
         ((is_never_null(state, in.a) &&
@@ -2904,11 +2917,30 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         }
     }
     switch (in.op) {
+    case vir::Op::Isconst: {
+        const vir::Op asked = f->insns[in.a].op;
+        if (asked == vir::Op::Iconst || asked == vir::Op::Fconst)
+            *r = constant_integer(state, in.type, 1);
+        break;
+    }
+    case vir::Op::Objsize:
+        if (const auto bytes = object_bytes_known(f, state->host, in))
+            *r = constant_integer(state, in.type, static_cast<int64_t>(*bytes));
+        break;
     case vir::Op::I2p:
     case vir::Op::
         P2i: { /* a pointer and its address as an integer are the same bits, and the round trip is the pointer (SPEC-vir 6.7) */
         if (in.op == vir::Op::I2p && f->insns[in.a].type == vir::Type::Ptr) {
             *r = in.a;
+            break;
+        }
+        /* (the null pointer, which is no object's) */
+        if (f->insns[in.a].op == vir::Op::Iconst && !f->insns[in.a].b &&
+            !f->insns[in.a].c) {
+            if (in.op == vir::Op::I2p)
+                *r = constant_make(state, vir::Op::Iconst, in.type, 0, 0, 0);
+            else
+                *r = constant_integer(state, in.type, 0);
             break;
         }
         vir::Op inverse = vir::Op::I2p;

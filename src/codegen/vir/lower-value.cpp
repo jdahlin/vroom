@@ -4010,6 +4010,39 @@ CodegenValue virbuild_fsqrt(CodegenContext *e, cc::AstQualifiedType t,
                        .register_number = (uint8_t)r);
 }
 
+/* __builtin_constant_p of a number of type t, which the code has after it is inlined */
+CodegenValue virbuild_is_known(CodegenContext *e, CodegenValue a,
+                               cc::AstQualifiedType t)
+{
+    if (a.kind == CodegenValueConstant)
+        return codegen_value_constant(1);
+    vir::Type ty = vir::Type::I64;
+    if (codegen_type_is_float(e->compile_context, t))
+        ty = virbuild_float_type(e, t);
+    else if (codegen_type_size(e->compile_context, t) <= 4)
+        ty = vir::Type::I32;
+    const uint32_t x = virbuild_walker_value_get(e, &a, ty);
+    const int r = virbuild_treg(e);
+    virbuild_register_write(
+        e, r,
+        virbuild_insn_append(e, vir::Op::Isconst, vir::Type::I32, 0, x, 0, 0));
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)r);
+}
+
+/* ... and __builtin_object_size of the address a */
+CodegenValue virbuild_object_size(CodegenContext *e, CodegenValue a, bool least)
+{
+    const uint32_t x = virbuild_walker_value_get(e, &a, vir::Type::Ptr);
+    const int r = virbuild_treg(e);
+    virbuild_register_write(
+        e, r,
+        virbuild_insn_append(e, vir::Op::Objsize, vir::Type::I64, 0, x,
+                             least ? vir::OBJECT_SIZE_LEAST : 0, 0));
+    return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                       .register_number = (uint8_t)r);
+}
+
 /* pow(x, 0.25) under -ffast-math: sqrt(sqrt(x)), a double */
 CodegenValue virbuild_root4(CodegenContext *e, CodegenValue a)
 {

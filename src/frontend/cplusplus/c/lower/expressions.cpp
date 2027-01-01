@@ -127,11 +127,11 @@ bool Lowering::is_only_its_value(Tree e) const
     case Kind::Builtin: {
         const auto call = as<BuiltinTree>(e);
         const TreeList arguments = call.arguments();
-        if (call.builtin() == BuiltinId::ConstantP)
-            return !unit->o->opt || is_known(call);
-        if (call.builtin() == BuiltinId::ObjectSize ||
+        /* (those have their answer) */
+        if (call.builtin() == BuiltinId::ConstantP ||
+            call.builtin() == BuiltinId::ObjectSize ||
             call.builtin() == BuiltinId::DynamicObjectSize)
-            return !unit->o->opt || is_known(call);
+            return true;
         for (uint32_t i = 0; i < arguments.size(); i++)
             if (!is_only_its_value(arguments[i]))
                 return false;
@@ -140,17 +140,6 @@ bool Lowering::is_only_its_value(Tree e) const
     default:
         return false;
     }
-}
-
-/* __builtin_constant_p and __builtin_object_size: whether the source says yes, or a size */
-bool Lowering::is_known(BuiltinTree call) const
-{
-    cc::Value v{};
-    if (!eval(unit, call.number(), &v) || v.kind != ValueKind::Integer)
-        return false;
-    if (call.builtin() == BuiltinId::ConstantP)
-        return v.i != 0;
-    return v.i > 0 && static_cast<uint64_t>(v.i) != UINT64_MAX;
 }
 
 /* C11 6.6: the value of an integer constant, or of what clang folds as one, if that is all of e */

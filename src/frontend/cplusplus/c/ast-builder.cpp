@@ -599,6 +599,16 @@ void ast_builder_symbol_section(Unit *unit, uint32_t s, const char *name,
         ast_builder_attribute_string(c, name, length);
 }
 
+void ast_builder_symbol_call_diagnosed(Unit *unit, uint32_t s, bool is_warning,
+                                       std::string_view message)
+{
+    Context *c = context_of(unit);
+    Attrs *attributes = ast_builder_attributes(c, s);
+    attributes->error_fn = is_warning ? 2 : 1;
+    attributes->errmsg =
+        ast_builder_attribute_string(c, message.data(), message.size());
+}
+
 void ast_builder_symbol_wasm_names(Unit *unit, uint32_t s,
                                    std::string_view import_module,
                                    std::string_view import_name,

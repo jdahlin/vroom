@@ -3849,6 +3849,27 @@ static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
     return p;
 }
 
+/* [impl.clang]: an always_inline function of more of x86's features than its caller has is not inlined */
+static void always_inline_features_check(CodegenContext *e, uint32_t callee)
+{
+    const cc::Unit *c = e->compile_context;
+    const cc::Sym &y = c->syms[callee];
+
+    if (!target_is_x64(c) || !y.body ||
+        !(y.flags & cc::AstSymbolFlagAlwaysInline))
+        return;
+    const X86Features need = cc::x86_features_get(c, callee),
+                      have = cc::x86_features_get(
+                          c, e->walk_state->function_symbol);
+    for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
+        if (x86_feature_has(need, bit) && !x86_feature_has(have, bit))
+            codegen_fatal_report(
+                e, e->current_location,
+                "always_inline function requires target feature '%s', but the "
+                "caller is compiled without it",
+                x86_feature_names[bit]);
+}
+
 /* (not inlined: its argbuf, 3 KB, would be in the frame of every level of
    the expression recursion, walk_value_emit_inner_t's) */
 template <class Target>
@@ -3928,6 +3949,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
     if (direct_sym) {
         uint32_t s = direct_sym;
 
+        always_inline_features_check(e, s);
         if (musttail) {
             /* the call itself: nothing folded, inlined or replaced */
             codegen_reference_note(e,
@@ -4014,34 +4036,6 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
             if (args != argbuf.data())
                 free(args);
             return walk_call_inline_t<Target>(e, n, s);
-        } else if (codegen_symbol_attributes(c, s)->error_fn && e->is_reachable)
-            [[unlikely]] {
-            /* a call to an error() function folding did not remove (__compiletime_assert_N,
-			   __bad_copy_to): clang -O2 removed it with value ranges vcc lacks.  The kernel's
-			   own -O0 fallback drops it (arm64's call.c does the same); elsewhere an error */
-            if (!e->unit->options->vcc_kernel) {
-                const port::Vident *nm = &port::intern_ents[c->syms[s].name];
-                const Attrs *at = codegen_symbol_attributes(c, s);
-
-                const char *selected_4 = nullptr;
-                if (at->errmsg) {
-                    selected_4 = c->strs[at->errmsg - 1].s;
-                } else {
-                    selected_4 = "";
-                }
-                codegen_error_report(
-                    e, ast_node(c, x->a)->loc,
-                    "call to '%.*s' declared with 'error' attribute: %s",
-                    static_cast<int>(nm->len), nm->s, selected_4);
-            }
-            for (uint32_t i = 0; i < x->c;
-                 i++) { /* (the arguments' side effects) */
-                CodegenValue v =
-                    walk_value_emit_t<Target>(e, c->lists[x->b + i]);
-
-                walk_value_free_t<Target>(e, &v);
-            }
-            return codegen_value_constant(0);
         } else if (walk_fabs_call_t<Target>(e, n, s, &mv)) {
             if (args != argbuf.data())
                 free(args);
@@ -5202,36 +5196,18 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
                           codegen_value_constant(0));
 }
 
-/* The same non-emitting constant_p policy serves values and control proofs. */
+/* __builtin_constant_p of what the source has an answer to (ConstantAsked: it
+   has none) */
 template <class Target>
 static int walk_builtin_constant_p_t(CodegenContext *e, uint32_t arg)
 {
-    cc::Unit *c = e->compile_context;
     cc::Value cv{};
 
-    if (cc::eval(c, arg, &cv) &&
-        (cv.kind == cc::ValueKind::Integer || cv.kind == cc::ValueKind::Float ||
-         (cv.kind == cc::ValueKind::Address && cv.str && cv.i == 0 && !cv.sym &&
-          !cv.label)))
-        return 1;
-    if (codegen_expression_has_side_effects(c, arg))
-        return 0;
-    {
-        /* a local whose initializer generated to a constant (float a = move(1)), through conversions */
-        uint32_t r = arg;
-
-        while (ast_node(c, r)->op == cc::AstNodeKind::Cast &&
-               ast_node(c, r)->cast_kind() != cc::AstCastKind::ArrayDecay &&
-               ast_node(c, r)->cast_kind() != cc::AstCastKind::FunctionDecay &&
-               ast_node(c, r)->cast_kind() != cc::AstCastKind::VectorAddress)
-            r = ast_node(c, r)->a;
-        if (ast_node(c, r)->op == cc::AstNodeKind::Variable &&
-            e->walk_state->constant_p_generations[ast_node(c, r)->a] ==
-                e->walk_state->generation &&
-            e->walk_state->generation)
-            return 1;
-    }
-    return walk_expression_is_constant_t<Target>(e, arg);
+    return cc::eval(e->compile_context, arg, &cv) &&
+           (cv.kind == cc::ValueKind::Integer ||
+            cv.kind == cc::ValueKind::Float ||
+            (cv.kind == cc::ValueKind::Address && cv.str && cv.i == 0 &&
+             !cv.sym && !cv.label));
 }
 
 template <class Target>
@@ -5261,6 +5237,15 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::BuiltinId::ConstantP:
         return codegen_value_constant(
             walk_builtin_constant_p_t<Target>(e, arg[0]));
+    case cc::BuiltinId::ConstantAsked:
+        return Target::op_is_known(e, walk_value_emit_t<Target>(e, arg[0]),
+                                   ast_node(c, arg[0])->ty);
+    case cc::BuiltinId::ObjectSizeAsked: {
+        cc::Value mode{};
+        const bool least = cc::eval(c, arg[1], &mode) && (mode.i & 2) != 0;
+        return Target::op_object_size(e, walk_value_emit_t<Target>(e, arg[0]),
+                                      least);
+    }
     case cc::BuiltinId::EhReturnDataRegno:
     case cc::BuiltinId::Expect:
     case cc::BuiltinId::ExpectProb:
@@ -5436,11 +5421,6 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::BuiltinId::ObjectSize:
     case cc::BuiltinId::DynamicObjectSize: {
         cc::Value cv{};
-        I128 size = 0;
-        WalkInlineCall *inl = e->walk_state->inline_call;
-        if (inl && codegen_inline_object_size(e, inl->function, inl->call,
-                                              arg[0], arg[1], &size))
-            return codegen_value_constant(size);
         if (cc::eval(c, n, &cv) && cv.kind == cc::ValueKind::Integer)
             return codegen_value_constant(cv.i);
         return codegen_value_constant(

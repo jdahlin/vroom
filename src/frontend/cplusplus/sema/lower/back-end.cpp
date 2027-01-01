@@ -616,6 +616,13 @@ void BackEnd::section(Symbol symbol, const char *name, size_t length)
     cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
 }
 
+void BackEnd::call_diagnosed(Symbol function, bool is_warning,
+                             std::string_view message)
+{
+    cc::ast_builder_symbol_call_diagnosed(&unit, function.reference(),
+                                          is_warning, message);
+}
+
 void BackEnd::wasm_names(Symbol function, std::string_view import_module,
                          std::string_view import_name,
                          std::string_view export_name)

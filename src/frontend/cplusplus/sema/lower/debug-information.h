@@ -42,6 +42,8 @@ class DebugInformation
                   codegen::gen::FunctionBuilder &b);
     /* the code built next is of what is written at `where` */
     void place(Location where, codegen::gen::FunctionBuilder &b);
+    /* ... and an error may be found in it when its code is made: known without -g too */
+    void reported_at(Location where, codegen::gen::FunctionBuilder &b);
     /* a block with variables of its own begins, ends */
     void enter()
     {

@@ -239,6 +239,17 @@ inline uint32_t vir_asm_sve_number(uint32_t d)
    a stand-in, moved to the real one before the template when it is read and
    from it after when it is written; the asm clobbers the real one */
 inline constexpr uint32_t VIR_ASM_STAND_IN = 1u << 25;
+/* an immediate operand (A64_ASM_OPERAND_IMMEDIATE) whose value may still be none: it is looked at when its
+   code is made (late-errors.cpp), which takes the width of its type from bits 26-28: 0 a bool, else the
+   log2 of its bytes, plus 1 */
+inline constexpr uint32_t VIR_ASM_OPEN = 1u << 25;
+inline uint32_t vir_asm_open_width(uint32_t d)
+{
+    const uint32_t code = d >> 26 & 7;
+    if (!code)
+        return 1;
+    return 4u << code;
+}
 /* a vector register operand (arm64) whose register the allocator chooses: the descriptor has none
    (VIR_REGISTER_NONE), the template names the one it got */
 inline constexpr uint32_t VIR_ASM_ANY_REGISTER = 1u << 26;
@@ -498,8 +509,12 @@ CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
                                      cc::AstQualifiedType to);
 
 /* build-attempt.cpp: the inline-found row, and the row of this name */
+void virbuild_references_note(CodegenContext *e);
 bool virbuild_pass_inline_found(CodegenContext *e);
 uint32_t virbuild_pass_row(const char *name);
+
+/* late-errors.cpp: the row of this name */
+bool virbuild_pass_late_errors(CodegenContext *e);
 
 /* pipeline.c */
 bool virbuild_function_finish(CodegenContext *e);

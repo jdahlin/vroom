@@ -142,6 +142,8 @@ enum class LibraryKind : uint8_t {
 };
 LibraryKind builtin_library_kind(int64_t i);
 int64_t builtin_unchecked(int64_t i);
+/* the builtin of the library's function `name` of `length` characters, -1: it has none */
+int64_t builtin_of_function(const char *name, size_t length);
 int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
                                  uint64_t osz, bool len_const, uint64_t len);
 const char *builtin_name_get(int64_t i);

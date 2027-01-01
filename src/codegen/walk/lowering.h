@@ -126,6 +126,10 @@ CodegenValue virbuild_fneg(CodegenContext *e, cc::AstQualifiedType t,
 /* fabs of a float or double (the VIR builder's; the others never call it) */
 CodegenValue virbuild_fabs(CodegenContext *e, cc::AstQualifiedType t,
                            CodegenValue a);
+CodegenValue virbuild_is_known(CodegenContext *e, CodegenValue a,
+                               cc::AstQualifiedType t);
+CodegenValue virbuild_object_size(CodegenContext *e, CodegenValue a,
+                                  bool least);
 CodegenValue virbuild_fsqrt(CodegenContext *e, cc::AstQualifiedType t,
                             CodegenValue a);
 CodegenValue virbuild_root4(CodegenContext *e, CodegenValue a);

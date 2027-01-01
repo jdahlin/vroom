@@ -92,9 +92,9 @@ A slot whose address goes to a call, or is stored somewhere, stays in memory. So
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-It runs more than once, and each place in the pipeline has a name of its own: `promote`, `promote-simplified`, `promote-again`, and `promote-sunk`. [The order of the passes](../passes.md#order) shows each of them in its place.
+It runs more than once, and each place in the pipeline has a name of its own: `promote`, `promote-simplified`, `promote-again`, `promote-answered`, and `promote-sunk`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-promote,-promote-simplified,-promote-again,-promote-sunk`.
+No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-promote,-promote-simplified,-promote-again,-promote-answered,-promote-sunk`.
 
 ## Source
 

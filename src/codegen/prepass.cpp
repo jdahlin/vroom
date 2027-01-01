@@ -7,11 +7,8 @@
  * body once, the first time it is emitted or inlined, and publishes the result with a release store
  * (E->walked: 0 not started, 1 being walked, 2 done); a second thread spins until it is 2, so the
  * facts are immutable once visible.  Facts about non-local variables are installed before the
- * workers start and no lazy walk may update them.  codegen_function_once_flags runs before the workers and
- * VIR's inlining sizes (codegen_inline_size) are computed on first use: they decide which static
- * functions are inlined (clang's rule for one-use static functions; VIR's size model, with a recursion
- * group never inlined into itself), and the result does not depend on thread order.  The facts must stay conservative: a variable wrongly called
- * unwritten becomes a constant in the generated code.
+ * workers start and no lazy walk may update them.  The facts must stay conservative: a variable wrongly
+ * called unwritten becomes a constant in the generated code.
  */
 module;
 
@@ -143,17 +140,11 @@ struct CodegenPrepassState {
         catches; /* a try block: the locals live in memory (a handler reads them where the unwinder left them) */
     int loopd;   /* loops around the node */
     uint32_t llo, lhi; /* local syms seen (lspan) */
-    bool discard_param;
     uint32_t
         indexed; /* the array or pointer operand of the a[b] being walked */
     uint32_t
         borrowed; /* the address-of argument being walked, which its callee does not keep */
-    bool
-        record_calls; /* VIR's inlining sizes: the direct calls go to codegen_prepass_calls */
 };
-
-/* the direct calls of the function being walked, until codegen_function_walk_ensure publishes them */
-static thread_local common::vector<CodegenCallEdge> codegen_prepass_calls;
 
 /* a local is read or written here: count it for register allocation (8x per loop level) */
 static void codegen_prepass_local_note(CodegenPrepassState *state, uint32_t s)
@@ -470,31 +461,6 @@ uint8_t *codegen_function_once_flags(cc::Unit *c,
     return r;
 }
 
-/* Shared with the walker: literal control arguments can specialize a copy. */
-bool codegen_inline_has_constant_argument(const CodegenUnit *unit, cc::Unit *c,
-                                          uint32_t callee, uint32_t call)
-{
-    if (!call)
-        return false;
-    const cc::Node *site = ast_node(c, call),
-                   *body = ast_node(c, c->syms[callee].body);
-    for (uint32_t k = 0; k < site->c && k < body->aux; k++) {
-        if (!unit->inline_parameter_reads[c->lists[body->a + k]])
-            continue;
-        uint32_t a = c->lists[site->b + k];
-        cc::Value cv{};
-        if (!cc::eval(c, a, &cv))
-            continue;
-        if (cv.kind == cc::ValueKind::Integer &&
-            codegen_type_is_integer(c, ast_node(c, a)->ty))
-            return true;
-        if (cv.kind == cc::ValueKind::Address && !cv.i && !cv.sym && !cv.str &&
-            !cv.label && !cv.sublabel)
-            return true;
-    }
-    return false;
-}
-
 /* s's automatic locals take more than inline_frame_max bytes: each
    caller that inlined it would carry that storage for its whole frame (V8's
    BuildAdaptor: a 128 KiB buffer).  clang inlines such a callee when its cost
@@ -524,249 +490,6 @@ bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s)
     return false;
 }
 
-/* VIR could inline a call to s, its size aside (walk_call_can_inline's other rules, conservatively) */
-bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c, uint32_t s)
-{
-    const cc::Sym *y = &c->syms[s];
-    const cc::Ctype *ft = nullptr;
-
-    if (y->kind != cc::AstSymbolKind::Function ||
-        !(y->flags & cc::AstSymbolFlagDefined) ||
-        !(y->body || y->definition.defined))
-        return false;
-    /* (fmin and its like mean the library's function: math-calls computes the call) */
-    if (codegen_math_function(unit, c, s))
-        return false;
-    ft = ast_type(c, y->ty);
-    /* (an unprototyped one too: walk_call_can_inline checks each call's
-       arguments) */
-    if ((ft->flags & cc::AstTypeFlagVariadic) ||
-        SymbolInfo::of(c, s, false).parameter_count(c) > 64 ||
-        (unit->symbol_flags[s] & CodegenSymbolNoInline) || (unit->once[s] & 2))
-        return false;
-    if (y->flags & cc::AstSymbolFlagAlwaysInline)
-        return true;
-    if (codegen::inline_frame_too_large(unit, c, s))
-        return false;
-    /* an external function too, as clang: this unit's definition is the one
-     * called unless it is weak */
-    return !(y->flags & cc::AstSymbolFlagWeak) &&
-           !codegen_is_noinline(unit, y->flags);
-}
-
-/*
- * VIR's inlining sizes, bottom-up as LLVM's inliner: inline_sizes[s] is s's AST nodes
- * plus the size of each callee it inlines (one whose size is at most
- * walk_inline_vir_max, or always_inline), so a copy of s costs inline_sizes[s] however
- * deep its callees inline.  A recursion group (Tarjan over the direct calls) does not
- * inline into itself, which keeps the sizes defined.
- *
- * They are computed on first use, from the function asked about: the search
- * walks (prepass) only the functions it reaches, not every function of the unit
- * (most are header inlines nobody calls).  A function's size and group depend
- * only on the functions it reaches, which a search from anywhere finds the same,
- * so the walker's choices do not depend on which thread asks first.  Group ids
- * (the root of the group) do depend on the order; they are only compared.  The
- * searches share Tarjan's numbering (a finished group stays finished) under
- * inline_size_mutex; inline_sized publishes a function's result.
- */
-static bool codegen_inline_search_walks(cc::Unit *c, uint32_t s)
-{
-    return c->syms[s].kind == cc::AstSymbolKind::Function && c->syms[s].body &&
-           (c->syms[s].flags & cc::AstSymbolFlagDefined) &&
-           codegen_symbol_canonical(c, s) == s;
-}
-
-void codegen_inline_sizes_init(CodegenUnit *unit, cc::Unit *c, void *edge_space)
-{
-    size_t n = static_cast<size_t>(codegen_symbol_count(c)) + 64;
-
-    unit->inline_parameter_reads = static_cast<uint8_t *>(calloc(n, 1));
-    unit->call_edge_offsets = static_cast<uint32_t *>(calloc(n, 4));
-    unit->call_edge_counts = static_cast<uint32_t *>(calloc(n, 4));
-    unit->recursion_groups = static_cast<uint32_t *>(calloc(n, 4));
-    unit->inline_sizes = static_cast<uint16_t *>(calloc(n, 2));
-    unit->inline_sized = static_cast<std::atomic<uint8_t> *>(calloc(n, 1));
-    if (!unit->inline_parameter_reads || !unit->call_edge_offsets ||
-        !unit->call_edge_counts || !unit->recursion_groups ||
-        !unit->inline_sizes || !unit->inline_sized)
-        common::out_of_memory();
-    unit->call_edges = static_cast<CodegenCallEdge *>(edge_space);
-    unit->call_edge_count = 0;
-    port::mutex_init(&unit->call_edge_mutex);
-    port::mutex_init(&unit->inline_size_mutex);
-}
-
-void codegen_inline_sizes_free(CodegenUnit *unit)
-{
-    if (!unit->inline_sizes)
-        return;
-    free(unit->inline_parameter_reads), free(unit->call_edge_offsets),
-        free(unit->call_edge_counts), free(unit->recursion_groups);
-    free(unit->inline_sizes), free(static_cast<void *>(unit->inline_sized));
-    free(unit->inline_search.index), free(unit->inline_search.low),
-        free(unit->inline_search.stack), free(unit->inline_search.calls);
-    free(unit->inline_search.next), free(unit->inline_search.on_stack);
-    port::mutex_destroy(&unit->call_edge_mutex);
-    port::mutex_destroy(&unit->inline_size_mutex);
-    unit->inline_parameter_reads = nullptr;
-    unit->call_edge_offsets = unit->call_edge_counts = unit->recursion_groups =
-        nullptr;
-    unit->inline_sizes = nullptr;
-    unit->inline_sized = nullptr;
-    memset(&unit->inline_search, 0, sizeof unit->inline_search);
-}
-
-/* a function the search reaches: walked (its calls recorded), numbered, on the stacks */
-static void codegen_inline_search_visit(CodegenUnit *unit, cc::Unit *c,
-                                        uint32_t w, uint32_t *csp, uint32_t *sp)
-{
-    CodegenInlineSearchState *state = &unit->inline_search;
-
-    if (codegen_inline_search_walks(c, w))
-        codegen_function_walk_ensure(unit, c, w);
-    state->calls[*csp] = w, state->next[(*csp)++] = 0;
-    state->index[w] = state->low[w] = ++state->count, state->stack[(*sp)++] = w,
-    state->on_stack[w] = 1;
-}
-
-/* the nodes a copy of t adds to its caller.  Of an always_inline function that is one return (an
-   intrinsic: header code for an instruction or two), the call, its designator, the block and the
-   return are gone, and each parameter's read is the argument, which the caller's size has */
-static uint32_t codegen_copy_size(const CodegenUnit *unit, const cc::Unit *c,
-                                  uint32_t t)
-{
-    const uint32_t size = unit->inline_sizes[t];
-    const auto *y = &c->syms[t];
-    if (!(y->flags & cc::AstSymbolFlagAlwaysInline) || !y->body)
-        return size;
-    const cc::Node *body = ast_node(c, y->body);
-    if (body->op != cc::AstNodeKind::Block || body->c != 1 ||
-        ast_node(c, c->lists[body->b])->op != cc::AstNodeKind::Return)
-        return size;
-    const uint32_t gone = 5 + 2 * body->aux;
-    return std::max(size, gone + 1) - gone;
-}
-
-/* Tarjan, iterative, from r; a group is finished callees first, so its sizes are computed there */
-static void codegen_inline_search(CodegenUnit *unit, cc::Unit *c, uint32_t r)
-{
-    CodegenInlineSearchState *state = &unit->inline_search;
-    uint32_t sp = 0, csp = 0;
-    uint32_t lim{walk_inline_vir_max};
-
-    if (!state->index) {
-        size_t n = static_cast<size_t>(codegen_symbol_count(c)) + 64;
-
-        state->index = static_cast<uint32_t *>(calloc(n, 4)),
-        state->low = static_cast<uint32_t *>(calloc(n, 4)),
-        state->stack = static_cast<uint32_t *>(malloc(n * 4));
-        state->calls = static_cast<uint32_t *>(malloc(n * 4)),
-        state->next = static_cast<uint32_t *>(malloc(n * 4)),
-        state->on_stack = static_cast<uint8_t *>(calloc(n, 1));
-        if (!state->index || !state->low || !state->stack || !state->calls ||
-            !state->next || !state->on_stack)
-            common::out_of_memory();
-    }
-    if (state->index[r])
-        return;
-    codegen_inline_search_visit(unit, c, r, &csp, &sp);
-    while (csp) {
-        uint32_t v = state->calls[csp - 1];
-
-        if (state->next[csp - 1] < unit->call_edge_counts[v]) {
-            uint32_t w = unit->call_edges[unit->call_edge_offsets[v] +
-                                          state->next[csp - 1]++]
-                             .callee;
-
-            if (!state->index[w])
-                codegen_inline_search_visit(unit, c, w, &csp, &sp);
-            else if (state->on_stack[w] && state->index[w] < state->low[v])
-                state->low[v] = state->index[w];
-            continue;
-        }
-        csp--;
-        if (csp && state->low[v] < state->low[state->calls[csp - 1]])
-            state->low[state->calls[csp - 1]] = state->low[v];
-        if (state->low[v] != state->index[v])
-            continue;
-        /* v roots a group: pop it, then sizes (the group's callees outside it are done) */
-        uint32_t top = sp;
-
-        do
-            unit->recursion_groups[state->stack[--sp]] = v,
-            state->on_stack[state->stack[sp]] = 0;
-        while (state->stack[sp] != v);
-        for (uint32_t k = sp; k < top; k++) {
-            uint32_t s = state->stack[k],
-                     z = codegen_inline_search_walks(c, s)
-                             ? unit->function_node_counts[s]
-                             : 0;
-
-            for (uint32_t j = 0; j < unit->call_edge_counts[s]; j++) {
-                CodegenCallEdge edge =
-                    unit->call_edges[unit->call_edge_offsets[s] + j];
-                uint32_t t = edge.callee;
-
-                if (unit->recursion_groups[t] == v ||
-                    !codegen_inline_is_candidate(unit, c, t))
-                    continue;
-                bool take = c->syms[t].flags & cc::AstSymbolFlagAlwaysInline;
-                if (!take) {
-                    bool once =
-                        (unit->once[t] & 1) &&
-                        c->syms[t].sc == cc::AstStorageClass::Static &&
-                        !codegen_symbol_attributes(c, t)->used &&
-                        unit->function_node_counts[s] <= walk_inline_once_max;
-                    if (once) {
-                        take = unit->function_node_counts[t] <=
-                               walk_inline_once_max;
-                    } else {
-                        take = unit->inline_sizes[t] <= lim ||
-                               (unit->inline_sizes[t] <=
-                                    lim * walk_inline_constant_factor &&
-                                codegen_inline_has_constant_argument(
-                                    unit, c, t, edge.call));
-                    }
-                }
-                if (take) {
-                    z = std::min(z + codegen_copy_size(unit, c, t), 65535u);
-                    unit->function_flags[s] |=
-                        unit->function_flags[t] & CodegenNodeNeedsSource;
-                }
-            }
-            if (z > 65535) {
-                unit->inline_sizes[s] = 65535;
-            } else {
-                unit->inline_sizes[s] = static_cast<uint16_t>(z);
-            }
-        }
-        for (uint32_t k = sp; k < top; k++)
-            std::atomic_store_explicit(&unit->inline_sized[state->stack[k]], 1,
-                                       std::memory_order_release);
-    }
-}
-
-static void codegen_inline_sizes_ensure(CodegenUnit *unit, cc::Unit *c,
-                                        uint32_t s)
-{
-    if (std::atomic_load_explicit(&unit->inline_sized[s],
-                                  std::memory_order_acquire)) [[likely]]
-        return;
-    VLOCK(unit->inline_size_mutex);
-    if (unit->inline_search.running) /* a search that failed left it so */
-        common::job_leave();
-    unit->inline_search.running = true;
-    codegen_inline_search(unit, c, s);
-    unit->inline_search.running = false;
-}
-
-uint32_t codegen_inline_size(CodegenUnit *unit, cc::Unit *c, uint32_t s)
-{
-    codegen_inline_sizes_ensure(unit, c, s);
-    return unit->inline_sizes[s];
-}
-
 bool codegen_function_stays(CodegenUnit *unit, cc::Unit *c, uint32_t s)
 {
     if (c->syms[s].flags & cc::AstSymbolFlagAlwaysInline)
@@ -778,18 +501,6 @@ bool codegen_function_stays(CodegenUnit *unit, cc::Unit *c, uint32_t s)
            codegen::inline_frame_too_large(unit, c, s);
 }
 
-bool codegen_inline_needs_source(CodegenUnit *unit, cc::Unit *c, uint32_t s)
-{
-    codegen_inline_sizes_ensure(unit, c, s);
-    return unit->function_flags[s] & CodegenNodeNeedsSource;
-}
-
-uint32_t codegen_recursion_group(CodegenUnit *unit, cc::Unit *c, uint32_t s)
-{
-    codegen_inline_sizes_ensure(unit, c, s);
-    return unit->recursion_groups[s];
-}
-
 /*
  * The prepass runs per function, the first time a function is emitted or
  * inlined: most of a TU's functions are header inlines nobody uses.  The
@@ -798,18 +509,6 @@ uint32_t codegen_recursion_group(CodegenUnit *unit, cc::Unit *c, uint32_t s)
  * variables have conservative immutable facts installed before workers start;
  * no lazy walk may update them.
  */
-/* VIR's inlining sizes: a direct call to callee, made at node site */
-static void codegen_prepass_call_edge(CodegenPrepassState *state,
-                                      uint32_t callee, uint32_t site)
-{
-    cc::Unit *c = state->c;
-
-    if (!state->record_calls)
-        return;
-    codegen_prepass_calls.push_back(VCC_LITERAL(
-        CodegenCallEdge, codegen_symbol_canonical(c, callee), site));
-}
-
 static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n);
 
 /* -fvcc-fail-walk=NAME, for the tests: the walk of the function NAME fails as
@@ -833,7 +532,6 @@ void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
         return;
     st = 0;
     if (std::atomic_compare_exchange_strong(&unit->walked[s], &st, 1)) {
-        codegen_prepass_calls.clear();
         if (unit->options->fail_walk) [[unlikely]]
             codegen_walk_fail_named(unit, c, s);
         CodegenPrepassState codegen_prepass_state = {
@@ -841,8 +539,7 @@ void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
             .c = c,
             .fn = s,
             .llo = UINT32_MAX,
-            .record_calls =
-                unit->inline_sizes && codegen_inline_search_walks(c, s)};
+        };
         SymbolInfo y = SymbolInfo::of(c, s, false);
 
         for (uint32_t i = 0; i < y.parameter_count(c);
@@ -869,21 +566,6 @@ void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c, uint32_t s)
         } else {
             unit->function_node_counts[s] =
                 static_cast<uint16_t>(codegen_prepass_state.nodes);
-        }
-        if (!codegen_prepass_calls
-                 .empty()) { /* (a search reads them once walked[s] is 2) */
-            uint32_t k = 0;
-
-            {
-                VLOCK(unit->call_edge_mutex);
-                k = unit->call_edge_count;
-                unit->call_edge_count += codegen_prepass_calls.size();
-            }
-            memcpy(unit->call_edges + k, codegen_prepass_calls.data(),
-                   static_cast<size_t>(codegen_prepass_calls.size()) *
-                       sizeof *unit->call_edges);
-            unit->call_edge_offsets[s] = k,
-            unit->call_edge_counts[s] = codegen_prepass_calls.size();
         }
         std::atomic_store_explicit(&unit->walked[s], 2,
                                    std::memory_order_release);
@@ -994,9 +676,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
         codegen_prepass_frame_exposed(state);
     switch (x->op) {
     case cc::AstNodeKind::Variable:
-        if (state->unit->inline_parameter_reads && !state->discard_param &&
-            (c->syms[x->a].flags & cc::AstSymbolFlagParameter))
-            state->unit->inline_parameter_reads[x->a] = 1;
         /* locals belong to this walk alone (globals' flags are shared between threads) */
         if (codegen_symbol_is_local_variable(c, x->a)) {
             state->unit->symbol_flags[x->a] |= CodegenSymbolUsed;
@@ -1052,17 +731,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
              x->cast_kind() == cc::AstCastKind::VectorAddress) &&
             n != state->indexed && n != state->borrowed)
             codegen_prepass_address_note(state, x->a);
-        bool saved = state->discard_param;
-        if (ast_type_kind(c, x->ty) == cc::AstTypeKind::Void) {
-            uint32_t a = x->a;
-            while (ast_node(c, a)->op == cc::AstNodeKind::Cast)
-                a = ast_node(c, a)->a;
-            if (ast_node(c, a)->op == cc::AstNodeKind::Variable &&
-                (c->syms[ast_node(c, a)->a].flags & cc::AstSymbolFlagParameter))
-                state->discard_param = true;
-        }
         lab = codegen_prepass_node_walk(state, x->a);
-        state->discard_param = saved;
         break;
     }
     case cc::AstNodeKind::Address:
@@ -1133,12 +802,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             if (state->unit->once)
                 state->unit->once[state->fn] |= 2;
         }
-        if (callee && codegen_symbol_attributes(c, callee)->error_fn)
-            state->unit->symbol_flags[state->fn] |= CodegenSymbolMustFold,
-                state->unit->function_flags[state->fn] |=
-                CodegenNodeNeedsSource;
-        if (callee)
-            codegen_prepass_call_edge(state, callee, n);
         lab = codegen_prepass_node_walk(state, x->a);
     }
         [[fallthrough]];
@@ -1147,11 +810,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             (x->builtin_id() == cc::BuiltinId::Alloca ||
              x->builtin_id() == cc::BuiltinId::AllocaUninitialized))
             state->unit->function_flags[state->fn] |= CodegenNodeHasAlloca;
-        if (x->op == cc::AstNodeKind::Builtin &&
-            (x->builtin_id() == cc::BuiltinId::ConstantP ||
-             x->builtin_id() == cc::BuiltinId::ObjectSize ||
-             x->builtin_id() == cc::BuiltinId::DynamicObjectSize))
-            state->unit->function_flags[state->fn] |= CodegenNodeNeedsSource;
         if (x->op == cc::AstNodeKind::Builtin &&
             x->builtin_id() == cc::BuiltinId::Setjmp)
             state->unit->function_flags[state->fn] |=
@@ -1359,14 +1017,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
                 state->unit
                     ->local_needs_memory[ast_node(c, a->ops[i].expr)->a] =
                     1; /* may become a memory operand */
-            /* (an immediate, or what may be one) */
-            cc::Value immediate{};
-            if (i >= a->nout &&
-                strpbrk(c->strs[a->ops[i].constraint - 1].s,
-                        "insIJKLMNOPSZe") &&
-                !cc::eval(c, a->ops[i].expr, &immediate))
-                state->unit->function_flags[state->fn] |=
-                    CodegenNodeNeedsSource;
             lab |= codegen_prepass_node_walk(state, a->ops[i].expr);
         }
         for (auto entry : a->labels_range())
@@ -1385,81 +1035,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
     return lab;
 }
 
-/* Inlining preserves a never-written pointer parameter's incoming object
-   bound. No AST substitution: emission can run concurrently for other callers.
-   Only direct parameters and effect-free actual arguments are covered here. */
-bool codegen_inline_object_size(CodegenContext *e, uint32_t fn, uint32_t call,
-                                uint32_t pointer, uint32_t mode, I128 *size)
-{
-    cc::Unit *c = e->compile_context;
-    if (!fn || !call)
-        return false;
-    while (ast_node(c, pointer)->op == cc::AstNodeKind::Cast)
-        pointer = ast_node(c, pointer)->a;
-    if (ast_node(c, pointer)->op != cc::AstNodeKind::Variable)
-        return false;
-    uint32_t p = ast_node(c, pointer)->a;
-    if (!codegen_type_is_pointer(c, c->syms[p].ty) ||
-        (c->syms[p].flags & cc::AstSymbolFlagAddressTaken) ||
-        (e->unit->symbol_flags[p] &
-         (CodegenSymbolWritten | CodegenSymbolConstantWritten)) ||
-        (cc::ast_type_qualifiers(c->syms[p].ty) & cc::AstQualifierVolatile))
-        return false;
-    const cc::Node *body = ast_node(c, c->syms[fn].body),
-                   *x = ast_node(c, call);
-    cc::Value cv{};
-    if (!cc::eval(c, mode, &cv) || cv.kind != cc::ValueKind::Integer ||
-        cv.i < 0 || cv.i > 3)
-        return false;
-    for (uint32_t i = 0; i < body->aux && i < x->c; i++) {
-        if (c->lists[body->a + i] != p)
-            continue;
-        uint32_t arg = c->lists[x->b + i];
-        return !codegen_expression_has_side_effects(c, arg) &&
-               cc::builtin_object_size(c, arg, static_cast<unsigned>(cv.i),
-                                       size);
-    }
-    return false;
-}
-
-/* Is the statement `n` small enough to inline a plain static function with it as its body: no
-   inline asm (with `vir`, VIR's builder turns crc32q's template into an operation: that one is
-   fine) and no local over-aligned past 16 bytes. */
-bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir)
-{
-    const cc::Node *x = nullptr;
-
-    if (!n)
-        return true;
-    x = ast_node(c, n);
-    switch (x->op) {
-    case cc::AstNodeKind::Asm:
-        return vir && virbuild_asm_is_crc32q(c, &c->asms[x->a]);
-    case cc::AstNodeKind::Declaration:
-        return c->syms[x->a].kind != cc::AstSymbolKind::Variable ||
-               codegen_symbol_alignment(c, x->a) <= 16;
-    case cc::AstNodeKind::Block:
-        for (uint32_t i = 0; i < x->c; i++)
-            if (!codegen_statement_is_tiny(c, c->lists[x->b + i], vir))
-                return false;
-        return true;
-    case cc::AstNodeKind::If:
-        return codegen_statement_is_tiny(c, x->b, vir) &&
-               codegen_statement_is_tiny(c, x->c, vir);
-    case cc::AstNodeKind::While:
-    case cc::AstNodeKind::Do:
-    case cc::AstNodeKind::Switch:
-        return codegen_statement_is_tiny(c, x->b, vir);
-    case cc::AstNodeKind::Label:
-    case cc::AstNodeKind::Case:
-    case cc::AstNodeKind::Default:
-        return codegen_statement_is_tiny(c, x->c, vir);
-    case cc::AstNodeKind::For:
-        return codegen_statement_is_tiny(c, c->lists[x->c + 1], vir);
-    default:
-        return true;
-    }
-}
 } // namespace codegen
 
 } // extern "C++"

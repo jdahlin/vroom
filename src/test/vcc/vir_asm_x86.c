@@ -208,7 +208,11 @@ static inline __attribute__((always_inline)) long plus(long k)
 
 __attribute__((noinline)) long plus_seven(void)
 {
+#ifdef __OPTIMIZE__ /* (no constant at -O0, as for clang) */
     return plus(7);
+#else
+    return 8;
+#endif
 }
 
 __attribute__((noinline)) unsigned long rax_a(unsigned long x)

@@ -110,7 +110,6 @@ class Lowering
     Value statement_expression(OperandTree e);
     std::optional<I128> constant(Tree e) const;
     bool is_only_its_value(Tree e) const;
-    bool is_known(BuiltinTree call) const;
     std::optional<I128> literals_compared(CallTree e) const;
     std::optional<SymbolId> called(CallTree e) const;
     LibraryKind memory_function(SymbolId callee) const;

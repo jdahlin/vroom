@@ -114,26 +114,10 @@ extern "C++" {
  *   - no code behind constant conditions: a reachability flag follows
  *     branches, so if (IS_ENABLED(..)), compiletime_assert, constant
  *     switches and code after return/noreturn calls are not emitted;
- *   - __always_inline calls are expanded with constant arguments bound to
- *     the parameters, so asm "i" operands, __builtin_constant_p and
- *     conditions see constants again (arch_static_branch,
- *     alternative_has_cap_likely); an inlined body whose live returns all
- *     return the same constant is that constant to the caller;
  *   - lazy emission: static functions and objects are emitted only when
  *     emitted code or data refers to them;
  *   - a b to a label right after it is dropped, and opt.c removes the
  *     register copies this leaves (liveness, copy propagation).
- *
- * The kernel also relies on what clang -O2 folds beyond that: a
- * BUILD_BUG_ON inside a plain static or inline function that only folds
- * once the function is inlined where its arguments are constants.  Such
- * functions are inlined too: plain inline functions that call an error()
- * function directly, and static functions in which an error() call
- * survived folding (need_fold: the TU is generated again with them
- * inlined).  An error() call that still survives is one clang removes with
- * value ranges; it becomes a trap.  __builtin_constant_p follows clang's
- * rules (front-end fold, else 0 with side effects or for pointers, else
- * the operand after inlining).
  *
  * Output goes through a narrow instruction-record interface (struct ins,
  * 16 bytes): codegen appends records per function, a backend turns them
@@ -314,29 +298,8 @@ struct CodegenChunk {
     uint32_t log_count;
 };
 
-/*
- * A round that marks functions for inlining (need_fold) is followed by
- * another; a function whose generation never asked about a function marked
- * since then comes out the same, so the next round reuses its chunk.  The
- * log says what its generation did outside the chunk: references (claims of
- * statics and strings, weak undefined syms), prepass walks (which queue
- * __used static locals), and the static functions whose mark it read.
- */
-enum { CodegenLogReference, CodegenLogDependency, CodegenLogWalk };
-struct CodegenKeepEntry {
-    uint64_t key;
-    const char *text;
-    size_t length;
-    const uint32_t *log;
-    uint32_t log_count;
-};
-struct CodegenKeep {
-    uint32_t *indexes; /* per sym: kent index + 1 */
-    CodegenKeepEntry *entries;
-    char *bytes;
-    uint32_t *logs;
-    size_t index_count, entry_count, byte_count, log_count;
-};
+/* what a function's generation noted outside its chunk: the symbols and strings it refers to */
+enum { CodegenLogReference };
 
 /* analysis bits (prepass, read-only while emitting) */
 enum {
@@ -348,7 +311,6 @@ enum {
 enum {
     CodegenSymbolWritten = 1,
     CodegenSymbolCleanupFunction = 2,
-    CodegenSymbolMustFold = 4,
     CodegenSymbolConstantWritten = 8,
     CodegenSymbolConstantMultiple = 16,
     CodegenSymbolUsed = 32,
@@ -357,7 +319,7 @@ enum {
         128 /* a local array used other than as a[CONST] */
 };
 /* USED: a local or param read; NOINL: a static local holds a label address (one copy of the code only) */
-/* CWRITE: only ever assigned integer constants (all cwval unless CMULTI) */ /* per sym; MUSTFOLD: a function that calls an error() function */
+/* CWRITE: only ever assigned integer constants (all cwval unless CMULTI) */ /* per sym */
 enum {
     CodegenNodeHasLabel = 1,
     CodegenNodeHasAlloca = 2,
@@ -375,23 +337,9 @@ enum {
     CodegenNodeLabelAddress = 32,
     /* a function's body: it declares a cleanup variable, in a statement or in a statement
        expression (walk: with -fexceptions it gets an exception table) */
-    CodegenNodeHasCleanup = 64,
-    /* a function's body: what it is depends on its arguments as the source has them
-       (__builtin_constant_p, an asm's immediate operand, a call of an error() function), or it calls
-       one of which that is true and which is small enough for the walker to inline */
-    CodegenNodeNeedsSource = 128
+    CodegenNodeHasCleanup = 64
 }; /* per node: statement contains a label or case */
 
-struct CodegenCallEdge {
-    uint32_t callee, call;
-};
-
-/* Tarjan's numbering, kept across the searches of VIR's inlining sizes (prepass.c) */
-struct CodegenInlineSearchState {
-    uint32_t *index, *low, *stack, *calls, *next, count;
-    uint8_t *on_stack;
-    bool running; /* true to one that takes the mutex: the last one failed */
-};
 
 
 /* a set of the pass table's rows, a bit each */
@@ -561,25 +509,13 @@ struct CodegenUnit {
     std::atomic<uint8_t> *walked;
     uint16_t *function_node_counts; /* per function: AST nodes (prepass) */
     uint8_t *
-        inline_parameter_reads; /* parameter references outside a direct (void)param discard */
-    uint8_t *
         once; /* VIR lowering on: per function, bit 0 when its one reference is a direct call (codegen_function_once_flags), bit 1 when it calls setjmp (prepass); else NULL */
     /* virbuild_circles_find, of the functions as they were before anything was inlined; null: not asked */
+    /* C's functions whose errors were reported when they were walked to be kept */
+    common::Owned<common::vector<uint32_t>> reported;
     const common::vector<uint8_t> *circles;
     /* per symbol: a static variable whose loads are its initial value (codegen_unwritten_statics); or NULL */
     uint8_t *unwritten_statics;
-    /* VIR lowering on (with once): the direct call graph the prepass records, per
-	   function its size with the callees it inlines and its recursion group, computed
-	   on first use (codegen_inline_size, codegen_recursion_group) */
-    CodegenCallEdge *
-        call_edges; /* a reservation: appended under call_edge_mutex, never moved */
-    uint32_t call_edge_count, *call_edge_offsets, *call_edge_counts,
-        *recursion_groups;
-    uint16_t *inline_sizes;
-    std::atomic<uint8_t> *
-        inline_sized; /* per function: inline_sizes and recursion_groups are final */
-    port::Mutex call_edge_mutex, inline_size_mutex;
-    CodegenInlineSearchState inline_search; /* under inline_size_mutex */
     uint16_t *
         local_use_weights; /* per local: uses weighted by loop depth (prepass) */
     uint8_t *
@@ -617,11 +553,6 @@ struct CodegenUnit {
     std::atomic<int> errors;
     std::atomic<bool>
         internal_error; /* one of them is vcc's, not the program's */
-    uint8_t *
-        inline_everywhere; /* per sym: static function to inline everywhere (kept across rounds) */
-    std::atomic<uint32_t> newly_marked_count; /* marked this round */
-    const CodegenKeep
-        *previous_keep; /* the previous round's functions, or NULL */
     /* -fvir-stats: functions through VIR and the reasons it gave up on one (codegen/vir/build-attempt.cpp) */
     bool vir_statistics;
     std::atomic<uint64_t> vir_attempted, vir_lowered;
@@ -1778,10 +1709,12 @@ void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
 int regvar_reg(cc::Unit *c, uint32_t s);
 /* const, or an array of const: in read-only data */
 bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t);
-/* a C record's initializer that says all of the record in one member as large as it: *type and *initializer are
-   made the member's, again while that is such a record */
-void codegen_sole_member_find(const cc::Unit *c, cc::AstQualifiedType *type,
-                              uint32_t *initializer);
+/* of an object of C's with an initializer, the scalar that is all of the width bytes at offset: *type and
+   *initializer, the object's, are made the scalar's, 0 for one that is zero because nothing says it.  False: there is
+   no such scalar, or it may change */
+bool codegen_initial_scalar_find(const cc::Unit *c, cc::AstQualifiedType *type,
+                                 uint32_t *initializer, uint64_t offset,
+                                 uint32_t width);
 uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s);
 bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s);
 /* lval.c */
@@ -1805,11 +1738,6 @@ inline uint32_t a64_word_fmov_high_to_vector(int vr, int r);
 inline uint32_t a64_word_fmov_high_from_vector(int r, int vr);
 void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off);
 I128 ld_of_d(double x);
-/* call.c */
-void codegen_function_prepass_request(CodegenContext *e, uint32_t s);
-bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
-                                      uint32_t call, uint32_t pointer,
-                                      uint32_t mode, I128 *size);
 uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
                                           uint32_t *ref);
 /* builtin.c */
@@ -2070,36 +1998,13 @@ uint8_t *codegen_unwritten_statics(cc::Unit *c,
 void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out);
 /* under VIR: a static function with one call */
 inline constexpr uint32_t walk_inline_once_max = 4000;
-/* under VIR: AST nodes of a callee with what it inlines (codegen_inline_size) */
-inline constexpr uint32_t walk_inline_vir_max = 150;
-inline constexpr uint32_t walk_inline_constant_factor = 4;
-void codegen_inline_sizes_init(
-    CodegenUnit *unit, cc::Unit *c,
-    void *
-        edge_space); /* before the workers: VIR's inlining sizes, on first use */
-void codegen_inline_sizes_free(CodegenUnit *unit);
 /* no copy of C's function s is made on VIR either: it is the library's to VIR (codegen_math_function), its static data
    name labels of its body, its locals would fill each caller's frame, or it reads the floating environment */
 bool codegen_function_stays(CodegenUnit *unit, cc::Unit *c, uint32_t s);
-/* whether a copy of s is the walker's to make: CodegenNodeNeedsSource */
-bool codegen_inline_needs_source(CodegenUnit *unit, cc::Unit *c,
-                                       uint32_t s);
-uint32_t
-codegen_inline_size(CodegenUnit *unit, cc::Unit *c,
-                    uint32_t s); /* s's AST nodes with the callees it inlines */
-uint32_t codegen_recursion_group(
-    CodegenUnit *unit, cc::Unit *c,
-    uint32_t s); /* equal for the functions of one recursion group */
-bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
-                                                cc::Unit *c, uint32_t callee,
-                                                uint32_t call);
 bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a);
-bool codegen_statement_is_tiny(cc::Unit *c, uint32_t n, bool vir);
 const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
                                                      const cc::Unit *c,
                                                      uint32_t index);
-bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Unit *c,
-                                       uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */
 inline constexpr uint64_t inline_frame_max = 16384;
 bool inline_frame_too_large(CodegenUnit *unit, cc::Unit *c, uint32_t s);

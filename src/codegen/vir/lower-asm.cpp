@@ -716,6 +716,27 @@ vir::Type asm_integer_type(CodegenContext *e, cc::AstQualifiedType t)
     return vir::Type::I32;
 }
 
+/* the scalar that an integer or pointer of type t is */
+gen::Scalar asm_scalar(CodegenContext *e, cc::AstQualifiedType t)
+{
+    using gen::Scalar;
+    cc::Unit *c = e->compile_context;
+    if (codegen_type_is_pointer(c, t))
+        return Scalar::Ptr;
+    if (ast_type_kind(c, t) == cc::AstTypeKind::Bool)
+        return Scalar::Bool;
+    switch (codegen_type_size(c, t)) {
+    case 1:
+        return Scalar::I8;
+    case 2:
+        return Scalar::I16;
+    case 4:
+        return Scalar::I32;
+    default:
+        return Scalar::I64;
+    }
+}
+
 /* a float or a record of 1, 2, 4 or 8 bytes in a general register ("r":
    its bytes, as clang): the integer type of its register, else
    Type::Void */
@@ -1232,6 +1253,34 @@ bool asm_immediate(vir::Target target, const char *constraint, int64_t value,
     return false;
 }
 
+uint32_t asm_open_bits(Scalar s)
+{
+    uint32_t code = 0;
+    if (s != Scalar::Bool)
+        code = static_cast<uint32_t>(std::bit_width(scalar_size(s)));
+    return VIR_ASM_OPEN | code << 26;
+}
+
+Scalar asm_open_scalar(vir::Target target, const char *constraint, Scalar s)
+{
+    if (s == Scalar::Bool || s == Scalar::Ptr)
+        return s;
+    /* (arm64's ranges but J's are of the bits without a sign) */
+    const bool is_unsigned = target != vir::Target::X8664linux &&
+                             !strpbrk(constraint, "inJ") &&
+                             strpbrk(constraint, "IKLMN");
+    switch (scalar_size(s)) {
+    case 1:
+        return is_unsigned ? Scalar::U8 : Scalar::I8;
+    case 2:
+        return is_unsigned ? Scalar::U16 : Scalar::I16;
+    case 4:
+        return is_unsigned ? Scalar::U32 : Scalar::I32;
+    default:
+        return is_unsigned ? Scalar::U64 : Scalar::I64;
+    }
+}
+
 uint64_t asm_constant_bits(Scalar s)
 {
     if (s == Scalar::Bool)
@@ -1240,6 +1289,37 @@ uint64_t asm_constant_bits(Scalar s)
 }
 
 } // namespace gen
+
+/* input o of an integer or pointer value v that must be a constant and is none yet: late-errors.cpp asks again */
+static void asm_open_operand(CodegenContext *e, AsmPlan *o, CodegenValue *v,
+                             const char *constraint, vir::Target target)
+{
+    const vir::Type ty = asm_integer_type(e, o->ast_type);
+    const gen::Scalar scalar = asm_scalar(e, o->ast_type);
+    uint32_t value = virbuild_walker_value_get(e, v, ty);
+
+    if (v->kind == CodegenValueRegister)
+        virbuild_tfree(e, v->register_number);
+    if (scalar != gen::Scalar::Ptr) {
+        const gen::Scalar open =
+            gen::asm_open_scalar(target, constraint, scalar);
+        auto flags =
+            static_cast<uint16_t>(std::countr_zero(gen::scalar_size(scalar)));
+        if (gen::scalar_is_signed(open))
+            flags |= vir::VirInsnFlagMs;
+        if (ty == vir::Type::I32 && gen::scalar_size(scalar) < 4)
+            value =
+                virbuild_insn_append(e, vir::Op::Ext, ty, flags, value, 0, 0);
+        if (ty == vir::Type::I32)
+            value = virbuild_insn_append(e, vir::Op::Ext, vir::Type::I64,
+                                         2 | (flags & vir::VirInsnFlagMs),
+                                         value, 0, 0);
+    }
+    o->kind = A64AsmOperandImmediate;
+    o->value = value;
+    o->bits = gen::asm_open_bits(scalar);
+    o->reg = vir::VirRegisterNone;
+}
 
 /* arm64: leaves the vector operands that may be in any register to the allocator, so a value stays
    where it is: an intrinsic of <arm_neon.h> is such a statement.  The others keep a register of
@@ -1777,9 +1857,11 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         cc::Value number = {};
         if (v.kind == CodegenValueRegister && !reg_ok &&
-            codegen_type_is_pointer(c, o->ast_type) &&
+            (codegen_type_is_pointer(c, o->ast_type) ||
+             codegen_type_is_integer(c, o->ast_type)) &&
             cc::eval(c, en, &number) && number.kind == cc::ValueKind::Integer) {
-            /* (an address that is a number, as offsetof's idiom) */
+            /* (an address that is a number, as offsetof's idiom, or what the walker makes code of: the count of a
+               constant's bits) */
             virbuild_tfree(e, v.register_number);
             v = codegen_value_constant(number.i);
         }
@@ -1819,9 +1901,13 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             o->reg = vir::VirRegisterNone;
             continue;
         }
-        if (!reg_ok)
-            asm_fail(e, "an input in no register, memory or immediate");
         vir::Type ty = asm_integer_type(e, o->ast_type);
+        if (!reg_ok && ty == vir::Type::Void)
+            asm_fail(e, "an input in no register, memory or immediate");
+        if (!reg_ok) {
+            asm_open_operand(e, o, &v, cs, target);
+            continue;
+        }
         vir::Type raw = vir::Type::Void;
         if (ty == vir::Type::Void)
             raw = asm_raw_type(e, o->ast_type);
