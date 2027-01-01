@@ -15,7 +15,7 @@ namespace ld
 {
 
 /* =fill: lld fills before, between and after the input sections, restarting the pattern per gap */
-static void gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
+static void gap_fill(uint8_t *b, uint64_t n, const uint8_t *f)
 {
     uint64_t i = 0;
     for (; i + 4 < n; i += 4)

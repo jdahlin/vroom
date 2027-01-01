@@ -15,6 +15,8 @@
  */
 module;
 
+#include <array>
+#include <string_view>
 #include <limits>
 #include <stddef.h>
 #include <stdint.h>
@@ -37,9 +39,9 @@ namespace cplusplus
    ([stmt.ambig]/1) and not a declaration of h */
 static bool names_clang_builtin_function(const char *spelling, size_t length)
 {
-    static constexpr char prefix[] = "__builtin_";
-    return length > sizeof prefix - 1 &&
-           !memcmp(spelling, prefix, sizeof prefix - 1);
+    static constexpr std::string_view prefix = "__builtin_";
+    return length > prefix.size() &&
+           !memcmp(spelling, prefix.data(), prefix.size());
 }
 
 /* name is a builtin of vcc's C front end, which clang declares at its

@@ -42,9 +42,10 @@ static bool dt_word(const char *p, const char *e, const char *w)
 /* __SEG,__sect -> the ELF section the Mach-O writer maps back to it */
 static void dt_section(common::Buffer *b, const char *p, const char *e)
 {
-    static const struct {
+    struct Row {
         const char *m, *elf;
-    } t[] = {
+    };
+    static const auto t = std::to_array<Row>({
         {.m = "__TEXT,__text", .elf = "\t.text\n"},
         {.m = "__TEXT,__cstring",
          .elf = "\t.section\t.rodata.str1.1,\"aMS\",@progbits,1\n"},
@@ -62,7 +63,7 @@ static void dt_section(common::Buffer *b, const char *p, const char *e)
          .elf = "\t.section\t.tdata,\"awT\",@progbits\n"},
         {.m = "__DATA,__thread_bss",
          .elf = "\t.section\t.tbss,\"awT\",@nobits\n"},
-    };
+    });
     const char *q = p;
     int commas = 0;
 
@@ -117,16 +118,17 @@ static void dt_section(common::Buffer *b, const char *p, const char *e)
 /* one operand line: Lname -> .Lname, x@SPEC+k -> :mod:x+k */
 static void dt_operands(common::Buffer *b, const char *p, const char *e)
 {
-    static const struct {
+    struct Row {
         const char *spec, *mod;
-    } sp[] = {
+    };
+    static const auto sp = std::to_array<Row>({
         {.spec = "GOTPAGEOFF", .mod = ":got_lo12:"},
         {.spec = "GOTPAGE", .mod = ":got:"},
         {.spec = "TLVPPAGEOFF", .mod = ":vcc_tlvp_lo12:"},
         {.spec = "TLVPPAGE", .mod = ":vcc_tlvp:"},
         {.spec = "PAGEOFF", .mod = ":lo12:"},
         {.spec = "PAGE", .mod = ""},
-    };
+    });
     bool quote = false;
 
     const char *p0 = p;
@@ -277,9 +279,10 @@ static bool dt_neon(common::Buffer *b, const char *s, const char *c)
         return false;
     common::Buffer t = {.p = nullptr};
     /* operands after the first: widening and narrowing ops name the destination's arrangement */
-    static const struct {
+    struct Row {
         const char *op, *t, *src;
-    } wide[] = {
+    };
+    static const auto wide = std::to_array<Row>({
         {.op = "sshll", .t = ".2d", .src = ".2s"},
         {.op = "sshll", .t = ".4s", .src = ".4h"},
         {.op = "sshll", .t = ".8h", .src = ".8b"},
@@ -328,7 +331,7 @@ static bool dt_neon(common::Buffer *b, const char *s, const char *c)
         {.op = "xtn2", .t = ".16b", .src = ".8h"},
         {.op = "xtn2", .t = ".8h", .src = ".4s"},
         {.op = "xtn2", .t = ".4s", .src = ".2d"},
-    };
+    });
     const char *src = nullptr;
     int nv = 0;
 
@@ -420,9 +423,10 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
             }
             if (!done &&
                 (dt_word(s, c, ".zerofill") || dt_word(s, c, ".tbss"))) {
-                const char *f[8], *fe[8];
+                std::array<const char *, 8> f;
+                std::array<const char *, 8> fe;
                 bool tb = s[1] == 't';
-                int k = dt_fields(s + (tb ? 5 : 9), c, f, fe);
+                int k = dt_fields(s + (tb ? 5 : 9), c, f.data(), fe.data());
 
                 if (tb && k >= 2)
                     dt_zero(&b, ".tbss,\"awT\",@nobits", f[0], fe[0],
@@ -440,8 +444,9 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
                 done = true;
             }
             if (!done && dt_word(s, c, ".comm")) {
-                const char *f[8], *fe[8];
-                int k = dt_fields(s + 5, c, f, fe);
+                std::array<const char *, 8> f;
+                std::array<const char *, 8> fe;
+                int k = dt_fields(s + 5, c, f.data(), fe.data());
                 std::array<char, 48> t2;
 
                 common::buffer_string_append(&b, "\t.comm\t");

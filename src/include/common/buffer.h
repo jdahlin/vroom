@@ -209,7 +209,7 @@ inline bool buffer_string_append(common::Buffer *b, const char *s)
 VFORMAT(2, 3)
 inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
 {
-    va_list ap, again;
+    va_list ap{}, again{};
     size_t room = 0;
     if (b->failed || !b->p) {
         room = 0;

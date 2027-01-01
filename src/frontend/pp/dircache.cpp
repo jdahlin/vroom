@@ -15,6 +15,7 @@
  * tried and measured slower: the few misses in existing directories are
  * cheaper than listing them.
  */
+#include <array>
 #include <atomic>
 #include <stdint.h>
 #include <stdlib.h>
@@ -50,8 +51,9 @@ static inline char *directory_path(pp::DirectoryNode *p)
 }
 
 constexpr auto PP_DIRECTORY_CACHE_TABLE_BITS = 14;
-static std::atomic<pp::DirectoryNode *>
-    directory_cache_table[1u << PP_DIRECTORY_CACHE_TABLE_BITS];
+static std::array<std::atomic<pp::DirectoryNode *>,
+                  1u << PP_DIRECTORY_CACHE_TABLE_BITS>
+    directory_cache_table;
 
 static char *directory_cache_base;
 static std::atomic<size_t> directory_cache_used;

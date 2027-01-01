@@ -137,8 +137,8 @@ static uint32_t a64_encode_add_subtract_register(int sf, int op, int s, int rd,
                               a64_encode_register_field(rm), kind, amt);
 }
 
-static constexpr uint8_t a64_load_opcodes[4][3] = {
-    {1, 2, 3}, {1, 2, 3}, {1, 2, 1}, {1, 1, 1}};
+static constexpr std::array<std::array<uint8_t, 3>, 4> a64_load_opcodes = {
+    {{1, 2, 3}, {1, 2, 3}, {1, 2, 1}, {1, 1, 1}}};
 
 /* encode one record into w (returns the word count; the fixup, if any, in *f) */
 static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
@@ -388,7 +388,8 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             v = i->opcode == A64OpLdf || i->opcode == A64OpStf;
         unsigned n = 0, opc = i->opcode == A64OpSt || i->opcode == A64OpStf ? 0
                               : v ? 1
-                                  : a64_load_opcodes[sz][i->condition];
+                                  : a64_load_opcodes[static_cast<size_t>(sz)]
+                                                    [i->condition];
         bool scaled =
             off >= 0 && (off & ((1 << sz) - 1)) == 0 && (off >> sz) < 4096;
 

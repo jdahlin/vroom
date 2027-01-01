@@ -17,16 +17,16 @@ extern "C++" {
 namespace codegen
 {
 
-const uint8_t a64_vir_integer_condition_codes[10] = {
+const std::array<uint8_t, 10> a64_vir_integer_condition_codes = {
     A64ConditionEq, A64ConditionNe, A64ConditionLt, A64ConditionLe,
     A64ConditionGt, A64ConditionGe, A64ConditionLo, A64ConditionLs,
     A64ConditionHi, A64ConditionHs};
 
-const int8_t a64_vir_float_condition_codes[8] = {
+const std::array<int8_t, 8> a64_vir_float_condition_codes = {
     A64ConditionEq, A64ConditionNe, A64ConditionMi, A64ConditionLs,
     A64ConditionGt, A64ConditionGe, A64ConditionVs, -1};
 
-const uint8_t a64_vir_condition_swapped[10] = {
+const std::array<uint8_t, 10> a64_vir_condition_swapped = {
     0, 1, 4, 5, 2, 3, 8, 9, 6, 7}; /* icmp codes, operands swapped */
 
 int a64_vir_integer_compare_lower(
@@ -138,7 +138,7 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
         rn = a64_vir_general_register(context->operand_registers[1]),
         k = a64_vir_constant_integer(&context->function->insns[in->a]),
         imm = true;
-        code = a64_vir_condition_swapped[code];
+        code = a64_vir_condition_swapped[static_cast<size_t>(code)];
     } else {
         rn = a64_vir_operand_general_register(context, 0, RX16);
         if (context->operand_registers[1] == vir::VirRegisterNone &&
@@ -157,7 +157,7 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
         a64_record_emit_move_immediate(e, 1, rm, k);
         imm = false;
     }
-    condition = a64_vir_integer_condition_codes[code];
+    condition = a64_vir_integer_condition_codes[static_cast<size_t>(code)];
     unsigned int selected = 0;
     if (isor) {
         selected = static_cast<unsigned int>(context->chain_condition ^ 1);

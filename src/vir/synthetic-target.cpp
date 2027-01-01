@@ -146,7 +146,8 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
 
     switch (in->op) {
     case vir::Op::Param: {
-        uint32_t gi[256], n = 0;
+        std::array<uint32_t, 256> gi;
+        uint32_t n = 0;
 
         if (in->a == vir::GROUP_RESULT) {
             if (t->allocatable_integer_count) {
@@ -159,7 +160,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
         n = vir::synth_arguments_assign(
             t, f, f->signature, reg.data(), vir::REGISTER_CONSTRAINT_MAX,
             vir::signature_group_count(f->extra[f->signature]) <= 256
-                ? gi
+                ? gi.data()
                 : nullptr);
         if (vir::signature_group_count(f->extra[f->signature]) <= 256 &&
             in->a < 256 &&
@@ -319,7 +320,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
     }
 }
 
-static uint8_t synth_operand_fixes[256];
+static std::array<uint8_t, 256> synth_operand_fixes;
 
 bool synth_init(vir::SyntheticTarget *t, uint32_t ni, uint32_t nf, uint32_t ci,
                 uint32_t cf, bool x86, char *err, size_t en)
@@ -369,7 +370,7 @@ bool synth_init(vir::SyntheticTarget *t, uint32_t ni, uint32_t nf, uint32_t ci,
     }
     t->registers.fixed = vir::synth_fixed_registers_get;
     t->registers.context = t;
-    t->registers.operand_fixes = vir::synth_operand_fixes;
+    t->registers.operand_fixes = vir::synth_operand_fixes.data();
     return true;
 }
 

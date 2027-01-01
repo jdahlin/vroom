@@ -14,6 +14,7 @@
 #ifndef VCC_COMMON_OWNED_ARRAY_H
 #define VCC_COMMON_OWNED_ARRAY_H
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -62,7 +63,10 @@ template <typename T> class CheckedSpan
     {
         check_element(count <= UINT32_MAX);
     }
-    template <size_t N> CheckedSpan(T (&array)[N]) : elements(array), length(N)
+    template <typename U, size_t N>
+        requires(std::is_same_v<const U, T> || std::is_same_v<U, T>)
+    CheckedSpan(const std::array<U, N> &array)
+        : elements(array.data()), length(N)
     {
     }
     /* a run of T is a run of const T */

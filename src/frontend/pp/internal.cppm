@@ -1344,7 +1344,7 @@ const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 void *memory_permanent_allocate(void *a, size_t n);
 void *memory_shared_allocate(void *a, size_t n);
 /* macro.c */
-extern const lex::Token macro_empty_body[1];
+extern const std::array<lex::Token, 1> macro_empty_body;
 void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e);
 /* include.c */

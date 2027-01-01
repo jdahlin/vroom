@@ -43,7 +43,7 @@ static const ld::ElfSymbol *lazy_object_globals(ld::Context *ctx,
     const auto *eh = common::object_at<const ld::ElfFileHeader>(p->file_bytes);
 
     if (p->size < sizeof(ld::ElfFileHeader) ||
-        memcmp(eh->e_ident, "\177ELF\2\1", 6))
+        memcmp(eh->e_ident.data(), "\177ELF\2\1", 6))
         return nullptr;
     ld::Object o = {
         .path = p->path, .file_bytes = p->file_bytes, .size = p->size};

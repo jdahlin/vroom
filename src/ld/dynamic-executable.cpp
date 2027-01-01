@@ -1531,14 +1531,15 @@ void dyn_write(ld::Context *ctx)
         ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
         ld::dynamic_entry_append(
             dy, &at, 13, ld::global_symbol_address(ctx, g)); /* DT_FINI */
-    static const struct {
+    struct Row {
         const char *name;
         uint32_t tag, sz;
-    } arr[] = {
+    };
+    static const auto arr = std::to_array<Row>({
         {.name = ".preinit_array", .tag = 32, .sz = 33},
         {.name = ".init_array", .tag = 25, .sz = 27},
         {.name = ".fini_array", .tag = 26, .sz = 28},
-    };
+    });
     for (auto entry : arr) {
         uint32_t o = ld::osec_named(ctx, entry.name);
 

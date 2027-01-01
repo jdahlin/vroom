@@ -7,6 +7,9 @@
 #define VCC_HOST_ELF_ELF_H
 #include <stdint.h>
 
+/* the names and the form are the system header's: C programs' <elf.h> */
+// NOLINTBEGIN(cppcoreguidelines-macro-usage,modernize-use-using,modernize-avoid-c-arrays,readability-identifier-naming,custom-module-namespace-type)
+
 #define EI_NIDENT 16
 #define EI_CLASS 4
 #define EI_DATA 5
@@ -130,5 +133,7 @@ typedef struct {
 #define R_X86_64_JUMP_SLOT 7
 #define R_X86_64_RELATIVE 8
 #define R_X86_64_IRELATIVE 37
+
+// NOLINTEND(cppcoreguidelines-macro-usage,modernize-use-using,modernize-avoid-c-arrays,readability-identifier-naming,custom-module-namespace-type)
 
 #endif

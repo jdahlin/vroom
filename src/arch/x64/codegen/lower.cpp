@@ -1,6 +1,7 @@
 /* vcc code generator, x86-64: the walker's operations as records (x64.cppm) */
 module;
 
+#include <string_view>
 #include <bit>
 #include <array>
 #include <stddef.h>
@@ -493,13 +494,13 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
 
 void x64_debugtrap(CodegenContext *e, uint32_t immediate)
 {
-    static constexpr char text[] = "\tint3\n";
+    static constexpr std::string_view text = "\tint3\n";
     Record *r = x64_record_emit(e, X64OpRaw);
 
     (void)immediate;
     r->offset = static_cast<int32_t>(e->raw.n);
-    r->reference = static_cast<uint32_t>(sizeof text - 1);
-    common::vtext_string_append(&e->raw, text);
+    r->reference = static_cast<uint32_t>(text.size());
+    common::vtext_string_append(&e->raw, text.data());
 }
 } // namespace codegen
 

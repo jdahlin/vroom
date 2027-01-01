@@ -99,9 +99,10 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
             common::buffer_format_append(b, ",unique,%u", s);
         common::vtext_char_append(b, '\n');
     } else if (linkonce || (c->o->sections & (fn ? 1 : 2))) {
-        static const struct {
+        struct Row {
             const char *def, *base, *flags;
-        } m[] = {
+        };
+        static const auto m = std::to_array<Row>({
             {.def = "\t.text\n", .base = ".text$", .flags = "xr"},
             {.def = "\t.data\n", .base = ".data$", .flags = "dw"},
             {.def = "\t.bss\n", .base = ".bss$", .flags = "bw"},
@@ -111,12 +112,12 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
             {.def = "\t.section\t.tls$,\"dw\"\n",
              .base = ".tls$$",
              .flags = "dw"},
-        };
+        });
         size_t k = 0;
 
-        while (k < std::size(m) && strcmp(defsec, m[k].def))
+        while (k < m.size() && strcmp(defsec, m[k].def))
             k++;
-        if (k < std::size(m)) {
+        if (k < m.size()) {
             common::vtext_string_append(b, "\t.section\t");
             codegen_symbol_name_append(c, b, s, m[k].base);
             const char *selection = "one_only";
@@ -430,9 +431,10 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     } else if (!target_is_darwin(c) &&
                (retained || (c->o->sections & (fn ? 1 : 2)))) {
         /* -ffunction-sections / -fdata-sections: .text.NAME etc., as clang */
-        static const struct {
+        struct Row {
             const char *def, *base, *rest;
-        } m[] = {
+        };
+        static const auto m = std::to_array<Row>({
             {.def = "\t.text\n",
              .base = ".text.",
              .rest = ",\"ax\",@progbits\n"},
@@ -440,11 +442,11 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
              .base = ".data.",
              .rest = ",\"aw\",@progbits\n"},
             {.def = "\t.bss\n", .base = ".bss.", .rest = ",\"aw\",@nobits\n"},
-        };
+        });
         const char *base = nullptr, *rest = nullptr;
         std::array<char, 16> nb;
 
-        for (size_t k = 0; k < std::size(m) && !base; k++)
+        for (size_t k = 0; k < m.size() && !base; k++)
             if (!strcmp(defsec, m[k].def))
                 base = m[k].base, rest = m[k].rest;
         if (!base && !strncmp(defsec, "\t.section\t.", 10)) {

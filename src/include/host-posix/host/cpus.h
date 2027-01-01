@@ -66,13 +66,15 @@ inline port::TaskCpus cpus_probe()
     int v = 0;
     size_t len = sizeof v;
 
-    if (!sysctlbyname("hw.perflevel0.physicalcpu", &v, &len, NULL, 0) && v > 0)
+    if (!sysctlbyname("hw.perflevel0.physicalcpu", &v, &len, nullptr, 0) &&
+        v > 0)
         c.performance = v;
     len = sizeof v;
-    if (!sysctlbyname("hw.perflevel1.physicalcpu", &v, &len, NULL, 0) && v > 0)
+    if (!sysctlbyname("hw.perflevel1.physicalcpu", &v, &len, nullptr, 0) &&
+        v > 0)
         c.efficiency = v;
     len = sizeof v;
-    if (!sysctlbyname("hw.activecpu", &v, &len, NULL, 0) && v > 0)
+    if (!sysctlbyname("hw.activecpu", &v, &len, nullptr, 0) && v > 0)
         c.granted = v;
 #elif defined(__linux__)
     {

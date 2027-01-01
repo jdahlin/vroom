@@ -26,7 +26,7 @@ namespace
 [[gnu::format(printf, 2, 3)]] void emit(int fd, const char *format, ...)
 {
     std::array<char, 512> text = {};
-    va_list arguments;
+    va_list arguments{};
     va_start(arguments, format);
     int length = vsnprintf(text.data(), text.size(), format, arguments);
     va_end(arguments);

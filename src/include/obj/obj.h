@@ -30,6 +30,7 @@
  *
  * Errors are recorded in o->err (first one wins) and never abort.
  */
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -182,7 +183,7 @@ struct ElfObj {
     int has_addrsig{};   /* .addrsig: write .llvm_addrsig */
     bool
         macho_subsections{}; /* .subsections_via_symbols: MH_SUBSECTIONS_VIA_SYMBOLS */
-    char err[256]{};
+    std::array<char, 256> err{};
     int has_err{};
     uint16_t
         machine{}; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */

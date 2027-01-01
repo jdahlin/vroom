@@ -13,20 +13,20 @@
 namespace cc
 {
 
-static constexpr const char *const vkeyword_names[] = {
+static constexpr auto vkeyword_names = std::to_array<const char *>({
 #define X(k) #k,
     KEYWORDS(X)
 #undef X
         "__VA_ARGS__",
     "__VA_OPT__",
-};
+});
 
 static void vkeyword_register();
 static common::AtStartup vkeyword_register_startup{vkeyword_register};
 
 static void vkeyword_register()
 {
-    port::intern_preset(vkeyword_names, std::size(vkeyword_names));
+    port::intern_preset(vkeyword_names.data(), vkeyword_names.size());
 }
 
 } // namespace cc

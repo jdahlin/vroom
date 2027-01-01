@@ -521,7 +521,7 @@ int relocatable_link(ld::Context *ctx)
         .sh_type = ld::ShtStrtab, .sh_offset = ctx->relocatable.shstrtab_offset,
         .sh_size = ctx->relocatable.shstrtab_size, .sh_addralign = 1);
     auto *eh = common::object_at<ld::ElfFileHeader>(ctx->relocatable.image);
-    memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
+    memcpy(eh->e_ident.data(), "\177ELF\2\1\1", 7);
     eh->e_type = 1;
     if (ctx->inputs.x86) {
         eh->e_machine = 62;

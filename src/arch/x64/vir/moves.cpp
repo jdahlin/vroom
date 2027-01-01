@@ -114,12 +114,12 @@ void vx_probe(X64VirContext *context, unsigned bit)
 void x64_vir_simd_emit(X64VirContext *context, const char *op, int d, int a,
                        int b)
 {
-    char s[160];
+    std::array<char, 160> s;
 
     if (context->avx && d != a && x64_vex_three_operands(op)) {
-        snprintf(s, sizeof s, "\tv%s\t%%xmm%d, %%xmm%d, %%xmm%d\n", op,
+        snprintf(s.data(), sizeof s, "\tv%s\t%%xmm%d, %%xmm%d, %%xmm%d\n", op,
                  b - Xmm0, a - Xmm0, d - Xmm0);
-        x64_vir_text_append(context, s);
+        x64_vir_text_append(context, s.data());
         return;
     }
     if (d == b && d != a && x64_vir_vector_commutes(op))
@@ -134,8 +134,9 @@ void x64_vir_simd_emit(X64VirContext *context, const char *op, int d, int a,
     if (out != a)
         x64_record_emit_three_registers(context->context, X64OpMov, 16, out, a,
                                         X64RegisterNone);
-    snprintf(s, sizeof s, "\t%s\t%%xmm%d, %%xmm%d\n", op, b - Xmm0, out - Xmm0);
-    x64_vir_text_append(context, s);
+    snprintf(s.data(), sizeof s, "\t%s\t%%xmm%d, %%xmm%d\n", op, b - Xmm0,
+             out - Xmm0);
+    x64_vir_text_append(context, s.data());
     if (out != d)
         x64_record_emit_three_registers(context->context, X64OpMov, 16, d, out,
                                         X64RegisterNone);
@@ -164,7 +165,7 @@ void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
                       int b, const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
-    char op[64];
+    std::array<char, 64> op;
     int source = b;
 
     if (code & X64X86Shift) {
@@ -186,14 +187,14 @@ void x64_vir_x86_emit(X64VirContext *context, uint32_t code, int d, int a,
         strcmp(mnemonic + length - 2, "sd") != 0)
         a = d;
     if (code & X64X86Immediate)
-        snprintf(op, sizeof op, "%s\t$%u,", mnemonic, code >> 16 & 0xff);
+        snprintf(op.data(), sizeof op, "%s\t$%u,", mnemonic, code >> 16 & 0xff);
     else
-        snprintf(op, sizeof op, "%s", mnemonic);
+        snprintf(op.data(), sizeof op, "%s", mnemonic);
     if (memory) {
-        x64_vir_simd_memory_emit(context, op, d, a, memory);
+        x64_vir_simd_memory_emit(context, op.data(), d, a, memory);
         return;
     }
-    x64_vir_simd_emit(context, op, d, a, source);
+    x64_vir_simd_emit(context, op.data(), d, a, source);
 }
 
 void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d, int a,

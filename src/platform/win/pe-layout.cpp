@@ -1,3 +1,4 @@
+#include <array>
 #include <algorithm>
 
 /* pe-layout.cpp: the PE linker's layout (see the comment below). */
@@ -164,8 +165,8 @@ static bool pe_strip_suffix(const ld::PeChunk *c)
 {
     if (c->kind != ld::PeChunkSection || !c->is_comdat || !strchr(c->name, '$'))
         return false;
-    static constexpr const char *const p[] = {
-        ".text$", ".data$", ".rdata$", ".pdata$", ".xdata$", ".eh_frame$"};
+    static constexpr auto p = std::to_array<const char *>(
+        {".text$", ".data$", ".rdata$", ".pdata$", ".xdata$", ".eh_frame$"});
     for (const auto *i : p)
         if (!strncmp(c->name, i, strlen(i)))
             return true;
@@ -382,16 +383,17 @@ static void pe_create_sections()
     if (has_idata) {
         pe_idata_create();
         /* lld addSyntheticIdata (only when there is something to import) */
-        struct {
+        struct Row {
             const char *n;
             const common::vector<ld::PeChunk *> *v;
-        } add[] = {
+        };
+        auto add = std::to_array<Row>({
             {.n = ".idata$2", .v = &pe_idata_dirs},
             {.n = ".idata$4", .v = &pe_idata_lookups},
             {.n = ".idata$5", .v = &pe_idata_addresses},
             {.n = ".idata$6", .v = &pe_idata_hints},
             {.n = ".idata$7", .v = &pe_idata_names},
-        };
+        });
         for (auto &i : add) {
             if (!strcmp(i.n, ".idata$6") && i.v->empty())
                 continue;
@@ -742,15 +744,20 @@ static void pe_merge_sections()
         pe_pdata_last = pe_pdata->chunks[pe_pdata->chunks.size() - 1];
     }
     /* lld's defaults (a std::map: in key order) */
-    static const struct {
+    struct Merge {
         const char *from, *to;
-    } merges[] = {
-        {.from = ".00cfg", .to = ".rdata"}, {.from = ".CRT", .to = ".rdata"},
-        {.from = ".bss", .to = ".data"},    {.from = ".ctors", .to = ".rdata"},
-        {.from = ".didat", .to = ".rdata"}, {.from = ".dtors", .to = ".rdata"},
-        {.from = ".edata", .to = ".rdata"}, {.from = ".idata", .to = ".rdata"},
-        {.from = ".xdata", .to = ".rdata"},
     };
+    static const auto merges = std::to_array<Merge>({
+        {.from = ".00cfg", .to = ".rdata"},
+        {.from = ".CRT", .to = ".rdata"},
+        {.from = ".bss", .to = ".data"},
+        {.from = ".ctors", .to = ".rdata"},
+        {.from = ".didat", .to = ".rdata"},
+        {.from = ".dtors", .to = ".rdata"},
+        {.from = ".edata", .to = ".rdata"},
+        {.from = ".idata", .to = ".rdata"},
+        {.from = ".xdata", .to = ".rdata"},
+    });
     for (auto merge : merges) {
         ld::PeOutput *from = pe_output_find(merge.from);
         if (!from)

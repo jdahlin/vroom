@@ -39,7 +39,7 @@ struct Case {
         vir::unit_init(&unit);
         if (!vir::parse(&unit, src.p, src.n, &error)) {
             printf("selftest: %s: %u:%u: %s\n", name, error.line, error.col,
-                   error.message);
+                   error.message.data());
             exit(1);
         }
         free(src.p);
@@ -420,7 +420,7 @@ struct Inlining {
         vir::unit_init(&unit);
         if (!vir::parse(&unit, body, size, &error)) {
             printf("selftest: inline: %u:%u: %s\n", error.line, error.col,
-                   error.message);
+                   error.message.data());
             exit(1);
         }
         vir::function_load(&f, &unit, unit.functions.size() - 1);

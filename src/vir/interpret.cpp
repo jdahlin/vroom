@@ -397,7 +397,7 @@ Machine::~Machine()
 
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     int n = 0;
 
     report_.status = s;

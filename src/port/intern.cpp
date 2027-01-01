@@ -44,21 +44,33 @@ static constexpr uint64_t low_bytes(int n)
 {
     return n >= 8 ? ~uint64_t{0} : n <= 0 ? 0 : (uint64_t{1} << (8 * n)) - 1;
 }
-const uint64_t intern_wmask[17][2] = {
-    {low_bytes(0), low_bytes(-8)}, {low_bytes(1), low_bytes(-7)},
-    {low_bytes(2), low_bytes(-6)}, {low_bytes(3), low_bytes(-5)},
-    {low_bytes(4), low_bytes(-4)}, {low_bytes(5), low_bytes(-3)},
-    {low_bytes(6), low_bytes(-2)}, {low_bytes(7), low_bytes(-1)},
-    {low_bytes(8), low_bytes(0)},  {low_bytes(9), low_bytes(1)},
-    {low_bytes(10), low_bytes(2)}, {low_bytes(11), low_bytes(3)},
-    {low_bytes(12), low_bytes(4)}, {low_bytes(13), low_bytes(5)},
-    {low_bytes(14), low_bytes(6)}, {low_bytes(15), low_bytes(7)},
-    {low_bytes(16), low_bytes(8)},
-};
+const std::array<std::array<uint64_t, 2>, 17> intern_wmask = {
+    {{low_bytes(0), low_bytes(-8)},
+     {low_bytes(1), low_bytes(-7)},
+     {low_bytes(2), low_bytes(-6)},
+     {low_bytes(3), low_bytes(-5)},
+     {low_bytes(4), low_bytes(-4)},
+     {low_bytes(5), low_bytes(-3)},
+     {low_bytes(6), low_bytes(-2)},
+     {low_bytes(7), low_bytes(-1)},
+     {low_bytes(8), low_bytes(0)},
+     {low_bytes(9), low_bytes(1)},
+     {low_bytes(10), low_bytes(2)},
+     {low_bytes(11), low_bytes(3)},
+     {low_bytes(12), low_bytes(4)},
+     {low_bytes(13), low_bytes(5)},
+     {low_bytes(14), low_bytes(6)},
+     {low_bytes(15), low_bytes(7)},
+     {low_bytes(16), low_bytes(8)}}};
 
-struct InternTable {
+/* its entries lie behind it, in the same allocation */
+struct alignas(uint64_t) InternTable {
     uint32_t bits;
-    std::atomic<uint64_t> slot[];
+
+    std::atomic<uint64_t> *slots()
+    {
+        return common::object_at<std::atomic<uint64_t>>(this + 1);
+    }
 };
 
 static std::atomic<port::InternTable *> table;
@@ -161,8 +173,8 @@ static inline uint32_t probe(port::InternTable *t, const char *s, size_t len,
     uint32_t mask = (1u << t->bits) - 1;
 
     for (uint32_t i = hash >> (32 - t->bits);; i = (i + 1) & mask) {
-        uint64_t v =
-            std::atomic_load_explicit(&t->slot[i], std::memory_order_acquire);
+        uint64_t v = std::atomic_load_explicit(&t->slots()[i],
+                                               std::memory_order_acquire);
 
         if (!v) {
             *empty = i;
@@ -186,10 +198,10 @@ static void grow(port::InternTable *t)
     for (uint32_t id = 1; id < count; id++) {
         uint32_t hash = port::intern_ents[id].hash;
         uint32_t i = hash >> (32 - n->bits);
-        while (
-            std::atomic_load_explicit(&n->slot[i], std::memory_order_relaxed))
+        while (std::atomic_load_explicit(&n->slots()[i],
+                                         std::memory_order_relaxed))
             i = (i + 1) & mask;
-        std::atomic_store_explicit(&n->slot[i],
+        std::atomic_store_explicit(&n->slots()[i],
                                    static_cast<uint64_t>(hash) << 32 | id,
                                    std::memory_order_relaxed);
     }
@@ -216,7 +228,7 @@ static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
         port::intern_ents[id] =
             VCC_LITERAL(port::Vident, s, (uint32_t)len, hash, w0, w1);
         std::atomic_store_explicit(&nent, id + 1, std::memory_order_release);
-        std::atomic_store_explicit(&t->slot[empty],
+        std::atomic_store_explicit(&t->slots()[empty],
                                    static_cast<uint64_t>(hash) << 32 | id,
                                    std::memory_order_release);
         if (++table_used * 2 > (1u << t->bits))

@@ -1,6 +1,7 @@
 /* The VCC_TRACK_DIAG debug aid: where in vcc each diagnostic was reported. */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,7 +19,8 @@ namespace diag
 void report_site_text(common::Buffer *b, const void *pc)
 {
     port::ModuleOfAddress di{};
-    char cmd[1200], out[512];
+    std::array<char, 1200> cmd;
+    std::array<char, 512> out;
     const char *l = nullptr, *r = nullptr;
 
     common::buffer_string_append(b, " {vcc ");
@@ -27,17 +29,18 @@ void report_site_text(common::Buffer *b, const void *pc)
         common::buffer_string_append(b, "?}");
         return;
     }
-    snprintf(cmd, sizeof(cmd), "atos -o '%s' -l %p %p 2>/dev/null", di.path,
-             di.base, static_cast<const char *>(pc) - 1);
+    snprintf(cmd.data(), sizeof(cmd), "atos -o '%s' -l %p %p 2>/dev/null",
+             di.path, di.base, static_cast<const char *>(pc) - 1);
     /* "function (in v++) (expr.c:123)" with debug info, else "function (in v++) + 6304" */
-    if (port::command_first_line(cmd, out, sizeof(out)) &&
-        (l = strstr(out, " (in "))) {
-        common::buffer_append(b, out, static_cast<size_t>(l - out));
-        if ((l = strrchr(out, '(')) && (r = strchr(l, ')')) &&
+    if (port::command_first_line(cmd.data(), out.data(), sizeof(out)) &&
+        (l = strstr(out.data(), " (in "))) {
+        common::buffer_append(b, out.data(),
+                              static_cast<size_t>(l - out.data()));
+        if ((l = strrchr(out.data(), '(')) && (r = strchr(l, ')')) &&
             memchr(l, ':', static_cast<size_t>(r - l))) {
             common::buffer_string_append(b, " ");
             common::buffer_append(b, l + 1, static_cast<size_t>(r - l - 1));
-        } else if ((l = strstr(out, ") + "))) {
+        } else if ((l = strstr(out.data(), ") + "))) {
             common::buffer_string_append(b, "+");
             common::buffer_append(b, l + 4, strcspn(l + 4, "\n"));
         }

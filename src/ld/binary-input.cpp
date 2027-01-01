@@ -32,7 +32,7 @@ static uint16_t machine_of_inputs(const ld::Context *ctx)
         if (input.binary || input.size < sizeof header)
             continue;
         memcpy(&header, input.buf, sizeof header);
-        if (!memcmp(header.e_ident, "\177ELF\2\1", 6))
+        if (!memcmp(header.e_ident.data(), "\177ELF\2\1", 6))
             return header.e_machine;
     }
     return 0;
@@ -96,7 +96,7 @@ static void binary_input_wrap(ld::InputArgument &input, uint16_t machine)
         .sh_offset = strings_at, .sh_size = strings_size, .sh_addralign = 1);
 
     ld::ElfFileHeader header{};
-    memcpy(header.e_ident, "\177ELF\2\1\1", 7);
+    memcpy(header.e_ident.data(), "\177ELF\2\1\1", 7);
     header.e_type = 1;
     header.e_machine = machine;
     header.e_version = 1;

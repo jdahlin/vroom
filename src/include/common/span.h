@@ -44,12 +44,6 @@ template <class T> struct VspanRange {
     {
     }
 
-    /* all of a fixed array */
-    template <size_t N>
-    constexpr VspanRange(T (&array)[N]) : first(array), last(array + N)
-    {
-    }
-
     /* all of a std::array, whose begin() is no pointer in MSVC's library */
     template <
         class U, size_t N,

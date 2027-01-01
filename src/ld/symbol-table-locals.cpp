@@ -1,6 +1,7 @@
 /* The first half of the symbol table: which locals are kept, counting them, and writing a symbol record. */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -66,7 +67,7 @@ void local_symbols_count(void *arg, size_t i)
                 str += l + 1;
             }
         n = kept.size();
-        o->kept_locals = static_cast<uint32_t (*)[2]>(
+        o->kept_locals = static_cast<std::array<uint32_t, 2> *>(
             ld::region_alloc(n * sizeof(Kept) + 1));
         if (n)
             memcpy(o->kept_locals, kept.data(), n * sizeof(Kept));

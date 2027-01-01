@@ -72,7 +72,7 @@ namespace ld
 {
 static void objcopy_error_report(const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     ld::diagnostic_report(&objcopy_diagnostics, "error", fmt, ap);
     va_end(ap);
@@ -559,7 +559,8 @@ static int objcopy_binary_input(port::Dir dirfd)
         static_cast<uint8_t *>(objcopy_zeroed_alloc(dsz + 1, 1));
     if (dsz && fd.read(data, dsz) != static_cast<ptrdiff_t>(dsz))
         objcopy_error_report("'%s': short read", objcopy_options.input_path);
-    char base[4096], nm[3][4200];
+    std::array<char, 4096> base;
+    std::array<std::array<char, 4200>, 3> nm;
     size_t bl = 0;
     for (const char *c = objcopy_options.input_path; *c && bl + 1 < sizeof base;
          c++) {
@@ -574,9 +575,10 @@ static int objcopy_binary_input(port::Dir dirfd)
     ObjcopyStringTable t;
     common::ScopeExit t_free{[&] { objcopy_string_table_free(&t); }};
     for (int i = 0; i < 3; i++) {
-        snprintf(nm[static_cast<size_t>(i)], sizeof nm[static_cast<size_t>(i)],
-                 "_binary_%s_%s", base, suf[static_cast<size_t>(i)]);
-        objcopy_string_table_add(&t, nm[i]);
+        snprintf(nm[static_cast<size_t>(i)].data(),
+                 sizeof nm[static_cast<size_t>(i)], "_binary_%s_%s",
+                 base.data(), suf[static_cast<size_t>(i)]);
+        objcopy_string_table_add(&t, nm[static_cast<size_t>(i)].data());
     }
     objcopy_string_table_add(&t, ".strtab");
     objcopy_string_table_add(&t, ".symtab");
@@ -589,7 +591,7 @@ static int objcopy_binary_input(port::Dir dirfd)
              total = shoff + 4 * sizeof(ld::ElfSectionHeader);
     common::AutoFree b = static_cast<uint8_t *>(objcopy_zeroed_alloc(total, 1));
     auto *h = common::object_at<ld::ElfFileHeader>(b.get());
-    memcpy(h->e_ident, "\177ELF\2\1\1", 7);
+    memcpy(h->e_ident.data(), "\177ELF\2\1\1", 7);
     h->e_type = 1;
     h->e_machine = 183;
     h->e_version = 1;
@@ -602,12 +604,12 @@ static int objcopy_binary_input(port::Dir dirfd)
     auto *y = common::object_at<ld::ElfSymbol>(b + symoff);
     std::array<uint64_t, 3> val = {0, dsz, dsz};
     for (int i = 0; i < 3; i++)
-        y[i + 1] = VCC_LITERAL(
-            ld::ElfSymbol,
-            .st_name = (uint32_t)objcopy_string_table_find(&t, nm[i]),
-            .st_info = ld::StbGlobal << 4,
-            .st_shndx = (uint16_t)(i == 2 ? ld::ShnAbs : 3),
-            .st_value = val[static_cast<size_t>(i)]);
+        y[i + 1] = VCC_LITERAL(ld::ElfSymbol,
+                               .st_name = (uint32_t)objcopy_string_table_find(
+                                   &t, nm[static_cast<size_t>(i)].data()),
+                               .st_info = ld::StbGlobal << 4,
+                               .st_shndx = (uint16_t)(i == 2 ? ld::ShnAbs : 3),
+                               .st_value = val[static_cast<size_t>(i)]);
     memcpy(b + datoff, data, dsz);
     auto *sh = common::object_at<ld::ElfSectionHeader>(b + shoff);
     sh[1] = VCC_LITERAL(ld::ElfSectionHeader,
@@ -1341,8 +1343,8 @@ static int objcopy_run(port::Dir dirfd)
                0, s->size);
     }
     auto *oh = common::object_at<ld::ElfFileHeader>(b);
-    memset(oh->e_ident, 0, 16);
-    memcpy(oh->e_ident, "\177ELF\2\1\1", 7);
+    memset(oh->e_ident.data(), 0, 16);
+    memcpy(oh->e_ident.data(), "\177ELF\2\1\1", 7);
     oh->e_ident[7] = eh->e_ident[7];
     oh->e_ident[8] = eh->e_ident[8];
     oh->e_type = eh->e_type;
@@ -1901,19 +1903,19 @@ static void nm_symbols_print(FILE *out, NmSymbol *v, uint32_t m,
         std::sort(v, v + m, nm_symbol_address_before);
     else if (!nosort)
         std::sort(v, v + m, nm_symbol_name_before);
-    char pfx[8192] = "";
+    std::array<char, 8192> pfx{};
     if (fname && in->is_member)
-        snprintf(pfx, sizeof pfx, "%s:%s: ", in->archive, in->label);
+        snprintf(pfx.data(), sizeof pfx, "%s:%s: ", in->archive, in->label);
     else if (fname)
-        snprintf(pfx, sizeof pfx, "%s: ", in->label);
-    size_t pl = strlen(pfx), cap = static_cast<size_t>(m) * (64 + pl) + 4096,
-           len = 0;
+        snprintf(pfx.data(), sizeof pfx, "%s: ", in->label);
+    size_t pl = strlen(pfx.data()),
+           cap = static_cast<size_t>(m) * (64 + pl) + 4096, len = 0;
     for (const auto &symbol : common::vspan(v, m))
         cap += strlen(symbol.name);
     char *buf = static_cast<char *>(malloc(cap));
     for (auto &symbol : common::vspan(v, m)) {
         NmSymbol *s = &symbol;
-        memcpy(buf + len, pfx, pl);
+        memcpy(buf + len, pfx.data(), pl);
         len += pl;
         if (s->defined)
             len += static_cast<size_t>(

@@ -116,8 +116,8 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
 
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
-    uint8_t slot_outputs[vir::REGISTER_CONSTRAINT_MAX],
-        slot_registers[vir::REGISTER_CONSTRAINT_MAX];
+    std::array<uint8_t, vir::REGISTER_CONSTRAINT_MAX> slot_outputs;
+    std::array<uint8_t, vir::REGISTER_CONSTRAINT_MAX> slot_registers;
     std::array<char, vir::REGISTER_CONSTRAINT_MAX> slot_prefixes;
     uint32_t nslot = 0;
     std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> sve;

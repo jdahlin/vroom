@@ -1,6 +1,7 @@
 /* vcc preprocessor: the macro table, #define, content-canonical macros */
 module;
 
+#include <array>
 #include <atomic>
 #include <stddef.h>
 #include <stdint.h>
@@ -19,9 +20,10 @@ static constexpr auto PP_MACRO_CANONICAL_TABLE_BITS = 18;
 
 namespace pp
 {
-static std::atomic<const pp::Macro *>
-    macro_canonical_table[1u << PP_MACRO_CANONICAL_TABLE_BITS];
-const lex::Token macro_empty_body[1] = {0};
+static std::array<std::atomic<const pp::Macro *>,
+                  1u << PP_MACRO_CANONICAL_TABLE_BITS>
+    macro_canonical_table;
+const std::array<lex::Token, 1> macro_empty_body{};
 
 static uint32_t macro_hash(const pp::Macro *m)
 {
@@ -74,7 +76,7 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 
     /* (null: the table is crowded here, the per-TU one is kept) */
     return common::atomic_table_get(
-        pp::macro_canonical_table, PP_MACRO_CANONICAL_TABLE_BITS,
+        pp::macro_canonical_table.data(), PP_MACRO_CANONICAL_TABLE_BITS,
         uint64_t{h} << 32, 64,
         [&](const pp::Macro *e) {
             return e->hash == h && pp::macro_is_same(e, m);
@@ -98,7 +100,7 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
             auto *v = static_cast<lex::Token *>(
                 m->body_count
                     ? pp::shared_allocate(m->body_count * sizeof(lex::Token))
-                    : const_cast<lex::Token *>(pp::macro_empty_body));
+                    : const_cast<lex::Token *>(pp::macro_empty_body.data()));
 
             memcpy(t, m->source + lo, hi - lo);
             memset(t + (hi - lo), 0, 64);
@@ -334,7 +336,7 @@ void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e)
             return;
         n->source = c->source;
         if (!n->body_count)
-            n->body = pp::macro_empty_body;
+            n->body = pp::macro_empty_body.data();
         if ((n->flags & pp::PpMacroFlagBadHash) && !p->options->asm_mode) {
             /* clang points after the '#' */
             if (eoff + 1 < e)

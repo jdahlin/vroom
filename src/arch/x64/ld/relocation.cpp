@@ -526,7 +526,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         }
         case RX8664Tlsgd: {
             /* general dynamic -> local-exec: mov %fs:0, %rax; lea x@tpoff(%rax), %rax (lld's relaxTlsGdToLe) */
-            static constexpr uint8_t in[16] = {
+            static constexpr std::array<uint8_t, 16> in = {
                 0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0,
                 0,    0x48, 0x8d, 0x80, 0,    0, 0, 0};
 
@@ -550,7 +550,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                 r++; /* (the call to __tls_get_addr is gone) */
                 break;
             }
-            memcpy(loc - 4, in, sizeof in);
+            memcpy(loc - 4, in.data(), sizeof in);
             common::vbytes_store_u32(
                 loc + 8, static_cast<uint32_t>(
                              t.address - ctx->layout.tls_thread_pointer + 4));
@@ -560,9 +560,9 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         case RX8664Tlsld: {
             /* local dynamic -> local-exec: mov %fs:0, %rax, padded with
              * prefixes over lea and call (lld's relaxTlsLdToLe) */
-            static constexpr uint8_t in[13] = {0x66, 0x66, 0x66, 0x66, 0x64,
-                                               0x48, 0x8b, 0x04, 0x25, 0,
-                                               0,    0,    0};
+            static constexpr std::array<uint8_t, 13> in = {
+                0x66, 0x66, 0x66, 0x66, 0x64, 0x48, 0x8b,
+                0x04, 0x25, 0,    0,    0,    0};
             size_t length = 12; /* call rel32 */
 
             if (rl->r_offset + 5 < is->size && loc[4] == 0xff && loc[5] == 0x15)
@@ -575,7 +575,7 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                     ctx, o, is, rl, "malformed TLSLD sequence", 0);
                 break;
             }
-            memcpy(loc - 3, in + (sizeof in - length), length);
+            memcpy(loc - 3, in.data() + (sizeof in - length), length);
             r++; /* (the call to __tls_get_addr is gone) */
             break;
         }

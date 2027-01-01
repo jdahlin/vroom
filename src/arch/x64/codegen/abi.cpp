@@ -58,7 +58,7 @@ static bool x64_abi_record_is_flexible(cc::Unit *c, cc::AstQualifiedType t)
 
 /* the classes of the eightbytes of t at byte offset off; false: memory */
 static bool x64_abi_classes_find(cc::Unit *c, cc::AstQualifiedType t,
-                                 uint64_t off, int cls[2])
+                                 uint64_t off, int *cls)
 {
     const cc::Ctype *x = ast_type(c, t);
     const cc::AstTypeKind k = x->kind;
@@ -187,7 +187,7 @@ static bool x64_abi_classes_are_wide(const int *cls, uint64_t size)
    Track all eightbytes, including union merges and padding, without changing
    the existing two-eightbyte transport classifier. */
 static bool x64_abi_wide_classes_find(cc::Unit *c, cc::AstQualifiedType t,
-                                      uint64_t off, int cls[8])
+                                      uint64_t off, int *cls)
 {
     const cc::Ctype *x = ast_type(c, t);
     uint64_t size = codegen_type_size(c, t);

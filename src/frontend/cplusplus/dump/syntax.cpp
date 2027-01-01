@@ -43,7 +43,8 @@ bool dump_parsing_selftest(common::Buffer *out)
     {
         /* OPTIMIZATION: simd-search.h's searches are their scalar
            definitions, on generated text with NULs inside and 64 after */
-        static constexpr char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
+        static constexpr std::string_view alphabet =
+            "aZ_09 \t\n\r\\?*/x$#\x80\x01";
         std::array<unsigned char, 330> text;
         uint32_t state = 1;
         auto random = [&state]() {
@@ -55,7 +56,7 @@ bool dump_parsing_selftest(common::Buffer *out)
             uint32_t n = random() % 260;
             for (auto &entry : common::vspan(text.data(), n))
                 entry = static_cast<unsigned char>(
-                    alphabet[random() % (sizeof alphabet - 1)]);
+                    alphabet[random() % (alphabet.size())]);
             memset(text.data() + n, 0, 64);
             if (n && !(random() % 8))
                 text[random() % n] = 0;
@@ -138,10 +139,11 @@ bool dump_parsing_selftest(common::Buffer *out)
         size_t size = tree.size();
         NodeIndex b =
             tree.make(SyntaxKind::Unparsed, {}, TokenIndex{2u}, TokenIndex{3u});
-        SyntaxChild both[] = {SyntaxChild::node(a), SyntaxChild::node(b),
-                              SyntaxChild::token(TokenIndex{3u})};
-        NodeIndex seq =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 3}, 0, TokenIndex{4u});
+        auto both = std::to_array<SyntaxChild>(
+            {SyntaxChild::node(a), SyntaxChild::node(b),
+             SyntaxChild::token(TokenIndex{3u})});
+        NodeIndex seq = tree.make(SyntaxKind::DeclarationSeq, {both.data(), 3},
+                                  0, TokenIndex{4u});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -157,8 +159,8 @@ bool dump_parsing_selftest(common::Buffer *out)
                                 tree.count(SyntaxKind::Unparsed) == 1 &&
                                 tree.count(SyntaxKind::DeclarationSeq) == 0,
                             "truncate takes back the nodes of a failed parse");
-        NodeIndex c =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 1}, 0, TokenIndex{2u});
+        NodeIndex c = tree.make(SyntaxKind::DeclarationSeq, {both.data(), 1}, 0,
+                                TokenIndex{2u});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,

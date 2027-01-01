@@ -1,4 +1,5 @@
 #include "common/bytes.h"
+#include <array>
 #include <algorithm>
 
 /* pe-input.cpp: the PE linker's inputs (see the comment below). */
@@ -58,9 +59,9 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
     *size = static_cast<size_t>(st.st_size);
     if (!*size) {
         port::file_close(fd);
-        static constexpr uint8_t empty[1] = {0};
-        ld::input_seen(pe_host, path, empty, 0);
-        return empty;
+        static constexpr std::array<uint8_t, 1> empty{};
+        ld::input_seen(pe_host, path, empty.data(), 0);
+        return empty.data();
     }
     const void *p = nullptr;
     bool mapped = port::file_map_read(fd, *size, &p);
@@ -460,8 +461,8 @@ static bool pe_obj_validate(ld::PeFile *f)
         }
         f->strtab = common::object_at<const char>(st);
     } else {
-        static constexpr char empty[4] = {0};
-        f->strtab = empty;
+        static constexpr std::array<char, 4> empty{};
+        f->strtab = empty.data();
         f->strtab_size = 4;
     }
     f->sections =
@@ -473,7 +474,7 @@ static bool pe_obj_validate(ld::PeFile *f)
         const uint8_t *s =
             d + shoff + static_cast<size_t>(i - 1) * CoffSectionHeaderSize;
         obj::CoffSectionHeader *h = &f->sections[i];
-        memcpy(h->name, s, 8);
+        memcpy(h->name.data(), s, 8);
         h->name[8] = 0;
         h->virtual_size = common::vbytes_load_u32(s + 8);
         h->virtual_address = common::vbytes_load_u32(s + 12);
@@ -489,8 +490,8 @@ static bool pe_obj_validate(ld::PeFile *f)
             bool ok = h->name[1] != 0;
             if (h->name[1] == '/') {
                 /* //BASE64 */
-                for (int k = 2; k < 8 && h->name[k]; k++) {
-                    char ch = h->name[k];
+                for (int k = 2; k < 8 && h->name[static_cast<size_t>(k)]; k++) {
+                    char ch = h->name[static_cast<size_t>(k)];
                     int v = 0;
                     if (ch >= 'A' && ch <= 'Z') {
                         v = ch - 'A';
@@ -516,19 +517,21 @@ static bool pe_obj_validate(ld::PeFile *f)
                     off = off * 64 + selected;
                 }
             } else
-                for (int k = 1; k < 8 && h->name[k]; k++) {
-                    if (h->name[k] < '0' || h->name[k] > '9')
+                for (int k = 1; k < 8 && h->name[static_cast<size_t>(k)]; k++) {
+                    if (h->name[static_cast<size_t>(k)] < '0' ||
+                        h->name[static_cast<size_t>(k)] > '9')
                         ok = false;
-                    off = off * 10 + static_cast<uint64_t>(h->name[k] - '0');
+                    off = off * 10 + static_cast<uint64_t>(
+                                         h->name[static_cast<size_t>(k)] - '0');
                 }
             if (!ok || off < 4 || off >= f->strtab_size ||
                 !memchr(f->strtab + off, 0, f->strtab_size - off)) {
-                pe_error("%s: invalid section name %.8s", fn, h->name);
+                pe_error("%s: invalid section name %.8s", fn, h->name.data());
                 return false;
             }
             f->secnames[i] = f->strtab + off;
         } else
-            f->secnames[i] = pe_strndup(h->name, strlen(h->name));
+            f->secnames[i] = pe_strndup(h->name.data(), strlen(h->name.data()));
         if (h->characteristics & ImageScnLnkNrelocOvfl) {
             if (h->number_of_relocations == 0xffff &&
                 static_cast<uint64_t>(h->pointer_to_relocations) +

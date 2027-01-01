@@ -866,7 +866,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     if (!allocated) {
         *why = virbuild_failure(VirbuildFailureX64AllocationFailed);
         snprintf(context->failure_detail, sizeof context->failure_detail, "%s",
-                 context->allocation.error_message);
+                 context->allocation.error_message.data());
         return false;
     }
     if (!virbuild_allocation_check(e, f, &regs,

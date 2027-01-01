@@ -309,7 +309,7 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
             null, made);
         b.place(null);
         if (microsoft)
-            runtime_call("__RTtypeid", {{b.integer(vir::Type::Ptr, 0)}},
+            runtime_call("__RTtypeid", std::array{b.integer(vir::Type::Ptr, 0)},
                          Scalar::Ptr, true, b);
         else
             runtime_call("__cxa_bad_typeid", {}, none_value, true, b);

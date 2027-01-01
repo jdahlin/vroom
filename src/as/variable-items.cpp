@@ -203,26 +203,31 @@ static int leb128_length(int64_t v, int sgn)
 static int value_evaluate_in_layout(as::Context *a, as::Value v, int64_t *out,
                                     int depth)
 {
-    int64_t x = v.c, k[2] = {0, 0};
-    uint32_t y[2] = {v.add, v.sub}, sc[2] = {0, 0};
+    int64_t x = v.c;
+    std::array<int64_t, 2> k = {0, 0};
+    std::array<uint32_t, 2> y = {v.add, v.sub};
+    std::array<uint32_t, 2> sc = {0, 0};
     std::array<int, 2> rel = {0, 0};
     if (depth > 64)
         return -1;
     for (int i = 0; i < 2; i++) {
-        if (!y[i])
+        if (!y[static_cast<size_t>(i)])
             continue;
-        obj::ElfSym *s = obj::elf_symp(a->object, y[i]);
+        obj::ElfSym *s = obj::elf_symp(a->object, y[static_cast<size_t>(i)]);
         int op = 0;
         obj::ElfVal ex{}, ey{};
         if (s->flags & obj::EsymAbs)
-            k[i] = static_cast<int64_t>(s->value);
-        else if (obj::elf_expr_get(a->object, y[i], &op, &ex, &ey)) {
+            k[static_cast<size_t>(i)] = static_cast<int64_t>(s->value);
+        else if (obj::elf_expr_get(a->object, y[static_cast<size_t>(i)], &op,
+                                   &ex, &ey)) {
             int64_t p = 0, q = 0;
             if (as::value_evaluate_in_layout(a, ex, &p, depth + 1) ||
                 as::value_evaluate_in_layout(a, ey, &q, depth + 1) ||
-                !obj::elf_expr_op(op, p, q, &k[i]))
+                !obj::elf_expr_op(op, p, q, &k[static_cast<size_t>(i)]))
                 return -1;
-        } else if (!as::symbol_section_offset(a, y[i], &sc[i], &k[i]))
+        } else if (!as::symbol_section_offset(a, y[static_cast<size_t>(i)],
+                                              &sc[static_cast<size_t>(i)],
+                                              &k[static_cast<size_t>(i)]))
             rel[static_cast<size_t>(i)] = 1;
         else
             return -1;

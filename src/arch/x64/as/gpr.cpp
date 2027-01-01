@@ -58,10 +58,11 @@ static bool x64_general_load(as::XOp *o, int size)
 /* jrcxz, jecxz and loop: an 8-bit displacement only */
 static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
 {
-    static const struct {
+    struct Branch {
         const char *name;
         uint8_t address32, opcode;
-    } branches[] = {
+    };
+    static const auto branches = std::to_array<Branch>({
         {.name = "jrcxz", .address32 = 0, .opcode = 0xe3},
         {.name = "jecxz", .address32 = 1, .opcode = 0xe3},
         {.name = "loop", .address32 = 0, .opcode = 0xe2},
@@ -69,7 +70,7 @@ static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
         {.name = "loopz", .address32 = 0, .opcode = 0xe1},
         {.name = "loopne", .address32 = 0, .opcode = 0xe0},
         {.name = "loopnz", .address32 = 0, .opcode = 0xe0},
-    };
+    });
 
     for (const auto &branch : branches) {
         if (strcmp(mn, branch.name))
@@ -324,17 +325,18 @@ int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 }
         }
         if (!strncmp(mn, "prefetch", 8) && nops == 1) {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t op, d;
-            } pf[] = {
+            };
+            static const auto pf = std::to_array<Row>({
                 {.n = "prefetchnta", .op = 0x18, .d = 0},
                 {.n = "prefetcht0", .op = 0x18, .d = 1},
                 {.n = "prefetcht1", .op = 0x18, .d = 2},
                 {.n = "prefetcht2", .op = 0x18, .d = 3},
                 {.n = "prefetchw", .op = 0x0d, .d = 1},
                 {.n = "prefetch", .op = 0x0d, .d = 0},
-            };
+            });
 
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;
@@ -819,14 +821,17 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 return x64_test_register(a, z, s, d);
             }
             {
-                static const struct {
+                struct Row {
                     const char *n;
                     uint8_t d;
-                } un[] = {
-                    {.n = "not", .d = 2},  {.n = "neg", .d = 3},
-                    {.n = "mul", .d = 4},  {.n = "div", .d = 6},
-                    {.n = "idiv", .d = 7},
                 };
+                static const auto un = std::to_array<Row>({
+                    {.n = "not", .d = 2},
+                    {.n = "neg", .d = 3},
+                    {.n = "mul", .d = 4},
+                    {.n = "div", .d = 6},
+                    {.n = "idiv", .d = 7},
+                });
 
                 for (auto entry : un)
                     if (!strcmp(m, entry.n) && nops == 1) {

@@ -540,10 +540,11 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
 
 /* ---------------- token pasting ---------------- */
 
-static const struct {
+struct PunctuatorTableRow {
     const char *s;
     uint8_t k;
-} punctuator_table[] = {
+};
+static const auto punctuator_table = std::to_array<PunctuatorTableRow>({
     {.s = "[", .k = lex::LexTokenLeftSquare},
     {.s = "]", .k = lex::LexTokenRightSquare},
     {.s = "(", .k = lex::LexTokenLeftParen},
@@ -598,7 +599,7 @@ static const struct {
     {.s = "%>", .k = lex::LexTokenRightBrace},
     {.s = "%:", .k = lex::LexTokenHash},
     {.s = "%:%:", .k = lex::LexTokenHashHash},
-};
+});
 
 /* [a-zA-Z0-9_$] and >= 0x80 */
 const common::IndexedTable<uint8_t, 256> identifier_character_table =

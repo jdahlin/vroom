@@ -7,6 +7,7 @@
  * as_error_report.  The bytes must equal LLVM MC's: src/scripts/vas-enc.py checks them. */
 module;
 
+#include <stdio.h>
 #include <utility>
 #include <algorithm>
 #include <array>
@@ -172,10 +173,11 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
     if (mn[0] == 'v') {
         /* form 0: rm, vvvv, reg (three operands); 1: rm, reg (vvvv unused); 2: shift by imm: imm, rm, vvvv=dst
 		   (/d); 3: store: reg, rm (mov to memory); w 2: WIG (W0); imm: an imm8 first */
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t pp, map, op, form, w, imm, d;
-        } vx[] = {
+        };
+        static const auto vx = std::to_array<Row>({
             {.n = "vpaddd",
              .pp = 1,
              .map = 1,
@@ -1376,7 +1378,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .w = 0,
              .imm = 1,
              .d = 6},
-        };
+        });
         as::XOp *dst = nullptr;
         if (nops) {
             dst = &o[nops - 1];
@@ -1384,7 +1386,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             dst = nullptr;
         }
 
-        for (size_t i = 0; dst && i < sizeof vx / sizeof *vx; i++) {
+        for (size_t i = 0; dst && i < vx.size(); i++) {
             int need = (vx[i].form == 0 ? 3 : 2) + vx[i].imm;
 
             if (strcmp(mn, vx[i].n) || nops != need)
@@ -1400,18 +1402,19 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected = 0x3a;
                 }
-                uint8_t ops[3] = {0x0f, selected, vx[i].op};
-                uint8_t ops1[2] = {0x0f, vx[i].op};
+                std::array<uint8_t, 3> ops = {0x0f, selected, vx[i].op};
+                std::array<uint8_t, 2> ops1 = {0x0f, vx[i].op};
                 int64_t c = 0;
-                auto f = as::XForm{.w = vx[i].w == 1,
-                                   .opsz16 = vx[i].pp == 1,
-                                   .rep = vx[i].pp == 2   ? 0xf3
-                                          : vx[i].pp == 3 ? 0xf2
-                                                          : 0,
-                                   .op = vx[i].map == 1 ? ops1 : ops,
-                                   .nop = vx[i].map == 1 ? 2 : 3,
-                                   .isz = vx[i].imm,
-                                   .vex = 1};
+                auto f =
+                    as::XForm{.w = vx[i].w == 1,
+                              .opsz16 = vx[i].pp == 1,
+                              .rep = vx[i].pp == 2   ? 0xf3
+                                     : vx[i].pp == 3 ? 0xf2
+                                                     : 0,
+                              .op = vx[i].map == 1 ? ops1.data() : ops.data(),
+                              .nop = vx[i].map == 1 ? 2 : 3,
+                              .isz = vx[i].imm,
+                              .vex = 1};
 
                 if (rm->kind == as::XkImm ||
                     (vx[i].form == 2 && rm->kind != as::XkReg))
@@ -1505,10 +1508,10 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 opsz16 = true;
                 op = 0x5a;
             }
-            uint8_t ops[2] = {0x0f, op};
+            std::array<uint8_t, 2> ops = {0x0f, op};
             return as::x64_emit_form(a, as::XForm{.opsz16 = opsz16,
                                                   .rep = rep,
-                                                  .op = ops,
+                                                  .op = ops.data(),
                                                   .nop = 2,
                                                   .reg = dst->reg,
                                                   .rm = o,
@@ -1591,7 +1594,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_2 = 0x10;
             }
-            uint8_t ops[2] = {0x0f, selected_2};
+            std::array<uint8_t, 2> ops = {0x0f, selected_2};
 
             if (!x64_is_vector(r) || !x64_vector_or_memory(m, r->size))
                 return as::x64_operands_refused(a);
@@ -1609,7 +1612,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 ops[1] = selected_3;
                 return as::x64_emit_form(a, as::XForm{.opsz16 = pp == 1,
                                                       .rep = pp == 2 ? 0xf3 : 0,
-                                                      .op = ops,
+                                                      .op = ops.data(),
                                                       .nop = 2,
                                                       .reg = m->reg,
                                                       .rm = r,
@@ -1618,7 +1621,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             return as::x64_emit_form(a, as::XForm{.opsz16 = pp == 1,
                                                   .rep = pp == 2 ? 0xf3 : 0,
-                                                  .op = ops,
+                                                  .op = ops.data(),
                                                   .nop = 2,
                                                   .reg = r->reg,
                                                   .rm = m,
@@ -1635,7 +1638,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_4 = 0x7e;
             }
-            uint8_t ops[2] = {0x0f, selected_4};
+            std::array<uint8_t, 2> ops = {0x0f, selected_4};
 
             if (g->kind == as::XkExpr)
                 g->kind = as::XkMem;
@@ -1684,7 +1687,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             return as::x64_emit_form(a, as::XForm{.w = q,
                                                   .opsz16 = 1,
-                                                  .op = ops,
+                                                  .op = ops.data(),
                                                   .nop = 2,
                                                   .reg = x->reg,
                                                   .rm = g,
@@ -1699,10 +1702,10 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_5 = 0x19;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, selected_5};
+            std::array<uint8_t, 3> ops = {0x0f, 0x3a, selected_5};
             int64_t c = 0;
             auto f = as::XForm{.opsz16 = 1,
-                               .op = ops,
+                               .op = ops.data(),
                                .nop = 3,
                                .reg = o[1].reg,
                                .rm = &o[2],
@@ -1735,11 +1738,11 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_6 = 0x16;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, selected_6};
+            std::array<uint8_t, 3> ops = {0x0f, 0x3a, selected_6};
             int64_t c = 0;
             auto f = as::XForm{.w = k == 'q',
                                .opsz16 = 1,
-                               .op = ops,
+                               .op = ops.data(),
                                .nop = 3,
                                .isz = 1,
                                .vex = 1};
@@ -1778,9 +1781,9 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XkImm &&
             o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
             int64_t value = 0;
-            uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
+            std::array<uint8_t, 3> ops = {0x0f, 0x3a, 0x1d};
             auto f = as::XForm{.opsz16 = 1,
-                               .op = ops,
+                               .op = ops.data(),
                                .nop = 3,
                                .reg = o[1].reg,
                                .rm = &o[2],
@@ -1806,14 +1809,14 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         if (nops == 4 &&
             (!strcmp(mn, "vpblendvb") || !strcmp(mn, "vblendvps") ||
              !strcmp(mn, "vblendvpd"))) {
-            uint8_t ops[3] = {0x0f, 0x3a, 0x4c};
+            std::array<uint8_t, 3> ops = {0x0f, 0x3a, 0x4c};
 
             if (!strcmp(mn, "vblendvps"))
                 ops[2] = 0x4a;
             if (!strcmp(mn, "vblendvpd"))
                 ops[2] = 0x4b;
             auto f = as::XForm{.opsz16 = 1,
-                               .op = ops,
+                               .op = ops.data(),
                                .nop = 3,
                                .reg = o[3].reg,
                                .rm = &o[1],
@@ -4579,10 +4582,11 @@ static int x64_mask_shift(as::Context *a, const char *mn, as::XOp *o, int n)
 static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
                                 int n)
 {
-    static const struct {
+    struct Instruction {
         const char *name;
         uint8_t opcode, operands;
-    } instructions[] = {
+    };
+    static const auto instructions = std::to_array<Instruction>({
         {.name = "kand", .opcode = 0x41, .operands = 3},
         {.name = "kandn", .opcode = 0x42, .operands = 3},
         {.name = "kor", .opcode = 0x45, .operands = 3},
@@ -4592,13 +4596,15 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
         {.name = "knot", .opcode = 0x44, .operands = 2},
         {.name = "kortest", .opcode = 0x98, .operands = 2},
         {.name = "ktest", .opcode = 0x99, .operands = 2},
-    };
-    static const struct {
+    });
+    struct Unpack {
         const char *name;
         char size;
-    } unpacks[] = {{.name = "kunpckbw", .size = 'b'},
-                   {.name = "kunpckwd", .size = 'w'},
-                   {.name = "kunpckdq", .size = 'q'}};
+    };
+    static const auto unpacks =
+        std::to_array<Unpack>({{.name = "kunpckbw", .size = 'b'},
+                               {.name = "kunpckwd", .size = 'w'},
+                               {.name = "kunpckdq", .size = 'q'}});
     size_t length = strlen(mn);
 
     if (*mn != 'k' || length < 4)
@@ -4646,13 +4652,15 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
    (qwords) with a vector index.  VEX: mask, vsib, dst; EVEX: vsib, dst{k} */
 static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
 {
-    static const struct {
+    struct Gather {
         const char *n;
         uint8_t op, w;
-    } gathers[] = {{.n = "vpgatherdd", .op = 0x90, .w = 0},
-                   {.n = "vgatherdps", .op = 0x92, .w = 0},
-                   {.n = "vpgatherdq", .op = 0x90, .w = 1},
-                   {.n = "vgatherdpd", .op = 0x92, .w = 1}};
+    };
+    static const auto gathers =
+        std::to_array<Gather>({{.n = "vpgatherdd", .op = 0x90, .w = 0},
+                               {.n = "vgatherdps", .op = 0x92, .w = 0},
+                               {.n = "vpgatherdq", .op = 0x90, .w = 1},
+                               {.n = "vgatherdpd", .op = 0x92, .w = 1}});
     auto vector_register = [](const as::XOp *r) {
         return r->kind == as::XkReg &&
                (r->cls == as::XrXmm || r->cls == as::XrZmm);
@@ -4674,10 +4682,10 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
         if (mem->kind != as::XkMem || !mem->vsib || !vector_register(gdst) ||
             (mask && !vector_register(mask)))
             return as::error_report(a, "invalid operand for instruction");
-        uint8_t ops[3] = {0x0f, 0x38, gather.op};
+        std::array<uint8_t, 3> ops = {0x0f, 0x38, gather.op};
         auto f = as::XForm{.w = gather.w,
                            .opsz16 = 1,
-                           .op = ops,
+                           .op = ops.data(),
                            .nop = 3,
                            .reg = gdst->reg,
                            .rm = mem,
@@ -4876,13 +4884,17 @@ static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
    mnemonic that is none of these */
 static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
 {
-    static const struct {
+    struct Predicate {
         const char *name;
         uint8_t predicate;
-    } predicates[] = {
-        {.name = "neq", .predicate = 4}, {.name = "nlt", .predicate = 5},
-        {.name = "nle", .predicate = 6}, {.name = "eq", .predicate = 0},
-        {.name = "lt", .predicate = 1},  {.name = "le", .predicate = 2}};
+    };
+    static const auto predicates =
+        std::to_array<Predicate>({{.name = "neq", .predicate = 4},
+                                  {.name = "nlt", .predicate = 5},
+                                  {.name = "nle", .predicate = 6},
+                                  {.name = "eq", .predicate = 0},
+                                  {.name = "lt", .predicate = 1},
+                                  {.name = "le", .predicate = 2}});
     static const auto elements = std::to_array<const char *const>(
         {"ub", "uw", "ud", "uq", "b", "w", "d", "q"});
     if (strncmp(mn, "vpcmp", 5) || n != 3)
@@ -4898,14 +4910,14 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
             /* (vpcmpeqd and its kin are the TEST instructions) */
             if (!p.predicate && element[0] != 'u')
                 return as::X64Next;
-            char name[16] = "vpcmp";
-            strcat(name, element);
+            std::array<char, 16> name{};
+            snprintf(name.data(), sizeof name, "vpcmp%s", element);
             std::array<as::XOp, 4> operands = {};
             operands[0].kind = as::XkImm;
             operands[0].v.c = p.predicate;
             for (int i = 0; i < n; i++)
                 operands[static_cast<size_t>(i + 1)] = o[i];
-            return x64_evex_table(a, name, operands.data(), n + 1);
+            return x64_evex_table(a, name.data(), operands.data(), n + 1);
         }
     }
     return as::X64Next;

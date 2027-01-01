@@ -60,7 +60,7 @@ VFORMAT(2, 3)
 static void print_append_format(vir::PrintState *p, const char *fmt, ...)
 {
     std::array<char, 512> t;
-    va_list ap;
+    va_list ap{};
     int n = 0;
 
     va_start(ap, fmt);
@@ -527,8 +527,7 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " allocation");
         break;
     case vir::Op::Barrier:
-        if (fl < sizeof vir::barrier_kind_names /
-                     sizeof *vir::barrier_kind_names &&
+        if (fl < vir::barrier_kind_names.size() &&
             *vir::barrier_kind_names[fl]) {
             vir::print_append(p, " ");
             vir::print_append(p, vir::barrier_kind_names[fl]);

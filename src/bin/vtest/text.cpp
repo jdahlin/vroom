@@ -21,7 +21,7 @@ char *text_dup(const char *s)
 
 char *text_format(const char *format, ...)
 {
-    va_list ap, again;
+    va_list ap{}, again{};
     va_start(ap, format);
     va_copy(again, ap);
     int n = vsnprintf(nullptr, 0, format, ap);

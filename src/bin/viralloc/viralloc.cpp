@@ -81,7 +81,7 @@ static size_t viralloc_separator_find(const char *s, size_t n)
     return n;
 }
 
-static bool viralloc_registers_parse(const char *s, uint32_t r[4])
+static bool viralloc_registers_parse(const char *s, uint32_t *r)
 {
     return sscanf(s, "%u,%u,%u,%u", &r[0], &r[1], &r[2], &r[3]) >= 2;
 }
@@ -141,7 +141,7 @@ static uint32_t asm_over_limit(const vir::Function *f)
 
 /* allocate and check one function with one configuration; 0 ok */
 static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
-                                           const vir::Loops *lp, uint32_t r[4],
+                                           const vir::Loops *lp, uint32_t *r,
                                            bool x86, uint64_t pool,
                                            common::Buffer *out, bool print)
 {
@@ -162,7 +162,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
         common::buffer_format_append(
             out, "; alloc @%s regs %u,%u,%u,%u%s: failed: %s\n",
             vir::function_name(u, f), r[0], r[1], r[2], r[3], x86 ? " x86" : "",
-            o.error_message);
+            o.error_message.data());
         return 1;
     }
     vir::dying_reloads_mark(f, &o);
@@ -681,7 +681,7 @@ static int run(int argc, char **argv)
     vir::unit_init(&u);
     if (!vir::parse(&u, src, sep, &perr)) {
         common::buffer_format_append(&out, "%s:%u:%u: %s\n", path, perr.line,
-                                     perr.col, perr.message);
+                                     perr.col, perr.message.data());
         goto done;
     }
     for (uint32_t fi = 0; fi < u.functions.size(); fi++) {

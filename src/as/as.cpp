@@ -85,7 +85,7 @@ int error_report(as::Context *a, const char *fmt, ...)
                      inst ? "<instantiation>" : a->file_name,
                      inst ? a->frames[a->frame_count - 1].statement_line
                           : as::line_current(a));
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     if (static_cast<size_t>(k) < sz)
         vsnprintf(m + k, sz - static_cast<size_t>(k), fmt, ap);
@@ -143,13 +143,13 @@ static inline const char *statement_stop_find(const char *p, const char *e)
     const uint8x16_t nl = vdupq_n_u8('\n'), sc = vdupq_n_u8(';'),
                      sl = vdupq_n_u8('/'), qt = vdupq_n_u8('"');
     while (e - p >= 16) {
-        uint8x16_t v = vld1q_u8((const uint8_t *)p);
+        uint8x16_t v = vld1q_u8(common::object_at<const uint8_t>(p));
         uint8x16_t m = vorrq_u8(vorrq_u8(vceqq_u8(v, nl), vceqq_u8(v, sc)),
                                 vorrq_u8(vceqq_u8(v, sl), vceqq_u8(v, qt)));
         uint64_t bits = vget_lane_u64(
             vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
         if (bits)
-            return p + (std::countr_zero(static_cast<uint64_t>(bits)) >> 2);
+            return p + (std::countr_zero(bits) >> 2);
         p += 16;
     }
 #endif
@@ -1293,7 +1293,7 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
             continue;
         }
         if (o->has_err) {
-            as::error_report(a, "%s", o->err);
+            as::error_report(a, "%s", o->err.data());
             break;
         }
         if (a->end_seen)

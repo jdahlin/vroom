@@ -22,6 +22,7 @@
  */
 module;
 
+#include <string_view>
 #include <optional>
 #include <array>
 #include <stddef.h>
@@ -960,7 +961,7 @@ static void coff_section_name(uint8_t *p, const obj::ElfSec *se,
         memcpy(p, t.data(), static_cast<size_t>(k));
         return;
     }
-    static constexpr char b64[] =
+    static constexpr std::string_view b64 =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     p[0] = p[1] = '/';
     for (int i = 0; i < 6; i++)

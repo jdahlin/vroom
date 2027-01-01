@@ -1,6 +1,7 @@
 /* The type diff: two types with the differing parts marked. */
 module;
 
+#include <array>
 #include <ctype.h>
 #include <stddef.h>
 #include <string.h>
@@ -27,7 +28,8 @@ namespace diag
 void type_diff_render(common::Buffer *b, const diag::Record *d,
                       const char *plain)
 {
-    const char *m = d->msg, *q[4];
+    const char *m = d->msg;
+    std::array<const char *, 4> q;
     int nq = 0;
 
     for (const char *x = m; *x && nq < 5; x++)
@@ -36,7 +38,7 @@ void type_diff_render(common::Buffer *b, const diag::Record *d,
                 nq = 5;
                 break;
             }
-            q[nq++] = x;
+            q[static_cast<size_t>(nq++)] = x;
         }
     if (nq != 4 || !d->compares_types) {
         common::buffer_string_append(b, m);

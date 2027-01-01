@@ -46,54 +46,55 @@ static const char *vasm_file_map(const char *path, size_t *n)
 static constexpr int OptBench = 1, OptTrace = 2, OptTraceAll = 3, OptOutput = 4,
                      OptDebug = 5, OptProducer = 6, OptDwarf = 7, OptTarget = 8;
 
-static constexpr common::CmdlibOption vasm_options[] = {
-    {.id = OptBench,
-     .spelling = "--bench",
-     .metavar = "N",
-     .description = "As the first option, assemble the remaining files N times "
-                    "and report throughput and a hash.",
-     .attached = false},
-    {.id = OptTrace,
-     .spelling = "--trace",
-     .metavar = nullptr,
-     .description = "As the first option, enable assembler tracing.",
-     .attached = false},
-    {.id = OptTraceAll,
-     .spelling = "--trace-all",
-     .metavar = nullptr,
-     .description = "As the first option, enable full assembler tracing.",
-     .attached = false},
-    {.id = OptOutput,
-     .spelling = "-o",
-     .metavar = "FILE",
-     .description = "Write the object to FILE (default: a.out).",
-     .attached = false},
-    {.id = OptDebug,
-     .spelling = "-g",
-     .metavar = nullptr,
-     .description = "Record the compilation directory for debug information.",
-     .attached = false},
-    {.id = OptProducer,
-     .spelling = "-dwarf-debug-producer",
-     .metavar = "TEXT",
-     .description = "Set the DWARF producer string.",
-     .attached = false},
-    {.id = OptDwarf,
-     .spelling = "-gdwarf-",
-     .metavar = "N",
-     .description = "Select DWARF version 2, 3, 4, or 5.",
-     .attached = true},
-    {.id = OptTarget,
-     .spelling = "--target=",
-     .metavar = "TRIPLE",
-     .description = "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
-                    "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
-     .attached = true},
-    {.id = 0,
-     .spelling = nullptr,
-     .metavar = nullptr,
-     .description = nullptr,
-     .attached = false}};
+static constexpr auto vasm_options = std::to_array<common::CmdlibOption>(
+    {{.id = OptBench,
+      .spelling = "--bench",
+      .metavar = "N",
+      .description =
+          "As the first option, assemble the remaining files N times "
+          "and report throughput and a hash.",
+      .attached = false},
+     {.id = OptTrace,
+      .spelling = "--trace",
+      .metavar = nullptr,
+      .description = "As the first option, enable assembler tracing.",
+      .attached = false},
+     {.id = OptTraceAll,
+      .spelling = "--trace-all",
+      .metavar = nullptr,
+      .description = "As the first option, enable full assembler tracing.",
+      .attached = false},
+     {.id = OptOutput,
+      .spelling = "-o",
+      .metavar = "FILE",
+      .description = "Write the object to FILE (default: a.out).",
+      .attached = false},
+     {.id = OptDebug,
+      .spelling = "-g",
+      .metavar = nullptr,
+      .description = "Record the compilation directory for debug information.",
+      .attached = false},
+     {.id = OptProducer,
+      .spelling = "-dwarf-debug-producer",
+      .metavar = "TEXT",
+      .description = "Set the DWARF producer string.",
+      .attached = false},
+     {.id = OptDwarf,
+      .spelling = "-gdwarf-",
+      .metavar = "N",
+      .description = "Select DWARF version 2, 3, 4, or 5.",
+      .attached = true},
+     {.id = OptTarget,
+      .spelling = "--target=",
+      .metavar = "TRIPLE",
+      .description = "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
+                     "COFF, Apple arm64 Mach-O, or WebAssembly (when enabled).",
+      .attached = true},
+     {.id = 0,
+      .spelling = nullptr,
+      .metavar = nullptr,
+      .description = nullptr,
+      .attached = false}});
 
 static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 {
@@ -162,7 +163,8 @@ static int run(int argc, char **argv)
 {
     const char *out = "a.out", *in = nullptr, *value{};
     static std::array<char, 4096> debug_directory;
-    int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
+    int mode =
+        common::cmdlib_match(vasm_options.data(), argc - 1, argv + 1, &value);
     if (mode == OptBench) {
         int repetitions = atoi(value);
         if (repetitions)
@@ -183,12 +185,12 @@ static int run(int argc, char **argv)
     bool wasm = false;
     wasm::AssembleOptions wasm_options;
     for (int i = 1; i < argc; i++) {
-        int option =
-            common::cmdlib_match(vasm_options, argc - i, argv + i, &value);
+        int option = common::cmdlib_match(vasm_options.data(), argc - i,
+                                          argv + i, &value);
         if (!strcmp(argv[i], "--help")) {
             port::cmdlib_print_help(
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
-                vasm_options);
+                vasm_options.data());
             return 0;
         }
         if (option == OptOutput)
@@ -266,7 +268,7 @@ static int run(int argc, char **argv)
         if (!on || o->has_err) {
             const char *selected{};
             if (o->err[0]) {
-                selected = o->err;
+                selected = o->err.data();
             } else {
                 selected = "cannot lay out the object";
             }
@@ -291,7 +293,7 @@ static int run(int argc, char **argv)
         return 1;
     }
     if (obj::elf_write_file(o, out)) {
-        fprintf(stderr, "%s: %s\n", in, o->err);
+        fprintf(stderr, "%s: %s\n", in, o->err.data());
         return 1;
     }
     return 0;

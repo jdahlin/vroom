@@ -374,10 +374,11 @@ static void script_sections_parse(ld::Context *ctx)
 
 static void script_program_headers_parse(ld::Context *ctx)
 {
-    static const struct {
+    struct Row {
         const char *n;
         uint32_t t;
-    } pt[] = {
+    };
+    static const auto pt = std::to_array<Row>({
         {.n = "PT_NULL", .t = 0},
         {.n = "PT_LOAD", .t = 1},
         {.n = "PT_DYNAMIC", .t = 2},
@@ -390,7 +391,7 @@ static void script_program_headers_parse(ld::Context *ctx)
         {.n = "PT_GNU_STACK", .t = 0x6474e551},
         {.n = "PT_GNU_RELRO", .t = 0x6474e552},
         {.n = "PT_GNU_PROPERTY", .t = 0x6474e553},
-    };
+    });
     ctx->script.has_phdrs = true;
     ld::script_character_expect(ctx, '{');
     while (!ld::script_is_at_end(ctx) && !ld::script_character_peek(ctx, '}')) {
@@ -399,7 +400,7 @@ static void script_program_headers_parse(ld::Context *ctx)
         ld::ScriptSegment h = {.name = ld::script_name_parse(ctx)};
         char *t = ld::script_name_parse(ctx);
         bool ok = false;
-        for (size_t i = 0; i < std::size(pt) && !ok; i++)
+        for (size_t i = 0; i < pt.size() && !ok; i++)
             if (!strcmp(t, pt[i].n))
                 h.type = pt[i].t, ok = true;
         if (!ok && *t >= '0' && *t <= '9')

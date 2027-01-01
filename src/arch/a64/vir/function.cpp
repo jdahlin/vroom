@@ -465,7 +465,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         if (!vir::alloc(f, &context->loops, &regs, &ao, &context->allocation)) {
             *why = virbuild_failure(VirbuildFailureAllocationFailed);
             snprintf(context->failure_detail, sizeof context->failure_detail,
-                     "%s", context->allocation.error_message);
+                     "%s", context->allocation.error_message.data());
             return false;
         }
         a64_vir_context.save_point =

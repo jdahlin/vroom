@@ -8,6 +8,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 
 module cplusplus;
@@ -105,10 +106,10 @@ NodeIndex Parser::dynamic_exception_specification()
            complete-class context, so a type-id may name a member a later
            declaration makes; the first pass over the member-specification
            only skips it, the second reads it with the class complete */
-        static constexpr PreprocessingOpOrPunc none[] = {
-            PreprocessingOpOrPunc::RightParenthesis};
+        static constexpr auto none = std::to_array<PreprocessingOpOrPunc>(
+            {PreprocessingOpOrPunc::RightParenthesis});
         const TokenIndex skipped = position;
-        const NodeIndex n = unparsed_until(none, 1);
+        const NodeIndex n = unparsed_until(none.data(), 1);
         if (deferring && !failed())
             defer(DeferredKind::TypeIdList, n, skipped);
     } else if (!at(PreprocessingOpOrPunc::RightParenthesis)) {

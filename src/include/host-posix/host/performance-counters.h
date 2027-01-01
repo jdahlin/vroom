@@ -28,7 +28,7 @@ inline port::Perf performance_now()
     syscall(SYS_thread_selfcounts, 1, c.data(),
             sizeof(c)); /* 1: THSC_CPI, {instructions, cycles} */
 #pragma clang diagnostic pop
-    return port::Perf{c[0], c[1]};
+    return port::Perf{.ins = c[0], .cyc = c[1]};
 }
 #elif defined(__linux__)
 } // namespace port

@@ -49,7 +49,7 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     const size_t names_offset = sizeof(ld::ElfFileHeader) +
                                 5 * sizeof(ld::ElfSectionHeader) +
                                 (n + 2) * sizeof(ld::ElfSymbol) + strsz;
-    memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
+    memcpy(eh->e_ident.data(), "\177ELF\2\1\1", 7);
     eh->e_type = 1;
     if (ctx->inputs.x86) {
         eh->e_machine = 62;

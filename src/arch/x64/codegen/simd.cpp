@@ -230,8 +230,8 @@ bool x64_vector_operation_exists(CodegenContext *e, int op,
 
 const char *x64_prefetch_name(int kind)
 {
-    static constexpr const char *const names[] = {
-        "prefetchnta", "prefetcht2", "prefetcht1", "prefetcht0", "prefetchw"};
+    static constexpr auto names = std::to_array<const char *>(
+        {"prefetchnta", "prefetcht2", "prefetcht1", "prefetcht0", "prefetchw"});
 
     return names[static_cast<size_t>(kind)];
 }
@@ -905,62 +905,62 @@ void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 /* ---- the same instructions as VIR operations (arch/x64/vir) */
 
 /* the lane-wise operators' single instructions */
-static constexpr const char *const x64_x86_operators[] = {
-    "paddb",        "paddw",       "paddd",         "paddq",
-    "psubb",        "psubw",       "psubd",         "psubq",
-    "pmullw",       "pand",        "por",           "pxor",
-    "pcmpeqb",      "pcmpeqw",     "pcmpeqd",       "pcmpgtb",
-    "pcmpgtw",      "pcmpgtd",     "addps",         "addpd",
-    "subps",        "subpd",       "mulps",         "mulpd",
-    "divps",        "divpd",       "cmpeqps",       "cmpeqpd",
-    "cmpneqps",     "cmpneqpd",    "cmpltps",       "cmpltpd",
-    "cmpleps",      "cmplepd",     "psllw",         "pslld",
-    "psllq",        "psraw",       "psrad",         "psrlw",
-    "psrld",        "psrlq",       "punpcklbw",     "punpcklwd",
-    "punpckldq",    "punpcklqdq",  "punpckhbw",     "punpckhwd",
-    "punpckhdq",    "punpckhqdq",  "pshufd",        "shufps",
-    "pshuflw",      "pshufhw",     "psrldq",        "pslldq",
-    "packuswb",     "packssdw",    "packsswb",      "packusdw",
-    "pmaddubsw",    "pmaddwd",     "pmulhw",        "pmulhuw",
-    "pmulhrsw",     "pshufb",      "pminsw",        "pmaxsw",
-    "movmskps",     "pext",        "movq",          "broadcastss",
-    "broadcastsd",  "pdep",        "pbroadcastb",   "pbroadcastw",
-    "pbroadcastd",  "permd",       "permps",        "pblendd",
-    "maxps",        "minps",       "sqrtps",        "rndscaleps",
-    "roundps",      "pmuludq",     "cvtps2dq",      "rcpps",
-    "rcp14ps",      "cvtdq2ps",    "cvttps2dq",     "extractf128",
-    "extracti64x4", "permq",       "perm2i128",     "perm2f128",
-    "pgatherdd",    "gatherdps",   "pgatherdq",     "gatherdpd",
-    "cvtph2ps",     "cvtps2ph",    "extracti32x8",  "insertf128",
-    "insertf32x4",  "insertf64x4", "inserti64x4",   "pmovdw",
-    "permpd",       "pmulld",      "pmovzxdq",      "pmovsxdq",
-    "cvtuqq2ps",    "cvtqq2ps",    "cvtuqq2pd",     "cvtqq2pd",
-    "pmovqd",       "pmovwb",      "pmovqw",        "pmovdb",
-    "cmpps",        "cmppd",       "rsqrtps",       "rsqrt14ps",
-    "cvttpd2dq",    "ptestz",      "ptestc",        "popcntb",
-    "psubusw",      "pminub",      "pmaxub",        "paddsb",
-    "paddsw",       "paddusb",     "paddusw",       "psubsb",
-    "psubsw",       "psubusb",     "psllvw",        "psllvd",
-    "psllvq",       "psrlvw",      "psrlvd",        "psrlvq",
-    "psravw",       "psravd",      "psravq",        "pminuw",
-    "pminud",       "pminsb",      "pminsd",        "pmaxuw",
-    "pmaxud",       "pmaxsb",      "pmaxsd",        "pabsb",
-    "pabsw",        "pabsd",       "pmovzxbw",      "pmovzxwd",
-    "pmovsxbw",     "pmovsxwd",    "pcmpeqq",       "pcmpgtq",
-    "pcmpb",        "pcmpub",      "pcmpw",         "pcmpuw",
-    "pcmpd",        "pcmpud",      "pcmpq",         "pcmpuq",
-    "cvtps2pd",     "cvtpd2ps",    "cvtdq2pd",      "cvtudq2ps",
-    "cvttps2udq",   "unpcklps",    "cvtudq2pd",     "cvttpd2udq",
-    "minpd",        "maxpd",       "pmovb2m",       "pmovw2m",
-    "pmovd2m",      "pmovq2m",     "extracti32x4",  "alignd",
-    "alignq",       "palignr",     "shufi32x4",     "shufi64x2",
-    "pshldw",       "pshldd",      "pshldq",        "pshrdw",
-    "pshrdd",       "pshrdq",      "pmultishiftqb", "permb",
-    "permw",        "bzhi",        "psadbw",        "pmovmskb",
-    "movmskpd",     "pminsq",      "pminuq",        "pmaxsq",
-    "pmaxuq",       "pmovzxbd",    "pmovsxbd",      "pblendw",
-    "prold",        "prolq",       "prord",         "prorq",
-    "sqrtpd",       "psraq"};
+static constexpr auto x64_x86_operators = std::to_array<const char *>(
+    {"paddb",        "paddw",       "paddd",         "paddq",
+     "psubb",        "psubw",       "psubd",         "psubq",
+     "pmullw",       "pand",        "por",           "pxor",
+     "pcmpeqb",      "pcmpeqw",     "pcmpeqd",       "pcmpgtb",
+     "pcmpgtw",      "pcmpgtd",     "addps",         "addpd",
+     "subps",        "subpd",       "mulps",         "mulpd",
+     "divps",        "divpd",       "cmpeqps",       "cmpeqpd",
+     "cmpneqps",     "cmpneqpd",    "cmpltps",       "cmpltpd",
+     "cmpleps",      "cmplepd",     "psllw",         "pslld",
+     "psllq",        "psraw",       "psrad",         "psrlw",
+     "psrld",        "psrlq",       "punpcklbw",     "punpcklwd",
+     "punpckldq",    "punpcklqdq",  "punpckhbw",     "punpckhwd",
+     "punpckhdq",    "punpckhqdq",  "pshufd",        "shufps",
+     "pshuflw",      "pshufhw",     "psrldq",        "pslldq",
+     "packuswb",     "packssdw",    "packsswb",      "packusdw",
+     "pmaddubsw",    "pmaddwd",     "pmulhw",        "pmulhuw",
+     "pmulhrsw",     "pshufb",      "pminsw",        "pmaxsw",
+     "movmskps",     "pext",        "movq",          "broadcastss",
+     "broadcastsd",  "pdep",        "pbroadcastb",   "pbroadcastw",
+     "pbroadcastd",  "permd",       "permps",        "pblendd",
+     "maxps",        "minps",       "sqrtps",        "rndscaleps",
+     "roundps",      "pmuludq",     "cvtps2dq",      "rcpps",
+     "rcp14ps",      "cvtdq2ps",    "cvttps2dq",     "extractf128",
+     "extracti64x4", "permq",       "perm2i128",     "perm2f128",
+     "pgatherdd",    "gatherdps",   "pgatherdq",     "gatherdpd",
+     "cvtph2ps",     "cvtps2ph",    "extracti32x8",  "insertf128",
+     "insertf32x4",  "insertf64x4", "inserti64x4",   "pmovdw",
+     "permpd",       "pmulld",      "pmovzxdq",      "pmovsxdq",
+     "cvtuqq2ps",    "cvtqq2ps",    "cvtuqq2pd",     "cvtqq2pd",
+     "pmovqd",       "pmovwb",      "pmovqw",        "pmovdb",
+     "cmpps",        "cmppd",       "rsqrtps",       "rsqrt14ps",
+     "cvttpd2dq",    "ptestz",      "ptestc",        "popcntb",
+     "psubusw",      "pminub",      "pmaxub",        "paddsb",
+     "paddsw",       "paddusb",     "paddusw",       "psubsb",
+     "psubsw",       "psubusb",     "psllvw",        "psllvd",
+     "psllvq",       "psrlvw",      "psrlvd",        "psrlvq",
+     "psravw",       "psravd",      "psravq",        "pminuw",
+     "pminud",       "pminsb",      "pminsd",        "pmaxuw",
+     "pmaxud",       "pmaxsb",      "pmaxsd",        "pabsb",
+     "pabsw",        "pabsd",       "pmovzxbw",      "pmovzxwd",
+     "pmovsxbw",     "pmovsxwd",    "pcmpeqq",       "pcmpgtq",
+     "pcmpb",        "pcmpub",      "pcmpw",         "pcmpuw",
+     "pcmpd",        "pcmpud",      "pcmpq",         "pcmpuq",
+     "cvtps2pd",     "cvtpd2ps",    "cvtdq2pd",      "cvtudq2ps",
+     "cvttps2udq",   "unpcklps",    "cvtudq2pd",     "cvttpd2udq",
+     "minpd",        "maxpd",       "pmovb2m",       "pmovw2m",
+     "pmovd2m",      "pmovq2m",     "extracti32x4",  "alignd",
+     "alignq",       "palignr",     "shufi32x4",     "shufi64x2",
+     "pshldw",       "pshldd",      "pshldq",        "pshrdw",
+     "pshrdd",       "pshrdq",      "pmultishiftqb", "permb",
+     "permw",        "bzhi",        "psadbw",        "pmovmskb",
+     "movmskpd",     "pminsq",      "pminuq",        "pmaxsq",
+     "pmaxuq",       "pmovzxbd",    "pmovsxbd",      "pblendw",
+     "prold",        "prolq",       "prord",         "prorq",
+     "sqrtpd",       "psraq"});
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1006,8 +1006,7 @@ uint64_t x64_x86_codes_fingerprint()
 /* the code of mnemonic, or false */
 static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
 {
-    for (unsigned i = 0;
-         i < sizeof x64_x86_operators / sizeof *x64_x86_operators; i++)
+    for (unsigned i = 0; i < x64_x86_operators.size(); i++)
         if (!strcmp(mnemonic, x64_x86_operators[i])) {
             *code = i;
             return true;
@@ -1042,7 +1041,7 @@ bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count, uint32_t *out)
         std::to_array<const char *const>({"psllw", "pslld", "psllq", "psraw",
                                           "psrad", "psrlw", "psrld", "psrlq"});
 
-    if (code >= sizeof x64_x86_operators / sizeof *x64_x86_operators)
+    if (code >= x64_x86_operators.size())
         return false;
     count = std::min<uint32_t>(count,
                                255); /* (past every lane's width, as 255 is) */
@@ -1058,14 +1057,14 @@ bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count, uint32_t *out)
 /* the code of the operator named mnemonic when code is the operator `is`, else false */
 bool x64_x86_operator_is(uint32_t code, const char *is)
 {
-    return code < sizeof x64_x86_operators / sizeof *x64_x86_operators &&
+    return code < x64_x86_operators.size() &&
            !strcmp(x64_x86_operators[code], is);
 }
 
 /* addps, mulpd: the lanes are floats, whatever type VIR gives the vector */
 bool x64_x86_operator_of_floats(uint32_t code)
 {
-    if (code >= sizeof x64_x86_operators / sizeof *x64_x86_operators)
+    if (code >= x64_x86_operators.size())
         return false;
     const char *name = x64_x86_operators[code];
     const size_t length = strlen(name);
@@ -1341,10 +1340,11 @@ bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
 
 /* the AVX2 and AVX-512 builtins that work on each 128-bit part alone, named
    without the width: the instruction of a part, and whether the second operand is a shift count */
-static const struct X64HalvedBuiltin {
+struct X64HalvedBuiltin {
     const char *name, *mnemonic;
     bool count;
-} x64_halved_builtins[] = {
+};
+static const auto x64_halved_builtins = std::to_array<X64HalvedBuiltin>({
     {.name = "ia32_psllwi", .mnemonic = "psllw", .count = true},
     {.name = "ia32_pslldi", .mnemonic = "pslld", .count = true},
     {.name = "ia32_psllqi", .mnemonic = "psllq", .count = true},
@@ -1364,7 +1364,7 @@ static const struct X64HalvedBuiltin {
     {.name = "ia32_pmulhrsw", .mnemonic = "pmulhrsw", .count = false},
     {.name = "ia32_pshufb", .mnemonic = "pshufb", .count = false},
     {.name = "ia32_psadbw", .mnemonic = "psadbw", .count = false},
-};
+});
 
 /* whether builtin x is a shift of the instruction table */
 static bool x64_is_table_shift(cc::Unit *c, const cc::Node *x)

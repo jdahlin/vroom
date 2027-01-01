@@ -1,6 +1,8 @@
 /* arm64 lowering of VIR: vector instructions (NEON as encoded words). */
 module;
 
+#include <stddef.h>
+#include <array>
 #include <stdint.h>
 #include <utility>
 
@@ -97,8 +99,8 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv: {
-        static constexpr uint32_t op[] = {0x4e20d400u, 0x4ea0d400u, 0x6e20dc00u,
-                                          0x6e20fc00u};
+        static constexpr auto op = std::to_array<uint32_t>(
+            {0x4e20d400u, 0x4ea0d400u, 0x6e20dc00u, 0x6e20fc00u});
 
         if (!vir::type_is_vector(in->type))
             return false;
@@ -265,10 +267,11 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         }
     case vir::Op::Vicmp: {
         /* eq ne slt sle sgt sge ult ule ugt uge: the instruction, operands swapped, inverted */
-        static const struct {
+        struct Row {
             uint32_t op;
             uint8_t sw, inv;
-        } t[10] = {
+        };
+        static const std::array<Row, 10> t = {{
             {.op = 0x6ea08c00u, .sw = 0, .inv = 0},
             {.op = 0x6ea08c00u, .sw = 0, .inv = 1},
             {.op = 0x4ea03400u, .sw = 1, .inv = 0},
@@ -279,15 +282,16 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             {.op = 0x6ea03c00u, .sw = 1, .inv = 0},
             {.op = 0x6ea03400u, .sw = 0, .inv = 0},
             {.op = 0x6ea03c00u, .sw = 0, .inv = 0},
-        };
+        }};
         int a = a64_vir_operand_float_register(context, 0),
             b = a64_vir_operand_float_register(context, 1), c = in->flags & 15;
 
-        uint32_t word = t[c].op | d_value;
+        uint32_t word = t[static_cast<size_t>(c)].op | d_value;
         if (in->type == vir::Type::I16x8) /* size 01 in place of 10 */
             word ^= 0x00c00000u;
-        vector_word_emit(e, word, t[c].sw ? a : b, t[c].sw ? b : a, vd);
-        if (t[c].inv)
+        vector_word_emit(e, word, t[static_cast<size_t>(c)].sw ? a : b,
+                         t[static_cast<size_t>(c)].sw ? b : a, vd);
+        if (t[static_cast<size_t>(c)].inv)
             vector_word_emit(e, 0x6e205800u, 0, vd, vd);
         return true;
     }

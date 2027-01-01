@@ -198,7 +198,7 @@ struct Object {
     /* symbol table output */
     uint32_t kept_local_count,
         first_local_output_index; /* kept locals, first output index */
-    uint32_t (*kept_locals)[2];   /* kept locals: symbol index, name length */
+    std::array<uint32_t, 2> *kept_locals;   /* kept locals: symbol index, name length */
     uint64_t local_string_bytes;  /* strtab bytes of kept locals */
     uint64_t string_offset;
     bool mapped;

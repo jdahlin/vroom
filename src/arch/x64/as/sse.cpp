@@ -32,10 +32,11 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- SSE ---- */
     {
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t pfx, op;
-        } sse[] = {
+        };
+        static const auto sse = std::to_array<Row>({
             {.n = "addss", .pfx = 0xf3, .op = 0x58},
             {.n = "addsd", .pfx = 0xf2, .op = 0x58},
             {.n = "subss", .pfx = 0xf3, .op = 0x5c},
@@ -71,7 +72,7 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "mulps", .pfx = 0, .op = 0x59},
             {.n = "subps", .pfx = 0, .op = 0x5c},
             {.n = "divps", .pfx = 0, .op = 0x5e},
-        };
+        });
 
         if (nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrXmm)
             for (auto entry : sse)
@@ -179,10 +180,11 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* moves: load (reg dest) / store forms */
         {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t pfx, ld, st;
-            } mv[] = {
+            };
+            static const auto mv = std::to_array<Row>({
                 {.n = "movss", .pfx = 0xf3, .ld = 0x10, .st = 0x11},
                 {.n = "movsd", .pfx = 0xf2, .ld = 0x10, .st = 0x11},
                 {.n = "movaps", .pfx = 0, .ld = 0x28, .st = 0x29},
@@ -191,7 +193,7 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "movupd", .pfx = 0x66, .ld = 0x10, .st = 0x11},
                 {.n = "movdqa", .pfx = 0x66, .ld = 0x6f, .st = 0x7f},
                 {.n = "movdqu", .pfx = 0xf3, .ld = 0x6f, .st = 0x7f},
-            };
+            });
 
             if (nops == 2)
                 for (auto entry : mv)
@@ -370,10 +372,11 @@ int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
     }
     /* ---- SSSE3/SSE4, AES-NI, PCLMUL, SHA, CRC32 (0f 38 / 0f 3a maps), FS/GS base ---- */
     {
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t pfx, map, op, imm;
-        } x3[] = {
+        };
+        static const auto x3 = std::to_array<Row>({
             {.n = "pshufb", .pfx = 0x66, .map = 0x38, .op = 0x00, .imm = 0},
             {.n = "phaddsw", .pfx = 0x66, .map = 0x38, .op = 0x03, .imm = 0},
             {.n = "phsubw", .pfx = 0x66, .map = 0x38, .op = 0x05, .imm = 0},
@@ -448,7 +451,7 @@ int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "roundss", .pfx = 0x66, .map = 0x3a, .op = 0x0a, .imm = 1},
             {.n = "roundsd", .pfx = 0x66, .map = 0x3a, .op = 0x0b, .imm = 1},
             {.n = "pcmpistri", .pfx = 0x66, .map = 0x3a, .op = 0x63, .imm = 1},
-        };
+        });
         as::XOp *src = nullptr, *dst = nullptr, *im = nullptr;
 
         /* op [imm,] xmm/m, xmm; sha256rnds2 writes its implicit %xmm0 first */
@@ -585,20 +588,23 @@ int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         if (nops == 0 && (!strcmp(mn, "emms") || !strcmp(mn, "fnclex") ||
                           !strcmp(mn, "mwaitx") || !strcmp(mn, "monitorx"))) {
-            static constexpr uint8_t b0[] = {0x0f, 0x77}, b1[] = {0xdb, 0xe2},
-                                     b2[] = {0x0f, 0x01, 0xfb},
-                                     b3[] = {0x0f, 0x01, 0xfa};
+            static constexpr auto b0 = std::to_array<uint8_t>({0x0f, 0x77});
+            static constexpr auto b1 = std::to_array<uint8_t>({0xdb, 0xe2});
+            static constexpr auto b2 =
+                std::to_array<uint8_t>({0x0f, 0x01, 0xfb});
+            static constexpr auto b3 =
+                std::to_array<uint8_t>({0x0f, 0x01, 0xfa});
 
             if (mn[0] == 'e') {
-                return as::x64_raw(a, b0, 2);
+                return as::x64_raw(a, b0.data(), 2);
             }
             if (mn[1] == 'n') {
-                return as::x64_raw(a, b1, 2);
+                return as::x64_raw(a, b1.data(), 2);
             }
             if (mn[0] == 'm' && mn[1] == 'w') {
-                return as::x64_raw(a, b2, 3);
+                return as::x64_raw(a, b2.data(), 3);
             }
-            return as::x64_raw(a, b3, 3);
+            return as::x64_raw(a, b3.data(), 3);
         }
         if (nops == 1 && (o[0].kind == as::XkMem || o[0].kind == as::XkExpr) &&
             (!strcmp(mn, "fnsave") || !strcmp(mn, "frstor") ||
@@ -632,10 +638,11 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* ---- SSE2 packed integer and more SSE (66/none 0f op /r) ---- */
     {
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t pfx, op;
-        } pk[] = {
+        };
+        static const auto pk = std::to_array<Row>({
             {.n = "paddb", .pfx = 0x66, .op = 0xfc},
             {.n = "paddw", .pfx = 0x66, .op = 0xfd},
             {.n = "paddd", .pfx = 0x66, .op = 0xfe},
@@ -729,11 +736,12 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "hsubps", .pfx = 0xf2, .op = 0x7d},
             {.n = "hsubpd", .pfx = 0x66, .op = 0x7d},
             {.n = "lddqu", .pfx = 0xf2, .op = 0xf0},
-        };
-        static const struct {
+        });
+        struct ImmediateRow {
             const char *n;
             uint8_t op, d;
-        } pki[] = {
+        };
+        static const auto pki = std::to_array<ImmediateRow>({
             /* shift by an immediate: 66 0f op /d ib */
             {.n = "psrlw", .op = 0x71, .d = 2},
             {.n = "psraw", .op = 0x71, .d = 4},
@@ -745,7 +753,7 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "psllq", .op = 0x73, .d = 6},
             {.n = "psrldq", .op = 0x73, .d = 3},
             {.n = "pslldq", .op = 0x73, .d = 7},
-        };
+        });
 
         bool mm = nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrMm;
         if (nops == 2 && o[1].kind == as::XkReg &&
@@ -795,10 +803,11 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
         /* with an immediate: pshufd $k, src, dst; shufps; cmpXXss as cmpss $pred */
         if (nops == 3 && o[0].kind == as::XkImm && o[2].kind == as::XkReg &&
             (o[2].cls == as::XrXmm || o[2].cls == as::XrMm)) {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t pfx, op;
-            } si[] = {
+            };
+            static const auto si = std::to_array<Row>({
                 {.n = "pshufw", .pfx = 0, .op = 0x70},
                 {.n = "pshufd", .pfx = 0x66, .op = 0x70},
                 {.n = "pshuflw", .pfx = 0xf2, .op = 0x70},
@@ -809,7 +818,7 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "cmpsd", .pfx = 0xf2, .op = 0xc2},
                 {.n = "cmpps", .pfx = 0, .op = 0xc2},
                 {.n = "cmppd", .pfx = 0x66, .op = 0xc2},
-            };
+            });
 
             for (auto entry : si)
                 if (!strcmp(mn, entry.n) &&
@@ -907,15 +916,16 @@ int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* movlpd/movhpd/movlps/movhps: load 12/16, store 13/17 */
         {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t pfx, ld;
-            } lh[] = {
+            };
+            static const auto lh = std::to_array<Row>({
                 {.n = "movlpd", .pfx = 0x66, .ld = 0x12},
                 {.n = "movhpd", .pfx = 0x66, .ld = 0x16},
                 {.n = "movlps", .pfx = 0, .ld = 0x12},
                 {.n = "movhps", .pfx = 0, .ld = 0x16},
-            };
+            });
 
             if (nops == 2)
                 for (auto entry : lh)

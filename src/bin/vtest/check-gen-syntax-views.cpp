@@ -746,7 +746,7 @@ void w(Context &out, const char *text)
 
 VFORMAT(2, 3) void wf(Context &out, const char *format, ...)
 {
-    va_list args;
+    va_list args{};
     va_start(args, format);
     char *text = nullptr;
     if (vasprintf(&text, format, args) < 0)

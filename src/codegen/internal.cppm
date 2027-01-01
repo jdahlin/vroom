@@ -1441,7 +1441,7 @@ struct RecordCopyScan {
 bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v);
 /* logical-immediate.c */
-extern const char a64_condition_names[][8];
+extern const std::array<std::array<char, 8>, 15> a64_condition_names;
 bool a64_logical_immediate_is_encodable(uint64_t v, int x);
 inline void a64_register_name_append(common::Buffer *b, int r, int x);
 /* tu.c */

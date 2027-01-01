@@ -1,3 +1,4 @@
+#include <array>
 #include <algorithm>
 #include "common/keep-extremum.h"
 
@@ -811,13 +812,18 @@ static bool pe_resolve_run()
     pe_add_synthetic("__ImageBase", nullptr);
     /* lld provides a zero enclave configuration when no object defines one:
        https://reviews.llvm.org/D52053 (MSVC CRT load configuration). */
-    static constexpr const char *const guards[] = {
-        "__guard_fids_count",    "__guard_fids_table",
-        "__guard_flags",         "__guard_iat_count",
-        "__guard_iat_table",     "__guard_longjmp_count",
-        "__guard_longjmp_table", "__guard_eh_cont_count",
-        "__guard_eh_cont_table", "__enclave_config",
-    };
+    static constexpr auto guards = std::to_array<const char *>({
+        "__guard_fids_count",
+        "__guard_fids_table",
+        "__guard_flags",
+        "__guard_iat_count",
+        "__guard_iat_table",
+        "__guard_longjmp_count",
+        "__guard_longjmp_table",
+        "__guard_eh_cont_count",
+        "__guard_eh_cont_table",
+        "__enclave_config",
+    });
     for (const auto *guard : guards)
         pe_add_absolute(guard, strlen(guard), 0, nullptr, nullptr);
     if (cfg.pseudo_relocs) {
@@ -894,9 +900,9 @@ static bool pe_resolve_run()
     }
 
     if (cfg.gc) {
-        static constexpr const char *const personalities[] = {
-            "__gxx_personality_v0", "__gcc_personality_v0",
-            "rust_eh_personality"};
+        static constexpr auto personalities = std::to_array<const char *>(
+            {"__gxx_personality_v0", "__gcc_personality_v0",
+             "rust_eh_personality"});
         for (const auto *personalitie : personalities) {
             ld::PeSymbol *d = pe_sym_find(personalitie);
             if (d && pe_sym_is_defined(d))

@@ -102,14 +102,19 @@ AsmLetters asm_letters(bool x64)
 /* x86-64: the register a constraint letter fixes (a b c d S D), -1 none */
 int asm_fixed_letter(bool x64, const char *cs)
 {
-    static const struct {
+    struct FixedRow {
         char letter;
         uint8_t reg;
-    } fixed[] = {
-        {.letter = 'a', .reg = Rax}, {.letter = 'b', .reg = Rbx},
-        {.letter = 'c', .reg = Rcx}, {.letter = 'd', .reg = Rdx},
-        {.letter = 'S', .reg = Rsi}, {.letter = 'D', .reg = Rdi},
-        {.letter = 'A', .reg = Rax}}; /* ("A": rax for 8 bytes or less, as clang) */
+    };
+    static const auto fixed = std::to_array<FixedRow>(
+        {{.letter = 'a', .reg = Rax},
+         {.letter = 'b', .reg = Rbx},
+         {.letter = 'c', .reg = Rcx},
+         {.letter = 'd', .reg = Rdx},
+         {.letter = 'S', .reg = Rsi},
+         {.letter = 'D', .reg = Rdi},
+         {.letter = 'A',
+          .reg = Rax}}); /* ("A": rax for 8 bytes or less, as clang) */
 
     if (!x64)
         return -1;

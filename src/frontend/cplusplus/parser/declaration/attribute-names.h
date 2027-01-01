@@ -34,7 +34,7 @@ struct StandardAttribute {
  * these subclauses says in n4861, is not checked: P2156R1 (C++23) removed
  * it, and implementations apply that to every edition.
  */
-inline constexpr StandardAttribute standard_attributes[] = {
+inline constexpr auto standard_attributes = std::to_array<StandardAttribute>({
     {.token = "carries_dependency",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.depend"},
@@ -62,7 +62,7 @@ inline constexpr StandardAttribute standard_attributes[] = {
     {.token = "no_unique_address",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.nouniqueaddr"},
-};
+});
 
 static Optional<const StandardAttribute &>
 find_standard_attribute(const char *s, size_t n)
@@ -94,7 +94,7 @@ static bool name_is(const char *name, size_t length, const char *s)
 
 template <size_t N>
 static bool one_of(const char *name, size_t length,
-                   const char *const (&names)[N])
+                   const std::array<const char *, N> &names)
 {
     /* (the first character before the length: most names differ there) */
     for (const char *s : names)
@@ -105,38 +105,39 @@ static bool one_of(const char *name, size_t length,
 
 /* the thread-safety attributes (libc++'s _LIBCPP_CAPABILITY, ...):
    checked only under -Wthread-safety (sema/rules/statement/thread-safety.cpp) */
-inline constexpr const char *thread_safety[] = {"capability",
-                                                "lockable",
-                                                "scoped_lockable",
-                                                "acquire_capability",
-                                                "acquire_shared_capability",
-                                                "release_capability",
-                                                "release_shared_capability",
-                                                "release_generic_capability",
-                                                "try_acquire_capability",
-                                                "try_acquire_shared_capability",
-                                                "requires_capability",
-                                                "requires_shared_capability",
-                                                "no_thread_safety_analysis",
-                                                "guarded_by",
-                                                "pt_guarded_by",
-                                                "guarded_var",
-                                                "pt_guarded_var",
-                                                "acquired_before",
-                                                "acquired_after",
-                                                "locks_excluded",
-                                                "assert_capability",
-                                                "assert_shared_capability",
-                                                "exclusive_lock_function",
-                                                "shared_lock_function",
-                                                "unlock_function",
-                                                "exclusive_trylock_function",
-                                                "shared_trylock_function",
-                                                "exclusive_locks_required",
-                                                "shared_locks_required",
-                                                "lock_returned",
-                                                "assert_exclusive_lock",
-                                                "assert_shared_lock"};
+inline constexpr auto thread_safety =
+    std::to_array<const char *>({"capability",
+                                 "lockable",
+                                 "scoped_lockable",
+                                 "acquire_capability",
+                                 "acquire_shared_capability",
+                                 "release_capability",
+                                 "release_shared_capability",
+                                 "release_generic_capability",
+                                 "try_acquire_capability",
+                                 "try_acquire_shared_capability",
+                                 "requires_capability",
+                                 "requires_shared_capability",
+                                 "no_thread_safety_analysis",
+                                 "guarded_by",
+                                 "pt_guarded_by",
+                                 "guarded_var",
+                                 "pt_guarded_var",
+                                 "acquired_before",
+                                 "acquired_after",
+                                 "locks_excluded",
+                                 "assert_capability",
+                                 "assert_shared_capability",
+                                 "exclusive_lock_function",
+                                 "shared_lock_function",
+                                 "unlock_function",
+                                 "exclusive_trylock_function",
+                                 "shared_trylock_function",
+                                 "exclusive_locks_required",
+                                 "shared_locks_required",
+                                 "lock_returned",
+                                 "assert_exclusive_lock",
+                                 "assert_shared_lock"});
 
 } // namespace cplusplus
 

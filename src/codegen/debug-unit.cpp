@@ -73,7 +73,7 @@ struct DebugDie {
     uint16_t tag;
     bool children;
     uint8_t count;
-    DebugAttribute attributes[DebugAttributes];
+    std::array<DebugAttribute, DebugAttributes> attributes;
 };
 
 /* in the number of a typedef that names a declaration's type: the type is a pointer to the typedef's */
@@ -236,8 +236,10 @@ static uint32_t debug_abbreviation_declaration_find(DebugWriter *w,
                     s->count == d->count;
 
         for (int k = 0; same && k < d->count; k++)
-            same = s->attributes[k].attribute == d->attributes[k].attribute &&
-                   s->attributes[k].form == d->attributes[k].form;
+            same = s->attributes[static_cast<size_t>(k)].attribute ==
+                       d->attributes[static_cast<size_t>(k)].attribute &&
+                   s->attributes[static_cast<size_t>(k)].form ==
+                       d->attributes[static_cast<size_t>(k)].form;
         if (same)
             return i + 2;
     }
@@ -265,7 +267,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
 
     common::buffer_format_append(b, "\t.uleb128\t%u\n",
                                  debug_abbreviation_declaration_find(w, d));
-    for (const auto &attribute : common::vspan(d->attributes, d->count)) {
+    for (const auto &attribute :
+         common::vspan(d->attributes.data(), d->count)) {
         const DebugAttribute *a = &attribute;
 
         switch (a->form) {
@@ -1244,7 +1247,8 @@ static void debug_abbrev_section_write(const DebugWriter *w, common::Buffer *b)
         common::buffer_format_append(
             b, "\t.uleb128\t%u\n\t.uleb128\t%d\n\t.byte\t%d\n", i + 2, s->tag,
             s->children);
-        for (const auto &attribute : common::vspan(s->attributes, s->count)) {
+        for (const auto &attribute :
+             common::vspan(s->attributes.data(), s->count)) {
             int form = attribute.form;
 
             if (form == DebugFormLength)

@@ -194,17 +194,20 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     const char *s = e->lex_file->src;
     uint32_t size = e->lex_file->size, le = diag::lend(s, size, ls),
              lw = diag::columns_width(s, ls, le, 0) + 1;
-    char num[16], *row = nullptr;
-    int nlab = 0, lab[diag::MarksMax];
-    uint32_t anc[diag::MarksMax], maxc0 = 0;
+    std::array<char, 16> num;
+    char *row = nullptr;
+    int nlab = 0;
+    std::array<int, diag::MarksMax> lab;
+    std::array<uint32_t, diag::MarksMax> anc;
+    uint32_t maxc0 = 0;
     common::Buffer fl = {.p = nullptr};
     bool anyfix = false;
     uint32_t rn = 0;
     bool inl = false;
 
-    snprintf(num, sizeof(num), "%u",
+    snprintf(num.data(), sizeof(num), "%u",
              diag::location_line(engine, e->location_base + ls));
-    gutter_render(engine, b, width, num);
+    gutter_render(engine, b, width, num.data());
     uint8_t *color = diag::source_line_colors(engine, e, ls, le);
     for (uint32_t i = ls, col = 0; i < le; i++) {
         diag::source_color_switch(b, color, i - ls, le - ls);
@@ -264,8 +267,11 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
                                     c0) /* by column, rightmost first */
                     anc[static_cast<size_t>(j)] =
                         anc[static_cast<size_t>(j - 1)],
-                    lab[j] = lab[j - 1], j--;
-                anc[static_cast<size_t>(j)] = c0, lab[j] = i;
+                    lab[static_cast<size_t>(j)] =
+                        lab[static_cast<size_t>(j - 1)],
+                    j--;
+                anc[static_cast<size_t>(j)] = c0,
+                lab[static_cast<size_t>(j)] = i;
             }
         }
         free(pri);

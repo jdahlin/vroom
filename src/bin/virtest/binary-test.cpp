@@ -51,7 +51,7 @@ int binary_selftest()
     vir::unit_init(&unit);
     if (!vir::parse(&unit, text.data(), text.size(), &error)) {
         fprintf(stdout, "selftest: binary: %u:%u: %s\n", error.line, error.col,
-                error.message);
+                error.message.data());
         vir::unit_free(&unit);
         return 1;
     }

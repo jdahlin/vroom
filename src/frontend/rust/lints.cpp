@@ -434,7 +434,7 @@ void Unit::lint(Lint lint, Location at, const char *format, ...)
             before.at.expansion == at.expansion)
             return;
     std::array<char, 1024> message{};
-    va_list arguments;
+    va_list arguments{};
     va_start(arguments, format);
     vsnprintf(message.data(), message.size(), format, arguments);
     va_end(arguments);

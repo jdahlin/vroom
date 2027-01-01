@@ -123,7 +123,7 @@ static void alloc_check_failure_add(vir::AllocChecker *c, uint32_t b,
                                     uint32_t i, const char *fmt, ...)
 {
     std::array<char, 300> t;
-    va_list ap;
+    va_list ap{};
 
     if (!c->in_worklist) {
         c->failed = true;

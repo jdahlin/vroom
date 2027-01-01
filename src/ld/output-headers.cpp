@@ -60,7 +60,7 @@ void section_name_table_build(ld::Context *ctx)
 void headers_write(ld::Context *ctx)
 {
     auto *eh = common::object_at<ld::ElfFileHeader>(ctx->output.image);
-    memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
+    memcpy(eh->e_ident.data(), "\177ELF\2\1\1", 7);
     if (ctx->options.relocatable) {
         eh->e_type = 1;
     } else if (ctx->options.shared || ctx->options.pie) {

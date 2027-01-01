@@ -76,7 +76,7 @@ static bool string_table_is_valid(const ld::Object *o, uint32_t k)
 VFORMAT(2, 3)
 static bool object_invalid(ld::Context *ctx, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
 
     if (ctx->inputs.quiet)
         return false;
@@ -283,7 +283,7 @@ void object_parse(void *arg, size_t i)
     }
     const auto *eh = common::object_at<const ld::ElfFileHeader>(o->file_bytes);
     if (o->size < sizeof(ld::ElfFileHeader) ||
-        memcmp(eh->e_ident, "\177ELF", 4) || eh->e_ident[4] != 2 ||
+        memcmp(eh->e_ident.data(), "\177ELF", 4) || eh->e_ident[4] != 2 ||
         eh->e_ident[5] != 1) {
         ld::error_report(ctx, "%s: not an ELF64 little-endian file", o->path);
         o->file_bytes = nullptr;

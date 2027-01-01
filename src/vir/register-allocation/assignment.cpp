@@ -403,7 +403,8 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
                 r = vir::alloc_register_get(a, i, c, 0, i);
         }
         if (r < 0 && !(ax.vfl[i] & vir::VirAllocFlagDead)) {
-            snprintf(a->out->error_message, sizeof(a->out->error_message),
+            snprintf(a->out->error_message.data(),
+                     sizeof(a->out->error_message),
                      "no register for the result of instruction %u (%s)", i,
                      vir::opcode_info(in->op).name);
             a->failed = true;

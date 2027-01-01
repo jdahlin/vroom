@@ -252,7 +252,7 @@ std::string_view Verification::keep(std::string_view text)
 void Verification::problem(Severity severity, uint32_t at, const char *format,
                            ...)
 {
-    va_list arguments, again;
+    va_list arguments{}, again{};
     va_start(arguments, format);
     va_copy(again, arguments);
     const int length = std::max(vsnprintf(nullptr, 0, format, arguments), 0);

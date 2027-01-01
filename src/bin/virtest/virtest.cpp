@@ -141,7 +141,7 @@ static size_t virtest_separator_find(const char *s, size_t n)
  * builder form, with a constant created inside a block, a nop, an unreachable block and an unused constant */
 static int virtest_selftest()
 {
-    static constexpr char want[] =
+    static constexpr std::string_view want =
         "func @f %s0 {\n"
         "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 9 nsw\n  v2:i64 = add "
         "v1, 5\n  v3:i32 = icmp.slt v2, 7\n"
@@ -236,8 +236,8 @@ static int virtest_selftest()
     if (ver.n)
         fwrite(ver.p, 1, ver.n, virtest_out);
     vir::print_function(&out, &u, &f);
-    VIRTEST_CHECK(out.n == sizeof(want) - 1 && !memcmp(out.p, want, out.n));
-    if (out.n != sizeof(want) - 1 || memcmp(out.p, want, out.n))
+    VIRTEST_CHECK(out.n == want.size() && !memcmp(out.p, want.data(), out.n));
+    if (out.n != want.size() || memcmp(out.p, want.data(), out.n))
         fprintf(virtest_out, "selftest: printed\n%.*s", static_cast<int>(out.n),
                 out.p);
     VIRTEST_CHECK(f.insns[1].b == 9 && f.insns[2].b == 5 && f.insns[3].b == 7);
@@ -295,57 +295,61 @@ static int virtest_selftest()
     /* The layout is a plan, including the entry guard; a reordered latch
 	 * alone would add a jump on every entry into a short loop. */
     {
-        uint32_t chase[4] = {0, 1, 2, 3}, order[4], position[4], rotation[4],
-                 path[4];
+        std::array<uint32_t, 4> chase = {0, 1, 2, 3};
+        std::array<uint32_t, 4> order;
+        std::array<uint32_t, 4> position;
+        std::array<uint32_t, 4> rotation;
+        std::array<uint32_t, 4> path;
         vir::Loop loop = {
             .head = 1, .end = 2, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
-        vir::layout_order(&f, &lp, chase, false, false, order, position,
-                          rotation);
+        vir::layout_order(&f, &lp, chase.data(), false, false, order.data(),
+                          position.data(), rotation.data());
         VIRTEST_CHECK(order[0] == 0 && order[1] == 1 && order[2] == 2 &&
                       order[3] == 3);
-        vir::layout_order(&f, &lp, chase, true, false, order, position,
-                          rotation);
+        vir::layout_order(&f, &lp, chase.data(), true, false, order.data(),
+                          position.data(), rotation.data());
         VIRTEST_CHECK(order[0] == 0 && order[1] == 2 && order[2] == 1 &&
                       order[3] == 3 && position[1] == 2);
         VIRTEST_CHECK(
             rotation[1] == 0 &&
-            vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 0, true));
+            vir::layout_duplicate(&f, &lp, rotation.data(), 0, 1, 2, 0, true));
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 2, 1, 1, 0, true));
+            !vir::layout_duplicate(&f, &lp, rotation.data(), 2, 1, 1, 0, true));
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 1, 1, 2, 0, true));
+            !vir::layout_duplicate(&f, &lp, rotation.data(), 1, 1, 2, 0, true));
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 8, true));
+            !vir::layout_duplicate(&f, &lp, rotation.data(), 0, 1, 2, 8, true));
         VIRTEST_CHECK(
-            vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0, true));
+            vir::layout_duplicate(&f, &lp, rotation.data(), 0, 3, 1, 0, true));
         f.blocks[1].flags |= vir::VirBlockFlagAddr;
-        vir::layout_order(&f, &lp, chase, true, false, order, position,
-                          rotation);
+        vir::layout_order(&f, &lp, chase.data(), true, false, order.data(),
+                          position.data(), rotation.data());
         VIRTEST_CHECK(order[1] == 1 && rotation[1] == vir::BLOCK_NONE);
         f.blocks[1].flags &= ~vir::VirBlockFlagAddr;
-        uint32_t soff[5] = {0, 1, 3, 4, 4},
-                 eidx[4] = {vir::BLOCK_NONE, vir::BLOCK_NONE, vir::BLOCK_NONE,
-                            vir::BLOCK_NONE},
-                 boff[10] = {0};
-        vir::AllocOut o = {
-            .block_offsets = boff, .edge_indices = eidx, .slot_offsets = soff};
-        vir::layout_chases_compute(&f, &o, chase, path);
+        std::array<uint32_t, 5> soff = {0, 1, 3, 4, 4};
+        std::array<uint32_t, 4> eidx = {vir::BLOCK_NONE, vir::BLOCK_NONE,
+                                        vir::BLOCK_NONE, vir::BLOCK_NONE};
+        std::array<uint32_t, 10> boff{};
+        vir::AllocOut o = {.block_offsets = boff.data(),
+                           .edge_indices = eidx.data(),
+                           .slot_offsets = soff.data()};
+        vir::layout_chases_compute(&f, &o, chase.data(), path.data());
         VIRTEST_CHECK(chase[0] == 0 && chase[1] == 1 && chase[2] == 1 &&
                       chase[3] == 3);
         uint32_t branch = f.blocks[2].first;
         f.insns[branch].a = 2;
-        vir::layout_chases_compute(&f, &o, chase, path);
+        vir::layout_chases_compute(&f, &o, chase.data(), path.data());
         VIRTEST_CHECK(chase[2] == 2);
         f.insns[branch].a = 1;
         boff[8] = boff[9] = 1;
-        vir::layout_chases_compute(&f, &o, chase, path);
+        vir::layout_chases_compute(&f, &o, chase.data(), path.data());
         VIRTEST_CHECK(chase[2] == 2);
         boff[8] = boff[9] = 0;
         vir::AllocEdge edge = {.count = 1};
         o.edge = &edge;
         eidx[3] = 0;
-        vir::layout_chases_compute(&f, &o, chase, path);
+        vir::layout_chases_compute(&f, &o, chase.data(), path.data());
         VIRTEST_CHECK(chase[2] == 2);
     }
     /* A loop's step goes in front of the header when a branch of the body skips to it, unless the
@@ -426,13 +430,15 @@ static int virtest_selftest()
     }
     /* ARM's dispatch-latch rule is shared too: one plain operation and br. */
     {
-        vir::Insn ins[3] = {
-            {.op = vir::Op::Add}, {.op = vir::Op::Br}, {.op = vir::Op::Ret}};
-        vir::Block blk[3] = {{.first = 2, .insn_count = 1},
-                             {.first = 0, .insn_count = 2},
-                             {.first = 2, .insn_count = 1}};
-        vir::Function g = {
-            .insns = ins, .insn_count = 3, .blocks = blk, .block_count = 3};
+        std::array<vir::Insn, 3> ins = {
+            {{.op = vir::Op::Add}, {.op = vir::Op::Br}, {.op = vir::Op::Ret}}};
+        std::array<vir::Block, 3> blk = {{{.first = 2, .insn_count = 1},
+                                          {.first = 0, .insn_count = 2},
+                                          {.first = 2, .insn_count = 1}}};
+        vir::Function g = {.insns = ins.data(),
+                           .insn_count = 3,
+                           .blocks = blk.data(),
+                           .block_count = 3};
         vir::Loops lp = {.loops = nullptr};
         std::array<uint32_t, 3> rotation = {vir::BLOCK_NONE, vir::BLOCK_NONE,
                                             vir::BLOCK_NONE};
@@ -463,19 +469,19 @@ static int virtest_selftest()
     }
     /* No-overflow widening is a shared proof, independent of hardware scales. */
     {
-        vir::Insn ins[4] = {
-            {.op = vir::Op::Iconst, .type = vir::Type::I32, .b = 1},
-            {.op = vir::Op::Param, .type = vir::Type::I32},
-            {.op = vir::Op::Shl,
-             .type = vir::Type::I32,
-             .flags = vir::VirInsnFlagNsw,
-             .a = 1,
-             .b = 0},
-            {.op = vir::Op::Ext,
-             .type = vir::Type::I64,
-             .flags = 2 | vir::VirInsnFlagMs,
-             .a = 2}};
-        vir::Function g = {.insns = ins, .insn_count = 4};
+        std::array<vir::Insn, 4> ins = {
+            {{.op = vir::Op::Iconst, .type = vir::Type::I32, .b = 1},
+             {.op = vir::Op::Param, .type = vir::Type::I32},
+             {.op = vir::Op::Shl,
+              .type = vir::Type::I32,
+              .flags = vir::VirInsnFlagNsw,
+              .a = 1,
+              .b = 0},
+             {.op = vir::Op::Ext,
+              .type = vir::Type::I64,
+              .flags = 2 | vir::VirInsnFlagMs,
+              .a = 2}}};
+        vir::Function g = {.insns = ins.data(), .insn_count = 4};
         unsigned shift = 99;
         VIRTEST_CHECK(vir::sign_extend_shift_match(&g, 2, &shift) &&
                       shift == 1);
@@ -496,7 +502,7 @@ static int virtest_selftest()
     /* vir_function_compact: an instruction a pass made a nop and the constant only it used are dropped, the rest keeps its
 	 * order and is renumbered (operands in a list too), the source location runs follow, the analyses stay valid */
     {
-        static constexpr char cwant[] =
+        static constexpr std::string_view cwant =
             "func @f %s0 {\n"
             "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add "
             "v0, 5\n  v2:i64 = add v1, 5\n  ret v2\n"
@@ -553,9 +559,9 @@ static int virtest_selftest()
             fwrite(ver.p, 1, ver.n, virtest_out);
         out.n = 0;
         vir::print_function(&out, &u, &f);
-        VIRTEST_CHECK(out.n >= sizeof(cwant) - 1 &&
-                      !memcmp((char *)out.p + out.n - (sizeof(cwant) - 1),
-                              cwant, sizeof(cwant) - 1));
+        VIRTEST_CHECK(out.n >= cwant.size() &&
+                      !memcmp((char *)out.p + out.n - (cwant.size()),
+                              cwant.data(), cwant.size()));
         VIRTEST_CHECK(vir::function_compact(&f) == 0);
         /* the registry's row, with the check of `keeps` */
         VIRTEST_CHECK(cp && cp->run &&
@@ -744,67 +750,67 @@ static void report_after(common::Buffer *dst, const char *pass,
 static constexpr int OptNoVerify = 1, OptBless = 2, OptSelftest = 3,
                      OptPasses = 4, OptEquiv = 5, OptEquivDump = 6,
                      OptRules = 7, OptLoops = 8, OptDump = 9, OptRun = 10;
-static constexpr common::CmdlibOption virtest_options[] = {
-    {.id = OptNoVerify,
-     .spelling = "--no-verify",
-     .metavar = nullptr,
-     .description = "Skip verification.",
-     .attached = false},
-    {.id = OptBless,
-     .spelling = "--bless",
-     .metavar = nullptr,
-     .description = "Update the expected output.",
-     .attached = false},
-    {.id = OptSelftest,
-     .spelling = "--selftest",
-     .metavar = nullptr,
-     .description = "Run the builder self-test.",
-     .attached = false},
-    {.id = OptPasses,
-     .spelling = "--passes",
-     .metavar = "A,B,...",
-     .description = "Run the listed passes.",
-     .attached = false},
-    {.id = OptEquiv,
-     .spelling = "--equiv",
-     .metavar = nullptr,
-     .description = "Run each function in the interpreter before and after "
-                    "the passes and compare (FILE...; --seeds N).",
-     .attached = false},
-    {.id = OptEquivDump,
-     .spelling = "--equiv-dump",
-     .metavar = nullptr,
-     .description = "The same from row to row of v++ -fvir-dump-after=all's "
-                    "output (FILE...; --seeds N).",
-     .attached = false},
-    {.id = OptDump,
-     .spelling = "--dump",
-     .metavar = nullptr,
-     .description = "Print each function of FILE... before and after each "
-                    "pass its file names, as such a dump.",
-     .attached = false},
-    {.id = OptLoops,
-     .spelling = "--loops",
-     .metavar = nullptr,
-     .description = "As --rules, small loops for the loop passes.",
-     .attached = false},
-    {.id = OptRules,
-     .spelling = "--rules",
-     .metavar = nullptr,
-     .description = "Print small functions that the simplifier's rules "
-                    "rewrite, before and after, as such a dump.",
-     .attached = false},
-    {.id = OptRun,
-     .spelling = "--run",
-     .metavar = nullptr,
-     .description = "Run each function in the interpreter and print its log "
-                    "(--args X,Y,... the argument pieces; --seed N).",
-     .attached = false},
-    {.id = 0,
-     .spelling = nullptr,
-     .metavar = nullptr,
-     .description = nullptr,
-     .attached = false}};
+static constexpr auto virtest_options = std::to_array<common::CmdlibOption>(
+    {{.id = OptNoVerify,
+      .spelling = "--no-verify",
+      .metavar = nullptr,
+      .description = "Skip verification.",
+      .attached = false},
+     {.id = OptBless,
+      .spelling = "--bless",
+      .metavar = nullptr,
+      .description = "Update the expected output.",
+      .attached = false},
+     {.id = OptSelftest,
+      .spelling = "--selftest",
+      .metavar = nullptr,
+      .description = "Run the builder self-test.",
+      .attached = false},
+     {.id = OptPasses,
+      .spelling = "--passes",
+      .metavar = "A,B,...",
+      .description = "Run the listed passes.",
+      .attached = false},
+     {.id = OptEquiv,
+      .spelling = "--equiv",
+      .metavar = nullptr,
+      .description = "Run each function in the interpreter before and after "
+                     "the passes and compare (FILE...; --seeds N).",
+      .attached = false},
+     {.id = OptEquivDump,
+      .spelling = "--equiv-dump",
+      .metavar = nullptr,
+      .description = "The same from row to row of v++ -fvir-dump-after=all's "
+                     "output (FILE...; --seeds N).",
+      .attached = false},
+     {.id = OptDump,
+      .spelling = "--dump",
+      .metavar = nullptr,
+      .description = "Print each function of FILE... before and after each "
+                     "pass its file names, as such a dump.",
+      .attached = false},
+     {.id = OptLoops,
+      .spelling = "--loops",
+      .metavar = nullptr,
+      .description = "As --rules, small loops for the loop passes.",
+      .attached = false},
+     {.id = OptRules,
+      .spelling = "--rules",
+      .metavar = nullptr,
+      .description = "Print small functions that the simplifier's rules "
+                     "rewrite, before and after, as such a dump.",
+      .attached = false},
+     {.id = OptRun,
+      .spelling = "--run",
+      .metavar = nullptr,
+      .description = "Run each function in the interpreter and print its log "
+                     "(--args X,Y,... the argument pieces; --seed N).",
+      .attached = false},
+     {.id = 0,
+      .spelling = nullptr,
+      .metavar = nullptr,
+      .description = nullptr,
+      .attached = false}});
 
 namespace
 {
@@ -1375,7 +1381,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     vir::unit_init(&u);
     if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
         fprintf(virtest_out, "%s:%u:%u: %s\n", path, err.line, err.col,
-                err.message);
+                err.message.data());
         k->failed++;
         vir::unit_free(&u);
         free(src);
@@ -1420,7 +1426,7 @@ void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
     vir::unit_init(&u);
     if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
         fprintf(virtest_out, "%s:%u:%u: %s\n", path, err.line, err.col,
-                err.message);
+                err.message.data());
         k->failed++;
         vir::unit_free(&u);
         free(unchanged);
@@ -1647,7 +1653,7 @@ bool chain_run(Chain *c, const char *pass, const char *text, size_t length,
     vir::unit_init(&u);
     if (!vir::parse(&u, text, length, &err)) {
         fprintf(virtest_out, "@%s: after %s: %u:%u: %s\n", c->name.data(), pass,
-                err.line, err.col, err.message);
+                err.line, err.col, err.message.data());
         ok = false;
     }
     if (ok && u.functions.size() != 1) {
@@ -1876,7 +1882,7 @@ int virtest_interpret(int argc, char **argv, int i)
             vir::unit_init(&u);
             if (!vir::parse(&u, src, virtest_separator_find(src, n), &err)) {
                 fprintf(virtest_out, "%s:%u:%u: %s\n", argv[i], err.line,
-                        err.col, err.message);
+                        err.col, err.message.data());
                 vir::unit_free(&u);
                 free(src);
                 return 1;
@@ -2056,7 +2062,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     virtest_err = err_stream;
     if (common::cmdlib_wants_help(argc, argv)) {
         port::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
-                                virtest_options);
+                                virtest_options.data());
         return 0;
     }
 
@@ -2087,8 +2093,8 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     std::array<vir::RunReport, MAX_RUNS> equiv_reports{};
 
     for (int i = 1; i < argc; i++) {
-        int option =
-            common::cmdlib_match(virtest_options, argc - i, argv + i, nullptr);
+        int option = common::cmdlib_match(virtest_options.data(), argc - i,
+                                          argv + i, nullptr);
         if (option == OptNoVerify)
             verify = false;
         else if (option == OptBless)
@@ -2186,7 +2192,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     vir::unit_init(&u);
     if (!vir::parse(&u, src, sep, &err)) {
         common::buffer_format_append(&ver, "%s:%u:%u: %s\n", path, err.line,
-                                     err.col, err.message);
+                                     err.col, err.message.data());
         goto done;
     }
     /* (every test goes through the binary form too: what is printed below was read from it) */
@@ -2311,7 +2317,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     if (!vir::parse(&u2, out.p, out.n, &err)) {
         common::buffer_format_append(
             &ver, "%s: the printed text does not parse: %u:%u: %s\n", path,
-            err.line, err.col, err.message);
+            err.line, err.col, err.message.data());
         common::buffer_append(&ver, out.p, out.n);
         vir::unit_free(&u2);
         goto done;

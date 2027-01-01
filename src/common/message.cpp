@@ -12,7 +12,7 @@ void message_give(const MessageSink &sink, Message message, const char *format,
                   va_list arguments)
 {
     std::array<char, 1024> small;
-    va_list again;
+    va_list again{};
     va_copy(again, arguments);
     const int wanted = vsnprintf(small.data(), small.size(), format, arguments);
     auto length = static_cast<size_t>(wanted < 0 ? 0 : wanted);

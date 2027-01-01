@@ -183,13 +183,13 @@ template <class Place>
 static void parse_error_at(vir::ParseState *p, const Place *at, const char *fmt,
                            ...)
 {
-    va_list ap;
+    va_list ap{};
 
     p->error_record->line = at->line;
     p->error_record->col = at->column;
     va_start(ap, fmt);
-    vsnprintf(p->error_record->message, sizeof(p->error_record->message), fmt,
-              ap);
+    vsnprintf(p->error_record->message.data(), sizeof(p->error_record->message),
+              fmt, ap);
     va_end(ap);
     longjmp(p->join_block, 1);
 }
@@ -281,7 +281,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                     if (q >= end || *q < '0' || *q > '9') {
                         p->error_record->line = t.line,
                         p->error_record->col = t.column;
-                        snprintf(p->error_record->message,
+                        snprintf(p->error_record->message.data(),
                                  sizeof(p->error_record->message),
                                  "malformed hexadecimal float");
                         longjmp(p->join_block, 1);
@@ -314,9 +314,10 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                 (c < end && (vir::parse_character_is_identifier_start(*c) ||
                              (*c >= '0' && *c <= '9')))) {
                 p->error_record->line = t.line, p->error_record->col = t.column;
-                snprintf(
-                    p->error_record->message, sizeof(p->error_record->message),
-                    ovf ? "integer constant too large" : "malformed number");
+                snprintf(p->error_record->message.data(),
+                         sizeof(p->error_record->message),
+                         ovf ? "integer constant too large"
+                             : "malformed number");
                 longjmp(p->join_block, 1);
             }
             t.value = v;
@@ -330,7 +331,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                 if (c >= end || *c == '\n') {
                     p->error_record->line = t.line,
                     p->error_record->col = t.column;
-                    snprintf(p->error_record->message,
+                    snprintf(p->error_record->message.data(),
                              sizeof(p->error_record->message),
                              "unterminated string");
                     longjmp(p->join_block, 1);
@@ -388,7 +389,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                         p->error_record->line = line,
                         p->error_record->col =
                             static_cast<uint32_t>(c - ls) + 1;
-                        snprintf(p->error_record->message,
+                        snprintf(p->error_record->message.data(),
                                  sizeof(p->error_record->message),
                                  "\\x without digits");
                         longjmp(p->join_block, 1);
@@ -407,7 +408,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                     } else {
                         p->error_record->line = line,
                         p->error_record->col = static_cast<uint32_t>(c - ls);
-                        snprintf(p->error_record->message,
+                        snprintf(p->error_record->message.data(),
                                  sizeof(p->error_record->message),
                                  "unknown escape sequence");
                         longjmp(p->join_block, 1);
@@ -435,7 +436,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                 c++;
             if (c == t.string) {
                 p->error_record->line = t.line, p->error_record->col = t.column;
-                snprintf(p->error_record->message,
+                snprintf(p->error_record->message.data(),
                          sizeof(p->error_record->message),
                          "a name is expected after `%c`", t.string[-1]);
                 longjmp(p->join_block, 1);
@@ -459,7 +460,8 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
         } else {
             p->error_record->line = t.line;
             p->error_record->col = t.column;
-            snprintf(p->error_record->message, sizeof(p->error_record->message),
+            snprintf(p->error_record->message.data(),
+                     sizeof(p->error_record->message),
                      "unexpected character 0x%02x",
                      static_cast<unsigned char>(*c));
             longjmp(p->join_block, 1);
@@ -1269,11 +1271,12 @@ static bool parse_form_has_low_bit_fields(uint32_t form)
 static void parse_flags(vir::ParseState *p, vir::Insn *in)
 {
     const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
-    static const struct {
+    struct Row {
         const char *n;
         uint32_t bit;
         bool low;
-    } F[] = {
+    };
+    static const auto F = std::to_array<Row>({
         {.n = "nsw", .bit = vir::VirInsnFlagNsw, .low = true},
         {.n = "nuw", .bit = vir::VirInsnFlagNuw, .low = true},
         {.n = "exact", .bit = vir::VirInsnFlagExact, .low = true},
@@ -1299,7 +1302,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
         {.n = "contracted", .bit = vir::VirInsnFlagContracted, .low = true},
-    };
+    });
     int nalign = 0;
 
     for (;;) {
@@ -1346,9 +1349,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         if (in->op == vir::Op::Barrier) {
             bool kind = false;
 
-            for (uint32_t k = 1; k < sizeof vir::barrier_kind_names /
-                                         sizeof *vir::barrier_kind_names;
-                 k++)
+            for (uint32_t k = 1; k < vir::barrier_kind_names.size(); k++)
                 if (vir::parse_token_is_identifier(
                         t, vir::barrier_kind_names[k])) {
                     in->flags = static_cast<uint16_t>(k);

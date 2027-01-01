@@ -49,10 +49,11 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             break;
         }
     if (mn[0] == 'f') {
-        static const struct {
+        struct Row {
             const char *n;
             uint8_t op, d;
-        } fm[] = {
+        };
+        static const auto fm = std::to_array<Row>({
             {.n = "fldt", .op = 0xdb, .d = 5},
             {.n = "fstpt", .op = 0xdb, .d = 7},
             {.n = "fldl", .op = 0xdd, .d = 0},
@@ -84,7 +85,7 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "fdivl", .op = 0xdc, .d = 6},
             {.n = "fnstsw", .op = 0xdd, .d = 7},
             {.n = "fnstsww", .op = 0xdd, .d = 7},
-        };
+        });
 
         if (nops == 1 && as::x64_is_general(&o[0], 2) && o[0].reg == 0 &&
             (!strcmp(mn, "fnstsw") || !strcmp(mn, "fnstsww")))
@@ -156,17 +157,18 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             {
                 /* faddp %st, %st(i) ... (AT&T keeps the swapped fsub/fdiv names) */
-                static const struct {
+                struct Row {
                     const char *n;
                     uint8_t op, base;
-                } fp2[] = {
+                };
+                static const auto fp2 = std::to_array<Row>({
                     {.n = "faddp", .op = 0xde, .base = 0xc0},
                     {.n = "fmulp", .op = 0xde, .base = 0xc8},
                     {.n = "fsubp", .op = 0xde, .base = 0xe0},
                     {.n = "fsubrp", .op = 0xde, .base = 0xe8},
                     {.n = "fdivp", .op = 0xde, .base = 0xf0},
                     {.n = "fdivrp", .op = 0xde, .base = 0xf8},
-                };
+                });
 
                 for (auto entry : fp2)
                     if (!strcmp(mn, entry.n))
@@ -217,10 +219,11 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                                     o[0].reg);
         }
         {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t op, d;
-            } im[] = {
+            };
+            static const auto im = std::to_array<Row>({
                 {.n = "fiaddl", .op = 0xda, .d = 0},
                 {.n = "fimull", .op = 0xda, .d = 1},
                 {.n = "fisubl", .op = 0xda, .d = 4},
@@ -253,7 +256,7 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "fisttps", .op = 0xdf, .d = 1},
                 {.n = "fnstenv", .op = 0xd9, .d = 6},
                 {.n = "fldenv", .op = 0xd9, .d = 4},
-            };
+            });
 
             if (nops == 1 && o[0].kind != as::XkReg) {
                 if (o[0].kind == as::XkExpr)
@@ -264,10 +267,11 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
             }
         }
         if (!strncmp(mn, "fcmov", 5) && nops == 2 && !o[1].reg) {
-            static const struct {
+            struct Row {
                 const char *n;
                 uint8_t op, base;
-            } cm[] = {
+            };
+            static const auto cm = std::to_array<Row>({
                 {.n = "b", .op = 0xda, .base = 0xc0},
                 {.n = "e", .op = 0xda, .base = 0xc8},
                 {.n = "be", .op = 0xda, .base = 0xd0},
@@ -276,7 +280,7 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "ne", .op = 0xdb, .base = 0xc8},
                 {.n = "nbe", .op = 0xdb, .base = 0xd0},
                 {.n = "nu", .op = 0xdb, .base = 0xd8},
-            };
+            });
 
             for (auto entry : cm)
                 if (!strcmp(mn + 5, entry.n))

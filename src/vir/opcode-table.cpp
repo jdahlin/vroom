@@ -2,6 +2,7 @@
  * opcode-table.cpp: what goes with the opcode table (include/vir/opcode-table.h): the names of
  * types and condition codes, lookup by name, and the operand types the table implies.
  */
+#include <array>
 #include "vir-internal.h"
 
 namespace vir
@@ -18,13 +19,13 @@ static_assert((vir::opcode_info(vir::Op::Fadd).flags_mask &
 static_assert(vir::opcode_info(vir::Op::Ret).effects & vir::VirEffectT);
 static_assert(vir::opcode_info(vir::Op::TargetFirst).name == nullptr);
 
-const char *const type_names[vir::type_count] = {
+const std::array<const char *, vir::type_count> type_names = {
     "void",  "i32",   "i64",   "f32",   "f64",   "ptr",   "multi",    "f32x4",
     "i32x4", "f64x2", "i64x2", "i16x8", "i64x4", "i64x8", "externref"};
-const char *const integer_condition_names[10] = {
+const std::array<const char *, 10> integer_condition_names = {
     "eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"};
-const char *const float_condition_names[8] = {"oeq", "une", "olt", "ole",
-                                              "ogt", "oge", "uno", "one"};
+const std::array<const char *, 8> float_condition_names = {
+    "oeq", "une", "olt", "ole", "ogt", "oge", "uno", "one"};
 
 const vir::OpcodeInfo *opcode_find(const char *s, size_t n)
 {

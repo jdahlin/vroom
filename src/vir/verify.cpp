@@ -38,7 +38,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
                         uint32_t ins, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     std::array<char, 300> t;
 
     if (v->error_count++ >= v->error_maximum || !v->output)

@@ -23,7 +23,7 @@ namespace common
 VUSE uint64_t digest_xxh3(const void *data, size_t len);
 void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen);
 void digest_md5(const void *data, size_t len, std::array<uint8_t, 16> &out);
-void digest_sha256(const void *data, size_t len, uint8_t out[32]);
+void digest_sha256(const void *data, size_t len, uint8_t *out);
 
 } // namespace common
 #endif

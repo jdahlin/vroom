@@ -7,6 +7,7 @@
  */
 #ifndef VCC_PLATFORM_WIN_COFF_FORMAT_H
 #define VCC_PLATFORM_WIN_COFF_FORMAT_H
+#include <array>
 #include <stdint.h>
 #include <string.h>
 #include "common/bytes.h"
@@ -122,8 +123,8 @@ namespace obj
 
 /* a COFF section header, decoded */
 struct CoffSectionHeader {
-    char name
-        [9]; /* the 8 bytes, NUL-terminated (a /N long name is resolved by the reader) */
+    std::array<char, 9>
+        name; /* the 8 bytes, NUL-terminated (a /N long name is resolved by the reader) */
     uint32_t virtual_size, virtual_address, size_of_raw_data,
         pointer_to_raw_data;
     uint32_t pointer_to_relocations, pointer_to_linenumbers;

@@ -34,12 +34,13 @@ namespace vir
 /* The thread's reservations (22.2), made once; nothing is cleared per function
  * (22.3). */
 struct Context {
-    vir::Insn *insns[2]{}; /* source and destination of a copying sweep */
+    std::array<vir::Insn *, 2>
+        insns{}; /* source and destination of a copying sweep */
     int current{};
-    vir::Block *blocks[2]{};
+    std::array<vir::Block *, 2> blocks{};
     vir::Slot *slots{};
     uint32_t *extra_words{}, *scratch{}, *auxiliary{};
-    vir::Location *locations[2]{};
+    std::array<vir::Location *, 2> locations{};
     int block_current{}, location_current{};
     std::array<vir::DebugValue *, 2> debug_values{};
     int debug_value_current{};
@@ -57,7 +58,7 @@ struct Context {
        the stale analysis it found, or null */
     bool check_analyses{};
     const char *stale_analysis{};
-    uint32_t *bs[12]{}; /* per block scratch (dominators, canon) */
+    std::array<uint32_t *, 12> bs{}; /* per block scratch (dominators, canon) */
     uint32_t *sc{}; /* successor lists (CSR) built by vir_cfg_build's users */
     vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
 };

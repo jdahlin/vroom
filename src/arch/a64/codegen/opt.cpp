@@ -2237,7 +2237,9 @@ static void fbswap(CodegenContext *e, uint32_t k)
 {
     A64Record *in = e->records, *i = &in[k];
     std::array<Fbyte, FB_MAX> b;
-    uint32_t ch[FB_CHAIN], first = k, lastld = 0;
+    std::array<uint32_t, FB_CHAIN> ch;
+    uint32_t first = k;
+    uint32_t lastld = 0;
     int nb = 0, nch = 0, n = 0, lg = 0, w = i->size ? 64 : 32;
     int64_t lo = INT64_MAX;
     bool le = true, be = true;
@@ -2246,8 +2248,8 @@ static void fbswap(CodegenContext *e, uint32_t k)
     if (i->opcode != A64OpOrr || i->condition || i->rd >= 29 ||
         i->rn == i->rm || i->rn >= 31 || i->rm >= 31)
         return;
-    if (!fbytes(e, k, i->rn, 0, i->size, b.data(), &nb, ch, &nch) ||
-        !fbytes(e, k, i->rm, i->shift, i->size, b.data(), &nb, ch, &nch))
+    if (!fbytes(e, k, i->rn, 0, i->size, b.data(), &nb, ch.data(), &nch) ||
+        !fbytes(e, k, i->rm, i->shift, i->size, b.data(), &nb, ch.data(), &nch))
         return;
     n = nb;
     if (n != 2 && n != 4 && n != 8)
@@ -2308,8 +2310,8 @@ static void fbswap(CodegenContext *e, uint32_t k)
             (j < lastld && (opt_scratch.ww[j] & register_bit(b[0].base))))
             return;
     }
-    for (auto entry :
-         common::vspan(ch, nch)) /* (a chain load writing the base: the last) */
+    for (auto entry : common::vspan(
+             ch.data(), nch)) /* (a chain load writing the base: the last) */
         if (entry < lastld && in[entry].rd == b[0].base)
             return;
     int rd = i->rd, base = b[0].base, sz = i->size;
@@ -2321,12 +2323,13 @@ static void fbswap(CodegenContext *e, uint32_t k)
 
     if (!le && sgn) {
         for (int q = 0; q < nch && !na; q++)
-            if (ch[static_cast<size_t>(q)] > first && ch[q] < k)
+            if (ch[static_cast<size_t>(q)] > first &&
+                ch[static_cast<size_t>(q)] < k)
                 at[0] = ch[static_cast<size_t>(q)], na = 1;
         if (!na)
             return; /* (cannot happen) */
     }
-    for (auto entry : common::vspan(ch, nch)) {
+    for (auto entry : common::vspan(ch.data(), nch)) {
         in[entry].opcode = DELETED;
         opt_scratch.rr[entry] = opt_scratch.ww[entry] = 0;
     }

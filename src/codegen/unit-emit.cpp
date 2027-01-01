@@ -76,7 +76,7 @@ void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
                                ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     VLOCK(e->unit->diagnostic_mutex);
     va_start(ap, fmt);
@@ -89,7 +89,7 @@ VFORMAT(3, 4)
 void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     /* (the walk goes on, as clang's, to report the function's other errors;
        the unit's error count keeps its object from being written) */
@@ -108,7 +108,7 @@ VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
                                     const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     if (e->vir_try &&
         !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
@@ -560,7 +560,7 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 VFORMAT(2, 3)
 void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     diag::report_placeless_va(pp::diagnostics(c->p), fmt, ap);
@@ -656,7 +656,7 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
         codegen_assembler_error_report(c, "assembler: %s",
                                        as::is_failed(context.assembler)
                                            ? as::message_get(context.assembler)
-                                           : context.object->err);
+                                           : context.object->err.data());
         return -1;
     }
     return 0;
@@ -786,8 +786,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     double t0 = port::clock_seconds(), t1 = 0.0, t2 = 0.0;
     common::Buffer hdr = {};
     int errors = 0;
-    port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
-                    *xr[64];
+    port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool);
+    std::array<port::JobRegion *, 64> xr;
 
     memset(static_cast<void *>(&unit), 0, sizeof(unit));
     static std::atomic<uint64_t> codegen_round_serial;
@@ -964,7 +964,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     for (int i = 0; i < nthr; i++)
         codegen_context_init(
             &ctx[i], &unit,
-            xr[i] = port::job_region_pool_take(&codegen_context_pool));
+            xr[static_cast<size_t>(i)] =
+                port::job_region_pool_take(&codegen_context_pool));
     /* the drain loop on nthr slots, slot i with ctx[i], on the shared pool
 	 * (port/task.cpp): helpers are idle pool threads only, under the process'
 	 * budget, so inside a full v++ --batch the slots run here one after
@@ -1370,7 +1371,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         rp_print(&unit);
     port::job_region_release(&er[12], hdr.n);
     for (int i = 0; i < nthr; i++)
-        ecx_free(&ctx[i], xr[i]);
+        ecx_free(&ctx[i], xr[static_cast<size_t>(i)]);
     free(ctx);
     errors = unit.errors;
     if (unit.internal_error)

@@ -93,7 +93,7 @@ int guess_judge(const Guess &guess)
     vir::unit_init(&unit);
     if (!vir::parse(&unit, text.data(), static_cast<size_t>(length), &error)) {
         printf("selftest: %s: %u:%u: %s\n", guess.name, error.line, error.col,
-               error.message);
+               error.message.data());
         vir::unit_free(&unit);
         return 1;
     }

@@ -167,7 +167,7 @@ static bool virbuild_pass_shift_counts(CodegenContext *e)
 
 /* one row per step of the pipeline, in its order; the file is the pass's.
    Not constexpr: the rows on VIR look their pass up (pass_find) at start-up. */
-static const VirbuildPass virbuild_passes[] = {
+static const auto virbuild_passes = std::to_array<VirbuildPass>({
     /* name                 run                    flags, vir (the registry entry of a VIR pass's row: none yet) */
     {.name = "canon",
      .run = virbuild_pass_canon,
@@ -1105,17 +1105,15 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("cold-blocks", 11)}, /* vir/pass/cold-blocks.cpp */
-};
-#define VIRBUILD_PASS_COUNT                                                    \
-    ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
-static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <
-                  VirbuildRowSet::ROWS,
+});
+#define VIRBUILD_PASS_COUNT ((uint32_t)(virbuild_passes.size()))
+static_assert(virbuild_passes.size() < VirbuildRowSet::ROWS,
               "VirbuildRowSet keeps a bit per row");
 
 const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;
-    return virbuild_passes;
+    return virbuild_passes.data();
 }
 
 void vir_passes_in_order(common::vector<const vir::PassInfo *> *order)
@@ -1137,18 +1135,18 @@ static port::Once virbuild_pass_read_cost_once = PORT_ONCE_INIT;
 static VNORETURN void virbuild_pass_switch_error(const char *what,
                                                  const char *s, size_t n)
 {
-    char msg[1024];
+    std::array<char, 1024> msg;
     auto k = static_cast<size_t>(
-        snprintf(msg, sizeof msg, "-fvir-passes: %s %.*s (passes:", what,
+        snprintf(msg.data(), sizeof msg, "-fvir-passes: %s %.*s (passes:", what,
                  static_cast<int>(n), s));
 
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT && k < sizeof msg; i++)
         k += static_cast<size_t>(snprintf(
-            msg + k, sizeof msg - k, " %s%s", virbuild_passes[i].name,
+            msg.data() + k, sizeof msg - k, " %s%s", virbuild_passes[i].name,
             virbuild_passes[i].flags & VirbuildPassFlagRequired ? "*" : ""));
     if (k < sizeof msg)
-        snprintf(msg + k, sizeof msg - k, "; * required)");
-    common::job_fail(msg);
+        snprintf(msg.data() + k, sizeof msg - k, "; * required)");
+    common::job_fail(msg.data());
 }
 
 static uint32_t virbuild_pass_switch_find(const char *s, size_t n)
@@ -1220,7 +1218,7 @@ void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
                                const char *dump_after)
 {
     VirbuildRowSet req = {}, only = {}, plus = {}, off = {};
-    char msg[200];
+    std::array<char, 200> msg;
 
     *w = VCC_LITERAL(VirbuildPassSwitch, 0);
 
@@ -1277,10 +1275,10 @@ void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
         size_t n = strlen(pass.vir->name);
         if (strncmp(pass.vir->name, pass.name, n) ||
             (pass.name[n] && pass.name[n] != '-')) {
-            snprintf(msg, sizeof msg,
+            snprintf(msg.data(), sizeof msg,
                      "the VIR builder's row %s runs the VIR pass %s", pass.name,
                      pass.vir->name);
-            VBUG(msg);
+            VBUG(msg.data());
         }
     }
     /* (the rows off by default alone do not take the instrumented path: virbuild_function_emit skips them) */
@@ -1408,7 +1406,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
     }
     if (ctx.changes && e->unit->vir_statistics)
-        vir_count_changes(e->unit, static_cast<uint32_t>(p - virbuild_passes),
+        vir_count_changes(e->unit,
+                          static_cast<uint32_t>(p - virbuild_passes.data()),
                           ctx.changes);
     return changed;
 }
@@ -1698,7 +1697,8 @@ bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
     } else if (check && e->unit->vir_statistics)
         virbuild_pass_count_add(e->unit, i, false, false, 0, true);
     if (check) {
-        char msg[200], nm[130];
+        std::array<char, 200> msg;
+        std::array<char, 130> nm;
         const char *bad = nullptr;
 
         common::Buffer b = {.p = nullptr};
@@ -1713,17 +1713,19 @@ bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
         } else {
             selected_2 = "";
         }
-        snprintf(msg, sizeof msg, "%u verifier failures, the first: %.*s", nerr,
+        snprintf(msg.data(), sizeof msg,
+                 "%u verifier failures, the first: %.*s", nerr,
                  static_cast<int>(k), selected_2);
         free(b.p);
         if (nerr) {
-            bad = msg;
+            bad = msg.data();
         } else {
             bad = nullptr;
         }
         if (bad) {
             fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n",
-                    p->name, virbuild_function_name(e, nm, sizeof nm), bad);
+                    p->name, virbuild_function_name(e, nm.data(), sizeof nm),
+                    bad);
             virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
         }
     }

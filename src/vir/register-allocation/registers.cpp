@@ -523,12 +523,14 @@ void alloc_clobbers_apply(vir::Allocator *a, const vir::RegisterConstraint *fx,
         lock[1] | fixm[1] | fx->clobbered[1] | fx->edge_clobbered[1]};
 
     for (int c = 0; c < 2; c++) {
-        uint64_t m =
-            (fx->clobbered[c] | fx->edge_clobbered[c]) & a->registers->alloc[c];
+        uint64_t m = (fx->clobbered[static_cast<size_t>(c)] |
+                      fx->edge_clobbered[static_cast<size_t>(c)]) &
+                     a->registers->alloc[static_cast<size_t>(c)];
 
         /* An explicit clobber also overwrites the caller's incoming value
 		 * when this function has never allocated the register itself. */
-        a->used_callee[static_cast<size_t>(c)] |= m & a->registers->callee[c];
+        a->used_callee[static_cast<size_t>(c)] |=
+            m & a->registers->callee[static_cast<size_t>(c)];
         while (m) {
             uint32_t r = vir::register_make(c, vir::alloc_mask_lowest_bit(m));
 

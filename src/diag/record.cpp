@@ -167,7 +167,7 @@ diag::Record *record_begin(diag::Engine *engine, int level, uint32_t loc,
                            const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
     diag::Record *d = nullptr;
 
     va_start(ap, fmt);
@@ -248,7 +248,7 @@ void record_help_set(diag::Engine *engine, diag::Record *d, const char *fmt,
                      ...)
 {
     std::array<char, 512> buf;
-    va_list ap;
+    va_list ap{};
     int n = 0;
 
     va_start(ap, fmt);
@@ -328,7 +328,7 @@ diag::Record *record_note_add(diag::Engine *engine, diag::Record *d,
                               uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
     diag::Record *k = nullptr;
 
     va_start(ap, fmt);

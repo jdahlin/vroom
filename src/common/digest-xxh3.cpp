@@ -38,7 +38,7 @@ constexpr auto P64_5 = 0x27D4EB2F165667C5ULL;
 constexpr auto PMX1 = 0x165667919E3779F9ULL;
 constexpr auto PMX2 = 0x9FB21C651E98DF25ULL;
 
-static constexpr uint8_t kSecret[192] = {
+static constexpr std::array<uint8_t, 192> kSecret = {
     0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c,
     0xf7, 0x21, 0xad, 0x1c, 0xde, 0xd4, 0x6d, 0xe9, 0x83, 0x90, 0x97, 0xdb,
     0x72, 0x40, 0xa4, 0xa4, 0xb7, 0xb3, 0x67, 0x1f, 0xcb, 0x79, 0xe6, 0x4e,
@@ -99,7 +99,7 @@ static inline void acc512(uint64_t *acc, const uint8_t *in, const uint8_t *s)
 
 uint64_t digest_xxh3(const void *data, size_t len)
 {
-    const uint8_t *in = static_cast<const uint8_t *>(data), *s = kSecret;
+    const uint8_t *in = static_cast<const uint8_t *>(data), *s = kSecret.data();
     if (len <= 16) {
         if (len > 8) {
             uint64_t lo = rd64(in) ^ (rd64(s + 24) ^ rd64(s + 32));

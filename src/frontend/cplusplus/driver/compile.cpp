@@ -192,11 +192,11 @@ static void compile_predefines(const CompileOptions *o, PreprocessorOptions &pp)
         const char *next = end;
         if (eol)
             next = eol + 1;
-        static constexpr char define[] = "#define ";
-        const char *name = s + sizeof define - 1;
+        static constexpr std::string_view define = "#define ";
+        const char *name = s + define.size();
         bool own =
             s < builtin_end && name < next &&
-            !memcmp(s, define, sizeof define - 1) &&
+            !memcmp(s, define.data(), define.size()) &&
             (!strncmp(name, "__STDC", 6) || !strncmp(name, "__cplusplus ", 12));
         /* the driver's built-in macros in "<built-in>", the command
            line's -D, -U and -include in "<command line>", as clang

@@ -99,15 +99,15 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with
        it (the token stream's identifiers are the preprocessor's plus 1) */
-    static constexpr char va_list_name[] = "__builtin_va_list";
+    static constexpr std::string_view va_list_name = "__builtin_va_list";
     /* (each imported module unit's text starts with them too) */
     DeclaredNames::ReadModule own = names.reading();
     names.read({.module = own.module, .exporting = true});
-    names.declare_in(
-        DeclaredNames::global_namespace,
-        tokens.files.identifiers.intern(va_list_name, sizeof va_list_name - 1) +
-            1,
-        NameKind::TypeName);
+    names.declare_in(DeclaredNames::global_namespace,
+                     tokens.files.identifiers.intern(va_list_name.data(),
+                                                     va_list_name.size()) +
+                         1,
+                     NameKind::TypeName);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
     static const auto int128_names =

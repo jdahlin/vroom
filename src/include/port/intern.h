@@ -12,6 +12,7 @@
  * frontend/lex/keywords.h), in order, so the preprocessor and parser can switch
  * on them.
  */
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -67,12 +68,13 @@ namespace port
 inline constexpr unsigned VINTERN_ID_BITS = 23;
 
 inline constexpr auto VINTERN_CACHE_BITS = 11;
+struct InternCacheEntry {
+    uint64_t w0, w1;
+    uint32_t _hash, id;
+    uint64_t _pad;
+};
 struct InternCache {
-    struct {
-        uint64_t w0, w1;
-        uint32_t _hash, id;
-        uint64_t _pad;
-    } e[1u << VINTERN_CACHE_BITS];
+    std::array<InternCacheEntry, 1u << VINTERN_CACHE_BITS> e;
 };
 
 port::InternCache *intern_local();
@@ -87,7 +89,7 @@ extern unsigned long vlex_stat[512];
 #endif
 
 /* vintern_wmask[len]: the bytes of the first 16 kept for len <= 16 */
-extern const uint64_t intern_wmask[17][2];
+extern const std::array<std::array<uint64_t, 2>, 17> intern_wmask;
 
 /* vintern_words for len <= 16: two loads and a mask from a table */
 inline VALWAYS_INLINE void intern_words16(const char *s, size_t len,

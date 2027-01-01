@@ -13,7 +13,7 @@ namespace ld
  */
 
 struct PeOutSymbol {
-    uint8_t raw[CoffSymbolSize];
+    std::array<uint8_t, CoffSymbolSize> raw;
     int32_t str;
 };
 static common::vector<PeOutSymbol> pe_out_symbols;
@@ -142,7 +142,7 @@ static void pe_symbol_emit(ld::PeSymbol *d)
     PeOutSymbol o{};
     memset(&o, 0, sizeof o);
     o.str = -1;
-    uint8_t *p = o.raw;
+    uint8_t *p = o.raw.data();
     if (d->kind == ld::PeSymAbsolute) {
         common::vbytes_store_u32(p + 8, static_cast<uint32_t>(d->value));
         common::vbytes_store_u16(p + 12,
@@ -213,7 +213,7 @@ static void pe_symbol_table()
             pe_output->strtab_offset = pe_strings[pe_output->str].offset;
     for (auto &pe_out_symbol : pe_out_symbols)
         if (pe_out_symbol.str >= 0)
-            common::vbytes_store_u32(pe_out_symbol.raw + 4,
+            common::vbytes_store_u32(pe_out_symbol.raw.data() + 4,
                                      pe_strings[pe_out_symbol.str].offset);
     if (pe_out_symbols.empty() && !pe_strtab_size)
         return;
@@ -651,13 +651,13 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
 
 /* ---------------- headers ---------------- */
 
-static constexpr uint8_t pe_dos_program[] = {
+static constexpr auto pe_dos_program = std::to_array<uint8_t>({
     0x0e, 0x1f, 0xba, 0x0e, 0x00, 0xb4, 0x09, 0xcd, 0x21, 0xb8, 0x01, 0x4c,
     0xcd, 0x21, 0x54, 0x68, 0x69, 0x73, 0x20, 0x70, 0x72, 0x6f, 0x67, 0x72,
     0x61, 0x6d, 0x20, 0x63, 0x61, 0x6e, 0x6e, 0x6f, 0x74, 0x20, 0x62, 0x65,
     0x20, 0x72, 0x75, 0x6e, 0x20, 0x69, 0x6e, 0x20, 0x44, 0x4f, 0x53, 0x20,
     0x6d, 0x6f, 0x64, 0x65, 0x2e, 0x24, 0x00, 0x00,
-};
+});
 
 static uint32_t pe_size_of_initialized_data()
 {
@@ -688,7 +688,7 @@ static void pe_headers_write(uint8_t *img)
     common::vbytes_store_u16(img + 8, PeDosHeaderSize / 16);
     common::vbytes_store_u16(img + 24, PeDosHeaderSize);
     common::vbytes_store_u32(img + 60, stub);
-    memcpy(img + PeDosHeaderSize, pe_dos_program, sizeof pe_dos_program);
+    memcpy(img + PeDosHeaderSize, pe_dos_program.data(), sizeof pe_dos_program);
     uint8_t *p = img + stub;
     memcpy(p, "PE\0\0", 4);
     uint8_t *coff = p + 4;
@@ -804,15 +804,15 @@ static void pe_headers_write(uint8_t *img)
          i++, sh += CoffSectionHeaderSize) {
         ld::PeOutput *s = pe_outputs[i];
         if (s->strtab_offset) {
-            char nm[16];
-            snprintf(nm, sizeof nm, "/%u", s->strtab_offset);
+            std::array<char, 16> nm;
+            snprintf(nm.data(), sizeof nm, "/%u", s->strtab_offset);
             size_t selected = 0;
-            if (strlen(nm) < 8) {
-                selected = strlen(nm);
+            if (strlen(nm.data()) < 8) {
+                selected = strlen(nm.data());
             } else {
                 selected = 8;
             }
-            memcpy(sh, nm, selected);
+            memcpy(sh, nm.data(), selected);
         } else
             memcpy(sh, s->name, strlen(s->name) < 8 ? strlen(s->name) : 8);
         common::vbytes_store_u32(sh + 8, s->virtual_size);
@@ -825,7 +825,7 @@ static void pe_headers_write(uint8_t *img)
         uint8_t *st = img + pe_symtab_offset;
         for (uint32_t i = 0; i < pe_out_symbols.size(); i++)
             memcpy(st + static_cast<size_t>(i) * CoffSymbolSize,
-                   pe_out_symbols[i].raw, CoffSymbolSize);
+                   pe_out_symbols[i].raw.data(), CoffSymbolSize);
         st += static_cast<size_t>(pe_out_symbols.size()) * CoffSymbolSize;
         common::vbytes_store_u32(st, static_cast<uint32_t>(pe_strtab_size) + 4);
         if (pe_strtab_size)

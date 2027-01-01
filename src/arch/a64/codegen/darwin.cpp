@@ -14,6 +14,7 @@
  */
 module;
 
+#include <array>
 #include <algorithm>
 #include <stddef.h>
 #include <stdint.h>
@@ -172,15 +173,16 @@ static void a64_darwin_section_translate(common::Buffer *o, const char *p,
 
 void a64_darwin_text_translate(common::Buffer *o, const char *t, size_t tn)
 {
-    static const struct {
+    struct Dir {
         const char *from, *to;
-    } dirs[] = {
+    };
+    static const auto dirs = std::to_array<Dir>({
         {.from = "\t.xword\t", .to = "\t.quad\t"},
         {.from = "\t.word\t", .to = "\t.long\t"},
         {.from = "\t.hword\t", .to = "\t.short\t"},
         {.from = "\t.zero\t", .to = "\t.space\t"},
         {.from = "\t.hidden\t", .to = "\t.private_extern\t"},
-    };
+    });
 
     for (const char *p = t, *e = t + tn; p < e;) {
         const char *nl = static_cast<const char *>(

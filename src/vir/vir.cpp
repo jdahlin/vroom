@@ -45,14 +45,18 @@ vir::Context *context_get()
     if (!c)
         common::out_of_memory();
     for (int i = 0; i < 2; i++) {
-        c->insns[i] = static_cast<vir::Insn *>(port::vreserve(
-            static_cast<size_t>(vir::MAX_INS) * sizeof(vir::Insn), "vir: ins"));
-        c->blocks[i] = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
-            "vir: blk"));
-        c->locations[i] = static_cast<vir::Location *>(port::vreserve(
-            static_cast<size_t>(vir::MAX_LOC) * sizeof(vir::Location),
-            "vir: loc"));
+        c->insns[static_cast<size_t>(i)] =
+            static_cast<vir::Insn *>(port::vreserve(
+                static_cast<size_t>(vir::MAX_INS) * sizeof(vir::Insn),
+                "vir: ins"));
+        c->blocks[static_cast<size_t>(i)] =
+            static_cast<vir::Block *>(port::vreserve(
+                static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
+                "vir: blk"));
+        c->locations[static_cast<size_t>(i)] =
+            static_cast<vir::Location *>(port::vreserve(
+                static_cast<size_t>(vir::MAX_LOC) * sizeof(vir::Location),
+                "vir: loc"));
         c->debug_values[static_cast<size_t>(i)] =
             static_cast<vir::DebugValue *>(
                 port::vreserve(static_cast<size_t>(vir::MAX_DEBUG_VALUE) *
@@ -778,7 +782,7 @@ bool dominators_build(vir::Function *f)
     if (!fresh && !vir::successors_build(f, off, succ))
         return false;
     np = vir::blocks_reverse_postorder(f, off, succ, rpo, stk, rn);
-    vir::dominators_semi_nca(f, off, succ, id, x->bs + 6);
+    vir::dominators_semi_nca(f, off, succ, id, x->bs.data() + 6);
     /* subtree sizes, then preorder numbers: a child's range is inside its parent's */
     for (auto &entry : common::vspan(sz, n))
         entry = 1;
@@ -1057,7 +1061,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     for (uint32_t i = 0; i < nord; i++)
         nb[order[i]] = i;
     /* pass 1: the constants in order of first use (duplicates unified), written to dst */
-    dst = x->insns[x->current ^ 1];
+    dst = x->insns[static_cast<size_t>(x->current ^ 1)];
     memset(&dst[0], 0, sizeof(vir::Insn));
     memset(tmp, 0xff, static_cast<size_t>(f->insn_count) * 4);
     tmp[0] = 0;
@@ -1115,8 +1119,8 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
         }
     }
     /* pass 2: the block instructions, renumbered; lists are rewritten in place */
-    nbk = x->blocks[x->block_current ^ 1];
-    nl = x->locations[x->location_current ^ 1];
+    nbk = x->blocks[static_cast<size_t>(x->block_current ^ 1)];
+    nl = x->locations[static_cast<size_t>(x->location_current ^ 1)];
     vir::DebugValue *nd =
         x->debug_values[static_cast<size_t>(x->debug_value_current ^ 1)];
     uint32_t ndv = 0;

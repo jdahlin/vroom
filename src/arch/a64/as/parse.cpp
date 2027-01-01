@@ -313,10 +313,11 @@ static int shift_kind(const char *s, size_t n)
 
 static int mod_kind(const char *s, size_t n)
 {
-    static const struct {
+    struct Row {
         const char *n;
         int k;
-    } t[] = {
+    };
+    static const auto t = std::to_array<Row>({
         {.n = "lo12", .k = A64ModLo12},
         {.n = "pg_hi21", .k = A64ModPgHi21},
         {.n = "pg_hi21_nc", .k = A64ModPgHi21Nc},
@@ -366,7 +367,7 @@ static int mod_kind(const char *s, size_t n)
         {.n = "prel_g0_nc", .k = A64ModPrelG0Nc},
         {.n = "vcc_tlvp", .k = A64ModTlvp},
         {.n = "vcc_tlvp_lo12", .k = A64ModTlvpLo12},
-    };
+    });
     for (auto entry : t)
         if (as::text_equals_ignore_case(s, n, entry.n))
             return entry.k;
@@ -404,19 +405,19 @@ static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
             (*q == '.' ||
              ((*q == 'e' || *q == 'E') && !(d[0] == '0' && q - d == 1)))) {
             if (*q == '.' || *q == 'e' || *q == 'E') {
-                char tmp[64];
+                std::array<char, 64> tmp;
                 size_t k = 0;
                 if (static_cast<size_t>(e - p) < 63) {
                     k = static_cast<size_t>(e - p);
                 } else {
                     k = 63;
                 }
-                memcpy(tmp, p, k);
+                memcpy(tmp.data(), p, k);
                 tmp[k] = 0;
                 char *end = nullptr;
-                op->fimm = strtod(tmp, &end);
+                op->fimm = strtod(tmp.data(), &end);
                 op->kind = A64oFimm;
-                *pp = p + (end - tmp);
+                *pp = p + (end - tmp.data());
                 return 0;
             }
         }
@@ -709,7 +710,8 @@ int a64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
     if (mlen == 3 &&
         (!memcmp(mn.data(), "ldr", 3) || !memcmp(mn.data(), "str", 3)) &&
         e - p > 3 && (p[0] | 32) == 'z' && (p[1] | 32) == 'a' && p[2] == '[') {
-        char buf[96], tail[16] = "";
+        std::array<char, 96> buf;
+        std::array<char, 16> tail{};
         unsigned v = 0, i1 = 0, n = 0, i2 = 0;
         size_t l = 0;
         if (static_cast<size_t>(e - p) < sizeof buf - 1) {
@@ -717,14 +719,15 @@ int a64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
         } else {
             l = sizeof buf - 1;
         }
-        memcpy(buf, p, l);
+        memcpy(buf.data(), p, l);
         buf[l] = 0;
-        for (char *q = buf; *q; q++)
+        for (char *q = buf.data(); *q; q++)
             *q = static_cast<char>(
                 as::char_to_lower(static_cast<unsigned char>(*q)));
-        int k = sscanf(buf, "za[w%u , #%u ] , [x%u , #%u , mul vl%15s", &v, &i1,
-                       &n, &i2, tail);
-        if (k < 3 && sscanf(buf, "za[w%u , %u ] , [x%u", &v, &i1, &n) == 3)
+        int k = sscanf(buf.data(), "za[w%u , #%u ] , [x%u , #%u , mul vl%15s",
+                       &v, &i1, &n, &i2, tail.data());
+        if (k < 3 &&
+            sscanf(buf.data(), "za[w%u , %u ] , [x%u", &v, &i1, &n) == 3)
             k = 3;
         if (k < 3 || v < 12 || v > 15 || i1 > 15 || n > 30 ||
             (k >= 4 && i2 != i1))

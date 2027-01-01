@@ -1,6 +1,7 @@
 #ifndef VCC_HOST_RESOURCES_H
 #define VCC_HOST_RESOURCES_H
 /* port::resource_usage() for POSIX: getrusage. */
+#include "common/bytes.h"
 #include <algorithm>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -24,7 +25,7 @@ inline uint64_t resident_bytes_now()
     mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
 
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
-                  reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS)
+                  common::object_at<integer_t>(&info), &count) != KERN_SUCCESS)
         return 0;
     return info.resident_size;
 #else

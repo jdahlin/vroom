@@ -29,7 +29,7 @@ static std::array<const uint32_t, 64> sha_k = {
 #if defined(__ARM_FEATURE_SHA2) && defined(__aarch64__)
 #include <arm_neon.h>
 /* the SHA-256 instructions of ARMv8: four rounds per step (a hardware block is several times a software one) */
-static void sha_block(uint32_t h[8], const uint8_t *p)
+static void sha_block(uint32_t *h, const uint8_t *p)
 {
     uint32x4_t s0 = vld1q_u32(h), s1 = vld1q_u32(h + 4);
     const uint32x4_t s0_saved = s0, s1_saved = s1;
@@ -53,19 +53,31 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
 }
 #else
 
-static void sha_block(uint32_t h[8], const uint8_t *p)
+static void sha_block(uint32_t *h, const uint8_t *p)
 {
-    uint32_t w[64], a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, k = 0;
+    std::array<uint32_t, 64> w;
+    uint32_t a = 0;
+    uint32_t b = 0;
+    uint32_t c = 0;
+    uint32_t d = 0;
+    uint32_t e = 0;
+    uint32_t f = 0;
+    uint32_t g = 0;
+    uint32_t k = 0;
     for (int i = 0; i < 16; i++)
-        w[i] = static_cast<uint32_t>(p[4 * i]) << 24 |
-               static_cast<uint32_t>(p[4 * i + 1]) << 16 |
-               static_cast<uint32_t>(p[4 * i + 2]) << 8 | p[4 * i + 3];
+        w[static_cast<size_t>(i)] = static_cast<uint32_t>(p[4 * i]) << 24 |
+                                    static_cast<uint32_t>(p[4 * i + 1]) << 16 |
+                                    static_cast<uint32_t>(p[4 * i + 2]) << 8 |
+                                    p[4 * i + 3];
     for (int i = 16; i < 64; i++) {
-        uint32_t s0 = std::rotr(w[i - 15], 7) ^ std::rotr(w[i - 15], 18) ^
-                      (w[i - 15] >> 3);
-        uint32_t s1 = std::rotr(w[i - 2], 17) ^ std::rotr(w[i - 2], 19) ^
-                      (w[i - 2] >> 10);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        uint32_t s0 = std::rotr(w[static_cast<size_t>(i - 15)], 7) ^
+                      std::rotr(w[static_cast<size_t>(i - 15)], 18) ^
+                      (w[static_cast<size_t>(i - 15)] >> 3);
+        uint32_t s1 = std::rotr(w[static_cast<size_t>(i - 2)], 17) ^
+                      std::rotr(w[static_cast<size_t>(i - 2)], 19) ^
+                      (w[static_cast<size_t>(i - 2)] >> 10);
+        w[static_cast<size_t>(i)] = w[static_cast<size_t>(i - 16)] + s0 +
+                                    w[static_cast<size_t>(i - 7)] + s1;
     }
     a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6],
     k = h[7];
@@ -83,7 +95,7 @@ static void sha_block(uint32_t h[8], const uint8_t *p)
 }
 #endif
 
-void digest_sha256(const void *data, size_t len, uint8_t out[32])
+void digest_sha256(const void *data, size_t len, uint8_t *out)
 {
     std::array<uint32_t, 8> h = {0x6a09e667, 0xbb67ae85, 0x3c6ef372,
                                  0xa54ff53a, 0x510e527f, 0x9b05688c,

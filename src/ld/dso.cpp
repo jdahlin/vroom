@@ -97,7 +97,7 @@ const char *dso_vername(const ld::Dso *d, uint32_t k)
 VFORMAT(2, 3)
 static bool dso_invalid(ld::Context *ctx, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);

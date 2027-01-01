@@ -8,6 +8,7 @@
  */
 module;
 
+#include <array>
 #include <atomic>
 #include <stdarg.h>
 #include <stddef.h>
@@ -48,18 +49,19 @@ static VFORMAT(3, 0) void diagnostic_print(ld::Diagnostics *d, const char *kind,
 {
     if (diagnostic_say(d, kind, fmt, ap))
         return;
-    va_list aq;
-    char small[512], *m = small;
+    va_list aq{};
+    std::array<char, 512> small;
+    char *m = small.data();
     int n = 0;
 
     va_copy(aq, ap);
-    n = vsnprintf(small, sizeof small, fmt, ap);
+    n = vsnprintf(small.data(), sizeof small, fmt, ap);
     if (n >= static_cast<int>(sizeof small) &&
         (m = static_cast<char *>(malloc(static_cast<size_t>(n) + 1))))
         vsnprintf(m, static_cast<size_t>(n) + 1, fmt, aq);
     va_end(aq);
     if (!m)
-        m = small;
+        m = small.data();
     {
         VLOCK(ld::diagnostics_lock);
         if (d->blank_line_after_multiline) {
@@ -69,7 +71,7 @@ static VFORMAT(3, 0) void diagnostic_print(ld::Diagnostics *d, const char *kind,
         }
         fprintf(d->error_stream, "%s: %s: %s\n", d->program, kind, m);
     }
-    if (m != small)
+    if (m != small.data())
         free(m);
 }
 
@@ -99,7 +101,7 @@ void diagnostic_report(ld::Diagnostics *d, const char *kind, const char *fmt,
 
 void error_report(ld::Context *ctx, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     ld::diagnostic_report(&ctx->diagnostics, "error", fmt, ap);
     va_end(ap);
@@ -107,7 +109,7 @@ void error_report(ld::Context *ctx, const char *fmt, ...)
 
 void warning_report(ld::Context *ctx, const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     va_start(ap, fmt);
     const char *kind = "warning";
     if (ctx->options.fatal_warnings)

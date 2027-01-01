@@ -1020,11 +1020,12 @@ static int k_logic(Ctx *c, const Mn *m)
         return 0;
     }
     if (c->n == 3 && o[0].kind == A64oVreg) {
-        static constexpr uint32_t vb[4][2] = {{0x0e201c00, 0x0e601c00},
-                                              {0x0ea01c00, 0x0ee01c00},
-                                              {0x2e201c00, 0},
-                                              {0, 0}};
-        uint32_t b = vb[opc][inv];
+        static constexpr std::array<std::array<uint32_t, 2>, 4> vb = {
+            {{0x0e201c00, 0x0e601c00},
+             {0x0ea01c00, 0x0ee01c00},
+             {0x2e201c00, 0},
+             {0, 0}}};
+        uint32_t b = vb[opc][static_cast<size_t>(inv)];
         if (!b)
             return bad_operands(c);
         if (o[1].kind != A64oVreg || o[2].kind != A64oVreg)
@@ -2390,10 +2391,11 @@ static int k_barrier(Ctx *c, const Mn *m)
     return 0;
 }
 
-static const struct {
+struct PstateRow {
     const char *n;
     uint8_t op1, crn, crm, op2, reg;
-} pstate[] = {
+};
+static const auto pstate = std::to_array<PstateRow>({
     {.n = "spsel", .op1 = 0, .crn = 4, .crm = 0, .op2 = 5, .reg = 0},
     {.n = "daifset", .op1 = 3, .crn = 4, .crm = 0, .op2 = 6, .reg = 0},
     {.n = "daifclr", .op1 = 3, .crn = 4, .crm = 0, .op2 = 7, .reg = 0},
@@ -2402,7 +2404,7 @@ static const struct {
     {.n = "dit", .op1 = 3, .crn = 4, .crm = 0, .op2 = 2, .reg = 0},
     {.n = "ssbs", .op1 = 3, .crn = 4, .crm = 0, .op2 = 1, .reg = 0},
     {.n = "tco", .op1 = 3, .crn = 4, .crm = 0, .op2 = 4, .reg = 0},
-};
+});
 
 static int k_msr(Ctx *c, const Mn *m)
 {

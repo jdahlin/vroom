@@ -183,7 +183,7 @@ bool warning_report(diag::Engine *engine, const diag::Nature &nature,
 {
     diag::report_site_pc = port::return_address();
     const int level = diag::warning_level(engine, nature, di->loc);
-    va_list ap;
+    va_list ap{};
 
     if (level < 0)
         return false;

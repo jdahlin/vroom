@@ -4,13 +4,14 @@
  */
 #ifndef VCC_LDELF_H
 #define VCC_LDELF_H
+#include <array>
 #include <stdint.h>
 
 namespace ld
 {
 
 struct ElfFileHeader {
-    uint8_t e_ident[16];
+    std::array<uint8_t, 16> e_ident;
     uint16_t e_type, e_machine;
     uint32_t e_version;
     uint64_t e_entry, e_phoff, e_shoff;

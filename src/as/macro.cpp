@@ -468,8 +468,9 @@ static char *unsigned_format(char *o, uint32_t v)
 static inline void text_copy_overrun(char *o, const char *s, size_t n)
 {
 #ifdef __aarch64__
-    if (n <= 16 && ((uintptr_t)s & 4095) <= 4096 - 16) {
-        vst1q_u8((uint8_t *)o, vld1q_u8((const uint8_t *)s));
+    if (n <= 16 && (std::bit_cast<uintptr_t>(s) & 4095) <= 4096 - 16) {
+        vst1q_u8(common::object_at<uint8_t>(o),
+                 vld1q_u8(common::object_at<const uint8_t>(s)));
         return;
     }
 #endif

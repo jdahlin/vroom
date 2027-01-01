@@ -472,8 +472,8 @@ inline constexpr vir::BarrierKind barrier_kind(uint32_t flags)
     return static_cast<vir::BarrierKind>(flags);
 }
 /* their names in VIR text, by kind ("" for BarrierKind::Compiler) */
-inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
-                                                     "nop"};
+inline constexpr auto barrier_kind_names =
+    std::to_array<const char *>({"", "int3", "ud2", "pause", "nop"});
 
 /* ---- 3.2, 3.3, 3.4: flags of blocks, slots, functions ---- */
 inline constexpr int
@@ -1040,10 +1040,10 @@ struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
     vir::Op op;
     uint8_t form;
-    uint16_t type_mask;       /* allowed result types (TM_*) */
-    uint8_t operand_kinds[3]; /* operand kinds of a, b, c */
-    uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
-    uint16_t effects;         /* EF_* */
+    uint16_t type_mask;                   /* allowed result types (TM_*) */
+    std::array<uint8_t, 3> operand_kinds; /* operand kinds of a, b, c */
+    uint16_t flags_mask; /* allowed flag bits (7.2); more bits must be 0 */
+    uint16_t effects;    /* EF_* */
 };
 } // namespace vir
 #include "vir/opcode-table.h"
@@ -1063,7 +1063,7 @@ inline bool may_raise(vir::Op op)
 const vir::OpcodeInfo *opcode_find(const char *s,
                                    size_t n); /* by name, or NULL */
 
-extern const char *const type_names[vir::type_count];
+extern const std::array<const char *, vir::type_count> type_names;
 /* t's name in the text form */
 inline const char *type_name(vir::Type t)
 {
@@ -1081,8 +1081,8 @@ inline const char *type_name_or_unknown(vir::Type t)
         return vir::type_name(t);
     return "?";
 }
-extern const char *const integer_condition_names[10],
-    *const float_condition_names[8];
+extern const std::array<const char *, 10> integer_condition_names;
+extern const std::array<const char *, 8> float_condition_names;
 constexpr bool opcode_is_constant(vir::Op op)
 {
     return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
@@ -1268,7 +1268,8 @@ operand_field_masks_make()
 
     for (uint32_t op = 0; op < m.size(); op++) {
         for (int k = 0; k < 3; k++) {
-            uint32_t kind = vir::opcode_table[op].operand_kinds[k];
+            uint32_t kind =
+                vir::opcode_table[op].operand_kinds[static_cast<size_t>(k)];
 
             if (vir::operand_kind_is_value(kind))
                 m[op] |= static_cast<uint8_t>(1u << k);
@@ -1432,7 +1433,7 @@ uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
 /* ---- text form (11) ---- */
 struct ParseError {
     uint32_t line, col;
-    char message[200];
+    std::array<char, 200> message;
 };
 bool parse(vir::Unit *u, const char *src, size_t n,
            vir::ParseError *err); /* false: err says where */

@@ -26,7 +26,7 @@ static bool compact_run(vir::Function *f, vir::PassContext *ctx)
     return n != 0;
 }
 
-static constexpr vir::PassInfo passes[] = {
+static constexpr auto passes = std::to_array<vir::PassInfo>({
     /* name       run              needs  keeps                              flags */
     {.name = "compact",
      .run = vir::compact_run,
@@ -554,13 +554,11 @@ static constexpr vir::PassInfo passes[] = {
      .needs = vir::VirValidCfg,
      .keeps = 0,
      .flags = vir::VirPassLoops},
-};
-#define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
-
+});
 const vir::PassInfo *pass_list(uint32_t *n)
 {
-    *n = VIR_NPASS;
-    return vir::passes;
+    *n = static_cast<uint32_t>(vir::passes.size());
+    return vir::passes.data();
 }
 
 const vir::PassInfo *pass_find(const char *name, size_t n)

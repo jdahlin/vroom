@@ -4,6 +4,7 @@
  * field is read as the tools always read it (strtoull on the field, which
  * stops at the first space) and never past the end of the archive.
  */
+#include <string_view>
 #include <array>
 #include "common/bytes.h"
 #include "common/literal.h"
@@ -15,16 +16,17 @@
 namespace common
 {
 
-static constexpr char archive_magic[] = "!<arch>\n",
-                      archive_thin_magic[] = "!<thin>\n";
+static constexpr std::string_view archive_magic = "!<arch>\n";
+static constexpr std::string_view archive_thin_magic = "!<thin>\n";
 
 common::ArchiveFormat archive_format_detect(const void *bytes, size_t size)
 {
     if (size < common::VarchiveMagicSize)
         return common::ArchiveFormat::None;
-    if (!memcmp(bytes, common::archive_magic, common::VarchiveMagicSize))
+    if (!memcmp(bytes, common::archive_magic.data(), common::VarchiveMagicSize))
         return common::ArchiveFormat::Regular;
-    if (!memcmp(bytes, common::archive_thin_magic, common::VarchiveMagicSize))
+    if (!memcmp(bytes, common::archive_thin_magic.data(),
+                common::VarchiveMagicSize))
         return common::ArchiveFormat::Thin;
     return common::ArchiveFormat::None;
 }
