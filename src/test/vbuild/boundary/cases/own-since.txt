@@ -1,0 +1,24 @@
+functions the unit declares after a call the commands' own header made: only one the call may go by makes it another
+//--- own.h
+#pragma once
+namespace n {
+struct Out {};
+template <class T> int put(Out, const T &) { return 1; }
+}
+template <class T> int put_all(const T &v) { return put(n::Out(), v); }
+inline int own() { return put_all("text") + put_all(1u); }
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline int a() { return own(); }
+//--- u1.cpp
+// shared-own
+#include "a.h"
+namespace n { struct Box {}; int put(Out, const Box &) { return 2; } }
+int f() { return a(); }
+//--- u2.cpp
+// missed
+#include "a.h"
+namespace n { template <class T> int put(Out, T *) { return 2; } }
+int f() { return a(); }

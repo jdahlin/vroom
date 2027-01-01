@@ -608,7 +608,8 @@ static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item,
                         .path = path,
                         .entered = 0,
                         .at = 0,
-                        .within = s->included_within});
+                        .within = s->included_within,
+                        .diagnostics_left = s->included_within.diagnostics});
     *head = s->links.size();
 }
 
@@ -667,7 +668,9 @@ void prefix_diagnostics_read(const pp::Context *p, uint32_t loc)
     pp::PrefixFile &file = p->prefix->files[e->prefix_file - 1];
     file.reads_diagnostics = 1;
     /* (shown already, and compared without) */
-    if (file.order && file.shown_within.diagnostics != file.within.diagnostics)
+    if (file.order &&
+        (file.other_diagnostics ||
+         file.shown_within.diagnostics != file.within.diagnostics))
         p->prefix->path_misread = file.path;
 }
 
@@ -744,8 +747,6 @@ static pp::PrefixWithin prefix_within_shown(const pp::PrefixFile &from,
         there.in_effect, from.within.in_effect, unit.in_effect);
     there.visibility = pp::prefix_effect_shown(
         there.visibility, from.within.visibility, unit.visibility);
-    there.diagnostics = pp::prefix_effect_shown(
-        there.diagnostics, from.within.diagnostics, unit.diagnostics);
     return there;
 }
 
@@ -775,15 +776,9 @@ static const char *prefix_link_path(pp::Context *p, const pp::PrefixFile &from,
 static void prefix_show(pp::Context *p, uint32_t i, const char *path,
                         const pp::PrefixWithin &within, bool skipped = true);
 
-/* what is in effect here for a file included, a system header (sys) or not:
-   what the front end has, and the #pragma diagnostic, each state that a pop
-   in the file could go back to */
-static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
-                                      int32_t sdir)
+/* PrefixWithin::diagnostics here: each state that a pop could go back to */
+static uint64_t prefix_diagnostics_now(const diag::Engine &d)
 {
-    const pp::PrefixState *s = p->prefix;
-    const diag::Engine &d = p->diagnostics;
-    pp::PrefixWithin within = s->around.within(s->around.context);
     uint64_t hash = 0;
 
     for (uint32_t i = 0; i <= d.pragma_stack_depth; i++) {
@@ -799,7 +794,18 @@ static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
                 common::hash_fnv1a(node.name.data(), strlen(node.name.data())));
         }
     }
-    within.diagnostics = hash;
+    return hash;
+}
+
+/* what is in effect here for a file included, a system header (sys) or not:
+   what the front end has, and the #pragma diagnostic */
+static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
+                                      int32_t sdir)
+{
+    const pp::PrefixState *s = p->prefix;
+    pp::PrefixWithin within = s->around.within(s->around.context);
+
+    within.diagnostics = pp::prefix_diagnostics_now(p->diagnostics);
     within.in_effect = common::hash_combine(within.in_effect, sys != 0);
     within.search_directory = sdir;
     return within;
@@ -867,6 +873,8 @@ static bool prefix_read_same(const pp::Context *p,
                        pp::macro_is_same(now, once.macro);
         return false;
     }
+    if (read.uncalled && (!now || now->kind == pp::PpMacroFunctionLike))
+        return true;
     /* not defined then, defined now, and all the condition decided was
        whether the record defined it: the same if it defined it as it is
        now (the lines run again define it the same, or are skipped) */
@@ -914,8 +922,8 @@ static bool prefix_read_sorts(const pp::PrefixMacroRead &a,
         return a.id < b.id;
     if (a.definer != b.definer)
         return a.definer < b.definer;
-    return a.defines_only + 2 * a.declares_once <
-           b.defines_only + 2 * b.declares_once;
+    return a.defines_only + 2 * a.declares_once + 4 * a.uncalled <
+           b.defines_only + 2 * b.declares_once + 4 * b.uncalled;
 }
 
 static bool prefix_name_before(uint64_t a, uint64_t b)
@@ -979,7 +987,24 @@ static void prefix_reads_hold(pp::Context *p, uint32_t i, uint32_t step)
         }
 }
 
-/* what record i defined and undefined after `step` of its #include lines */
+/* the #pragma diagnostic lines of a list that ran after `step`, in order */
+static void prefix_pragmas_apply(pp::Context *p, uint32_t k, uint32_t step)
+{
+    while (k && p->prefix->pragmas[k - 1].step > step)
+        k = p->prefix->pragmas[k - 1].next;
+    if (!k || p->prefix->pragmas[k - 1].step != step)
+        return;
+    const pp::PrefixPragma pragma = p->prefix->pragmas[k - 1];
+    pp::prefix_pragmas_apply(p, pragma.next, step);
+    diag::pragma_handle(&p->diagnostics, pragma.text,
+                        pragma.text + pragma.length, pragma.loc);
+    if (p->prefix->shown_pragma)
+        p->prefix->shown_pragma(p->prefix->shown_context, pragma.text,
+                                pragma.length, pragma.loc);
+}
+
+/* what record i defined, undefined and put in effect after `step` of its
+   #include lines */
 static void prefix_effects_apply(pp::Context *p, uint32_t i, uint32_t step)
 {
     pp::PrefixState *s = p->prefix;
@@ -1023,6 +1048,23 @@ static void prefix_effects_apply(pp::Context *p, uint32_t i, uint32_t step)
         else
             *pp::macro_table_slot(p, effect.id) = pp::MacroEntry{};
     }
+    pp::prefix_pragmas_apply(p, s->files[i].pragmas, step);
+}
+
+/* the unit has passed the #include line of a record that was shown: what that
+   left in effect holds behind the line, and is what the reader was read with */
+static void prefix_diagnostics_left(pp::Context *p, uint32_t reader,
+                                    const pp::PrefixLink &link)
+{
+    if (p->diagnostics.pragma_transition_count)
+        diag::pragma_file_end(&p->diagnostics, link.at);
+    if (pp::prefix_diagnostics_now(p->diagnostics) == link.diagnostics_left)
+        return;
+    pp::PrefixFile &file = p->prefix->files[reader];
+    file.other_diagnostics = 1;
+    /* (a system header's own diagnostics are hidden) */
+    if (!file.within_system || file.reads_diagnostics)
+        p->prefix->path_misread = file.path;
 }
 
 /* record `definer` ran while record k was read, or was skipped then: showing k
@@ -1062,7 +1104,7 @@ static bool prefix_record_fits(const pp::Context *p, uint32_t k,
 
         if (pp::prefix_read_same(p, read))
             continue;
-        if (read.step == 0 || !read.macro)
+        if (read.step == 0 || !read.macro || read.uncalled)
             return false;
         if (!read.definer)
             continue;
@@ -1132,13 +1174,15 @@ static uint32_t prefix_show_included(pp::Context *p, uint32_t reader,
     /* (what was in effect there is so in the unit: it was for `reader`, but
        for what is nothing to `reader`) */
     const pp::PrefixFile &from = p->prefix->files[reader];
-    const pp::PrefixWithin within = pp::prefix_within_shown(from, link.within);
+    pp::PrefixWithin within = pp::prefix_within_shown(from, link.within);
+    within.diagnostics = pp::prefix_diagnostics_now(p->diagnostics);
     uint32_t record = pp::prefix_record_for(p, link.item, within, link.entered);
     const char *path = pp::prefix_link_path(p, from, link);
     if (record != pp::prefix_no_record)
         pp::prefix_show(p, record, path, within);
     else if (p->options->deps)
         pp::dependency_add(p, path, p->prefix->files[link.item].system);
+    pp::prefix_diagnostics_left(p, reader, link);
     return step + 1;
 }
 
@@ -1279,6 +1323,13 @@ void prefix_reached(pp::Context *p, const lex::File *f, const char *path,
         uint32_t record = pp::prefix_record_for(p, found - 1, within, false);
         if (record != pp::prefix_no_record)
             pp::prefix_show(p, record, path, within);
+        /* (as the end of a file read: file_enter's included_from) */
+        const pp::PpContext *c = pp::file_context_current(p);
+        if (p->diagnostics.pragma_transition_count && c &&
+            c->lex_file != p->builtin_file && c->index)
+            diag::pragma_file_end(&p->diagnostics,
+                                  c->location +
+                                      c->lexed_tokens[c->index - 1].off);
         return;
     }
     for (uint32_t k = s->files[found - 1].first; k; k = s->files[k - 1].next)
@@ -1372,6 +1423,7 @@ void prefix_entered(pp::Context *p, const pp::PpContext *c)
 
         again.includes = 0;
         again.macros = 0;
+        again.pragmas = 0;
         again.include_count = 0;
         again.declares = {};
         again.path =
@@ -1387,6 +1439,7 @@ void prefix_entered(pp::Context *p, const pp::PpContext *c)
     }
     if (s->last_link)
         s->links[s->last_link - 1].entered = 1;
+    s->files[found - 1].link = s->last_link;
     s->files[found - 1].entered = 1;
     s->files[found - 1].within = s->included_within;
     s->files[found - 1].within_system = s->included_system;
@@ -1399,7 +1452,8 @@ void prefix_entered(pp::Context *p, const pp::PpContext *c)
 }
 
 /* (what its includer has after it would be another in a unit that does not
-   reach the file, or reaches the includer's other files alone) */
+   reach the file, or reaches the includer's other files alone; but for
+   #pragma diagnostic, which the unit has where it reaches the file) */
 void prefix_left(pp::Context *p, const pp::PpContext *c)
 {
     pp::PrefixState *s = p->prefix;
@@ -1412,11 +1466,52 @@ void prefix_left(pp::Context *p, const pp::PpContext *c)
     if (now.in_effect != file.within.in_effect ||
         now.c_linkage != file.within.c_linkage ||
         now.visibility != file.within.visibility ||
-        now.diagnostics != file.within.diagnostics ||
         p->pushed_macro_count != file.pushed)
         s->unbalanced = true;
+    if (file.link)
+        s->links[file.link - 1].diagnostics_left = now.diagnostics;
     file.only_macros = now.tokens == file.within.tokens;
     pp::prefix_declares(s, record, now.tokens);
+}
+
+void prefix_pragma(pp::Context *p, const char *text, const char *end,
+                   uint32_t loc)
+{
+    diag::Engine &d = p->diagnostics;
+    pp::PrefixState *s = p->prefix;
+    const pp::PpContext *c = pp::file_context_current(p);
+    const uint32_t depth = d.pragma_stack_depth, nodes = d.pragma_node_count;
+
+    diag::pragma_handle(&d, text, end, loc);
+    if (!s || s->hiding || !c || !p->files[c->file_index].prefix_file)
+        return;
+    pp::PrefixFile &file = s->files[p->files[c->file_index].prefix_file - 1];
+    auto kind = pp::PrefixPragma::Kind::Level;
+    if (d.pragma_stack_depth > depth) {
+        kind = pp::PrefixPragma::Kind::Push;
+    } else if (d.pragma_stack_depth < depth) {
+        kind = pp::PrefixPragma::Kind::Pop;
+        for (uint32_t k = file.pragmas; k; k = s->pragmas[k - 1].next) {
+            const pp::PrefixPragma &before = s->pragmas[k - 1];
+            if (before.step != file.include_count ||
+                before.kind == pp::PrefixPragma::Kind::Pop)
+                break;
+            if (before.kind == pp::PrefixPragma::Kind::Push) {
+                file.pragmas = before.next;
+                return;
+            }
+        }
+    } else if (d.pragma_node_count == nodes) {
+        return; /* nothing to vcc */
+    }
+    const auto length = static_cast<uint32_t>(end - text);
+    s->pragmas.push_back({.next = file.pragmas,
+                          .step = file.include_count,
+                          .text = pp::string_copy(p, text, length),
+                          .length = length,
+                          .loc = loc,
+                          .kind = kind});
+    file.pragmas = s->pragmas.size();
 }
 
 void prefix_asks_next(pp::Context *p)
@@ -1691,8 +1786,9 @@ bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id)
 }
 
 /* the file being read reads macro id, which is `macro` (null: not defined):
-   expanded, or asked whether defined */
-void prefix_macro_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
+   expanded, or asked whether defined; `uncalled`: PrefixMacroRead's */
+static void prefix_read(pp::Context *p, uint32_t id, const pp::Macro *macro,
+                        bool uncalled)
 {
     pp::PrefixState *s = p->prefix;
 
@@ -1722,21 +1818,31 @@ void prefix_macro_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
                                 .definer = definer,
                                 .macro = macro,
                                 .defines_only = s->condition_defines == id,
-                                .declares_once = s->condition_declares == id};
+                                .declares_once = s->condition_declares == id,
+                                .uncalled = uncalled};
     pp::PrefixMacroRead *recent = &s->recent[(id * 31 + reader * 7) % 256];
     if (recent->reader == read.reader && recent->id == read.id &&
         recent->step == read.step && recent->macro == read.macro &&
         recent->defines_only == read.defines_only &&
-        recent->declares_once == read.declares_once)
+        recent->declares_once == read.declares_once &&
+        recent->uncalled == read.uncalled)
         return;
     *recent = read;
     s->reads.push_back(read);
 }
 
-void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
+void prefix_macro_read(pp::Context *p, uint32_t id, const pp::Macro *macro)
+{
+    pp::prefix_read(p, id, macro, false);
+}
+
+void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro,
+                      bool called)
 {
     if (!p->prefix->hiding)
-        pp::prefix_macro_read(p, id, macro);
+        pp::prefix_read(p, id, macro,
+                        (!macro || macro->kind == pp::PpMacroFunctionLike) &&
+                            !called);
 }
 
 void prefix_track(pp::Context *p)
@@ -1751,6 +1857,7 @@ void prefix_track(pp::Context *p)
     p->prefix->definer = decltype(p->prefix->definer)(permanent);
     p->prefix->last_effect = decltype(p->prefix->last_effect)(permanent);
     p->prefix->effects = decltype(p->prefix->effects)(permanent);
+    p->prefix->pragmas = decltype(p->prefix->pragmas)(permanent);
     p->prefix->before = decltype(p->prefix->before)(permanent);
     p->prefix->touched = decltype(p->prefix->touched)(permanent);
     p->prefix->reads = decltype(p->prefix->reads)(permanent);
@@ -1772,6 +1879,9 @@ void prefix_hide(pp::Context *p)
     for (const char *name : names)
         s->read.push_back(name);
     s->hiding = true;
+    /* the unit has a file's #pragma diagnostic where it reaches it */
+    p->diagnostics.pragma_state = 0;
+    p->diagnostics.pragma_stack_depth = 0;
     p->identifier_hooks = p->options->cxx >= 20 && p->options->cxx < 98;
     s->hidden_ids = port::intern_count() + 1;
     size_t words = (s->hidden_ids + 63) / 64;
@@ -1838,7 +1948,7 @@ void prefix_file_names(const pp::Context *p,
 
 bool pragmas_in_effect(const pp::Context *p)
 {
-    return p->pushed_macro_count || p->diagnostics.pragma_state;
+    return p->pushed_macro_count || diag::pragma_room_is_short(&p->diagnostics);
 }
 
 bool prefix_hides(const pp::Context *p)
@@ -1884,9 +1994,11 @@ const char *prefix_macro_read_otherwise(pp::Context *p)
     return pp::string_copy(p, name.s, name.len);
 }
 
-void prefix_shown_set(pp::Context *p, pp::PrefixShown shown, void *context)
+void prefix_shown_set(pp::Context *p, pp::PrefixShown shown,
+                      pp::PrefixPragmaShown pragma, void *context)
 {
     p->prefix->shown = shown;
+    p->prefix->shown_pragma = pragma;
     p->prefix->shown_context = context;
 }
 

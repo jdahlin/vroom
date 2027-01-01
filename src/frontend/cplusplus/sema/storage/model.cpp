@@ -2426,7 +2426,12 @@ LiteralCategory Expression::literal_category() const
 
 StringUnits Expression::string_units() const
 {
-    return home->expressions[slot].of(ExpressionKind::StringLiteral).string;
+    const StringUnits units =
+        home->expressions[slot].of(ExpressionKind::StringLiteral).string;
+    if (!home->path_strings.empty() && home->path_strings.contains(units.first))
+        [[unlikely]]
+        home->path_strings_read.insert(units.first);
+    return units;
 }
 
 bool Expression::is_null_pointer_constant() const

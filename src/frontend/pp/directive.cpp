@@ -590,9 +590,8 @@ int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             pp::pragma_word_match(&r, e, "diagnostic")) {
             pp::header_cache_region_reject(
                 p, __LINE__); /* (a replay would not run it) */
-            diag::pragma_handle(
-                &p->diagnostics, r, e,
-                loc); /* (and kept in the output, as clang -E) */
+            pp::prefix_pragma(p, r, e,
+                              loc); /* (and kept in the output, as clang -E) */
         }
         r = q;
         if (sloc &&

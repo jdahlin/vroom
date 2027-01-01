@@ -1,0 +1,30 @@
+a member alias writes the same dependent type as another file does: who uses that one needs the alias only where its access decides
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- a.h
+#pragma once
+template <class T> struct Has { typedef int type; };
+//--- b.h
+#pragma once
+#include "a.h"
+template <class U> struct B {
+    template <class T> using First = typename Has<T>::type;
+    template <class T, class = First<T>> int b(T) { return 1; }
+};
+inline int b() { return B<int>().b(1); }
+//--- c.h
+#pragma once
+#include "a.h"
+template <class U> struct C {
+    template <class T, class = typename Has<T>::type> int c(T) { return 2; }
+};
+//--- u1.cpp
+// shared
+#include "c.h"
+int f() { return C<long>().c(1L); }
+//--- u2.cpp
+// shared
+#include "b.h"
+int f() { return b(); }

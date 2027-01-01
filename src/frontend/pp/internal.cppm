@@ -809,6 +809,8 @@ struct PrefixLink {
                             (one only named: it is a system header) */
     uint32_t at;         /* an edge's: the location behind that #include */
     pp::PrefixWithin within; /* an edge's: prefix_within there */
+    /* an edge's: PrefixWithin::diagnostics behind it */
+    uint64_t diagnostics_left;
 };
 struct PrefixFile {
     const lex::File *file;
@@ -842,6 +844,21 @@ struct PrefixFile {
     const char *shown_path;        /* shown: as the unit spells it there */
     uint8_t other_path;            /* ... and it is or was not `path` */
     uint32_t pushed;               /* how many macros were pushed before it */
+    uint32_t pragmas; /* a PrefixPragma list */
+    uint32_t link;    /* the edge it was entered by, + 1; 0: none */
+    /* shown: a file it includes left another #pragma diagnostic in effect in
+       it than where the record was read */
+    uint8_t other_diagnostics;
+};
+/* a record ran a #pragma diagnostic after `step` of its #include lines; a
+   record's are a list, the last first.  A push, its pop and what is between
+   them are none when no #include line is */
+struct PrefixPragma {
+    uint32_t next, step;
+    const char *text; /* diag::pragma_handle's */
+    uint32_t length;
+    uint32_t loc;
+    enum class Kind : uint8_t { Push, Pop, Level } kind;
 };
 /* a record read a macro: what it was then (null: not defined), and how many
    #include lines the record had run by then */
@@ -859,6 +876,9 @@ struct PrefixMacroRead {
     bool defines_only;
     /* read by the #ifndef of a PrefixDeclaredOnce */
     bool declares_once;
+    /* a name of the text with no ( after it: no macro, or one that takes
+       arguments, leaves it as it is ([cpp.replace]/12) */
+    bool uncalled;
 };
 /* An #ifndef X (or #if defined A && !defined X) whose group is typedefs and
    `#define X`, in several files:
@@ -906,6 +926,7 @@ struct PrefixState {
     pp::PermanentVector<uint32_t> definer;
     pp::PermanentVector<uint32_t> last_effect; /* its last of `effects`, + 1 */
     pp::PermanentVector<pp::PrefixMacroEffect> effects;
+    pp::PermanentVector<pp::PrefixPragma> pragmas;
     /* the macros the records changed, each as it was before the first */
     pp::PermanentVector<pp::PrefixMacroBefore> before;
     pp::PermanentVector<uint8_t> touched; /* by identifier: in `before` */
@@ -951,6 +972,7 @@ struct PrefixState {
     bool unit_macros_any;
     pp::PermanentVector<const char *> read; /* prefix_file_names */
     pp::PrefixShown shown;                  /* pp::prefix_shown_set's */
+    pp::PrefixPragmaShown shown_pragma;
     void *shown_context;
     pp::PrefixAround around;          /* pp::prefix_around_set's */
     pp::PrefixWithin included_within; /* at the #include being run */
@@ -1234,7 +1256,7 @@ VNOINLINE void header_cache_counter_read_record(pp::Context *p,
                                                       const pp::Ptok *t,
                                                       pp::MacroEntry e);
 inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
-                                              int def);
+                                              int def, bool called);
 inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
 inline bool macro_is_defined(pp::Context *p, uint32_t id);
 inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
@@ -1254,6 +1276,9 @@ void prefix_included(pp::Context *p, const pp::PpContext *from,
 void prefix_asks_next(pp::Context *p);
 /* a pop_macro of id is run */
 void prefix_pops(pp::Context *p, uint32_t id);
+/* the #pragma diagnostic [text, end) is run, and recorded as its file's */
+void prefix_pragma(pp::Context *p, const char *text, const char *end,
+                   uint32_t loc);
 /* the file of c, included, ends */
 void prefix_left(pp::Context *p, const pp::PpContext *c);
 void prefix_named(pp::Context *p, const pp::PpContext *from,
@@ -1264,9 +1289,13 @@ void prefix_macro_defined(pp::Context *p, uint32_t id,
 void prefix_macro_read(pp::Context *p, uint32_t id,
                              const pp::Macro *macro);
 /* ... one of the files of a prefix_track met the name: whatever it is there
-   (null: no macro), it has to be in a unit that includes the file */
-void prefix_name_read(pp::Context *p, uint32_t id,
-                            const pp::Macro *macro);
+   (null: no macro), it has to be in a unit that includes the file; `called`:
+   a ( may come after it (PrefixMacroRead's `uncalled`) */
+void prefix_name_read(pp::Context *p, uint32_t id, const pp::Macro *macro,
+                      bool called);
+/* the token after the one just read is a (, as far as the expansion of a
+   macro that takes arguments looks */
+bool next_is_left_paren(const pp::Context *p);
 /* macro id is defined in the table alone: it is the guard of a file that
    prefix_hide hid and the unit has not reached */
 bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
@@ -1527,7 +1556,7 @@ inline void header_cache_touch_write(pp::Context *p, uint32_t id)
 
 /* the entry for token t's identifier, as an expansion reads it */
 inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
-                                              int def)
+                                       int def, bool called)
 {
     pp::MacroEntry e = pp::macro_table_get(p, t->id);
 
@@ -1538,7 +1567,7 @@ inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
             pp::header_cache_read_record(p, t->id, e, def);
     }
     if (p->prefix) [[unlikely]]
-        pp::prefix_name_read(p, t->id, e.macro());
+        pp::prefix_name_read(p, t->id, e.macro(), called);
     return e;
 }
 
@@ -1550,7 +1579,7 @@ inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 0);
     if (p->prefix) [[unlikely]]
-        pp::prefix_name_read(p, id, e.macro());
+        pp::prefix_name_read(p, id, e.macro(), true);
     return e;
 }
 
@@ -1708,7 +1737,7 @@ inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
     if (t->kind != lex::LexTokenIdentifier ||
         (t->flags & pp::PpTokenFlagNoExpand))
         return;
-    e = pp::macro_read_token(p, t, 0);
+    e = pp::macro_read_token(p, t, 0, p->prefix && pp::next_is_left_paren(p));
     if (!e) [[likely]] {
         if (p->identifier_hooks) [[unlikely]]
             pp::identifier_hooks_run(p, t);

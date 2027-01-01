@@ -1030,6 +1030,9 @@ class Context : public Diagnostics
         /* (storage.watch) the operands, a call's too: searched_with's number,
            0 when they are not told */
         uint32_t with = 0;
+        /* it asked whether there is any function, and there is: one more
+           changes nothing */
+        bool settled = false;
         bool operator==(const EarlyLookup &) const = default;
     };
     /* [impl.sema] prefix-fact.h, storage.watch: what it asks */
@@ -1048,10 +1051,17 @@ class Context : public Diagnostics
     {
         storage.pending_members = rules;
     }
-    void watched_by(PrefixWatch &watch)
+    /* `hides`: -fvisibility= is another than default */
+    void watched_by(PrefixWatch &watch, bool hides)
     {
         storage.watch = watch;
+        hides_symbols = hides;
     }
+    bool hides_symbols = false;
+    /* `literal`, a string made now, is the path of the file of `at` */
+    void names_path(Expression literal, SourceLocation at);
+    /* the files whose path the unit has used are told */
+    void paths_settled() const;
     Optional<PrefixWatch &> watch() const
     {
         return storage.watch;
@@ -1303,9 +1313,18 @@ class Context : public Diagnostics
        one of type `from` may give them */
     bool may_deduce(Specialization to, Type from, uint32_t specified = 0) const;
     bool may_derive_from(Class derived, Template of) const;
-    /* a conversion function converts an object of it implicitly, or may */
-    bool may_convert(Class from) const;
-    /* ... of something that is no such class */
+    /* a conversion function converts an object of it implicitly, or may; to
+       this class or one derived from it, when there is one */
+    bool may_convert(Class from, Optional<Class> to = none_value) const;
+    /* a pointer to `from`, or an array of it, may be one to `to`
+       ([conv.ptr], [conv.qual], [temp.deduct.call]/4) */
+    bool may_point(Type from, Type to, uint32_t specified) const;
+    /* ... of something that is no such class; `may_pass`: to the constructor's
+       parameter, by no other user-defined conversion ([over.best.ics]/4) */
+    bool may_pass(Type to, Type from) const;
+    /* `parameter` is of an enumeration type among the operands', or a
+       reference to one ([over.match.oper]/3.2) */
+    bool is_of_enumeration(Type parameter, const SearchedWith &with) const;
     bool may_be_made(Class to, Type from) const;
     bool may_be_derived(Class derived, Class base) const;
     void tell_end(uint32_t number) const;
@@ -3257,6 +3276,8 @@ class Context : public Diagnostics
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
     bool visibility_asked = false;
+    /* (storage.watch) ... where each is */
+    OwnedArray<Location> visibility_places;
     OwnedArray<ConstructedClass> constructed_classes;
     /* ... those of default arguments, and each argument's run of them */
     struct ObjectRun {

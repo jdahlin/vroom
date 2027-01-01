@@ -711,8 +711,9 @@ class Declaration : public Handle<DeclarationIndex>
        defined already, or it is a class's member that is no type */
     void add_pragma_visibility(Context &context, Location at) const;
     void add_advice(Context &context, const UseAdvice &added) const;
-    void add_symbol_attributes(Context &context,
-                               const SymbolAttributes &added) const;
+    /* `defines_class`: by the definition of this class */
+    void add_symbol_attributes(Context &context, const SymbolAttributes &added,
+                               bool defines_class = false) const;
     /* [class.access]/1: a class member's access (a member of no class:
        public), and whether an access-specifier gave it ([class.access]/2:
        else the class-key's default) */

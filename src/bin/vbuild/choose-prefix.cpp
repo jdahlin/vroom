@@ -1,11 +1,12 @@
 // The file a group of compiles is given beyond their commands' own
 // (boundary-server.cpp, "Added"; doc/PLAN-header-sharing.md HS5): the library
-// headers that the group's sources include, each by the name they include it
-// by, in the order they reach them.
+// headers that the group's sources include, each by the name most of them
+// include it by, in the order they reach them.
 //
 // Which sources include a header is read off the text: the sources and the
-// project's files they include (those under the directory the sources share),
-// each read once, their conditions not evaluated.  That a compile really
+// project's files they include (those under the directory the sources share,
+// and those included in quotes, wherever they are), each read once, their
+// conditions not evaluated.  That a compile really
 // includes it, and where, is the compiler's own answer, for a few of the
 // sources: their dependencies, from the last build's log or from the command
 // run with -M.  A header no such compile reached (one for another system) is
@@ -61,15 +62,53 @@ struct Include {
 // (Stockfish's types.h includes tune.h there)
 enum class Reads { EachTime, Once, BehindGuard };
 
-// The #include lines of a file that name one
-std::vector<Include> includes_in(const std::string &path, Reads *reads)
+// Whether a file's text is anything but directives and comments, line by line
+class CodeSeen
 {
+  public:
+    void line(const std::string &text)
+    {
+        char first = 0; // that is no space and no comment's
+        for (size_t i = 0; i < text.size() && !seen; i++) {
+            if (in_comment) {
+                in_comment = text.compare(i, 2, "*/") != 0;
+                i += !in_comment;
+            } else if (text.compare(i, 2, "/*") == 0) {
+                in_comment = true;
+                i++;
+            } else if (text.compare(i, 2, "//") == 0) {
+                break;
+            } else if (std::strchr(" \t\r\f\v", text[i]) == nullptr) {
+                if (first == 0)
+                    first = text[i];
+                seen = first != '#' && !in_directive;
+                // (a comment does not begin in a string)
+                if (text[i] == '"')
+                    for (i++; i < text.size() && text[i] != '"'; i++)
+                        i += text[i] == '\\';
+            }
+        }
+        in_directive = (first == '#' || in_directive) && !text.empty() &&
+                       text.back() == '\\';
+    }
+    bool seen = false;
+
+  private:
+    bool in_comment = false, in_directive = false;
+};
+
+// The #include lines of a file that name one
+std::vector<Include> includes_in(const std::string &path, Reads *reads,
+                                 bool *has_code)
+{
+    CodeSeen code;
     int depth = 0; // of #if, while the first directive's is open
     std::vector<Include> found;
     int directives = 0;
     std::ifstream file(path);
     std::string line;
     while (std::getline(file, line)) {
+        code.line(line);
         size_t at = line.find_first_not_of(" \t");
         if (at == std::string::npos || line[at] != '#')
             continue;
@@ -102,6 +141,7 @@ std::vector<Include> includes_in(const std::string &path, Reads *reads)
         if (end != std::string::npos && end > at + 1)
             found.push_back({line.substr(at + 1, end - at - 1), close == '>'});
     }
+    *has_code = code.seen;
     return found;
 }
 
@@ -129,43 +169,65 @@ class ProjectText
                 directories.push_back(d);
                 break;
             }
+        for (size_t i = 0; i + 1 < argv.size(); i++)
+            if (argv[i] == "-include")
+                before.push_back(
+                    {absolute(compile.cwd, argv[i + 1]), argv[i + 1]});
     }
 
     // The headers `source` includes, itself or through the project's files: a
     // library's by its name in angle brackets, one of the project's by its
     // absolute path (those with an include guard: one read twice is meant to
-    // be)
+    // be).  In the order the compile meets them, its -include files first, as
+    // the path it first has for a file is the one the file is read by
     std::set<std::string> headers_of(const std::string &source,
                                      const std::string &written)
     {
         std::set<std::string> names;
         std::set<const File *> seen;
-        written_as.emplace(source, written);
-        std::vector<const File *> open = {&read(source)};
+        std::vector<Reached> open = {{source, written}};
+        open.insert(open.end(), before.rbegin(), before.rend());
         while (!open.empty()) {
-            const File *file = open.back();
+            const Reached at = std::move(open.back());
             open.pop_back();
-            if (!seen.insert(file).second)
+            const File &file = read(at.path);
+            if (!seen.insert(&file).second)
                 continue;
-            names.insert(file->library.begin(), file->library.end());
-            for (const std::string &path : file->project) {
-                const File &header = read(path);
-                if (header.reads == Reads::Once && !include_line(path).empty())
-                    names.insert(path);
-                open.push_back(&header);
+            // (one of directives alone costs a compile next to nothing, and
+            // what comes after it would be read with its macros)
+            if (file.reads == Reads::Once && file.has_code &&
+                at.path != source) {
+                names.insert(at.path);
+                written_as[at.path][at.written]++;
             }
+            names.insert(file.library.begin(), file.library.end());
+            open_included(at, file, &open);
         }
         return names;
     }
 
-    // The line that includes headers_of's `name` by the path the sources
-    // reach it by; empty when no line does (it is found only beside a file
-    // whose path is relative)
-    std::string include_line(const std::string &name)
+    // The path most sources reach a project's file by: a compile that has
+    // another does not share what names its file (assert)
+    std::string usual_path(const std::string &name) const
+    {
+        std::string written;
+        size_t most = 0;
+        if (auto found = written_as.find(name); found != written_as.end())
+            for (const auto &[path, sources] : found->second)
+                if (sources > most) {
+                    most = sources;
+                    written = path;
+                }
+        return written;
+    }
+
+    // The line that includes headers_of's `name` by that path; empty when no
+    // line does (it is found only beside a file whose path is relative)
+    std::string include_line(const std::string &name) const
     {
         if (name[0] != '/')
             return "#include <" + name + ">\n";
-        const std::string &written = written_as[name];
+        const std::string written = usual_path(name);
         if (written[0] == '/')
             return "#include \"" + written + "\"\n";
         for (const Directory &d : directories) {
@@ -174,13 +236,52 @@ class ProjectText
                 continue;
             std::string rest = written.substr(prefix.size());
             for (const Directory &first : directories)
-                if (!first.quoted_only && exists(first.path + "/" + rest)) {
+                if (!first.quoted_only && is_file(first.path + "/" + rest)) {
                     if (&first == &d)
                         return "#include <" + rest + ">\n";
                     break;
                 }
         }
         return std::string();
+    }
+
+    // Adds the line for `name` to *lines, and before it one for each of `among`
+    // that `name` would include by another path than the usual: a file is
+    // read once, by the first
+    void add_line(const std::string &name, const std::set<std::string> &among,
+                  std::string *lines)
+    {
+        if (!added.insert(name).second)
+            return;
+        if (name[0] != '/') {
+            *lines += include_line(name);
+            return;
+        }
+        std::vector<Reached> open = {{name, usual_path(name)}};
+        while (!open.empty()) {
+            const Reached at = std::move(open.back());
+            open.pop_back();
+            if (passed.contains(at.path))
+                continue;
+            if (at.path != name && among.contains(at.path) &&
+                !added.contains(at.path) && usual_path(at.path) != at.written)
+                add_line(at.path, among, lines);
+            if (!passed.insert(at.path).second)
+                continue;
+            const File &file = read(at.path);
+            library_passed.insert(file.library.begin(), file.library.end());
+            open_included(at, file, &open);
+        }
+        *lines += include_line(name);
+    }
+
+    // Whether a line of add_line's has the library's `name`, which is `path`,
+    // and another would read it again: <cassert> defines the assert that the
+    // project has since defined as its own
+    bool is_repeated(const std::string &name, const std::string &path)
+    {
+        return library_passed.contains(name) &&
+               read(path).reads == Reads::EachTime;
     }
 
     // Whether headers_of's `name` includes, itself or through another, a file
@@ -198,7 +299,8 @@ class ProjectText
             const File &file = read(path);
             if (file.reads == Reads::BehindGuard)
                 return true;
-            open.insert(open.end(), file.project.begin(), file.project.end());
+            for (const Named &to : file.project)
+                open.push_back(to.path);
         }
         return false;
     }
@@ -208,10 +310,35 @@ class ProjectText
         std::string written, path; // as the command has it, and absolute
         bool quoted_only = false;
     };
-    struct File {
-        std::vector<std::string> library, project;
-        Reads reads = Reads::EachTime;
+    // a file and the path the compiler has for it
+    struct Reached {
+        std::string path, written;
     };
+    // what an #include names: as `written`, or that beside its includer
+    struct Named {
+        std::string path, written;
+        bool beside = false;
+    };
+    struct File {
+        std::vector<std::string> library;
+        std::vector<Named> project;
+        Reads reads = Reads::EachTime;
+        bool has_code = false;
+    };
+
+    // what `file`, reached as `at`, includes, the first on top
+    static void open_included(const Reached &at, const File &file,
+                              std::vector<Reached> *open)
+    {
+        const std::string beside =
+            at.written.substr(0, at.written.rfind('/') + 1);
+        for (auto to = file.project.rbegin(); to != file.project.rend(); ++to) {
+            if (to->beside)
+                open->push_back({to->path, beside + to->written});
+            else
+                open->push_back({to->path, to->written});
+        }
+    }
 
     const File &read(const std::string &path)
     {
@@ -219,62 +346,73 @@ class ProjectText
         File &file = found->second;
         if (!added)
             return file;
-        for (const Include &include : includes_in(path, &file.reads)) {
-            std::string to = project_file(include, path);
-            if (!to.empty()) {
-                file.project.push_back(to);
+        for (const Include &include :
+             includes_in(path, &file.reads, &file.has_code)) {
+            Named to = project_file(include, path);
+            if (!to.path.empty()) {
+                file.project.push_back(std::move(to));
             } else if (include.angled)
                 file.library.push_back(include.name);
         }
         return file;
     }
 
-    // The project's file an #include in `includer` names, or empty
-    std::string project_file(const Include &include,
-                             const std::string &includer)
+    // The project's file an #include in `includer` names, or none
+    Named project_file(const Include &include, const std::string &includer)
     {
-        if (project.empty())
-            return std::string();
-        std::string beside = includer.substr(0, includer.rfind('/') + 1);
-        if (!include.angled && exists(beside + include.name)) {
-            const std::string &from = written_as[includer];
-            return within(beside + include.name,
-                          from.substr(0, from.rfind('/') + 1) + include.name);
+        if (include.name[0] == '/') {
+            if (exists(include.name))
+                return within(include, include.name, include.name);
+            return {};
         }
+        std::string beside = includer.substr(0, includer.rfind('/') + 1);
+        if (!include.angled && exists(beside + include.name))
+            return within(include, beside + include.name, include.name, true);
         for (const Directory &d : directories) {
             if (include.angled && d.quoted_only)
                 continue;
             if (exists(d.path + "/" + include.name))
-                return within(d.path + "/" + include.name,
+                return within(include, d.path + "/" + include.name,
                               d.written + "/" + include.name);
         }
-        return std::string();
+        return {};
     }
 
-    std::string within(const std::string &path, const std::string &written)
+    // ... which `path` is: under the sources' directory, or in quotes
+    Named within(const Include &include, const std::string &path,
+                 const std::string &written, bool beside = false) const
     {
         std::string file = canonicalize_path(path);
-        if (file.compare(0, project.size(), project) != 0)
-            return std::string();
-        written_as.emplace(file, written);
-        return file;
+        if (include.angled &&
+            (project.empty() || file.compare(0, project.size(), project) != 0))
+            return {};
+        return {file, written, beside};
     }
 
     bool exists(const std::string &path)
     {
         auto [found, added] = known.try_emplace(path, false);
-        struct stat st;
         if (added)
-            found->second = stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+            found->second = is_file(path);
         return found->second;
+    }
+
+    static bool is_file(const std::string &path)
+    {
+        struct stat st;
+        return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
     }
 
     std::string project; // its directory, "" for none
     std::vector<Directory> directories;
+    std::vector<Reached> before; // the command's own -include files
     std::map<std::string, File> files;
-    // a project's file: the path the compiler has for it where it is first met
-    std::map<std::string, std::string> written_as;
+    // a project's file: how many of the sources have it by which path
+    std::map<std::string, std::map<std::string, size_t>> written_as;
     std::map<std::string, bool> known;
+    // by add_line: the names it has lines for or is making, the project's
+    // files those read, and the library's headers that these include
+    std::set<std::string> added, passed, library_passed;
 };
 
 // A compile's words as the command that only lists what it reads, into
@@ -397,28 +535,42 @@ const size_t kAskedPerHeader = 4;
 struct Asked {
     size_t compiles = 0; // asked
     size_t reached = 0;  // ... and it was among what they reach
-    double place = 0;    // where in that, summed (0: first)
+    std::string path;    // a library's: the file
+    // where in what each compile reached: by the compile, in their order
+    std::vector<std::pair<size_t, size_t>> places;
 };
+
+// How many of the compiles that reach both have `a` first, less those that
+// have `b` first
+int precedes(const Asked &a, const Asked &b)
+{
+    int more = 0;
+    for (auto x = a.places.begin(), y = b.places.begin();
+         x != a.places.end() && y != b.places.end();) {
+        if (x->first == y->first) {
+            more += x->second < y->second;
+            more -= y->second < x->second;
+        }
+        const size_t compile = std::min(x->first, y->first);
+        x += x->first == compile;
+        y += y->first == compile;
+    }
+    return more;
+}
 
 // Those of `names` that the compile of `scan` reaches: the project's file, or
 // a library's whose path ends in the name
-void note_reached(const PrefixScan &scan,
+void note_reached(const PrefixScan &scan, size_t compile,
                   const std::vector<std::string> &reached,
                   const std::set<std::string> &names,
-                  const std::string &project,
                   std::map<std::string, Asked> *asked)
 {
     std::vector<std::string> library;
-    std::vector<size_t> at;
     std::map<std::string, size_t> own;
     for (size_t k = 0; k < reached.size(); k++) {
         std::string path = absolute(scan.cwd, reached[k]);
-        if (!project.empty() && path.compare(0, project.size(), project) == 0) {
-            own.emplace(path, k);
-            continue;
-        }
-        library.push_back(path);
-        at.push_back(k);
+        own.emplace(path, k);
+        library.push_back(std::move(path));
     }
     for (const std::string &name : names) {
         auto found = asked->find(name);
@@ -426,7 +578,7 @@ void note_reached(const PrefixScan &scan,
             continue;
         if (auto k = own.find(name); k != own.end()) {
             found->second.reached++;
-            found->second.place += double(k->second) / double(reached.size());
+            found->second.places.emplace_back(compile, k->second);
         }
         std::string tail = "/" + name;
         for (size_t k = 0; name[0] != '/' && k < library.size(); k++) {
@@ -435,7 +587,8 @@ void note_reached(const PrefixScan &scan,
                 path.compare(path.size() - tail.size(), tail.size(), tail) != 0)
                 continue;
             found->second.reached++;
-            found->second.place += double(at[k]) / double(reached.size());
+            found->second.places.emplace_back(compile, k);
+            found->second.path = path;
             break;
         }
     }
@@ -464,7 +617,8 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
             sources_with[name]++;
     }
     for (auto at = sources_with.begin(); at != sources_with.end();)
-        if (text_of.is_read_again(at->first))
+        if (text_of.is_read_again(at->first) ||
+            text_of.include_line(at->first).empty())
             at = sources_with.erase(at);
         else
             ++at;
@@ -476,13 +630,14 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
         if (sources >= enough)
             asked.emplace(name, Asked());
     std::vector<bool> taken(scans.size(), false);
+    size_t compile = 0;
     for (size_t i = 0; i < scans.size(); i++)
         if (!scans[i].known.empty()) {
             taken[i] = true;
             for (const std::string &name : names[i])
                 if (auto found = asked.find(name); found != asked.end())
                     found->second.compiles++;
-            note_reached(scans[i], scans[i].known, names[i], project, &asked);
+            note_reached(scans[i], compile++, scans[i].known, names[i], &asked);
         }
     // the sources asked: each the one with the most headers that too few
     // compiles have been asked about
@@ -522,26 +677,37 @@ std::string choose_prefix(const std::vector<PrefixScan> &scans, int jobs,
                 reached[k] = std::move(one[0]);
         }
     for (size_t k = 0; k < sources.size(); k++)
-        note_reached(scans[sources[k]], reached[k], names[sources[k]], project,
-                     &asked);
+        note_reached(scans[sources[k]], compile++, reached[k],
+                     names[sources[k]], &asked);
 
     // those that ten sources have, or half of a smaller group, in the order
-    // the sources reach them themselves: what a header declares only when
-    // no earlier one has (glibc's pid_t, va_list) is then declared, in the
-    // file, by the header that declares it in most of the compiles
-    std::vector<std::pair<double, std::string>> chosen;
+    // most of the sources reach them themselves: what a header declares only
+    // when no earlier one has (glibc's pid_t, va_list) is then declared, in
+    // the file, by the header that declares it in most of the compiles, and
+    // what a header looks up finds what it finds there
+    std::vector<std::pair<int, std::string>> chosen;
     for (const auto &[name, header] : asked)
         // (of the sources whose text has it, the part that the compiles
         // asked say: the others' lines are under a false condition)
         if (header.reached * 2 > header.compiles &&
             sources_with[name] * header.reached >= enough * header.compiles)
-            chosen.emplace_back(header.place / double(header.reached), name);
+            chosen.emplace_back(0, name);
     if (chosen.empty())
         return std::string();
+    // (by how many of the others each comes before, less those it is after)
+    for (auto &[order, name] : chosen)
+        for (const auto &other : chosen) {
+            const int more = precedes(asked[name], asked[other.second]);
+            order += (more < 0) - (more > 0);
+        }
     std::sort(chosen.begin(), chosen.end());
+    std::set<std::string> among;
+    for (const auto &[order, name] : chosen)
+        among.insert(name);
     std::string text;
     for (const auto &[order, name] : chosen)
-        text += text_of.include_line(name);
+        if (name[0] == '/' || !text_of.is_repeated(name, asked[name].path))
+            text_of.add_line(name, among, &text);
     char hash[32];
     std::snprintf(hash, sizeof hash, "%016zx",
                   std::hash<std::string>()(group + text));

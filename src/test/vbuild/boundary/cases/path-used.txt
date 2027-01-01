@@ -1,0 +1,36 @@
+what names the path of a file reached by another path: a unit that has no use for the name is shared
+//--- all.h
+#include "../case-path-used/a.h"
+//--- a.h
+#pragma once
+void refused(const char *file = __builtin_FILE());
+inline int checked(int x) {
+    if (x < 0)
+        refused();
+    return x;
+}
+inline int unchecked(int x) { return x + 1; }
+constexpr const char *here(const char *file = __builtin_FILE()) { return file; }
+constexpr int length() {
+    int n = 0;
+    for (const char *s = here(); s[n]; n++) {
+    }
+    return n;
+}
+//--- unused.cpp
+// shared
+#include "a.h"
+int f(int x) { return unchecked(x); }
+//--- used.cpp
+// missed
+#include "a.h"
+int f(int x) { return checked(x); }
+//--- computed.cpp
+// missed
+#include "a.h"
+constexpr int n = length();
+int f() { return n; }
+//--- same.cpp
+// shared
+#include "../case-path-used/a.h"
+int f(int x) { return checked(x); }

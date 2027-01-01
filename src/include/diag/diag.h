@@ -344,6 +344,8 @@ int error_level(Engine *engine, const char *flag, WarningGroups groups,
 common::VspanRange<const WarningChoice> warning_choices(const Engine *engine);
 /* "push", "pop", "ignored|warning|error|fatal \"-Wflag\"": the text [q, e) after "diagnostic" */
 void pragma_handle(Engine *engine, const char *q, const char *e, uint32_t loc);
+/* a unit may have more of them than there is room for, which are dropped */
+bool pragma_room_is_short(const Engine *engine);
 /* the end of the file included at included_from (0: not included) */
 void pragma_file_end(Engine *engine, uint32_t included_from);
 /* any pragma changed a flag's state: per-location answers can differ */

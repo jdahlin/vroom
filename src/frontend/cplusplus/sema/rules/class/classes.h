@@ -34,6 +34,9 @@ class ClassRules
     /* #pragma vtordisp's effect on a class or class template that the
        declaration of the name `id` does not define */
     void note_displacement(SyntaxElement id, Declaration declared);
+    /* tells that `written`, which names `named`, would declare it anew in a
+       unit without the declaration found */
+    void would_declare(syntax::ElaboratedClassSpecifier written, Class named);
     /* the class an elaborated-type-specifier names or declares
        (`declaration_alone`: the whole declaration, no declarator) */
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,

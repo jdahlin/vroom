@@ -1,0 +1,24 @@
+... by the commands' own -include file
+//--- own.h
+#pragma once
+#pragma GCC diagnostic ignored "-Wreturn-type"
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline int in_a(int x) {
+    return x;
+}
+//--- u.cpp
+// shared
+#include "a.h"
+int f() {
+}
+//--- v.cpp
+// shared
+int f() {
+}
+int g() {
+    int unused;
+    return 1;
+}

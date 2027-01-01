@@ -29,6 +29,8 @@ class ArgumentDependentLookup
        (each once: a function is a member of one namespace, and each
        namespace is in the set once); none after the last */
     Optional<Declaration> next();
+    /* there is one, whichever it is */
+    bool finds_any();
     /* `name` is an operator function's, looked up for the operands of an
        operator expression (Context::EarlyLookup) */
     void for_operands(const ScratchFrame<Expression> &operands);

@@ -344,7 +344,9 @@ static bool macro_argument_needs_preexpansion(pp::Context *p, const pp::Ptok *t,
 {
     for (uint32_t i = 0; i < n; i++)
         if (t[i].kind == lex::LexTokenIdentifier &&
-            pp::macro_read_token(p, &t[i], 1))
+            pp::macro_read_token(p, &t[i], 1,
+                                 i + 1 < n &&
+                                     t[i + 1].kind == lex::LexTokenLeftParen))
             return true;
     return false;
 }

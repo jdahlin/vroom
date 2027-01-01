@@ -1,0 +1,31 @@
+... for the rest of the file that includes it, which the unit has read before
+//--- all.h
+#include "a.h"
+//--- b.h
+#pragma once
+#pragma GCC diagnostic ignored "-Wreturn-type"
+//--- a.h
+#pragma once
+#include "b.h"
+inline int in_a(int x) {
+    return x;
+}
+#include "c.h"
+//--- c.h
+#pragma once
+inline int in_c(int x) {
+    return x;
+}
+//--- u.cpp
+// shared
+#include "a.h"
+int f() {
+}
+//--- popped.cpp
+// missed
+#pragma GCC diagnostic push
+#include "b.h"
+#pragma GCC diagnostic pop
+#include "a.h"
+int f() {
+}

@@ -1,0 +1,72 @@
+which headers vbuild chooses, by which names, and in which order
+//--- chosen
+#include "two.h"
+
+#include "before.h"
+#include "one.h"
+#include "library/chosen-second.h"
+//--- limits.h
+#pragma once
+/* directives alone:
+   nothing to share */
+#define LIMIT 4
+//--- one.h
+#pragma once
+struct One { int value; };
+//--- two.h
+#pragma once
+#include <chosen-again.h>
+struct Two { int value; };
+//--- before.h
+#pragma once
+struct Before { int value; };
+//--- wrong.h
+#pragma once
+struct Named : of_the_unit::Item<3> { int more; };
+//--- u1.cpp
+// shared
+#include "limits.h"
+#include "two.h"
+#include <chosen-again.h>
+#include "before.h"
+#include "one.h"
+#include "chosen-second.h"
+struct of_the_unit { template <int> struct Item { int value; }; };
+int f(One a, Two b, Before c, Second<int> d) { return a.value + b.value + c.value + d.value + LIMIT; }
+//--- u2.cpp
+// shared
+#include "limits.h"
+#include "two.h"
+#include <chosen-again.h>
+#include "before.h"
+#include "one.h"
+#include "chosen-second.h"
+struct of_the_unit { template <int> struct Item { int value; }; };
+int f(One a, Two b, Before c, Second<int> d) { return a.value - b.value + c.value + d.value + LIMIT; }
+//--- u3.cpp
+// shared
+#include "limits.h"
+#include "../case-choice/one.h"
+#include "two.h"
+#include <chosen-again.h>
+#include "before.h"
+#include "chosen-second.h"
+int f(One a, Two b, Before c, Second<int> d) { return a.value + b.value - c.value + d.value + LIMIT; }
+//--- u4.cpp
+// shared
+struct of_the_unit { template <int> struct Item { int value; }; };
+#include "wrong.h"
+#include "two.h"
+int f(Two b, Named n) { return b.value + n.more; }
+//--- u5.cpp
+// shared
+struct of_the_unit { template <int> struct Item { int value; }; };
+#include "wrong.h"
+#include "two.h"
+int f(Two b, Named n) { return b.value + n.more + 1; }
+//--- u6.cpp
+// shared
+struct of_the_unit { template <int> struct Item { int value; }; };
+#include "wrong.h"
+#include "two.h"
+int f(Two b, Named n) { return b.value + n.more + 2; }

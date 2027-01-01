@@ -80,7 +80,7 @@ class Analysis
        not include itself: `watch` is told of the analysis and the lowering
        (prefix-fact.h).  unit_begins: after leading_declarations;
        `token` is the number of its first */
-    void watched_by(PrefixWatch &watch);
+    void watched_by(PrefixWatch &watch, bool hides_symbols);
     void unit_begins(uint32_t token);
     /* [basic.link]/1: the parsed translation unit's declarations in order
        (those after the leading ones), then what waits for its end

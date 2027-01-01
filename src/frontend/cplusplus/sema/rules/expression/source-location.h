@@ -56,8 +56,7 @@ class SourceLocationRules
                                 size_t length);
     Analysed<Expression> named_array(SourceLocationKind which, Location written,
                                      Optional<DeclarationIndex> in);
-    Analysed<Expression> object(Location written,
-                                const SourcePosition &position,
+    Analysed<Expression> object(Location written, SourceLocation place,
                                 Optional<DeclarationIndex> in);
     Analysed<Class> implementation_class(Location written);
     Checked bind(DataMember member, Class of, Optional<Function> constructor,

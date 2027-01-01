@@ -743,8 +743,7 @@ Analysed<Expression> ExpressionRules::template_id_call(
         templates == 1 &&
         (dependent || (argument_dependent &&
                        ArgumentDependentLookup(context, name, found, arguments)
-                           .next()
-                           .has_value()));
+                           .finds_any()));
     if (Checked checked = explicit_arguments(context.location(id), template_id,
                                              found, items, given, ends, others);
         !checked)
@@ -776,7 +775,7 @@ Analysed<Expression> ExpressionRules::template_id_call(
         unfound = *written_name;
     }
     if (!first && !dependent &&
-        !ArgumentDependentLookup(context, name, found, arguments).next())
+        !ArgumentDependentLookup(context, name, found, arguments).finds_any())
         return undeclared(id, name);
     if (dependent) {
         Type unresolved_id = Type::placeholder();
@@ -1026,7 +1025,8 @@ Analysed<Expression> ExpressionRules::undeclared_call(const WrittenCall &call,
        lookup of the name is the union of X and Y": Y alone when X is
        empty */
     if (!call.parenthesized &&
-        ArgumentDependentLookup(context, name, found, call.arguments).next())
+        ArgumentDependentLookup(context, name, found, call.arguments)
+            .finds_any())
         return named_call(call.name, name, found, true, call.arguments,
                           call.items);
     /* [lex.name]/3: a reserved name is the implementation's: a
@@ -1169,7 +1169,8 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
     bool may_wait = as_name && !names_non_static_member(found) &&
                     DependentBaseLookup(context).calls_wait();
     if (found.empty() && may_wait &&
-        !ArgumentDependentLookup(context, name, found, call.arguments).next())
+        !ArgumentDependentLookup(context, name, found, call.arguments)
+             .finds_any())
         return waiting_call(call, name, found);
     if (found.empty())
         return undeclared_call(call, name, found);

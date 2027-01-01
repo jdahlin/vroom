@@ -1,0 +1,29 @@
+a class first named by an elaborated-type-specifier: the unit that lacks the earlier declaration has it from there
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- a.h
+#pragma once
+struct S;
+namespace n { struct T; }
+//--- b.h
+#pragma once
+inline int b(const struct S *s) { return s != nullptr; }
+struct Holder { struct S *held; };
+//--- c.h
+#pragma once
+namespace n { inline int c(const struct T *t) { return t != nullptr; } }
+//--- u1.cpp
+// shared
+#include "b.h"
+int f(Holder h) { return b(h.held); }
+//--- u2.cpp
+// shared
+#include "c.h"
+int f() { return n::c(nullptr); }
+//--- u3.cpp
+// missed
+struct T;
+#include "c.h"
+int f() { return n::c(nullptr); }

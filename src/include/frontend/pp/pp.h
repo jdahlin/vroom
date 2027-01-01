@@ -248,14 +248,16 @@ struct PrefixAround {
 };
 /* from prefix_track on */
 void prefix_around_set(Context *p, const PrefixAround &around);
-/* a file read so far ended with something else in effect than it began */
+/* a file read so far ended with something else in effect than it began, other
+   than by #pragma diagnostic, which the unit has where it reaches the file */
 bool prefix_unbalanced(const Context *p);
 /* before main_enter: what they did is hidden until the unit includes them */
 void prefix_hide(Context *p);
 bool prefix_hides(const Context *p);
 /* the files read so far, as spelled: those prefix_hide hid too */
 void prefix_file_names(const Context *p, common::vector<const char *> *names);
-/* a #pragma push_macro or diagnostic, not undone, is in effect here */
+/* a #pragma push_macro, not undone, is in effect here, or there are more
+   #pragma diagnostic than leave room for a unit's own */
 bool pragmas_in_effect(const Context *p);
 /* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
    macro is the one another file declares it by, the name is not that one's */
@@ -284,7 +286,12 @@ const char *prefix_macro_read_otherwise(Context *p);
 using PrefixShown = uint32_t (*)(void *context, const char *path,
                                  bool macros_changed, bool path_differs,
                                  bool within_differs);
-void prefix_shown_set(Context *p, PrefixShown shown, void *context);
+/* a #pragma diagnostic of such a file is in effect from here on: the text after
+   "diagnostic" */
+using PrefixPragmaShown = void (*)(void *context, const char *text,
+                                   size_t length, uint32_t loc);
+void prefix_shown_set(Context *p, PrefixShown shown, PrefixPragmaShown pragma,
+                      void *context);
 /* which stretch between two #include lines `loc` is in, of a file that
    prefix_hide hid; UINT64_MAX: in none */
 uint64_t prefix_section_at(const Context *p, uint32_t loc);

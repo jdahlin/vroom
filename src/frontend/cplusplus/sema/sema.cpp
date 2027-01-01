@@ -179,9 +179,9 @@ void Analysis::leading_step(const OwnedArray<NodeIndex> &parsed, bool units)
          context.symbol_pragmas_read < context.symbol_pragma_count());
 }
 
-void Analysis::watched_by(PrefixWatch &watch)
+void Analysis::watched_by(PrefixWatch &watch, bool hides_symbols)
 {
-    (*state).context.watched_by(watch);
+    (*state).context.watched_by(watch, hides_symbols);
 }
 
 void Analysis::unit_begins(uint32_t token)
@@ -220,6 +220,7 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     end_of_translation_unit(context);
     s.early_ones_stale = ArgumentDependentLookup::early_ones_stale(context);
     context.hidings_settled();
+    context.paths_settled();
     for (DeclarationIndex asked : s.undefined_early)
         s.early_ones_stale =
             s.early_ones_stale || context.declaration(asked).is_defined();
@@ -245,6 +246,7 @@ void Analysis::lower(cc::Unit &unit, const char *main_path)
     BackEnd back_end(unit);
     Lowering lowering(context, back_end);
     lowering.translation_unit(main_path);
+    context.paths_settled();
     if (s.options.statistics)
         dprintf(s.options.errfd, "analysis-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));

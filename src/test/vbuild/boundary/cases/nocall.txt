@@ -1,0 +1,51 @@
+the name of a macro that takes arguments, with no ( after it, is the text it would be without the macro
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+#include "d.h"
+#include "e.h"
+//--- a.h
+#pragma once
+#define kind(x) ((x) + 1)
+#define same(x) x
+//--- b.h
+#pragma once
+#define given(x) x
+struct B { int kind; };
+struct Given { int given(kind); };
+inline int b(B v) { return v.kind; }
+//--- c.h
+#pragma once
+inline int c(int kind) { return kind(3); }
+//--- u1.cpp
+// shared
+#include "b.h"
+int f(B v, Given g) { return b(v) + g.kind; }
+//--- u2.cpp
+// missed
+#define kind sort
+#include "b.h"
+int f(B v) { return b(v); }
+//--- u3.cpp
+// shared
+#include "a.h"
+#include "c.h"
+int f() { return c(1); }
+//--- u4.cpp
+// missed
+#define kind(x) ((x) + 2)
+#include "c.h"
+int f() { return c(1); }
+//--- d.h
+#pragma once
+int other(int);
+inline int d() { return other(3); }
+//--- e.h
+#pragma once
+#define other(x) sum(x)
+//--- u5.cpp
+// missed
+#include "e.h"
+#include "d.h"
+int f() { return d(); }

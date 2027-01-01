@@ -35,6 +35,6 @@ const char *file() { return here(); }
 #include "b.h"
 const char *builtin() { return place(1); }
 //--- pretty.cpp
-// missed
+// shared
 #include "b.h"
 const char *pretty() { return closure(1); }

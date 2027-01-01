@@ -1,0 +1,27 @@
+an attribute that a class has from its definition: a unit that only names the class does not have it
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+class A;
+class V;
+inline int a(const A *x) { return x != nullptr; }
+template <class T> struct Of { static int of(T *x) { return x != nullptr; } };
+//--- b.h
+#pragma once
+class alignas(16) A { public: int x; };
+class __attribute__((visibility("default"))) V { public: int x; };
+//--- u1.cpp
+// shared
+#include "a.h"
+int f(A *x) { return a(x) + Of<A>::of(x); }
+//--- u2.cpp
+// shared
+#include "a.h"
+int f(V *x) { return Of<V>::of(x); }
+//--- u3.cpp
+// shared
+#include "a.h"
+#include "b.h"
+int f() { A x{}; V v{}; return a(&x) + alignof(A) + Of<V>::of(&v); }

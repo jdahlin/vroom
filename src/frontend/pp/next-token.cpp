@@ -117,7 +117,7 @@ static void module_keyword_mark(pp::Context *p, pp::Ptok *t)
 VNOINLINE void identifier_hooks_run(pp::Context *p, pp::Ptok *t)
 {
     if (p->prefix)
-        pp::prefix_name_read(p, t->id, nullptr);
+        pp::prefix_name_read(p, t->id, nullptr, pp::next_is_left_paren(p));
     if (t->len == 6 && p->options->cxx >= 20 && p->options->cxx < 98)
         pp::module_keyword_mark(p, t);
 }
@@ -138,7 +138,7 @@ static VNOINLINE void token_next_macro(pp::Context *p, pp::Ptok *t,
                                        pp::MacroEntry e)
 {
     if (p->prefix) [[unlikely]]
-        pp::prefix_name_read(p, t->id, e.macro());
+        pp::prefix_name_read(p, t->id, e.macro(), pp::next_is_left_paren(p));
     pp::token_expanded_next_slow(p, t, e);
     p->tokens_delivered++;
 }

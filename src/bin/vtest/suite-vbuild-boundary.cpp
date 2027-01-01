@@ -34,7 +34,7 @@
  *               definitions made for completed.h found undefined is missed
  *   started     started-*.cpp with started.h: the same of objects with an initialization
  *   chosen      chosen-*.cpp, with no file named anywhere: vbuild chooses the group's, the headers, the library's
- *               (src/test/vbuild/boundary-library, found by -I) and the sources' own, that two of the sources
+ *               (src/test/vbuild/boundary-library, found by -I, in a case by -isystem) and the sources' own, that two of the sources
  *               include, without one that does not compile by itself (HS5)
  *   defined     defined-*.cpp with defined.h, whose commands differ in their -D options (`boundary-flags:`): a
  *               macro that no file the unit includes reads leaves it shared
@@ -53,7 +53,8 @@
  *   within      within-*.cpp with within.h: what is in effect around an #include (pragmas, macros pushed, braces,
  *               a declaration begun, a system header) is in the unit what it was where the file was read, or the
  *               unit is missed
- *   packed, weakened, diagnosed, rounded, unbalanced, counted   with a file that leaves a #pragma in effect,
+ *   diagnosed   with a file that leaves a #pragma diagnostic in effect: a unit has it where it includes the file
+ *   packed, weakened, rounded, unbalanced, counted   with a file that leaves a #pragma in effect,
  *               for the next file or for the whole unit, or has a __COUNTER__: nothing is shared
  *   renamed     renamed-*.cpp with renamed.h, whose headers define macros that the text of others of them names
  *   language    language-*.cpp compiled as C: nothing is shared, each is its own object
@@ -62,7 +63,8 @@
  *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
  *   case-NAME   cases/NAME.txt, a build in one file (case_units): all.h, a.h, b.h, c.h and the units, in which
  *               something is looked for before, or after, what another file or the unit has of it; own.h, if there
- *               is one, is the commands' own -include file ("shared-own": the unit shares that and not all.h)
+ *               is one, is the commands' own -include file ("shared-own": the unit shares that and not all.h).
+ *               Without all.h vbuild chooses the headers, and `chosen` is the text of the file it is to write
  * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
  * the first run is the one that compares what a child wrote.
  */
@@ -116,10 +118,11 @@ struct Unit {
 struct Build {
     const char *tag = nullptr;
     common::vector<Unit> units;
-    bool quiet = false;   /* -w */
-    bool added = false;   /* the -include file is vbuild's, not the command's */
-    bool chosen = false;  /* ... and vbuild chooses it */
-    bool changed = false; /* the build rewrites changed-generated.h */
+    bool quiet = false;  /* -w */
+    bool added = false;  /* the -include file is vbuild's, not the command's */
+    bool chosen = false; /* ... and vbuild chooses it */
+    char *choice = nullptr; /* ... which is to be this text */
+    bool changed = false;   /* the build rewrites changed-generated.h */
     bool appearing = false; /* ... and there is none before */
     bool linked = false;    /* ... but a symbolic link to where it is made */
     char *own = nullptr;    /* the command's own -include file, before it */
@@ -156,6 +159,14 @@ bool kills(const Build &build)
            build.disturbed == Build::Disturbed::KilledServer || stops(build);
 }
 
+/* a line of vbuild's own: progress, a failed edge, its last words */
+bool starts_with(const char *line, const char *prefix)
+{
+    return !strncmp(line, prefix, strlen(prefix));
+}
+
+constexpr const char *case_tag = "case-";
+
 /* the rule of a command that ends a child of the server, or the server when
    it has a child that lasts; vbuild is the shell's parent.  ($$: a
    manifest's $) */
@@ -191,6 +202,9 @@ void flags_of(const Build &build, const Unit &unit,
             flags->push_back(text_dup(flag));
     if (build.chosen) {
         flags->push_back(text_dup("-I"));
+        flags->push_back(text_format("%s-library", suite.fixtures));
+    } else if (starts_with(build.tag, case_tag)) {
+        flags->push_back(text_dup("-isystem"));
         flags->push_back(text_format("%s-library", suite.fixtures));
     }
     for (const char *flag : unit.flags)
@@ -281,12 +295,6 @@ void lines_of(char *text, common::vector<char *> *lines)
 bool line_before(const char *a, const char *b)
 {
     return strcmp(a, b) < 0;
-}
-
-/* a line of vbuild's own: progress, a failed edge, its last words */
-bool starts_with(const char *line, const char *prefix)
-{
-    return !strncmp(line, prefix, strlen(prefix));
 }
 
 /* the last field of the report's row of `output`; null when it has none */
@@ -484,6 +492,14 @@ char *build_and_compare(Build &build, int jobs)
         !strstr(report, "\tverified\tshared\n"))
         return text_format("no shared job verified\n%s", report);
     char *why = nullptr;
+    if (build.choice) {
+        char *chosen = command_output(
+            text_format("cat '%s'/.vbuild/prefix-*.h 2>&1 | "
+                        "sed 's,%s/,,;s,%s-library/,library/,'",
+                        directory, build.directory, suite.fixtures));
+        if (strcmp(chosen, build.choice))
+            return text_format("-j %d: vbuild chose\n%s", jobs, chosen);
+    }
     for (size_t i = 0; i < build.units.size() && !why; i++) {
         const Unit &unit = build.units[i];
         char *output = text_format("%s/%s.o", directory, unit.name);
@@ -496,6 +512,11 @@ char *build_and_compare(Build &build, int jobs)
             if (object || row)
                 why = text_format("-j %d: %s fails alone and was built", jobs,
                                   unit.name);
+            /* (one that is missed may be ill-formed for what it lacks; one of
+               cxx/run may need a target's headers) */
+            else if (!build.quiet && starts_with(unit.expect, "shared"))
+                why = text_format("%s fails alone, the test says %s", unit.name,
+                                  unit.expect);
         } else if (!object || object_length != unit.object_length ||
                    memcmp(object, unit.object, object_length)) {
             why = text_format("-j %d: %s: the object is not the compile's "
@@ -689,6 +710,13 @@ bool case_units(Build *build, const char *name)
         at = strstr(body, marker);
         if (at)
             *at = 0;
+        if (!strcmp(file, "chosen")) {
+            build->chosen = true;
+            build->choice = text_dup(body);
+            if (at)
+                *at = *marker;
+            continue;
+        }
         char *to = text_format("%s/%s", build->directory, file);
         FILE *f = fopen(to, "w");
         written = f && fputs(body, f) >= 0;
@@ -881,7 +909,6 @@ constexpr std::array<Kind, 41> kinds = {{
     {.tag = "chosen", .fixtures = "chosen", .how = How::Chosen},
 }};
 
-constexpr const char *case_tag = "case-";
 constexpr Kind a_case = {.tag = "case", .fixtures = "cases", .how = How::Added};
 
 char *judge_build(void *, const Instance &instance)

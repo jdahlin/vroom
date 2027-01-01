@@ -452,6 +452,11 @@ void Context::tell_use(Declaration used) const
 OwnedArray<Declaration> Context::in_unit_order(Scope region) const
 {
     OwnedArray<Declaration> made;
+    /* (the unit declares the class, and what it does not read defines it) */
+    if (storage.watch && region.kind() == ScopeKind::Class)
+        if (auto owner = region.owner())
+            if (auto c = owner->as_class(); c && is_beyond_unit(*c))
+                return made;
     for (Declaration d : region)
         made.append(d);
     if (!storage.watch || region.kind() != ScopeKind::Namespace)
@@ -487,6 +492,13 @@ void Context::lowering_begins()
 {
     if (!storage.watch)
         return;
+    /* (one that only files beyond the unit ask gives its symbols none) */
+    visibility_asked = false;
+    for (Location at : visibility_places)
+        if (!is_beyond_unit(at)) {
+            visibility_asked = true;
+            break;
+        }
     explicit_order.resize_zeroed(explicit_instantiation_count());
     (*storage.watch).lowers(explicit_order.size(), explicit_order.data());
     /* (one named by its place and signature needs no number) */
@@ -541,19 +553,27 @@ void Context::uses_brought(Declaration named) const
             uses(declaration(entry.by));
 }
 
-bool Context::may_convert(Class from) const
+bool Context::may_convert(Class from, Optional<Class> to) const
 {
     if (!from.is_defined() || Declaration(from).is_pattern())
         return true;
     for (Declaration d :
          lookup_in(from.members(), Name::conversion_function())) {
         auto f = d.as_function();
-        if (!f || !f->is_explicit())
+        if (!f)
+            return true;
+        if (f->is_explicit())
+            continue;
+        if (!to)
+            return true;
+        const Type made = f->return_type().without_reference();
+        const auto c = made.as_class();
+        if (made.is_dependent() || (c && may_be_derived(*c, *to)))
             return true;
     }
     bool may = false;
     for (BaseClass base : from.bases())
-        may = may || may_convert(base.base);
+        may = may || may_convert(base.base, to);
     return may;
 }
 
@@ -644,9 +664,51 @@ bool Context::may_be_made(Class to, Type from) const
                 return true;
             continue;
         }
-        /* ([over.best.ics]/4: no other conversion by a constructor) */
         const Parameter first = *f->parameters().begin();
-        if (first.type.as_pack_expansion() || may_take(first.type, from, 0))
+        if (first.type.as_pack_expansion() || may_pass(first.type, from))
+            return true;
+    }
+    return false;
+}
+
+bool Context::may_point(Type from, Type to, uint32_t specified) const
+{
+    for (Type type : {from, to})
+        if (type.as_array() || type.as_function_type() || type.as_pointer())
+            return true;
+    from = from.unqualified();
+    to = to.unqualified();
+    if (auto of = to.as_dependent_specialization())
+        return may_deduce(specialization(*of), from, specified);
+    if (from.is_dependent() || to.is_dependent() || to.is_void() || from == to)
+        return true;
+    const auto derived = from.as_class();
+    const auto base = to.as_class();
+    return derived && base && may_be_derived(*derived, *base);
+}
+
+bool Context::may_pass(Type to, Type from) const
+{
+    const auto passed = from.as_class();
+    if (!passed || to.is_dependent())
+        return may_take(to, from, 0);
+    const auto c = to.without_reference().as_class();
+    return c && may_be_derived(*passed, *c);
+}
+
+bool Context::is_of_enumeration(Type parameter, const SearchedWith &with) const
+{
+    parameter = parameter.without_reference();
+    if (parameter.is_dependent())
+        return true;
+    if (!parameter.is_enumeration())
+        return false;
+    for (const Optional<StoredType> &operand : with.operands) {
+        if (!operand)
+            continue;
+        const Type type = bound_type(*operand).without_reference();
+        if (type.is_enumeration() &&
+            type.unqualified() == parameter.unqualified())
             return true;
     }
     return false;
@@ -661,13 +723,27 @@ bool Context::may_take(Type to, Type from, uint32_t specified) const
     to = to.unqualified();
     if (auto of = to.as_dependent_specialization())
         return may_deduce(specialization(*of), from, specified);
+    const auto passed = from.as_class();
+    /* [temp.deduct.call]/4: nor is a pointer deduced from a class */
+    if (passed && to.as_pointer() && is_deduced(to, specified))
+        return false;
+    Optional<Type> pointed;
+    if (auto array = from.as_array())
+        pointed = array->element();
+    else if (auto pointer = from.as_pointer())
+        pointed = pointer->pointee();
+    if (auto pointer = to.as_pointer(); pointed && pointer)
+        return may_point(*pointed, pointer->pointee(), specified);
     if (to.is_dependent())
         return true;
-    const auto passed = from.as_class();
+    /* ([conv.bool]) */
+    if (pointed && to.is_arithmetic())
+        return to.fundamental_type() == FundamentalType::Bool;
+    if (auto c = to.as_class())
+        return passed &&
+               (may_be_derived(*passed, *c) || may_convert(*passed, *c));
     if (passed && may_convert(*passed))
         return true;
-    if (auto c = to.as_class())
-        return passed && may_be_derived(*passed, *c);
     if (to.is_enumeration())
         return to == from;
     return !passed;
@@ -681,7 +757,9 @@ bool Context::may_match(Type to, Optional<StoredType> operand,
     Type from = bound_type(*operand);
     if (from.is_dependent())
         return true;
-    from = from.without_reference().unqualified();
+    from = from.without_reference();
+    if (!from.as_array())
+        from = from.unqualified();
     if (may_take(to, from, specified))
         return true;
     if (auto reference = to.as_reference())
@@ -791,8 +869,32 @@ bool Context::may_match(Declaration function, const SearchedWith &with) const
                 function.name() ==
                     Name::operator_of(PreprocessingOpOrPunc::MinusMinus));
     const uint32_t known = std::min<uint32_t>(with.count, 2);
+    /* [over.match.oper]/3.2: "if no operand has a class type, only those
+       non-member functions in the lookup set that have a first parameter of
+       type T1 or “reference to cv T1”, when T1 is an enumeration type, or (if
+       there is a right operand) a second parameter of type T2 or “reference
+       to cv T2”, when T2 is an enumeration type, are candidate functions." */
+    bool is_candidate = with.is_call;
+    for (uint32_t k = 0; k < known && !is_candidate; k++) {
+        is_candidate = !with.operands[k];
+        if (is_candidate)
+            break;
+        const Type operand = bound_type(*with.operands[k]);
+        is_candidate =
+            operand.is_dependent() || operand.without_reference().as_class();
+    }
+    for (Parameter parameter : parameters)
+        is_candidate = is_candidate || is_of_enumeration(parameter.type, with);
+    if (!is_candidate)
+        return false;
     bool in_order = true;
-    bool reversed = !with.is_call && with.count == 2;
+    /* [over.match.oper]/3.4: "a synthesized candidate, with the order of the
+       two parameters reversed", is of == and <=> alone */
+    bool reversed = !with.is_call && with.count == 2 &&
+                    (function.name() ==
+                         Name::operator_of(PreprocessingOpOrPunc::EqualEqual) ||
+                     function.name() ==
+                         Name::operator_of(PreprocessingOpOrPunc::Spaceship));
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
         if (i >= with.count && !parameter.has_default)
@@ -880,7 +982,10 @@ void Context::found_in(Scope region, const Hiding &by, bool nominated,
 void Context::uses_as_hiding(const LookupResult &found, const Hiding &by,
                              Location at)
 {
-    if (!storage.watch || found.empty())
+    /* (a class's members, its bases' too, are its definition's, which the unit
+       is to have) */
+    if (!storage.watch || found.empty() ||
+        Scope(storage, by.region).kind() != ScopeKind::Namespace)
         return;
     /* (a name was looked up where the template wrote it, an operator is now
        that its operands have types) */
@@ -928,6 +1033,18 @@ void Context::tell_end(uint32_t number) const
         (*storage.watch)
             .ends(number, {.first = at.data(), .count = at.size()},
                   {.first = hidden.data(), .count = hidden.size()});
+}
+
+void Context::names_path(Expression literal, SourceLocation at)
+{
+    if (storage.watch)
+        storage.path_strings.insert_or_assign(literal.string_units().first, at);
+}
+
+void Context::paths_settled() const
+{
+    for (uint32_t first : storage.path_strings_read)
+        (void)named_position(storage.path_strings.find(first)->second);
 }
 
 void Context::hidings_settled() const
@@ -4022,8 +4139,11 @@ void Context::set_symbol_attributes(Declaration entity,
         storage.templates[detail.template_record()].attributes =
             storage.symbol_attributes.append(asked);
     if (asked.visibility != SymbolVisibility::Unsaid &&
-        asked.visibility != SymbolVisibility::Default)
+        asked.visibility != SymbolVisibility::Default) {
         visibility_asked = true;
+        if (storage.watch)
+            visibility_places.append(entity.where());
+    }
     if (!asked.alias_alignment)
         return;
     Optional<Type> named;

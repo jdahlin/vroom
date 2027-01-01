@@ -1,0 +1,33 @@
+... for the text behind the #include, which the unit has read before
+//--- all.h
+#include "a.h"
+//--- b.h
+#pragma once
+#pragma GCC diagnostic ignored "-Wreturn-type"
+//--- a.h
+#pragma once
+#include "b.h"
+inline int in_a() {
+}
+//--- u.cpp
+// shared
+#include "a.h"
+int f() {
+}
+//--- popped.cpp
+// missed
+#pragma GCC diagnostic push
+#include "b.h"
+#pragma GCC diagnostic pop
+#include "a.h"
+int f() {
+    return in_a();
+}
+//--- restored.cpp
+// missed
+#include "b.h"
+#pragma GCC diagnostic warning "-Wreturn-type"
+#include "a.h"
+int f() {
+    return in_a();
+}

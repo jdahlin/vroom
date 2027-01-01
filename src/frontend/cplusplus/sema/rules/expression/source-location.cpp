@@ -234,7 +234,8 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
                                                Location written, Location at,
                                                Optional<DeclarationIndex> in)
 {
-    SourcePosition p = context.named_position(context.invocation_end(at));
+    const SourceLocation place = context.invocation_end(at);
+    SourcePosition p = context.position(place);
     Analysed<Expression> made = Failed{Failure::Diagnosed};
     switch (which) {
     case SourceLocationKind::Line:
@@ -254,6 +255,8 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
             if (const char *slash = strrchr(name, '/'))
                 name = slash + 1;
         made = string(written, name, strlen(name));
+        if (made)
+            context.names_path(made->operand(), place);
         break;
     }
     case SourceLocationKind::Function: {
@@ -264,7 +267,7 @@ Analysed<Expression> SourceLocationRules::make(SourceLocationKind which,
         break;
     }
     case SourceLocationKind::Object:
-        made = object(written, p, in);
+        made = object(written, place, in);
         break;
     case SourceLocationKind::Signature: {
         DiagnosticText name;
@@ -443,7 +446,7 @@ Analysed<Class> SourceLocationRules::implementation_class(Location written)
    file name, function name, line and column", a static object of its own,
    of which constant evaluation keeps the value */
 Analysed<Expression> SourceLocationRules::object(Location written,
-                                                 const SourcePosition &position,
+                                                 SourceLocation place,
                                                  Optional<DeclarationIndex> in)
 {
     auto implementation = implementation_class(written);
@@ -464,9 +467,11 @@ Analysed<Expression> SourceLocationRules::object(Location written,
                function.truncated()))
         return context.not_yet(written, "ext:clang_source_location",
                                "the name of this function");
+    const SourcePosition position = context.position(place);
     auto file = string(written, position.file_name, strlen(position.file_name));
     if (!file)
         return file.failure();
+    context.names_path(file->operand(), place);
     auto named = string(written, function.text(), function.size());
     if (!named)
         return named.failure();
