@@ -78,6 +78,34 @@ char *tool(const char *name)
     return found;
 }
 
+/* the clang-tidy in the directory of the clang++ that DATABASE's first command runs: another build of clang does not
+   read its module files.  Null: there is none. */
+char *tidy_of_compiler(const char *database)
+{
+    static constexpr std::string_view name = "/clang++";
+    const char *at = strstr(database, name.data());
+    if (!at)
+        return nullptr;
+    const char *from = at;
+    while (from > database && !strchr(" \"\n", from[-1]))
+        from--;
+    at += name.size();
+    at += strcspn(at, " \"\n"); /* (clang++-23) */
+    char *compiler =
+        vtest_suite::text_format("%.*s", static_cast<int>(at - from), from);
+    char *real = realpath(compiler, nullptr);
+    free(compiler);
+    if (!real)
+        return nullptr;
+    *strrchr(real, '/') = 0;
+    char *tidy = vtest_suite::text_format("%s/clang-tidy", real);
+    free(real);
+    if (access(tidy, X_OK) == 0)
+        return tidy;
+    free(tidy);
+    return nullptr;
+}
+
 /* ---- the baseline: {"check": {"path": n, ...}, ...}, as Python's json.dump(indent=1) ---- */
 
 struct JsonReader {
@@ -480,7 +508,9 @@ int run_lint(Context &c)
     common::vector<Entry> counts;
     if (!files.empty()) {
         char *run = tool("run-clang-tidy");
-        char *tidy = tool("clang-tidy");
+        char *tidy = tidy_of_compiler(database);
+        if (!tidy)
+            tidy = tool("clang-tidy");
         if (!run || !tidy) {
             c.print("cxx-lint: run-clang-tidy or clang-tidy not found");
             return 1;
