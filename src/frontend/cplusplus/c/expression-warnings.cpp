@@ -48,11 +48,11 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
             !cv.i &&
             c->fn) /* (clang's DiagRuntimeBehavior: at the end of the function) */
             report_runtime_defer(
-                c, "division-by-zero", {}, loc, common::vspan(&rr, 1), {},
-                "%s by zero is undefined",
+                c, diag::warning_of("division-by-zero"), loc,
+                common::vspan(&rr, 1), {}, "%s by zero is undefined",
                 op == lex::LexTokenSlash ? "division" : "remainder");
         else if (!cv.i)
-            report_warning(c, "division-by-zero", true, {}, loc,
+            report_warning(c, diag::warning_of("division-by-zero"), loc,
                            common::vspan(&rr, 1), {}, "%s by zero is undefined",
                            op == lex::LexTokenSlash ? "division" : "remainder");
         return;
@@ -64,10 +64,12 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
         uint64_t w = type_size(c, pt) * 8;
         diag::Record *d =
             cv.i < 0
-                ? report_warning_begin(c, "shift-count-negative", true, {}, loc,
-                                       "shift count is negative")
-                : report_warning_begin(c, "shift-count-overflow", true, {}, loc,
-                                       "shift count >= width of type");
+                ? report_warning_begin(c,
+                                       diag::warning_of("shift-count-negative"),
+                                       loc, "shift count is negative")
+                : report_warning_begin(c,
+                                       diag::warning_of("shift-count-overflow"),
+                                       loc, "shift count >= width of type");
 
         if (!d)
             return;
@@ -99,7 +101,7 @@ expression_logical_constant_warn(Context *c, int op, uint32_t l, uint32_t r,
                *bo = op == lex::LexTokenAmpersandAmpersand ? "&" : "|";
     diag::Span lr = node_range(c, l), rr = node_range(c, r);
     diag::Record *d = report_warning_begin(
-                     c, "constant-logical-operand", true, {}, loc,
+                     c, diag::warning_of("constant-logical-operand"), loc,
                      "use of logical '%s' with constant operand", o),
                  *n = {};
 
@@ -201,7 +203,7 @@ VCOLD VNOINLINE void expression_self_compare_warn(Context *c, int op,
     if (c->dead && c->fn)
         return;
     diag::Record *d = report_warning_begin(
-        c, "tautological-compare", true, {}, loc,
+        c, diag::warning_of("tautological-compare"), loc,
         "self-comparison always evaluates to %s", t ? "true" : "false");
     if (!d)
         return;
@@ -301,7 +303,7 @@ VCOLD VNOINLINE void expression_null_compare_warn(Context *c, int op,
                   : 1;
     const char *selected = eq ? "equal" : "not equal";
     diag::Record *d = report_warning_begin(
-        c, "tautological-pointer-compare", true, {}, at,
+        c, diag::warning_of("tautological-pointer-compare"), at,
         "comparison of %s'%s' %s to a null pointer is always %s", what,
         nm.data(), selected, eq ? "false" : "true");
     if (d) {
@@ -400,11 +402,11 @@ VCOLD VNOINLINE void expression_range_compare_warn(Context *c, uint32_t n,
         break;
     }
     format_i128(vs.data(), sizeof vs, v.i);
-    d = report_warning_begin(c, "tautological-constant-out-of-range-compare",
-                             true, {}, loc,
-                             "result of comparison of constant %s with "
-                             "expression of type '%s' is always %s",
-                             vs.data(), tyname(c, ot), res ? "true" : "false");
+    d = report_warning_begin(
+        c, diag::warning_of("tautological-constant-out-of-range-compare"), loc,
+        "result of comparison of constant %s with "
+        "expression of type '%s' is always %s",
+        vs.data(), tyname(c, ot), res ? "true" : "false");
     if (!d)
         return;
     if (nk)
@@ -501,7 +503,7 @@ void expression_overflow_warn(Context *c, int op, uint32_t n, uint32_t loc,
                 o[static_cast<size_t>(k++)] = '\'';
         }
         o[static_cast<size_t>(k)] = 0;
-        report_warning(c, "integer-overflow", true, {}, loc,
+        report_warning(c, diag::warning_of("integer-overflow"), loc,
                        common::vspan(&r, 1), {},
                        "overflow in expression; result is %s with type '%s'",
                        o.data(), tyname(c, t));
@@ -556,7 +558,7 @@ void expression_self_assign_warn(Context *c, uint32_t l, uint32_t r,
               .e = pp::token_end_find(c->p, node_at(c, r)->loc)}}};
 
         report_warning(
-            c, "self-assign", false, warning_group_all, loc, rr, {},
+            c, diag::quiet_warning_of("self-assign"), loc, rr, {},
             "explicitly assigning value of variable of type '%s' to itself",
             tyname(c, node_at(c, l)->ty));
     }

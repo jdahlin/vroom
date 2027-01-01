@@ -234,6 +234,8 @@ static int limit_of(uint32_t limit)
 
 /* ---- the C++ front end ---- */
 
+/* what only C++ has, or has apart from C; what both obey is in cc::Options and
+   pp::Opts */
 static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
                                                     const CxxOptions &cxx)
 {
@@ -243,10 +245,7 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .microsoft_extensions =
             *family.microsoft_extensions || *family.microsoft_compatibility,
         .microsoft_compatibility = *family.microsoft_compatibility,
-        .declspec = family.declspec,
         .blocks = family.blocks,
-        .trigraphs = family.trigraphs,
-        .dollar_in_identifiers = family.dollar_in_identifiers,
         .char8_type = cxx.char8_type,
         .aligned_new = cxx.aligned_new,
         .sized_deallocation = cxx.sized_deallocation,
@@ -262,15 +261,9 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .copies_elided = cxx.copies_elided,
         .statics_thread_safe = cxx.statics_thread_safe,
         .exit_destructors_by_library = cxx.exit_destructors_by_library,
-        .short_enumerations = family.short_enumerations,
-        .packing = family.packing,
-        .vector_conversions = family.vector_conversions,
         .template_depth = cxx.template_depth,
         .constexpr_depth = cxx.constexpr_depth,
         .constexpr_steps = cxx.constexpr_steps,
-        .warnings = job.diagnostics.warnings,
-        .warnings_off = job.diagnostics.warnings_off,
-        .pedantic_errors = job.diagnostics.pedantic_errors,
         .outputs = inspection.outputs,
         .only_lexical_diagnostics = inspection.only_lexical_diagnostics,
         .parser_fallbacks = inspection.parser_fallbacks,
@@ -334,6 +327,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.split_dollars = !assembler->dollar_in_identifiers;
     }
     options.trigraphs = family && *family->trigraphs;
+    if (family)
+        options.split_dollars = !family->dollar_in_identifiers;
     options.unsigned_char =
         family ? !*family->signed_char : target.is_a64() && !target.is_darwin();
 }
@@ -375,8 +370,9 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
                                  ? static_cast<int>(job.diagnostics.macro_notes)
                                  : -1;
     options.failed_unit_kept = true;
-    if (job.diagnostics.error_limit)
-        options.error_limit = limit_of(*job.diagnostics.error_limit);
+    /* (without the option clang's driver asks for 19) */
+    options.error_limit =
+        static_cast<int>(job.diagnostics.error_limit.value_or(19));
     options.spell_limit = job.diagnostics.spelling_corrected
                               ? limit_of(job.diagnostics.spelling_limit)
                               : -2;
@@ -407,6 +403,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     search_path_make(job, storage, setup);
     options.warnings = job.diagnostics.warnings;
     options.warnings_off = job.diagnostics.warnings_off;
+    options.pedantic_errors = job.diagnostics.pedantic_errors;
     if (!job.diagnostics.expected.prefixes.empty())
         expected_set(job.diagnostics.expected, outputs, storage, setup);
     if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language)) {

@@ -2,7 +2,6 @@
 module;
 
 #include <array>
-#include <setjmp.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -20,24 +19,6 @@ namespace cc
 {
 
 /* ---------------- diagnostics ---------------- */
-
-/* Clang's implicit limit permits 19 errors plus the fatal record; an explicit
- * -ferror-limit=AST_NODE permits AST_NODE errors before the fatal (0 means unlimited). */
-void report_error_limit(Context *c)
-{
-    int lim = pp::option_error_limit(c->p);
-
-    if (!lim)
-        lim = 19;
-    if (lim > 0 && pp::error_count(c->p) >= lim) {
-        diag::Info d = {.what = "fatal error", .loc = UINT32_MAX};
-
-        diag::report_extended(
-            pp::diagnostics(c->p), &d,
-            "too many errors emitted, stopping now [-ferror-limit=]");
-        longjmp(c->bail, 1);
-    }
-}
 
 void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
           va_list ap)
@@ -72,7 +53,6 @@ void report_error(Context *c, uint32_t loc, const char *fmt, ...)
     va_list ap{};
 
     report_unknown_tokens(c);
-    report_error_limit(c);
     va_start(ap, fmt);
     diag(c, loc, "error", fmt, ap);
     va_end(ap);
@@ -86,7 +66,6 @@ VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...)
     va_list ap{};
 
     report_unknown_tokens(c);
-    report_error_limit(c);
     va_start(ap, fmt);
     diag(c, loc, "error", fmt, ap);
     va_end(ap);
@@ -158,7 +137,7 @@ void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
     va_list ap{};
 
     if (lv == diag::LevelError)
-        report_unknown_tokens(c), report_error_limit(c), c->errors++;
+        report_unknown_tokens(c), c->errors++;
     if (lv != diag::LevelNote)
         c->ndiag++;
     va_start(ap, fmt);
@@ -212,191 +191,101 @@ void report_runtime_flush(Context *c)
     c->rtq.clear();
 }
 
-/* a warning of clang's flag (on: on by default); false if it is off */
-VFORMAT(8, 9)
-bool report_warning(Context *c, const char *flag, bool on,
-                    diag::WarningGroups groups, uint32_t loc, diag::Spans r,
-                    diag::Fixits fx, const char *fmt, ...)
+/* the record of a diagnostic that an option or a pragma can change, or
+   none: it is off */
+static diag::Record *record_of(Context *c, const diag::Nature &nature,
+                               uint32_t loc, diag::Spans r, diag::Fixits fx,
+                               const char *fmt, va_list ap)
 {
-    diag::report_site_pc = port::return_address();
-    int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    va_list ap{};
-
-    if (lv < 0) {
-        c->dms = {};
-        return false;
-    }
-    va_start(ap, fmt);
-    diag::Record *d = rec(c, lv, loc, r, fx, fmt, ap);
-    va_end(ap);
-    diag::record_flag_set(d, flag);
-    d->werror = lv == diag::LevelError;
-    diag::record_emit(pp::diagnostics(c->p), d);
-    return true;
-}
-
-/* A default error that participates in named -W controls and pragmas. */
-VFORMAT(6, 7)
-void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
-                       uint32_t loc, diag::Spans r, const char *fmt, ...)
-{
-    int lv = diag::error_level(pp::diagnostics(c->p), flag, groups, loc);
-    va_list ap{};
-
-    if (lv < 0) {
-        c->dms = {};
-        return;
-    }
-    diag::report_site_pc = port::return_address();
-    if (lv == diag::LevelError)
-        report_unknown_tokens(c), report_error_limit(c), c->errors++;
-    c->ndiag++;
-    va_start(ap, fmt);
-    diag::Record *d = rec(c, lv, loc, r, {}, fmt, ap);
-    va_end(ap);
-    diag::record_flag_set(d, flag);
-    d->werror =
-        lv == diag::LevelError &&
-        diag::warning_error_named(pp::diagnostics(c->p), flag, groups) > 0;
-    diag::record_emit(pp::diagnostics(c->p), d);
-}
-
-/* a warning record of clang's flag to fill in (labels, help) and diag::record_emit; NULL if off */
-VFORMAT(6, 7)
-diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
-                                   diag::WarningGroups groups, uint32_t loc,
-                                   const char *fmt, ...)
-{
-    int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    va_list ap{};
-
-    if (lv < 0) {
-        c->dms = {};
+    const int level = diag::warning_level(pp::diagnostics(c->p), nature, loc);
+    if (level < 0) {
+        c->dms = {}, c->dfx.s = {};
         return {};
     }
-    if (lv == diag::LevelError)
-        report_error_limit(c), c->errors++;
+    /* (a warning that is an error by the options is no violation) */
+    if (level == diag::LevelError &&
+        nature.mapping == diag::DefaultMapping::Error)
+        report_unknown_tokens(c), c->errors++;
     c->ndiag++;
-    va_start(ap, fmt);
-    diag::Record *d =
-        diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
-    va_end(ap);
-    report_macro_notes_take(c, d);
-    diag::record_flag_set(d, flag);
-    d->werror = lv == diag::LevelError;
+    diag::Record *d = rec(c, level, loc, r, fx, fmt, ap);
+    diag::record_nature_set(d, nature);
     return d;
 }
 
-/* clang's extension warnings (its ext_* diagnostics): off unless -pedantic or the flag or one
-   of its groups is named; whether they are off is kept per flag (wargs are fixed for the TU) */
-
-/* every flag cc_extension_is_enabled is asked about, and every group they are in: whether any can be on */
-static const auto extension_flags = std::to_array<const char *const>(
-    {"c23-extensions", "c2y-extensions", "delimited-escape-sequence-extension",
-     "extra-semi", "gnu-conditional-omitted-operand",
-     "gnu-compound-literal-initializer", "gnu-empty-struct",
-     "gnu-label-as-value", "gnu-pointer-arith", "gnu-statement-expression",
-     "gnu-statement-expression-from-macro-expansion",
-     "language-extension-token", "pedantic", "pointer-arith",
-     "zero-length-array"});
-static const auto extension_groups = std::to_array<const char *const>(
-    {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression"});
-
-bool extension_enabled_slow(Context *c, const char *flag,
-                            diag::WarningGroups groups)
+/* ... given; false if it is off */
+VFORMAT(6, 7)
+bool report_warning(Context *c, const diag::Nature &nature, uint32_t loc,
+                    diag::Spans r, diag::Fixits fx, const char *fmt, ...)
 {
-    uint32_t i = 0;
-
-    if (c->ext_off <
-        0) { /* off unless an option names one of them ("-Wx", "-Werror=x") */
-        c->nenable =
-            diag::warning_enabled_count_reference(pp::diagnostics(c->p));
-        c->ext_off = 1;
-        for (const diag::WarningChoice &choice :
-             diag::warning_choices(pp::diagnostics(c->p))) {
-            const bool turns_on = choice.state == diag::WarningState::On ||
-                                  (choice.state == diag::WarningState::Error &&
-                                   !choice.group.empty());
-            if (!turns_on)
-                continue;
-            if (choice.group.empty() || choice.group == "everything")
-                c->ext_off = 0;
-            for (const char *name : extension_flags)
-                c->ext_off = c->ext_off && choice.group != name;
-            for (const char *name : extension_groups)
-                c->ext_off = c->ext_off && choice.group != name;
-        }
-    }
-    if (c->ext_off >
-        0) /* off on the command line: only a "warning"/"error" pragma turns it on */
-        return *c->nenable !=
-               0; /* (and then diag::warning_level decides by location) */
-    if (diag::pragma_count(pp::diagnostics(c->p)))
-        return true; /* (a pragma may turn it off somewhere: diag::warning_level decides) */
-    for (i = 0; i < c->next_n; i++)
-        if (c->next_k[i] == flag)
-            return c->next_v[i];
-    if (i < std::size(c->next_k)) {
-        bool is_known = false;
-        for (const char *name : extension_flags)
-            is_known = is_known || !strcmp(name, flag);
-        if (!is_known) /* (ext_off would hide it) */
-            VBUG("ext_on: flag is not in ext_flags");
-        c->next_k[i] = flag;
-        c->next_v[i] = diag::warning_state(pp::diagnostics(c->p), flag, false,
-                                           groups) != 0;
-        c->next_n++;
-        return c->next_v[i];
-    }
-    return true;
-}
-
-void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
-                      uint32_t loc, const char *fmt, ...)
-{
-    int lv = 0;
+    diag::report_site_pc = port::return_address();
     va_list ap{};
 
+    va_start(ap, fmt);
+    diag::Record *d = record_of(c, nature, loc, r, fx, fmt, ap);
+    va_end(ap);
+    if (d)
+        diag::record_emit(pp::diagnostics(c->p), d);
+    return d;
+}
+
+/* ... to fill in (labels, help) and diag::record_emit; none: it is off */
+VFORMAT(4, 5)
+diag::Record *report_warning_begin(Context *c, const diag::Nature &nature,
+                                   uint32_t loc, const char *fmt, ...)
+{
     diag::report_site_pc = port::return_address();
-    if (!extension_is_enabled(c, flag, groups) ||
-        (lv = diag::warning_level(pp::diagnostics(c->p), flag, false, groups,
-                                  loc)) < 0) {
+    va_list ap{};
+
+    va_start(ap, fmt);
+    diag::Record *d = record_of(c, nature, loc, {}, {}, fmt, ap);
+    va_end(ap);
+    return d;
+}
+
+bool extension_enabled_slow(Context *c, const char *group)
+{
+    const diag::Engine *engine = pp::diagnostics(c->p);
+    if (c->ext_off < 0) {
+        c->nenable = diag::warning_enabled_count_reference(engine);
+        c->ext_off = !diag::policy_has_extensions(engine->policy);
+    }
+    /* (with a pragma diag::warning_level decides, by location) */
+    return *c->nenable ||
+           (!c->ext_off &&
+            diag::warning_is_on(engine, diag::extension_of(group)));
+}
+
+void report_extension(Context *c, const char *group, uint32_t loc,
+                      const char *fmt, ...)
+{
+    diag::report_site_pc = port::return_address();
+    if (!extension_is_enabled(c, group)) {
         c->dms = {}, c->dfx.s = {};
         return;
     }
-    if (lv == diag::LevelError)
-        report_error_limit(c), c->errors++;
-    c->ndiag++;
+    va_list ap{};
     va_start(ap, fmt);
     diag::Record *d =
-        diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
+        record_of(c, diag::extension_of(group), loc, {}, {}, fmt, ap);
     va_end(ap);
-    report_macro_notes_take(c, d);
-    diag::record_flag_set(d, flag);
-    d->werror = lv == diag::LevelError;
-    diag::record_emit(pp::diagnostics(c->p), d);
+    if (d)
+        diag::record_emit(pp::diagnostics(c->p), d);
 }
 
 /* a warning for the end of the function body (clang's DiagRuntimeBehavior); macro_token: the macro note's spelling */
-VFORMAT(7, 8)
-void report_runtime_defer(Context *c, const char *flag,
-                          diag::WarningGroups groups, uint32_t loc,
+VFORMAT(6, 7)
+void report_runtime_defer(Context *c, const diag::Nature &nature, uint32_t loc,
                           diag::Spans r, std::string_view macro_token,
                           const char *fmt, ...)
 {
-    va_list ap{};
-    int lv = 0;
-
     diag::report_site_pc = port::return_address();
-    if ((lv = diag::warning_level(pp::diagnostics(c->p), flag, true, groups,
-                                  loc)) < 0)
-        return;
+    va_list ap{};
+
     va_start(ap, fmt);
-    diag::Record *d = rec(c, lv, loc, r, {}, fmt,
-                          ap); /* (as cc_report_warning: its macro notes too) */
+    diag::Record *d = record_of(c, nature, loc, r, {}, fmt, ap);
     va_end(ap);
-    diag::record_flag_set(d, flag);
-    d->werror = lv == diag::LevelError;
+    if (!d)
+        return;
     /* (a copy: the record waits for the body's end) */
     if (!macro_token.empty()) {
         char *m = static_cast<char *>(heap_allocate(c, macro_token.size() + 1));

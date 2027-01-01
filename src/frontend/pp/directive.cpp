@@ -27,7 +27,8 @@ static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
     diag::Info di = {
         .what = "warning", .loc = loc, .fx = common::vspan(&fx, 1)};
 
-    diag::warning_report(&p->diagnostics, "extra-tokens", true, {}, &di,
+    diag::warning_report(&p->diagnostics,
+                         diag::extension_warning_of("extra-tokens"), &di,
                          "extra tokens at end of #%.*s directive", nl, name);
 }
 
@@ -41,7 +42,8 @@ VNOINLINE void directive_extra_token_warn(pp::Context *p,
         .what = "warning", .loc = loc, .fx = common::vspan(&fx, 1)};
     const lex::Token *n = &c->lexed_tokens[name];
 
-    diag::warning_report(&p->diagnostics, "extra-tokens", true, {}, &di,
+    diag::warning_report(&p->diagnostics,
+                         diag::extension_warning_of("extra-tokens"), &di,
                          "extra tokens at end of #%.*s directive",
                          static_cast<int>(n->len), c->source + n->off);
 }
@@ -326,8 +328,9 @@ static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
 
             if (sloc)
                 at = sloc + static_cast<uint32_t>(w - text);
-            diag::report_at(&p->diagnostics, at, "warning",
-                            "poisoning existing macro");
+            const diag::Info info = {.what = "warning", .loc = at};
+            diag::warning_report(&p->diagnostics, diag::warning_of(), &info,
+                                 "poisoning existing macro");
         }
     }
 }
@@ -389,8 +392,9 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
     if (err)
         diag::report_extended(&p->diagnostics, &d, "%.*s",
                               static_cast<int>(m - b), b);
-    else if (!diag::warning_report(&p->diagnostics, "#pragma-messages", true,
-                                   {}, &d, "%.*s", static_cast<int>(m - b), b))
+    else if (!diag::warning_report(&p->diagnostics,
+                                   diag::warning_of("#pragma-messages"), &d,
+                                   "%.*s", static_cast<int>(m - b), b))
         diag::next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
@@ -938,8 +942,8 @@ int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             if (d->kind == pp::PpDirectiveError) {
                 lv = diag::LevelError;
             } else {
-                lv = diag::warning_level(&p->diagnostics, "#warnings", true, {},
-                                         UINT32_MAX);
+                lv = diag::warning_level(
+                    &p->diagnostics, diag::warning_of("#warnings"), UINT32_MAX);
             }
             diag::Record *r = nullptr;
 

@@ -501,38 +501,26 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
         !library_signature_function_type(c, f->sig, &fty, &ret) ||
         !strcmp(f->name, "alloca"))
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
-    /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
-    int lv = c->o->std == 89 || c->o->implicit_fn
-                 ? diag::warning_level(pp::diagnostics(c->p),
-                                       "implicit-function-declaration", true,
-                                       {}, loc)
-                 : diag::LevelError;
-    if (lv >= 0) {
-        const char *t = tyname(c, fty);
-
-        diag::report_site_pc = port::return_address();
-        if (lv == diag::LevelError)
-            report_error_limit(c), c->errors++;
-        c->ndiag++;
-        diag::Record *d =
-            c->o->std == 89
-                ? diag::record_begin(pp::diagnostics(c->p), lv, loc,
-                                     "implicitly declaring library function "
-                                     "'%.*s' with type '%s'",
-                                     identifier_length(id),
-                                     identifier_string(id), t)
-                : diag::record_begin(
-                      pp::diagnostics(c->p), lv, loc,
-                      "call to undeclared library function '%.*s' with type "
-                      "'%s'; "
-                      "ISO C99 and "
-                      "later do not support implicit function declarations",
-                      identifier_length(id), identifier_string(id), t);
-        diag::record_flag_set(d, "implicit-function-declaration");
-        d->werror =
-            lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
-        library_include_fixit(c, d, loc, f->hdr);
-        diag::record_emit(pp::diagnostics(c->p), d);
+    const char *t = tyname(c, fty);
+    diag::report_site_pc = port::return_address();
+    diag::Record *record =
+        c->o->std == 89
+            ? report_warning_begin(
+                  c,
+                  diag::extension_warning_of("implicit-function-declaration"),
+                  loc,
+                  "implicitly declaring library function '%.*s' with type '%s'",
+                  identifier_length(id), identifier_string(id), t)
+            : report_warning_begin(
+                  c, diag::default_error_of("implicit-function-declaration"),
+                  loc,
+                  "call to undeclared library function '%.*s' with type '%s'; "
+                  "ISO C99 and later do not support implicit function "
+                  "declarations",
+                  identifier_length(id), identifier_string(id), t);
+    if (record) {
+        library_include_fixit(c, record, loc, f->hdr);
+        diag::record_emit(pp::diagnostics(c->p), record);
         report_note(c, loc,
                     "include the header <%s> or explicitly provide a "
                     "declaration for '%.*s'",

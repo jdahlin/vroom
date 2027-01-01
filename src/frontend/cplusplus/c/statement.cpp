@@ -68,7 +68,7 @@ static void statement_assignment_condition_warn(Context *c, uint32_t e)
         diag::Fixit eq = {
             .b = op, .e = op + 1, .s = "==", .app = diag::ApplicabilityMaybe};
 
-        if (report_warning(c, "parentheses", true, warning_group_all, op,
+        if (report_warning(c, diag::warning_of("parentheses"), op,
                            common::vspan(&all, 1), {},
                            "using the result of an assignment as a "
                            "condition without parentheses")) {
@@ -191,7 +191,7 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
     {
         diag::Span r = node_range(c, cnd);
 
-        report_warning(c, "switch", true, warning_group_all, r.b, {}, {},
+        report_warning(c, diag::warning_of("switch"), r.b, {}, {},
                        "enumeration value%s %s not handled in switch",
                        nmiss > 1 ? "s" : "", b.data());
     }
@@ -682,8 +682,8 @@ uint32_t asm_statement_parse(Context *c, bool toplevel)
 
     if (token_keyword(tok(c)) ==
         KW_asm) /* (clang -pedantic: the GNU spelling) */
-        report_extension(at_token(c, "asm"), "language-extension-token",
-                         warning_group_pedantic, loc, "extension used");
+        report_extension(at_token(c, "asm"), "language-extension-token", loc,
+                         "extension used");
     IdList outs{}, ins{}, clob{}, clobber_locs{}, labs{}, label_locs{};
     int pending = 0;
     bool invalid = false;
@@ -1104,9 +1104,9 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
                    token_peek(c, 1)->kind == lex::LexTokenColon))) {
         IdList items{};
 
-        if (keyword_map != keyword_map_c23.data())
+        if (c->o->std != 23)
             report_warning(
-                c, "c23-extensions", true, {}, dl, {}, {},
+                c, diag::extension_warning_of("c23-extensions"), dl, {}, {},
                 "label followed by a declaration is a C23 extension");
         id_list_init(c, &items);
         declaration_parse(c, &items, false);
@@ -1182,10 +1182,9 @@ static uint32_t labeled_statement_head_parse(Context *c)
         statement_case_constant(c, &lo);
         hi = lo;
         if (token_is(c, lex::LexTokenEllipsis)) {
-            static constexpr std::array g = {"pedantic"};
 
             if (!c->o->c2y)
-                report_extension(at_token(c, "..."), "c2y-extensions", g,
+                report_extension(at_token(c, "..."), "c2y-extensions",
                                  tok(c)->loc,
                                  "case ranges are a C2y extension");
             next(c);
@@ -1502,15 +1501,16 @@ uint32_t statement_parse(Context *c)
                         diag::Span r = node_range(c, cnd);
 
                         if (type_is_signed(c, node_at(c, cnd)->ty))
-                            report(c, "warning", r.b, {}, {},
-                                   "no case matching constant switch "
-                                   "condition '%lld'",
-                                   static_cast<long long>(cv.i));
+                            report_warning(c, diag::warning_of(), r.b, {}, {},
+                                           "no case matching constant switch "
+                                           "condition '%lld'",
+                                           static_cast<long long>(cv.i));
                         else
-                            report(c, "warning", r.b, {}, {},
-                                   "no case matching constant switch "
-                                   "condition '%llu'",
-                                   static_cast<unsigned long long>(cv.i));
+                            report_warning(
+                                c, diag::warning_of(), r.b, {}, {},
+                                "no case matching constant switch "
+                                "condition '%llu'",
+                                static_cast<unsigned long long>(cv.i));
                     }
                 }
             }
@@ -1538,7 +1538,6 @@ uint32_t statement_parse(Context *c)
         token_expect_semicolon(c, "after continue statement");
         return statement_new(c, AstNodeKind::Continue, loc, 0, 0, 0);
     case KW_return: {
-        static constexpr std::array return_group = {"return-type"};
         uint32_t e = 0;
         AstQualifiedType rt = c->fn ? type_at(c, c->syms[c->fn].ty)->base
                                     : type_basic(AstTypeKind::Int);
@@ -1579,23 +1578,23 @@ uint32_t statement_parse(Context *c)
                        !(node_at(c, e)->flags & AstNodeFlagError)) {
                 diag::Span r = node_range(c, e);
 
-                report_flag_error(
-                    c, "return-mismatch", return_group, loc,
-                    common::vspan(&r, 1),
-                    "void function '%.*s' should not return a value",
-                    identifier_length(c->syms[c->fn].name),
-                    identifier_string(c->syms[c->fn].name));
+                report_warning(c, diag::default_error_of("return-mismatch"),
+                               loc, common::vspan(&r, 1), {},
+                               "void function '%.*s' should not return a value",
+                               identifier_length(c->syms[c->fn].name),
+                               identifier_string(c->syms[c->fn].name));
             } else if (type_is_void(c, rt) && c->fn) /* (clang -pedantic) */
                 report_extension(
-                    c, "pedantic", {}, loc,
+                    c, "pedantic", loc,
                     "void function '%.*s' should not return void expression",
                     identifier_length(c->syms[c->fn].name),
                     identifier_string(c->syms[c->fn].name));
-        } else if (c->fn && !type_is_void(c, rt) && !c->o->implicit_int) {
-            report_flag_error(c, "return-mismatch", return_group, loc, {},
-                              "non-void function '%.*s' should return a value",
-                              identifier_length(c->syms[c->fn].name),
-                              identifier_string(c->syms[c->fn].name));
+        } else if (c->fn && !type_is_void(c, rt)) {
+            report_warning(c, diag::default_error_of("return-mismatch"), loc,
+                           {}, {},
+                           "non-void function '%.*s' should return a value",
+                           identifier_length(c->syms[c->fn].name),
+                           identifier_string(c->syms[c->fn].name));
         }
         if ((e && node_is_error(c, e)) && !token_is(c, lex::LexTokenSemicolon))
             [[unlikely]]
@@ -1607,7 +1606,7 @@ uint32_t statement_parse(Context *c)
             return_stack_address_check(c, e, false);
         if (c->fn && (c->syms[c->fn].flags & AstSymbolFlagNoreturn))
             report_warning(
-                c, "invalid-noreturn", true, {}, loc, {}, {},
+                c, diag::warning_of("invalid-noreturn"), loc, {}, {},
                 "function '%.*s' declared 'noreturn' should not return",
                 identifier_length(c->syms[c->fn].name),
                 identifier_string(c->syms[c->fn].name));
@@ -1618,8 +1617,7 @@ uint32_t statement_parse(Context *c)
         if (token_is(c, lex::LexTokenStar)) {
 
             report_extension(at_token(c, "*"), "gnu-label-as-value",
-                             warning_group_gnu, tok(c)->loc,
-                             "use of GNU indirect-goto extension");
+                             tok(c)->loc, "use of GNU indirect-goto extension");
             next(c);
             uint32_t e = conversion_decay(c, expr(c));
 

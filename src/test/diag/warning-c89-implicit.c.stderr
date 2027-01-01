@@ -1,0 +1,7 @@
+warning-c89-implicit.c:2:8: warning: type specifier missing, defaults to 'int' [-Wimplicit-int]
+    2 | static z;
+      |        ^
+warning-c89-implicit.c:3:22: warning: implicit declaration of function 'undeclared' [-Wimplicit-function-declaration]
+    3 | int f(void) { return undeclared(); }
+      |                      ^
+2 warnings generated.

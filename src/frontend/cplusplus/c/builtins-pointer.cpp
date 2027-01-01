@@ -46,13 +46,13 @@ static bool alignment_check(Context *c, const Builtin *b, uint32_t argument,
         return false;
     }
     if (asked == 1 && b->id == BuiltinId::IsAligned)
-        (void)report_warning(c, "tautological-compare", true, {}, range.b,
-                             ranges, {},
+        (void)report_warning(c, diag::warning_of("tautological-compare"),
+                             range.b, ranges, {},
                              "the result of checking whether a value is "
                              "aligned to 1 byte is always true");
     else if (asked == 1)
-        (void)report_warning(c, "tautological-compare", true, {}, range.b,
-                             ranges, {},
+        (void)report_warning(c, diag::warning_of("tautological-compare"),
+                             range.b, ranges, {},
                              "aligning a value to 1 byte is a no-op");
     return true;
 }

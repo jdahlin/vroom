@@ -124,7 +124,7 @@ static void pragma_extname_apply(Context *c, Sym *y, uint32_t name)
         if (y->kind == AstSymbolKind::Function)
             kind = "function";
         report_warning(
-            c, "pragmas", true, {}, y->loc, {}, {},
+            c, diag::warning_of("pragmas"), y->loc, {}, {},
             "#pragma redefine_extname is applicable to external C declarations "
             "only; not applied to %s '%.*s'",
             kind, identifier_length(y->name), identifier_string(y->name));
@@ -160,12 +160,12 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
     }
     const uint32_t at = loc + 1 + static_cast<uint32_t>(s - base);
     if (!name || (second && !target)) {
-        report_warning(c, "ignored-pragmas", true, {}, at, {}, {},
+        report_warning(c, diag::warning_of("ignored-pragmas"), at, {}, {},
                        "expected identifier in '#pragma %s' - ignored", kind);
         return;
     }
     if (s < e) {
-        report_warning(c, "ignored-pragmas", true, {}, at, {}, {},
+        report_warning(c, diag::warning_of("ignored-pragmas"), at, {}, {},
                        "extra tokens at end of '#pragma %s' - ignored", kind);
         return;
     }
@@ -232,8 +232,6 @@ void pragma_weak_declared(Context *c, uint32_t s)
 /* the end of the TU: never declared, or an alias of nothing */
 void pragma_weak_finish(Context *c)
 {
-    int st = diag::warning_state(pp::diagnostics(c->p), "", true, {});
-
     for (uint32_t i = 0; i < c->pweak.size(); i++) {
         const struct Pweak *w = &c->pweak[i];
 
@@ -243,12 +241,11 @@ void pragma_weak_finish(Context *c)
                 c->syms[w->key].flags |= AstSymbolFlagWeak;
             continue;
         }
-        if (!w->sym && !w->renames && st &&
-            !pp::location_is_in_system_header(c->p, w->loc))
-            report(c, st == 2 ? "error" : "warning", w->loc, {}, {},
-                   "weak identifier '%.*s' never declared%s",
-                   identifier_length(w->key), identifier_string(w->key),
-                   st == 2 ? " [-Werror]" : "");
+        if (!w->sym && !w->renames)
+            report_warning(c, diag::warning_of(), w->loc, {}, {},
+                           "weak identifier '%.*s' never declared",
+                           identifier_length(w->key),
+                           identifier_string(w->key));
     }
     for (uint32_t i = 0; c->o->emit && i < c->pweak.size();
          i++) { /* (clang: its code generator) */

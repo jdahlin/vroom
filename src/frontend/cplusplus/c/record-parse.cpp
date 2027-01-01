@@ -38,13 +38,14 @@ static VNOINLINE VCOLD void record_member_semicolon_expect(Context *c)
                       .s = ";",
                       .app =
                           static_cast<uint8_t>(token_semicolon_approximate(c))};
-    bool end = token_is(c, lex::LexTokenRightBrace);
-
-    const char *what = end ? "warning" : "error";
-    report(c, what, e, {}, common::vspan(&fx, 1),
+    if (token_is(c, lex::LexTokenRightBrace)) {
+        report_warning(c, diag::warning_of(), e, {}, common::vspan(&fx, 1),
+                       "expected ';' at end of declaration list");
+        return;
+    }
+    report(c, "error", e, {}, common::vspan(&fx, 1),
            "expected ';' at end of declaration list");
-    if (!end)
-        recovery_skip_semicolon(c);
+    recovery_skip_semicolon(c);
 }
 
 VNOINLINE void record_body_parse(Context *c, uint32_t ti)
@@ -90,11 +91,11 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
             longjmp(c->bail, 1);
         }
         if (token_is(c, lex::LexTokenSemicolon)) {
-            report_extension(
-                at_removable_token(c, ";"), "extra-semi",
-                warning_group_pedantic, tok(c)->loc, "extra ';' inside a %s",
-                c->types.tags[ti].flags & AstRecordFlagUnion ? "union"
-                                                             : "struct");
+            report_extension(at_removable_token(c, ";"), "extra-semi",
+                             tok(c)->loc, "extra ';' inside a %s",
+                             c->types.tags[ti].flags & AstRecordFlagUnion
+                                 ? "union"
+                                 : "struct");
             next(c);
             continue;
         }
@@ -350,7 +351,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         }
         if (ast_type_qualifiers(fixed))
             report_warning(
-                c, "ignored-qualifiers", true, {}, baseloc, {}, {},
+                c, diag::warning_of("ignored-qualifiers"), baseloc, {}, {},
                 "qualifiers in enumeration underlying type are ignored");
         fixed = ast_type_unqualified(fixed);
         if ((r->flags & AstRecordFlagEnumDeclared) &&
@@ -372,13 +373,11 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         c->types.ty[r->ty].size = r->size = type_size(c, fixed);
         c->types.ty[r->ty].align = r->align = type_alignment(c, fixed);
         if (c->o->std != 23)
-            report_extension(c, "c23-extensions", warning_group_pedantic, loc,
+            report_extension(c, "c23-extensions", loc,
                              "enumeration types with a fixed underlying "
                              "type are a C23 extension");
         else {
-            static const auto compat_groups =
-                std::to_array<const char *const>({"pre-c23-compat-pedantic"});
-            report_warning(c, "pre-c23-compat", false, compat_groups, loc, {},
+            report_warning(c, diag::quiet_warning_of("pre-c23-compat"), loc, {},
                            {},
                            "enumeration types with a fixed underlying type "
                            "are incompatible with C standards before C23");
@@ -474,7 +473,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
             std::array<char, 48> b{};
 
             format_i128(b.data(), sizeof b, v);
-            report_extension(c, "c23-extensions", warning_group_pedantic, loc2,
+            report_extension(c, "c23-extensions", loc2,
                              "enumerator value which exceeds the range of "
                              "'int' is a C23 extension "
                              "(%s is too %s)",

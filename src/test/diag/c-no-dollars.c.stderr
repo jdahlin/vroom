@@ -1,0 +1,5 @@
+c-no-dollars.c:2:6: error: expected ';' after top level declarator
+    2 | int b$c;
+      |      ^
+      |      ;
+1 error generated.

@@ -863,7 +863,7 @@ VNOINLINE static void return_type_warn(Context *c, uint32_t s, uint32_t body,
 {
     const Sym *y = &c->syms[s];
     diag::Record *d = report_warning_begin(
-        c, "return-type", true, {}, rbrace,
+        c, diag::warning_of("return-type"), rbrace,
         end == frontend::FlowEnd::Sometimes
             ? "non-void function does not return a value in all control paths"
             : "non-void function does not return a value");
@@ -940,9 +940,6 @@ static const char *zero_initializer_text(Context *c, AstQualifiedType t)
 namespace
 {
 
-constexpr auto sometimes_groups =
-    std::to_array<const char *const>({"uninitialized", "all", "most"});
-
 class UninitializedReport final : public frontend::FlowClient
 {
   public:
@@ -974,8 +971,8 @@ bool UninitializedReport::sometimes(uint32_t symbol, uint32_t at,
     diag::Span used = node_range_bare(c, at);
 
     if (!report_warning(
-            c, "sometimes-uninitialized", true, sometimes_groups, where, ranges,
-            {}, "variable '%.*s' is used uninitialized whenever %s",
+            c, diag::warning_of("sometimes-uninitialized"), where, ranges, {},
+            "variable '%.*s' is used uninitialized whenever %s",
             identifier_length(y->name), identifier_string(y->name), whenever))
         return false;
     diag::Info d = {.what = "note",
@@ -1109,8 +1106,8 @@ void UninitializedReport::used(const FlowUse &use,
     bool shown = false;
 
     if (use.passed == FlowUse::Passed::ConstPointer) {
-        report_warning(c, "uninitialized-const-pointer", false,
-                       sometimes_groups, loc, common::vspan(&range, 1), {},
+        report_warning(c, diag::quiet_warning_of("uninitialized-const-pointer"),
+                       loc, common::vspan(&range, 1), {},
                        "variable '%.*s' is uninitialized when passed as a "
                        "const pointer argument here",
                        identifier_length(y->name), identifier_string(y->name));
@@ -1119,7 +1116,7 @@ void UninitializedReport::used(const FlowUse &use,
     if (use.in_own_initializer && use.kind != FlowUse::Kind::Maybe) {
         std::array<diag::Span, 2> r = {{name, range}};
 
-        report_warning(c, "uninitialized", false, warning_group_all, loc, r, {},
+        report_warning(c, diag::quiet_warning_of("uninitialized"), loc, r, {},
                        "variable '%.*s' is uninitialized when used within "
                        "its own initialization",
                        identifier_length(y->name), identifier_string(y->name));
@@ -1128,7 +1125,7 @@ void UninitializedReport::used(const FlowUse &use,
     switch (use.kind) {
     case FlowUse::Kind::Always:
         shown = report_warning(
-            c, "uninitialized", false, warning_group_all, loc,
+            c, diag::quiet_warning_of("uninitialized"), loc,
             common::vspan(&range, 1), {},
             "variable '%.*s' is uninitialized when used here",
             identifier_length(y->name), identifier_string(y->name));
@@ -1154,7 +1151,7 @@ void UninitializedReport::used(const FlowUse &use,
         break;
     case FlowUse::Kind::Maybe:
         shown = report_warning(
-            c, "conditional-uninitialized", false, {}, loc,
+            c, diag::quiet_warning_of("conditional-uninitialized"), loc,
             common::vspan(&range, 1), {},
             "variable '%.*s' may be uninitialized when used here",
             identifier_length(y->name), identifier_string(y->name));
@@ -1169,12 +1166,13 @@ bool uninitialized_is_wanted(const Context *c)
 {
     diag::Engine *d = pp::diagnostics(c->p);
 
-    return diag::warning_state(d, "uninitialized", false, warning_group_all) ||
-           diag::warning_state(d, "sometimes-uninitialized", false,
-                               sometimes_groups) ||
-           diag::warning_state(d, "conditional-uninitialized", false, {}) ||
-           diag::warning_state(d, "uninitialized-const-pointer", false,
-                               sometimes_groups) ||
+    return diag::warning_is_on(d, diag::quiet_warning_of("uninitialized")) ||
+           diag::warning_is_on(
+               d, diag::quiet_warning_of("sometimes-uninitialized")) ||
+           diag::warning_is_on(
+               d, diag::quiet_warning_of("conditional-uninitialized")) ||
+           diag::warning_is_on(
+               d, diag::quiet_warning_of("uninitialized-const-pointer")) ||
            diag::pragma_active(d);
 }
 
@@ -1209,7 +1207,7 @@ void flow_warn(Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
     if (ends)
         end = frontend::flow_end(graph);
     if (end != frontend::FlowEnd::Never && is_noreturn)
-        report_warning(c, "invalid-noreturn", true, {}, rbrace, {}, {},
+        report_warning(c, diag::warning_of("invalid-noreturn"), rbrace, {}, {},
                        "function declared 'noreturn' should not return");
     else if (end != frontend::FlowEnd::Never)
         return_type_warn(c, s, body, rbrace, first_label, end);

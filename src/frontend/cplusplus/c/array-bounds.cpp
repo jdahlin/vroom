@@ -190,10 +190,11 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
 
         diag::Record *d =
             i < 0 ? report_warning_begin(
-                        c, "array-bounds", true, {}, r[0].b,
+                        c, diag::warning_of("array-bounds"), r[0].b,
                         "array index %lld is before the beginning of the array",
                         static_cast<long long>(i))
-                  : report_warning_begin(c, "array-bounds", true, {}, r[0].b,
+                  : report_warning_begin(c, diag::warning_of("array-bounds"),
+                                         r[0].b,
                                          "array index %lld is past the end of "
                                          "the array (that has type '%s')",
                                          static_cast<long long>(i),

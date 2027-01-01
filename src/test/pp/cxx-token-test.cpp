@@ -209,7 +209,7 @@ static int positions(pp::Opts o)
     if (!p)
         return 2;
     cplusplus::ImplementationDefinedBehavior behavior;
-    cplusplus::DiagnosticOptions options;
+    diag::WarningPolicy options;
     cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics(options);
     cplusplus::OwnedObject<cplusplus::SourceFiles> files(behavior,
                                                          *diagnostics);
@@ -299,7 +299,7 @@ static int converted(pp::Opts o)
     if (!p)
         return 2;
     cplusplus::ImplementationDefinedBehavior behavior;
-    cplusplus::DiagnosticOptions options;
+    diag::WarningPolicy options;
     cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics(options);
     cplusplus::OwnedObject<cplusplus::SourceFiles> files(behavior,
                                                          *diagnostics);

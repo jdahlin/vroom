@@ -97,7 +97,6 @@ struct Opts : diag::Options {
     int target{}; /* PpLinuxAarch64 .. (the enumeration below) */
     const char *
         target_triple{}; /* the target as written (x86_64-w64-mingw32): __is_target_arch and its like */
-    int error_limit{};    /* -ferror-limit=: 0 default (20), -1 none */
     int macro_bt_limit{}; /* -fmacro-backtrace-limit=: 0 default (6), -1 none */
     int spell_limit{}; /* -fspell-checking-limit=: 0 default (50), -1 none; -2 -fno-spell-checking */
     int has_epoch{}; /* SOURCE_DATE_EPOCH set: __DATE__/__TIME__/__TIMESTAMP__ from epoch, UTC */
@@ -391,7 +390,6 @@ uint32_t include_point_find(const pp::Context *p, uint32_t loc);
 /* -fspell-checking-limit= as given (0: default, -1: none, -2: off) */
 int option_spell_limit(const pp::Context *p);
 /* -ferror-limit= as given (0: default, -1: none) */
-int option_error_limit(const pp::Context *p);
 /* the end of the token at loc (an identifier, number or punctuator; loc + 1 if unknown) */
 uint32_t token_end_find(const pp::Context *p, uint32_t loc);
 int location_char(const pp::Context *p, uint32_t loc);

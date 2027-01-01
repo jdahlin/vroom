@@ -112,12 +112,11 @@ literal_findings_report(Context *c, const pp::Ptok *t,
             break;
         case LiteralProblem::BinaryLiteral:
             if (c->o->std != 23)
-                report_extension(c, "c23-extensions", warning_group_pedantic,
-                                 loc,
+                report_extension(c, "c23-extensions", loc,
                                  "binary integer literals are a C23 extension");
             break;
         case LiteralProblem::OctalPrefix:
-            report_extension(c, "c2y-extensions", warning_group_pedantic, loc,
+            report_extension(c, "c2y-extensions", loc,
                              "octal integer literals are a C2y extension");
             break;
         case LiteralProblem::InvalidSuffix:
@@ -151,12 +150,13 @@ literal_findings_report(Context *c, const pp::Ptok *t,
             report_error(c, loc, "\\%c used with no following hex digits", *s);
             break;
         case LiteralProblem::NonstandardEscape:
-            report_extension(c, "pedantic", warning_group_pedantic, loc,
+            report_extension(c, "pedantic", loc,
                              "use of non-standard escape character '\\%c'", *s);
             break;
         case LiteralProblem::UnknownEscape:
-            report_warning(c, "unknown-escape-sequence", true, {}, loc, {}, {},
-                           "unknown escape sequence '\\%c'", *s);
+            report_warning(
+                c, diag::extension_warning_of("unknown-escape-sequence"), loc,
+                {}, {}, "unknown escape sequence '\\%c'", *s);
             break;
         case LiteralProblem::MissingBrace:
             report_error(c, loc, "expected '{' after '\\%c' escape sequence",
@@ -172,8 +172,7 @@ literal_findings_report(Context *c, const pp::Ptok *t,
             report_error(c, loc, "invalid digit '%c' in escape sequence", *s);
             break;
         case LiteralProblem::DelimitedEscape:
-            report_extension(c, "delimited-escape-sequence-extension",
-                             warning_group_pedantic, loc,
+            report_extension(c, "delimited-escape-sequence-extension", loc,
                              "%s escape sequences are a %s extension",
                              other ? "named" : "delimited",
                              other ? "Clang" : "C2y");
@@ -220,7 +219,7 @@ static VNOINLINE uint32_t literal_number_parse_slow(Context *c,
                                  : literal_integer_build(c, t, number);
     if (!number.imaginary)
         return v;
-    report_extension(c, "c2y-extensions", warning_group_pedantic, t->loc,
+    report_extension(c, "c2y-extensions", t->loc,
                      "imaginary constants are a C2y extension");
     return complex_node_new(c, type_complex(c, node_at(c, v)->ty),
                             lowering_zero(c, node_at(c, v)->ty, t->loc), v,
@@ -260,7 +259,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
     else
         lim = big ? "1.7976931348623157E+308" : "4.9406564584124654E-324";
     diag::Record *d = report_warning_begin(
-        c, "literal-range", true, {}, t->loc,
+        c, diag::warning_of("literal-range"), t->loc,
         "magnitude of floating-point constant too %s for type '%s'; %s is %s",
         big ? "large" : "small", tyname(c, ty), big ? "maximum" : "minimum",
         lim);
@@ -341,7 +340,8 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
                      "'size_t' suffix for literals is a C++23 feature");
     if (number.bit_precise_suffix) {
         if (c->o->std != 23)
-            report_warning(c, "c23-extensions", true, {}, t->loc, {}, {},
+            report_warning(c, diag::extension_warning_of("c23-extensions"),
+                           t->loc, {}, {},
                            "'_BitInt' suffix for literals is a C23 "
                            "extension");
         unsigned bits = 1;
@@ -366,10 +366,11 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
                      "integer type");
         low = UINT64_MAX;
     } else if (number.base == 10 && !u && low > INT64_MAX) {
-        report_warning(c, "implicitly-unsigned-literal", true, {}, t->loc, {},
-                       {},
-                       "integer literal is too large to be represented in "
-                       "a signed integer type, interpreting as unsigned");
+        report_warning(
+            c, diag::extension_warning_of("implicitly-unsigned-literal"),
+            t->loc, {}, {},
+            "integer literal is too large to be represented in "
+            "a signed integer type, interpreting as unsigned");
         u = true;
         l = 2;
     }
@@ -655,10 +656,10 @@ uint32_t literal_string_build(Context *c,
         c->strs[si] = VCC_LITERAL(Cstr, keep, (uint32_t)(n / (size_t)esz),
                                   (uint8_t)esz, (uint8_t)kind);
         AstQualifiedType et =
-            esz == 1 ? type_basic(kind == lex::LexTokenUtf8String &&
-                                          keyword_map == keyword_map_c23.data()
-                                      ? AstTypeKind::UnsignedChar
-                                      : AstTypeKind::Char)
+            esz == 1
+                ? type_basic(kind == lex::LexTokenUtf8String && c->o->std == 23
+                                 ? AstTypeKind::UnsignedChar
+                                 : AstTypeKind::Char)
             : kind == lex::LexTokenWideString  ? c->t_wchar
             : kind == lex::LexTokenUtf16String ? c->t_char16
                                                : c->t_char32;
@@ -721,11 +722,11 @@ I128 literal_character_value(Context *c, const pp::Ptok *t,
         if (kind == lex::LexTokenCharacter) {
             /* clang: 4 characters are -Wfour-char-constants (off); more is too long as well */
             if (nch != 4)
-                report_warning(c, "multichar", true, {}, t->loc, {}, {},
+                report_warning(c, diag::warning_of("multichar"), t->loc, {}, {},
                                "multi-character character constant");
             if (nch > 4)
-                report(c, "warning", t->loc, {}, {},
-                       "character constant too long for its type");
+                report_warning(c, diag::warning_of(), t->loc, {}, {},
+                               "character constant too long for its type");
         } else if (kind == lex::LexTokenWideCharacter) {
             report_error(
                 c, t->loc,

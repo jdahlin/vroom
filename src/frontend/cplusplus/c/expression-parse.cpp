@@ -37,8 +37,7 @@ static uint32_t sizeof_type_build(Context *c, AstQualifiedType t, uint32_t loc,
         return n;
     }
     if (k == AstTypeKind::Void || k == AstTypeKind::Function) {
-        report_extension(at_token(c, "sizeof"), "pointer-arith",
-                         warning_group_pedantic, loc,
+        report_extension(at_token(c, "sizeof"), "pointer-arith", loc,
                          "invalid application of 'sizeof' to a %s type",
                          k == AstTypeKind::Void ? "void" : "function");
         return node_integer_new(c, 1, c->t_size, loc);
@@ -239,8 +238,9 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             diag::Span r = node_range(c, node_at(c, n)->a);
 
             report_warning(
-                c, "void-ptr-dereference", true, {}, loc, common::vspan(&r, 1),
-                {}, "ISO C does not allow indirection on operand of type '%s'",
+                c, diag::extension_warning_of("void-ptr-dereference"), loc,
+                common::vspan(&r, 1), {},
+                "ISO C does not allow indirection on operand of type '%s'",
                 tyname(c, node_at(c, node_at(c, n)->a)->ty));
         }
         return n;
@@ -308,8 +308,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         next(c);
         if (!token_is(c, lex::LexTokenIdentifier))
             report_fatal(c, tok(c)->loc, "expected identifier");
-        report_extension(at_token(c, "&&"), "gnu-label-as-value",
-                         warning_group_gnu, loc,
+        report_extension(at_token(c, "&&"), "gnu-label-as-value", loc,
                          "use of GNU address-of-label extension");
         uint32_t r =
             node_new(c, AstNodeKind::LabelAddress,
@@ -344,14 +343,12 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
                                  VCC_LITERAL(diag::Span, 0, 0));
     }
     case KW__Countof: {
-        static constexpr auto groups =
-            std::to_array<const char *>({"pedantic"});
         AstQualifiedType ty = 0;
         diag::Span r = {};
 
         if (!c->o->c2y)
-            report_extension(at_token(c, "_Countof"), "c2y-extensions", groups,
-                             loc, "'_Countof' is a C2y extension");
+            report_extension(at_token(c, "_Countof"), "c2y-extensions", loc,
+                             "'_Countof' is a C2y extension");
         next(c);
         n = sizeof_operand_parse(c, &ty, &r);
         if (n != UINT32_MAX)
@@ -376,7 +373,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             if (type_kind(c, ty) == AstTypeKind::Void ||
                 type_kind(c, ty) == AstTypeKind::Function)
                 report_extension(
-                    c, "pointer-arith", warning_group_pedantic, loc,
+                    c, "pointer-arith", loc,
                     "invalid application of 'alignof' to a %s type",
                     type_kind(c, ty) == AstTypeKind::Void ? "void"
                                                           : "function");
@@ -474,15 +471,6 @@ static uint32_t unary(Context *c)
 static void pointer_integer_cast_check(Context *c, uint32_t n,
                                        AstQualifiedType to, uint32_t loc)
 {
-    static constexpr std::array<const char *, 1> to_enum = {
-        "pointer-to-int-cast"};
-    static constexpr std::array<const char *, 1> void_to_int = {
-        "pointer-to-int-cast"};
-    static constexpr std::array<const char *, 3> void_to_enum = {
-        "void-pointer-to-int-cast", "pointer-to-enum-cast",
-        "pointer-to-int-cast"};
-    static constexpr std::array<const char *, 1> to_void = {
-        "int-to-pointer-cast"};
     const AstQualifiedType from = node_at(c, n)->ty;
     const bool to_pointer = type_is_pointer(c, to);
     const AstQualifiedType pointer = to_pointer ? to : from,
@@ -499,16 +487,13 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
         return;
     diag::Span range = {.b = loc, .e = node_range(c, n).e};
     const char *flag = {};
-    diag::WarningGroups groups;
     c->dms = "("; /* (a macro's cast: at its invocation) */
     if (to_pointer) {
         flag = of_void ? "int-to-void-pointer-cast" : "int-to-pointer-cast";
         diag::next_id = of_void ? "warn_int_to_void_pointer_cast"
                                 : "warn_int_to_pointer_cast";
-        if (of_void)
-            groups = to_void;
-        report_warning(c, flag, true, groups, loc, common::vspan(&range, 1), {},
-                       "cast to '%s' from smaller integer type '%s'",
+        report_warning(c, diag::warning_of(flag), loc, common::vspan(&range, 1),
+                       {}, "cast to '%s' from smaller integer type '%s'",
                        tyname(c, to), tyname(c, from));
         return;
     }
@@ -516,18 +501,14 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
         flag = of_void ? "void-pointer-to-enum-cast" : "pointer-to-enum-cast";
         diag::next_id = of_void ? "warn_void_pointer_to_enum_cast"
                                 : "warn_pointer_to_enum_cast";
-        groups = to_enum;
-        if (of_void)
-            groups = void_to_enum;
     } else if (of_void) {
         flag = "void-pointer-to-int-cast";
         diag::next_id = "warn_void_pointer_to_int_cast";
-        groups = void_to_int;
     } else {
         flag = "pointer-to-int-cast";
         diag::next_id = "warn_pointer_to_int_cast";
     }
-    report_warning(c, flag, true, groups, loc, common::vspan(&range, 1), {},
+    report_warning(c, diag::warning_of(flag), loc, common::vspan(&range, 1), {},
                    "cast to smaller integer type '%s' from '%s'", tyname(c, to),
                    tyname(c, from));
 }
@@ -987,7 +968,7 @@ static VNOINLINE uint32_t conditional_rest_parse(Context *c, uint32_t cnd)
         else
             report_extension(
                 at_token(c, ":"), "gnu-conditional-omitted-operand",
-                warning_group_gnu, tok(c)->loc,
+                tok(c)->loc,
                 "use of GNU ?: conditional expression extension, omitting "
                 "middle operand");
         c->dead -= k == 0;

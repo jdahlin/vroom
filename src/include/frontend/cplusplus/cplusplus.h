@@ -23,7 +23,7 @@
 #include "arch/x64/x86features.h"
 #include "common/print.h"
 #include "common/int128.h"
-#include "diag/warning-choice.h"
+#include "diag/warning-policy.h"
 #include "frontend/lex/literal.h"
 #include "frontend/vector-conversions.h"
 #include <stddef.h>
@@ -370,14 +370,7 @@ class SourceFile
 /* DiagnosticId, and what each diagnostic is before the options and pragmas
    (DiagnosticNature): diagnostic-messages.h */
 
-enum class DiagnosticSeverity : uint8_t {
-    Ignored,
-    Note,
-    Remark,
-    Warning,
-    Error,
-    Fatal
-};
+using DiagnosticSeverity = diag::Severity;
 template <>
 inline constexpr size_t enum_count<DiagnosticSeverity> =
     std::to_underlying(DiagnosticSeverity::Fatal) + 1;
@@ -409,48 +402,16 @@ struct DiagnosticMessage {
     DiagnosticMessage &operator<<(const char *text);
 };
 
-/* a -W group named by an option, a pragma or a diagnostic */
-struct WarningGroup {
-    std::string_view name;
-    /* its row of diagnostic_groups; none: "everything", or no group of
-       clang's */
-    Optional<uint16_t> row;
-};
-
-/* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
-struct DiagnosticOptions {
-    bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
-         no_warnings = false;
-    /* a diag::WarningChoice, its group looked up */
-    struct GroupSetting {
-        WarningGroup group;
-        diag::WarningState state;
-    };
-    OwnedArray<GroupSetting> group_settings; /* in order */
-    /* the next of the command's choices */
-    void add(const diag::WarningChoice &choice);
-    DiagnosticSeverity severity(DiagnosticId id) const;
-    /* outcome: what group_outcome keeps of it */
-    DiagnosticSeverity severity(const DiagnosticNature &d,
-                                uint8_t &outcome) const;
-
-    /* per diagnostic, what group_settings make of its default severity
-       (0: not computed yet); add clears it.  severity runs for every
-       diagnostic checked, and walking the group graph for each -W option
-       was half of V8's compile time */
-    mutable EnumArray<DiagnosticId, uint8_t> group_outcome = {};
-};
-
 /* where diagnostic messages go: [intro.compliance]/2.2 "a conforming
    implementation shall issue at least one diagnostic message" */
 class DiagnosticConsumer
 {
   public:
-    explicit DiagnosticConsumer(const DiagnosticOptions &options)
-        : options(options)
+    explicit DiagnosticConsumer(const diag::WarningPolicy &policy)
+        : policy(policy)
     {
     }
-    const DiagnosticOptions &options;
+    const diag::WarningPolicy &policy; /* the command line's */
     /* where locations are: one file, or a translation unit's files */
     Optional<const SourceFile &> file;
     Optional<const SourceFiles &> files;
@@ -508,7 +469,7 @@ class DiagnosticConsumer
   private:
     DiagnosticMessage discarded;
     struct GroupMapping {
-        WarningGroup group;
+        diag::WarningGroup group;
         DiagnosticSeverity severity;
     };
     OwnedArray<GroupMapping> mappings;
@@ -524,11 +485,16 @@ class DiagnosticConsumer
     OwnedArray<GroupMapping> mappings_before_events;
     OwnedArray<uint32_t> pushes_before_events;
     void record_mapping_event(MappingEvent::Op op, const GroupMapping &mapping);
-    /* the severity the options gave, as the #pragma diagnostic mappings in
-       effect change it */
+    /* the severity the last of the #pragma diagnostic mappings in effect that
+       reaches it gives, `severity` without one */
     DiagnosticSeverity
     mapped_severity(const DiagnosticNature &d, DiagnosticSeverity severity,
                     const OwnedArray<GroupMapping> &in_effect) const;
+    /* the command line's severity of each diagnostic asked about, kept: every
+       -W option's groups are walked for it */
+    DiagnosticSeverity policy_severity(DiagnosticId id) const;
+    mutable EnumArray<DiagnosticId, Optional<DiagnosticSeverity>>
+        policy_severities = {};
     /* whether a pragma was read after token `token` */
     bool mapped_after(uint32_t token) const;
     /* how many of mapping_events came before token `token` */

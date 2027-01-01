@@ -108,7 +108,8 @@ bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
     n += static_cast<size_t>(snprintf(
              b, 96, "%d %d %d %d %d %d %d %d %d %u", o->nfwdirs,
              o->unsigned_char, o->asm_mode * 2 + o->split_dollars, o->target,
-             static_cast<int>(o->warnings.size()) * 2 + o->warnings_off,
+             static_cast<int>(o->warnings.size()) * 4 + o->pedantic_errors * 2 +
+                 o->warnings_off,
              o->error_limit, o->trigraphs * 2 + o->no_universal_names,
              o->no_digraphs,
              o->deps * 8 + o->c89 * 4 + o->c23 * 2 + o->fatal_continue +
