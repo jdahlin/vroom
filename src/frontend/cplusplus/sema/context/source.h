@@ -220,6 +220,8 @@ class SourceReader
     /* whether the name at `at` begins a statement `name = ...` after another
        statement or the block's { */
     bool assigned_by_statement(Location at) const;
+    /* whether a ( is after the token at `at` */
+    bool is_before_parenthesis(Location at) const;
     /* whether a ; is between the two places */
     bool ends_statement(Location from, Location to) const;
     /* the token after that at `at`, in the same file: where its name ends, as

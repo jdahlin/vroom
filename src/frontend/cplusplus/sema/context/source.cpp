@@ -472,6 +472,12 @@ bool SourceReader::assigned_by_statement(Location at) const
            before == PreprocessingOpOrPunc::RightBrace;
 }
 
+bool SourceReader::is_before_parenthesis(Location at) const
+{
+    return tokens[at.token + 1].op_or_punc ==
+           PreprocessingOpOrPunc::LeftParenthesis;
+}
+
 bool SourceReader::ends_statement(Location from, Location to) const
 {
     for (TokenIndex at = from.token; at < to.token; at = at + 1)

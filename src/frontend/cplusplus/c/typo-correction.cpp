@@ -5,7 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include "frontend/edit-distance.h"
+#include "frontend/spelling.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
 
@@ -54,44 +54,30 @@ static bool typo_keyword_is_offered(Context *c, uint16_t k)
     return true;
 }
 
-/* clang's typo correction: the visible symbol closest to id (edit distance at most
-   (len + 2) / 3), of a type name (types) or of anything else, or with kws (KWS_*)
-   a keyword closer than any symbol (*kw); rejected, as clang does, when the name is
-   under three times as long as the distance.  Returns the symbol, 0 if none */
+/* the visible symbol id is a typo of (frontend::SpellingSearch), of a type name
+   (types) or of anything else, or with kws (KWS_*) a keyword closer than any
+   symbol (*kw).  Returns the symbol, 0 if none */
 static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
                                  uint32_t *kw)
 {
-    int n = 0, max = 0, best = 0;
-    const char *s = identifier_name(id, &n);
     uint32_t pick = 0, kpick = 0;
-    int lim = pp::option_spell_limit(c->p);
 
     if (kw)
         *kw = 0;
-    /* clang tries 50 corrections per TU (failed ones count): each scans every symbol */
-    if (lim == -2 ||
-        (lim != -1 && c->ntypo++ >= static_cast<uint32_t>(lim ? lim : 50)))
+    if (!c->spelling_limit.takes_one())
         return 0;
-    max = best = (n + 2) / 3;
+    frontend::SpellingSearch search(identifier_text(id));
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
-        int m = 0, d = 0;
-        const char *t = {};
 
         if (!y->name || y->name == id ||
             (y->kind == AstSymbolKind::Typedef) != types ||
             y->kind == AstSymbolKind::Builtin)
             continue;
-        t = identifier_name(y->name, &m);
-        if (m > 1 && t[0] == '_' &&
-            (t[1] == '_' || (t[1] >= 'A' && t[1] <= 'Z')))
-            continue;
-        if (symbol_lookup(c, y->name) != i)
-            continue;
-        d = frontend::edit_distance({s, static_cast<size_t>(n)},
-                                    {t, static_cast<size_t>(m)}, max);
-        if (d <= max && (!pick || d < best))
-            pick = i, best = d;
+        std::string_view name = identifier_text(y->name);
+        if (search.is_close(name) && symbol_lookup(c, y->name) == i &&
+            search.offer(name))
+            pick = i;
     }
     for (int l = 0; kws && l < 2; l++) {
         const uint16_t *v =
@@ -102,19 +88,14 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
         if (l && !(kws & CcTypoKeywordsStatement))
             break;
         for (auto entry : common::vspan(v, nv)) {
-            int m = 0, d = 0;
-            const char *t = {};
-
             if (!typo_keyword_is_offered(c, entry))
                 continue;
-            t = identifier_name(entry, &m);
-            d = frontend::edit_distance({s, static_cast<size_t>(n)},
-                                        {t, static_cast<size_t>(m)}, max);
-            if (d <= max && (!(pick || kpick) || d < best))
-                kpick = entry, pick = 0, best = d;
+            std::string_view name = identifier_text(entry);
+            if (search.is_close_keyword(name) && search.offer(name))
+                kpick = entry, pick = 0;
         }
     }
-    if ((pick || kpick) && best > 0 && n / best < 3)
+    if (search.correction().empty())
         pick = kpick = 0;
     if (kw)
         *kw = kpick;

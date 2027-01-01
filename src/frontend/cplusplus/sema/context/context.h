@@ -3017,6 +3017,7 @@ class Context : public Diagnostics
         }
         return uninitialized_checked;
     }
+    frontend::SpellingLimit spelling_limit;
     /* `variable`, without an initializer, is named by the token `at`:
        Variable::is_assigned_first */
     void followed_name(Variable variable, Location at);

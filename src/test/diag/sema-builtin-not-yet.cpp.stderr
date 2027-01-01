@@ -1,6 +1,10 @@
-sema-builtin-not-yet.cpp:6:25: error: use of undeclared identifier '_Reserved' [basic.lookup.unqual]
+sema-builtin-not-yet.cpp:6:25: error: use of undeclared identifier '_Reserved'; did you mean 'reserved'? [basic.lookup.unqual]
     6 | int reserved() { return _Reserved; }
-      |                         ^
+      |     -                   ^~~~~~~~~
+      |     |
+      |     'reserved' declared here
+      |                         reserved
+sema-builtin-not-yet.cpp:6:5: note: 'reserved' declared here
 sema-builtin-not-yet.cpp:7:27: error: use of undeclared identifier 'plain' [basic.lookup.unqual]
     7 | int undeclared() { return plain; }
       |                           ^

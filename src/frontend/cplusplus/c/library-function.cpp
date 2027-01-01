@@ -10,6 +10,7 @@ module;
 #include <string_view>
 #include "common/literal.h"
 #include "frontend/lex/keywords.h"
+#include "frontend/spelling.h"
 #include "frontend/cplusplus/c/library-builtins.h"
 #include "libnames.h"
 
@@ -542,5 +543,14 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
 /* the declarations between a K&R definition's identifier list and its body */
 
 } // namespace cc
+
+std::string_view frontend::library_header_of(std::string_view name)
+{
+    if (const auto *f = cc::library_entry_find(cc::library_functions, name))
+        return f->hdr;
+    if (const auto *n = cc::library_entry_find(cc::library_names, name))
+        return n->hdr;
+    return {};
+}
 
 } // extern "C++"

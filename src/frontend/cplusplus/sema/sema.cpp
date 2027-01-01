@@ -9,6 +9,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "frontend/spelling.h"
 
 module cplusplus;
 
@@ -79,6 +80,7 @@ Analysis::Analysis(const Parser &parser, DiagnosticSink &sink, Options options)
     : state(parser, sink, options)
 {
     Context &context = (*state).context;
+    context.spelling_limit = frontend::SpellingLimit(options.spelling_limit);
     context.define_function = State::define_function;
     context.define_initializer = State::define_initializer;
     context.is_trivially_copyable = State::is_trivially_copyable;

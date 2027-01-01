@@ -5,6 +5,7 @@ module;
 #include <array>
 #include <stdint.h>
 #include <type_traits>
+#include "frontend/spelling.h"
 
 module cplusplus:rules_basic;
 
@@ -23,6 +24,7 @@ extern "C++" {
 #include "main-function.h"
 #include "name-lookup.h"
 #include "qualified-lookup.h"
+#include "spelling.h"
 #include "translation-unit.h"
 #include "usual-deallocation.h"
 #include "written-type.h"

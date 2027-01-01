@@ -57,6 +57,7 @@ extern "C++" {
 #include "frontend/builtin-arguments.h"
 #include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
+#include "frontend/spelling.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
 #include "common/startup.h"
@@ -225,8 +226,7 @@ struct Context : Unit {
     const char *
         dbug; /* the first delayed bug: an error was due, and must have come by the end */
     uint32_t dbug_loc;
-    uint32_t
-        ntypo; /* typo corrections tried (clang's -fspell-checking-limit) */
+    frontend::SpellingLimit spelling_limit;
     uint32_t miss_loc; /* where the last "expected ')'" was: one per place */
     uint32_t decl_name, decl_loc,
         decl_depth; /* the last declarator's name, where, at which scope depth */

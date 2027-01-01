@@ -18,6 +18,10 @@ class DiagnosticSink
         /* the -W group ("": none), and that -Werror made it an error */
         const char *group = "";
         bool promoted = false;
+        /* "did you mean": what to write for the token there; or the name
+           nothing declares, which a library header may */
+        const char *replacement = {};
+        const char *undeclared = {};
     };
     virtual void report(const Report &made) = 0;
 
