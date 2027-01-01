@@ -90,6 +90,7 @@ namespace
 struct ForgottenUse {
     std::string_view header, name;
     SourceLocation at;
+    bool is_late = false; /* the unit includes it, behind the use */
 };
 
 struct Compile {
@@ -940,6 +941,8 @@ static bool is_there(Compile &compile,
     for (const std::string_view file : read)
         if (is_file_of(file, header))
             return true;
+    if (header.ends_with(".h"))
+        return false; /* (the system's) */
     port::MappedFile mapping;
     port::FileStat information{};
     const std::string_view path = compile.storage.text_join(
@@ -953,13 +956,17 @@ static bool is_there(Compile &compile,
 }
 
 /* asks for the header, which `name` at that place needs, when it has one that
-   was neither read nor asked for */
+   was neither read nor asked for; one that was read came too late, if the name
+   is what an error is about */
 static void header_ask(Compile &compile,
                        common::VspanRange<const char *const> read,
                        std::string_view header, std::string_view name,
-                       const SourceLocation &at)
+                       const SourceLocation &at, bool is_error)
 {
-    if (header.empty() || is_there(compile, read, header))
+    if (header.empty())
+        return;
+    const bool is_late = is_there(compile, read, header);
+    if (is_late && !is_error)
         return;
     for (const ForgottenUse &f : *compile.forgotten)
         if (f.header == header)
@@ -969,7 +976,8 @@ static void header_ask(Compile &compile,
                                   .name = storage.text_copy(name),
                                   .at = {.path = storage.text_copy(at.path),
                                          .line = at.line,
-                                         .column = at.column}});
+                                         .column = at.column},
+                                  .is_late = is_late});
 }
 
 /* what the unit that failed has of the library without its header: std::NAME
@@ -1005,7 +1013,8 @@ static void forgotten_collect(Compile &compile)
                        {.path = name,
                         .line = static_cast<uint32_t>(
                             std::ranges::count(before, '\n') + 1),
-                        .column = static_cast<uint32_t>(f.offset - line + 1)});
+                        .column = static_cast<uint32_t>(f.offset - line + 1)},
+                       false);
         }
     }
     for (const Diagnostic &d : compile.result.diagnostics.all()) {
@@ -1013,13 +1022,14 @@ static void forgotten_collect(Compile &compile)
             continue;
         const std::string_view word =
             word_at(d.source_line.value_or(""), d.location.column - 1);
-        header_ask(compile, all, standard_header_of(word), word, d.location);
+        header_ask(compile, all, standard_header_of(word), word, d.location,
+                   true);
         const size_t quote = d.message.find('\'');
         if (quote == std::string_view::npos)
             continue;
         const std::string_view quoted = word_at(d.message, quote + 1);
-        header_ask(compile, all, standard_header_of(quoted), quoted,
-                   d.location);
+        header_ask(compile, all, standard_header_of(quoted), quoted, d.location,
+                   true);
     }
 }
 
@@ -1145,7 +1155,9 @@ static CompileJob with_headers(const CompileJob &job,
     for (const ForgottenUse &h : headers)
         actions.push_back(
             {.kind = MacroActionKind::Include,
-             .text = storage.text_join({directory, "/", h.header})});
+             .text = h.header.ends_with(".h") /* (the system's) */
+                         ? h.header
+                         : storage.text_join({directory, "/", h.header})});
     CompileJob again = job;
     again.preprocessor.actions = storage.array_copy<MacroAction>(actions);
     return again;
@@ -1208,15 +1220,20 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     const auto severity = forgotten_severity(job.diagnostics);
     if (!severity)
         return result;
-    for (const ForgottenUse &f : forgotten)
+    for (const ForgottenUse &f : forgotten) {
+        if (f.is_late && result.status == Status::Failed)
+            continue; /* (the order was not what is wrong) */
         result.diagnostics.add(
             {.severity = *severity,
              .id = "missing-include",
-             .message = text.text_join({"'", f.name, "' is declared in <",
-                                        f.header, ">, which is not included"}),
+             .message =
+                 text.text_join({"'", f.name, "' is declared in <", f.header,
+                                 f.is_late ? ">, which is included after this"
+                                           : ">, which is not included"}),
              .group = "missing-include",
              .raised_to_error = *severity == Severity::Error,
              .location = f.at});
+    }
     if (!forgotten.empty() && *severity == Severity::Error &&
         result.status == Status::Ok)
         result.status = Status::Failed;

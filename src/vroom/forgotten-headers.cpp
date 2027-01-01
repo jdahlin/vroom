@@ -53,12 +53,16 @@ static constexpr auto headers = std::to_array<HeaderNames>({
     {.header = "condition_variable",
      .names = "condition_variable condition_variable_any cv_status"},
     {.header = "cstddef", .names = "byte to_integer max_align_t"},
+    {.header = "ctime", .names = "tm"},
     {.header = "deque", .names = "deque"},
     {.header = "exception",
      .names = "exception exception_ptr current_exception rethrow_exception "
               "make_exception_ptr terminate uncaught_exceptions bad_exception "
               "nested_exception throw_with_nested rethrow_if_nested"},
     {.header = "forward_list", .names = "forward_list"},
+    {.header = "future",
+     .names = "future shared_future promise packaged_task async launch "
+              "future_status future_error future_errc future_category"},
     {.header = "fstream",
      .names = "ifstream ofstream fstream filebuf basic_ifstream "
               "basic_ofstream basic_fstream basic_filebuf wifstream "
@@ -121,8 +125,23 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "bad_optional_access"},
     {.header = "ostream",
      .names = "ostream endl ends flush basic_ostream wostream"},
+    {.header = "pthread.h", .names = "pthread_t pthread_self"},
     {.header = "queue", .names = "queue priority_queue"},
+    {.header = "random",
+     .names =
+         "mt19937 mt19937_64 mersenne_twister_engine minstd_rand minstd_rand0 "
+         "default_random_engine random_device seed_seq generate_canonical "
+         "uniform_int_distribution uniform_real_distribution "
+         "normal_distribution bernoulli_distribution discrete_distribution "
+         "poisson_distribution exponential_distribution "
+         "geometric_distribution"},
     {.header = "ratio", .names = "ratio milli micro nano"},
+    {.header = "regex",
+     .names = "regex wregex basic_regex regex_match regex_search regex_replace "
+              "smatch cmatch match_results sub_match ssub_match csub_match "
+              "sregex_iterator cregex_iterator regex_iterator "
+              "sregex_token_iterator regex_token_iterator regex_error "
+              "regex_constants"},
     {.header = "set", .names = "set multiset"},
     {.header = "shared_mutex",
      .names = "shared_mutex shared_timed_mutex shared_lock"},

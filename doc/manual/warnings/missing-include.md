@@ -31,6 +31,8 @@ int main() {
 }
 ```
 
+`v++` does the same for a header that comes too late, when one of your headers uses a name and the program includes the standard header after it. The warning then says `which is included after this`.
+
 Only `v++` has this warning.
 
 ## Turn it on or off
