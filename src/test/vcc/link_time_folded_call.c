@@ -1,6 +1,5 @@
-/* vcc-flags: -flto */
 /* A call that is a constant in static data is one at link time too, also when nothing else names the function or the
-   array it reads */
+   array it reads (vcc-link-time compiles this with -flto) */
 typedef __SIZE_TYPE__ Size;
 Size strlen(const char *);
 int memcmp(const void *, const void *, Size);
