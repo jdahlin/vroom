@@ -3,6 +3,7 @@
 // Ours and not libc's, whose own declares each function for eight types: that alone costs more than a container.  The
 // functions are libc's (libm), with its names; those of glibc's for _Float32 and its like are not declared.
 #pragma once
+extern "C++" { // (C's headers are included in extern "C" too)
 #include <__v/traits.h>
 
 using float_t = float;
@@ -258,3 +259,4 @@ _VXX_IS_ORDERED(isunordered)
 #undef _VXX_MORE
 #undef _VXX_CLASS
 #undef _VXX_IS_ORDERED
+}

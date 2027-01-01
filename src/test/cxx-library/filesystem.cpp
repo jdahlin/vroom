@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -209,6 +210,13 @@ static void files()
 
 int main()
 {
+    {
+        const string name = "dir/file";
+        const std::locale classic = std::locale::classic();
+        CHECK(fs::path(name, classic) == fs::path("dir/file"));
+        CHECK(fs::path(name.begin(), name.end(), classic) ==
+              fs::path("dir/file"));
+    }
     paths();
     files();
     return failures != 0;

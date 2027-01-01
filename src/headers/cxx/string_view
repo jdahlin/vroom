@@ -245,6 +245,7 @@ template <class _Ch, class _Tr = char_traits<_Ch>> class basic_string_view
     size_t __n = 0;
 
   public:
+    using __borrowed_view_type = basic_string_view;
     using traits_type = _Tr;
     using value_type = _Ch;
     using pointer = _Ch *;

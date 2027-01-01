@@ -11,6 +11,7 @@
  *
  * NAME.compile.pass.cpp is only compiled, and NAME.compile.fail.cpp is not to compile.  A test that fails has a
  * directive of ours in its first line, `//% xfail bug=#123`, with `when=std:20` when it fails in that edition only.
+ * One that uses what a header declares that it does not include has `//% flags -include cstddef`.
  */
 #include "check.h"
 #include "collector.h"
@@ -195,6 +196,7 @@ struct LibcxxTest {
     char *directory = nullptr; /* the source's */
     const char *edition = nullptr;
     char *known = nullptr; /* the issue, of one that fails */
+    common::vector<char *> flags;
 };
 
 struct LibcxxRun {
@@ -247,6 +249,8 @@ char *failure_of(const LibcxxTest &test, char *directory)
                 if (*flag)
                     words.push_back(flag);
         }
+    for (char *flag : test.flags)
+        words.push_back(flag);
     words.push_back(test.source);
     if (is_compiled_only) {
         words.push_back(text_dup("-fsyntax-only"));
@@ -359,6 +363,7 @@ int run_libcxx(const Host &h, const Options &o)
                 .source = path, .directory = directory, .edition = edition};
             if (const DirectiveXfail *x = directive_xfail(directives, h, here))
                 test.known = x->bug ? x->bug : x->why;
+            test.flags = directives.flags;
             known += test.known != nullptr;
             collector.test(text_format("%s c++%s", file, edition));
             suite.tests.push_back(test);

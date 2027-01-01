@@ -1,11 +1,11 @@
 // <type_traits> [meta.type.synop], and the types of <cstddef> that everything needs.
 #pragma once
 #include <version>
+#include <__v/size.h>
 
 namespace std
 {
 
-using size_t = decltype(sizeof(0));
 using ptrdiff_t =
     decltype(static_cast<char *>(nullptr) - static_cast<char *>(nullptr));
 using nullptr_t = decltype(nullptr);

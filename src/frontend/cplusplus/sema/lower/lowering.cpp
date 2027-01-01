@@ -651,6 +651,10 @@ void Lowering::scope(Scope region)
         } else if (auto n = d.as_namespace()) {
             scope(n->members());
         } else if (auto c = d.as_class()) {
+            /* (one the unit only declares has no members in it: theirs, with no
+               place in its order, would come before all that is explicit) */
+            if (context.is_beyond_unit(*c))
+                continue;
             if (c->has_module_tables() && !context.is_other_units(d))
                 define_tables(*c);
             scope(c->members());

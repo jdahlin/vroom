@@ -321,9 +321,8 @@ struct PreprocessorOptions {
        was asked for: something will make it */
     bool missing_headers_taken = false;
     /* C++: a unit that fails because it uses names of the standard library
-       without their headers is compiled again with them, and told so by a
-       warning (missing-include) */
-    bool forgotten_headers_included = false;
+       without their headers is told which ones (missing-include) */
+    bool forgotten_headers_told = false;
     bool includes_listed = false;         /* each header read, by its depth */
     bool skipped_includes_listed = false; /* ... and each its guard skips */
     bool predefined_macros = true;
