@@ -378,6 +378,27 @@ void says_what_is_missing()
           "libc++");
 }
 
+void finds_vrooms_cxx_library()
+{
+    const Machine machine("/usr/include/stdio.h /vroom/include/stddef.h "
+                          "/vroom/cxx/vector "
+                          "/usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o");
+    vroom::Files files(machine.source());
+    const vroom::Result<vroom::Toolchain> found = vroom::toolchain_find(
+        {.resource_directory = "/vroom", .cxx_directory = "/vroom/cxx"}, files);
+    vroom::Storage storage;
+    check(vroom::toolchain_headers_missing(
+              found.value, {}, vroom::CxxLibrary::Vroom, storage)
+              .empty(),
+          "vroom's own C++ library, without GCC's");
+    const vroom::Result<vroom::Toolchain> none =
+        vroom::toolchain_find({.cxx_directory = "/other/cxx"}, files);
+    check(vroom::toolchain_headers_missing(
+              none.value, {}, vroom::CxxLibrary::Vroom, storage) ==
+              "vroom's own C++ library was not found; looked in /other/cxx",
+          "vroom's own C++ library, which is not there");
+}
+
 void knows_c_libraries()
 {
     vroom::Session session({.system = {.disk = false}});
@@ -597,6 +618,7 @@ int main(int argc, char **argv)
     looks_in_prefixes_first();
     says_where_it_looks();
     says_what_is_missing();
+    finds_vrooms_cxx_library();
     knows_c_libraries();
     finds_an_sdk();
     finds_visual_studio();

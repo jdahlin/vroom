@@ -172,6 +172,9 @@ void linux_find(const ToolchainRequest &request, Search &search,
         if (search.headers(HeaderOwner::Libcxx, IncludeKind::System,
                            search.below_sysroot({path})))
             break;
+    if (!request.cxx_directory.empty())
+        search.headers(HeaderOwner::VroomCxx, IncludeKind::System,
+                       request.cxx_directory);
     /* musl has <stddef.h> and its like itself, and means its own */
     const bool own_last = layout->c_library == CLibrary::Musl;
     if (!own_last)

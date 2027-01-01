@@ -64,6 +64,8 @@ static ToolchainPart part_of(HeaderOwner owner)
         return ToolchainPart::Libstdcxx;
     case HeaderOwner::Libcxx:
         return ToolchainPart::Libcxx;
+    case HeaderOwner::VroomCxx:
+        return ToolchainPart::VroomCxx;
     case HeaderOwner::CLibrary:
         break;
     }
@@ -141,7 +143,11 @@ void RuntimeList::cxx_library(const RuntimeUse &use, CxxLibrary library,
     const bool alone = use.cxx_library_is_static && !all_static;
     if (alone)
         state(LinkInputKind::PreferStatic);
-    this->library(library == CxxLibrary::Libcxx ? "c++" : "stdc++");
+    if (library == CxxLibrary::Vroom)
+        this->library("c++abi"); /* (what it throws with, until SL8 of
+                                     doc/PLAN-std-library.md) */
+    else
+        this->library(library == CxxLibrary::Libcxx ? "c++" : "stdc++");
     if (alone)
         state(LinkInputKind::PreferShared);
 }

@@ -43,6 +43,7 @@ using CxxLibraryChoice = std::optional<vroom::CxxLibrary>;
 static constexpr std::array cxx_libraries = {
     ValueName{"libc++", CxxLibraryChoice(vroom::CxxLibrary::Libcxx)},
     ValueName{"libstdc++", CxxLibraryChoice(vroom::CxxLibrary::Libstdcxx)},
+    ValueName{"vroom", CxxLibraryChoice(vroom::CxxLibrary::Vroom)},
     ValueName{"platform", CxxLibraryChoice()}};
 
 /* ---- what the command does ---- */

@@ -1,6 +1,6 @@
 # C++ library: `-stdlib`
 
-`-stdlib` chooses between the two C++ standard libraries, if you have both installed.
+`-stdlib` chooses the C++ standard library.
 
 ```sh
 v++ -stdlib=libc++ hello.cpp -o hello
@@ -10,4 +10,10 @@ On Linux, `v++` uses GCC's `libstdc++` by default. `libc++` comes from the LLVM 
 
 Use the same library for everything you link together. A `std::string` from one isn't a `std::string` to the other, and a mix gives `undefined symbol` errors.
 
-vroom has no C++ library of its own. If `<iostream>` isn't found, install one: on Debian and Ubuntu, `libstdc++-15-dev` or `libc++-dev`.
+If `<iostream>` isn't found, install a library: on Debian and Ubuntu, `libstdc++-15-dev` or `libc++-dev`.
+
+## vroom's own library
+
+`-stdlib=vroom` takes the headers that come with vroom. They're written to compile fast, and they follow the standard. They aren't finished: a header that isn't there yet gives an error, and the library has no stable binary interface. It works on Linux, and a program links with `libc++abi`, so install `libc++abi-dev`.
+
+What it has so far: `<compare>`, `<initializer_list>`, `<tuple>`, `<type_traits>` and `<utility>`.

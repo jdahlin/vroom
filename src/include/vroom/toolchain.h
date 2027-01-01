@@ -54,6 +54,9 @@ struct ToolchainRequest {
     /* where vroom's own headers and runtime are.  Said by whoever installed
        them, never guessed from the program's path */
     std::string_view resource_directory;
+    /* vroom's own C++ library (src/headers/cxx).  A build tree has it in another
+       place than the directory above, which is a clang's there */
+    std::string_view cxx_directory;
     std::string_view gcc_directory; /* this GCC; empty: the newest */
     /* what GCC was installed in: DIR of DIR/lib/gcc/TRIPLE/VERSION, whose
        newest is taken; empty: the system's */
@@ -71,6 +74,7 @@ enum class ToolchainPart : uint8_t {
     CLibraryHeaders,
     Libstdcxx,
     Libcxx,
+    VroomCxx,
     StartupFiles,
     Gcc,
     MacosSdk,
@@ -89,7 +93,13 @@ struct Candidate {
 };
 
 /* Whose a header directory is, so that a source can do without */
-enum class HeaderOwner : uint8_t { Compiler, CLibrary, Libstdcxx, Libcxx };
+enum class HeaderOwner : uint8_t {
+    Compiler,
+    CLibrary,
+    Libstdcxx,
+    Libcxx,
+    VroomCxx
+};
 struct SystemDirectory {
     HeaderOwner owner = HeaderOwner::Compiler;
     IncludeDirectory directory;
@@ -101,7 +111,7 @@ struct StartupFile {
     std::string_view path;
 };
 
-enum class CxxLibrary : uint8_t { Libstdcxx, Libcxx, Microsoft };
+enum class CxxLibrary : uint8_t { Libstdcxx, Libcxx, Microsoft, Vroom };
 [[nodiscard]] CxxLibrary cxx_library_default(const Target &target);
 
 /* What is installed, whether or not a command uses it.  A part that is not
@@ -132,7 +142,7 @@ struct Toolchain {
     Dependencies dependencies;
     /* what toolchain_headers answers when a source does without nothing, by
        CxxLibrary; the last: for C.  Made once, since most sources get these */
-    std::array<common::VspanRange<const IncludeDirectory>, 4> usual_headers;
+    std::array<common::VspanRange<const IncludeDirectory>, 5> usual_headers;
 };
 
 /* What `files` shows for `request`.  Fails only when the target is one we do

@@ -120,6 +120,9 @@ static std::string_view unsupported_choice(const Invocation &invocation)
         return "the target has no thunks for indirect calls";
     if (unsupported.has(ProcessorChoice::CpuFeatures))
         return "the target has no such processor features";
+    if (invocation.cxx_library == CxxLibrary::Vroom &&
+        invocation.toolchain.target.system != System::Linux)
+        return "vroom's own C++ library is for Linux only so far";
     return {};
 }
 

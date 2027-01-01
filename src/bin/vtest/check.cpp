@@ -426,7 +426,7 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
 }
 
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
-                    char **out)
+                    char **out, const char *name)
 {
     /* the diagnostics and the output go to two scratch files a thread keeps from one compile to the next (a create,
        an unlink and a close each, twice, were a tenth of a small compile), emptied here */
@@ -444,7 +444,7 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
     }
     std::array<char *, 64> av{};
     int n = 0;
-    av[static_cast<size_t>(n++)] = const_cast<char *>("vcc");
+    av[static_cast<size_t>(n++)] = const_cast<char *>(name);
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
     int status = vxx::words_run(

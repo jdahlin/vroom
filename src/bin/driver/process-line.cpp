@@ -62,6 +62,19 @@ static std::string_view resource_directory(vroom::Storage &storage)
 #endif
 }
 
+/* where vroom's C++ library is; empty: this build knows none */
+static std::string_view cxx_directory(vroom::Storage &storage)
+{
+    if (const std::string_view installed = installed_directory(storage);
+        !installed.empty())
+        return storage.text_join({installed, "/headers/cxx"});
+#ifdef VCC_INCDIR
+    return VCC_INCDIR "/cxx";
+#else
+    return {};
+#endif
+}
+
 void process_line_read(int count, char **arguments, ProcessLine &to)
 {
     for (int i = 0; i < count; i++)
@@ -85,6 +98,7 @@ void process_line_read(int count, char **arguments, ProcessLine &to)
                .directory = here,
                .default_target = host_triple,
                .resource_directory = resource_directory(to.storage),
+               .cxx_directory = cxx_directory(to.storage),
                .windows = vroom::windows_places_find(to.storage),
                .host_processor = vroom::host_processor_find,
                .now = static_cast<int64_t>(time(nullptr))};

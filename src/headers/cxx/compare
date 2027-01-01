@@ -1,0 +1,4 @@
+#pragma once
+#if __cplusplus >= 202002L
+#include <__v/compare.h>
+#endif
