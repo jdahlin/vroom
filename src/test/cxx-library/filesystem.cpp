@@ -151,6 +151,18 @@ static void files()
                All(top, fs::directory_options::follow_directory_symlink)) ==
           Names{"a", "a/b", "a/b/c", "a/b/two", "a/link", "a/link/c",
                 "a/link/two", "a/one"});
+    // (two directories that are alike: pop goes to the other in any order)
+    fs::create_directories(top / "twins/x/in");
+    fs::create_directories(top / "twins/y/in");
+    All twin(top / "twins");
+    ++twin;
+    CHECK(twin.depth() == 1);
+    twin.disable_recursion_pending();
+    twin.pop();
+    CHECK(twin != All() && twin.depth() == 0 && !twin.recursion_pending());
+    ++twin;
+    CHECK(twin == All());
+    fs::remove_all(top / "twins");
     Names shallow;
     for (All i(top); i != All(); ++i) {
         shallow.push_back(i->path().filename().string());
