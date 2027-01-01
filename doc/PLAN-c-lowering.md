@@ -13,7 +13,8 @@ Marks: **[run]** was tried or measured for this plan, **[read]** is from the sou
 
 ## Pieces
 
-Each is one pull request with base main, and the tree is good if the work stops after it.
+All are commits of one pull request with base main (the owner, 2027-01-01), each piece its own, and the tree is
+good if the work stops after any of them.
 "Old" and "new" are lines of `src/`, estimates but for what the last section counts.
 
 | # | What | Old, deleted | New | Good without the rest |
@@ -24,7 +25,7 @@ Each is one pull request with base main, and the tree is good if the work stops 
 | L3 | Questions answered after inlining, in VIR; the walker stops inlining | 900-1,300 | 600-900 | yes: fixes C++ |
 | L4 | `long double`, `__float128`, `_Float16`: C++'s code moves to `gen/`, the walker calls it | 1,100 | 150 | yes |
 | L5 | The same for `__int128`, `_BitInt` and overflow checks | 1,050 | 250 | yes |
-| L6 | The same for vectors, then x86-64's and WebAssembly's builtins (two pull requests) | 2,200 | 400 | yes |
+| L6 | The same for vectors, then x86-64's and WebAssembly's builtins | 2,200 | 400 | yes |
 | L7 | The same for atomics | 450 | 100 | yes |
 | L8 | The same for inline assembly | 1,750 | 250 | yes |
 | L9 | C's lowering of what is left: VLAs, `cleanup`, statement expressions, computed `goto`, the types of L4 to L8, builtins, `-g`, attributes of functions | 0 | 3,000-4,000 | yes, with two paths |
