@@ -1770,10 +1770,12 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         if (immediate) {
             o->kind = A64AsmOperandImmediate;
-            vir::Type ty = vir::Type::I64;
+            /* (the template prints the address, symbol and offset: nothing loads it from the GOT) */
             if (v.kind == CodegenValueAddress)
-                ty = vir::Type::Ptr;
-            o->value = virbuild_walker_value_get(e, &v, ty);
+                o->value = virbuild_symbol_constant(
+                    e, v.reference, static_cast<int64_t>(v.integer));
+            else
+                o->value = virbuild_walker_value_get(e, &v, vir::Type::I64);
             o->reg = vir::VirRegisterNone;
             continue;
         }

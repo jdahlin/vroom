@@ -314,6 +314,8 @@ uint32_t virbuild_asm_operands_append(CodegenContext *e,
                                             const uint32_t *values);
 uint32_t virbuild_block_new(CodegenContext *e);
 uint32_t virbuild_label_block(CodegenContext *e, uint32_t l);
+uint32_t virbuild_symbol_constant(CodegenContext *e, uint32_t reference,
+                                  int64_t offset);
 uint32_t virbuild_symbol_address(CodegenContext *e, uint32_t reference,
                                  int64_t offset);
 void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block);
