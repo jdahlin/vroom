@@ -1,3 +1,4 @@
+/*% xfail when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* A conversion quiets a NaN and keeps the part of its payload that fits, also
    when it folds, as the targets' instructions do ([IEEE 754] 6.2.3) */
 #define BITS(type, value) __builtin_bit_cast(type, value)

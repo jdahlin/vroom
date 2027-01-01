@@ -1,3 +1,4 @@
+//% xfail when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 /* [impl.clang] the library's functions of a _Float16: the float's, rounded */
 #if !__has_builtin(__builtin_fmaxf16)
 #error "not known"

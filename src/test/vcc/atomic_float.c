@@ -1,3 +1,4 @@
+/*% xfail when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* The atomic builtins add, subtract and compare floating-point numbers; a NaN gives way to the other number, as in
    fmax and fmin; the pointer is evaluated once */
 #define NAN_ __builtin_nan("")

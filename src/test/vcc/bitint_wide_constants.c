@@ -1,4 +1,5 @@
 //% flags -std=c23
+//% xfail when=os:emscripten why=WebAssembly has no _BitInt of more than 128 bits (clang refuses it)
 /* Constants of more than 128 bits: each folded value against the same operation at run time. */
 typedef signed _BitInt(200) S;
 typedef unsigned _BitInt(300) U;
