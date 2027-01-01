@@ -131,6 +131,11 @@ enum class ThreadModel : uint8_t {
     LocalExec,
 };
 
+/* [ext:gnu_attributes] which bit-fields of a class share a unit: any (gcc_struct),
+   or only those whose types have the same size, as Microsoft's compiler does
+   (ms_struct); unsaid, as the target does */
+enum class BitFieldUnits : uint8_t { Unsaid, Any, SameSize };
+
 /* [cpp.pragma] #pragma vtordisp(N): which virtual bases of a class have a
    displacement for the time it is constructed (BaseClass::
    construction_displacement): none that it adds, those whose virtual functions
@@ -396,6 +401,7 @@ struct SymbolAttributes {
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
     ConstructionDisplacement displacement = ConstructionDisplacement::Unsaid;
+    BitFieldUnits bit_field_units = BitFieldUnits::Unsaid;
     /* [ext:microsoft_declspec] empty_bases: a class's bases of no bytes lie at
        its start */
     bool empty_bases = false;
@@ -540,6 +546,8 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         if (other.displacement != ConstructionDisplacement::Unsaid)
             displacement = other.displacement;
+        if (other.bit_field_units != BitFieldUnits::Unsaid)
+            bit_field_units = other.bit_field_units;
         empty_bases = empty_bases || other.empty_bases;
         if (other.guid)
             guid = other.guid;
@@ -573,6 +581,7 @@ struct SymbolAttributes {
         rest.packed = false;
         rest.alignment_limit = 0;
         rest.displacement = ConstructionDisplacement::Unsaid;
+        rest.bit_field_units = BitFieldUnits::Unsaid;
         rest.empty_bases = false;
         rest.alias_alignment = 0;
         rest.dependent_of_alias = false;
@@ -582,7 +591,8 @@ struct SymbolAttributes {
     {
         return alignment || dependent_alignment || packed || alignment_limit ||
                alias_alignment || empty_bases ||
-               displacement != ConstructionDisplacement::Unsaid;
+               displacement != ConstructionDisplacement::Unsaid ||
+               bit_field_units != BitFieldUnits::Unsaid;
     }
     /* OPTIMIZATION: whether nothing is asked, as of nearly every declaration.
        Of one that was only copied from the default the bytes say so; false:

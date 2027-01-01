@@ -825,9 +825,6 @@ Checked MemberRules::bit_field(const syntax::MemberDeclaratorParts &parts,
                                const SymbolAttributes &asked)
 {
     SyntaxElement id = parts.declarator;
-    if (!context.lays_out_bit_fields())
-        return context.not_yet(parts.width, "class.bit",
-                               "a bit-field of Microsoft's layout");
     if (!id)
         return BitFieldRules(context).unnamed_bit_field(parts, type, flags,
                                                         asked);

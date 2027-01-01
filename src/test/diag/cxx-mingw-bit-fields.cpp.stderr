@@ -1,0 +1,5 @@
+cxx-mingw-bit-fields.cpp:8:15: error: static assertion failed due to requirement 'sizeof(A) == 4' [dcl.pre]
+    8 | static_assert(sizeof(A) == 4);
+      |               ^         - expression evaluates to '8 == 4'
+cxx-mingw-bit-fields.cpp:8:25: note: expression evaluates to '8 == 4'
+1 error generated.

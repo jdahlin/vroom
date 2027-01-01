@@ -3175,6 +3175,7 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.packed = of_pattern.packed;
     asked.alignment_limit = of_pattern.alignment_limit;
     asked.displacement = of_pattern.displacement;
+    asked.bit_field_units = of_pattern.bit_field_units;
     asked.empty_bases = of_pattern.empty_bases;
     asked.alias_alignment = of_pattern.alias_alignment;
     asked.dependent_of_alias = of_pattern.dependent_of_alias;

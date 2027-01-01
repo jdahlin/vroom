@@ -102,6 +102,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | The checks of a `printf` format: one reader (`c/format-string.cpp`) and clang's rule for what a conversion expects as code (`c/format-conversion.cpp`), instead of a generated table of arm64's answers and its generator.  C checks on every target, C++ for the first time | see below | 418.8 to 418.9 (development build) | 1,739.1 to 1,741.2 (development build) |
 | `-Wreturn-type`, `-Winvalid-noreturn` and the warnings of uninitialized variables: one control-flow graph and its two solvers (`frontend/flow.h`), a walk for each tree.  C had three passes with a walk each; C++ had none of the warnings | see below | 418.9 to 403.8 (development build; `-Wall` 454.2 to 436.7) | 1,741.0 to 1,744.6 (development build; `-Wall` 1,746.8 to 1,849) |
 | "Did you mean": clang's search for the closest name (`frontend/spelling.h`), and the headers of the library's names (`c/libnames.h`, with the 169 functions it lacked).  C++ suggests for the first time, for a name alone or in a namespace, class or enumeration; C suggests nothing when two names are as close, as clang | +480 | 403.8 to 404.1 (development build) | 1,745.0 to 1,744.9 (development build) |
+| Where the members of a record go (`frontend/record-placement.h`): bit-fields, `packed`, `aligned`, `#pragma pack` and `ms_struct`.  C++ adds its bases and empty subobjects, and so has `ms_struct`, `-mms-bitfields` and the bit-fields of MinGW, which it refused.  28,308 random records are clang's | +66 | 404.1 to 404.0 (development build) | 1,744.9 to 1,745.0 (development build) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -151,7 +152,6 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done |
 | Builtin rules | | done: see "Builtins, reviewed" |
-| Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |
 
 ### Builtins, reviewed

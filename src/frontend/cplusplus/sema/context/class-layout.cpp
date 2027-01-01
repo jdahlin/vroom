@@ -70,8 +70,28 @@ static bool is_copy_assignment(Function f, Class c)
  * member initializer (the members' part comes as they are placed); Apple's
  * is known once the class is complete (Class::keep_tail_padding)
  */
+/* [ext:gnu_attributes] ms_struct, asked for or the target's default */
+static bool shares_by_size(const Context &context,
+                           const SymbolAttributes &of_class)
+{
+    if (of_class.bit_field_units == BitFieldUnits::Unsaid)
+        return context.microsoft_bit_fields();
+    return of_class.bit_field_units == BitFieldUnits::SameSize;
+}
+
+/* what is asked of `c`, where it is kept */
+static const SymbolAttributes &attributes_of(Class c)
+{
+    if (auto kept = c.kept_attributes())
+        return *kept;
+    return no_symbol_attributes;
+}
+
 ClassLayout::ClassLayout(Context &context, Class c)
-    : context(context), c(c), union_(c.key() == ClassKey::Union),
+    : RecordPlacement(c.key() == ClassKey::Union,
+                      shares_by_size(context, attributes_of(c)),
+                      attributes_of(c).alignment_limit),
+      context(context), c(c),
       pod(!context.apple_layout() && c.bases().empty() && !c.is_dynamic() &&
           !c.has_default_member_initializer() &&
           (c.data_member_access() &
@@ -370,12 +390,12 @@ bool ClassLayout::place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
         auto natural = context.layout(field.type);
         if (!natural)
             return false;
-        uint64_t start =
-            place_bits({.natural = *natural,
-                        .asked = field.alignment,
-                        .width = field.width,
-                        .packed = c.symbol_attributes().packed || field.packed,
-                        .named = false});
+        uint64_t start = place_bits_of(
+            {.natural = *natural,
+             .asked = field.alignment,
+             .width = field.width,
+             .packed = c.symbol_attributes().packed || field.packed,
+             .named = false});
         c.place_unnamed_bit_field(context, placed, start);
     }
     return true;
@@ -387,9 +407,7 @@ bool ClassLayout::place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
 /* #pragma pack: no more than its limit */
 uint32_t ClassLayout::limited(uint32_t wanted) const
 {
-    if (uint32_t limit = c.symbol_attributes().alignment_limit)
-        return std::min(wanted, limit);
-    return wanted;
+    return limit ? std::min(wanted, limit) : wanted;
 }
 
 /* [dcl.align]/5, [ext:gnu_attributes]: a packed member's or class's
@@ -402,21 +420,30 @@ ObjectLayout ClassLayout::member_layout_of(const Context &context,
 {
     ObjectLayout layout = natural;
     SymbolAttributes asked = member.symbol_attributes();
+    const SymbolAttributes &of = attributes_of(of_class);
     /* [ext:gnu_attributes] the type's alignment is that of the typedef-name
        it was written as, which packed and aligned change */
     if (asked.alias_alignment)
         layout.alignment = asked.alias_alignment;
+    if (shares_by_size(context, of)) {
+        Type element = member.element_type();
+        if (element.is_arithmetic() && !is_bit_int(element.fundamental_type()))
+            if (auto own =
+                    context.fundamental_layout(element.fundamental_type()))
+                layout.alignment = unit_alignment(own->size, layout.alignment);
+    }
     bool packed = asked.packed;
-    if (of_class.symbol_attributes().packed) {
-        auto of = member.type().as_class();
-        packed = packed || !of || context.apple_layout() ||
-                 of->is_pod_for_layout() || of->symbol_attributes().packed;
+    if (of.packed) {
+        auto type = member.type().as_class();
+        packed = packed || !type || context.apple_layout() ||
+                 type->is_pod_for_layout() || attributes_of(*type).packed;
     }
     if (packed)
         layout.alignment = 1;
     layout.alignment = std::max(layout.alignment, asked.alignment);
-    if (uint32_t limit = of_class.symbol_attributes().alignment_limit)
-        layout.alignment = std::min(layout.alignment, limit);
+    if (of.alignment_limit)
+        layout.alignment =
+            std::min(layout.alignment, uint32_t{of.alignment_limit});
     return layout;
 }
 
@@ -436,14 +463,11 @@ bool ClassLayout::place_member(DataMember member)
         place_overlapping(member, layout);
         return true;
     }
-    uint64_t offset = 0;
+    uint64_t offset = next_offset(layout.alignment);
     auto elements = class_elements(member.type());
-    if (!union_) {
-        offset = valign_up(data_bytes(), layout.alignment);
-        if (elements)
-            offset = free_offset(elements->type, offset, layout.alignment,
-                                 elements->count, elements->type.size(), true);
-    }
+    if (!union_ && elements)
+        offset = free_offset(elements->type, offset, layout.alignment,
+                             elements->count, elements->type.size(), true);
     /* (a member's empty subobjects matter to the members that may share
        an offset with them, and to the virtual bases, which are placed later:
        each other one begins past its end) */
@@ -452,8 +476,7 @@ bool ClassLayout::place_member(DataMember member)
             elements->type, offset, true, false,
             {.count = elements->count, .stride = elements->type.size()});
     member.place(context, offset);
-    data_bits = std::max(data_bits, (offset + layout.size) * 8);
-    size = std::max(size, offset + layout.size);
+    take(offset, layout.size);
     return true;
 }
 
@@ -464,9 +487,9 @@ bool ClassLayout::place_member(DataMember member)
 void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
 {
     Class type = *member.type().as_class();
-    uint64_t offset = 0;
+    uint64_t offset = next_offset(layout.alignment);
+    end_unit();
     if (!union_) {
-        offset = valign_up(data_bytes(), layout.alignment);
         if (type.is_empty() && !conflicts(type, 0, true))
             offset = 0;
         offset = free_offset(type, offset, layout.alignment, 1, 0, true);
@@ -490,42 +513,21 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
     padded_size = std::max(padded_size, offset + layout.size);
 }
 
-/* "the bit-field is allocated as required by the base C ABI": "at the
-   next available bit" when it fits in a unit of its type's size aligned
-   to it, else at the next such unit; one of width zero ends the unit.  [ext:gnu_attributes],
-   [impl.clang]: a packed one at the next bit, whatever unit it ends in;
-   aligned(N) moves one that fits; under #pragma pack there is no padding
-   but for an N within its limit, and packed changes nothing of what the
-   class is aligned to.  An unnamed one aligns the class on AAPCS64 alone.
-   The bit it begins at */
-uint64_t ClassLayout::place_bits(const BitField &field)
+/* "the bit-field is allocated as required by the base C ABI"
+   (RecordPlacement).  An unnamed one aligns the class on AAPCS64 alone.  The
+   bit it begins at */
+uint64_t ClassLayout::place_bits_of(const BitField &field)
 {
-    uint64_t unit = field.natural.size * 8;
-    if (field.width > unit)
+    if (field.width > field.natural.size * 8)
         return place_wide_bits(field.width);
-    uint32_t asked = field.asked;
-    uint32_t limit = c.symbol_attributes().alignment_limit;
-    uint64_t of_bits = 1;
-    uint32_t of_class = 1;
-    if (!field.packed || !field.width) {
-        of_bits = uint64_t{field.natural.alignment} * 8;
-        of_class = field.natural.alignment;
-    }
-    if (limit && field.width)
-        of_class = std::min(std::max(field.natural.alignment, asked), limit);
-    if (field.named || context.unnamed_bit_fields_align())
-        align_to(std::max(of_class, limited(asked)));
-    of_bits = std::max(of_bits, uint64_t{asked} * 8);
-    uint64_t start = 0;
-    if (!union_)
-        start = data_bits;
-    if (!field.width || (!limit && start % of_bits + field.width > unit))
-        start = valign_up(start, of_bits);
-    else if (asked && (!limit || asked <= limit))
-        start = valign_up(start, uint64_t{asked} * 8);
-    data_bits = std::max(data_bits, start + field.width);
-    size = std::max(size, data_bytes());
-    return start;
+    frontend::BitPlace place = place_bits({.size = field.natural.size,
+                                           .alignment = field.natural.alignment,
+                                           .asked = field.asked,
+                                           .width = field.width,
+                                           .packed = field.packed});
+    if (field.named || units || context.unnamed_bit_fields_align())
+        align_to(place.alignment);
+    return place.bit;
 }
 
 /* "If sizeof(T)*8 < n, let T' be the largest integral POD type with
@@ -550,6 +552,7 @@ uint64_t ClassLayout::place_wide_bits(uint32_t width)
     uint64_t start = 0;
     if (!union_)
         start = valign_up(data_bytes() * 8, uint64_t{needed} * 8);
+    end_unit();
     data_bits = std::max(data_bits, start + width);
     size = std::max(size, data_bytes());
     align_to(needed);
@@ -560,12 +563,13 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
 {
     if (uint32_t alias = member.symbol_attributes().alias_alignment)
         natural.alignment = alias;
-    uint64_t start = place_bits({.natural = natural,
-                                 .asked = member.symbol_attributes().alignment,
-                                 .width = member.declared_bit_width(),
-                                 .packed = c.symbol_attributes().packed ||
-                                           member.symbol_attributes().packed,
-                                 .named = true});
+    uint64_t start =
+        place_bits_of({.natural = natural,
+                       .asked = member.symbol_attributes().alignment,
+                       .width = member.declared_bit_width(),
+                       .packed = c.symbol_attributes().packed ||
+                                 member.symbol_attributes().packed,
+                       .named = true});
     /* (a _BitInt's of more than 128 bits begin in one of its words) */
     uint64_t unit = natural.size * 8;
     if (is_big_integer(member.type().representation()))

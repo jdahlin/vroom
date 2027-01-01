@@ -3360,11 +3360,6 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
         .bit_width = static_cast<uint32_t>(width) & 0xffffff;
 }
 
-bool Context::lays_out_bit_fields() const
-{
-    return !is_windows() || microsoft_layout();
-}
-
 void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)
 {
     UnnamedBitFieldRecord record{.type = field.type.stored(),

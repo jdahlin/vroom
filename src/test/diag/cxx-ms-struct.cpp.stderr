@@ -1,0 +1,13 @@
+cxx-ms-struct.cpp:3:35: error: ms_struct may not produce Microsoft-compatible layouts for classes with base classes or virtual functions [-Wincompatible-ms-struct]
+    3 | struct __attribute__((ms_struct)) A : Base { int a : 4; char b : 4; };
+      |                                   ^
+cxx-ms-struct.cpp:4:35: error: ms_struct may not produce Microsoft-compatible layouts for classes with base classes or virtual functions [-Wincompatible-ms-struct]
+    4 | struct __attribute__((ms_struct)) B { virtual void f(); int a : 4; };
+      |                                   ^
+cxx-ms-struct.cpp:5:50: error: 'gcc_struct' and 'ms_struct' attributes are not compatible [ext:gnu_attributes]
+    5 | struct __attribute__((ms_struct)) __attribute__((gcc_struct)) C { int a; };
+      |                                                  ^
+cxx-ms-struct.cpp:7:8: error: ms_struct may not produce Microsoft-compatible layouts for classes with base classes or virtual functions [-Wincompatible-ms-struct]
+    7 | struct D : Base { int a : 4; };
+      |        ^
+4 errors generated.

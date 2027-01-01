@@ -2180,10 +2180,6 @@ class Context : public Diagnostics
     /* /2: an unnamed bit-field of `of`, declared after the members it has;
        `like` also says which members of a template's pattern came first */
     void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
-    /* [class.bit]/1: "Allocation of bit-fields within a class object is
-       implementation-defined": the Itanium ABI's here, not Microsoft's
-       (Windows x64, whose long is 32 bits wide, is not laid out yet) */
-    bool lays_out_bit_fields() const;
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope (an alias template's pattern: its parameters') */
     Declaration declare_type_alias(Location at, Name name, Type type);

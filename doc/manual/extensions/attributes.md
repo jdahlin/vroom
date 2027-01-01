@@ -79,7 +79,7 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | Attribute | What it asks for | C | C++ |
 | --- | --- | --- | --- |
 | `aligned`, `packed` | where in memory | yes | yes |
-| `ms_struct` | bit-fields as on Windows | yes | error |
+| `ms_struct`, `gcc_struct` | bit-fields as on Windows, or as on Linux | yes | yes |
 | `transparent_union` | an argument of several types | yes | error |
 | `may_alias` | may point to any type | yes | yes |
 | `vector_size`, `ext_vector_type` | a [vector](vectors.md) | yes | yes |

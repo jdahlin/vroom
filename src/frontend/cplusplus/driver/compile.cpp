@@ -98,6 +98,7 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
     b.objective_c = o->objective_cxx != 0;
+    b.microsoft_bit_fields = co->ms_bitfields && !co->microsoft_abi;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;

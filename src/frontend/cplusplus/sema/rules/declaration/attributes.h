@@ -57,6 +57,8 @@ enum class AttributeMeaning : uint8_t {
     NoUniqueAddress,
     /* GNU's packed: a data member or a class's members without padding */
     Packed,
+    /* GNU's ms_struct and gcc_struct, of a class */
+    BitFieldUnits,
     /* GNU's visibility: of the default visibility, a hint */
     Visibility,
     /* GNU's abi_tag: on a namespace, nothing (its members' names carry

@@ -1278,6 +1278,11 @@ bool SourceReader::microsoft_layout() const
     return tokens.files.behavior.microsoft_abi;
 }
 
+bool SourceReader::microsoft_bit_fields() const
+{
+    return tokens.files.behavior.microsoft_bit_fields;
+}
+
 bool SourceReader::apple_layout() const
 {
     return tokens.files.behavior.apple_layout;

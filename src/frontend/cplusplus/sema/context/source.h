@@ -496,6 +496,7 @@ class SourceReader
     bool has_narrow_pointers() const;
     /* ImplementationDefinedBehavior::apple_layout */
     bool apple_layout() const;
+    bool microsoft_bit_fields() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the

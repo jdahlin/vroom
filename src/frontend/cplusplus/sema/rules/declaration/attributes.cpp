@@ -453,6 +453,12 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("packed", AttributeMeaning::Packed, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("ms_struct", AttributeMeaning::BitFieldUnits, vendor,
+         subject_bit(AttributeSubject::Class), "structs, unions, and classes",
+         "ext:gnu_attributes", true),
+    rule("gcc_struct", AttributeMeaning::BitFieldUnits, vendor,
+         subject_bit(AttributeSubject::Class), "structs, unions, and classes",
+         "ext:gnu_attributes", true),
     rule("mode", AttributeMeaning::Mode, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("vector_size", AttributeMeaning::Vector, vendor, anything, "",
@@ -1188,6 +1194,20 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                                    "a packed attribute with arguments");
         effects.symbol.packed = true;
         return done;
+    case AttributeMeaning::BitFieldUnits: {
+        bool same_size = context.attribute_token(a).names("ms_struct");
+        BitFieldUnits asked =
+            same_size ? BitFieldUnits::SameSize : BitFieldUnits::Any;
+        BitFieldUnits &units = effects.symbol.bit_field_units;
+        if (units != BitFieldUnits::Unsaid && units != asked)
+            return context.ill_formed(
+                a.name, "ext:gnu_attributes",
+                "'{}' and '{}' attributes are not compatible",
+                same_size ? "ms_struct" : "gcc_struct",
+                same_size ? "gcc_struct" : "ms_struct");
+        units = asked;
+        return done;
+    }
     case AttributeMeaning::Aligned: {
         SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
         if (a.arguments && !operand)
@@ -1757,6 +1777,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         }
         return vtable_signing(context, a);
     case AttributeMeaning::TrivialAbi:
+    case AttributeMeaning::BitFieldUnits:
         if (effects)
             return effect(context, a, r, *effects);
         break;
