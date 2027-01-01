@@ -56,5 +56,6 @@ int turned() { return a() + b(); }
 //--- own.cpp
 // missed
 #define has_b 7
+#define feature_b 8
 #include "b.h"
 int own() { return has_b; }

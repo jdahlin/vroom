@@ -2,7 +2,7 @@
 
 Open steps with an issue: [#2103](https://github.com/jdahlin/vroom/issues/2103), [#2202](https://github.com/jdahlin/vroom/issues/2202).
 
-Status (2026-12-27): built (HS0-HS5).  The generic CI suite verifies shared compiles.  Why it is
+Status (2027-01-01): built (HS0-HS5).  The generic CI suite verifies shared compiles.  Why it is
 made this way and not another is [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md); the
 design before it, deleted, is [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md).
 
@@ -24,8 +24,8 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    the first server (`shared-own` in the report).  The unit begins there with the lines that the
    command's `-include-pch` and `-include` stand for, as the driver has them
    (`BoundaryFiles::includes`).
-   What does not carry over (`__DATE__`, `__COUNTER__`, a `#pragma` in effect, a file changed
-   since) ends the server as below.  `vbuild_prefix = none` in a
+   What does not carry over (`__DATE__`, `__COUNTER__`, a `#pragma` in effect but for
+   `#pragma diagnostic`, a file changed since) ends the server as below.  `vbuild_prefix = none` in a
    manifest excludes that edge even with explicit `-include`. `--no-share-headers` disables all
    sharing regardless of option order. `vbuild_prefix = FILE` names the file to share.
 3. **One mechanism**: a fork.  No table is shared between threads, and nothing lists the state
@@ -43,8 +43,9 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
    sources and the project's headers include, read off the text.  Text does not tell which
    conditions hold, so a few compiles are asked: four per header, from the last build's log or
    with `-M`, all in one process (`--compile-each`).  The file has the headers in the order the
-   sources reach them.  Left out: a header that few sources reach, one that includes a file
-   which is read again behind its guard, one that does not compile there.
+   sources reach them: of two headers, the one that more of the sources have first is first.  Left out: a header that few sources reach, one that includes a file
+   which is read again behind its guard, one that does not compile there.  A syntax error in the
+   file is reported at the boundary, and the choice goes on without the header that has it.
 3. `boundary-server.cpp` runs the group's command with that file as `-include`.  The front end
    analyses it and calls back before it opens the main file
    (`vroom/header-boundary.h`).  The server then reads jobs from a socket and forks for
@@ -55,7 +56,7 @@ per file from there.  A cold Skia build (551 files) takes a quarter of the instr
 The server ends when a file it read or looked for changed (device, inode, size, time; a
 directory's time for one that was not there, and each link that leads to no file), when it has a thread, when the headers use
 `__DATE__`, `__TIME__`, `__TIMESTAMP__`, `__BASE_FILE__` or `__COUNTER__`, and when they leave a
-`#pragma` in effect.  C and C++ commands have no server in common; C is compiled as before.
+`#pragma` in effect (not `#pragma diagnostic`, see below).  C and C++ commands have no server in common; C is compiled as before.
 
 `-d report=FILE` says for each compile `shared`, `missed` (with the reason and the file),
 `shared-own`, `failed` or `no-server`.
@@ -95,7 +96,8 @@ includes the two the other way.  A `#define` that would replace another macro of
 a miss too: alone it is a warning.  The depfile's entries come out in the unit's order.  Of
 an `#ifndef X`, `typedef`, `#define X` that several files have, each file's is run
 (`PrefixDeclaredOnce`), so whichever the unit reaches declares it.  One in a namespace declares
-another name: then a unit with the macro defined before is a miss.
+another name: then a unit with the macro defined before is a miss.  The name of a function-like
+macro with no `(` behind it is no use of the macro, and its definition is not compared.
 
 **What is around an `#include`.**  Pragmas and what their pops would give back, pushed macros, open
 braces and language linkage, a declaration begun, the system-header state: `prefix-fact.h` lists
@@ -104,9 +106,14 @@ or, below another shared file, where that one included it.  A shared file that d
 it found it ends the server.  Linkage counts only for a file with a function or a variable: glibc's
 `bits/` headers of typedefs are included both ways, and counting it for all left 230 files of
 Skia's 551 shared instead of 503.  In the same way visibility counts only for a file that declares
-something with one, not for typedefs and macros, and `#pragma diagnostic` in a system header only
-when a diagnostic there asks for it.  What a file declares is told by its own tokens, not by those
-of the files it includes.  A file's path counts when it names it (`__FILE__`, `source_location`).
+something with one, not for typedefs and macros.  What a file declares is told by its own tokens, not by those
+of the files it includes.  A file's path counts when it names it: `__FILE__`, and `source_location` where
+something reads the name.
+
+**`#pragma diagnostic`.**  Two places keep it, the preprocessor by location and the front end by
+token.  Both go back to the command line's state at the boundary, and the unit has a file's pragmas
+from where it reaches the file, so a header that leaves one in effect does not end the server.  A
+system header is a miss only when what was in effect around it could change what it reports.
 
 **A file of macros alone.**  libstdc++'s `bits/version.h` has no guard, makes no token and defines
 what is not defined by then.  When what such a file read is not the unit's, the unit reads it again
@@ -127,7 +134,8 @@ A coarser form of this left 0 of Stockfish's 23 files shared, so a search is tol
 made for, and only what may answer it counts (`Context::may_match`): the number of arguments, their
 types where the parameter's can be compared, the template arguments that are written, the scope
 where the lookup ended.  When that is not known, it counts.  A constexpr function, a variable or an
-array's bound that the unit gives is told the same way.
+array's bound that the unit gives is told the same way.  A question whether there is *any*
+function of a name is settled by the first one found, and nothing added later matters to it.
 
 **Early lookups.**  The headers' templates are defined at the boundary and not at the end of the
 unit ([temp.point]/7), where the unit's own declarations would be seen.  Each lookup made then is
@@ -140,7 +148,9 @@ enumeration's own type, and a parameter `X<T>` that takes only an `X` or a class
 ([temp.deduct.call]/4).
 
 **Order.**  Emission, dynamic initialization and the numbers of lambdas and of unnamed entities
-follow the unit's order of declarations and not the shared file's (`unit_order`, `precedes`).
+follow the unit's order of declarations and not the shared file's (`unit_order`, `precedes`).  A
+class that the unit declares and only an unreached file defines has no members there, and a
+visibility that only an unreached file asks for counts for none of the unit's symbols.
 
 ## Verifying accepted jobs
 
@@ -159,13 +169,14 @@ directories behind.
 
 ## Tests
 
-- `vtest vbuild-boundary`: 144 builds of `src/test/vbuild/boundary` and `cxx/run`; 103 are one
+- `vtest vbuild-boundary`: 160 builds of `src/test/vbuild/boundary` and `cxx/run`; 119 are one
   file each, `cases/NAME.txt`, mostly an order of headers and unit.  Each compile
   is run alone and by vbuild with full verification, including the grouped `cxx/run` cases; object, depfile and output must be equal, and each file states what
-  it is to be (`shared`, `missed`, ...).  Nearly every rule above has a file that is a miss and
+  it is to be (`shared`, `missed`, ...).  One that is to share and does not compile alone fails.  Nearly every rule above has a file that is a miss and
   one beside it that is not.
 - `vtest cxx-boundary`: the stop itself, without vbuild.
-- By hand, after a change of a rule: the three projects below, every object and depfile compared.
+- By hand, after a change of a rule: the projects below, every object and depfile compared.  OpenTTD found two wrong objects
+  that no test had.
 
 ## Numbers
 
@@ -179,6 +190,22 @@ depfile is equal.
 | Skia, `dm` | not measured | 3,137 G | 1,158 of 1,787 (65 %) |
 | Stockfish 17.1 | 85.5 G | **59.9 G** | 18 of 23 |
 | vcc itself (`v++`, `vlink`, `vtest`, `vbuild`) | 3,504 G | **1,312 G** | 1,003 of 1,210 (83 %) |
+
+2027-01-01, three projects at `-O0`, `-j 6`, libstdc++, wall time of one cold build each.  Every
+object is the plain build's (but OpenTTD's `rev.cpp`, which has its own time of day in it).
+
+| | Plain | `--share-headers` | On the chosen headers | On the command's own `-include` | Alone |
+|---|---:|---:|---:|---:|---:|
+| OpenTTD | 48.6 s | **42 s** | 159 of 525 | 336 | 27 |
+| LLVM, `lib/Analysis` | 38.4 s | **23.1 s** | 161 of 248 | 55 | 27 |
+| HarfBuzz | **8.6 s** | 14.3 s | 29 of 98 | 0 | 67 |
+
+Before this round no file of OpenTTD's or LLVM's shared the chosen headers.  The times are from
+before the last corrections, which changed no count; later runs on a loaded machine (load 13 to 29)
+are not comparable.  In those the default, which shares a command's own `-include` alone, took as
+long as `--share-headers` or less for OpenTTD and LLVM: both are built with a precompiled header of
+their own, and the headers vbuild chooses add little to it.  HarfBuzz has none, and is slower with
+the option than without.
 
 `dm` was measured before headers were shared behind a command's own `-include`.  vcc was built with
 the fixes that let `v++` build it on Linux, which are not on main yet.  26 of its 1,003 share only
@@ -256,6 +283,12 @@ preprocessor's tables, and only the analysis knows what it looked up.
 - **Choosing is asked for** (`--share-headers`) since the review of 2026-12-27: a fact that the
   front end does not tell is a wrong object that nothing reports, and that review found two such
   places. Keep it opt-in while collecting verification results on larger builds.
+- HarfBuzz: 45 files are `searched-before` by `hb-subset-accelerator.hh`, where `hb_face_t` is not
+  defined in the shared order and is in the unit's, and 9 by `hb-ot-shape.hh` (`hb_set_t`).  A class
+  whose definition brings no base and no friend could not change what argument-dependent lookup finds.
+- OpenTTD's others: an explicit specialization in `<codecvt.h>` about 52, `base_station_base.h` 40,
+  `pool_func.hpp` 27, and about 60 that name a file by another path.  LLVM's: `Formula.h` 12,
+  `DataLayoutInterfaces.h` 9, `found-since` 9, and causes of seven files or fewer.
 - The server looks at every file it read, about 1,300 of Skia's, after each request, once for all
   that wait.  Less often would let a header pass that was written meanwhile.
 - An explicit instantiation definition in a shared file is emitted by every unit, so each file

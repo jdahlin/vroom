@@ -24,7 +24,12 @@ extern "C" unsigned long strlen(const char *s) { return 1; }
 #include "a.h"
 int f(const char *s) { return sl(s); }
 //--- u4.cpp
-// missed
+// shared
 static unsigned long strlen(int);
+#include "a.h"
+int f(const char *s) { return sl(s); }
+//--- u5.cpp
+// missed
+static unsigned long strlen(const void *);
 #include "a.h"
 int f(const char *s) { return sl(s); }

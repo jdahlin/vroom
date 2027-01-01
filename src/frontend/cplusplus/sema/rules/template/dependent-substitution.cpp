@@ -681,7 +681,7 @@ Substitution::dependent(Expression pattern,
             }
             if (context.is_builtin_of_clang(name) && !of_classes &&
                 !ArgumentDependentLookup(context, name, found, call_arguments)
-                     .next())
+                     .finds_any())
                 return context.not_yet(at, "lex.name",
                                        "a builtin of the implementation");
         }
@@ -717,7 +717,7 @@ Substitution::dependent(Expression pattern,
            unqualified name does not find */
         if (unqualified && !parenthesized && found.empty() &&
             !ArgumentDependentLookup(context, name, found, call_arguments)
-                 .next()) {
+                 .finds_any()) {
             auto members = unfound_member(callee, at);
             if (!members)
                 return members.failure();

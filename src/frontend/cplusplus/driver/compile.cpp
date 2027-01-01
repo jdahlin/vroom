@@ -461,6 +461,12 @@ struct PrefixReached {
             reached.tell(cplusplus::PrefixFact::ReachedWithin, path, position);
         return position;
     }
+    static void pragma(void *context, const char *text, size_t length,
+                       uint32_t location)
+    {
+        static_cast<PrefixReached *>(context)->tokens.add_pragma_diagnostic(
+            text, length, location);
+    }
     void tell(cplusplus::PrefixFact fact, const char *path, uint32_t position)
     {
         options->prefix_watch->tell(fact, path, position);
@@ -659,17 +665,17 @@ struct PrefixReached {
    is analysed here, and the translation unit's analysis does all of it, as
    without a boundary.  false: the main file cannot be read (reported) */
 static bool leading_part(const CompileOptions *o, pp::Context *p,
-                         TokenStream &tokens, DiagnosticConsumer &diagnostics,
-                         Parse &parse, Reporter &reporter,
-                         sema::Analysis &analysis, LeadingPart &part,
-                         PrefixReached &reached)
+                         const cc::Options *co, TokenStream &tokens,
+                         DiagnosticConsumer &diagnostics, Parse &parse,
+                         Reporter &reporter, sema::Analysis &analysis,
+                         LeadingPart &part, PrefixReached &reached)
 {
     if (o->prefix_watch) {
         pp::prefix_track(p);
         pp::prefix_around_set(p, {.within = PrefixReached::within,
                                   .declares = PrefixReached::declares,
                                   .context = &reached});
-        analysis.watched_by(*o->prefix_watch);
+        analysis.watched_by(*o->prefix_watch, co->default_visibility != 0);
     }
     OwnedArray<NodeIndex> leading;
     if (o->units_ahead)
@@ -700,6 +706,13 @@ static bool leading_part(const CompileOptions *o, pp::Context *p,
         part.missed = true;
         *o->boundary_missed = true;
     }
+    /* (each unit would fail for a file that it may not include: the caller
+       has the messages now) */
+    if (o->prefix_watch && !part.analysed) {
+        reporter.messages(diagnostics);
+        part.missed = true;
+        *o->boundary_missed = true;
+    }
     /* (what a file leaves in effect would be in effect in a unit that does
        not include that file) */
     if (o->prefix_watch &&
@@ -713,7 +726,9 @@ static bool leading_part(const CompileOptions *o, pp::Context *p,
        all of it, and the caller is told that it missed) */
     if (o->prefix_watch && part.analysed) {
         pp::prefix_hide(p);
-        pp::prefix_shown_set(p, PrefixReached::shown, &reached);
+        pp::prefix_shown_set(p, PrefixReached::shown, PrefixReached::pragma,
+                             &reached);
+        tokens.restart_mappings();
         const auto first = static_cast<uint32_t>(tokens.made());
         reached.includes.resize(0);
         reached.in_unit = true;
@@ -773,8 +788,8 @@ analyse_translation_unit(const CompileOptions *o, pp::Context *p,
          .describes_types = co->debug != 0});
     LeadingPart leading = {.path = o->path};
     PrefixReached reached = {.options = o, .tokens = tokens};
-    if (o->boundary && !leading_part(o, p, tokens, diagnostics, parse, reporter,
-                                     analysis, leading, reached))
+    if (o->boundary && !leading_part(o, p, co, tokens, diagnostics, parse,
+                                     reporter, analysis, leading, reached))
         return 1;
     /* 1: the parse */
     (*parse.parser).translation_unit();

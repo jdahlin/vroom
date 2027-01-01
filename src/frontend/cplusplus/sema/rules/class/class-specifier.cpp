@@ -456,7 +456,7 @@ Analysed<Class> ClassRules::class_specifier(syntax::ClassSpecifier written,
             same_guid(context, *defined, effects.symbol, context.location(id));
         !same)
         return same.failure();
-    defined->add_symbol_attributes(context, effects.symbol);
+    defined->add_symbol_attributes(context, effects.symbol, true);
     defined->add_pragma_visibility(context, context.location(id));
     return class_body(written, *defined);
 }
@@ -623,7 +623,7 @@ ClassRules::member_class_definition(syntax::ClassSpecifier written,
     EnteredScope in(context, around);
     SymbolAttributes asked = effects.symbol;
     asked.displacement = displacement(id, *declared);
-    declared->add_symbol_attributes(context, asked);
+    declared->add_symbol_attributes(context, asked, true);
     declared->add_pragma_visibility(context, context.location(id));
     return class_body(written, *declared);
 }
@@ -801,6 +801,25 @@ const char *class_key_spelling(ClassKey key)
     return "class";
 }
 
+/* [basic.scope.pdecl]/7.2: `written`, which found `named`, declares it in the
+   nearest namespace of a unit that has nothing of that name before it: not
+   when a namespace around has another, which the lookup finds then */
+void ClassRules::would_declare(syntax::ElaboratedClassSpecifier written,
+                               Class named)
+{
+    SyntaxElement id = written.identifier();
+    Scope region = context.scope().namespace_or_block();
+    if (!id || written.nested_name_specifier() ||
+        region.kind() != ScopeKind::Namespace ||
+        !(Declaration(named).scope() == region))
+        return;
+    for (auto around = region.enclosing(); around; around = around->enclosing())
+        if (!context.lookup_in(*around, context.name(id)).empty())
+            return;
+    EnteredScope entered(context, region);
+    context.declared_again(named, context.location(id));
+}
+
 /*
  *     elaborated-type-specifier:
  *         class-key attribute-specifier-seq_opt nested-name-specifier_opt identifier
@@ -924,6 +943,8 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     if (*found) {
         /* ([ext:gnu_attributes]: an explicit instantiation's) */
         auto named = (*found)->as_class();
+        if (named && context.watch())
+            would_declare(written, *named);
         if (place.explicit_instantiation && named)
             named->add_symbol_attributes(context, effects.symbol);
         else if (names_guid && named) {

@@ -364,15 +364,13 @@ void ArgumentDependentLookup::for_operands(
     context.aside(true);
     operand_types = told_operands(context, operands.span());
     context.aside(false);
-    if (context.watch())
-        with =
-            context.searched_with(searched_operands(context, operands.span()));
+    with = context.searched_with(searched_operands(context, operands.span()));
 }
 
 void ArgumentDependentLookup::for_call(
     const ScratchFrame<Expression> &arguments)
 {
-    if (context.watch())
+    if (context.early_definitions || context.watch())
         with =
             context.searched_with(searched_by_call(context, arguments.span()));
 }
@@ -429,14 +427,14 @@ Context::SearchedWith ArgumentDependentLookup::searched_operands(
     for (Expression operand : operands) {
         if (i == told.size())
             break;
-        /* (a value of no class type too: what one converts to is not told
-           apart, Context::may_match) */
+        /* (a value of no class type too, and an array: what one converts to
+           is not told apart, Context::may_match) */
         const Type type = operand.type();
         if (told[i])
             searched.operands[i] = told[i]->stored();
         else if (operand.kind() != ExpressionKind::OverloadSet &&
                  operand.kind() != ExpressionKind::BracedList &&
-                 (type.is_arithmetic() || type.as_pointer()))
+                 (type.is_arithmetic() || type.as_pointer() || type.as_array()))
             searched.operands[i] = type.stored();
         i++;
     }
@@ -535,21 +533,21 @@ static bool may_be_viable(Context &context, Declaration d,
     return in_order || reversed;
 }
 
-/* `d` would be in the answer: the watched unit may not have it, nor what
-   looked it up, and a call may have no use for it (none: true, it is stale) */
+/* `d` would be in the answer: a call may have no use for it, and a watched
+   unit may not have it, nor what looked it up (none: true, it is stale) */
 static bool found_since(Context &context, uint32_t number, Declaration d)
 {
-    if (!context.watch())
-        return true;
     if (uint32_t with = context.early_lookups[number].with) {
         const Context::SearchedWith &given = context.searches_with[with - 1];
-        /* (one that waits is looked up again when its operands are known) */
-        context.aside(true);
-        const bool may = given.waits || context.may_match(d, given);
-        context.aside(false);
-        if (!may)
+        /* (one that waits is looked up again when its operands are known:
+           that one is another, which only a watched unit tells of here) */
+        if (given.waits && !context.watch())
+            return false;
+        if (!given.waits && !context.may_match(d, given))
             return false;
     }
+    if (!context.watch())
+        return true;
     (*context.watch()).finds_since(number, d.watched());
     return false;
 }
@@ -581,12 +579,15 @@ static bool gives_since(Context &context, Class c, Scope around,
     return false;
 }
 
-bool ArgumentDependentLookup::early_ones_stale(Context &context)
+static bool any_stale(Context &context)
 {
-    if (!context.early_end)
-        return false;
     uint32_t number = 0;
     for (const Context::EarlyLookup &searched : context.early_lookups) {
+        /* (a watched unit may not have the one that was found) */
+        if (searched.settled && !context.watch()) {
+            number++;
+            continue;
+        }
         bool is_stale = false;
         Scope region = context.scope_at(searched.region);
         if (region.kind() == ScopeKind::Class) {
@@ -606,6 +607,18 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
         number++;
     }
     return false;
+}
+
+/* (what is looked at here is nothing the unit uses: found_since tells what
+   there is to know of it) */
+bool ArgumentDependentLookup::early_ones_stale(Context &context)
+{
+    if (!context.early_end)
+        return false;
+    context.aside(true);
+    const bool is_stale = any_stale(context);
+    context.aside(false);
+    return is_stale;
 }
 
 void ArgumentDependentLookup::record_undefined(Scope of_class)
@@ -637,6 +650,19 @@ void ArgumentDependentLookup::found_in(Scope region)
         return;
     for (Class c : derived)
         (void)c.bases();
+}
+
+bool ArgumentDependentLookup::finds_any()
+{
+    const uint32_t before = context.early_lookups.size();
+    if (!next())
+        return false;
+    /* (among them are those of what was instantiated meanwhile) */
+    for (uint32_t i = before; i < context.early_lookups.size(); i++)
+        if (Context::EarlyLookup &made = context.early_lookups[i];
+            made.name == name && !made.with && !made.operand_count)
+            made.settled = true;
+    return true;
 }
 
 Optional<Declaration> ArgumentDependentLookup::next()

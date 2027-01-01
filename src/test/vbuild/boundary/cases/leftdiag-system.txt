@@ -1,0 +1,31 @@
+... by a system header, which another file had undone before the shared file's next one: that one's text was read without
+//--- all.h
+#include "b.h"
+#include "a.h"
+//--- b.h
+#pragma once
+#pragma GCC diagnostic push
+#include <leaves-warned.h>
+#pragma GCC diagnostic pop
+int in_b();
+//--- a.h
+#pragma once
+#include <leaves-warned.h>
+inline int in_a() {
+    int unused;
+    return 1;
+}
+//--- u1.cpp
+// shared
+#include "b.h"
+#include "a.h"
+int f() {
+    int unused;
+    return in_a();
+}
+//--- u2.cpp
+// missed
+#include "a.h"
+int f() {
+    return in_a();
+}

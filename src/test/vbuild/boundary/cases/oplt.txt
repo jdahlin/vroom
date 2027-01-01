@@ -23,7 +23,7 @@ struct B {
 };
 bool operator<(A, B);
 //--- u1.cpp
-// missed
+// shared
 #include "a.h"
 bool operator<(B, A);
 #include "b.h"
@@ -32,5 +32,11 @@ int f() { return ua(); }
 // shared
 #include "a.h"
 bool operator>(B, A);
+#include "b.h"
+int f() { return ua(); }
+//--- u3.cpp
+// missed
+#include "a.h"
+template <class T> bool operator<(A, T);
 #include "b.h"
 int f() { return ua(); }

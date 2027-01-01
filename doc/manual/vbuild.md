@@ -33,7 +33,7 @@ Most of the time it takes to compile a C++ file goes to its headers, and many fi
 vbuild --share-headers
 ```
 
-The more your files have in common, the more it helps. These are builds from nothing with six jobs:
+The more your files have in common, the more it helps. It can also make a build slower: when few files can share, or when the project already has a precompiled header. Time a build with it and one without. These are builds from nothing with six jobs:
 
 | Project | Without | With | Files that shared |
 | --- | ---: | ---: | ---: |

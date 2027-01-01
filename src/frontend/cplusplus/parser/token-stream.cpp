@@ -237,6 +237,22 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
                           c_piece_end[piece] - begin);
 }
 
+void TokenStream::add_pragma_diagnostic(const char *text, size_t length,
+                                        SourceLocation location)
+{
+    OwnedBuffer pragma;
+    common::buffer_append(pragma.get(), "GCC diagnostic ", 15);
+    common::buffer_append(pragma.get(), text, length);
+    pp.pragma_text(pragma.data(), pragma.size(), location, false);
+    pragma_ran = true;
+}
+
+void TokenStream::restart_mappings()
+{
+    pp.diagnostics.restart_mappings();
+    pragma_ran = true;
+}
+
 /* the pragmas that ran before the token to be appended */
 void TokenStream::note_pragma_changes()
 {

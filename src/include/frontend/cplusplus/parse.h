@@ -332,6 +332,16 @@ class TokenStream
         last_expansion = expansion;
     }
     void note_pragma_changes();
+
+  public:
+    /* [impl.sema] prefix-fact.h: the unit begins here, without the #pragma
+       diagnostic of the files read before it */
+    void restart_mappings();
+    /* ... and has now reached one of them, the text after "diagnostic" */
+    void add_pragma_diagnostic(const char *text, size_t length,
+                               SourceLocation location);
+
+  private:
     /* a pragma ran since note_pragma_changes (or this is the first token, for
        what the command line set) */
     bool pragma_ran = true;

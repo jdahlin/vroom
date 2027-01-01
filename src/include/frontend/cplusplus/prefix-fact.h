@@ -48,7 +48,9 @@
  *    the value and each one that a pop would give back
  *    (SourceFiles::pragmas_hash)
  *  - weak and redefine_extname: none before it in the unit
- *  - GCC diagnostic: the state and each one that a pop would give back
+ *  - GCC diagnostic: the state and each one that a pop would give back; and
+ *    behind an #include in the file, of which the file included may leave
+ *    another: a file's pragmas are run again where the unit reaches it
  *  - push_macro: only for a file with a pop_macro of what it did not push,
  *    and then none pushed in the unit
  *  - the system-header state: the same, a system header or not
@@ -70,7 +72,7 @@
  *  - __COUNTER__, __DATE__, __TIME__, __TIMESTAMP__, __BASE_FILE__: no
  *    -include file expands one, or nothing is shared
  * After it: each -include file, and each file that one includes, leaves all of
- * this as it found it but macros, or nothing is shared (pp::prefix_unbalanced;
+ * this as it found it but macros and GCC diagnostic, or nothing is shared (pp::prefix_unbalanced;
  * and a floating-point pragma, which the lowering of the whole unit goes by).
  * The other pragmas (poison, STDC FP_CONTRACT, optimize, section, ...) keep
  * nothing that vcc acts on.

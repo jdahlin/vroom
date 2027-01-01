@@ -448,10 +448,6 @@ void at_boundary(void *, vroom::HeaderBoundary &boundary,
         tell_lines_in_error(stop.diagnostics);
         _exit(3);
     }
-    // (a thread would not be in the child: the compile has none here, and
-    // this keeps it so)
-    if (boundary.missed || thread_count() != 1)
-        _exit(3);
     // (what an added file's compile printed, a compile without it does not
     // print: a warning in a file the unit may not include)
     if (server.added && (!stop.diagnostics.all().empty() ||
@@ -459,6 +455,10 @@ void at_boundary(void *, vroom::HeaderBoundary &boundary,
         tell_lines_in_error(stop.diagnostics);
         _exit(3);
     }
+    // (a thread would not be in the child: the compile has none here, and
+    // this keeps it so)
+    if (boundary.missed || thread_count() != 1)
+        _exit(3);
     for (const char *name : stop.read) {
         FileState state;
         // written since the compile began: which of its texts was read is

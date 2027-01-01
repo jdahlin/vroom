@@ -765,7 +765,8 @@ struct Runner {
                                        &own))
                     r.shared = group->own->compile(cwd, own, &r);
                 r.shared_own = r.shared == SharedResult::Shared;
-                if (r.shared_own)
+                // (the first server's says more: this one is held to no table)
+                if (r.shared_own || r.why.size() <= 1)
                     r.why = why;
             }
             if (r.shared == SharedResult::Shared) {

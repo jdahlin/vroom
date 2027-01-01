@@ -264,7 +264,8 @@ Substitution::declared_too_late(Expression callee,
     EnteredScope defined_in(context, callee.unresolved_scope());
     Name name = callee.unresolved_name();
     LookupResult none;
-    if (ArgumentDependentLookup(context, name, none, call_arguments).next())
+    if (ArgumentDependentLookup(context, name, none, call_arguments)
+            .finds_any())
         return done;
     auto later = NameLookup(context).unqualified(name, at);
     if (!later)

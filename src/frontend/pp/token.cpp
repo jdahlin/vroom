@@ -301,7 +301,7 @@ VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t)
 }
 
 /* is the next token '(' ?  (clang's isNextPPTokenLParen: no popping) */
-static bool next_is_left_paren(const pp::Context *p)
+bool next_is_left_paren(const pp::Context *p)
 {
     for (int d = p->context_depth - 1; d >= 0; d--) {
         const pp::PpContext *c = &p->contexts[d];
@@ -354,7 +354,8 @@ VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
         if (t->kind != lex::LexTokenIdentifier ||
             (t->flags & pp::PpTokenFlagNoExpand))
             return;
-        e = pp::macro_read_token(p, t, 0);
+        e = pp::macro_read_token(p, t, 0,
+                                 p->prefix && pp::next_is_left_paren(p));
         if (!e) [[likely]] {
             /* (after a macro that is nothing, as any other identifier) */
             if (p->identifier_hooks) [[unlikely]]

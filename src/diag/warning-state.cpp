@@ -154,6 +154,12 @@ static int pragma_level(const diag::Engine *engine, int st, const char *flag,
     return st;
 }
 
+bool pragma_room_is_short(const diag::Engine *engine)
+{
+    return engine->pragma_node_count > pragma_table_max / 2 ||
+           engine->pragma_transition_count > pragma_table_max / 2;
+}
+
 int pragma_count(const diag::Engine *engine)
 {
     return static_cast<int>(engine->pragma_transition_count);

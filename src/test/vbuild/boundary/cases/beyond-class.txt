@@ -1,0 +1,38 @@
+a class the unit declares and only a file it does not read defines: none of its members is the unit's, nor is one a place in the order of the unit's initializers
+//--- all.h
+#include "a.h"
+#include "b.h"
+#include "c.h"
+//--- a.h
+#pragma once
+struct Beyond;
+int given(int);
+//--- b.h
+#pragma once
+struct Beyond {
+    static inline int first = given(1);
+    static inline int second = given(2);
+    __attribute__((used)) static void kept() {}
+    __attribute__((used)) friend void befriended(Beyond) {}
+};
+//--- c.h
+#pragma once
+template <class T> struct Of {
+    static inline int value = given(3);
+};
+struct Later {
+    static inline int value = given(4);
+};
+//--- declares.cpp
+// shared
+#include "a.h"
+#include "c.h"
+template struct Of<int>;
+int own() { return Later::value + Of<int>::value; }
+//--- defines.cpp
+// shared
+#include "a.h"
+#include "b.h"
+#include "c.h"
+template struct Of<int>;
+int own() { return Later::value + Of<int>::value; }

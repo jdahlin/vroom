@@ -346,6 +346,11 @@ struct Storage {
     /* [impl.sema] prefix-fact.h: told of the analysis, when it goes on
        from files the unit may not include */
     Optional<PrefixWatch &> watch;
+    /* ... the strings made of the path of a file, by the first of their
+       units: what the file is told by; and those whose text or length was
+       asked for.  What only points to one is the same for any path */
+    unordered_map<uint32_t, SourceLocation> path_strings;
+    mutable unordered_set<uint32_t> path_strings_read;
     /* the classes asked for while they had no definition; collected while a
        list is here (Context::early_definitions) */
     Optional<OwnedArray<DeclarationIndex> &> found_undefined;

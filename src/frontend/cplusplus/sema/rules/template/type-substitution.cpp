@@ -769,8 +769,6 @@ Substituted<Type> Substitution::member_type(Type written)
     Optional<Declaration> named_in = member_alias;
     if (!named_in)
         named_in = context.alias_naming(written);
-    if (named_in)
-        context.uses(*named_in);
     if (parts->qualifier.is_dependent()) {
         if (named_in)
             context.named_in_alias(**named, *named_in);
@@ -821,6 +819,10 @@ Substituted<Type> Substitution::member_type(Type written)
         EnteredScope around(context, in);
         return AccessRules(context).found_allowed(point, *found);
     };
+    /* (the type is one for all that write it alike, and has the alias that
+       did so first: the unit needs that one only where it decides) */
+    if (named_in && context.watch() && !accessible_in(context.global_scope()))
+        context.uses(*named_in);
     /* [class.access]/4: a member alias template's type names it where the
        alias template is declared, whatever class names the alias */
     if (named_in && accessible_in(named_in->scope())) {

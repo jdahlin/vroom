@@ -1,0 +1,27 @@
+a visibility only a file the unit does not read asks for: the unit's symbols are written as if there were none (and its strings numbered so)
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+namespace std __attribute__((visibility("default")))
+{
+inline const char *text()
+{
+    return "a";
+}
+} // namespace std
+//--- b.h
+#pragma once
+__attribute__((visibility("hidden"))) int hidden();
+//--- without.cpp
+// shared
+#include "a.h"
+const char *own() { return std::text(); }
+const char *other() { return "b"; }
+//--- with.cpp
+// shared
+#include "a.h"
+#include "b.h"
+const char *own() { return std::text(); }
+int other() { return hidden(); }

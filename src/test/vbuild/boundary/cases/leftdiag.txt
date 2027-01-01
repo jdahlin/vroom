@@ -1,0 +1,64 @@
+a #pragma diagnostic that a file leaves in effect, for what comes after it
+//--- all.h
+#include "a.h"
+#include "c.h"
+//--- b.h
+#pragma once
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#pragma GCC diagnostic pop
+#pragma GCC diagnostic ignored "-Wreturn-type"
+//--- a.h
+#pragma once
+#include "b.h"
+int in_a();
+//--- c.h
+#pragma once
+int in_c();
+//--- alone.cpp
+// shared
+#include "b.h"
+int f() {
+}
+//--- before.cpp
+// missed
+int g() {
+}
+#include "a.h"
+int f() {
+}
+//--- pushed.cpp
+// missed
+#pragma GCC diagnostic push
+#include "b.h"
+int f() {
+}
+#pragma GCC diagnostic pop
+#include "a.h"
+int g() {
+}
+//--- own.cpp
+// missed
+#include "b.h"
+#pragma GCC diagnostic warning "-Wreturn-type"
+int f() {
+}
+//--- other.cpp
+// missed
+#include "c.h"
+int g() {
+}
+//--- twice.cpp
+// shared
+#include "a.h"
+#include "c.h"
+#include "b.h"
+int f() {
+}
+//--- again.cpp
+// shared
+#include "a.h"
+#pragma GCC diagnostic warning "-Wreturn-type"
+#pragma GCC diagnostic ignored "-Wreturn-type"
+int f() {
+}

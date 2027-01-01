@@ -244,7 +244,7 @@ Checked RangeForRules::associated_ends(Expression object)
     bool viable = type.is_dependent() ||
                   ArgumentDependentLookup(context, context.name_of("begin"),
                                           LookupResult(), arguments)
-                      .next();
+                      .finds_any();
     if (!viable)
         return context.ill_formed(where, "stmt.ranged",
                                   "invalid range expression of type '{}'; no "

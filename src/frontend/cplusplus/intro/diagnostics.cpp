@@ -265,6 +265,16 @@ bool DiagnosticConsumer::pop_mappings()
     return true;
 }
 
+void DiagnosticConsumer::restart_mappings()
+{
+    if (mapping_events.empty())
+        return;
+    record_mapping_event(MappingEvent::Op::Restart, GroupMapping{});
+    mappings.clone_from(mappings_before_events);
+    mapping_pushes.clone_from(pushes_before_events);
+    mappings_version++;
+}
+
 DiagnosticMessage &DiagnosticConsumer::issue(DiagnosticId id,
                                              SourceLocation location)
 {
@@ -357,6 +367,9 @@ void DiagnosticConsumer::mappings_at(uint32_t token,
             replayed.append(e.mapping);
         } else if (e.op == MappingEvent::Op::Push) {
             pushes.append(replayed.size());
+        } else if (e.op == MappingEvent::Op::Restart) {
+            replayed.clone_from(mappings_before_events);
+            pushes.clone_from(pushes_before_events);
         } else if (!pushes.empty()) {
             replayed.resize(pushes.back());
             pushes.resize(pushes.size() - 1);

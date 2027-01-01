@@ -495,6 +495,8 @@ class DiagnosticConsumer
     }
     void push_mappings();
     bool pop_mappings();
+    /* from here on those before the first #pragma diagnostic are in effect */
+    void restart_mappings();
     /* the messages from the first count on taken back, as if never
        issued */
     void discard_since(size_t count);
@@ -517,7 +519,7 @@ class DiagnosticConsumer
        and the mappings before the first, which severity_at replays them on */
     struct MappingEvent {
         uint32_t token; /* the first token after it; UINT32_MAX until known */
-        enum class Op : uint8_t { Map, Push, Pop } op;
+        enum class Op : uint8_t { Map, Push, Pop, Restart } op;
         GroupMapping mapping;
     };
     OwnedArray<MappingEvent> mapping_events;

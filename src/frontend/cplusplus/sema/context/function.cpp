@@ -7,6 +7,7 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -32,8 +33,40 @@ auto &Function::mutable_rare(Context &context)
     return context.rare_record(*this);
 }
 
+/* what `merged` has and `before` had not is nothing to who only names the
+   class, whose definition brings it: an alignment and a layout are a complete
+   class's; and [impl.clang] the default visibility is what the symbols made
+   of the class have anyway, when nothing gives them another */
+static bool is_of_definition_alone(const Context &context, Declaration defined,
+                                   const SymbolAttributes &before,
+                                   const SymbolAttributes &merged)
+{
+    const SymbolAttributes a = before.without_alignment();
+    const SymbolAttributes b = merged.without_alignment();
+    if (a == b)
+        return true;
+    if (context.hides_symbols ||
+        a.without_visibility() != b.without_visibility())
+        return false;
+    for (SymbolVisibility said :
+         std::to_array({a.visibility, b.visibility, a.type_visibility,
+                        b.type_visibility}))
+        if (said != SymbolVisibility::Unsaid &&
+            said != SymbolVisibility::Default)
+            return false;
+    for (auto around = defined.scope().owner(); around;
+         around = around->scope().owner()) {
+        const SymbolAttributes &asked = around->symbol_attributes();
+        if (asked.visibility != SymbolVisibility::Unsaid ||
+            asked.type_visibility != SymbolVisibility::Unsaid)
+            return false;
+    }
+    return true;
+}
+
 void Declaration::add_symbol_attributes(Context &context,
-                                        const SymbolAttributes &added) const
+                                        const SymbolAttributes &added,
+                                        bool defines_class) const
 {
     if (added.asks_nothing() && !added.no_debug.asked && !added.locks.count &&
         !added.advice.any())
@@ -42,7 +75,9 @@ void Declaration::add_symbol_attributes(Context &context,
     SymbolAttributes merged = before;
     merged.merge(added);
     /* (a library's namespaces say the same each time they are reopened) */
-    if (merged != before)
+    if (merged != before &&
+        !(defines_class && context.watch() &&
+          is_of_definition_alone(context, *this, before, merged)))
         context.altered(*this);
     context.set_symbol_attributes(*this, merged);
     if (added.asks(SymbolRequest::InternalLinkage) &&

@@ -621,6 +621,8 @@ void Lowering::namespace_function(Function f)
    implicitly inline, /7) */
 void Lowering::hidden_friends(Class c)
 {
+    if (context.is_beyond_unit(c))
+        return;
     for (Optional<FriendIndex> at = c.first_friend(); at;) {
         auto friend_ = c.next_friend(at);
         if (!friend_ || !friend_->is_hidden())
