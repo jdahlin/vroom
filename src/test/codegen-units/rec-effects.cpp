@@ -35,7 +35,7 @@ int test_main()
     for (int size=4;size<=8;size+=4) {
         i = instruction(X64OpLeascale,size); i.shift=3;
         f = x64_record_effects(nullptr,&i);
-        assert(f.defines == X64_REGISTER_BIT(Rax) && f.used == (X64_REGISTER_BIT(Rcx)|X64_REGISTER_BIT(Rdx)));
+        assert(f.defines == register_bit(Rax) && f.used == (register_bit(Rcx)|register_bit(Rdx)));
         assert(f.flags == RecordEffectPure && f.branch == RecordBranchNone);
         assert(x64_flow_table()[X64OpLeascale] == RecordFlowNext);
     }
@@ -54,8 +54,8 @@ int test_main()
     /* SSE4's fixed operands/results are not explicit Record registers. */
     i = instruction(X64OpBlendvb, 16);
     f = x64_record_effects(nullptr, &i);
-    assert(f.defines == X64_REGISTER_BIT(Xmm0 + 1));
-    assert(f.used == (X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1) | X64_REGISTER_BIT(Xmm0 + 2)));
+    assert(f.defines == register_bit(Xmm0 + 1));
+    assert(f.used == (register_bit(Xmm0) | register_bit(Xmm0 + 1) | register_bit(Xmm0 + 2)));
     assert(f.flags == RecordEffectPure && f.branch == RecordBranchNone);
     assert(x64_flow_table()[X64OpBlendvb] == RecordFlowNext);
     for (unsigned kind = 0; kind < 4; kind++) {
@@ -64,11 +64,11 @@ int test_main()
         int result = Xmm0;
         if (kind & 1)
             result = Rcx;
-        RecordRegisterMask lengths = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx);
+        RecordRegisterMask lengths = register_bit(Rax) | register_bit(Rdx);
         if (kind & 2)
             lengths = 0;
-        assert(f.defines == X64_REGISTER_BIT(result));
-        assert(f.used == (X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1) | lengths));
+        assert(f.defines == register_bit(result));
+        assert(f.used == (register_bit(Xmm0) | register_bit(Xmm0 + 1) | lengths));
         assert((f.flags & RecordEffectWritesFlags) && !(f.flags & (RecordEffectReadsFlags | RecordEffectFloat)));
         assert(f.branch == RecordBranchNone && x64_flow_table()[X64OpPcmpstr] == RecordFlowNext);
     }

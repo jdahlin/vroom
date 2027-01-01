@@ -1,21 +1,22 @@
 /* Unit test of common/inflate.h: a stream of each kind of block that zlib 1.3.1 made, and what is damaged is refused. */
+#include <array>
 #include <bit>
 #include <string.h>
 #include "check.h"
 #include "common/inflate.h"
 
 /* "to be or not ...": with deflate's own codes, and as it is */
-static const uint8_t fixed_codes[] = {
+static constexpr auto fixed_codes = std::to_array<uint8_t>({
 	120,1,43,201,87,72,74,85,200,47,82,200,203,47,81,40,1,113,116,20,
 	74,50,18,75,20,50,139,33,92,0,188,140,11,10,
-};
-static const uint8_t stored[] = {
+});
+static constexpr auto stored = std::to_array<uint8_t>({
 	120,1,1,33,0,222,255,116,111,32,98,101,32,111,114,32,110,111,116,32,
 	116,111,32,98,101,44,32,116,104,97,116,32,105,115,32,116,111,32,98,101,
 	188,140,11,10,
-};
+});
 /* data_make's: codes of up to 15 bits, a match far back and one that overlaps itself */
-static const uint8_t own_codes[] = {
+static constexpr auto own_codes = std::to_array<uint8_t>({
 	120,218,237,86,75,150,227,56,12,27,17,164,236,84,223,255,190,35,2,160,
 	82,203,217,204,174,253,170,18,71,182,68,16,4,63,43,98,197,90,231,31,
 	235,252,21,162,239,235,172,44,68,68,113,61,123,237,252,62,247,88,145,222,
@@ -68,7 +69,7 @@ static const uint8_t own_codes[] = {
 	165,225,208,180,161,115,227,138,100,168,63,71,105,8,3,75,152,115,195,13,
 	115,42,33,102,48,185,21,48,44,215,169,8,127,231,246,255,54,183,255,243,
 	247,250,123,253,15,215,191,130,134,25,130,
-};
+});
 
 static uint8_t data[3900];
 
@@ -109,12 +110,11 @@ int main(void)
 	CHECK(!gives(fixed_codes, "to be or not to be, that is to be", length + 1));
 
 	/* cut anywhere, and with any bit changed */
-	for (size_t n = 0; n < sizeof own_codes; n++)
-		CHECK(!gives({own_codes, own_codes + n}, data, sizeof data));
-	uint8_t damaged[sizeof own_codes];
-	memcpy(damaged, own_codes, sizeof damaged);
+	for (size_t n = 0; n < own_codes.size(); n++)
+		CHECK(!gives({own_codes.data(), own_codes.data() + n}, data, sizeof data));
+	auto damaged = own_codes;
 	int taken = 0;
-	for (size_t bit = 0; bit < 8 * sizeof damaged; bit++) {
+	for (size_t bit = 0; bit < 8 * damaged.size(); bit++) {
 		damaged[bit / 8] ^= (uint8_t)(1u << bit % 8);
 		taken += gives(damaged, data, sizeof data);
 		damaged[bit / 8] ^= (uint8_t)(1u << bit % 8);
