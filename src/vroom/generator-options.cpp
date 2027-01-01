@@ -68,6 +68,14 @@ static const char *c_text(std::string_view text, Storage &storage)
     return text.empty() ? nullptr : storage.text_copy(text).data();
 }
 
+/* whether the allocator's result is checked where no option says: in CI's
+   builds, whose tests are what finds a wrong one */
+#ifdef VCC_CHECK_ALLOCATION
+constexpr bool allocation_checked_by_default = true;
+#else
+constexpr bool allocation_checked_by_default = false;
+#endif
+
 static cc::VirAids vir_aids(const VirInspection &asked, int listing,
                             Storage &storage)
 {
@@ -80,7 +88,10 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
             .reread = asked.reread,
             .dump = asked.dumped,
             .report = asked.functions_reported,
-            .no_check = !asked.allocation_checked,
+            .check_allocation =
+                asked.allocation_refused || asked.allocation_checked.value_or(
+                                                allocation_checked_by_default),
+            .refuse_allocation = asked.allocation_refused,
             .stats = asked.statistics,
             .vectorize_report = asked.loops_reported,
             .ccmp = compares,

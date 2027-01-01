@@ -1,0 +1,8 @@
+exit 1
+src/cmake/a.cmake:2: reads the environment variable ADDED_TO_BUILD
+src/cmake/a.cmake:4: reads the environment variable ALSO_ADDED
+src/command/a.cpp:3: reads the environment variable VXX_ADDED
+src/ld/a.cpp:5: reads the environment variable VLD_ADDED
+src/ld/a.cpp:6: reads the environment variable VLD_WRAPPED
+src/ld/a.cpp:10: reads an environment variable whose name is computed
+environment: 6 new: a switch is a command-line option, or a CMake cache option

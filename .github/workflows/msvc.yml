@@ -96,7 +96,8 @@ jobs:
           name: msvc-headers
           path: build/msvc-in
       - run: mkdir -p build/msvc-win && tar -xzf build/msvc-in/msvc-win.tgz -C build/msvc-win
-      - run: cd src && cmake --workflow --preset msvc
+      # (a workflow preset takes no -D; the cache keeps it)
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset msvc
         env:
           MSVC_RUN_N: ${{ inputs.full && '1000000' || '150' }}
       - uses: actions/upload-artifact@v7

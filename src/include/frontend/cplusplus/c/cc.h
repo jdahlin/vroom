@@ -663,7 +663,9 @@ struct VirAids {
     bool
         report; /* -fvir-report: a line per function on stderr: built, lowered, or why not */
     bool
-        no_check; /* -fno-vir-check: without the allocation checker, which runs on every function; a failure is an internal error */
+        check_allocation; /* -fvir-check: the allocation checker runs on every function; a failure is an internal error */
+    bool
+        refuse_allocation; /* -fvir-check-fails: that check fails, to test what a failure does */
     bool
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool

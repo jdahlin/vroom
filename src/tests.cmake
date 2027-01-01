@@ -262,7 +262,7 @@ foreach(target x86_64 aarch64)
   endif()
   set(object ${OUT}/allocation-check-${target}.o)
   vcc_add_test(NAME allocation-check-failure-${target} COMMAND sh -c
-    [=[rm -f "$3"; VCC_TEST_ALLOCATION_CHECK=1 "$1" --target=$4 -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
+    [=[rm -f "$3"; "$1" --target=$4 -fvir-check-fails -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
     sh ${OUT}/vcc ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
@@ -578,7 +578,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
+  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes environment cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
@@ -610,7 +610,7 @@ if(vtest_dep)
   vcc_add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
   vcc_test_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
-  # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)
+  # CI's checks job: VIR's verifier after every pass, and the allocation check
   # the C suites, natively, no clang
   foreach(suite vcc gcc tcc inline alias) # (not on Windows: the C suites are not ported to its target yet)
     if(MSVC)
@@ -633,14 +633,14 @@ if(vtest_dep)
       break()
     endif()
     foreach(level 0 1 2 3)
-      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
   # the Rust programs (their executables are ELF's), and what the front end refuses
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     foreach(level 0 1 2 3)
-      vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
+      vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
                   -d ${OUT}/vtest-out/rust-run-O${level})
     endforeach()
     # ... with core's own sources (src/scripts/fetch-testsuites.sh rust-src): registered where they exist
