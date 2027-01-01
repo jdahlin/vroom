@@ -39,10 +39,9 @@ class Finder
 
     List<vroom::RustExternal> externals;
     List<std::string_view> link_words;
-    /* the crates' files with their objects */
+    /* the crates' files, of those that have objects.  (The front end uses one
+       only if all that its crate uses have theirs, and makes the others) */
     List<std::string_view> objects;
-    /* false: a crate has none, so that `objects` are not all */
-    bool have_objects = true;
     Status status = Status::Ok;
 
   private:
@@ -165,8 +164,6 @@ void Finder::object_add(std::string_view path)
     if (file && common::archive_format_detect(file->data(), file->size()) ==
                     common::VarchiveFormatRegular)
         objects.push_back(storage.text_copy(path));
-    else
-        have_objects = false;
 }
 
 std::string_view Finder::file_add(const CrateUse &use)
@@ -305,7 +302,7 @@ Status crates_find(Command &command, vroom::Files &files,
     auto &source = std::get<vroom::SourceInput>(invocation.inputs[0]);
     std::get<vroom::RustOptions>(source.language).externals =
         storage.array_copy<vroom::RustExternal>(finder.externals);
-    if (!command.library.object.empty() && finder.have_objects)
+    if (!command.library.object.empty())
         std::get<vroom::RustOptions>(source.language).crate_objects =
             storage.array_copy<std::string_view>(finder.objects);
     if (invocation.action != vroom::Action::Link)

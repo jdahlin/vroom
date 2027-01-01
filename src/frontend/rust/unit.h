@@ -225,6 +225,13 @@ struct Place {
     uint32_t line = 0, column = 0;
 };
 
+/* the file, where a relative path is of the directory (null: the process's);
+   false: errno has why */
+bool file_mapped(const char *directory, const char *path,
+                 port::FileMapping &file);
+
+class MacroAnswers;
+
 class Unit
 {
   public:
@@ -274,6 +281,7 @@ class Unit
     bool has_attribute_macros = false;
     bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
+    MacroAnswers *answers = nullptr;           /* ... or have run, or null */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
     /* the library is 1.101's, not 1.49's or the stand-in */
@@ -433,6 +441,8 @@ class Unit
     void note_crate(Module *scope, Name name);
     /* ... and the impls from first_impl on without those of the others */
     void find_loaded_crates(uint32_t first_impl);
+    List<Module *> crates_known_to(Module *crate);
+    static bool knows_crate(const Module &crate, const Module &other);
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;

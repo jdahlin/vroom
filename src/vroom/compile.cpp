@@ -538,10 +538,16 @@ static void compile_code(Compile &compile)
         const auto &asked = std::get<RustOptions>(job.source.language);
         if (asked.part != RustPart::Program)
             options.sections |= 3; /* a link drops what a program has not */
-        const rust::CompileOptions rust =
+        rust::CompileOptions rust =
             rust_options(job, compile.target, compile.source,
                          compile.layer_outputs, compile.storage);
+        common::Buffer macro_answers = {};
+        if (asked.part == RustPart::OneCrate && makes_object)
+            rust.macro_answers = &macro_answers;
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
+        bytes_add(compile.result.macro_answers, macro_answers.p,
+                  macro_answers.n);
+        common::buffer_release(&macro_answers);
     } else {
         const cplusplus::CompileOptions cxx =
             cxx_options(job, compile.setup, compile.source,

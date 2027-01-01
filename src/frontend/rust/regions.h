@@ -416,6 +416,9 @@ class RegionTable
                                  const OwnedArray<RegionType> &before);
     void know_trait(const RegionType &of, RegionScope &in);
     void prove_parameter(const Type &t, const RegionTrait &asked);
+    uint32_t any_of_binder(uint32_t region) const;
+    bool is_proved(const RegionType &t, const RegionTrait &asked,
+                   const TraitRef &wanted);
     void prove_impl(const RegionType &t, const RegionTrait &asked,
                     const TraitRef &wanted, const FoundImpl &found);
     void equate(uint32_t a, uint32_t b);
@@ -466,6 +469,12 @@ class RegionTable
     OwnedArray<uint32_t> binders;
     static constexpr uint32_t deepest_proof = 5;
     uint32_t nested_proofs = 0;
+    /* what was asked since the outermost of them */
+    struct Proof {
+        TraitRef wanted;
+        List<uint32_t> regions;
+    };
+    OwnedArray<Proof> proofs;
     /* the trait that is */
     const Trait *proved = nullptr;
     /* where the lifetimes that a signature's parameters have are collected */

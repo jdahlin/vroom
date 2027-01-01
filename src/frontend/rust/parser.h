@@ -443,6 +443,7 @@ class Parser
     void value_of(Constant *c);
     bool is_for_later();
     bool calls_later_macro();
+    bool writes_later_macro(const MacroRules &m, uint32_t level);
     List<Token> tokens_between(uint32_t first, uint32_t last) const
     {
         return {.items = tokens.items + first, .count = last - first};
@@ -450,6 +451,8 @@ class Parser
     bool has_later_member();
     bool has_later_derive();
     bool is_later_derive();
+    void derived_helpers(OwnedArray<Name> &out);
+    bool is_later_attribute(const OwnedArray<Name> &helpers_here);
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);

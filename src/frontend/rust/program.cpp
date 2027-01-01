@@ -415,6 +415,20 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
     return constant_from(syntax, kind, in);
 }
 
+/* syntax, a path, as the value it may name: the same one each time, which
+   constants_found and open_constants keep */
+Expression &Program::value_named(const TypeSyntax &syntax)
+{
+    Expression *&named = values_named[syntax.path];
+    if (!named) {
+        named = unit.pool.make<Expression>();
+        named->kind = Expression::Kind::Path;
+        named->at = syntax.at;
+        named->path = syntax.path;
+    }
+    return *named;
+}
+
 /* the constant of the type `of` that syntax says */
 Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
                              const Environment &in)
@@ -424,15 +438,11 @@ Type *Program::constant_from(const TypeSyntax &syntax, Type *of,
     if (syntax.kind == TypeSyntax::Kind::Inferred)
         return convert(syntax, in);
     if (syntax.kind == TypeSyntax::Kind::Path) {
-        Expression named;
-        named.kind = Expression::Kind::Path;
-        named.at = syntax.at;
-        named.path = syntax.path;
         const bool may_be_any =
             in.module && in.module->root()->has_generic_constants;
         if (may_be_any || constant_parameter(*syntax.path, in) ||
             constant_of_path(*syntax.path))
-            return constant_of(named, of, in);
+            return constant_of(value_named(syntax), of, in);
         Type *owner = nullptr;
         if (syntax.path->segments.count > 1)
             owner =

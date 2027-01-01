@@ -73,4 +73,5 @@ extern "C++" {
 #include "parser.h"
 #include "macro-program.h"
 #include "macro-server.h"
+#include "macro-answers.h"
 } // extern "C++"

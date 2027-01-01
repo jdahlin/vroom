@@ -39,6 +39,31 @@ void Unit::note_crate(Module *scope, Name name)
     of->crates_named = pool.list(all);
 }
 
+List<Module *> Unit::crates_known_to(Module *crate)
+{
+    OwnedArray<Module *> found;
+    OwnedSet<Module *> all;
+    found.push_back(crate);
+    all.insert(crate);
+    for (size_t i = 0; i < found.size(); i++)
+        for (Module *of : found[i]->crates_named)
+            if (all.insert(of).second)
+                found.push_back(of);
+    return pool.list(found);
+}
+
+/* whether crate knows what other implements: it is one of the library's, or
+   crate loads it */
+bool Unit::knows_crate(const Module &crate, const Module &other)
+{
+    if (!other.order || &crate == &other)
+        return true;
+    for (const Module *known : crate.crates_known)
+        if (known == &other)
+            return true;
+    return false;
+}
+
 void Unit::find_loaded_crates(uint32_t first_impl)
 {
     OwnedArray<Module *> found;
@@ -50,6 +75,8 @@ void Unit::find_loaded_crates(uint32_t first_impl)
                 of->is_loaded = true;
                 found.push_back(of);
             }
+    for (Module *one : found)
+        one->crates_known = crates_known_to(one);
     uint32_t kept = first_impl;
     for (uint32_t n = first_impl; n < impls.size(); n++) {
         Impl *i = impls[n];

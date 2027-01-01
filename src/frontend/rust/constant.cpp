@@ -841,7 +841,11 @@ bool Program::is_generic(const Expression &e, const Environment &in,
         }
         if (t.kind != TokenKind::Identifier || !is_first)
             continue;
-        for (uint32_t i = 0; i < in.arguments.count; i++) {
+        /* (a function's own arguments are there before its generics are:
+           Program::environment_of) */
+        const uint32_t count =
+            std::min(in.arguments.count, in.outer.count + in.inner.count);
+        for (uint32_t i = 0; i < count; i++) {
             const Generic *g = nullptr;
             if (i < in.outer.count)
                 g = &in.outer[i];

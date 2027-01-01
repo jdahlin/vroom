@@ -42,6 +42,9 @@ struct CompileResult {
     /* the main output's bytes, when the job named no file for it; of a
        Preprocess that failed, the text there is all the same (as clang) */
     common::Owned<common::vector<uint8_t>> output;
+    /* of a Rust crate that is compiled for others: what its procedural macros
+       said, which its archive has beside the object, whatever that is */
+    common::Owned<common::vector<uint8_t>> macro_answers;
     /* what InspectionOptions asked to see beside the output: dumps, reports */
     ScratchFile listing;
 };

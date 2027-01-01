@@ -767,7 +767,7 @@ static void unwrap(const List<Token> &tokens, uint32_t from, uint32_t to,
                    OwnedArray<Token> &out)
 {
     struct Group {
-        bool is_unwrapped = false, is_let = false;
+        bool is_unwrapped = false, is_let = false, is_statement = false;
     };
     OwnedArray<Group> open;
     uint32_t in_call = 0; /* delimiters since the call's */
@@ -791,7 +791,8 @@ static void unwrap(const List<Token> &tokens, uint32_t from, uint32_t to,
         } else if (t.kind == TokenKind::OpenGroup) {
             open.push_back({.is_unwrapped = is_whole_item(t),
                             .is_let = t.fragment == Fragment::Statement &&
-                                      is_let(tokens, i)});
+                                      is_let(tokens, i),
+                            .is_statement = t.fragment == Fragment::Statement});
             if (open.back().is_unwrapped)
                 continue;
         } else if (t.kind == TokenKind::CloseGroup && !open.empty()) {
@@ -801,8 +802,14 @@ static void unwrap(const List<Token> &tokens, uint32_t from, uint32_t to,
             Token end = t;
             end.kind = TokenKind::Semicolon;
             end.fragment = {};
-            if (group.is_let && (i + 1 >= tokens.count ||
-                                 tokens[i + 1].kind != TokenKind::Semicolon))
+            const bool is_ended = i + 1 < tokens.count &&
+                                  tokens[i + 1].kind == TokenKind::Semicolon;
+            /* (... and so is another statement: `$s f()`) */
+            const bool is_followed = group.is_statement && i + 1 < to &&
+                                     !closes(tokens[i + 1].kind) &&
+                                     out.back().kind != TokenKind::RightBrace &&
+                                     out.back().kind != TokenKind::Semicolon;
+            if (!is_ended && (group.is_let || is_followed))
                 out.push_back(end);
             if (group.is_unwrapped)
                 continue;
@@ -1056,6 +1063,9 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
 bool Parser::at_macro_call() const
 {
     uint32_t n = 0;
+    /* ($p! { ... }, of a $p:path) */
+    if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Path)
+        return at_bang(closing(position) - position + 1);
     if (at(TokenKind::PathSeparator))
         n++;
     for (;;) {
@@ -1299,7 +1309,8 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
         if (is_cores && name.segments.count > 1 &&
             unit.is_named(library, "core"))
             before = "__core_panic_2015";
-        if (name.segments.count == 1 && scope->root()->has_no_standard)
+        if (is_cores && name.segments.count == 1 &&
+            scope->root()->has_no_standard)
             before = "__core_panic_2015";
         used = before_2021(unit, before);
     }
@@ -1425,9 +1436,9 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
             return false;
         }
         if (unit.has_whole_items) {
-            const List<Token> written = unit.pool.list(made);
-            made.clear();
-            unwrap(written, 0, written.count, made);
+            OwnedArray<Token> written = std::exchange(made, {});
+            unwrap({.items = written.data(), .count = written.size()}, 0,
+                   written.size(), made);
         }
         Token after = tokens[end];
         after.kind = TokenKind::End;

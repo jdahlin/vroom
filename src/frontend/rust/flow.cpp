@@ -394,8 +394,13 @@ uint32_t FlowBuilder::part(uint32_t parent, Step step, uint32_t number,
     for (uint32_t id = flow.places[parent].first; id;
          id = flow.places[id].next) {
         const FlowPlace &known = flow.places[id];
+        /* (a[1..] is not the a[0] that is there) */
+        const bool is_same =
+            step != Step::Index ||
+            TypeTable::known(known.type)->is(Type::Kind::Slice) ==
+                TypeTable::known(type)->is(Type::Kind::Slice);
         if (known.step == step && known.number == number &&
-            known.variant == variant)
+            known.variant == variant && is_same)
             return id;
     }
     /* (what a part of a type is said with is that of the whole) */

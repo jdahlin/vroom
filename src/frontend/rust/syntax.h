@@ -372,6 +372,8 @@ struct Module {
     /* ... those that something in it names, and whether the program has it
        (loaded-crates.cpp) */
     List<Module *> crates_named;
+    /* ... with those that they name in turn: whose impls it knows */
+    List<Module *> crates_known;
     bool is_loaded = false;
     /* ... and what env!() has there, beside what the compiler was started with */
     List<Variable> variables;

@@ -282,6 +282,8 @@ class Program
     Type *metadata_of(Type *t);
     /* a type parameter t: Pointee<Metadata = ()> */
     bool is_thin(Type *t);
+    /* t is a pointer of one word: a reference, raw or to a function */
+    bool is_thin_pointer(const Type &t);
     /* the library's trait of the name, or null */
     Trait *core_trait(const char *name) const;
     /* ... which it has */
@@ -656,6 +658,8 @@ class Program
         Type *value;
     };
     OwnedMap<const Expression *, ConstantFound> constants_found;
+    OwnedMap<const Path *, Expression *> values_named;
+    Expression &value_named(const TypeSyntax &syntax);
     /* whether what was evaluated names a parameter that is not known */
     bool uses_parameter = false;
     bool is_generic(const Expression &e, const Environment &in,

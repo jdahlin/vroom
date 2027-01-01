@@ -81,16 +81,19 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
     to = settled(to);
     from = said_before_object(from, to);
     const size_t mark = types.mark();
-    /* (a parameter: where T: Unsize<U>) */
-    if (program.unsize_trait && to->is(Type::Kind::Parameter) && from != to) {
+    /* (a parameter: where T: Unsize<U>, or T: Unsize<[u8]>) */
+    if (program.unsize_trait && from != to &&
+        (to->is(Type::Kind::Parameter) || from->is(Type::Kind::Parameter))) {
         const std::array<Type *, 2> both = {from, to};
         const Bound *by = nullptr;
         if (program.match_bounds({.trait = program.unsize_trait,
                                   .arguments = unit.pool.list(both.data(), 2)},
-                                 false, by) != Match::One)
+                                 false, by) == Match::One) {
+            adjust(e, Adjustment::Unsize, whole);
+            return true;
+        }
+        if (to->is(Type::Kind::Parameter))
             return false;
-        adjust(e, Adjustment::Unsize, whole);
-        return true;
     }
     if (to->is(Type::Kind::Slice) && from->is(Type::Kind::Array)) {
         if (types.unify(from->element, to->element)) {
@@ -734,6 +737,22 @@ Type *Checker::compared_with(const Expression &e, Type *left)
     return right;
 }
 
+/* whether what is right of a comparison is not known, and left has impls to be
+   compared with several types: ident == i, of `Vec::new()`'s i */
+bool Checker::may_compare_others(const Expression &e, Type *left)
+{
+    uint32_t of_left = 0, of_right = 0;
+    Type *of = peel(left, of_left);
+    if (!is_open_operand(*peel(e.right->type, of_right)) ||
+        of_left != of_right || !of->is(Type::Kind::Adt))
+        return false;
+    const Trait *t = program.compare_trait;
+    if (e.op == Operator::Equal || e.op == Operator::NotEqual)
+        t = program.equal_trait;
+    return t &&
+           program.satisfies(program.open_ref(*t, of), false) == Match::Several;
+}
+
 /* e's operands, whose types are known */
 void Checker::compare(Expression *e)
 {
@@ -766,8 +785,9 @@ Type *Checker::check_binary(Expression *e)
         check(e->right, compared_with(*e, left));
         /* (what follows may say what the left one is: key == "a", and then
            map.insert(key, value)) */
-        if (TypeTable::known(left)->is_open() &&
-            TypeTable::known(e->right->type)->is(Type::Kind::Reference))
+        if ((TypeTable::known(left)->is_open() &&
+             TypeTable::known(e->right->type)->is(Type::Kind::Reference)) ||
+            may_compare_others(*e, left))
             open_comparisons.push_back(e);
         else
             compare(e);
@@ -775,6 +795,11 @@ Type *Checker::check_binary(Expression *e)
     }
     const Trait &t = *program.operators[static_cast<size_t>(e->op)];
     left = settled(left);
+    if (is_asked_of_impl(left)) {
+        check(e->right, nullptr);
+        open_operators.push_back({.of = e, .result = types.unknown()});
+        return open_operators.back().result;
+    }
     uint32_t count = 0;
     if (!has_operators(*peel(left, count)))
         return operator_result(e, t);
@@ -799,6 +824,83 @@ Type *Checker::check_binary(Expression *e)
     else if (!types.unify(left, right))
         refuse_operands(e, left, right);
     return left;
+}
+
+/* whether t is what an impl says that is not known yet, as that of `big >> 1`
+   by the type of the 1: it is no reason to take + 2 for a number's */
+bool Checker::is_asked_of_impl(Type *t) const
+{
+    t = TypeTable::known(t);
+    if (!is_open_operand(*t))
+        return false;
+    for (const Projection &p : program.projections)
+        if (TypeTable::known(p.result) == t)
+            return true;
+    for (const OpenOperator &other : open_operators)
+        if (TypeTable::known(other.result) == t)
+            return true;
+    return false;
+}
+
+/* an operator whose left operand is known by now, and both were checked */
+void Checker::settle_operator(const OpenOperator &one)
+{
+    Expression *e = one.of;
+    const Trait &t = *program.operators[static_cast<size_t>(e->op)];
+    Type *made = used_type(e->left);
+    uint32_t count = 0;
+    if (!has_operators(*peel(made, count))) {
+        const TraitRef wanted = program.open_ref(t, made);
+        const size_t mark = types.mark();
+        /* (one impl alone: the right operand is coerced to what it takes) */
+        if (wanted.arguments.count > 1 &&
+            program.satisfies(wanted, true) == Match::One &&
+            coerce(e->right, wanted.arguments[1])) {
+            e->callee =
+                instance(types.definition(t.functions[0], wanted.arguments));
+            made = program.signature_of(e->callee).result;
+        } else {
+            types.undo(mark);
+            std::array<Type *, 2> arguments = {made, e->right->type};
+            TraitRef both{.trait = &t,
+                          .arguments = {.items = arguments.data(), .count = 2}};
+            /* (finish_operator reports it if there is none) */
+            if (program.satisfies(both, true) != Match::None) {
+                e->callee =
+                    instance(types.definition(t.functions[0], both.arguments));
+                made = program.signature_of(e->callee).result;
+            }
+        }
+    } else if (check_right_operand(e, t, made)) {
+        made = program.signature_of(e->callee).result;
+    } else {
+        read_operand(e->left);
+        read_operand(e->right);
+        made = used_type(e->left);
+        if (!operator_shifts(e->op) && !types.unify(made, used_type(e->right)))
+            refuse_operands(e, made, used_type(e->right));
+    }
+    if (!types.unify(one.result, made))
+        mismatch(e->at, one.result, made);
+}
+
+/* false: the left operand of none is known */
+bool Checker::settle_operators(bool is_last)
+{
+    OwnedArray<OpenOperator> all;
+    for (const OpenOperator &one : open_operators)
+        all.push_back(one);
+    open_operators.clear();
+    bool is_any = false;
+    for (const OpenOperator &one : all) {
+        if (!is_last && is_open_operand(*TypeTable::known(one.of->left->type)))
+            open_operators.push_back(one);
+        else {
+            settle_operator(one);
+            is_any = true;
+        }
+    }
+    return is_any;
 }
 
 /* the type of an operator the language does not have for its operands: an

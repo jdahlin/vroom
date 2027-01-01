@@ -1,5 +1,7 @@
 /* A crate of procedural macros (reference.procedural-macros), of edition 2018;
-   uses.rs is compiled with it. */
+   uses.rs is compiled with it.  (That it says what it is too changes
+   nothing.) */
+#![crate_type = "proc-macro"]
 #![feature(proc_macro_quote, proc_macro_span)]
 
 extern crate proc_macro;

@@ -267,10 +267,15 @@ object has.
 
 - A symbol in the object says by which compiler, library and options it was made
   (`library-object.h`).  A crate gets it only when all that it uses have theirs, so a program
-  makes itself what the others have, and a static is in one object.
+  makes itself what the others have, and a static is in one object.  A program uses those
+  that there are.
 - A crate of somebody else's that cannot be compiled whole has no object, and nothing is said
   of it: the program that uses it says what it cannot do.
 - The library's object has `proc_macro` and `test`, too: each has statics.
+- The archive has what the crate's procedural macros said, too (`macro-answers.h`): the messages
+  of each call's conversation with the macro's program.  Who uses the crate answers those again
+  and does not ask the program, so a macro is run once, as with rustc.  Of 421 packages these
+  were 490 000 questions, more than half of the time of the last crate.
 - The metadata is told of when the object is done, so cargo starts a crate that uses it later
   than with rustc.
 
@@ -305,6 +310,18 @@ ripgrep 14.1.1, 32 crates, 3 jobs, no optimization, s:
 | `cargo check` from nothing | - | 0.9 | 2.8 |
 
 (rustc's 0.4 s is of its incremental cache: the file was only touched.)
+
+A program that uses 14 crates, 421 packages, 2 jobs (rustc 4), no optimization, 4 cores
+(2026-12-31):
+
+| | objects only where all have one | those that there are | and macros' answers | rustc |
+| --- | --- | --- | --- | --- |
+| `cargo build` from nothing | 3 min 40 s | 3 min 1 s | 2 min 21 s | 1 min 14 s |
+| the last crate | 65 s, 8.5 GB | 45 s, 6.8 GB | 18 s, 5.6 GB | 1.0 s (incremental) |
+
+18 of the packages have no object, as the front end refuses a generic function of theirs that
+the program does not use.  Of the 18 s most is reading the packages' sources again, which take
+5 GB as syntax: half of it tokens, a quarter `Expression`, which is 528 bytes.
 
 Open:
 - The library's image and object are made by hand, and named by options.
@@ -743,8 +760,8 @@ Found by a review of the first version, not fixed yet:
   `#[derive(Reborrow, CoerceShared)]` and other cases of `reborrow`, `unsized_fn_params`,
   pinned places (`pin_ergonomics`), the reflection of `type_info`, `extern "tail"` and
   other calling conventions, `offload` and automatic differentiation,
-  `#[rustc_force_inline]`, `CovariantUnsafeCell`, atomics of 16 bytes, constant
-  pointers of `asm!`, `@shell:` files of arguments, `k#name`, and answers that only the
+  `#[rustc_force_inline]`, atomics of 16 bytes,
+  `@shell:` files of arguments, `k#name`, and answers that only the
   next trait solver, Polonius or alias liveness gives.
 - An error in a generic `const fn` that only an instance has (E0493) is not reported
   if that instance is checked first.
@@ -880,7 +897,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      constant alike.  By hand, its results are rustc's for 80 000 random operands,
      on x86-64 and arm64; `sin` and its like are glibc's `sinf128`, so Linux only.
      Left out so far: an `f16` by value in an `extern "C"` function or `asm!`,
-     `core::arch`'s AVX-512 and later files, `core::arch` of arm64,
+     `core::arch`'s files past AVX-512F, `core::arch` of arm64,
      atomics of 16 bytes (but `cmpxchg16b`), and an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
