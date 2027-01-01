@@ -61,6 +61,7 @@
 #include "binary-test.h"
 #include "edit-test.h"
 #include "gen-test.h"
+#include "prediction-test.h"
 #include "program-test.h"
 #include "rule-units.h"
 
@@ -626,6 +627,7 @@ static int virtest_selftest()
     vir_alloc_check_failure_add += virtest::binary_selftest();
     vir_alloc_check_failure_add += virtest::edit_selftest();
     vir_alloc_check_failure_add += virtest::gen_selftest();
+    vir_alloc_check_failure_add += virtest::prediction_selftest();
     vir_alloc_check_failure_add += virtest::program_selftest();
     if (!vir_alloc_check_failure_add)
         fprintf(virtest_out, "selftest: ok\n");

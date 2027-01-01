@@ -239,6 +239,22 @@ build before `place-blocks` (24 random orders, 3 runs each, machine not idle):
 So a sixth of the gap in `js` is closed and the change in cycles is within the error.  What is left in `js` is mostly in `long_to_decimal_string_internal`,
 `_copy_characters` and `_Py_dict_lookup`; in `cp` in the evaluation loop, `_Py_Dealloc` and the frame functions.  arm64 still puts every block without a frame in front.
 
+(All the v++ layouts of that table loaded the newest build's extension modules, `_json` among them: `js` there shows only what changed in the
+interpreter itself.  Later layouts have modules of their own.)
+
+Next to it, by function against gcc: more than half of what was left of `js` was the encoder in `_json` (24.8 M taken branches, gcc 18.1 M).  A value's reload or move on one
+way out of a branch stood behind the function's end, two jumps for one instruction, in `encoder_listencode_list` in each round.  It stands
+behind the branch now where that costs the other way nothing, and on the way back to a loop's top.  `js`: 181.0 to 179.6 M; `cp` the same (171.6); cycles of the six
+-0.2% (standard error 0.17%), none slower beyond the error.  In that run gcc is 0.2% ahead of the build without this (0.20%): the two are level, with `nb` 3% for
+v++ and `js` and `cp` 3% and 2% for gcc.
+
+Tried and left out:
+
+- `unlikely-arms` knows a count that reached zero by `v - 1 == 0`, and simplification has made `v == 1` of 10,000 of them.  Knowing that form too moves
+  each `_Py_Dealloc` call out of the way, and makes `nb` 5.4% slower and the mean 0.9% (0.19%); the last reference is probably released too often for that guess.
+- `thread-branches` stops before blocks that only pass a value on are joined, so `_Py_dict_lookup` tests a -1 for being negative.  Joining them between the rounds mends
+  that, 2.5 KB less code, but no fewer jumps in `js` and `cp` and 0.3% more instructions in `ob`.
+
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:
 

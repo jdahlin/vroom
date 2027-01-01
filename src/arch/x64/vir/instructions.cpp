@@ -4067,9 +4067,12 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_goto_emit(context, b, i->a);
         return;
     case vir::Op::Brif: {
+        const uint32_t next = x64_vir_block_next(context);
+        const std::array<uint32_t, 2> asked = {
+            x64_vir_edge_label(context, b, 0),
+            x64_vir_edge_label(context, b, 1)};
         uint32_t yes = x64_vir_edge_target(context, b, 0, i->b),
                  no = x64_vir_edge_target(context, b, 1, i->c), nt = i->c;
-        uint32_t next = x64_vir_block_next(context);
         uint8_t cc = 0;
         /* an equal or unequal float compare in front of this branch, its
            flags still live: jumps on the flags, not a boolean tested */
@@ -4091,7 +4094,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 bool unequal =
                     e->x64_context->records[context->fsetcc_record].condition ==
                     1;
-                uint32_t go = yes, other = no;
+                uint32_t go = yes;
                 uint32_t other_target = i->c;
 
                 memmove(&e->x64_context->records[context->fsetcc_record],
@@ -4106,7 +4109,6 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 /* une: not equal or unordered goes to yes; oeq: those go to no */
                 if (!unequal) {
                     go = no;
-                    other = yes;
                     other_target = i->b;
                 }
                 Record *r1 = x64_record_emit(e, X64OpJcc);
@@ -4117,11 +4119,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
                 r2->condition = X64ConditionP;
                 r2->label = go;
-                if (other ==
-                    x64_vir_block_label(context, context->chase[other_target]))
-                    x64_vir_goto_emit(context, b, other_target);
-                else
-                    x64_jump(e, other);
+                const uint32_t way = other_target == i->c ? 1 : 0;
+                x64_vir_edge_go(context, b, way, other_target, asked[way]);
                 return;
             }
         }
@@ -4153,13 +4152,29 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             cc ^= 1;
             nt = i->b;
         }
+        /* a way with moves of its own is written here, not jumped to: on the way to the next block, where
+           neither way goes there, and back to a loop's top, for which what follows the loop gets the jump */
+        const uint32_t jumps_to = nt == i->c ? i->b : i->c;
+        if (yes != x64_vir_block_label(context, context->chase[jumps_to])) {
+            const uint32_t at = context->position[b];
+            const bool no_is_plain =
+                no == x64_vir_block_label(context, context->chase[nt]);
+            const bool no_is_next =
+                next != vir::BLOCK_NONE && no == context->label[next];
+            if (context->chase[jumps_to] == next ||
+                (no_is_plain && !no_is_next) ||
+                (no_is_plain &&
+                 context->position[context->chase[jumps_to]] <= at)) {
+                std::swap(yes, no);
+                cc ^= 1;
+                nt = jumps_to;
+            }
+        }
         Record *r = x64_record_emit(e, X64OpJcc);
         r->condition = cc;
         r->label = yes;
-        if (no == x64_vir_block_label(context, context->chase[nt]))
-            x64_vir_goto_emit(context, b, nt);
-        else
-            x64_jump(e, no);
+        const uint32_t way = nt == i->c ? 1 : 0;
+        x64_vir_edge_go(context, b, way, nt, asked[way]);
         return;
     }
     case vir::Op::Ret:

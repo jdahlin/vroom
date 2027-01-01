@@ -330,6 +330,10 @@ void x64_vir_edge_emit(X64VirContext *context5, uint32_t b, uint32_t k);
 void vx_edge_moves(X64VirContext *context6, uint32_t g);
 uint32_t x64_vir_edge_target(X64VirContext *context7, uint32_t b,
                                    uint32_t k, uint32_t target);
+uint32_t x64_vir_edge_label(const X64VirContext *context, uint32_t b,
+                            uint32_t k);
+void x64_vir_edge_go(X64VirContext *context, uint32_t b, uint32_t k,
+                     uint32_t target, uint32_t asked);
 uint32_t x64_vir_block_next(const X64VirContext *context8);
 uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t);
 void x64_vir_goto_emit(X64VirContext *context9, uint32_t b,
