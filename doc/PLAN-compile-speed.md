@@ -72,6 +72,10 @@ Tried on `hack/fast-sema` with libstdc++: a small file went from 118 to 18 ms, i
 image is valid for (edition, target, macros, options), common instantiations in it (`string`, `vector<int>`), and who makes it, the
 release or the first compile.
 
+The image also ends the second compile of a file that forgot a standard header: every standard name is there from the start, and
+`-Wmissing-include` still names the header.  Today index-cpp, which forgets five, is analysed twice: 1.1 of 13.4 G instructions at
+`-O0`.  Decided by the owner, 2027-01-01: the image is the answer to that, no other is built meanwhile, and CS1 is finished first.
+
 *Done when* a file that includes the seven headers and uses nothing takes less than twice an empty file, and every object is the
 same as without the image.
 
@@ -123,7 +127,8 @@ files gains only when it gets less.
 *Done when* it takes half of today's cycles on index-cpp and on LLVM's files.
 
 ### CS7: what is left in the analysis
-With a lean library it is about 1.2 times FTLC's on index-cpp, so it comes last.  On FTLC's own source it is 4 times (about 4.0 s
+With the minimal library it is about 1.2 times FTLC's on index-cpp.  With our own, as it was on 2027-01-01, it is about 3.4 times in
+instructions (5.8 against 1.7 G, release build), of which the second compile (CS2) is 1.1 G.  On FTLC's own source it is 4 times (about 4.0 s
 against 1.05 s), so code that uses the library less still waits for it.  No function has more than 2 % of the time: what
 helps is fewer and smaller records and fewer lookups, not one fix.
 
