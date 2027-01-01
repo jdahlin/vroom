@@ -1,5 +1,6 @@
 /* Unit test of common/constant-arithmetic.h: the corner cases, every 8-bit
    operation against int, and float and double arithmetic against the host's. */
+#include <bit>
 #include <initializer_list>
 #include <string.h>
 #include "check.h"
@@ -132,8 +133,8 @@ static void floats(void)
 	for (FloatFormat format : {FloatFormat::Binary16, FloatFormat::BFloat16, FloatFormat::Binary32,
 				   FloatFormat::Binary64, FloatFormat::X87Extended, FloatFormat::Binary128})
 		CHECK(common::softfloat_is_nan(common::float_round(format, low)));
-	/* the part of a payload that fits is kept */
-	CHECK(common::float_round(FloatFormat::Binary16, q(__builtin_nan("0x123456789abcd"))) ==
+	/* the part of a payload that fits is kept (the NaN by its bits: MSVC's __builtin_nan has no payload) */
+	CHECK(common::float_round(FloatFormat::Binary16, q(std::bit_cast<double>(0x7ff923456789abcdull))) ==
 	      ((common::UInt128)0x7fff92 << 104));
 	/* an integer is rounded once, and one beyond the range is an infinity */
 	CHECK(common::float_of_integer(FloatFormat::Binary32, (1LL << 53) + (1LL << 29) + 1, true) ==
