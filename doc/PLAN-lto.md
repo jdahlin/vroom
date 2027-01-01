@@ -318,6 +318,26 @@ Against the build before, 24 layouts, three rounds (standard error in brackets):
 
 `.text` is 50 KB smaller (0.9% of the program).  Only `js` still runs more instructions than gcc's, 3%.
 
+Then `js`, the one program with more instructions than gcc's (36 M of 1440).  No function of it was far behind, several were a little, by the same small things everywhere:
+`digits[n - 1]` of an object's array took an lea and an addition (`address-offsets`); `digits[n++] = x` a shift and a copy (`increment-sink`); and `(1 << n) - 1` a copy of the 1,
+because the register allocator counted a use that takes an immediate as one of the register, and kept a constant that an operation writes over for other paths.  Instructions, M:
+
+| | before | now | gcc |
+|---|---|---|---|
+| `nb` | 1801 | 1793 | 1809 |
+| `ob` | 2063 | 2059 | 2178 |
+| `cp` | 1609 | 1598 | 1628 |
+| `js` | 1440 | 1429 | 1405 |
+| `co` | 1373 | 1369 | 1429 |
+| `lst` | 2744 | 2741 | 2847 |
+| zlib -1 | 1531 | 1509 | |
+| zlib -6 | 4734 | 4715 | |
+| zlib -d | 451 | 431 | |
+
+The cycles did not follow: +0.2% (0.2) over 24 layouts of the functions.  `cp` was 0.6% (0.2) slower over 72, and -0.3% (0.3) over 40 random placements *within* the evaluation
+loop, which an order of the functions leaves as it is: luck of the placement, not the code.  Of the 25 M that `js` has left against gcc, some 6 are `PyUnicode_New`'s (gcc has a path of its own for
+ASCII, and writes the bit-fields of a new string with one store of a byte; v++ loads, masks and merges them).
+
 Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
 
 Tried and left out:
