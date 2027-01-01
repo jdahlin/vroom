@@ -373,15 +373,9 @@ void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                         sz = 1;
                     } else if (mod == 'w') {
                         sz = 2;
-                    } else if (mod == 'k') {
+                    } else if (mod == 'k' || (mod != 'q' && o->size == 3)) {
                         sz = 4;
-                    } else if (mod == 'q') {
-                        sz = 8;
-                    } else if (o->size > 8 || o->size < 1) {
-                        sz = 8;
-                    } else if (o->size == 3) {
-                        sz = 4;
-                    } else if (o->size > 4) {
+                    } else if (mod == 'q' || o->size > 4 || o->size < 1) {
                         sz = 8;
                     } else {
                         sz = o->size;

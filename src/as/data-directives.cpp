@@ -439,7 +439,6 @@ int string_parse(as::Context *a, const char **pp, const char *e, char *out,
                 c = '\f';
                 break;
             case '"':
-                break;
             case '\\':
                 break;
             case 'x': {

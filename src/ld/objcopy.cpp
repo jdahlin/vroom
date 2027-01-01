@@ -1730,6 +1730,7 @@ static bool nm_coff_symbols(const uint8_t *p, size_t n, bool undef, bool defd,
             uint32_t ch = vbytes_load_u32(h + 36);
 
             if (!memcmp(h, ".idata", 6))
+                // NOLINTNEXTLINE(bugprone-branch-clone): nm's order: a name, then the flags
                 c = 'i';
             else if (ch & ImageScnCntCode)
                 c = 't';

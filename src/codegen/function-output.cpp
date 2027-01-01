@@ -552,13 +552,7 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         common::vtext_char_append(b,
                                   '\n'); /* (COFF: the .def record, no .type) */
     } else {
-        const char *selected_4 = nullptr;
-        if (fn) {
-            selected_4 = "\n\t.type\t";
-        } else {
-            selected_4 = "\n\t.type\t";
-        }
-        common::vtext_string_append(b, selected_4);
+        common::vtext_string_append(b, "\n\t.type\t");
         codegen_symbol_name_append(c, b, s);
         const char *selected_5 = nullptr;
         if (fn) {

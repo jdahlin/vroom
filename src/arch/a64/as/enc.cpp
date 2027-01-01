@@ -772,13 +772,7 @@ static int ext_option(const A64Op *sh, int sf, unsigned *opt, unsigned *amt,
 {
     unsigned o = 0, a = 0;
     if (!sh) {
-        if (rm_w) {
-            o = 2;
-        } else if (sf) {
-            o = 3;
-        } else {
-            o = 2;
-        }
+        o = sf && !rm_w ? 3 : 2;
     } else if (sh->kind != A64oShift)
         return -1;
     else {

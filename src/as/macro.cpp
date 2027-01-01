@@ -664,15 +664,8 @@ int macro_invoke(as::Context *a, as::Macro *m, const char *p, const char *e)
             if (m->params[k].default_value.length &&
                 !(set[k] && args[k].length))
                 args[k] = m->params[k].default_value;
-            else if (m->params[k].is_required && !set[k])
-                return as::error_report(
-                    a,
-                    "missing value for required parameter "
-                    "'%.*s' in macro '%.*s'",
-                    static_cast<int>(m->params[k].name.length),
-                    m->params[k].name.text, static_cast<int>(m->name.length),
-                    m->name.text);
-            else if (m->params[k].is_required && !args[k].length)
+            else if ((m->params[k].is_required && !set[k]) ||
+                     (m->params[k].is_required && !args[k].length))
                 return as::error_report(
                     a,
                     "missing value for required parameter "

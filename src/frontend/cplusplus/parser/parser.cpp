@@ -689,6 +689,7 @@ NodeIndex Parser::unparsed_declaration()
                                  PreprocessingOpOrPunc::RightParenthesis) ||
                      is_operator(before, PreprocessingOpOrPunc::RightBrace));
                 if (after_requires || requires_parameters)
+                    // NOLINTNEXTLINE(bugprone-branch-clone): what { begins, in the order of the tests
                     body = false; /* requirement-body ([expr.prim.req]) */
                 else if (mem_initializers)
                     /* [class.base.init]: mem-initializer-id braced-init-list,
@@ -880,16 +881,15 @@ NodeIndex Parser::unparsed_declaration()
                        after export ([module.interface]) or attributes;
                        namespace X = Y; is an alias and has no body */
                     block_of_declarations = true;
-            } else if (t.kind == TokenKind::Literal &&
-                       t.literal == LiteralKind::StringLiteral &&
-                       position == first + 1 &&
-                       keyword_of(tokens[first]) == StandardKeyword::Extern &&
-                       at(PreprocessingOpOrPunc::LeftBrace, 1)) {
+            } else if ((t.kind == TokenKind::Literal &&
+                        t.literal == LiteralKind::StringLiteral &&
+                        position == first + 1 &&
+                        keyword_of(tokens[first]) == StandardKeyword::Extern &&
+                        at(PreprocessingOpOrPunc::LeftBrace, 1)) ||
+                       /* [module.interface]: export { declaration-seq_opt } */
+                       (position == first && at(StandardKeyword::Export) &&
+                        at(PreprocessingOpOrPunc::LeftBrace, 1))) {
                 /* [dcl.link]: extern string-literal { declaration-seq_opt } */
-                block_of_declarations = true;
-            } else if (position == first && at(StandardKeyword::Export) &&
-                       at(PreprocessingOpOrPunc::LeftBrace, 1)) {
-                /* [module.interface]: export { declaration-seq_opt } */
                 block_of_declarations = true;
             }
         }

@@ -136,7 +136,9 @@ int directive_type(as::Context *a, const char *p, const char *e)
     int ty = 0;
     if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
         ty = obj::SttFunc;
-    else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT"))
+    else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT") ||
+             /* (MC writes STT_COMMON as OBJECT) */
+             as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
         ty = obj::SttObject;
     else if (as::text_equals(t, "notype") || as::text_equals(t, "STT_NOTYPE"))
         ty = obj::SttNotype;
@@ -145,8 +147,6 @@ int directive_type(as::Context *a, const char *p, const char *e)
     else if (as::text_equals(t, "gnu_indirect_function") ||
              as::text_equals(t, "STT_GNU_IFUNC"))
         ty = obj::SttGnuIfunc;
-    else if (as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
-        ty = obj::SttObject; /* MC: STT_COMMON is written as OBJECT */
     else if (as::text_equals(t, "gnu_unique_object")) {
         ty = obj::SttObject;
         obj::elf_bind(a->object, y, 10);

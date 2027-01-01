@@ -3121,13 +3121,8 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             common::buffer_value_append<uint32_t>(&lc, 0);
             common::buffer_value_append<uint32_t>(&lc, os->flags);
             uint32_t selected_2 = 0;
-            if (entry == ctx->stubs_section) {
-                selected_2 = 0;
-            } else if (entry == ctx->got_section) {
+            if (entry == ctx->got_section)
                 selected_2 = ctx->stub_globals.size();
-            } else {
-                selected_2 = 0;
-            }
             common::buffer_value_append<uint32_t>(&lc, selected_2);
             uint32_t selected_3 = 0;
             if (entry == ctx->stubs_section) {

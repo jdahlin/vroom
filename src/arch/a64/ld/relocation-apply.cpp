@@ -467,10 +467,6 @@ void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             vbytes_store_u32(loc, 0xd503201fu);
             break;
         case ld::RAarch64AddAbsLo12Nc:
-            a64_ld_instruction_immediate_store(
-                loc, 0xfffu << 10,
-                static_cast<uint32_t>(t.address & 0xfff) << 10);
-            break;
         case ld::RAarch64Ldst8AbsLo12Nc:
             a64_ld_instruction_immediate_store(
                 loc, 0xfffu << 10,

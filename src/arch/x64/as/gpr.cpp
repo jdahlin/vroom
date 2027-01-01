@@ -905,11 +905,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 uint8_t op = 0;
                 if (m[0] == 'p') {
                     op = 0xb8;
-                } else if (m[0] == 'l') {
-                    op = 0xbd;
-                } else if (m[0] == 't') {
-                    op = 0xbc;
-                } else if (m[2] == 'f') {
+                } else if (m[0] == 't' || m[2] == 'f') {
                     op = 0xbc;
                 } else {
                     op = 0xbd;

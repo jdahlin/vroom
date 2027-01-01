@@ -116,13 +116,7 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         a = a64_vir_operand_float_register(context, 0),
         b = a64_vir_operand_float_register(context, 1),
         c = a64_vir_operand_float_register(context, 2);
-        if (vd == c) {
-            t = vd;
-        } else if (vd == a || vd == b) {
-            t = 31;
-        } else {
-            t = vd;
-        }
+        t = vd != c && (vd == a || vd == b) ? 31 : vd;
         if (t == 31 && (a == 31 || b == 31))
             a64_vir_fail(context, virbuild_failure(
                                       VirbuildFailureVectorFmaWithoutRegister));

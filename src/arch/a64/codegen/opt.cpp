@@ -2474,12 +2474,12 @@ static void flags(CodegenContext *e)
             i->label < nl) {
             uint32_t *w = &ls[i->label];
 
-            if (i->opcode == A64OpAdr || lp[i->label] < k || c == NOCMP)
+            if (i->opcode == A64OpAdr || lp[i->label] < k || c == NOCMP ||
+                (*w != NOCMP - 2 && *w != MIXED &&
+                 memcmp(&in[*w], &in[c], sizeof *i)))
                 *w = MIXED;
             else if (*w == NOCMP - 2)
                 *w = c;
-            else if (*w != MIXED && memcmp(&in[*w], &in[c], sizeof *i))
-                *w = MIXED;
         }
         fall = bk == BrNone || bk == BrCond;
         if (!fall)

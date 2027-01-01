@@ -225,9 +225,7 @@ bool output_line_move(pp::Context *p, uint32_t line, bool req)
         else
             pp::line_marker_write(p, line, "");
         nl = true;
-    } else if (!nl && line - p->output_line == 1)
-        pp::output_newline(p), nl = true;
-    else if (!nl && p->output_column)
+    } else if (!nl && (line - p->output_line == 1 || p->output_column))
         pp::output_newline(p), nl = true;
     if (nl)
         p->output_column = 0, p->directive_on_line = 0;

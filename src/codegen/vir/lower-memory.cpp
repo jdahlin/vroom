@@ -470,9 +470,7 @@ void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l, int size,
         if (size == 8 && e->access_is_pointer) {
             /* (what is added to it is then a ptradd: the passes on addresses look for those) */
             ty = vir::Type::Ptr;
-        } else if (size == 8) {
-            ty = vir::Type::I64;
-        } else if (sgn) {
+        } else if (size == 8 || sgn) {
             ty = vir::Type::I64;
         } else {
             ty = vir::Type::I32;

@@ -4214,9 +4214,7 @@ CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
                   it = fs == 8 ? vir::Type::I64 : vir::Type::I32;
 
         vir::Type selected{};
-        if (fs == 8) {
-            selected = vir::Type::I64;
-        } else if ((fs < 4 || sg)) {
+        if (fs == 8 || fs < 4 || sg) {
             selected = vir::Type::I64;
         } else {
             selected = vir::Type::I32;

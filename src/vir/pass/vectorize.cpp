@@ -1098,6 +1098,7 @@ bool classify_load(State *state, const vir::Insn &in, uint32_t q, Operands &o,
     if (in.flags & vir::VirInsnFlagVol)
         return vectorize_reject(state, "a volatile load");
     if (!info_is_linear(o[0]) || !o[0]->is_exact ||
+        // NOLINTNEXTLINE(bugprone-branch-clone): the last branch is what no other took
         o[0]->has_object == Object::None) {
         r->kind = Kind::Bad;
     } else if (o[0]->kind == Kind::Inv) {
@@ -1328,13 +1329,12 @@ bool insn_classify(State *state, uint32_t q)
         case vir::Op::Trunc:
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (state->halves && o[0]->kind == Kind::Vec)
+            else if ((state->halves && o[0]->kind == Kind::Vec) ||
+                     o[0]->kind == Kind::W32)
                 r.kind = Kind::Vec;
             else if (o[0]->kind == Kind::Lin)
                 r = Info{.kind = Kind::Lin,
                          .step = static_cast<int32_t>(o[0]->step)};
-            else if (o[0]->kind == Kind::W32)
-                r.kind = Kind::Vec;
             else
                 r.kind = Kind::Bad;
             break;
@@ -1367,11 +1367,10 @@ bool insn_classify(State *state, uint32_t q)
                      clamped_sub_match(state, q, &m, &bound) ||
                      (extremum_match(state, q, 8, &extremum) &&
                       info_is_lane(info_get(state, extremum.a)) &&
-                      info_is_lane(info_get(state, extremum.b))))
-                r.kind = Kind::Vec;
-            else if (o[0]->kind == Kind::Mask &&
-                     (in.type == state->ity || in.type == state->fty) &&
-                     info_is_lane(o[1]) && info_is_lane(o[2]))
+                      info_is_lane(info_get(state, extremum.b))) ||
+                     (o[0]->kind == Kind::Mask &&
+                      (in.type == state->ity || in.type == state->fty) &&
+                      info_is_lane(o[1]) && info_is_lane(o[2])))
                 r.kind = Kind::Vec;
             else if (o[0]->kind == Kind::Mask && in.type == vir::Type::I32 &&
                      ((o[1]->kind == Kind::Mask && is_truth(o[2], 0)) ||
@@ -4302,15 +4301,13 @@ bool exit_test_read(State *state, ExitTest *test)
         test->incl = cc == 3;
     else if (c < 0 && (cc == 4 || cc == 5) && !test->ui->is_unsigned)
         test->incl = cc == 5;
-    else if (c > 0 && cc == 6 &&
-             (test->ui->is_unsigned || ut != vir::Type::I32))
+    else if ((c > 0 && cc == 6 &&
+              (test->ui->is_unsigned || ut != vir::Type::I32)) ||
+             (c < 0 && cc == 8 && ut != vir::Type::I32) ||
+             /* != : the span must also be a multiple of the step */
+             (cc == 1 && power_of_two &&
+              (c > 0 || !test->ui->is_unsigned || test->counts_to_zero)))
         test->incl = false;
-    else if (c < 0 && cc == 8 && ut != vir::Type::I32)
-        test->incl = false;
-    else if (cc == 1 && power_of_two &&
-             (c > 0 || !test->ui->is_unsigned || test->counts_to_zero))
-        test->incl =
-            false; /* != : the span must also be a multiple of the step */
     else
         return vectorize_reject(state,
                                 "an exit test that is not <, <=, >, >=, != "

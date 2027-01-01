@@ -192,12 +192,11 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                         if (!depth)
                             break;
                         depth--;
-                    } else if (kd == lex::LexTokenComma && !depth &&
-                               stop_comma) {
-                        break;
-                    } else if (file &&
-                               (v->flags & lex::LexTokenFlagLineStart) &&
-                               kd == lex::LexTokenHash) {
+                    } else if ((kd == lex::LexTokenComma && !depth &&
+                                stop_comma) ||
+                               (file &&
+                                (v->flags & lex::LexTokenFlagLineStart) &&
+                                kd == lex::LexTokenHash)) {
                         break;
                     }
                     if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX)

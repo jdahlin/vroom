@@ -3928,6 +3928,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
     if (direct_sym) {
         uint32_t s = direct_sym;
 
+        // NOLINTNEXTLINE(bugprone-branch-clone): the ways to make a call, in the order they are tried
         if (musttail) {
             /* the call itself: nothing folded, inlined or replaced */
             codegen_reference_note(e,
@@ -4000,13 +4001,14 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
             ref = reference_make(
                 CodegenReferenceName,
                 static_cast<uint32_t>(bi)); /* a library function by name */
-        } else if (codegen_memory_function_kind(e, s, static_cast<int>(x->c)) !=
-                       cc::LibraryKind::Other &&
-                   walk_memory_call_inline_t<Target>(
-                       e, n,
-                       codegen_memory_function_kind(e, s,
-                                                    static_cast<int>(x->c)),
-                       &mv)) {
+        } else if (
+            codegen_memory_function_kind(e, s, static_cast<int>(x->c)) !=
+                cc::LibraryKind::Other &&
+            walk_memory_call_inline_t<Target>(
+                e, n,
+                codegen_memory_function_kind(e, s, static_cast<int>(x->c)),
+                // NOLINTNEXTLINE(bugprone-branch-clone): the order they are tried
+                &mv)) {
             if (args != argbuf.data())
                 free(args);
             return mv;

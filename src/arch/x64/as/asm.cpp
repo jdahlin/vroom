@@ -843,13 +843,9 @@ int x64_emit(as::Context *a, as::XForm *f)
                     disp8 = disp / f->tuple;
                 }
             }
-            if (dsym) {
-                md = 2;
-            } else if (base < 0) {
+            if (!dsym && (base < 0 || (disp == 0 && (base & 7) != 5))) {
                 md = 0;
-            } else if (disp == 0 && (base & 7) != 5) {
-                md = 0;
-            } else if (as::fits8(disp8)) {
+            } else if (!dsym && as::fits8(disp8)) {
                 md = 1;
             } else {
                 md = 2;

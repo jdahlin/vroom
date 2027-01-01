@@ -2108,12 +2108,7 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
         else if (option == OptEquiv || option == OptEquivDump ||
                  option == OptRun)
             return virtest_interpret(argc, argv, i);
-        else if (argv[i][0] == '-' && argv[i][1]) {
-            fprintf(virtest_err,
-                    "usage: virtest [--no-verify] [--bless] [--passes "
-                    "A,B,...] FILE\n");
-            return 2;
-        } else if (path) {
+        else if ((argv[i][0] == '-' && argv[i][1]) || path) {
             fprintf(virtest_err,
                     "usage: virtest [--no-verify] [--bless] [--passes "
                     "A,B,...] FILE\n");

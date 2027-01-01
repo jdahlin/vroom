@@ -36,7 +36,6 @@ static unsigned x64_copy_fields(const Record *i)
         return 0;
     }
     case X64OpLdx:
-        return (1u << 1) | (1u << 3);
     case X64OpTestm:
         return (1u << 1) | (1u << 3);
     case X64OpStx:

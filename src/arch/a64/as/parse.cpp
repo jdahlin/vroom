@@ -795,8 +795,10 @@ int a64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
                 op->idx = static_cast<uint8_t>(ix);
                 op->hasidx = 1;
             }
-        } else if (as::char_class[static_cast<uint8_t>(c)] &
-                   as::AsCharOperandStart) { /* # : ( - + ~ digit */
+        } else if (
+            as::char_class[static_cast<uint8_t>(c)] &
+            // NOLINTNEXTLINE(bugprone-branch-clone): the order they are tried
+            as::AsCharOperandStart) { /* # : ( - + ~ digit */
             if (parse_imm(a, &p, e, op))
                 return -1;
         } else if (as::char_is_identifier_start(

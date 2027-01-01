@@ -4307,8 +4307,6 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     case as::Narrow:
     case as::NarrowFrom:
     case as::Compress:
-        wide = rm;
-        break;
     case as::VectorStore:
         wide = rm;
         break;

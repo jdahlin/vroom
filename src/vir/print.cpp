@@ -348,6 +348,7 @@ static void print_value_append(vir::PrintState *p, uint32_t v, bool typed)
 {
     const vir::Function *f = p->function;
 
+    // NOLINTNEXTLINE(bugprone-branch-clone): v is an index only after the first test
     if (v >= f->insn_count) {
         vir::print_append_format(p, "v?%u", v);
     } else if (vir::opcode_is_constant(f->insns[v].op)) {

@@ -1249,9 +1249,7 @@ static void debug_abbrev_section_write(const DebugWriter *w, common::Buffer *b)
 
             if (form == DebugFormLength)
                 form = dwarf::DW_FORM_data4;
-            else if (form == DebugFormEnd)
-                form = dwarf::DW_FORM_addr;
-            else if (form == DebugFormRow)
+            else if (form == DebugFormEnd || form == DebugFormRow)
                 form = dwarf::DW_FORM_addr;
             else if (form == DebugFormMember || form == DebugFormAbstract)
                 form = dwarf::DW_FORM_ref4;
