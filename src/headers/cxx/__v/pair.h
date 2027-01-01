@@ -8,6 +8,9 @@ namespace std
 inline namespace __v1
 {
 
+// (for a map's element: the key, and the arguments of what it maps to)
+struct __key_then {};
+
 template <class _T1, class _T2> struct pair {
     using first_type = _T1;
     using second_type = _T2;
@@ -73,6 +76,12 @@ template <class _T1, class _T2> struct pair {
             __is_nothrow_constructible(_T2, _U2 &&))
         : first(static_cast<_U1 &&>(__p.first)),
           second(static_cast<_U2 &&>(__p.second))
+    {
+    }
+    template <class _Key, class... _Args>
+    constexpr pair(__key_then, _Key &&__k, _Args &&...__args)
+        : first(static_cast<_Key &&>(__k)),
+          second(static_cast<_Args &&>(__args)...)
     {
     }
     // (defined in __v/tuple.h: a program that calls it has tuples)
