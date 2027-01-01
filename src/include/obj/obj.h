@@ -43,42 +43,20 @@ namespace obj
 {
 
 /* ELF constants used by callers */
-enum {
-    ShtProgbits = 1,
-    ShtSymtab = 2,
-    ShtStrtab = 3,
-    ShtRela = 4,
-    ShtNote = 7,
-    ShtNobits = 8,
-    ShtInitArray = 14,
-    ShtFiniArray = 15,
-    ShtPreinitArray = 16,
-    ShtX8664Unwind = 0x70000001,
-    ShtGroup = 17,
-};
-enum : uint32_t {
-    ShfWrite = 1,
-    ShfAlloc = 2,
-    ShfExecinstr = 4,
-    ShfMerge = 0x10,
-    ShfStrings = 0x20,
-    ShfInfoLink = 0x40,
-    ShfLinkOrder = 0x80,
-    ShfGroup = 0x200,
-    ShfTls = 0x400,
-    ShfExclude = 0x80000000u,
-};
-enum { StbLocal = 0, StbGlobal = 1, StbWeak = 2 };
-enum {
-    SttNotype = 0,
-    SttObject = 1,
-    SttFunc = 2,
-    SttSection = 3,
-    SttFile = 4,
-    SttTls = 6,
-    SttGnuIfunc = 10
-};
-enum { StvDefault = 0, StvInternal = 1, StvHidden = 2, StvProtected = 3 };
+inline constexpr int ShtProgbits = 1, ShtSymtab = 2, ShtStrtab = 3, ShtRela = 4,
+                     ShtNote = 7, ShtNobits = 8, ShtInitArray = 14,
+                     ShtFiniArray = 15, ShtPreinitArray = 16,
+                     ShtX8664Unwind = 0x70000001, ShtGroup = 17;
+inline constexpr uint32_t ShfWrite = 1, ShfAlloc = 2, ShfExecinstr = 4,
+                          ShfMerge = 0x10, ShfStrings = 0x20,
+                          ShfInfoLink = 0x40, ShfLinkOrder = 0x80,
+                          ShfGroup = 0x200, ShfTls = 0x400,
+                          ShfExclude = 0x80000000u;
+inline constexpr int StbLocal = 0, StbGlobal = 1, StbWeak = 2;
+inline constexpr int SttNotype = 0, SttObject = 1, SttFunc = 2, SttSection = 3,
+                     SttFile = 4, SttTls = 6, SttGnuIfunc = 10;
+inline constexpr int StvDefault = 0, StvInternal = 1, StvHidden = 2,
+                     StvProtected = 3;
 
 } // namespace obj
 #include "arch/a64/reloc.h"
@@ -165,16 +143,11 @@ struct ElfSym {
     bool no_dead_strip; /* Mach-O .no_dead_strip: the linker keeps it */
 };
 
-enum { /* ElfSym.flags */
-       EsymDefined = 1,
-       EsymAbs = 2,
-       EsymTemp = 4,
-       EsymUsed = 8,
-       EsymSection = 16,
-       EsymBindset = 32,
-       EsymSizeExpr = 64,
-       EsymNosymtab = 128, /* never written (e.g. .set temporaries) */
-};
+inline constexpr int /* ElfSym.flags */
+    EsymDefined = 1,
+    EsymAbs = 2, EsymTemp = 4, EsymUsed = 8, EsymSection = 16, EsymBindset = 32,
+    EsymSizeExpr = 64,
+    EsymNosymtab = 128; /* never written (e.g. .set temporaries) */
 
 struct ElfVal {
     uint32_t add, sub;
@@ -222,7 +195,7 @@ struct ElfObj {
 
 obj::ElfObj *elf_new();
 void elf_reset(obj::ElfObj *o);
-enum { EmX8664 = 62, EmAarch64 = 183 };
+inline constexpr int EmX8664 = 62, EmAarch64 = 183;
 inline void elf_set_machine(obj::ElfObj *o, int m)
 {
     o->machine = static_cast<uint16_t>(m);
@@ -230,7 +203,7 @@ inline void elf_set_machine(obj::ElfObj *o, int m)
 /* The file format the object is written in.  OBJ_COFF (Windows, x64 and arm64): elf_finish,
  * elf_emit and elf_write_file write a COFF object (platform/win/coff.cpp) and the model's sections and
  * symbols carry COFF meanings, see "COFF" below. */
-enum { ObjElf = 0, ObjCoff = 1, ObjMachO = 2 };
+inline constexpr int ObjElf = 0, ObjCoff = 1, ObjMachO = 2;
 inline void set_format(obj::ElfObj *o, int f)
 {
     o->format = static_cast<uint8_t>(f);
@@ -440,29 +413,19 @@ void macho_emit(obj::ElfObj *o, uint8_t *b);
  */
 size_t coff_finish(obj::ElfObj *o);
 void coff_emit(obj::ElfObj *o, uint8_t *b);
-enum : uint32_t { /* IMAGE_SCN_* characteristics used by callers */
-                  CoffScnCode = 0x20,
-                  CoffScnInitData = 0x40,
-                  CoffScnUninitData = 0x80,
-                  CoffScnLnkInfo = 0x200,
-                  CoffScnLnkRemove = 0x800,
-                  CoffScnLnkComdat = 0x1000,
-                  CoffScnDiscardable = 0x2000000,
-                  CoffScnShared = 0x10000000,
-                  CoffScnExecute = 0x20000000,
-                  CoffScnRead = 0x40000000,
-                  CoffScnWrite = 0x80000000u,
-};
-enum {
-    CoffSelectNoduplicates = 1,
-    CoffSelectAny,
-    CoffSelectSameSize,
-    CoffSelectExactMatch,
-    CoffSelectAssociative,
-    CoffSelectLargest,
-    CoffSelectNewest
-};
-enum { CoffClassExternal = 2, CoffClassStatic = 3, CoffTypeFunction = 0x20 };
+inline constexpr uint32_t /* IMAGE_SCN_* characteristics used by callers */
+    CoffScnCode = 0x20,
+    CoffScnInitData = 0x40, CoffScnUninitData = 0x80, CoffScnLnkInfo = 0x200,
+    CoffScnLnkRemove = 0x800, CoffScnLnkComdat = 0x1000,
+    CoffScnDiscardable = 0x2000000, CoffScnShared = 0x10000000,
+    CoffScnExecute = 0x20000000, CoffScnRead = 0x40000000,
+    CoffScnWrite = 0x80000000u;
+inline constexpr int CoffSelectNoduplicates = 1, CoffSelectAny = 2,
+                     CoffSelectSameSize = 3, CoffSelectExactMatch = 4,
+                     CoffSelectAssociative = 5, CoffSelectLargest = 6,
+                     CoffSelectNewest = 7;
+inline constexpr int CoffClassExternal = 2, CoffClassStatic = 3,
+                     CoffTypeFunction = 0x20;
 /* the section (name, COMDAT symbol); created with characteristics and selection when new */
 uint32_t coff_section(obj::ElfObj *o, const char *name, uint32_t len,
                       uint32_t characteristics, uint32_t comdat_sym,

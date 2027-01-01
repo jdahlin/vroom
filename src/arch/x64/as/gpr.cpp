@@ -689,7 +689,7 @@ int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o, int nops)
         return x64_operands_refused(a);
     if (op == as::X64oMov)
         return x64_mov(a, size, o);
-    return as::x64_alu(a, op, size, o, 2);
+    return as::x64_alu(a, static_cast<int>(op), size, o, 2);
 }
 
 int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
@@ -1062,7 +1062,8 @@ static bool x64_numeric_modrm(as::Context *a, as::X64Op op, int size,
     uint8_t opcode = 0;
     bool escape = false;
     if (op <= as::X64oCmp)
-        opcode = op * 8 + 2 * load + (size != 1);
+        opcode = static_cast<uint8_t>(static_cast<int>(op) * 8 + 2 * load +
+                                      (size != 1));
     else if (op == as::X64oMov)
         opcode = 0x88 + 2 * load + (size != 1);
     else if (op == as::X64oTest)
@@ -1163,7 +1164,7 @@ int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o)
     if (x64_numeric_modrm(a, op, size, o))
         return 0;
     if (op <= as::X64oCmp)
-        return as::x64_alu(a, op, size, o, 2);
+        return as::x64_alu(a, static_cast<int>(op), size, o, 2);
     if (op == as::X64oTest && o[0].kind == as::XkImm)
         return x64_test_immediate(a, size, &o[0], &o[1]);
     if (op == as::X64oTest)
@@ -1231,12 +1232,13 @@ int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
 /* ---- BMI1, BMI2 (VEX on general registers), ADX and MOVBE ---- */
 
 /* How a VEX instruction's AT&T operands fill ModRM and VEX.vvvv. */
-enum X64BmiForm {
+enum class X64BmiForm : uint8_t {
     X64BmiSources,   /* r/m, vvvv, reg (andn, mulx, pdep, pext) */
     X64BmiCount,     /* vvvv, r/m, reg (bzhi, bextr, shlx, shrx, sarx) */
     X64BmiGroup,     /* r/m, vvvv; the digit in ModRM.reg (blsi ...) */
     X64BmiImmediate, /* imm8, r/m, reg (rorx) */
 };
+using enum X64BmiForm;
 
 struct X64Bmi {
     const char *name;

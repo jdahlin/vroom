@@ -48,57 +48,28 @@
 namespace obj
 {
 
-enum {
-    Arm64RelocUnsigned,
-    Arm64RelocSubtractor,
-    Arm64RelocBranch26,
-    Arm64RelocPage21,
-    Arm64RelocPageoff12,
-    Arm64RelocGotLoadPage21,
-    Arm64RelocGotLoadPageoff12,
-    Arm64RelocPointerToGot,
-    Arm64RelocTlvpLoadPage21,
-    Arm64RelocTlvpLoadPageoff12,
-    Arm64RelocAddend,
-};
+static constexpr int Arm64RelocUnsigned = 0, Arm64RelocSubtractor = 1,
+                     Arm64RelocBranch26 = 2, Arm64RelocPage21 = 3,
+                     Arm64RelocPageoff12 = 4, Arm64RelocGotLoadPage21 = 5,
+                     Arm64RelocGotLoadPageoff12 = 6, Arm64RelocPointerToGot = 7,
+                     Arm64RelocTlvpLoadPage21 = 8,
+                     Arm64RelocTlvpLoadPageoff12 = 9, Arm64RelocAddend = 10;
 
-enum {
-    SRegular = 0,
-    SZerofill = 1,
-    SCstringLiterals = 2,
-    SModInitFuncPointers = 9,
-    SThreadLocalRegular = 0x11,
-    SThreadLocalZerofill = 0x12,
-    SThreadLocalVariables = 0x13,
-    SAttrPureInstructions = 0x80000000u,
-    SAttrSomeInstructions = 0x400,
-};
+static constexpr uint32_t SRegular = 0, SZerofill = 1, SModInitFuncPointers = 9,
+                          SThreadLocalRegular = 0x11,
+                          SThreadLocalZerofill = 0x12,
+                          SThreadLocalVariables = 0x13,
+                          SAttrPureInstructions = 0x80000000u,
+                          SAttrSomeInstructions = 0x400;
 
-enum {
-    NExt = 1,
-    NAbs = 2,
-    NSect = 0xe,
-    NPext = 0x10,
-    NNoDeadStrip = 0x20,
-    NWeakRef = 0x40,
-    NWeakDef = 0x80,
-    MhSubsectionsViaSymbols = 0x2000,
-};
+static constexpr int NExt = 1, NAbs = 2, NSect = 0xe, NPext = 0x10,
+                     NNoDeadStrip = 0x20, NWeakRef = 0x40, NWeakDef = 0x80,
+                     MhSubsectionsViaSymbols = 0x2000;
 
 /* the output sections; M_USER.. are section("seg,sect,...") names */
-enum {
-    MText = 0,
-    MConst = 1,
-    MDconst = 2,
-    MData = 3,
-    MTlv = 4,
-    MTdata = 5,
-    MInit = 6,
-    MBss = 7,
-    MTbss = 8,
-    MUser = 9,
-    MnCount = obj::MUser + 32
-};
+static constexpr int MText = 0, MConst = 1, MDconst = 2, MData = 3, MTlv = 4,
+                     MTdata = 5, MInit = 6, MBss = 7, MTbss = 8, MUser = 9,
+                     MnCount = obj::MUser + 32;
 struct MachoSectionKind {
     const char *seg, *sect;
     uint32_t flags;

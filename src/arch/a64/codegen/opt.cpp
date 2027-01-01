@@ -59,21 +59,9 @@ static bool calls_preserve_none(const A64Record *i)
 static constexpr auto DELETED = 0xff;
 
 /* operand roles */
-enum {
-    RdR = 1,
-    RnR = 2,
-    RmR = 4,
-    RaR = 8,
-    RdW = 16,
-    RaW = 32,
-    RnW = 64,
-    OpAll = 128,
-    OpCall = 256,
-    OpAsm = 512,
-    OpRet = 2048,
-    OpTlv = 4096,
-    OpTail = 8192
-};
+static constexpr int RdR = 1, RnR = 2, RmR = 4, RaR = 8, RdW = 16, RaW = 32,
+                     RnW = 64, OpAll = 128, OpCall = 256, OpAsm = 512,
+                     OpRet = 2048, OpTlv = 4096, OpTail = 8192;
 #define OP_SLOW                                                                \
     (OpAll | OpCall | OpAsm | OpRet | OpTlv |                                  \
      OpTail) /* reads()/writes() beyond the operand fields */
@@ -82,7 +70,8 @@ enum {
 static thread_local const char *rawp;
 static thread_local RecordRegisterMask retreads;
 /* control */
-enum { BrNone, BrUncond, BrCond, BrEnd, BrIndirect };
+static constexpr int BrNone = 0, BrUncond = 1, BrCond = 2, BrEnd = 3,
+                     BrIndirect = 4;
 
 static unsigned roles_sw(const A64Record *i)
 {
@@ -202,7 +191,7 @@ static unsigned roles_sw(const A64Record *i)
 }
 
 /* roles and control by opcode, from the switches above; OP_VAR: depends on more than the opcode */
-enum { OpVar = 1024 };
+static constexpr int OpVar = 1024;
 static std::array<uint16_t, 256> rt;
 static std::array<uint8_t, 256> bt;
 static std::array<uint8_t, 256>
@@ -1475,7 +1464,7 @@ bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
  * register is read by nothing else up to the reader k and is dead after it, and no
  * record between writes what d read.
  */
-enum { FdNone, FdLsl, FdLsr, FdAsr, FdExt };
+static constexpr int FdNone = 0, FdLsl = 1, FdLsr = 2, FdAsr = 3, FdExt = 4;
 struct Fdef {
     int kind, src, sh, opt, bits;
 }; /* FD_EXT: option (0-7), then << sh; bits: field */

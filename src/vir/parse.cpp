@@ -76,22 +76,13 @@ static void parse_names_free(vir::ParseNames *m)
 
 /* ---------------- tokens ---------------- */
 
-enum {
-    VirParseTokenEof,
-    VirParseTokenNl,
-    VirParseTokenId,
-    VirParseTokenInt,
-    VirParseTokenFlt,
-    VirParseTokenStr,
-    VirParseTokenSym,
-    VirParseTokenSlot,
-    VirParseTokenAsm,
-    VirParseTokenSig,
-    VirParseTokenPunct,
-    VirParseTokenArrow,
-    VirParseTokenDots,
-    VirParseTokenDotdot
-};
+static constexpr int VirParseTokenEof = 0, VirParseTokenNl = 1,
+                     VirParseTokenId = 2, VirParseTokenInt = 3,
+                     VirParseTokenFlt = 4, VirParseTokenStr = 5,
+                     VirParseTokenSym = 6, VirParseTokenSlot = 7,
+                     VirParseTokenAsm = 8, VirParseTokenSig = 9,
+                     VirParseTokenPunct = 10, VirParseTokenArrow = 11,
+                     VirParseTokenDots = 12, VirParseTokenDotdot = 13;
 
 struct ParseToken {
     uint8_t kind, character;
@@ -101,15 +92,10 @@ struct ParseToken {
 };
 
 /* a pop: an operand as written; resolved when the function is complete */
-enum {
-    VirParseOperandKindName,
-    VirParseOperandKindInt,
-    VirParseOperandKindFlt,
-    VirParseOperandKindBits,
-    VirParseOperandKindSym,
-    VirParseOperandKindSlot,
-    VirParseOperandKindLabel
-};
+static constexpr int VirParseOperandKindName = 0, VirParseOperandKindInt = 1,
+                     VirParseOperandKindFlt = 2, VirParseOperandKindBits = 3,
+                     VirParseOperandKindSym = 4, VirParseOperandKindSlot = 5,
+                     VirParseOperandKindLabel = 6;
 struct ParseOperandRecord {
     uint8_t kind, is_negative;
     vir::Type type; /* the `:type` suffix, Type::Void none */
@@ -120,12 +106,10 @@ struct ParseOperandRecord {
     int64_t addend; /* addend of a symbol or slot */
 };
 
-enum { VirParseFixupVal, VirParseFixupBlk };
-enum {
-    VirParseListModePos,
-    VirParseListModeList,
-    VirParseListModeBr
-}; /* how the wanted type of a value is known */
+static constexpr int VirParseFixupVal = 0, VirParseFixupBlk = 1;
+static constexpr int VirParseListModePos = 0, VirParseListModeList = 1,
+                     VirParseListModeBr =
+                         2; /* how the wanted type of a value is known */
 struct ParseFixup {
     uint8_t kind, mode,
         field;          /* fld: 0..2 an instruction field, 3 an extra word */

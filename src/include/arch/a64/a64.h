@@ -17,149 +17,61 @@
 #include "obj/obj.h"
 
 /* ---- registers ---- */
-enum {
-    A64X,
-    A64W,
-    A64V,
-    A64Q,
-    A64D,
-    A64S,
-    A64H,
-    A64B,
-    A64Z,
-    A64P
-}; /* A64Op.cls (Z/P: SVE) */
+inline constexpr int A64X = 0, A64W = 1, A64V = 2, A64Q = 3, A64D = 4, A64S = 5,
+                     A64H = 6, A64B = 7, A64Z = 8,
+                     A64P = 9;     /* A64Op.cls (Z/P: SVE) */
 inline constexpr auto A64_ZR = 31; /* xzr/wzr (A64Op.sp == 0) */
 inline constexpr auto A64_SP = 31; /* sp/wsp  (A64Op.sp == 1) */
 
 /* vector arrangements (A64Op.arr): size + Q */
-enum {
-    A64ArrNone,
-    A648b,
-    A6416b,
-    A644h,
-    A648h,
-    A642s,
-    A644s,
-    A641d,
-    A642d,
-    A641q,
-    A64Elb,
-    A64Elh,
-    A64Els,
-    A64Eld,
-    A64Elq, /* element only: .b .h .s .d .q */
-    A64El4b,
-    A64El2h /* four bytes or two halfwords as an element; .2h also a quarter of a register */
-};
+inline constexpr int
+    A64ArrNone = 0,
+    A648b = 1, A6416b = 2, A644h = 3, A648h = 4, A642s = 5, A644s = 6,
+    A641d = 7, A642d = 8, A641q = 9, A64Elb = 10, A64Elh = 11, A64Els = 12,
+    A64Eld = 13, A64Elq = 14, /* element only: .b .h .s .d .q */
+    A64El4b = 15,
+    A64El2h =
+        16; /* four bytes or two halfwords as an element; .2h also a quarter of a register */
 
 /* shifts / extends (A64Op.shift) */
-enum {
-    A64Lsl,
-    A64Lsr,
-    A64Asr,
-    A64Ror,
-    A64Msl,
-    A64Uxtb,
-    A64Uxth,
-    A64Uxtw,
-    A64Uxtx,
-    A64Sxtb,
-    A64Sxth,
-    A64Sxtw,
-    A64Sxtx,
-    A64Mul /* SVE: mul #imm */
-};
+inline constexpr int A64Lsl = 0, A64Lsr = 1, A64Asr = 2, A64Ror = 3, A64Msl = 4,
+                     A64Uxtb = 5, A64Uxth = 6, A64Uxtw = 7, A64Uxtx = 8,
+                     A64Sxtb = 9, A64Sxth = 10, A64Sxtw = 11, A64Sxtx = 12,
+                     A64Mul = 13; /* SVE: mul #imm */
 
 /* condition codes */
-enum {
-    A64Eq,
-    A64Ne,
-    A64Hs,
-    A64Lo,
-    A64Mi,
-    A64Pl,
-    A64Vs,
-    A64Vc,
-    A64Hi,
-    A64Ls,
-    A64Ge,
-    A64Lt,
-    A64Gt,
-    A64Le,
-    A64Al,
-    A64Nv
-};
+inline constexpr int A64Eq = 0, A64Ne = 1, A64Hs = 2, A64Lo = 3, A64Mi = 4,
+                     A64Pl = 5, A64Vs = 6, A64Vc = 7, A64Hi = 8, A64Ls = 9,
+                     A64Ge = 10, A64Lt = 11, A64Gt = 12, A64Le = 13, A64Al = 14,
+                     A64Nv = 15;
 
 /* relocation-operator modifiers (A64Op.mod) */
-enum {
-    A64ModNone,
-    A64ModLo12,
-    A64ModPgHi21,
-    A64ModPgHi21Nc,
-    A64ModAbsG0,
-    A64ModAbsG0Nc,
-    A64ModAbsG1,
-    A64ModAbsG1Nc,
-    A64ModAbsG2,
-    A64ModAbsG2Nc,
-    A64ModAbsG3,
-    A64ModGot,
-    A64ModGotLo12,
-    A64ModAbsG0S,
-    A64ModAbsG1S,
-    A64ModAbsG2S,
+inline constexpr int
+    A64ModNone = 0,
+    A64ModLo12 = 1, A64ModPgHi21 = 2, A64ModPgHi21Nc = 3, A64ModAbsG0 = 4,
+    A64ModAbsG0Nc = 5, A64ModAbsG1 = 6, A64ModAbsG1Nc = 7, A64ModAbsG2 = 8,
+    A64ModAbsG2Nc = 9, A64ModAbsG3 = 10, A64ModGot = 11, A64ModGotLo12 = 12,
+    A64ModAbsG0S = 13, A64ModAbsG1S = 14, A64ModAbsG2S = 15,
     /* TLS and pc-relative operators */
-    A64ModTlsdesc,
-    A64ModTlsdescLo12,
-    A64ModGottprel,
-    A64ModGottprelLo12Nc,
-    A64ModGottprelG1,
-    A64ModGottprelG0Nc,
-    A64ModTprelG2,
-    A64ModTprelG1,
-    A64ModTprelG1Nc,
-    A64ModTprelG0,
-    A64ModTprelG0Nc,
-    A64ModTprelHi12,
-    A64ModTprelLo12,
-    A64ModTprelLo12Nc,
-    A64ModDtprelG2,
-    A64ModDtprelG1,
-    A64ModDtprelG1Nc,
-    A64ModDtprelG0,
-    A64ModDtprelG0Nc,
-    A64ModDtprelHi12,
-    A64ModDtprelLo12,
-    A64ModDtprelLo12Nc,
-    A64ModPrelG3,
-    A64ModPrelG2,
-    A64ModPrelG2Nc,
-    A64ModPrelG1,
-    A64ModPrelG1Nc,
-    A64ModPrelG0,
-    A64ModPrelG0Nc,
+    A64ModTlsdesc = 16, A64ModTlsdescLo12 = 17, A64ModGottprel = 18,
+    A64ModGottprelLo12Nc = 19, A64ModGottprelG1 = 20, A64ModGottprelG0Nc = 21,
+    A64ModTprelG2 = 22, A64ModTprelG1 = 23, A64ModTprelG1Nc = 24,
+    A64ModTprelG0 = 25, A64ModTprelG0Nc = 26, A64ModTprelHi12 = 27,
+    A64ModTprelLo12 = 28, A64ModTprelLo12Nc = 29, A64ModDtprelG2 = 30,
+    A64ModDtprelG1 = 31, A64ModDtprelG1Nc = 32, A64ModDtprelG0 = 33,
+    A64ModDtprelG0Nc = 34, A64ModDtprelHi12 = 35, A64ModDtprelLo12 = 36,
+    A64ModDtprelLo12Nc = 37, A64ModPrelG3 = 38, A64ModPrelG2 = 39,
+    A64ModPrelG2Nc = 40, A64ModPrelG1 = 41, A64ModPrelG1Nc = 42,
+    A64ModPrelG0 = 43, A64ModPrelG0Nc = 44,
     /* Mach-O x@TLVPPAGE / x@TLVPPAGEOFF (macho_dialect_translate spells them :vcc_tlvp:) */
-    A64ModTlvp,
-    A64ModTlvpLo12,
-    A64ModCount
-};
+    A64ModTlvp = 45, A64ModTlvpLo12 = 46, A64ModCount = 47;
 
 /* ---- parsed operand ---- */
-enum {
-    A64oNone,
-    A64oReg,
-    A64oVreg,
-    A64oVelem,
-    A64oList,
-    A64oImm,
-    A64oMem,
-    A64oShift,
-    A64oCond,
-    A64oName,
-    A64oFimm,
-};
-enum { A64mOff, A64mPre, A64mPost, A64mReg }; /* A64Op.mode */
+inline constexpr int A64oNone = 0, A64oReg = 1, A64oVreg = 2, A64oVelem = 3,
+                     A64oList = 4, A64oImm = 5, A64oMem = 6, A64oShift = 7,
+                     A64oCond = 8, A64oName = 9, A64oFimm = 10;
+inline constexpr int A64mOff = 0, A64mPre = 1, A64mPost = 2,
+                     A64mReg = 3; /* A64Op.mode */
 
 struct A64Op {
     uint8_t kind;

@@ -29,13 +29,13 @@
 namespace pp
 {
 
-enum {
+inline constexpr int
     PpTokenKindDirectiveLine = lex::
         LexTokenKindCount, /* a line to pass through: s = "pragma ...", "ident ..." */
-    PpTokenKindEmbedRun, /* #embed's bytes, s[0, len): embed_runs() */
-};
+    PpTokenKindEmbedRun = PpTokenKindDirectiveLine +
+                          1; /* #embed's bytes, s[0, len): embed_runs() */
 
-enum {
+inline constexpr int
     /* a PpTokenKindDirectiveLine whose text is the source's own, at loc (the
        bit of LexTokenFlagRawString, which a line has no use for) */
     PpTokenFlagSourceText = 8,
@@ -43,8 +43,7 @@ enum {
     PpTokenFlagNoPaste = 32,   /* a ## that came from an argument */
     PpTokenFlagFromMacro = 64, /* from a macro expansion (diagnostics) */
     PpTokenFlagEmbedEnd =
-        128, /* #embed's last byte: -E prints a space after it (clang) */
-};
+        128; /* #embed's last byte: -E prints a space after it (clang) */
 
 struct Ptok {
     const char *s; /* spelling; raw (with splices) if LEX_TOKEN_FLAG_SPLICED */
@@ -157,15 +156,8 @@ inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
             .universal_names = !o->no_universal_names};
 }
 
-enum {
-    PpLinuxAarch64,
-    PpDarwin,
-    PpLinuxX8664,
-    PpWin64,
-    PpWasm32,
-    PpWasm64,
-    PpWinArm64
-};
+inline constexpr int PpLinuxAarch64 = 0, PpDarwin = 1, PpLinuxX8664 = 2,
+                     PpWin64 = 3, PpWasm32 = 4, PpWasm64 = 5, PpWinArm64 = 6;
 /* WebAssembly, either width (wasm32 is ILP32, wasm64 LP64; doc/PLAN-wasm.md) */
 constexpr bool target_is_wasm(int target)
 {

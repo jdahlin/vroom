@@ -23,7 +23,7 @@ static inline uint32_t rd32(const uint8_t *p)
 static std::array<const uint32_t, 8> b3_iv = {
     0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
     0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19};
-enum { ChunkStart = 1, ChunkEnd = 2, Parent = 4, Root = 8 };
+static constexpr int ChunkStart = 1, ChunkEnd = 2, Parent = 4, Root = 8;
 
 static inline uint32_t rotr32(uint32_t x, int r)
 {

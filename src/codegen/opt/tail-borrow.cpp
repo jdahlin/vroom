@@ -24,7 +24,7 @@ extern "C++" {
 namespace codegen
 {
 
-enum { EmBorrowDepthMax = 8 };
+static constexpr int EmBorrowDepthMax = 8;
 
 struct EmBorrow {
     cc::Unit *c;

@@ -3,6 +3,7 @@
 module;
 
 #include <array>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -268,7 +269,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
              {X64OpShr, "shr"},
              {X64OpSar, "sar"}});
     for (const Record *i = in; i != end; i++) {
-        int sz = i->size, count = 2, op = -1;
+        int sz = i->size, count = 2;
+        std::optional<as::X64Op> op;
         const char *mn = nullptr;
         char name[24];
         as::XOp o[3];
@@ -653,15 +655,14 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
         }
         if (count >= 2 && dst >= 0)
             x64_encode_register(&o[1], dst, dst_size);
-        if (op >= 0) {
+        if (op) {
             int size_2 = 0;
             if (sz) {
                 size_2 = sz;
             } else {
                 size_2 = static_cast<int>(o[1].size);
             }
-            if (as::x64_op(context->assembler, static_cast<as::X64Op>(op),
-                           size_2, o))
+            if (as::x64_op(context->assembler, *op, size_2, o))
                 return -1;
         } else if (x64_encode_instruction(context, mn, sz, o, count))
             return -1;
