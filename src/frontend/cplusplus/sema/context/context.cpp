@@ -924,7 +924,8 @@ void Context::tell_end(uint32_t number) const
         for (auto outer = region.enclosing(); outer; outer = outer->enclosing())
             found_in(*outer, by, true, known, hidden);
     aside(false);
-    if (!hidden.empty())
+    /* (a body analysed later than it is written asks whether there is any) */
+    if (!hidden.empty() || waiting_body)
         (*storage.watch)
             .ends(number, {.first = at.data(), .count = at.size()},
                   {.first = hidden.data(), .count = hidden.size()});

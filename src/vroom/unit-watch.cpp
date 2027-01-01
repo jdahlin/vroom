@@ -150,6 +150,11 @@ class UnitWatch final : public cplusplus::PrefixWatch
         here = token;
     }
 
+    uint32_t analyses_body(uint32_t token) override
+    {
+        return std::exchange(body_at, token);
+    }
+
     void lowers(uint32_t count, uint32_t *order) override
     {
         lowering = true;
@@ -453,6 +458,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     struct Asked {
         uint32_t token;
         Place limit;
+        bool in_body;
     };
 
     // What the analysis asked, to be answered as in the unit alone
@@ -475,6 +481,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
         // the lowering asks it of every class there is: it is the unit's only
         // in an answer that the unit uses
         bool is_sweeping = false;
+        // asked in the body of a template of the unit's (analyses_body)
+        bool in_body = false;
         // behind an answer: the declaration the answer was made in
         uint32_t made = 0;
 
@@ -578,6 +586,13 @@ class UnitWatch final : public cplusplus::PrefixWatch
             if (within != no_token)
                 now = {.first = uint64_t{within} << 32 | UINT32_MAX,
                        .second = no_token};
+            // (before what it may have been asked at already)
+            if (body_at != no_token && section(body_at) == UINT64_MAX) {
+                now.first = uint64_t{body_at} << 32 | UINT32_MAX;
+                q.in_body = true;
+                check(q, now);
+                return;
+            }
             // (what the unit has by now it has from here on)
             if (settled.insert(q.key()).second)
                 check(q, now);
@@ -653,7 +668,8 @@ class UnitWatch final : public cplusplus::PrefixWatch
         }
         if (q.kind == Question::Kind::End) {
             const auto from = static_cast<uint32_t>(q.of.number >> 32);
-            Asked asked = {.token = q.of.token, .limit = limit};
+            Asked asked = {
+                .token = q.of.token, .limit = limit, .in_body = q.in_body};
             if (from != no_token && section(from) != UINT64_MAX)
                 asked.limit = std::min(limit, place(from));
             const uint64_t lookup = static_cast<uint32_t>(q.of.number);
@@ -755,8 +771,13 @@ class UnitWatch final : public cplusplus::PrefixWatch
     // The lookup ends in the unit too, or would find nothing more
     void check_end(const Ended &found, const Asked &asked) const
     {
-        if (!holds_any(found.at, asked.limit) &&
-            holds_any(found.hidden, asked.limit))
+        if (holds_any(found.at, asked.limit))
+            return;
+        // (a body's use of what comes behind it: the lookup is over there,
+        // and the call is when the template is instantiated)
+        const Place end = {.first = UINT64_MAX, .second = no_token};
+        if (holds_any(found.hidden, asked.limit) ||
+            (asked.in_body && holds_any(found.at, end)))
             missed("depends-on", text->file(asked.token));
     }
 
@@ -893,6 +914,7 @@ class UnitWatch final : public cplusplus::PrefixWatch
     common::vector<uint64_t> stretches;
     uint32_t within = no_token;
     uint32_t here = no_token; // ... or of a declaration in it
+    uint32_t body_at = no_token;
     uint32_t asides = 0;
     bool lowering = false;
     // the files of the added one the unit has reached (by the compiler's

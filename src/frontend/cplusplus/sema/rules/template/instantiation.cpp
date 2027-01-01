@@ -724,11 +724,16 @@ void TemplateRules::analyse_waiting(Function pattern)
     EnteredScope in(context, waiting.around);
     /* (where the names of its lambdas are written) */
     Restore<SyntaxElement> analysed(context.analysed_declaration, waiting.body);
+    uint32_t outer = UINT32_MAX;
+    if (context.watch())
+        outer = (*context.watch()).analyses_body(waiting.at.token_number());
     DeclarationRules declarations(context);
     auto body = FunctionDefinitionRules(declarations)
                     .function_body(syntax::FunctionBody(waiting.body),
                                    waiting.return_type, waiting.parameters,
                                    waiting.function, waiting.at);
+    if (context.watch())
+        (*context.watch()).analyses_body(outer);
     if (!body)
         waiting.function.body_not_analysed(context);
 }

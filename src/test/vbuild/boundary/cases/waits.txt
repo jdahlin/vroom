@@ -2,6 +2,7 @@ the body of a template that nothing instantiates, with names of a file that the 
 //--- all.h
 #include "a.h"
 #include "b.h"
+#include "late.h"
 //--- a.h
 #pragma once
 namespace n {
@@ -42,3 +43,22 @@ int f() { return 0; }
 #include "a.h"
 template <class T> int f(T x) { return n::Limit<T>::most + n::made<T>(x); }
 int g() { return 0; }
+//--- u7.cpp
+// failed: declared behind the template
+template <int n> struct Text {
+    char text[n];
+    int size() { return plain(text); }
+};
+#include "late.h"
+int f() { return Text<3>().size(); }
+//--- u8.cpp
+// shared
+#include "late.h"
+template <int n> struct Text {
+    char text[n];
+    int size() { return plain(text); }
+};
+int f() { return Text<3>().size(); }
+//--- late.h
+#pragma once
+inline int plain(const char *) { return 1; }

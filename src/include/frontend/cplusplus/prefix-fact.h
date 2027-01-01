@@ -161,6 +161,10 @@ struct PrefixWatch {
     /* ... or the declaration there, of a namespace or a
        linkage-specification: where a search is made from */
     virtual void reads(uint32_t token) = 0;
+    /* until the next, what is asked is asked at `token`, where the body of a
+       template is that is analysed only now: it has what was declared there
+       ([temp.res]).  UINT32_MAX: where the analysis is.  Gives the last */
+    virtual uint32_t analyses_body(uint32_t token) = 0;
     /* the lowering begins, which asks of every class whether it is defined.
        `order`: that of the `count` made_explicitly, as unit_order's */
     virtual void lowers(uint32_t count, uint32_t *order) = 0;
