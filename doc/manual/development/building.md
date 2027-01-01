@@ -39,14 +39,14 @@ In measurements of 2026-12-23, the compiler from `release` needed about a fifth 
 
 ## A faster clang
 
-The clang that LLVM publishes builds vroom faster than the one from Ubuntu. Both make the same programs. On Linux for x86-64, this downloads 1.2 GB and keeps the 0.7 GB that the build needs:
+The clang that LLVM publishes builds vroom faster than the one from Ubuntu. Both make the same programs. On Linux for x86-64, this downloads 1.2 GB and keeps the 0.9 GB that the build and the lint check need:
 
 ```sh
 mkdir -p ~/.local/llvm-23.1.6
 curl -LO https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.zst
 tar -x -I 'zstd -d --long=30' -f LLVM-23.1.6-Linux-X64.tar.zst -C ~/.local/llvm-23.1.6 \
     --strip-components=1 --wildcards '*/bin/clang' '*/bin/clang++' '*/bin/clang-23' \
-    '*/bin/clang-scan-deps' '*/bin/lld' '*/bin/ld.lld' '*/bin/llvm-ar' '*/bin/llvm-ranlib' \
+    '*/bin/clang-scan-deps' '*/bin/clang-tidy' '*/bin/lld' '*/bin/ld.lld' '*/bin/llvm-ar' '*/bin/llvm-ranlib' \
     '*/bin/llvm-objcopy' '*/lib/clang/*'
 ```
 
@@ -58,7 +58,7 @@ cmake --preset vcc --fresh -DCMAKE_C_COMPILER=$HOME/.local/llvm-23.1.6/bin/clang
     -DCMAKE_ASM_COMPILER=$HOME/.local/llvm-23.1.6/bin/clang
 ```
 
-The build uses the `clang-scan-deps` in the same directory as the compiler.
+The build uses the `clang-scan-deps` in the same directory as the compiler, and `vtest --check lint` the `clang-tidy`. Another clang's `clang-tidy` can't read the module files of this one.
 
 ## Options
 
