@@ -3444,7 +3444,7 @@ Template:
 - **Why nothing caught it**: `vir-equiv` interprets memory as bytes, without tags; GCC's
   test found it, and was marked.
 - **Fix and test**: `store_is_of_loaded` (`simplify/load-forwarding.cpp`) asks for equal
-  tags; `vcc/alias-retyped-store.c`, seen to fail without it, and GCC's test without its mark.
+  tags; `vcc/alias-retyped-store.c`, seen to fail without it, and GCC's test, whose marked copy is gone.
 - **Class**: new: a write judged by its bytes alone.
 - **Structure**: the interpreter keeps the tag of each byte's last store, and a load of
   another nonzero tag is an error of the pass before.
