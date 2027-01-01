@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: canon,if-conversion
+-; CHANGES: yes
+-; the results of a call stay in a row behind it, also when the last of them is the condition
+vir 1
+target x86_64-linux
+extern @two
+-sig %s = (int) -> int
++sig %s0 = (int) -> int
+-sig %t = (int) -> int:int
++sig %s1 = (int) -> int:int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+-  v1:multi = call @two %t (v0)
++  v1:multi = call @two %s1 (v0)
+  v2:i64 = proj v1, 0
+  v3:i64 = proj v1, 1
+-  brif v3, b2, b1
++  v4:i64 = add v2, 1
++  v5:i64 = select v3, v4, v2
++  br b1
+b1:
+-  br b3(v2)
+-b2:
+-  v4:i64 = add v2, 1
+-  br b3(v4)
+-b3(v5:i64):
+  ret v5
+}
++; pass if-conversion @f: changed, 16 instructions
