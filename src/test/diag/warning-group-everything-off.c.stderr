@@ -1,0 +1,4 @@
+warning-group-everything-off.c:8:22: error: use of undeclared identifier 'missing'
+    8 | int h(void) { return missing; }
+      |                      ^~~~~~~
+1 error generated.

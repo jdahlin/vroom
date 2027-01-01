@@ -92,12 +92,21 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    b.rtti = co->rtti != 0;
     /* (-verify compares with clang, which analyses every template) */
     b.check_uninstantiated_templates =
         o->search && o->search->verify_prefix_count;
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
     b.objective_c = o->objective_cxx != 0;
+    b.declspec_keyword = co->declspec;
+    b.short_enumerations = co->short_enums;
+    b.packing = static_cast<uint8_t>(co->packing);
+    b.vector_conversions = co->vector_conversions;
+    if (o->search) {
+        b.trigraphs = o->search->trigraphs;
+        b.dollar_in_identifier = !o->search->split_dollars;
+    }
     b.microsoft_bit_fields = co->ms_bitfields && !co->microsoft_abi;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
@@ -215,7 +224,6 @@ class Reporter final : public sema::DiagnosticSink
     void report(int level, SourceLocation location, const char *text,
                 size_t length, const char *flag = "")
     {
-        stop_at_limit(level);
         diag::record_emit(pp::diagnostics(p),
                           diag::record_text_begin(pp::diagnostics(p), level,
                                                   place(location), text, length,
@@ -240,7 +248,6 @@ class Reporter final : public sema::DiagnosticSink
     /* sema's, as each is made */
     void report(const Report &made) override
     {
-        stop_at_limit(level_of(made.severity));
         diag::Record *d = diag::record_text_begin(
             pp::diagnostics(p), level_of(made.severity), place(made.at),
             made.message, strlen(made.message), made.group);
@@ -272,25 +279,6 @@ class Reporter final : public sema::DiagnosticSink
         diag::record_fixit_add(pp::diagnostics(p), d, includes, includes,
                                line.data(), diag::ApplicabilityMaybe);
     }
-    /* -ferror-limit=N, as clang has it: the error after the N-th is a fatal
-       one that says so.  It ends the job, also from within the analysis:
-       what is wrong may be a recursion that makes errors without an end.
-       Without the option clang's driver asks for 19. */
-    void stop_at_limit(int level)
-    {
-        int limit = pp::option_error_limit(p);
-        if (!limit)
-            limit = 19;
-        if (level != diag::LevelError || limit < 0 ||
-            pp::error_count(p) < limit)
-            return;
-        diag::fatal_returns_set(pp::diagnostics(p), false);
-        const diag::Info no_place = {.what = "fatal error", .loc = UINT32_MAX};
-        diag::report_extended(
-            pp::diagnostics(p), &no_place,
-            "too many errors emitted, stopping now [-ferror-limit=]");
-    }
-
     static int level_of(DiagnosticSeverity severity)
     {
         switch (severity) {
@@ -905,14 +893,8 @@ static void language_apply(const FrontEndOptions &options,
         behavior.microsoft_extensions = behavior.microsoft_compatibility = true;
     if (options.microsoft_extensions)
         behavior.microsoft_extensions = *options.microsoft_extensions;
-    if (options.declspec)
-        behavior.declspec_keyword = *options.declspec;
     if (options.blocks)
         behavior.blocks = *options.blocks;
-    if (options.trigraphs)
-        behavior.trigraphs = *options.trigraphs;
-    if (options.dollar_in_identifiers)
-        behavior.dollar_in_identifier = *options.dollar_in_identifiers;
     if (options.char8_type)
         behavior.char8_t_keyword = *options.char8_type;
     if (options.aligned_new)
@@ -932,9 +914,6 @@ static void language_apply(const FrontEndOptions &options,
     behavior.copies_elided = options.copies_elided;
     behavior.statics_thread_safe = options.statics_thread_safe;
     behavior.exit_destructors_by_library = options.exit_destructors_by_library;
-    behavior.short_enumerations = options.short_enumerations;
-    behavior.packing = options.packing;
-    behavior.vector_conversions = options.vector_conversions;
     if (options.template_depth)
         behavior.template_depth = *options.template_depth;
     if (options.constexpr_depth)
@@ -945,11 +924,11 @@ static void language_apply(const FrontEndOptions &options,
     behavior.analysis_notes = options.analysis_notes;
 }
 
-/* what the front end's own options (compile.h) change in behavior and settings,
-   and the outputs they ask for; false after an error */
+/* what the front end's own options (compile.h) and the warnings asked for
+   change in behavior, and the outputs they ask for; false after an error */
 static bool options_apply(const CompileOptions *o,
                           ImplementationDefinedBehavior &behavior,
-                          DiagnosticOptions &settings, DumpRequest &r)
+                          const diag::Options &diagnostics, DumpRequest &r)
 {
     const FrontEndOptions &options = *o->options;
     if (!options.outputs.empty() && !outputs_read(o, options.outputs, r))
@@ -958,8 +937,7 @@ static bool options_apply(const CompileOptions *o,
     r.phase4_diagnostics_only = options.only_lexical_diagnostics;
     r.debug_fallbacks = options.parser_fallbacks;
     r.speculation_limit = options.speculation_limit.value_or(0);
-    for (const diag::WarningChoice &choice : options.warnings) {
-        settings.add(choice);
+    for (const diag::WarningChoice &choice : diagnostics.warnings) {
         /* (turned on by any of them: which analysis is made, not what is said) */
         const bool is_on = choice.state == diag::WarningState::On ||
                            choice.state == diag::WarningState::Error;
@@ -967,9 +945,7 @@ static bool options_apply(const CompileOptions *o,
                       choice.group == "everything"))
             behavior.thread_safety = true;
     }
-    settings.no_warnings = options.warnings_off;
-    if (options.pedantic_errors)
-        settings.pedantic = settings.pedantic_errors = true;
+    behavior.pedantic_errors = diagnostics.pedantic_errors;
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */
     DumpPhase phase = r.phase();
@@ -1049,15 +1025,13 @@ int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
                      "(-fsyntax-only analyses it)");
         return 1;
     }
-    OwnedObject<DiagnosticOptions> settings_object;
-    DiagnosticOptions &settings = *settings_object;
+    const diag::Engine &engine = *pp::diagnostics(p);
     OwnedObject<ImplementationDefinedBehavior> behavior_object(
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    if (!options_apply(o, behavior, settings, request))
+    if (!options_apply(o, behavior, *engine.options, request))
         return 1;
-    behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;
     int status = 0;
     if (request.has(DumpOutput::Selftest)) {
@@ -1068,7 +1042,7 @@ int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
         if (request.phase() == DumpPhase::None)
             return status;
     }
-    OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
+    OwnedObject<DiagnosticConsumer> diagnostics_object(engine.policy);
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
 

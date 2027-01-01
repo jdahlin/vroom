@@ -1,0 +1,5 @@
+c-declspec.c:6:16: error: static assertion failed due to requirement '__alignof__(a) == 16': 32
+    6 | _Static_assert(__alignof__(a) == 16, "32");
+      |                ^~~~~~~~~~~~~~~~~~~~ expression evaluates to '32 == 16'
+c-declspec.c:6:31: note: expression evaluates to '32 == 16'
+1 error generated.

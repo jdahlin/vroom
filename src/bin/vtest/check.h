@@ -58,7 +58,7 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
 
 /* run one driver job (v++'s command line without argv[0]) in this process: status, diagnostics in *err, the output without -o in *out (when given) */
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
-                    char **out = nullptr);
+                    char **out = nullptr, const char *name = "vcc");
 
 /* the text, or "" for a null pointer */
 inline const char *text_or_empty(const char *s)

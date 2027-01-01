@@ -144,12 +144,11 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
          i++)
         if (vt[i].kind == lex::LexTokenIdentifier &&
             vt[i + 1].kind == lex::LexTokenEllipsis) {
-            static constexpr const char *const g[] = {"pedantic"};
             diag::Info d = {.what = "warning",
                             .loc = c->location + vt[i + 1].off};
 
             if (diag::warning_report(
-                    &p->diagnostics, "variadic-macros", false, g, &d,
+                    &p->diagnostics, diag::extension_of("variadic-macros"), &d,
                     "named variadic macros are a GNU extension"))
                 pp::header_cache_region_reject(
                     p, __LINE__); /* (a replay would not say it) */
@@ -234,7 +233,8 @@ static void unused_macro_warn(pp::Context *p, uint32_t loc)
     diag::Info d = {.what = "warning", .loc = loc};
 
     /* (the level is the one where the macro is defined) */
-    diag::warning_report(&p->diagnostics, "unused-macros", false, {}, &d,
+    diag::warning_report(&p->diagnostics,
+                         diag::quiet_warning_of("unused-macros"), &d,
                          "macro is not used");
 }
 
@@ -401,10 +401,11 @@ void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e)
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
             if ((c->lex_file != p->builtin_file ||
                  vt[b].off >= p->options->predef_cmdl) &&
-                diag::warning_report(&p->diagnostics, "macro-redefined", true,
-                                     {}, &d, "'%.*s' macro redefined",
-                                     static_cast<int>(vt[b].len),
-                                     c->source + vt[b].off))
+                diag::warning_report(
+                    &p->diagnostics,
+                    diag::extension_warning_of("macro-redefined"), &d,
+                    "'%.*s' macro redefined", static_cast<int>(vt[b].len),
+                    c->source + vt[b].off))
                 pp::macro_note_at(p, om, nloc, "previous definition is here");
         }
     }

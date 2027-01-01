@@ -26,7 +26,6 @@ static inline void pointer_void_arithmetic_check(Context *c,
                                                  AstQualifiedType pt,
                                                  uint32_t loc, bool two)
 {
-    static constexpr std::array g = {"pointer-arith", "gnu", "pedantic"};
 
     if (type_kind(c, type_at(c, pt)->base) == AstTypeKind::SveBuiltin)
         [[unlikely]] {
@@ -36,7 +35,7 @@ static inline void pointer_void_arithmetic_check(Context *c,
     }
     if (type_kind(c, type_at(c, pt)->base) == AstTypeKind::Void) [[unlikely]]
         report_extension(
-            c, "gnu-pointer-arith", g, loc,
+            c, "gnu-pointer-arith", loc,
             two ? "arithmetic on pointers to void is a GNU extension"
                 : "arithmetic on a pointer to void is a GNU extension");
 }
@@ -509,10 +508,12 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
             std::array<char, 256> an;
 
             snprintf(an.data(), sizeof an, "%s", tyname(c, at));
-            report_warning(c, "conditional-type-mismatch", true, {}, loc, r, {},
-                           "pointer/integer type mismatch in conditional "
-                           "expression ('%s' and '%s')",
-                           an.data(), tyname(c, bt));
+            report_warning(
+                c, diag::extension_warning_of("conditional-type-mismatch"), loc,
+                r, {},
+                "pointer/integer type mismatch in conditional "
+                "expression ('%s' and '%s')",
+                an.data(), tyname(c, bt));
         }
         if (pa) {
             t = at;
@@ -864,6 +865,17 @@ static VNOINLINE VCOLD VNORETURN void primary_invalid_report(Context *c,
     report_fatal(c, t->loc, "expected expression");
 }
 
+/* whether what is read now is in code that the unit has in any case: not an
+   operand that is not evaluated, nor a static or inline function's */
+static inline bool expression_is_emitted(const Context *c)
+{
+    if (c->unevaluated)
+        return false;
+    const Sym &function = c->syms[c->fn];
+    return !c->fn || (function.sc != AstStorageClass::Static &&
+                      !(function.flags & AstSymbolFlagInline));
+}
+
 /* a name bound to s (already consumed) */
 static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
                                                            uint32_t s,
@@ -925,10 +937,15 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
             /* cleared after the right side */ /* (an assignment in a nested branch keeps it: -Wsometimes-uninitialized) */
         }
         y->flags |= AstSymbolFlagReferenced;
-        y->nref += y->nref != 0xffff;
-        if (y->next && y->depth) [[unlikely]]
-            c->syms[y->next].flags |= cc::
-                AstSymbolFlagReferenced; /* a block-scope extern: the global */
+        if (y->depth || expression_is_emitted(c))
+            y->nref += y->nref != 0xffff;
+        if (y->next && y->depth) [[unlikely]] {
+            /* a block-scope extern: the global */
+            Sym &global = c->syms[y->next];
+            global.flags |= AstSymbolFlagReferenced;
+            if (!global.depth && expression_is_emitted(c))
+                global.nref += global.nref != 0xffff;
+        }
         return n;
     }
 }
@@ -1002,13 +1019,20 @@ primary_implicit_call_report(Context *c, uint32_t id, uint32_t loc)
     const char *h = library_header(c, id);
 
     diag::report_site_pc = port::return_address();
-    report_error_limit(c), c->errors++, c->ndiag++;
-    diag::Record *d = diag::record_begin(
-        pp::diagnostics(c->p), diag::LevelError, loc,
-        "call to undeclared function '%.*s'; ISO C99 and later do not support "
-        "implicit function declarations",
-        identifier_length(id), identifier_string(id));
-    diag::record_flag_set(d, "implicit-function-declaration");
+    diag::Record *d =
+        c->o->std == 89
+            ? report_warning_begin(
+                  c, diag::quiet_warning_of("implicit-function-declaration"),
+                  loc, "implicit declaration of function '%.*s'",
+                  identifier_length(id), identifier_string(id))
+            : report_warning_begin(
+                  c, diag::default_error_of("implicit-function-declaration"),
+                  loc,
+                  "call to undeclared function '%.*s'; ISO C99 and later do "
+                  "not support implicit function declarations",
+                  identifier_length(id), identifier_string(id));
+    if (!d)
+        return;
     typo_c23_word_help(c, d, id);
     if (h) {
         diag::record_help_set(pp::diagnostics(c->p), d,
@@ -1109,15 +1133,24 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             return node_error_new(c, loc);
         }
         AstQualifiedType lt = library_implicit_type(c, id);
-        if (!c->o->implicit_fn && lt)
-            report_error(
-                c, loc,
+        /* (C23 has no implicit function: a name not declared, below) */
+        const bool is_implicit = lt || c->o->std != 23;
+        if (!lt && is_implicit)
+            primary_implicit_call_report(c, id, loc);
+        else if (lt && c->o->std != 89)
+            report_warning(
+                c, diag::default_error_of("implicit-function-declaration"), loc,
+                {}, {},
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and later do not support implicit function "
-                "declarations [-Wimplicit-function-declaration]",
+                "declarations",
                 identifier_length(id), identifier_string(id), tyname(c, lt));
-        else if (!c->o->implicit_fn)
-            primary_implicit_call_report(c, id, loc);
+        else if (lt)
+            report_warning(
+                c, diag::extension_warning_of("implicit-function-declaration"),
+                loc, {}, {},
+                "implicitly declaring library function '%.*s' with type '%s'",
+                identifier_length(id), identifier_string(id), tyname(c, lt));
         if (identifier_length(id) == 6 &&
             !memcmp(identifier_string(id), "alloca", 6) && !c->o->strict_std &&
             !c->o->no_builtin &&
@@ -1133,7 +1166,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             if (b)
                 return builtin_call_build(c, b, loc);
         }
-        {
+        if (is_implicit) {
             /* clang: a library function gets its library type (asin(x) is a double) */
             uint32_t fs = lt ? library_implicit_declare(c, id, loc, lt)
                              : implicit_function_declare(c, id, loc);
@@ -1189,23 +1222,20 @@ uint32_t parenthesized_parse(Context *c, uint32_t loc)
     uint32_t n = 0;
 
     if (token_is(c, lex::LexTokenLeftBrace)) {
-        static constexpr std::array g = {"gnu-statement-expression", "gnu",
-                                         "pedantic"};
         bool mac = tok(c)->flags & pp::PpTokenFlagFromMacro;
 
         if (c->in_body) [[unlikely]] {
             /* (a builtin's body is vcc's own text: no extension to report) */
         } else if (!(c->previous.flags & pp::PpTokenFlagFromMacro))
-            report_extension(c, "gnu-statement-expression", warning_group_gnu,
-                             tok(c)->loc,
+            report_extension(c, "gnu-statement-expression", tok(c)->loc,
                              "use of GNU statement expression extension");
         else if (extension_is_enabled(
-                     c, "gnu-statement-expression-from-macro-expansion", g))
+                     c, "gnu-statement-expression-from-macro-expansion"))
             [[unlikely]] {
             c->dms =
                 "{"; /* (clang: the '(' from a macro; the caret at the invocation) */
             report_extension(c, "gnu-statement-expression-from-macro-expansion",
-                             g, tok(c)->loc,
+                             tok(c)->loc,
                              "use of GNU statement expression extension "
                              "from macro expansion");
         }

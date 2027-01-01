@@ -379,7 +379,7 @@ terminator.
 | `ptradd` | 4 `INB` | Reserved, must be 0 in 1.0 |
 | `load store` and atomics | 0-1 `W`: log2 of the width in bytes; 2 `S`: sign-extend (load); 4-7 log2 of the alignment; 8 `VOL` volatile |
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
-| `icmp fcmp` | 0-3 condition code |
+| `icmp fcmp` | 0-3 condition code; `fcmp` with `olt ole ogt oge`: 4 `SIGNALS` raises "invalid" also for a quiet NaN (set only in a function that reads the floating-point environment) |
 | `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b`, 12 volatile (memcpy: it is performed once, with accesses of any width) |
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `MUSTTAIL` |
 | `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
@@ -450,7 +450,7 @@ other than to equal values, must clear its UB flags (R2).
 | 31 | `ext` | i32 i64 | v:i32 or i64 | - | - | P | The low `W` bytes of `a`, sign- (`S`) or zero-extended to T; `W` must not exceed the operand's size |
 | 32 | `trunc` | i32 | v:i64 | - | - | P | Low 32 bits |
 | 33 | `icmp` | i32 | v:X | v:X | - | P | X is i32, i64 or ptr. Codes: 0 eq, 1 ne, 2 slt, 3 sle, 4 sgt, 5 sge, 6 ult, 7 ule, 8 ugt, 9 uge. On ptr the addresses are compared, signed codes not allowed |
-| 34 | `fcmp` | i32 | v:F | v:F | - | P | F is f32 or f64. Codes: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge, 6 uno, 7 one. Ordered codes are false with a NaN operand; `une` and `uno` true |
+| 34 | `fcmp` | i32 | v:F | v:F | - | P/F | F is f32 or f64. Codes: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge, 6 uno, 7 one. Ordered codes are false with a NaN operand; `une` and `uno` true |
 | 35 | `select` | any but void, multi | v cond | v:T | v:T | P | `b` if `a` is nonzero, else `c` |
 | 36-39 | `fadd fsub fmul fdiv` | f32 f64 | v:T | v:T | - | P/F | IEEE result, round to nearest even |
 | 40 | `fneg` | f32 f64 | v:T | - | - | P | Sign bit flipped |
@@ -750,7 +750,9 @@ fixed the operand to and the operand's kind (register, vector register,
 memory, immediate, zero), immediates and zero are constant inputs that need
 no register, an in-out output is an input with its output's register, and
 the list ends with the integer and float registers the statement clobbers,
-its outputs' among them.  An asm goto's register outputs go through slots:
+its outputs' among them.  On arm64 a vector operand that may be in any register
+has none in its descriptor and a bit that says so: the allocator chooses it
+(15.10).  An asm goto's register outputs go through slots:
 the lowering stores them on every way out, and the asmgoto has no results.
 On x86-64 a register letter (a b c d S D) fixes its register; constraint
 alternatives, flag outputs (`=@cc`), the x87 stack and `A` are refused with an
@@ -1567,10 +1569,13 @@ is in one or one is free; else memory through the value's slot; else a
 register by eviction. An early-clobber output takes a register no input of
 the instruction holds. Operands that cannot be satisfied with every other
 value evicted are an error.
-The compiler's builder (arm64, x86-64) fixes every register operand itself (8.6), so the
+The compiler's builder (arm64, x86-64) fixes the register operands itself (8.6), so the
 allocator sees an asm as a call with its own convention: fixed operands, a
-fixed result (per `proj`), the clobber mask; the alternatives above are for
-a builder that leaves the choice to the allocator.
+fixed result (per `proj`), the clobber mask.  On arm64 it leaves the `w`
+operands of a statement that clobbers no vector register to the allocator: an
+in-out operand is then the first and its result tied to it, as on x86-64 a
+two-address instruction's.  Early-clobber outputs, several outputs, `x` and `y`
+operands and asm goto keep fixed registers.
 
 15.12 **Shrink-wrapping** (on request: `vir_aopt.shrink`; numbered after 15.11, which
 follows). The **save point** S is the block that dominates every block that

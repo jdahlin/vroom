@@ -612,6 +612,36 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
     return 0;
 }
 
+/* an operator's precedence in an operand of Intel syntax, where a sum comes
+   before shifts and those before &, ^ and |, each on its own (clang's
+   X86AsmParser).  Directives keep the others */
+static int intel_precedence(int op)
+{
+    switch (op) {
+    case '*':
+    case '/':
+    case '%':
+        return 7;
+    case '+':
+    case '-':
+        return 6;
+    case 'L':
+    case 'R':
+        return 5;
+    case '&':
+        return 3;
+    case '^':
+    case '!':
+        return 2;
+    case '|':
+    case 'O':
+    case 'A':
+        return 1;
+    default:
+        return 4;
+    }
+}
+
 static int expression_precedence_parse(as::ExpressionReader *l, as::Value *v,
                                        int minp)
 {
@@ -620,6 +650,8 @@ static int expression_precedence_parse(as::ExpressionReader *l, as::Value *v,
     for (;;) {
         const char *save = l->cursor;
         int op = 0, p = as::operator_parse(l, &op);
+        if (p && l->context->x64_intel_operand)
+            p = as::intel_precedence(op);
         if (!p || p < minp) {
             l->cursor = save;
             return 0;

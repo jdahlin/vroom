@@ -23,7 +23,8 @@
  *     needs none: a cleanup's record of the object it destroys.
  *
  * SSA construction: per field, the blocks where it is live on entry (a backward walk from the
- * loads that come before any store in their block), then parameters at the iterated dominance
+ * loads that come before any store in their block, and from the stores of a part whose block does
+ * not write the other parts before it reads the field), then parameters at the iterated dominance
  * frontier of its stores, pruned to those live blocks; then every block is rebuilt in dominator
  * preorder, a load reading the field's value at that point: its block's own last store, its
  * parameter, else the value at the end of its immediate dominator.  A field read before any
@@ -205,21 +206,53 @@ bool parameter_possible(const vir::Function *f, uint32_t t)
     return true;
 }
 
+/* whether the block of access a (into state.accesses) needs field g's value from before a: a load comes, or the block
+   ends, before its stores from a on have written every byte.  A vector written lane by lane, as a macro's own variable
+   is, does not; else each such variable of a loop's body would be a parameter of the loop */
+bool value_needed(const vir::Function *f, uint32_t g, uint32_t a)
+{
+    const Field &field = state.fields[g];
+    const uint32_t b = state.block_of[state.accesses[a]];
+    const uint64_t size = field.range.size;
+    uint64_t written = 0;
+
+    for (; a < state.access_first[g + 1]; a++) {
+        const uint32_t i = state.accesses[a];
+
+        if (state.block_of[i] != b || f->insns[i].op == vir::Op::Load)
+            return true;
+        if (!store_merges(f, i, field))
+            return false;
+        if (size > 64)
+            continue;
+        const uint32_t bytes = vir::alias::access_bytes(f, &f->insns[i]);
+        written |= ((uint64_t{1} << bytes) - 1)
+                   << (inner_shift(f, i, field) / 8);
+        if (written == ~uint64_t{0} >> (64 - size))
+            return false;
+    }
+    return true;
+}
+
 /* field g's parameters into phis (count *np); false (and the field ruled out) when one is not
    possible */
 bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
 {
     const vir::Block *k = vir::snapshot::blocks;
     uint32_t mark = g + 1, n = 0, start = *np;
+    bool zero_read =
+        false; /* by a store into a value its block does not need (value_before) */
 
     /* blocks that write it; live on entry where a load comes before any write */
     for (uint32_t a = state.access_first[g]; a < state.access_first[g + 1];
          a++) {
         uint32_t i = state.accesses[a], b = state.block_of[i];
 
-        if (f->insns[i].op == vir::Op::Load ||
-            store_merges(f, i, state.fields[g])) {
-            if (state.defined[b] != mark && state.live[b] != mark) {
+        if (state.defined[b] != mark) {
+            /* (also behind a load, which makes the block live: what the store merges into is asked of it alone) */
+            if (!value_needed(f, g, a))
+                zero_read |= store_merges(f, i, state.fields[g]);
+            else if (state.live[b] != mark) {
                 state.live[b] = mark;
                 state.work[n++] = b;
             }
@@ -239,7 +272,7 @@ bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
             }
         }
     }
-    state.entry_live[g] = state.live[0] == mark;
+    state.entry_live[g] = zero_read || state.live[0] == mark;
     /* the iterated frontier of the writes, where it is live */
     for (uint32_t a = state.access_first[g]; a < state.access_first[g + 1];
          a++) {
@@ -378,6 +411,20 @@ uint32_t value_at_entry(uint32_t b, uint32_t g)
     if (b == 0)
         return state.zero[g];
     return value_at_end(vir::snapshot::blocks[b].immediate_dominator, g);
+}
+
+/* what store i, the first access of field g in block b, merges into: 0 when the block writes the rest too */
+uint32_t value_before(const vir::Function *f, uint32_t b, uint32_t g,
+                      uint32_t i)
+{
+    const uint32_t *first = state.accesses + state.access_first[g],
+                   *last = state.accesses + state.access_first[g + 1];
+    const auto a = static_cast<uint32_t>(std::lower_bound(first, last, i) -
+                                         state.accesses);
+
+    if (value_needed(f, g, a))
+        return value_at_entry(b, g);
+    return state.zero[g];
 }
 
 /* the value stored by store i, converted to field g's type; a store narrower than its mixed
@@ -840,7 +887,7 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             uint32_t old = state.current[g];
             if (state.current_set[g] != b + 1) {
                 if (store_merges(f, i, state.fields[g]))
-                    old = value_at_entry(b, g);
+                    old = value_before(f, b, g, i);
                 state.touched[nt++] = g;
                 state.current_set[g] = b + 1;
             }

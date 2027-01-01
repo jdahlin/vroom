@@ -13,7 +13,7 @@ include/driver/clang-options.h
 driver/explain-pages.h
 diag/diagnostic-ids.h
 frontend/cplusplus/ext/clang/feature-checks.h
-include/frontend/diagnostic-groups.h
+include/diag/diagnostic-groups.h
 frontend/cplusplus/lexer/identifier.h
 frontend/cplusplus/lexer/keyword.h
 frontend/cplusplus/dump/syntax-conformance-tables.h

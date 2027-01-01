@@ -193,7 +193,6 @@ static constexpr std::string_view microsoft_c_keywords =
     "#define _cdecl __cdecl\n"
     "#define _stdcall __stdcall\n"
     "#define _fastcall __fastcall\n"
-    "#define __declspec(x) __attribute__((x))\n"
     "#define __pragma(x) _Pragma(#x)\n"
     "#define __forceinline inline __attribute__((always_inline))\n"
     "#define __unaligned\n"

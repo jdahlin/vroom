@@ -1,0 +1,144 @@
+// -*- C++ -*-
+// <iomanip> [iomanip.syn].
+#pragma once
+#include <__v/quoted.h>
+#include <istream>
+
+struct tm;
+namespace std
+{
+inline namespace __v1
+{
+
+// [std.manip]: a function and its argument, one class for all that set a number
+struct __set_number {
+    void (*__f)(ios_base &, long);
+    long __v;
+};
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    __set_number __m)
+{
+    __m.__f(__o, __m.__v);
+    return __o;
+}
+template <class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                    __set_number __m)
+{
+    __m.__f(__i, __m.__v);
+    return __i;
+}
+inline __set_number setw(int __n)
+{
+    return {[](ios_base &__s, long __v) { __s.width(__v); }, __n};
+}
+inline __set_number setprecision(int __n)
+{
+    return {[](ios_base &__s, long __v) { __s.precision(__v); }, __n};
+}
+inline __set_number setbase(int __n)
+{
+    return {[](ios_base &__s, long __v) {
+                __s.setf(__v == 8    ? __fmt_oct
+                         : __v == 10 ? __fmt_dec
+                         : __v == 16 ? __fmt_hex
+                                     : __fmtflags(),
+                         ios_base::basefield);
+            },
+            __n};
+}
+inline __set_number setiosflags(ios_base::fmtflags __f)
+{
+    return {[](ios_base &__s, long __v) { __s.setf(__fmtflags(__v)); }, __f};
+}
+inline __set_number resetiosflags(ios_base::fmtflags __f)
+{
+    return {[](ios_base &__s, long __v) { __s.unsetf(__fmtflags(__v)); }, __f};
+}
+
+template <class _Ch> struct __set_fill {
+    _Ch __c;
+};
+template <class _Ch> __set_fill<_Ch> setfill(_Ch __c)
+{
+    return {__c};
+}
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    __set_fill<_Ch> __f)
+{
+    __o.fill(__f.__c);
+    return __o;
+}
+
+// [ext.manip]
+template <class _Ch> struct __time_out {
+    const tm *__t;
+    const _Ch *__f;
+};
+template <class _Ch> struct __time_in {
+    tm *__t;
+    const _Ch *__f;
+};
+template <class _Ch>
+__time_out<_Ch> put_time(const tm *__t, const _Ch *__f)
+{
+    return {__t, __f};
+}
+template <class _Ch> __time_in<_Ch> get_time(tm *__t, const _Ch *__f)
+{
+    return {__t, __f};
+}
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &,
+                                    __time_out<_Ch>);
+template <class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &, __time_in<_Ch>);
+
+template <class _Money> struct __money_out {
+    const _Money &__v;
+    bool __intl;
+};
+template <class _Money> struct __money_in {
+    _Money &__v;
+    bool __intl;
+};
+template <class _Money>
+__money_out<_Money> put_money(const _Money &__v, bool __intl = false)
+{
+    return {__v, __intl};
+}
+template <class _Money>
+__money_in<_Money> get_money(_Money &__v, bool __intl = false)
+{
+    return {__v, __intl};
+}
+template <class _Ch>
+void __put_money(basic_ostream<_Ch> &, long double, bool __intl);
+template <class _Ch>
+void __put_money(basic_ostream<_Ch> &, const basic_string<_Ch> &,
+                 bool __intl);
+template <class _Ch>
+void __get_money(basic_istream<_Ch> &, long double &, bool __intl);
+template <class _Ch>
+void __get_money(basic_istream<_Ch> &, basic_string<_Ch> &, bool __intl);
+template <class _Ch, class _Money>
+basic_ostream<_Ch> &operator<<(basic_ostream<_Ch> &__o,
+                               __money_out<_Money> __m)
+{
+    if constexpr (__is_array(_Money))
+        __v1::__put_money<_Ch>(__o, basic_string<_Ch>(__m.__v), __m.__intl);
+    else
+        __v1::__put_money<_Ch>(__o, __m.__v, __m.__intl);
+    return __o;
+}
+template <class _Ch, class _Money>
+basic_istream<_Ch> &operator>>(basic_istream<_Ch> &__i, __money_in<_Money> __m)
+{
+    __v1::__get_money<_Ch>(__i, __m.__v, __m.__intl);
+    return __i;
+}
+
+} // namespace __v1
+} // namespace std

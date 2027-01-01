@@ -5,6 +5,8 @@ vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://skia.googlesource.com/skia.git
     REF b63ee3ad2c9c77cd4e78c3900919d3dfe72381d2
+    # a test calls find() without std::, which only a vector whose iterator is a class of std takes
+    PATCHES qualified-find.patch
 )
 # the revision Skia's DEPS names
 vcpkg_from_git(

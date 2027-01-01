@@ -1278,6 +1278,11 @@ bool SourceReader::exceptions() const
     return tokens.files.behavior.exceptions;
 }
 
+bool SourceReader::rtti() const
+{
+    return tokens.files.behavior.rtti;
+}
+
 bool SourceReader::builtin_memcpy() const
 {
     return tokens.files.behavior.builtin_memcpy;

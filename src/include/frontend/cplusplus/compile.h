@@ -11,8 +11,6 @@
 #include "frontend/cplusplus/c-front-end.h"
 
 #include "common/message.h"
-#include "diag/warning-choice.h"
-#include "frontend/vector-conversions.h"
 
 #include <optional>
 #include <string_view>
@@ -20,16 +18,13 @@
 namespace cplusplus
 {
 
-/* What a command chooses of the language, its diagnostics and the developer
-   outputs, beside the edition.  Empty: not said, so the edition or the target
+/* What a command chooses of C++ and the developer outputs, beside the edition.
+   What C obeys too is in cc::Options, pp::Opts and diag::Options.  Empty: not said, so the edition or the target
    decides.  Strings belong to who fills it */
 struct FrontEndOptions {
     std::optional<bool> microsoft_extensions;
     bool microsoft_compatibility = false; /* with them */
-    std::optional<bool> declspec;         /* the keyword */
     std::optional<bool> blocks;
-    std::optional<bool> trigraphs;
-    std::optional<bool> dollar_in_identifiers;
     std::optional<bool> char8_type; /* the keyword char8_t */
     std::optional<bool> aligned_new;
     std::optional<bool> sized_deallocation;
@@ -42,19 +37,11 @@ struct FrontEndOptions {
     bool copies_elided = true;          /* -fno-elide-constructors: not */
     bool statics_thread_safe = true;    /* -fno-threadsafe-statics: not */
     bool exit_destructors_by_library = true; /* -fno-use-cxa-atexit: not */
-    bool short_enumerations = false;         /* -fshort-enums */
-    uint8_t packing = 0;                     /* -fpack-struct=N */
-    frontend::VectorConversions vector_conversions =
-        frontend::VectorConversions::All;
     common::VspanRange<const ModuleSource> modules; /* in order */
     /* implementation limits ([implimits]) */
     std::optional<uint32_t> template_depth;
     std::optional<uint32_t> constexpr_depth;
     std::optional<uint32_t> constexpr_steps;
-
-    common::VspanRange<const diag::WarningChoice> warnings; /* in order */
-    bool warnings_off = false;
-    bool pedantic_errors = false; /* what the standard has not is an error */
 
     /* for developers: names of outputs, by commas (dump/dump.h; "help": the
        list), and what changes them */

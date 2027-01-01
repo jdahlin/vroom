@@ -61,10 +61,11 @@ static bool frame_size_report(cc::Unit *c, uint32_t s, uint32_t location,
         return false;
     diag::Engine *engine = pp::diagnostics(c->p);
     diag::Info at = {.what = "warning", .loc = location};
-    const bool is_error = diag::warning_level(engine, "frame-larger-than", true,
-                                              {}, location) == diag::LevelError;
+    const bool is_error =
+        diag::warning_level(engine, diag::warning_of("frame-larger-than"),
+                            location) == diag::LevelError;
     diag::warning_report(
-        engine, "frame-larger-than", true, {}, &at,
+        engine, diag::warning_of("frame-larger-than"), &at,
         "stack frame size (%llu) exceeds limit (%llu) in '%s'",
         static_cast<unsigned long long>(frame.bytes),
         static_cast<unsigned long long>(c->o->frame_size_limit), name);

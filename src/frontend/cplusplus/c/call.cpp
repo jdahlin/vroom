@@ -50,7 +50,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
                 continue;
             report_runtime_defer(
-                c, "nonnull", {}, pn || idx ? r.b : call_end,
+                c, diag::warning_of("nonnull"), pn || idx ? r.b : call_end,
                 common::vspan(&r, 1), {},
                 "null passed to a callee that requires a non-null argument");
         }

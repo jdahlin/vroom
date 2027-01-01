@@ -129,6 +129,8 @@ CodegenValue virbuild_fabs(CodegenContext *e, cc::AstQualifiedType t,
 CodegenValue virbuild_fsqrt(CodegenContext *e, cc::AstQualifiedType t,
                             CodegenValue a);
 CodegenValue virbuild_root4(CodegenContext *e, CodegenValue a);
+/* the program reads the floating-point exceptions, or sets the rounding */
+bool virbuild_reads_floating_environment(const CodegenContext *e);
 CodegenValue
 virbuild_fcmp(CodegenContext *e, int op, cc::AstQualifiedType t, CodegenValue a,
               CodegenValue b); /* 0 or 1, false when unordered (but !=) */

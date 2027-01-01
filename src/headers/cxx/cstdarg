@@ -1,0 +1,12 @@
+// -*- C++ -*-
+// <cstdarg>: <stdarg.h> in namespace std.
+#pragma once
+#include <stdarg.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::va_list;
+} // namespace __v1
+} // namespace std

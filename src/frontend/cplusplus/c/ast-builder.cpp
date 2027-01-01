@@ -35,6 +35,11 @@ Unit *ast_builder_open(pp::Context *p, const Options *o)
     return c;
 }
 
+bool ast_builder_reads_floating_environment(const Unit &unit)
+{
+    return unit.floating_environment;
+}
+
 void ast_builder_floating_environment(Unit *unit)
 {
     unit->floating_environment = true;

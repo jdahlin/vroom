@@ -248,7 +248,7 @@ static bool atomic_call_check(Context *c, const Builtin *b, IdList &args,
                 operation, i, count, static_cast<uint64_t>(order.i))) {
             diag::Span r = node_range(c, args[i]);
             diag::next_id = "warn_atomic_op_has_invalid_memory_order";
-            report_warning(c, "atomic-memory-ordering", true, {}, r.b,
+            report_warning(c, diag::warning_of("atomic-memory-ordering"), r.b,
                            common::vspan(&r, 1), {}, "%s", fault);
             diag::next_id = {};
         }
@@ -268,8 +268,8 @@ uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
             .e = pp::token_end_find(c->p, loc)}; /* the builtin's name */
 
         report_warning(
-            c, "sync-fetch-and-nand-semantics-changed", true, {}, c->args_rp,
-            common::vspan(&r, 1), {},
+            c, diag::warning_of("sync-fetch-and-nand-semantics-changed"),
+            c->args_rp, common::vspan(&r, 1), {},
             "the semantics of this intrinsic changed with GCC version 4.4 - "
             "the newer semantics are provided here");
     }

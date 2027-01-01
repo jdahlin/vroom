@@ -14,3 +14,5 @@ On Linux the driver still takes the other compiler headers (`stddef.h`, `immintr
 - `<limits.h>` reads libc's first, for `PATH_MAX` and POSIX's; `_GCC_LIMITS_H_` keeps glibc's from coming back.
 - `<stdint.h>` of a hosted program is libc's.
 - `<unwind.h>` is written from the Itanium C++ ABI and the Linux Standard Base.
+
+`cxx/` is vroom's own C++ standard library, `-stdlib=vroom` (`cxx/README.md`).

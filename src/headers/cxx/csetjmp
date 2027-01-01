@@ -1,0 +1,12 @@
+// -*- C++ -*-
+// <csetjmp>: <setjmp.h> in namespace std.
+#pragma once
+#include <setjmp.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::jmp_buf, ::longjmp;
+} // namespace __v1
+} // namespace std

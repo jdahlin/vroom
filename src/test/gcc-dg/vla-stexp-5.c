@@ -1,4 +1,4 @@
-/*% xfail stage=signal bug=#1928 */
+/*% xfail stage=compile why=a variable length array in a structure, a GCC extension clang does not have either */
 /* PR29970 */
 /* { dg-do run } */
 /* { dg-options "-Wunused-variable" } */

@@ -96,6 +96,102 @@ static uint32_t bitint_cast_finish(BitintCastBuilder *b, uint32_t result,
     return n;
 }
 
+/* how a floating-point type is stored */
+struct FloatingLayout {
+    AstQualifiedType type, raw; /* the integer of its bytes */
+    int precision, bias;
+    bool x87;
+};
+
+/* 2**exponent (an int, at most the bias) in the type of f */
+static uint32_t bitint_cast_power(BitintCastBuilder *b, const FloatingLayout &f,
+                                  uint32_t exponent)
+{
+    const AstQualifiedType wide = type_basic(AstTypeKind::Uint128);
+    int fraction = f.precision;
+    if (f.x87)
+        fraction = 64;
+    uint32_t biased = bitint_cast_binary(b, lex::LexTokenPlus, exponent,
+                                         bitint_cast_int_node(b, f.bias));
+    uint32_t raw = bitint_cast_binary(b, lex::LexTokenLessLess,
+                                      bitint_cast_convert(b, biased, wide),
+                                      bitint_cast_int_node(b, fraction));
+    if (f.x87)
+        raw = bitint_cast_binary(
+            b, lex::LexTokenPipe, raw,
+            bitint_cast_u128_node(b, static_cast<U128>(1) << 63));
+    uint32_t storage =
+        bitint_cast_local_new(b, f.raw, bitint_cast_convert(b, raw, f.raw));
+    return bitint_cast_view(b, storage, f.type);
+}
+
+/* the program reads the floating-point environment here */
+static bool floating_environment_is_read(const Context *c)
+{
+    return c->o->fp_environment || c->floating_environment ||
+           (c->fp_state & AstBodyFlagFenvAccess);
+}
+
+/* +-significand * 2**shift as the CPU rounds it, which reads the rounding mode
+   and raises "inexact".  The significand has at most precision + 3 bits, the
+   lowest of them sticky: one operation rounds, the others are exact. */
+static uint32_t bitint_cast_round(BitintCastBuilder *b, const FloatingLayout &f,
+                                  uint32_t significand, uint32_t shift,
+                                  uint32_t negative)
+{
+    const AstQualifiedType part = type_basic(AstTypeKind::LongLong);
+    /* (in two parts where it is more than a long long) */
+    const bool split = f.precision + 3 > 62;
+    int low_bits = 62;
+    if (split)
+        low_bits = 60;
+    if (f.x87)
+        low_bits = 32;
+    uint32_t sign = bitint_cast_local_new(
+        b, part,
+        bitint_cast_convert(b,
+                            bitint_cast_conditional(b, negative,
+                                                    bitint_cast_int_node(b, -1),
+                                                    bitint_cast_int_node(b, 1)),
+                            part));
+    uint32_t low = bitint_cast_binary(
+        b, lex::LexTokenAmpersand, significand,
+        bitint_cast_u128_node(b, (static_cast<U128>(1) << low_bits) - 1));
+    uint32_t value = bitint_cast_convert(
+        b,
+        bitint_cast_binary(b, lex::LexTokenStar,
+                           bitint_cast_convert(b, low, part), sign),
+        f.type);
+    if (split) {
+        uint32_t high =
+            bitint_cast_binary(b, lex::LexTokenGreaterGreater, significand,
+                               bitint_cast_int_node(b, low_bits));
+        high = bitint_cast_convert(
+            b,
+            bitint_cast_binary(b, lex::LexTokenStar,
+                               bitint_cast_convert(b, high, part), sign),
+            f.type);
+        high = bitint_cast_binary(
+            b, lex::LexTokenStar, high,
+            bitint_cast_power(b, f, bitint_cast_int_node(b, low_bits)));
+        value = bitint_cast_binary(b, lex::LexTokenPlus, high, value);
+    }
+    /* (a shift of the bias or more overflows, by however much) */
+    uint32_t exponent = bitint_cast_conditional(
+        b,
+        bitint_cast_binary(b, lex::LexTokenLess, shift,
+                           bitint_cast_int_node(b, f.bias)),
+        shift, bitint_cast_int_node(b, f.bias));
+    uint32_t rounded = bitint_cast_local_new(
+        b, f.type,
+        bitint_cast_convert(
+            b,
+            bitint_cast_binary(b, lex::LexTokenStar, value,
+                               bitint_cast_power(b, f, exponent)),
+            f.type));
+    return bitint_cast_finish(b, rounded, f.type);
+}
+
 uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                                  AstQualifiedType to)
 {
@@ -185,6 +281,14 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                 &b, lex::LexTokenPipe, sig,
                 bitint_cast_convert(&b, sticky,
                                     type_basic(AstTypeKind::Uint128))));
+        if (floating_environment_is_read(c))
+            return bitint_cast_round(&b,
+                                     {.type = ast_type_unqualified(to),
+                                      .raw = rawty,
+                                      .precision = p,
+                                      .bias = bias,
+                                      .x87 = x87},
+                                     sig, shift, neg);
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_conditional(

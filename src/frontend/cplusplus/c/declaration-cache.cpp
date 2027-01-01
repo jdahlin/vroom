@@ -545,8 +545,7 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
     c->psabi_calls_seen = {};
     c->dops = keep.dops,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */
-    c->next_n = 0,
-    c->ext_off = -1; /* (ext_on's caches: the snapshot TU's options and pp) */
+    c->ext_off = -1;       /* (the snapshot TU's options and pp) */
     snapshot_state_translate(&k, c, false);
     c->previous.loc = snapshot_location_decode(&k, s->state.previous.loc);
     snapshot_locations_translate(

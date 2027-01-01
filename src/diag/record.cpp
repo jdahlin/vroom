@@ -193,6 +193,13 @@ void record_promoted_set(diag::Record *d)
     d->werror = true;
 }
 
+void record_nature_set(diag::Record *d, const diag::Nature &nature)
+{
+    d->flag = *nature.group ? nature.group : nullptr;
+    d->werror = d->level == diag::LevelError &&
+                nature.mapping != diag::DefaultMapping::Error;
+}
+
 void fatal_returns_set(diag::Engine *engine, bool returns)
 {
     engine->fatal_returns = returns;

@@ -1,0 +1,4 @@
+c-declspec-off.c:4:7: error: incompatible pointer types initializing 'char *' with an expression of type 'int **' [-Wincompatible-pointer-types]
+    4 | char *s = &p;
+      |       ^   ~~
+1 error generated.

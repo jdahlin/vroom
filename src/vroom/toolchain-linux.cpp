@@ -172,6 +172,11 @@ void linux_find(const ToolchainRequest &request, Search &search,
         if (search.headers(HeaderOwner::Libcxx, IncludeKind::System,
                            search.below_sysroot({path})))
             break;
+    if (!request.cxx_directory.empty())
+        search.headers(HeaderOwner::VroomCxx, IncludeKind::System,
+                       request.cxx_directory);
+    if (!request.cxx_runtime.empty() && search.exists(request.cxx_runtime))
+        found.cxx_runtime = found.storage.text_copy(request.cxx_runtime);
     /* musl has <stddef.h> and its like itself, and means its own */
     const bool own_last = layout->c_library == CLibrary::Musl;
     if (!own_last)
@@ -239,6 +244,9 @@ void linux_runtime(const Toolchain &toolchain, const LinkOptions &link,
         list.start(gcc, begin);
     }
     if (use.default_libraries) {
+        if (use.is_cxx && use.cxx_library && library == CxxLibrary::Vroom &&
+            !toolchain.cxx_runtime.empty())
+            list.end({}, toolchain.cxx_runtime);
         list.cxx_library(use, library, is_static);
         if (use.is_cxx)
             list.library("m");

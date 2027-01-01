@@ -437,7 +437,7 @@ bool FormatCallClient::report(const frontend::FormatFinding &finding)
             warned = at;
             noted = marked[0].b;
         }
-        on = report_warning(c, finding.group, true, {}, warned,
+        on = report_warning(c, diag::warning_of(finding.group), warned,
                             common::vspan(shown.data(), count), {}, "%s",
                             finding.message);
         diag::next_id = {};
@@ -446,7 +446,7 @@ bool FormatCallClient::report(const frontend::FormatFinding &finding)
                          fixes, "format string is defined here");
         return on;
     }
-    on = report_warning(c, finding.group, true, {}, at,
+    on = report_warning(c, diag::warning_of(finding.group), at,
                         common::vspan(marked.data(), count), fixes, "%s",
                         finding.message);
     diag::next_id = {};
@@ -513,7 +513,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             diag::Span r = node_range(c, args[fi]);
             diag::Fixit fx = {.b = r.b, .e = r.b, .s = "\"%s\", ", .app = 0};
 
-            if (report_warning(c, "format-security", true, {}, r.b,
+            if (report_warning(c, diag::warning_of("format-security"), r.b,
                                common::vspan(&r, 1), {},
                                "format string is not a string literal "
                                "(potentially insecure)"))

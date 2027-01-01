@@ -1,0 +1,13 @@
+vla_field.c:6:18: error: fields must have a constant size: 'variable length array in structure' extension will never be supported
+    6 |     struct { int a[n]; } s;
+      |                  ^
+vla_field.c:7:18: error: fields must have a constant size: 'variable length array in structure' extension will never be supported
+    7 |     struct { int a[3][n]; int b; } t;
+      |                  ^
+vla_field.c:8:19: error: fields must have a constant size: 'variable length array in structure' extension will never be supported
+    8 |     union { int (*p)[n]; } u;
+      |                   ^
+vla_field.c:9:16: error: fields must have a constant size: 'variable length array in structure' extension will never be supported
+    9 |     struct { T a; } v;
+      |                ^
+4 errors generated.

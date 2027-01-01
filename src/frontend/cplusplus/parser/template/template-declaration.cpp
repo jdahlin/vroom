@@ -278,8 +278,7 @@ NodeIndex Parser::template_parameter_list()
  */
 NodeIndex Parser::requires_clause(bool of_lambda)
 {
-    if (!tokens.files.behavior.has(LanguageFeature::Concepts))
-        return beyond_this_step();
+    /* (before C++20 the keyword is [ext:vcc_requires]'s) */
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* requires */

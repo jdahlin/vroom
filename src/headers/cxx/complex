@@ -1,0 +1,449 @@
+// -*- C++ -*-
+// <complex> [complex.syn].
+//
+// One template for all types: of a floating-point type the arithmetic is the compiler's, of _Complex, and the functions
+// are libm's.  Of another type, which the standard leaves unspecified, there is the arithmetic alone.
+#pragma once
+#include <__v/traits.h>
+#include <iosfwd>
+
+namespace std
+{
+inline namespace __v1
+{
+
+template <class _Tp> struct __complex_of {
+    struct type {};
+};
+template <> struct __complex_of<float> {
+    using type = float _Complex;
+};
+template <> struct __complex_of<double> {
+    using type = double _Complex;
+};
+template <> struct __complex_of<long double> {
+    using type = long double _Complex;
+};
+
+template <class _Tp> class complex
+{
+    _Tp __re, __im;
+    static constexpr bool __is_real = __is_floating_point(_Tp);
+    using _Cx = typename __complex_of<_Tp>::type;
+
+  public:
+    using value_type = _Tp;
+    constexpr complex(const _Tp &__r = _Tp(), const _Tp &__i = _Tp())
+        : __re(__r), __im(__i)
+    {
+    }
+    constexpr complex(const complex &) = default;
+    // (implicit where no value is lost [complex.members]/3)
+    template <class _Up>
+    constexpr explicit(__is_real && sizeof(_Up) > sizeof(_Tp))
+        complex(const complex<_Up> &__z)
+        : __re(static_cast<_Tp>(__z.real())), __im(static_cast<_Tp>(__z.imag()))
+    {
+    }
+    // (for the library, and C's complex.h)
+    constexpr complex(_Cx __z) : __re(__real__ __z), __im(__imag__ __z)
+    {
+    }
+    constexpr _Cx __c() const
+    {
+        return __builtin_complex(__re, __im);
+    }
+    constexpr _Tp real() const
+    {
+        return __re;
+    }
+    constexpr _Tp imag() const
+    {
+        return __im;
+    }
+    constexpr void real(_Tp __r)
+    {
+        __re = __r;
+    }
+    constexpr void imag(_Tp __i)
+    {
+        __im = __i;
+    }
+    constexpr complex &operator=(const _Tp &__r)
+    {
+        __re = __r;
+        __im = _Tp();
+        return *this;
+    }
+    constexpr complex &operator+=(const _Tp &__r)
+    {
+        __re += __r;
+        return *this;
+    }
+    constexpr complex &operator-=(const _Tp &__r)
+    {
+        __re -= __r;
+        return *this;
+    }
+    constexpr complex &operator*=(const _Tp &__r)
+    {
+        __re *= __r;
+        __im *= __r;
+        return *this;
+    }
+    constexpr complex &operator/=(const _Tp &__r)
+    {
+        __re /= __r;
+        __im /= __r;
+        return *this;
+    }
+    constexpr complex &operator=(const complex &) = default;
+    template <class _Up> constexpr complex &operator=(const complex<_Up> &__z)
+    {
+        __re = static_cast<_Tp>(__z.real());
+        __im = static_cast<_Tp>(__z.imag());
+        return *this;
+    }
+    template <class _Up> constexpr complex &operator+=(const complex<_Up> &__z)
+    {
+        __re += __z.real();
+        __im += __z.imag();
+        return *this;
+    }
+    template <class _Up> constexpr complex &operator-=(const complex<_Up> &__z)
+    {
+        __re -= __z.real();
+        __im -= __z.imag();
+        return *this;
+    }
+    template <class _Up> constexpr complex &operator*=(const complex<_Up> &__z)
+    {
+        return *this = *this * complex(static_cast<_Tp>(__z.real()),
+                                       static_cast<_Tp>(__z.imag()));
+    }
+    template <class _Up> constexpr complex &operator/=(const complex<_Up> &__z)
+    {
+        return *this = *this / complex(static_cast<_Tp>(__z.real()),
+                                       static_cast<_Tp>(__z.imag()));
+    }
+};
+
+// [complex.ops]
+#define _VXX_COMPLEX template <class _Tp> constexpr complex<_Tp>
+_VXX_COMPLEX operator+(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x.real() + __y.real(), __x.imag() + __y.imag());
+}
+_VXX_COMPLEX operator+(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return complex<_Tp>(__x.real() + __y, __x.imag());
+}
+_VXX_COMPLEX operator+(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x + __y.real(), __y.imag());
+}
+_VXX_COMPLEX operator-(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x.real() - __y.real(), __x.imag() - __y.imag());
+}
+_VXX_COMPLEX operator-(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return complex<_Tp>(__x.real() - __y, __x.imag());
+}
+_VXX_COMPLEX operator-(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x - __y.real(), -__y.imag());
+}
+_VXX_COMPLEX operator*(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    if constexpr (__is_floating_point(_Tp))
+        return complex<_Tp>(__x.__c() * __y.__c());
+    else
+        return complex<_Tp>(__x.real() * __y.real() - __x.imag() * __y.imag(),
+                            __x.real() * __y.imag() + __x.imag() * __y.real());
+}
+_VXX_COMPLEX operator*(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return complex<_Tp>(__x.real() * __y, __x.imag() * __y);
+}
+_VXX_COMPLEX operator*(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x * __y.real(), __x * __y.imag());
+}
+_VXX_COMPLEX operator/(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    if constexpr (__is_floating_point(_Tp)) {
+        return complex<_Tp>(__x.__c() / __y.__c());
+    } else {
+        const _Tp __n = __y.real() * __y.real() + __y.imag() * __y.imag();
+        return complex<_Tp>(
+            (__x.real() * __y.real() + __x.imag() * __y.imag()) / __n,
+            (__x.imag() * __y.real() - __x.real() * __y.imag()) / __n);
+    }
+}
+_VXX_COMPLEX operator/(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return complex<_Tp>(__x.real() / __y, __x.imag() / __y);
+}
+_VXX_COMPLEX operator/(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return complex<_Tp>(__x) / __y;
+}
+_VXX_COMPLEX operator+(const complex<_Tp> &__x)
+{
+    return __x;
+}
+_VXX_COMPLEX operator-(const complex<_Tp> &__x)
+{
+    return complex<_Tp>(-__x.real(), -__x.imag());
+}
+template <class _Tp>
+constexpr bool operator==(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    return __x.real() == __y.real() && __x.imag() == __y.imag();
+}
+template <class _Tp>
+constexpr bool operator==(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return __x.real() == __y && __x.imag() == _Tp();
+}
+#if __cplusplus < 202002L
+template <class _Tp>
+constexpr bool operator==(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return __y == __x;
+}
+template <class _Tp>
+constexpr bool operator!=(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    return !(__x == __y);
+}
+template <class _Tp>
+constexpr bool operator!=(const complex<_Tp> &__x, const _Tp &__y)
+{
+    return !(__x == __y);
+}
+template <class _Tp>
+constexpr bool operator!=(const _Tp &__x, const complex<_Tp> &__y)
+{
+    return !(__y == __x);
+}
+#endif
+
+// (the text gets the width as a whole, for which it is made first; in libv++.a)
+template <class _Ch>
+void __put_complex(basic_ostream<_Ch> &, long double, long double,
+                   bool __is_long);
+template <class _Tp, class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const complex<_Tp> &__z)
+{
+    if constexpr (__is_floating_point(_Tp) &&
+                  __is_same(_Tr, char_traits<_Ch>) &&
+                  (__is_same(_Ch, char) || __is_same(_Ch, wchar_t)))
+        __v1::__put_complex<_Ch>(__o, __z.real(), __z.imag(),
+                                 __is_same(_Tp, long double));
+    else
+        __o << _Ch('(') << __z.real() << _Ch(',') << __z.imag() << _Ch(')');
+    return __o;
+}
+template <class _Tp, class _Ch, class _Tr>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                    complex<_Tp> &__z)
+{
+    _Ch __c;
+    _Tp __r{}, __m{};
+    if (!(__i >> __c))
+        return __i;
+    if (__c != _Ch('(')) {
+        __i.putback(__c);
+        if (__i >> __r)
+            __z = __r;
+        return __i;
+    }
+    if (!(__i >> __r >> __c))
+        return __i;
+    if (__c == _Ch(',') && !(__i >> __m >> __c))
+        return __i;
+    if (__c == _Ch(')'))
+        __z = complex<_Tp>(__r, __m);
+    else
+        __i.setstate(basic_istream<_Ch, _Tr>::failbit);
+    return __i;
+}
+
+// [complex.value.ops]
+template <class _Tp> constexpr _Tp real(const complex<_Tp> &__z)
+{
+    return __z.real();
+}
+template <class _Tp> constexpr _Tp imag(const complex<_Tp> &__z)
+{
+    return __z.imag();
+}
+template <class _Tp> constexpr _Tp norm(const complex<_Tp> &__z)
+{
+    return __z.real() * __z.real() + __z.imag() * __z.imag();
+}
+_VXX_COMPLEX conj(const complex<_Tp> &__z)
+{
+    return complex<_Tp>(__z.real(), -__z.imag());
+}
+#undef _VXX_COMPLEX
+
+// one of libm's functions, for the type of its argument
+#define _VXX_LIBM(__f, _Tp, ...)                                               \
+    if constexpr (__is_same(_Tp, float))                                       \
+        return __builtin_##__f##f(__VA_ARGS__);                                \
+    else if constexpr (__is_same(_Tp, double))                                 \
+        return __builtin_##__f(__VA_ARGS__);                                   \
+    else                                                                       \
+        return __builtin_##__f##l(__VA_ARGS__);
+template <class _Tp> _Tp abs(const complex<_Tp> &__z)
+{
+    _VXX_LIBM(hypot, _Tp, __z.real(), __z.imag())
+}
+template <class _Tp> _Tp arg(const complex<_Tp> &__z)
+{
+    _VXX_LIBM(atan2, _Tp, __z.imag(), __z.real())
+}
+template <class _Tp> _Tp __cos_of(_Tp __x)
+{
+    _VXX_LIBM(cos, _Tp, __x)
+}
+template <class _Tp> _Tp __sin_of(_Tp __x)
+{
+    _VXX_LIBM(sin, _Tp, __x)
+}
+template <class _Tp>
+complex<_Tp> polar(const _Tp &__r, const _Tp &__a = _Tp())
+{
+    return complex<_Tp>(__r * __v1::__cos_of(__a), __r * __v1::__sin_of(__a));
+}
+
+// [complex.transcendentals]
+#define _VXX_COMPLEX(__f)                                                      \
+    template <class _Tp> complex<_Tp> __f(const complex<_Tp> &__z)             \
+    {                                                                          \
+        _VXX_LIBM(c##__f, _Tp, __z.__c())                                      \
+    }
+_VXX_COMPLEX(proj)
+_VXX_COMPLEX(acos)
+_VXX_COMPLEX(asin)
+_VXX_COMPLEX(atan)
+_VXX_COMPLEX(acosh)
+_VXX_COMPLEX(asinh)
+_VXX_COMPLEX(atanh)
+_VXX_COMPLEX(cos)
+_VXX_COMPLEX(cosh)
+_VXX_COMPLEX(exp)
+_VXX_COMPLEX(log)
+_VXX_COMPLEX(sin)
+_VXX_COMPLEX(sinh)
+_VXX_COMPLEX(sqrt)
+_VXX_COMPLEX(tan)
+_VXX_COMPLEX(tanh)
+#undef _VXX_COMPLEX
+template <class _Tp> complex<_Tp> log10(const complex<_Tp> &__z)
+{
+    return __v1::log(__z) / _Tp(2.30258509299404568401799145468436421L);
+}
+template <class _Tp>
+complex<_Tp> pow(const complex<_Tp> &__x, const complex<_Tp> &__y)
+{
+    _VXX_LIBM(cpow, _Tp, __x.__c(), __y.__c())
+}
+#undef _VXX_LIBM
+
+// [cmplx.over]: a number for a complex, an integer is a double; and pow of two types
+template <class _Tp>
+using __promoted =
+    conditional_t<__is_integral(_Tp), double,
+                  conditional_t<__is_arithmetic(_Tp), _Tp, void>>;
+template <class _Tp>
+using __if_number = enable_if_t<__is_arithmetic(_Tp), int>;
+template <class _Tp, __if_number<_Tp> = 0>
+constexpr __promoted<_Tp> real(_Tp __x)
+{
+    return __x;
+}
+template <class _Tp, __if_number<_Tp> = 0>
+constexpr __promoted<_Tp> imag(_Tp)
+{
+    return 0;
+}
+template <class _Tp, __if_number<_Tp> = 0>
+constexpr __promoted<_Tp> norm(_Tp __x)
+{
+    return static_cast<__promoted<_Tp>>(__x) * __x;
+}
+template <class _Tp, __if_number<_Tp> = 0> __promoted<_Tp> arg(_Tp __x)
+{
+    return __v1::arg(complex<__promoted<_Tp>>(__x));
+}
+template <class _Tp, __if_number<_Tp> = 0>
+constexpr complex<__promoted<_Tp>> conj(_Tp __x)
+{
+    return __v1::conj(complex<__promoted<_Tp>>(__x));
+}
+template <class _Tp, __if_number<_Tp> = 0>
+complex<__promoted<_Tp>> proj(_Tp __x)
+{
+    return __v1::proj(complex<__promoted<_Tp>>(__x));
+}
+template <class _Tp, class _Up>
+using __wider = decltype(__promoted<_Tp>() + __promoted<_Up>());
+template <class _Tp, class _Up, __if_number<_Up> = 0>
+complex<__wider<_Tp, _Up>> pow(const complex<_Tp> &__x, const _Up &__y)
+{
+    using _Cx = complex<__wider<_Tp, _Up>>;
+    return __v1::pow(_Cx(__x), _Cx(__y));
+}
+template <class _Tp, class _Up, __if_number<_Tp> = 0>
+complex<__wider<_Tp, _Up>> pow(const _Tp &__x, const complex<_Up> &__y)
+{
+    using _Cx = complex<__wider<_Tp, _Up>>;
+    return __v1::pow(_Cx(__x), _Cx(__y));
+}
+template <class _Tp, class _Up, enable_if_t<!__is_same(_Tp, _Up), int> = 0>
+complex<__wider<_Tp, _Up>> pow(const complex<_Tp> &__x,
+                               const complex<_Up> &__y)
+{
+    using _Cx = complex<__wider<_Tp, _Up>>;
+    return __v1::pow(_Cx(__x), _Cx(__y));
+}
+
+// [complex.literals]
+inline namespace literals
+{
+inline namespace complex_literals
+{
+constexpr complex<long double> operator""il(long double __x)
+{
+    return complex<long double>(0, __x);
+}
+constexpr complex<long double> operator""il(unsigned long long __x)
+{
+    return complex<long double>(0, static_cast<long double>(__x));
+}
+constexpr complex<double> operator""i(long double __x)
+{
+    return complex<double>(0, static_cast<double>(__x));
+}
+constexpr complex<double> operator""i(unsigned long long __x)
+{
+    return complex<double>(0, static_cast<double>(__x));
+}
+constexpr complex<float> operator""if(long double __x)
+{
+    return complex<float>(0, static_cast<float>(__x));
+}
+constexpr complex<float> operator""if(unsigned long long __x)
+{
+    return complex<float>(0, static_cast<float>(__x));
+}
+} // namespace complex_literals
+} // namespace literals
+
+} // namespace __v1
+} // namespace std

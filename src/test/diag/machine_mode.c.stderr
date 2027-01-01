@@ -1,0 +1,22 @@
+machine_mode.c:2:36: error: unknown machine mode 'foo'
+    2 | typedef int unknown __attribute__((mode(foo)));
+      |                                    ^
+machine_mode.c:3:39: error: type of machine mode does not match type of base type
+    3 | typedef int no_complex __attribute__((mode(DC)));
+      |                                       ^
+machine_mode.c:4:41: error: type of machine mode does not match type of base type
+    4 | typedef float no_integer __attribute__((mode(SI)));
+      |                                         ^
+machine_mode.c:5:48: error: type of machine mode does not match type of base type
+    5 | typedef float no_complex_either __attribute__((mode(SC)));
+      |                                                ^
+machine_mode.c:6:37: error: mode attribute only supported for integer and floating-point types
+    6 | typedef int *pointer __attribute__((mode(SI)));
+      |                                     ^
+machine_mode.c:7:44: error: mode attribute only supported for integer and floating-point types
+    7 | typedef struct Q { int i; } __attribute__((mode(QI))) record;
+      |                                            ^
+machine_mode.c:9:33: error: type of machine mode does not match type of base type
+    9 | int member(int x __attribute__((mode(SF))));
+      |                                 ^
+7 errors generated.

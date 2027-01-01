@@ -1,0 +1,216 @@
+// -*- C++ -*-
+// <ostream> [ostream.syn].
+//
+// Not here yet: print (C++23).
+#pragma once
+#include <ios>
+
+namespace std
+{
+inline namespace __v1
+{
+
+template <class _Ch, class _Tr>
+class basic_ostream : virtual public basic_ios<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+
+    explicit basic_ostream(basic_streambuf<_Ch, _Tr> *);
+    ~basic_ostream() override;
+    class sentry
+    {
+        basic_ostream &__o;
+        bool __ok;
+
+      public:
+        explicit sentry(basic_ostream &);
+        ~sentry();
+        explicit operator bool() const
+        {
+            return __ok;
+        }
+        sentry(const sentry &) = delete;
+        sentry &operator=(const sentry &) = delete;
+    };
+
+    basic_ostream &operator<<(basic_ostream &(*__f)(basic_ostream &))
+    {
+        return __f(*this);
+    }
+    basic_ostream &
+    operator<<(basic_ios<_Ch, _Tr> &(*__f)(basic_ios<_Ch, _Tr> &))
+    {
+        __f(*this);
+        return *this;
+    }
+    basic_ostream &operator<<(ios_base &(*__f)(ios_base &))
+    {
+        __f(*this);
+        return *this;
+    }
+    basic_ostream &operator<<(bool);
+    basic_ostream &operator<<(short __x)
+    {
+        // (octal and hexadecimal are of the bits it has [ostream.inserters.arithmetic]/1)
+        return this->flags() & (__fmt_oct | __fmt_hex)
+                   ? *this << static_cast<unsigned short>(__x)
+                   : *this << static_cast<long>(__x);
+    }
+    basic_ostream &operator<<(int __x)
+    {
+        return this->flags() & (__fmt_oct | __fmt_hex)
+                   ? *this << static_cast<unsigned>(__x)
+                   : *this << static_cast<long>(__x);
+    }
+    basic_ostream &operator<<(unsigned short __x)
+    {
+        return *this << static_cast<unsigned long>(__x);
+    }
+    basic_ostream &operator<<(unsigned __x)
+    {
+        return *this << static_cast<unsigned long>(__x);
+    }
+    basic_ostream &operator<<(long);
+    basic_ostream &operator<<(unsigned long);
+    basic_ostream &operator<<(long long __x)
+    {
+        return *this << static_cast<long>(__x);
+    }
+    basic_ostream &operator<<(unsigned long long __x)
+    {
+        return *this << static_cast<unsigned long>(__x);
+    }
+    basic_ostream &operator<<(float __x)
+    {
+        return *this << static_cast<double>(__x);
+    }
+    basic_ostream &operator<<(double);
+    basic_ostream &operator<<(long double);
+    basic_ostream &operator<<(const void *);
+#if __cplusplus >= 202302L
+    basic_ostream &operator<<(const volatile void *__x)
+    {
+        return *this << const_cast<const void *>(__x);
+    }
+#endif
+    basic_ostream &operator<<(nullptr_t);
+    basic_ostream &operator<<(basic_streambuf<_Ch, _Tr> *);
+
+    basic_ostream &put(_Ch);
+    basic_ostream &write(const _Ch *, streamsize);
+    basic_ostream &flush();
+    pos_type tellp();
+    basic_ostream &seekp(pos_type);
+    basic_ostream &seekp(off_type, __seekdir);
+
+    // n characters in the width of the stream [ostream.formatted.reqmts]/3
+    basic_ostream &__put_text(const _Ch *, size_t);
+
+  protected:
+    basic_ostream(const basic_ostream &) = delete;
+    basic_ostream(basic_ostream &&);
+    basic_ostream &operator=(const basic_ostream &) = delete;
+    basic_ostream &operator=(basic_ostream &&);
+    void swap(basic_ostream &);
+};
+
+// [ostream.inserters.character]
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o, _Ch __c)
+{
+    return __o.__put_text(&__c, 1);
+}
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o, char __c)
+{
+    const _Ch __w = __o.widen(__c);
+    return __o.__put_text(&__w, 1);
+}
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o, char __c)
+{
+    return __o.__put_text(&__c, 1);
+}
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o,
+                                     signed char __c)
+{
+    return __o << static_cast<char>(__c);
+}
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o,
+                                     unsigned char __c)
+{
+    return __o << static_cast<char>(__c);
+}
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const _Ch *__s)
+{
+    return __o.__put_text(__s, _Tr::length(__s));
+}
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &, const char *);
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o,
+                                     const char *__s)
+{
+    return __o.__put_text(__s, __builtin_strlen(__s));
+}
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o,
+                                     const signed char *__s)
+{
+    return __o << reinterpret_cast<const char *>(__s);
+}
+template <class _Tr>
+basic_ostream<char, _Tr> &operator<<(basic_ostream<char, _Tr> &__o,
+                                     const unsigned char *__s)
+{
+    return __o << reinterpret_cast<const char *>(__s);
+}
+#if __cplusplus >= 202002L
+#define _VXX_NOT(_Ch, _Other)                                                  \
+    template <class _Tr>                                                       \
+    basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &, _Other) =   \
+        delete;                                                                \
+    template <class _Tr>                                                       \
+    basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &,             \
+                                        const _Other *) = delete;
+_VXX_NOT(char, wchar_t)
+_VXX_NOT(char, char8_t)
+_VXX_NOT(char, char16_t)
+_VXX_NOT(char, char32_t)
+_VXX_NOT(wchar_t, char8_t)
+_VXX_NOT(wchar_t, char16_t)
+_VXX_NOT(wchar_t, char32_t)
+#undef _VXX_NOT
+#endif
+
+// [ostream.manip]
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &endl(basic_ostream<_Ch, _Tr> &);
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &ends(basic_ostream<_Ch, _Tr> &);
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &flush(basic_ostream<_Ch, _Tr> &);
+
+// [ostream.rvalue]
+template <class _Os, class _Tp,
+          enable_if_t<!__is_lvalue_reference(_Os) &&
+                          __is_convertible(_Os *, ios_base *),
+                      int> = 0>
+auto operator<<(_Os &&__o, const _Tp &__x)
+    -> decltype(__o << __x, static_cast<_Os &&>(__o))
+{
+    __o << __x;
+    return static_cast<_Os &&>(__o);
+}
+
+} // namespace __v1
+} // namespace std

@@ -1,0 +1,18 @@
+// -*- C++ -*-
+// <cstdio>: <stdio.h> in namespace std.
+#pragma once
+#include <stdio.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::FILE, ::fpos_t, ::size_t, ::remove, ::rename, ::tmpfile, ::tmpnam,
+    ::fclose, ::fflush, ::fopen, ::freopen, ::setbuf, ::setvbuf, ::fprintf,
+    ::fscanf, ::printf, ::scanf, ::snprintf, ::sprintf, ::sscanf, ::vfprintf,
+    ::vfscanf, ::vprintf, ::vscanf, ::vsnprintf, ::vsprintf, ::vsscanf,
+    ::fgetc, ::fgets, ::fputc, ::fputs, ::getc, ::getchar, ::putc, ::putchar,
+    ::puts, ::ungetc, ::fread, ::fwrite, ::fgetpos, ::fseek, ::fsetpos,
+    ::ftell, ::rewind, ::clearerr, ::feof, ::ferror, ::perror;
+} // namespace __v1
+} // namespace std

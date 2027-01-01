@@ -285,7 +285,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
         common::OwnedBuffer value;
         made.value.wrapped(type_integer_bits(c, to), true)
             .append_decimal(value.get(), true);
-        report_warning(c, "integer-overflow", true, {}, x->loc, {}, {},
+        report_warning(c, diag::warning_of("integer-overflow"), x->loc, {}, {},
                        "overflow in expression; result is %s with type '%s'",
                        value.data(), tyname(c, to));
     }

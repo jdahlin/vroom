@@ -1,0 +1,34 @@
+// -*- C++ -*-
+// <numbers> [numbers.syn].
+#pragma once
+#if __cplusplus >= 202002L // (and empty before)
+
+namespace std
+{
+inline namespace __v1
+{
+namespace numbers
+{
+#define _VXX_NUMBER(__name, __value)                                           \
+    template <class _Tp>                                                       \
+        requires __is_floating_point                                           \
+    (_Tp) inline constexpr _Tp __name##_v = static_cast<_Tp>(__value##L);      \
+    inline constexpr double __name = __value;
+_VXX_NUMBER(e, 2.718281828459045235360287471352662498)
+_VXX_NUMBER(log2e, 1.442695040888963407359924681001892137)
+_VXX_NUMBER(log10e, 0.434294481903251827651128918916605082)
+_VXX_NUMBER(pi, 3.141592653589793238462643383279502884)
+_VXX_NUMBER(inv_pi, 0.318309886183790671537767526745028724)
+_VXX_NUMBER(inv_sqrtpi, 0.564189583547756286948079451560772586)
+_VXX_NUMBER(ln2, 0.693147180559945309417232121458176568)
+_VXX_NUMBER(ln10, 2.302585092994045684017991454684364208)
+_VXX_NUMBER(sqrt2, 1.414213562373095048801688724209698079)
+_VXX_NUMBER(sqrt3, 1.732050807568877293527446341505872367)
+_VXX_NUMBER(inv_sqrt3, 0.577350269189625764509148780501957456)
+_VXX_NUMBER(egamma, 0.577215664901532860606512090082402431)
+_VXX_NUMBER(phi, 1.618033988749894848204586834365638118)
+#undef _VXX_NUMBER
+} // namespace numbers
+} // namespace __v1
+} // namespace std
+#endif

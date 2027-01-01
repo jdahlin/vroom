@@ -72,11 +72,14 @@ static void suffix_extension_report(pp::Context *p, const pp::Ptok *t,
     diag::Info at = {.what = "warning", .loc = t->loc};
 
     if (size && cxx && (cxx < 23 || cxx >= 98))
-        diag::warning_report(&p->diagnostics, "c++23-extensions", true, {}, &at,
+        diag::warning_report(&p->diagnostics,
+                             diag::extension_warning_of("c++23-extensions"),
+                             &at,
                              "'size_t' suffix for literals is a C++23 "
                              "extension");
     if (bit_precise && !cxx && !p->options->c23)
-        diag::warning_report(&p->diagnostics, "c23-extensions", true, {}, &at,
+        diag::warning_report(&p->diagnostics,
+                             diag::extension_warning_of("c23-extensions"), &at,
                              "'_BitInt' suffix for literals is a C23 "
                              "extension");
 }
@@ -138,7 +141,7 @@ undefined_identifier_report(pp::Context *p, uint32_t id, uint32_t loc)
 {
     diag::Info d = {.what = "warning", .loc = loc};
 
-    diag::warning_report(&p->diagnostics, "undef", false, {}, &d,
+    diag::warning_report(&p->diagnostics, diag::quiet_warning_of("undef"), &d,
                          "'%.*s' is not defined, evaluates to 0",
                          static_cast<int>(port::intern_ents[id].len),
                          port::intern_ents[id].s);
@@ -227,11 +230,11 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
         diag::Info d = {.what = "warning", .loc = t->loc};
 
         if (cnt != 4) /* (4: -Wfour-char-constants, off) */
-            diag::warning_report(&p->diagnostics, "multichar", true, {}, &d,
-                                 "multi-character character constant");
+            diag::warning_report(&p->diagnostics, diag::warning_of("multichar"),
+                                 &d, "multi-character character constant");
         if (cnt > 4)
-            diag::report_at(&p->diagnostics, t->loc, "warning",
-                            "character constant too long for its type");
+            diag::warning_report(&p->diagnostics, diag::warning_of(), &d,
+                                 "character constant too long for its type");
     }
     if (narrow && cnt == 1 && t->kind == lex::LexTokenCharacter &&
         !p->options->unsigned_char)
@@ -418,8 +421,9 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                                 .loc = e->lookahead.loc,
                                 .macro_token = {"defined", 7}};
 
-                diag::warning_report(&p->diagnostics, "expansion-to-defined",
-                                     true, {}, &d,
+                diag::warning_report(&p->diagnostics,
+                                     diag::warning_of("expansion-to-defined"),
+                                     &d,
                                      "macro expansion producing 'defined' has "
                                      "undefined behavior");
             }

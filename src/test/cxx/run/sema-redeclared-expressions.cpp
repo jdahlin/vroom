@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+/* cxx-run-flags: -std=c++20 -frtti */
 /* [temp.over.link]: redeclarations whose requires-clauses and signatures
    have dependent expressions are the same template; ones that differ
    overload */

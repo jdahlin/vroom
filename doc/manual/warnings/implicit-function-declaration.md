@@ -27,7 +27,7 @@ double root(double x) { return sqrt(x); }
 
 For a function of the C library, the message names the header. If the name is close to one of your own functions, a note asks whether you meant that one. Otherwise put a declaration in a header, or define the function before the one that calls it. If the name is right and still isn't found, it may be hidden behind a macro such as `_GNU_SOURCE`.
 
-With `-std=c89`, the guess is allowed. [Call to an undeclared function](../../diag/ext_implicit_function_decl_c99.md) has more examples.
+With `-std=c89`, the guess is allowed, and `v++` only mentions it for functions of the C library unless you ask for `-Wimplicit-function-declaration`. [Call to an undeclared function](../../diag/ext_implicit_function_decl_c99.md) has more examples.
 
 ## Turn it on or off
 

@@ -99,10 +99,10 @@ static void codegen_psabi_report(CodegenPsabi *psabi, uint32_t loc,
         codegen_psabi_report_built(psabi, loc, what, t, name);
         return;
     }
-    if (diag::warning_level(pp::diagnostics(c->p), "psabi", true, {}, loc) ==
-        diag::LevelError)
+    if (diag::warning_level(pp::diagnostics(c->p), diag::warning_of("psabi"),
+                            loc) == diag::LevelError)
         psabi->errors++;
-    diag::warning_report(pp::diagnostics(c->p), "psabi", true, {}, &d,
+    diag::warning_report(pp::diagnostics(c->p), diag::warning_of("psabi"), &d,
                          "AVX vector %s of type '%s' without '%s' enabled "
                          "changes the ABI",
                          what, cc::type_diagnostic_name(c, t), name);

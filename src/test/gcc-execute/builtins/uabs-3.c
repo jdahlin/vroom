@@ -1,4 +1,4 @@
-/*% xfail stage=link why=calls __builtin_uabs, which clang does not have */
+/*% xfail stage=compile why=calls __builtin_uabs, which clang does not have */
 /* Test for builtin uabs, ulabs, ullabs, umaxabs.  Test for __builtin versions. */
 /* Origin: Joseph Myers <jsm28@cam.ac.uk> */
 

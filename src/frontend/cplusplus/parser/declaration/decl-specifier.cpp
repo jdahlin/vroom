@@ -1107,6 +1107,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                      at(StandardKeyword::Const, length) ||
                      at(StandardKeyword::Auto, length) ||
                      at(StandardKeyword::Decltype, length) ||
+                     at(StandardKeyword::Operator, length) ||
                      at_attribute_specifier(length) ||
                      at(PreprocessingOpOrPunc::Comma, length) ||
                      at(PreprocessingOpOrPunc::RightParenthesis, length) ||
@@ -1122,11 +1123,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         undeclared_for_certain(tokens.identifier(position),
                                                false, true))
                         break;
-                    /* (`T x`, `T *x`: the analysis reports T, and goes on
+                    /* (`T x`, `T *x`, `T operator+`: the analysis reports T, and goes on
                        with what follows) */
                     if (length == 1 && at_identifier() &&
                         !facts.type_specifier_seq && !type_specifiers_only &&
-                        (at_identifier(1) ||
+                        (at_identifier(1) || at(StandardKeyword::Operator, 1) ||
                          at(PreprocessingOpOrPunc::Star, 1) ||
                          at(PreprocessingOpOrPunc::Ampersand, 1) ||
                          at(PreprocessingOpOrPunc::AmpersandAmpersand, 1)) &&

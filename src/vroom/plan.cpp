@@ -120,6 +120,9 @@ static std::string_view unsupported_choice(const Invocation &invocation)
         return "the target has no thunks for indirect calls";
     if (unsupported.has(ProcessorChoice::CpuFeatures))
         return "the target has no such processor features";
+    if (invocation.cxx_library == CxxLibrary::Vroom &&
+        invocation.toolchain.target.system != System::Linux)
+        return "vroom's own C++ library is for Linux only so far";
     return {};
 }
 
@@ -186,6 +189,10 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
             compile_job_make(invocation, *source,
                              source_headers(invocation, *source, toolchain,
                                             library, plan.storage)));
+        /* (its headers include little: what others bring is not there) */
+        plan.compiles.back().preprocessor.forgotten_headers_included =
+            library == CxxLibrary::Vroom &&
+            std::holds_alternative<CxxOptions>(source->language);
     }
     plan.compiles.shrink_to_fit(); /* (plans are kept by the thousand) */
     result.status = Status::Ok;

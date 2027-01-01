@@ -1,0 +1,207 @@
+// -*- C++ -*-
+// <streambuf> [streambuf].
+//
+// What is declared here and not defined is in libv++.a, for char and wchar_t with their own traits; that is so in all
+// the headers of the streams.
+#pragma once
+#include <__v/locale.h>
+#include <iosfwd>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// [ios.openmode], [ios.seekdir]: outside ios_base, which names them, since a buffer needs no more of it
+enum __openmode : unsigned {
+    __mode_app = 1,
+    __mode_ate = 2,
+    __mode_binary = 4,
+    __mode_in = 8,
+    __mode_out = 16,
+    __mode_trunc = 32,
+    __mode_noreplace = 64
+};
+enum __seekdir : unsigned { __seek_beg, __seek_cur, __seek_end };
+// the operators of a bitmask type [bitmask.types]
+#define _VXX_BITMASK(_Ep)                                                      \
+    constexpr _Ep operator&(_Ep __x, _Ep __y) noexcept                         \
+    {                                                                          \
+        return _Ep(unsigned(__x) & unsigned(__y));                             \
+    }                                                                          \
+    constexpr _Ep operator|(_Ep __x, _Ep __y) noexcept                         \
+    {                                                                          \
+        return _Ep(unsigned(__x) | unsigned(__y));                             \
+    }                                                                          \
+    constexpr _Ep operator^(_Ep __x, _Ep __y) noexcept                         \
+    {                                                                          \
+        return _Ep(unsigned(__x) ^ unsigned(__y));                             \
+    }                                                                          \
+    constexpr _Ep operator~(_Ep __x) noexcept                                  \
+    {                                                                          \
+        return _Ep(~unsigned(__x));                                            \
+    }                                                                          \
+    constexpr _Ep &operator&=(_Ep &__x, _Ep __y) noexcept                      \
+    {                                                                          \
+        return __x = __x & __y;                                                \
+    }                                                                          \
+    constexpr _Ep &operator|=(_Ep &__x, _Ep __y) noexcept                      \
+    {                                                                          \
+        return __x = __x | __y;                                                \
+    }                                                                          \
+    constexpr _Ep &operator^=(_Ep &__x, _Ep __y) noexcept                      \
+    {                                                                          \
+        return __x = __x ^ __y;                                                \
+    }
+_VXX_BITMASK(__openmode)
+
+template <class _Ch, class _Tr> class basic_streambuf
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+
+  private:
+    _Ch *__eb = nullptr, *__g = nullptr, *__eg = nullptr;
+    _Ch *__pb = nullptr, *__p = nullptr, *__ep = nullptr;
+    locale __l;
+    // (reads a word and a line from the buffer itself)
+    template <class, class> friend class basic_istream;
+
+  public:
+    virtual ~basic_streambuf();
+    locale pubimbue(const locale &);
+    locale getloc() const
+    {
+        return __l;
+    }
+    basic_streambuf *pubsetbuf(_Ch *__s, streamsize __n)
+    {
+        return setbuf(__s, __n);
+    }
+    pos_type pubseekoff(off_type __o, __seekdir __d,
+                        __openmode __m = __mode_in | __mode_out)
+    {
+        return seekoff(__o, __d, __m);
+    }
+    pos_type pubseekpos(pos_type __q, __openmode __m = __mode_in | __mode_out)
+    {
+        return seekpos(__q, __m);
+    }
+    int pubsync()
+    {
+        return sync();
+    }
+    streamsize in_avail()
+    {
+        return __g != __eg ? __eg - __g : showmanyc();
+    }
+    int_type snextc()
+    {
+        return _Tr::eq_int_type(sbumpc(), _Tr::eof()) ? _Tr::eof() : sgetc();
+    }
+    int_type sbumpc()
+    {
+        return __g != __eg ? _Tr::to_int_type(*__g++) : uflow();
+    }
+    int_type sgetc()
+    {
+        return __g != __eg ? _Tr::to_int_type(*__g) : underflow();
+    }
+    streamsize sgetn(_Ch *__s, streamsize __n)
+    {
+        return xsgetn(__s, __n);
+    }
+    int_type sputbackc(_Ch __c)
+    {
+        return __g != __eb && _Tr::eq(__c, __g[-1])
+                   ? _Tr::to_int_type(*--__g)
+                   : pbackfail(_Tr::to_int_type(__c));
+    }
+    int_type sungetc()
+    {
+        return __g != __eb ? _Tr::to_int_type(*--__g) : pbackfail();
+    }
+    int_type sputc(_Ch __c)
+    {
+        return __p != __ep ? _Tr::to_int_type(*__p++ = __c)
+                           : overflow(_Tr::to_int_type(__c));
+    }
+    streamsize sputn(const _Ch *__s, streamsize __n)
+    {
+        return xsputn(__s, __n);
+    }
+
+  protected:
+    basic_streambuf();
+    basic_streambuf(const basic_streambuf &);
+    basic_streambuf &operator=(const basic_streambuf &);
+    void swap(basic_streambuf &);
+    _Ch *eback() const
+    {
+        return __eb;
+    }
+    _Ch *gptr() const
+    {
+        return __g;
+    }
+    _Ch *egptr() const
+    {
+        return __eg;
+    }
+    void gbump(int __n)
+    {
+        __g += __n;
+    }
+    void setg(_Ch *__x, _Ch *__y, _Ch *__z)
+    {
+        __eb = __x;
+        __g = __y;
+        __eg = __z;
+    }
+    _Ch *pbase() const
+    {
+        return __pb;
+    }
+    _Ch *pptr() const
+    {
+        return __p;
+    }
+    _Ch *epptr() const
+    {
+        return __ep;
+    }
+    void pbump(int __n)
+    {
+        __p += __n;
+    }
+    void setp(_Ch *__x, _Ch *__y)
+    {
+        __pb = __p = __x;
+        __ep = __y;
+    }
+    // (pbump's int is too small for a large string)
+    void __put_at(_Ch *__x)
+    {
+        __p = __x;
+    }
+    virtual void imbue(const locale &);
+    virtual basic_streambuf *setbuf(_Ch *, streamsize);
+    virtual pos_type seekoff(off_type, __seekdir,
+                             __openmode = __mode_in | __mode_out);
+    virtual pos_type seekpos(pos_type, __openmode = __mode_in | __mode_out);
+    virtual int sync();
+    virtual streamsize showmanyc();
+    virtual streamsize xsgetn(_Ch *, streamsize);
+    virtual int_type underflow();
+    virtual int_type uflow();
+    virtual int_type pbackfail(int_type = _Tr::eof());
+    virtual streamsize xsputn(const _Ch *, streamsize);
+    virtual int_type overflow(int_type = _Tr::eof());
+};
+
+} // namespace __v1
+} // namespace std

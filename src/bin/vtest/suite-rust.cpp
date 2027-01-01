@@ -518,7 +518,8 @@ bool program_says(const char *directory, const char *name, const char *text,
                   char **detail)
 {
     const char *program = text_format("%s/%s", directory, name);
-    const char *output = text_format("%s/program.output", directory);
+    /* (the program's own: the suite's other cases run theirs at the same time) */
+    const char *output = text_format("%s/%s.printed", directory, name);
     const std::array<char *, 2> argv = {text_dup(program), nullptr};
     const int fd = port::file_create(output);
     const int status = port::process_run_in(program, argv.data(), ".", fd);

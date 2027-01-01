@@ -842,6 +842,9 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
        says: a variable of the class itself is one, or an array's
        element */
     if (found.virtual_base) {
+        if (unknown_reference(object))
+            return stated(at, "cannot find the virtual base class of an "
+                              "object of unknown dynamic type");
         Optional<Class> most;
         if (auto whole = whole_type(object))
             most = innermost_element(*whole).as_class();

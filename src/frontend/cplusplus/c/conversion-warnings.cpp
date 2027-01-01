@@ -100,9 +100,9 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
                            c->cv_what == ConversionContext::Return
                        ? r.b
                        : c->cv_loc;
-    int bit = !strcmp(flag, "-Wint-conversion")               ? 1
-              : !strcmp(flag, "-Wincompatible-pointer-types") ? 2
-                                                              : 4;
+    int bit = !strcmp(flag, "int-conversion")               ? 1
+              : !strcmp(flag, "incompatible-pointer-types") ? 2
+                                                            : 4;
     std::array<char, 1024> msg;
     AstQualifiedType ft = node_at(c, n)->ty;
     AstNodeKind op = node_at(c, n)->op;
@@ -138,7 +138,6 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
                     : ad ? "; take the address with &"
                          : "";
     int nfx = wrap ? 2 : static_cast<int>(dr || ad);
-    std::array<char, 64> fl;
 
     if (bit == 1 &&
         dr) { /* clang's tryToFixConversion: "; remove &" before "; dereference with *" */
@@ -157,58 +156,35 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
                                 diag::ApplicabilityMaybe),
             nfx = 1;
     }
-    snprintf(fl.data(), sizeof fl, "%s [%s", h, flag);
 
     switch (c->cv_what) {
     case ConversionContext::Initializer:
         snprintf(msg.data(), sizeof msg,
-                 "%s initializing '%s' with an expression of type '%s'%s]",
-                 what, t, f, fl.data());
+                 "%s initializing '%s' with an expression of type '%s'%s", what,
+                 t, f, h);
         break;
     case ConversionContext::Argument:
         snprintf(msg.data(), sizeof msg,
-                 "%s passing '%s' to parameter of type '%s'%s]", what, f, t,
-                 fl.data());
+                 "%s passing '%s' to parameter of type '%s'%s", what, f, t, h);
         break;
     case ConversionContext::Return:
         snprintf(msg.data(), sizeof msg,
-                 "%s returning '%s' from a function with result type '%s'%s]",
-                 what, f, t, fl.data());
+                 "%s returning '%s' from a function with result type '%s'%s",
+                 what, f, t, h);
         break;
     default:
-        snprintf(msg.data(), sizeof msg, "%s assigning to '%s' from '%s'%s]",
-                 what, t, f, fl.data());
+        snprintf(msg.data(), sizeof msg, "%s assigning to '%s' from '%s'%s",
+                 what, t, f, h);
     }
-    static constexpr std::array ipt = {"incompatible-pointer-types"};
 
-    if (c->o->conv_warn & bit) {
-        /* -Wno-error=...: clang's warning (the message without its flag, which diag::warning_report adds) */
-        char *b = strrchr(msg.data(), '[');
-
-        diag::WarningGroups groups;
-        if (bit == 4)
-            groups = ipt;
-        /* -Werror= again: clang's own error (no "-Werror,") */
-        if (diag::warning_error_named(pp::diagnostics(c->p), flag + 2,
-                                      groups) != 1) {
-            if (b && b > msg.data())
-                b[-1] = 0;
-            diag::next_id = id;
-            if (report_warning(
-                    c, flag + 2, true, groups, loc, common::vspan(&r, 1),
-                    common::vspan(fx.data(), nfx), "%s", msg.data()) &&
-                c->cv_what == ConversionContext::Argument)
-                conversion_parameter_note(c);
-            diag::next_id = {};
-            return;
-        }
-    }
     diag::next_id = id;
-    report(c, "error", loc, common::vspan(&r, 1), common::vspan(fx.data(), nfx),
-           "%s", msg.data());
+    const int errors = c->errors;
+    const bool is_given = report_warning(
+        c, diag::default_error_of(flag), loc, common::vspan(&r, 1),
+        common::vspan(fx.data(), nfx), "%s", msg.data());
     diag::next_id = {};
-    c->nconv++;
-    if (c->cv_what == ConversionContext::Argument)
+    c->nconv += static_cast<uint32_t>(c->errors - errors);
+    if (is_given && c->cv_what == ConversionContext::Argument)
         conversion_parameter_note(c);
 }
 
@@ -265,7 +241,7 @@ static bool conversion_nested_qualifiers_differ(Context *c, AstQualifiedType a,
 
 /* a warning about the implicit conversion of n to to, in clang's words for the context */
 static void conv_warn(Context *c, uint32_t n, AstQualifiedType to,
-                      const char *flag, diag::WarningGroups g, const char *what)
+                      const char *flag, const char *what)
 {
     diag::Span r = node_range(c, n);
     const char *f = type_array_name(c, conversion_source_type(c, n)),
@@ -279,23 +255,24 @@ static void conv_warn(Context *c, uint32_t n, AstQualifiedType to,
     switch (c->cv_what) {
     case ConversionContext::Initializer:
         on = report_warning(
-            c, flag, true, g, loc, common::vspan(&r, 1), {},
+            c, diag::warning_of(flag), loc, common::vspan(&r, 1), {},
             "initializing '%s' with an expression of type '%s' %s", t, f, what);
         break;
     case ConversionContext::Argument:
-        on = report_warning(c, flag, true, g, loc, common::vspan(&r, 1), {},
-                            "passing '%s' to parameter of type '%s' %s", f, t,
-                            what);
+        on = report_warning(
+            c, diag::warning_of(flag), loc, common::vspan(&r, 1), {},
+            "passing '%s' to parameter of type '%s' %s", f, t, what);
         break;
     case ConversionContext::Return:
         on = report_warning(
-            c, flag, true, g, loc, common::vspan(&r, 1), {},
+            c, diag::warning_of(flag), loc, common::vspan(&r, 1), {},
             "returning '%s' from a function with result type '%s' %s", f, t,
             what);
         break;
     default:
-        on = report_warning(c, flag, true, g, loc, common::vspan(&r, 1), {},
-                            "assigning to '%s' from '%s' %s", t, f, what);
+        on =
+            report_warning(c, diag::warning_of(flag), loc, common::vspan(&r, 1),
+                           {}, "assigning to '%s' from '%s' %s", t, f, what);
     }
     if (on && c->cv_what == ConversionContext::Argument)
         conversion_parameter_note(c);
@@ -305,12 +282,10 @@ static void conversion_qualifiers_discarded_report(Context *c, uint32_t n,
                                                    AstQualifiedType to,
                                                    bool nested)
 {
-    static constexpr std::array g = {"incompatible-pointer-types"};
 
     const char *what = nested ? "discards qualifiers in nested pointer types"
                               : "discards qualifiers";
-    conv_warn(c, n, to, "incompatible-pointer-types-discards-qualifiers", g,
-              what);
+    conv_warn(c, n, to, "incompatible-pointer-types-discards-qualifiers", what);
 }
 
 /* clang's implicit-conversion errors (int-conversion, incompatible pointer types) */
@@ -326,14 +301,14 @@ uint32_t conversion_check(Context *c, uint32_t n, AstQualifiedType to)
         type_kind(c, from) != AstTypeKind::Bool) {
         conversion_error_report(
             c, n, to, "incompatible integer to pointer conversion",
-            "-Wint-conversion", "ext_typecheck_convert_int_pointer");
+            "int-conversion", "ext_typecheck_convert_int_pointer");
     } else if ((type_is_integer(c, to) ||
                 type_kind(c, to) == AstTypeKind::Enum) &&
                type_kind(c, to) != AstTypeKind::Bool &&
                type_is_pointer(c, from)) {
         conversion_error_report(
             c, n, to, "incompatible pointer to integer conversion",
-            "-Wint-conversion", "ext_typecheck_convert_pointer_int");
+            "int-conversion", "ext_typecheck_convert_pointer_int");
     } else if (type_is_pointer(c, to) && type_is_pointer(c, from) &&
                !(type_at(c, to)->flags & AstTypeFlagBlock) &&
                !(type_at(c, from)->flags & AstTypeFlagBlock) &&
@@ -343,12 +318,12 @@ uint32_t conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             type_is_function(c, type_at(c, from)->base))
             conversion_error_report(
                 c, n, to, "incompatible function pointer types",
-                "-Wincompatible-function-pointer-types",
+                "incompatible-function-pointer-types",
                 "ext_typecheck_convert_incompatible_function_pointer");
         else
             conversion_error_report(
                 c, n, to, "incompatible pointer types",
-                "-Wincompatible-pointer-types",
+                "incompatible-pointer-types",
                 "ext_typecheck_convert_incompatible_pointer");
     } else {
         if (type_is_pointer(c, to) && type_is_pointer(c, from) &&
@@ -367,9 +342,8 @@ uint32_t conversion_check(Context *c, uint32_t n, AstQualifiedType to)
                  !type_is_compatible(
                      c, ast_type_unqualified(type_at(c, to)->base),
                      ast_type_unqualified(type_at(c, from)->base))) {
-            static constexpr std::array g = {"pointer-sign"};
 
-            conv_warn(c, n, to, "pointer-sign", g,
+            conv_warn(c, n, to, "pointer-sign",
                       "converts between pointers to integer types with "
                       "different sign");
         }
@@ -496,8 +470,8 @@ static void conversion_literal_check(Context *c, uint32_t n,
 
         r[0].e = pp::token_end_find(c->p, r[0].b);
         if (what) {
-            report_warning(c, "literal-conversion", true,
-                           warning_group_conversion, r[1].b, r, {},
+            report_warning(c, diag::warning_of("literal-conversion"), r[1].b, r,
+                           {},
                            "implicit conversion of out of range value from "
                            "'%s' to '%s' is undefined",
                            tyname(c, node_at(c, lit)->ty), tyname(c, to));
@@ -506,8 +480,7 @@ static void conversion_literal_check(Context *c, uint32_t n,
         conversion_float_format(
             vs.data(), v, type_size(c, node_at(c, lit)->ty) == 4 ? 8 : 16);
         report_warning(
-            c, "literal-conversion", true, warning_group_conversion, r[1].b, r,
-            {},
+            c, diag::warning_of("literal-conversion"), r[1].b, r, {},
             "implicit conversion from '%s' to '%s' changes value from %s to %s",
             tyname(c, node_at(c, lit)->ty), tyname(c, to), vs.data(),
             ts.data());
@@ -673,7 +646,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         if (deferred && c->fn && !c->defer_rt) {
             diag::next_id = "warn_impcast_integer_precision_constant";
             report_runtime_defer(
-                c, "constant-conversion", warning_group_conversion, at, r,
+                c, diag::warning_of("constant-conversion"), at, r,
                 {vs.data(), static_cast<uint32_t>(strlen(vs.data()))}, "%s",
                 msg.data());
             diag::next_id = {};
@@ -682,9 +655,9 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         {
 
             diag::next_id = "warn_impcast_integer_precision_constant";
-            diag::Record *d = report_warning_begin(
-                c, "constant-conversion", true, warning_group_conversion, at,
-                "%s", msg.data());
+            diag::Record *d =
+                report_warning_begin(c, diag::warning_of("constant-conversion"),
+                                     at, "%s", msg.data());
             diag::next_id = {};
 
             if (d) {
@@ -705,8 +678,6 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
 void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
                                         uint32_t op)
 {
-    static constexpr std::array g = {"bitfield-constant-conversion",
-                                     "constant-conversion", "conversion"};
     Value cv{};
     int w = f->width;
     bool sg = type_is_signed(c, f->ty);
@@ -744,9 +715,9 @@ void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
 
         diag::warning_report(
             pp::diagnostics(c->p),
-            one ? "single-bit-bitfield-constant-conversion"
-                : "bitfield-constant-conversion",
-            true, one ? diag::WarningGroups(g) : common::vspan(&g[1], 2), &d,
+            diag::warning_of(one ? "single-bit-bitfield-constant-conversion"
+                                 : "bitfield-constant-conversion"),
+            &d,
             "implicit truncation from '%s' to %s changes value "
             "from %lld to %lld",
             tyname(c, node_at(c, v)->ty),

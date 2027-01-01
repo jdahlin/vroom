@@ -436,17 +436,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
 {
 
     tables_ready();
-    if (o->std == 23) {
-        keyword_map = keyword_map_c23.data();
-    } else if (o->std == 89 && o->strict_std) {
-        keyword_map = keyword_map_c89.data();
-    } else if (o->std == 89) {
-        keyword_map = keyword_map_gnu89.data();
-    } else if (o->strict_std) {
-        keyword_map = keyword_map_iso.data();
-    } else {
-        keyword_map = keyword_map_gnu.data();
-    } /* the TU's keywords (this thread parses it) */
+    keyword_map_choose(*o); /* (this thread parses the unit) */
     Context *c = translation_unit_new(p, o);
     if (getenv("VCC_TEST_DELAYED_BUG"))
         [[unlikely]] /* test hook: vcc-driver.py */
@@ -514,8 +504,7 @@ void translation_unit_parse(Context *c)
             break;
         if (token_is(c, lex::LexTokenSemicolon)) {
             report_extension(at_removable_token(c, ";"), "extra-semi",
-                             warning_group_pedantic, tok(c)->loc,
-                             "extra ';' outside of a function");
+                             tok(c)->loc, "extra ';' outside of a function");
             next(c);
             continue;
         }

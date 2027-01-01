@@ -51,18 +51,10 @@ SymbolVisibilities::Found SymbolVisibilities::more_restrictive_found(Found a,
    function template specialization's, its template's */
 static SymbolAttributes asked_of(Declaration entity)
 {
-    SymbolAttributes asked;
     auto c = entity.as_class();
-    if (!c) {
-        if (auto from = entity.instantiated_from())
-            asked = asked_of(Declaration(*from));
-        if (auto f = entity.as_function())
-            if (auto made = f->specialization())
-                if (auto pattern = made->of().pattern())
-                    asked.merge(asked_of(*pattern));
-        asked.merge(entity.symbol_attributes());
-        return asked;
-    }
+    if (!c)
+        return entity.attributes_with_patterns();
+    SymbolAttributes asked;
     if (auto made = c->specialization()) {
         /* (the template's own: #pragma GCC visibility where it is declared) */
         asked.visibility = made->of().symbol_attributes().visibility;

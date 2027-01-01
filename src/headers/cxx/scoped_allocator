@@ -1,0 +1,204 @@
+// -*- C++ -*-
+// <scoped_allocator> [allocator.adaptor.syn].
+#pragma once
+#include <__v/uses_allocator.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+template <class _Outer, class... _Inner> class scoped_allocator_adaptor;
+
+// The inner allocator: the adaptor itself, where no other is named
+template <class _Self, class... _Inner> struct __scoped_inner {
+    using type = scoped_allocator_adaptor<_Inner...>;
+    type __i;
+    __scoped_inner() = default;
+    constexpr __scoped_inner(const _Inner &...__in) : __i(__in...)
+    {
+    }
+    constexpr explicit __scoped_inner(const type &__in, int) : __i(__in)
+    {
+    }
+};
+template <class _Self> struct __scoped_inner<_Self> {
+    using type = _Self;
+};
+
+template <class _Outer, class... _Inner>
+class scoped_allocator_adaptor : public _Outer
+{
+    using _Traits = allocator_traits<_Outer>;
+    template <class, class...> friend class scoped_allocator_adaptor;
+    __scoped_inner<scoped_allocator_adaptor, _Inner...> __i;
+
+    static constexpr bool __has_inner = sizeof...(_Inner) != 0;
+    template <class _Al, class = void>
+    static constexpr bool __is_adaptor = false;
+    template <class _Al>
+    static constexpr bool
+        __is_adaptor<_Al,
+                       void_t<decltype(declval<_Al &>().outer_allocator())>> =
+            true;
+    // the allocator that is no adaptor
+    template <class _Al>
+    static auto &__outermost(_Al &__a) noexcept
+    {
+        if constexpr (__is_adaptor<_Al>)
+            return __outermost(__a.outer_allocator());
+        else
+            return __a;
+    }
+
+  public:
+    using outer_allocator_type = _Outer;
+    using inner_allocator_type =
+        typename __scoped_inner<scoped_allocator_adaptor, _Inner...>::type;
+    using value_type = typename _Traits::value_type;
+    using size_type = typename _Traits::size_type;
+    using difference_type = typename _Traits::difference_type;
+    using pointer = typename _Traits::pointer;
+    using const_pointer = typename _Traits::const_pointer;
+    using void_pointer = typename _Traits::void_pointer;
+    using const_void_pointer = typename _Traits::const_void_pointer;
+#define _VXX_ANY_OF(__name)                                                    \
+    using __name = bool_constant<(                                             \
+        _Traits::__name::value || ... ||                                       \
+        allocator_traits<_Inner>::__name::value)>;
+    _VXX_ANY_OF(propagate_on_container_copy_assignment)
+    _VXX_ANY_OF(propagate_on_container_move_assignment)
+    _VXX_ANY_OF(propagate_on_container_swap)
+#undef _VXX_ANY_OF
+    using is_always_equal =
+        bool_constant<(_Traits::is_always_equal::value && ... &&
+                       allocator_traits<_Inner>::is_always_equal::value)>;
+    template <class _Tp> struct rebind {
+        using other = scoped_allocator_adaptor<
+            typename _Traits::template rebind_alloc<_Tp>, _Inner...>;
+    };
+
+    scoped_allocator_adaptor() = default;
+    template <class _O2, enable_if_t<__is_constructible(_Outer, _O2), int> = 0>
+    scoped_allocator_adaptor(_O2 &&__o, const _Inner &...__in) noexcept
+        : _Outer(static_cast<_O2 &&>(__o)), __i{__in...}
+    {
+    }
+    scoped_allocator_adaptor(const scoped_allocator_adaptor &) = default;
+    scoped_allocator_adaptor(scoped_allocator_adaptor &&) = default;
+    template <class _O2,
+              enable_if_t<__is_constructible(_Outer, const _O2 &), int> = 0>
+    scoped_allocator_adaptor(
+        const scoped_allocator_adaptor<_O2, _Inner...> &__x) noexcept
+        : _Outer(__x.outer_allocator()), __i(__other(__x))
+    {
+    }
+    scoped_allocator_adaptor &
+    operator=(const scoped_allocator_adaptor &) = default;
+    scoped_allocator_adaptor &operator=(scoped_allocator_adaptor &&) = default;
+
+    inner_allocator_type &inner_allocator() noexcept
+    {
+        if constexpr (__has_inner)
+            return __i.__i;
+        else
+            return *this;
+    }
+    const inner_allocator_type &inner_allocator() const noexcept
+    {
+        if constexpr (__has_inner)
+            return __i.__i;
+        else
+            return *this;
+    }
+    outer_allocator_type &outer_allocator() noexcept
+    {
+        return *this;
+    }
+    const outer_allocator_type &outer_allocator() const noexcept
+    {
+        return *this;
+    }
+    [[nodiscard]] pointer allocate(size_type __n)
+    {
+        return _Traits::allocate(*this, __n);
+    }
+    [[nodiscard]] pointer allocate(size_type __n, const_void_pointer __hint)
+    {
+        return _Traits::allocate(*this, __n, __hint);
+    }
+    void deallocate(pointer __p, size_type __n)
+    {
+        _Traits::deallocate(*this, __p, __n);
+    }
+    size_type max_size() const
+    {
+        return _Traits::max_size(*this);
+    }
+    template <class _Tp, class... _Args>
+    void construct(_Tp *__p, _Args &&...__args)
+    {
+        auto &__o = __outermost(*this);
+        using _Ot = __remove_reference_t(decltype(__o));
+        // (in place, unless the outermost has its own way, which gets the value)
+        if constexpr (!__has_construct<void, _Ot, _Tp, _Tp>)
+            ::new (static_cast<void *>(__p)) _Tp(__v1::__made_with<_Tp>(
+                inner_allocator(), static_cast<_Args &&>(__args)...));
+        else
+            __o.construct(__p, __v1::__made_with<_Tp>(
+                                   inner_allocator(),
+                                   static_cast<_Args &&>(__args)...));
+    }
+    template <class _Tp> void destroy(_Tp *__p)
+    {
+        auto &__o = __outermost(*this);
+        allocator_traits<__remove_reference_t(decltype(__o))>::destroy(__o,
+                                                                       __p);
+    }
+    scoped_allocator_adaptor select_on_container_copy_construction() const
+    {
+        scoped_allocator_adaptor __x(*this);
+        __x.outer_allocator() =
+            _Traits::select_on_container_copy_construction(*this);
+        if constexpr (__has_inner)
+            __x.__i.__i = __i.__i.select_on_container_copy_construction();
+        return __x;
+    }
+
+  private:
+    template <class _O2>
+    static __scoped_inner<scoped_allocator_adaptor, _Inner...>
+    __other(const scoped_allocator_adaptor<_O2, _Inner...> &__x)
+    {
+        if constexpr (__has_inner)
+            return __scoped_inner<scoped_allocator_adaptor, _Inner...>(
+                __x.inner_allocator(), 0);
+        else
+            return {};
+    }
+};
+template <class _Outer, class... _Inner>
+scoped_allocator_adaptor(_Outer, _Inner...)
+    -> scoped_allocator_adaptor<_Outer, _Inner...>;
+
+template <class _O1, class _O2, class... _Inner>
+bool operator==(const scoped_allocator_adaptor<_O1, _Inner...> &__x,
+                const scoped_allocator_adaptor<_O2, _Inner...> &__y) noexcept
+{
+    if constexpr (sizeof...(_Inner) == 0)
+        return __x.outer_allocator() == __y.outer_allocator();
+    else
+        return __x.outer_allocator() == __y.outer_allocator() &&
+               __x.inner_allocator() == __y.inner_allocator();
+}
+#if __cplusplus < 202002L
+template <class _O1, class _O2, class... _Inner>
+bool operator!=(const scoped_allocator_adaptor<_O1, _Inner...> &__x,
+                const scoped_allocator_adaptor<_O2, _Inner...> &__y) noexcept
+{
+    return !(__x == __y);
+}
+#endif
+
+} // namespace __v1
+} // namespace std

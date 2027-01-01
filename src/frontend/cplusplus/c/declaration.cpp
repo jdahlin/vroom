@@ -80,12 +80,12 @@ VNOINLINE VCOLD void deprecated_use_report(Context *c, uint32_t loc,
         return; /* clang: not inside a deprecated function */
     bool reported =
         a->deprmsg
-            ? report_warning(c, "deprecated-declarations", true, {}, loc, {},
-                             {}, "'%.*s' is deprecated: %s",
+            ? report_warning(c, diag::warning_of("deprecated-declarations"),
+                             loc, {}, {}, "'%.*s' is deprecated: %s",
                              identifier_length(name), identifier_string(name),
                              c->strs[a->deprmsg - 1].s)
-            : report_warning(c, "deprecated-declarations", true, {}, loc, {},
-                             {}, "'%.*s' is deprecated",
+            : report_warning(c, diag::warning_of("deprecated-declarations"),
+                             loc, {}, {}, "'%.*s' is deprecated",
                              identifier_length(name), identifier_string(name));
     if (reported) /* (a warning left out, in a system header, takes its note with it) */
         report_note(c, a->depr,
@@ -274,13 +274,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         at.x86_target = 1;
     }
     common::keep_max(at.aligned, ds->align);
-    if (d->at.mode && type_is_arithmetic(c, t)) {
-        const AstTypeKind k =
-            attribute_mode_kind(c, d->at.mode, type_is_signed(c, t));
-
-        if (k != AstTypeKind::Void)
-            t = ast_qualified_type(k, ast_type_qualifiers(t));
-    }
+    t = attribute_mode_apply(c, t, &d->at);
     if (at.vecsize)
         t = declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
     if (at.fnabi != FunctionAbi::Default) [[unlikely]] {
@@ -296,7 +290,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             t = ft;
         else
             report_warning(
-                c, "ignored-attributes", true, {}, at.fnabi_loc, {}, {},
+                c, diag::warning_of("ignored-attributes"), at.fnabi_loc, {}, {},
                 "'%s' only applies to function types; type here is '%s'",
                 function_abi_name(at.fnabi), tyname(c, t));
     }
@@ -633,13 +627,13 @@ static void declaration_kr_parameters_parse(Context *c, const Declarator *fd)
     }
     c->in_proto--;
     scope_close(c);
-    if (!c->o->implicit_int)
+    if (c->o->std != 89)
         for (uint32_t i = 0; i < fd->npsyms && i < sizeof(seen); i++)
             if (!seen[i]) {
                 const Sym *y = &c->syms[c->lists[fd->psyms + i]];
 
-                report_error(
-                    c, y->loc,
+                report_warning(
+                    c, diag::default_error_of("implicit-int"), y->loc, {}, {},
                     "parameter '%.*s' was not declared, defaults to 'int'; ISO "
                     "C99 and later do not support implicit int",
                     identifier_length(y->name), identifier_string(y->name));
@@ -710,24 +704,14 @@ void declaration_parse(Context *c, IdList *out, bool file)
             memset(&ds, 0, sizeof(ds));
             ds.ty = type_basic(AstTypeKind::Int);
             ds.loc = tok(c)->loc;
-            if (!c->o->implicit_int) {
-                uint32_t i = 0;
-
-                /* Context::tk holds 4 tokens: peek no further than tk[3] */
-                while (
-                    i < 3 &&
-                    token_peek(c, static_cast<int>(i))->kind ==
-                        lex::LexTokenStar) /* clang: at the name in "*p = 1;" */
-                    i++;
-                report_error(
-                    c,
-                    token_peek(c, static_cast<int>(i))->kind ==
-                            lex::LexTokenIdentifier
-                        ? token_peek(c, static_cast<int>(i))->loc
-                        : ds.loc,
-                    "type specifier missing, defaults to 'int'; ISO C99 and "
-                    "later do not support implicit int [-Wimplicit-int]");
-            }
+            uint32_t i = 0;
+            /* Context::tk holds 4 tokens: peek no further than tk[3] */
+            while (i < 3 && token_peek(c, static_cast<int>(i))->kind ==
+                                lex::LexTokenStar)
+                i++; /* (clang: at the name in "*p = 1;") */
+            const pp::Ptok *name = token_peek(c, static_cast<int>(i));
+            implicit_int_report(
+                c, name->kind == lex::LexTokenIdentifier ? name->loc : ds.loc);
         } else if (token_is(c, lex::LexTokenIdentifier) &&
                    !token_keyword(tok(c))) {
             declaration_specifiers_unknown_type_report(c, &ds, true);
@@ -749,20 +733,11 @@ void declaration_parse(Context *c, IdList *out, bool file)
         AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
         if (ds.constexpr_ && !type_is_function(c, t))
             t = type_qualify(c, t, AstQualifierConst);
-        if (file) {
-            AstQualifiedType vm = t;
-
-            while (type_is_array(c, vm) ||
-                   type_kind(c, vm) == AstTypeKind::Pointer) {
-                if (type_at(c, vm)->flags & AstTypeFlagVla) {
-                    report_error(c, d.loc,
-                                 "variably modified type declaration not "
-                                 "allowed at file scope");
-                    ds.invalid = true;
-                    break;
-                }
-                vm = type_at(c, vm)->base;
-            }
+        if (file && type_is_variably_modified(c, t)) {
+            report_error(c, d.loc,
+                         "variably modified type declaration not "
+                         "allowed at file scope");
+            ds.invalid = true;
         }
         c->ndops = first;
         uint32_t label_loc = asm_label_parse(c, &d.at);
@@ -1096,9 +1071,9 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     /* the runtime-behaviour warnings only for an initializer that runs (not a constant) */
                     for (int k = 0; k < c->ndefer; k++)
                         report_warning(
-                            c, "division-by-zero", true, {}, c->defer[k].loc,
-                            common::vspan(&c->defer[k].r, 1), {},
-                            "%s by zero is undefined",
+                            c, diag::warning_of("division-by-zero"),
+                            c->defer[k].loc, common::vspan(&c->defer[k].r, 1),
+                            {}, "%s by zero is undefined",
                             c->defer[k].rem ? "remainder" : "division");
                 }
                 c->ndefer = 0;

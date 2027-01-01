@@ -143,6 +143,12 @@ class EnumerationDefinition
     /* [ext:gnu_attributes] packed: "the smallest integral type" that holds
        its values is the underlying one */
     bool is_packed() const;
+    /* [impl.clang]: int is the underlying type of one without a
+       fixed one in Microsoft's ABI, also of a packed one */
+    bool is_microsoft_int() const
+    {
+        return !fixed && context.microsoft_layout();
+    }
     Analysed<EnumeratorValue> initialized(Expression analysed,
                                           Location initializer) const;
     Analysed<EnumeratorValue> increment(Location id,
@@ -553,6 +559,13 @@ EnumerationDefinition::declare(Location id, Name name,
             return incremented.failure();
         value = *incremented;
     }
+    /* ([impl.clang]: Microsoft's enumerations are int, whatever the value) */
+    if (is_microsoft_int() && !value.dependent) {
+        constexpr FundamentalType int_ = FundamentalType::Int;
+        value.value =
+            context.converted_value(value.value, value.type, int_).value;
+        value.type = int_;
+    }
     /* [basic.scope.declarative]/4: no other declaration of the name in
        the scope it is declared in (clang: "redefinition of enumerator"
        of another enumerator) */
@@ -820,8 +833,10 @@ void EnumerationDefinition::finish()
     unsigned char_width = context.width(FundamentalType::SignedChar);
     unsigned short_width = context.width(FundamentalType::ShortInt);
     bool packed = is_packed();
-    if (packed && negative_bits && negative_bits <= char_width &&
-        positive_bits < char_width) {
+    if (is_microsoft_int()) {
+        /* (both are int) */
+    } else if (packed && negative_bits && negative_bits <= char_width &&
+               positive_bits < char_width) {
         underlying = FundamentalType::SignedChar;
     } else if (packed && negative_bits && negative_bits <= short_width &&
                positive_bits < short_width) {

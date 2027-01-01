@@ -1,0 +1,160 @@
+// -*- C++ -*-
+// <sstream> [sstream.syn].
+//
+// An allocator of a program's own is an error of the linker yet: the members are in libv++.a for std::allocator.
+#pragma once
+#include <istream>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// [stringbuf]: the string is as long as the put area, and high is the end of what was written
+template <class _Ch, class _Tr, class _Al>
+class basic_stringbuf : public basic_streambuf<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+    using allocator_type = _Al;
+
+  private:
+    using _String = basic_string<_Ch, _Tr, _Al>;
+    _String __s;
+    mutable _Ch *__high = nullptr;
+    __openmode __m;
+    void __start();
+    _Ch *__end() const;
+    struct __places;
+    __places __save() const;
+    void __restore(const __places &);
+
+  public:
+    basic_stringbuf() : basic_stringbuf(__mode_in | __mode_out)
+    {
+    }
+    explicit basic_stringbuf(__openmode);
+    explicit basic_stringbuf(const _String &,
+                             __openmode = __mode_in | __mode_out);
+#if __cplusplus >= 202002L
+    explicit basic_stringbuf(_String &&__x,
+                             __openmode __o = __mode_in | __mode_out)
+        : basic_stringbuf(__o)
+    {
+        str(static_cast<_String &&>(__x));
+    }
+    void str(_String &&__x)
+    {
+        __s = static_cast<_String &&>(__x);
+        __start();
+    }
+    basic_string_view<_Ch, _Tr> view() const noexcept
+    {
+        return basic_string_view<_Ch, _Tr>(
+            __s.data(), static_cast<size_t>(__end() - __s.data()));
+    }
+    _Al get_allocator() const noexcept
+    {
+        return __s.get_allocator();
+    }
+#endif
+    basic_stringbuf(const basic_stringbuf &) = delete;
+    basic_stringbuf(basic_stringbuf &&);
+    basic_stringbuf &operator=(const basic_stringbuf &) = delete;
+    basic_stringbuf &operator=(basic_stringbuf &&);
+    ~basic_stringbuf() override;
+    void swap(basic_stringbuf &);
+    _String str() const;
+    void str(const _String &);
+
+  protected:
+    int_type underflow() override;
+    int_type pbackfail(int_type = _Tr::eof()) override;
+    int_type overflow(int_type = _Tr::eof()) override;
+    streamsize xsputn(const _Ch *, streamsize) override;
+    pos_type seekoff(off_type, __seekdir,
+                     __openmode = __mode_in | __mode_out) override;
+    pos_type seekpos(pos_type, __openmode = __mode_in | __mode_out) override;
+};
+template <class _Ch, class _Tr, class _Al>
+void swap(basic_stringbuf<_Ch, _Tr, _Al> &__x,
+          basic_stringbuf<_Ch, _Tr, _Al> &__y)
+{
+    __x.swap(__y);
+}
+
+// [istringstream], [ostringstream], [stringstream]
+#if __cplusplus >= 202002L
+#define _VXX_STREAM20(__name, _MODE)                                           \
+    explicit __name(_String &&__x, __openmode __m = _MODE) : __name(__m)       \
+    {                                                                          \
+        __b.str(static_cast<_String &&>(__x));                                 \
+    }                                                                          \
+    void str(_String &&__x)                                                    \
+    {                                                                          \
+        __b.str(static_cast<_String &&>(__x));                                 \
+    }                                                                          \
+    basic_string_view<_Ch, _Tr> view() const noexcept                          \
+    {                                                                          \
+        return __b.view();                                                     \
+    }
+#else
+#define _VXX_STREAM20(__name, _MODE)
+#endif
+#define _VXX_STREAM(__name, _Base, _MODE)                                      \
+    template <class _Ch, class _Tr, class _Al>                                 \
+    class __name : public _Base<_Ch, _Tr>                                      \
+    {                                                                          \
+      public:                                                                  \
+        using char_type = _Ch;                                                 \
+        using int_type = typename _Tr::int_type;                               \
+        using pos_type = typename _Tr::pos_type;                               \
+        using off_type = typename _Tr::off_type;                               \
+        using traits_type = _Tr;                                               \
+        using allocator_type = _Al;                                            \
+                                                                               \
+      private:                                                                 \
+        using _String = basic_string<_Ch, _Tr, _Al>;                           \
+        basic_stringbuf<_Ch, _Tr, _Al> __b;                                    \
+                                                                               \
+      public:                                                                  \
+        __name();                                                              \
+        explicit __name(__openmode);                                           \
+        explicit __name(const _String &, __openmode = _MODE);                  \
+        _VXX_STREAM20(__name, _MODE)                                           \
+        __name(const __name &) = delete;                                       \
+        __name(__name &&);                                                     \
+        __name &operator=(const __name &) = delete;                            \
+        __name &operator=(__name &&);                                          \
+        ~__name() override;                                                    \
+        void swap(__name &);                                                   \
+        basic_stringbuf<_Ch, _Tr, _Al> *rdbuf() const                          \
+        {                                                                      \
+            return const_cast<basic_stringbuf<_Ch, _Tr, _Al> *>(&__b);         \
+        }                                                                      \
+        _String str() const                                                    \
+        {                                                                      \
+            return __b.str();                                                  \
+        }                                                                      \
+        void str(const _String &__x)                                           \
+        {                                                                      \
+            __b.str(__x);                                                      \
+        }                                                                      \
+    };                                                                         \
+    template <class _Ch, class _Tr, class _Al>                                 \
+    void swap(__name<_Ch, _Tr, _Al> &__x, __name<_Ch, _Tr, _Al> &__y)          \
+    {                                                                          \
+        __x.swap(__y);                                                         \
+    }
+_VXX_STREAM(basic_istringstream, basic_istream, __mode_in)
+_VXX_STREAM(basic_ostringstream, basic_ostream, __mode_out)
+_VXX_STREAM(basic_stringstream, basic_iostream, __mode_in | __mode_out)
+#undef _VXX_STREAM
+#undef _VXX_STREAM20
+
+} // namespace __v1
+} // namespace std

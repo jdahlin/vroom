@@ -1,0 +1,313 @@
+// -*- C++ -*-
+// <memory_resource> [mem.res.syn].
+#pragma once
+#include <__v/uses_allocator.h>
+#include <cstddef>
+
+namespace std
+{
+inline namespace __v1
+{
+namespace pmr
+{
+
+class memory_resource
+{
+  public:
+    memory_resource() = default;
+    memory_resource(const memory_resource &) = default;
+    virtual ~memory_resource();
+    memory_resource &operator=(const memory_resource &) = default;
+
+    [[nodiscard, __gnu__::__returns_nonnull__]] void *
+    allocate(size_t __bytes, size_t __align = alignof(max_align_t))
+    {
+        return do_allocate(__bytes, __align);
+    }
+    void deallocate(void *__p, size_t __bytes,
+                    size_t __align = alignof(max_align_t))
+    {
+        do_deallocate(__p, __bytes, __align);
+    }
+    bool is_equal(const memory_resource &__x) const noexcept
+    {
+        return do_is_equal(__x);
+    }
+
+  private:
+    virtual void *do_allocate(size_t, size_t) = 0;
+    virtual void do_deallocate(void *, size_t, size_t) = 0;
+    virtual bool do_is_equal(const memory_resource &) const noexcept = 0;
+};
+inline bool operator==(const memory_resource &__x,
+                       const memory_resource &__y) noexcept
+{
+    return &__x == &__y || __x.is_equal(__y);
+}
+#if __cplusplus < 202002L
+inline bool operator!=(const memory_resource &__x,
+                       const memory_resource &__y) noexcept
+{
+    return !(__x == __y);
+}
+#endif
+
+memory_resource *new_delete_resource() noexcept;
+memory_resource *null_memory_resource() noexcept;
+memory_resource *set_default_resource(memory_resource *) noexcept;
+memory_resource *get_default_resource() noexcept;
+
+template <class _Tp
+#if __cplusplus >= 202002L
+          = byte
+#endif
+          >
+class polymorphic_allocator
+{
+    memory_resource *__r;
+
+  public:
+    using value_type = _Tp;
+
+    polymorphic_allocator() noexcept : __r(pmr::get_default_resource())
+    {
+    }
+    polymorphic_allocator(memory_resource *__x) : __r(__x)
+    {
+    }
+    polymorphic_allocator(const polymorphic_allocator &) = default;
+    template <class _Up>
+    polymorphic_allocator(const polymorphic_allocator<_Up> &__x) noexcept
+        : __r(__x.resource())
+    {
+    }
+    polymorphic_allocator &operator=(const polymorphic_allocator &) = delete;
+
+    [[nodiscard]] _Tp *allocate(size_t __n)
+    {
+        if (__n > static_cast<size_t>(-1) / sizeof(_Tp))
+            __v1::__throw_bad_array_new_length();
+        return static_cast<_Tp *>(
+            __r->allocate(__n * sizeof(_Tp), alignof(_Tp)));
+    }
+    void deallocate(_Tp *__p, size_t __n)
+    {
+        __r->deallocate(__p, __n * sizeof(_Tp), alignof(_Tp));
+    }
+    template <class _Up, class... _Args>
+    void construct(_Up *__p, _Args &&...__args)
+    {
+        ::new (static_cast<void *>(__p)) _Up(__v1::__made_with<_Up>(
+            *this, static_cast<_Args &&>(__args)...));
+    }
+    template <class _Up> void destroy(_Up *__p)
+    {
+        __p->~_Up();
+    }
+#if __cplusplus >= 202002L
+    [[nodiscard]] void *allocate_bytes(size_t __n,
+                                       size_t __align = alignof(max_align_t))
+    {
+        return __r->allocate(__n, __align);
+    }
+    void deallocate_bytes(void *__p, size_t __n,
+                          size_t __align = alignof(max_align_t))
+    {
+        __r->deallocate(__p, __n, __align);
+    }
+    template <class _Up> [[nodiscard]] _Up *allocate_object(size_t __n = 1)
+    {
+        if (__n > static_cast<size_t>(-1) / sizeof(_Up))
+            __v1::__throw_bad_array_new_length();
+        return static_cast<_Up *>(
+            allocate_bytes(__n * sizeof(_Up), alignof(_Up)));
+    }
+    template <class _Up> void deallocate_object(_Up *__p, size_t __n = 1)
+    {
+        deallocate_bytes(__p, __n * sizeof(_Up), alignof(_Up));
+    }
+    template <class _Up, class... _Args>
+    [[nodiscard]] _Up *new_object(_Args &&...__args)
+    {
+        _Up *const __p = allocate_object<_Up>();
+#if __cpp_exceptions
+        try {
+            construct(__p, static_cast<_Args &&>(__args)...);
+        } catch (...) {
+            deallocate_object(__p);
+            throw;
+        }
+#else
+        construct(__p, static_cast<_Args &&>(__args)...);
+#endif
+        return __p;
+    }
+    template <class _Up> void delete_object(_Up *__p)
+    {
+        __p->~_Up();
+        deallocate_object(__p);
+    }
+#endif
+    polymorphic_allocator select_on_container_copy_construction() const
+    {
+        return polymorphic_allocator();
+    }
+    memory_resource *resource() const
+    {
+        return __r;
+    }
+};
+template <class _Tp, class _Up>
+bool operator==(const polymorphic_allocator<_Tp> &__x,
+                const polymorphic_allocator<_Up> &__y) noexcept
+{
+    return *__x.resource() == *__y.resource();
+}
+#if __cplusplus < 202002L
+template <class _Tp, class _Up>
+bool operator!=(const polymorphic_allocator<_Tp> &__x,
+                const polymorphic_allocator<_Up> &__y) noexcept
+{
+    return !(__x == __y);
+}
+#endif
+
+struct pool_options {
+    size_t max_blocks_per_chunk = 0;
+    size_t largest_required_pool_block = 0;
+};
+
+// What came from upstream: a list of its blocks, each with a header in front
+struct __upstream_block;
+
+class unsynchronized_pool_resource : public memory_resource
+{
+    struct __pool;
+    memory_resource *__up;
+    pool_options __o;
+    __pool *__pools = nullptr; // one for each power of two; made at the first use
+    __upstream_block *__large = nullptr;
+
+  public:
+    unsynchronized_pool_resource(const pool_options &, memory_resource *);
+    unsynchronized_pool_resource()
+        : unsynchronized_pool_resource(pool_options(),
+                                       pmr::get_default_resource())
+    {
+    }
+    explicit unsynchronized_pool_resource(memory_resource *__u)
+        : unsynchronized_pool_resource(pool_options(), __u)
+    {
+    }
+    explicit unsynchronized_pool_resource(const pool_options &__x)
+        : unsynchronized_pool_resource(__x, pmr::get_default_resource())
+    {
+    }
+    unsynchronized_pool_resource(const unsynchronized_pool_resource &) = delete;
+    ~unsynchronized_pool_resource() override;
+    unsynchronized_pool_resource &
+    operator=(const unsynchronized_pool_resource &) = delete;
+    void release();
+    memory_resource *upstream_resource() const
+    {
+        return __up;
+    }
+    pool_options options() const
+    {
+        return __o;
+    }
+
+  protected:
+    void *do_allocate(size_t, size_t) override;
+    void do_deallocate(void *, size_t, size_t) override;
+    bool do_is_equal(const memory_resource &) const noexcept override;
+};
+
+class synchronized_pool_resource : public memory_resource
+{
+    unsynchronized_pool_resource __r;
+    alignas(8) unsigned char __lock[40]; // (a mutex)
+
+  public:
+    synchronized_pool_resource(const pool_options &, memory_resource *);
+    synchronized_pool_resource()
+        : synchronized_pool_resource(pool_options(),
+                                     pmr::get_default_resource())
+    {
+    }
+    explicit synchronized_pool_resource(memory_resource *__u)
+        : synchronized_pool_resource(pool_options(), __u)
+    {
+    }
+    explicit synchronized_pool_resource(const pool_options &__x)
+        : synchronized_pool_resource(__x, pmr::get_default_resource())
+    {
+    }
+    synchronized_pool_resource(const synchronized_pool_resource &) = delete;
+    ~synchronized_pool_resource() override;
+    synchronized_pool_resource &
+    operator=(const synchronized_pool_resource &) = delete;
+    void release();
+    memory_resource *upstream_resource() const
+    {
+        return __r.upstream_resource();
+    }
+    pool_options options() const
+    {
+        return __r.options();
+    }
+
+  protected:
+    void *do_allocate(size_t, size_t) override;
+    void do_deallocate(void *, size_t, size_t) override;
+    bool do_is_equal(const memory_resource &) const noexcept override;
+};
+
+class monotonic_buffer_resource : public memory_resource
+{
+    memory_resource *__up;
+    char *__at, *__end;
+    void *const __first;
+    const size_t __first_size;
+    const size_t __first_next;
+    size_t __next;
+    __upstream_block *__blocks = nullptr;
+
+  public:
+    monotonic_buffer_resource(void *, size_t, memory_resource *);
+    monotonic_buffer_resource(size_t, memory_resource *);
+    explicit monotonic_buffer_resource(memory_resource *__u)
+        : monotonic_buffer_resource(1024, __u)
+    {
+    }
+    explicit monotonic_buffer_resource(size_t __n)
+        : monotonic_buffer_resource(__n, pmr::get_default_resource())
+    {
+    }
+    monotonic_buffer_resource(void *__p, size_t __n)
+        : monotonic_buffer_resource(__p, __n, pmr::get_default_resource())
+    {
+    }
+    monotonic_buffer_resource()
+        : monotonic_buffer_resource(1024, pmr::get_default_resource())
+    {
+    }
+    monotonic_buffer_resource(const monotonic_buffer_resource &) = delete;
+    ~monotonic_buffer_resource() override;
+    monotonic_buffer_resource &
+    operator=(const monotonic_buffer_resource &) = delete;
+    void release();
+    memory_resource *upstream_resource() const
+    {
+        return __up;
+    }
+
+  protected:
+    void *do_allocate(size_t, size_t) override;
+    void do_deallocate(void *, size_t, size_t) override;
+    bool do_is_equal(const memory_resource &) const noexcept override;
+};
+
+} // namespace pmr
+} // namespace __v1
+} // namespace std

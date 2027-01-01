@@ -577,6 +577,8 @@ static std::string_view toolchain_finish(Reading &reading,
     if (toolchain.resource_directory.empty())
         toolchain.resource_directory =
             storage.text_copy(line.resource_directory);
+    toolchain.cxx_directory = storage.text_copy(line.cxx_directory);
+    toolchain.cxx_runtime = storage.text_copy(line.cxx_runtime);
     reading.runtime().is_cxx = reading.cxx_program;
 
     const std::string_view triple =

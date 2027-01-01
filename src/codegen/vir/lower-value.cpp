@@ -149,6 +149,18 @@ vir::Type virbuild_integer_type(int size)
     return vir::Type::I32;
 }
 
+/* byte `offset` of a symbol as one constant, also where the code reaches the symbol through the GOT */
+uint32_t virbuild_symbol_constant(CodegenContext *e, uint32_t reference,
+                                  int64_t offset)
+{
+    const auto bits = static_cast<uint64_t>(offset);
+
+    codegen_reference_note(e, reference);
+    return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
+                                  reference, static_cast<uint32_t>(bits),
+                                  static_cast<uint32_t>(bits >> 32));
+}
+
 /* byte `offset` of a symbol: one address where the code reaches the symbol itself.  Through the GOT it is a sum,
    for each offset would load the symbol's address again */
 uint32_t virbuild_symbol_address(CodegenContext *e, uint32_t reference,
@@ -157,19 +169,11 @@ uint32_t virbuild_symbol_address(CodegenContext *e, uint32_t reference,
     const bool is_sum = offset && e->unit->options->opt &&
                         reference_kind(reference) == CodegenReferenceSymbol &&
                         codegen_symbol_needs_got(e->compile_context, reference);
-    uint64_t in_symbol = 0;
     if (!is_sum)
-        in_symbol = static_cast<uint64_t>(offset);
-    const uint32_t symbol =
-        virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr, reference,
-                               static_cast<uint32_t>(in_symbol),
-                               static_cast<uint32_t>(in_symbol >> 32));
-
-    codegen_reference_note(e, reference);
-    if (!is_sum)
-        return symbol;
+        return virbuild_symbol_constant(e, reference, offset);
     return virbuild_insn_append(
-        e, vir::Op::Ptradd, vir::Type::Ptr, 0, symbol,
+        e, vir::Op::Ptradd, vir::Type::Ptr, 0,
+        virbuild_symbol_constant(e, reference, 0),
         virbuild_constant_integer(e, vir::Type::I64, offset), 0);
 }
 
@@ -4112,9 +4116,19 @@ CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
     virbuild_fail(e, virbuild_failure(VirbuildFailureStringCompare));
 }
 
+bool virbuild_reads_floating_environment(const CodegenContext *e)
+{
+    return e->unit->options->fp_environment ||
+           e->compile_context->floating_environment ||
+           (e->vir_builder->f.flags & vir::VirFunctionFlagFenv);
+}
+
 CodegenValue virbuild_fcmp(CodegenContext *e, int op, cc::AstQualifiedType t,
                            CodegenValue a, CodegenValue b)
 {
+    const bool signals =
+        !(op & WalkFloatCompareQuiet) && virbuild_reads_floating_environment(e);
+    op &= ~WalkFloatCompareQuiet;
     if (codegen::virbuild_type_is_soft_float(e, t))
         return codegen::virbuild_soft_fcmp(e, op, t, a, b);
     vir::Type ty = virbuild_float_type(e, t);
@@ -4155,10 +4169,14 @@ CodegenValue virbuild_fcmp(CodegenContext *e, int op, cc::AstQualifiedType t,
         virbuild_tfree(e, a.register_number);
     if (b.kind == CodegenValueRegister)
         virbuild_tfree(e, b.register_number);
+    /* (IEEE 754, 5.11: the operators for an order are signaling) */
+    uint32_t flags = cc;
+    if (signals && cc >= 2 && cc <= 5)
+        flags |= vir::VirInsnFlagSignals;
     r = virbuild_treg(e);
     virbuild_register_write(
         e, r,
-        virbuild_insn_append(e, vir::Op::Fcmp, vir::Type::I32, cc, x, y, 0));
+        virbuild_insn_append(e, vir::Op::Fcmp, vir::Type::I32, flags, x, y, 0));
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
 }

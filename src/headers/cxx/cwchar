@@ -1,0 +1,21 @@
+// -*- C++ -*-
+// <cwchar>: <wchar.h> in namespace std.
+#pragma once
+#include <wchar.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::mbstate_t, ::size_t, ::wint_t, ::tm, ::fwprintf, ::fwscanf, ::swprintf,
+    ::swscanf, ::vfwprintf, ::vfwscanf, ::vswprintf, ::vswscanf, ::vwprintf,
+    ::vwscanf, ::wprintf, ::wscanf, ::fgetwc, ::fgetws, ::fputwc, ::fputws,
+    ::fwide, ::getwc, ::getwchar, ::putwc, ::putwchar, ::ungetwc, ::wcstod,
+    ::wcstof, ::wcstold, ::wcstol, ::wcstoll, ::wcstoul, ::wcstoull, ::wcscpy,
+    ::wcsncpy, ::wmemcpy, ::wmemmove, ::wcscat, ::wcsncat, ::wcscmp, ::wcscoll,
+    ::wcsncmp, ::wcsxfrm, ::wmemcmp, ::wcschr, ::wcscspn, ::wcspbrk, ::wcsrchr,
+    ::wcsspn, ::wcsstr, ::wcstok, ::wmemchr, ::wcslen, ::wmemset, ::wcsftime,
+    ::btowc, ::wctob, ::mbsinit, ::mbrlen, ::mbrtowc, ::wcrtomb, ::mbsrtowcs,
+    ::wcsrtombs;
+} // namespace __v1
+} // namespace std

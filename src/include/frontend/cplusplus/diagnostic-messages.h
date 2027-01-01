@@ -19,6 +19,7 @@
 #include <array>
 #include <cstdint>
 
+#include "diag/warning-policy.h"
 #include "frontend/cplusplus/enum-array.h"
 
 namespace cplusplus
@@ -706,22 +707,10 @@ enum class DiagnosticId : uint16_t {
     Count
 };
 
-enum class DiagnosticClass : uint8_t {
-    Error,
-    Warning,
-    Extension,
-    ExtensionWarning,
-    Note,
-    Remark
-};
-enum class DefaultMapping : uint8_t { Ignore, Warning, Error, Fatal, None };
-
-/* what a diagnostic is before the options and pragmas: all they go by */
-struct DiagnosticNature {
-    DiagnosticClass kind;
-    DefaultMapping mapping;
-    const char *group; /* its -W group; "": none */
-};
+/* (diag/warning-policy.h: C's and the preprocessor's are the same) */
+using diag::DefaultMapping;
+using diag::DiagnosticClass;
+using DiagnosticNature = diag::Nature;
 
 struct DiagnosticDescription {
     DiagnosticId id;

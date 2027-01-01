@@ -362,10 +362,13 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                 ax.vfl[i] |= alloc_crosses_call(a, i, lastcall, callloop, e);
                 if (!ax.nu[i] && !ax.lend[i])
                     ax.vfl[i] |= vir::VirAllocFlagDead;
-                if ((fx.flags & vir::VirConstraintFlagTied) && ax.hint[i] &&
-                    in->a && !vir::alloc_value_is_constant(f, in->a) &&
-                    !ax.hint[in->a])
-                    ax.hint[in->a] = ax.hint[i];
+                if ((fx.flags & vir::VirConstraintFlagTied) && ax.hint[i]) {
+                    const uint32_t tied = alloc_tied_operand(f, *in);
+
+                    if (tied && !vir::alloc_value_is_constant(f, tied) &&
+                        !ax.hint[tied])
+                        ax.hint[tied] = ax.hint[i];
+                }
                 if ((fx.flags & vir::VirConstraintFlagOverChoice) && ax.hint[i])
                     for (const uint32_t choice : {in->b, in->c})
                         if (!vir::alloc_value_is_constant(f, choice) &&

@@ -143,27 +143,6 @@ static int position_of(const CompileJob &job, const CompileTarget &target)
     return 2;
 }
 
-/* C's errors that a command makes warnings of, or nothing: the bits of
-   cc::Options::conv_warn, and the implicit declarations of C89 */
-static void c_errors_allow(const CompileJob &job, cc::Options &options)
-{
-    for (const WarningChoice &choice : job.diagnostics.warnings) {
-        if (choice.state != WarningState::Off &&
-            choice.state != WarningState::NotError)
-            continue;
-        if (choice.group == "implicit-int")
-            options.implicit_int = 1;
-        else if (choice.group == "implicit-function-declaration")
-            options.implicit_fn = 1;
-        else if (choice.group == "int-conversion")
-            options.conv_warn |= 1;
-        else if (choice.group == "incompatible-pointer-types")
-            options.conv_warn |= 2 | 4;
-        else if (choice.group == "incompatible-function-pointer-types")
-            options.conv_warn |= 4;
-    }
-}
-
 bool is_kernel(const CompileJob &job)
 {
     for (const MacroAction &action : job.preprocessor.actions)
@@ -186,13 +165,11 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         family = &c->family;
         has_exceptions = c->exceptions;
         options.std = c_standard_number(c->standard);
-        options.implicit_int = options.implicit_fn = options.std == 89;
         options.gnu89_inline = *c->gnu_inline;
         options.c2y = c->standard == CStandard::C2y;
         options.strict_std = !c->gnu_extensions;
         options.ms_anon = *c->anonymous_tagged_records;
         options.vcc_kernel = is_kernel(job);
-        c_errors_allow(job, options);
     } else if (const auto *cxx =
                    std::get_if<CxxOptions>(&job.source.language)) {
         family = &cxx->family;
@@ -205,6 +182,7 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
     }
     if (family) {
         options.ms_extensions = *family->microsoft_extensions;
+        options.declspec = *family->declspec;
         options.ms_bitfields = *family->microsoft_bitfields;
         options.short_wchar = *family->short_wchar;
         options.strict_flex_arrays = family->flexible_array_strictness;

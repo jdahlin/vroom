@@ -102,7 +102,6 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 
 void lint_naming_report(Context *c)
 {
-    static constexpr std::array g = {"vcc-lint"};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
@@ -150,15 +149,17 @@ void lint_naming_report(Context *c)
                              : "v<facility>_");
             if (fn)
                 diag::warning_report(
-                    pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
+                    pp::diagnostics(c->p), diag::warning_of("vcc-lint-naming"),
+                    &d,
                     "function '%.*s' should be named '%s...' (module src/%s)",
                     static_cast<int>(nlen), name, want.data(), m->dir);
             else
-                diag::warning_report(
-                    pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
-                    "global variable '%.*s' should be named "
-                    "'%s...' (module src/%s)",
-                    static_cast<int>(nlen), name, want.data(), m->dir);
+                diag::warning_report(pp::diagnostics(c->p),
+                                     diag::warning_of("vcc-lint-naming"), &d,
+                                     "global variable '%.*s' should be named "
+                                     "'%s...' (module src/%s)",
+                                     static_cast<int>(nlen), name, want.data(),
+                                     m->dir);
         }
     }
 }

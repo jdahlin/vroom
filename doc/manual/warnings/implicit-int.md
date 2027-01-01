@@ -20,7 +20,7 @@ Write the type:
 static int count;
 ```
 
-Sometimes the cause is a spelling mistake in a macro or a type name earlier on the line. `-std=c89` allows it, for old programs.
+Sometimes the cause is a spelling mistake in a macro or a type name earlier on the line. `-std=c89` allows it, for old programs, and says nothing unless you ask for `-Wimplicit-int`.
 
 ## Turn it on or off
 

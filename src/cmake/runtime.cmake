@@ -40,6 +40,28 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()
+# ---- libv++.a: the compiled part of vroom's own C++ library (runtime/cxx, headers/cxx), made by v++ itself, whose
+# headers only it and clang can read
+if(libvcc_cpu AND TARGET v++)
+  file(GLOB libvxx_sources CONFIGURE_DEPENDS ${SRC}/runtime/cxx/*.cpp)
+  file(GLOB_RECURSE libvxx_headers CONFIGURE_DEPENDS ${SRC}/headers/cxx/*)
+  set(libvxx_objects "")
+  foreach(source ${libvxx_sources})
+    get_filename_component(name ${source} NAME_WE)
+    set(object ${CMAKE_CURRENT_BINARY_DIR}/libvxx/${name}.o)
+    add_custom_command(OUTPUT ${object}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/libvxx
+      COMMAND v++ -stdlib=vroom -std=c++23 -O2 -fPIC -Wall -Wextra -Werror -c ${source} -o ${object}
+      DEPENDS v++ ${source} ${libvxx_headers}
+      COMMENT "v++ runtime/cxx/${name}.cpp" VERBATIM)
+    list(APPEND libvxx_objects ${object})
+  endforeach()
+  add_custom_command(OUTPUT ${OUT}/libv++.a
+    COMMAND ${CMAKE_COMMAND} -E rm -f ${OUT}/libv++.a
+    COMMAND ${CMAKE_AR} rcs ${OUT}/libv++.a ${libvxx_objects}
+    DEPENDS ${libvxx_objects} VERBATIM)
+  add_custom_target(libvxx ALL DEPENDS ${OUT}/libv++.a)
+endif()
 if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()

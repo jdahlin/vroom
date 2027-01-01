@@ -44,6 +44,7 @@ module;
 #include "common/fail.h"
 #include "common/message.h"
 #include "diag/warning-choice.h"
+#include "diag/warning-policy.h"
 #include "common/hash-table.h"
 #include "common/stable-array.h"
 #include "common/span.h"

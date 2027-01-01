@@ -1016,6 +1016,16 @@ static bool virbuild_volatile_copy(CodegenContext *e, uint32_t d, uint32_t s,
     return true;
 }
 
+/* whether a vector of 16 bytes is copied as one value */
+static bool virbuild_vector_copy_is_whole(const CodegenContext *e)
+{
+    const cc::Unit *c = e->compile_context;
+
+    if (target_is_wasm(c))
+        return virbuild_has_wasm_simd(e);
+    return target_is_x64(c) || !c->o->general_regs_only;
+}
+
 void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
 {
     uint32_t d = virbuild_register_read(e, rdst, vir::Type::Ptr),
@@ -1026,7 +1036,7 @@ void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
     vir::Type wide = virbuild_wide_type(e, n);
 
     if ((n == 16 || wide != vir::Type::Void) && e->copied_vector &&
-        (target_is_x64(e->compile_context) || virbuild_has_wasm_simd(e)) &&
+        virbuild_vector_copy_is_whole(e) &&
         codegen_type_size(e->compile_context, e->copied_vector) == n &&
         !codegen_type_is_bool_vector(e->compile_context, e->copied_vector)) {
         /* a vector: one value, which slot promotion can keep in a register */

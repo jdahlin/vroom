@@ -1,3 +1,4 @@
+//% flags -frtti
 /* [temp.names]/3, [class.member.lookup]: a member template of a base that a
    template computes, named without the keyword template, and a member type of
    one as typeid's operand (Boost.OpenMethod's registries, Boost.Signals2) */

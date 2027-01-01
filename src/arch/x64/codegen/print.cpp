@@ -2318,13 +2318,10 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpFcmp: {
-            const char *selected_29 = nullptr;
-            if (sz == 4) {
-                selected_29 = "\tucomiss\t";
-            } else {
-                selected_29 = "\tucomisd\t";
-            }
-            common::vtext_string_append(b, selected_29);
+            /* ("invalid" for a quiet NaN too without the u) */
+            common::vtext_string_append(b,
+                                        i->condition ? "\tcomis" : "\tucomis");
+            common::vtext_string_append(b, sz == 4 ? "s\t" : "d\t");
         }
             if (i->registers[2] == X64RegisterNone)
                 x64_float_constant_append(e, b, i->label);

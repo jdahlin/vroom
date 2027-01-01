@@ -63,10 +63,14 @@ int a64_vir_integer_compare_lower(
 void a64_vir_float_compare_lower(A64VirContext *context, const vir::Insn *in)
 {
     int d = context->function->insns[in->a].type == vir::Type::F64;
+    /* fcmpe: "invalid" for a quiet NaN too */
+    uint32_t signals = 0;
+    if (in->flags & vir::VirInsnFlagSignals)
+        signals = 0x10;
 
     a64_record_emit_word(
         context->context,
-        0x1e202000u | static_cast<unsigned>(d) << 22 |
+        0x1e202000u | signals | static_cast<unsigned>(d) << 22 |
             static_cast<unsigned>(a64_vir_operand_float_register(context, 1))
                 << 16 |
             static_cast<unsigned>(a64_vir_operand_float_register(context, 0))

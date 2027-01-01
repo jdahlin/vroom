@@ -1,0 +1,14 @@
+// -*- C++ -*-
+// <ctime>: <time.h> in namespace std.
+#pragma once
+#include <time.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::clock_t, ::time_t, ::tm, ::size_t, ::timespec, ::clock, ::difftime,
+    ::mktime, ::time, ::timespec_get, ::asctime, ::ctime, ::gmtime,
+    ::localtime, ::strftime;
+} // namespace __v1
+} // namespace std
