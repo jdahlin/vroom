@@ -21,6 +21,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module codegen;
@@ -488,7 +489,7 @@ static void codegen_data_directives_append(CodegenContext *e, common::Buffer *b,
 {
     uint64_t o = 0;
     uint32_t ri = 0;
-    const auto *d = reinterpret_cast<const unsigned char *>(e->data.p);
+    const auto *d = common::object_at<const unsigned char>(e->data.p);
 
     codegen_data_relocations_sort(e);
     while (o < size) {

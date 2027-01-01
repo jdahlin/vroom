@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -37,7 +38,7 @@ void inputs_load(ld::Context *ctx)
         size_t n = ctx->options.inputs[i].size;
         const uint8_t *b = ctx->options.inputs[i].buf;
         if (n >= sizeof(ld::ElfFileHeader) && !memcmp(b, "\177ELF\2\1", 6) &&
-            (reinterpret_cast<const ld::ElfFileHeader *>(b))->e_type == 3 &&
+            common::object_at<const ld::ElfFileHeader>(b)->e_type == 3 &&
             !ctx->options.relocatable) {
             if (ctx->options.inputs[i].static_only) {
                 ld::error_report(

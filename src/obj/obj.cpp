@@ -12,6 +12,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module obj;
@@ -701,7 +702,7 @@ void elf_fixup_value(obj::ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
     x->v = *v;
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     if (f->fix_tail)
-        (reinterpret_cast<obj::ElfFix *>(o->fixes.base))[f->fix_tail].next = id;
+        common::object_at<obj::ElfFix>(o->fixes.base)[f->fix_tail].next = id;
     else
         f->fix_head = id;
     f->fix_tail = id;

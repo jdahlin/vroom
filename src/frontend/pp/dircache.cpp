@@ -23,6 +23,7 @@
 #include "port/memory.h"
 #include "port/fd.h"
 #include "frontend/pp/dircache.h"
+#include "common/bytes.h"
 #include "common/fail.h"
 #include "port/reserve.h"
 #include "port/intern.h"
@@ -45,7 +46,7 @@ struct DirectoryNode {
 
 static inline char *directory_path(pp::DirectoryNode *p)
 {
-    return reinterpret_cast<char *>(p + 1);
+    return common::object_at<char>(p + 1);
 }
 
 constexpr auto PP_DIRECTORY_CACHE_TABLE_BITS = 14;

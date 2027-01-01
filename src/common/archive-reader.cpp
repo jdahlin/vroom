@@ -5,6 +5,7 @@
  * stops at the first space) and never past the end of the archive.
  */
 #include <array>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "common/archive-reader.h"
 
@@ -86,7 +87,7 @@ bool archive_member_next(common::ArchiveCursor *cursor,
         return false;
 
     const char *h =
-        reinterpret_cast<const char *>(cursor->bytes) + cursor->offset;
+        common::object_at<const char>(cursor->bytes) + cursor->offset;
     size_t after = cursor->size - cursor->offset -
                    common::VarchiveHeaderSize; /* bytes after the header */
 
@@ -112,11 +113,11 @@ bool archive_member_next(common::ArchiveCursor *cursor,
     member->size = member->stored_size;
     if (member->data_fits)
         member->data =
-            reinterpret_cast<const uint8_t *>(h) + common::VarchiveHeaderSize;
+            common::object_at<const uint8_t>(h) + common::VarchiveHeaderSize;
 
     if (member->kind == common::ArchiveMemberKind::LongNames) {
         if (member->data_fits) {
-            cursor->long_names = reinterpret_cast<const char *>(member->data);
+            cursor->long_names = common::object_at<const char>(member->data);
             cursor->long_names_size = member->size;
         }
     } else if (member->kind == common::ArchiveMemberKind::File) {
@@ -145,7 +146,7 @@ bool archive_member_next(common::ArchiveCursor *cursor,
             }
             if (!member->data_fits)
                 break;
-            member->name = reinterpret_cast<const char *>(member->data);
+            member->name = common::object_at<const char>(member->data);
             member->name_length = strnlen(member->name, length);
             member->data += length;
             member->size -= length;

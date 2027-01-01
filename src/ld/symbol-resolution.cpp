@@ -1,6 +1,7 @@
 /* Symbol resolution: COMDAT groups, each object's definitions and references into the global table, duplicate checks and symbol finalisation. */
 module;
 
+#include "common/bytes.h"
 #include <string.h>
 #include <atomic>
 #include <stddef.h>
@@ -54,8 +55,8 @@ void comdat_groups_deduplicate(ld::Context *ctx)
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
             const ld::ElfSectionHeader *h = &o->section_headers[s];
-            const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
-                                                               h->sh_offset);
+            const auto *w =
+                common::object_at<const uint32_t>(o->file_bytes + h->sh_offset);
 
             if (h->sh_type != ld::ShtGroup)
                 continue;

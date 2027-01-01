@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <ctype.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
@@ -126,7 +127,7 @@ static void print_hexfloat_format(char *o, uint64_t bits, int ebits, int mbits)
 static void print_string_append(vir::PrintState *p, const char *s)
 {
     common::buffer_append(p->buffer, "\"", 1);
-    for (const auto *c = reinterpret_cast<const unsigned char *>(s); *c; c++) {
+    for (const auto *c = common::object_at<const unsigned char>(s); *c; c++) {
         if (*c == '"' || *c == '\\')
             vir::print_append_format(p, "\\%c", *c);
         else if (*c == '\n')

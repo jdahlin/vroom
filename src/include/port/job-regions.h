@@ -81,7 +81,7 @@ inline VUSE VRETNONNULL void *job_region_map(size_t n)
         GlobalMemoryStatusEx(&m);
         PROCESS_MEMORY_COUNTERS_EX c = {.cb = sizeof c};
         K32GetProcessMemoryInfo(GetCurrentProcess(),
-                                reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&c),
+                                common::object_at<PROCESS_MEMORY_COUNTERS>(&c),
                                 sizeof c);
         static char why[320];
         snprintf(
@@ -213,12 +213,12 @@ inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
         if (!s)
             common::out_of_memory();
     }
-    return reinterpret_cast<port::JobRegion *>(s + 1);
+    return common::object_at<port::JobRegion>(s + 1);
 }
 
 inline void job_region_pool_give(port::JobRegionPool *pl, port::JobRegion *r)
 {
-    void **s = reinterpret_cast<void **>(r) - 1;
+    void **s = common::object_at<void *>(r) - 1;
 
     port::mutex_lock(&pl->mu);
     *s = pl->free;

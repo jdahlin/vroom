@@ -12,6 +12,7 @@
  *   lextest core LIST             single thread, files pre-mapped and
  *                                 touched: pure lexing speed of one core
  */
+#include <bit>
 #include <algorithm>
 #include <array>
 #include "common/hash.h"
@@ -128,10 +129,11 @@ static void lextest_list_read(const char *list)
     fclose(fp);
 }
 
+/* arg: the worker's number */
 static void *lextest_worker(void *arg)
 {
     port::thread_prefer_interactive();
-    int id = static_cast<int>(reinterpret_cast<intptr_t>(arg));
+    int id = *static_cast<const int *>(arg);
     double c0 = port::thread_cpu_seconds();
     uint64_t b = 0, t = 0;
     size_t i{};
@@ -165,6 +167,7 @@ static void *lextest_worker(void *arg)
 static int lextest_bench(int nthr, const char *list)
 {
     std::array<port::Thread, 256> th;
+    std::array<int, 256> ids;
     double t0{}, wall{}, cpu = 0;
 
     lextest_list_read(list);
@@ -172,10 +175,11 @@ static int lextest_bench(int nthr, const char *list)
     if (lextest_prefetch)
         for (size_t i = 0; i < lextest_paths.size(); i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
-    for (int i = 0; i < nthr; i++)
+    for (int i = 0; i < nthr; i++) {
+        ids[static_cast<size_t>(i)] = i;
         port::thread_start(&th[static_cast<size_t>(i)], 0, false,
-                           lextest_worker,
-                           reinterpret_cast<void *>(static_cast<intptr_t>(i)));
+                           lextest_worker, &ids[static_cast<size_t>(i)]);
+    }
     for (auto entry : common::vspan(th.data(), nthr))
         port::thread_join(entry);
     wall = port::clock_seconds() - t0;

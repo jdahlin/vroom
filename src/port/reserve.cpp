@@ -139,16 +139,23 @@ static port::Once vaddress_once = PORT_ONCE_INIT;
 static port::Once vaddress_zone_once = PORT_ONCE_INIT;
 static port::Mutex vaddress_lock = PORT_MUTEX_INIT;
 
+/* the memory at address a, which this file chose */
+static void *address_pointer(uintptr_t a)
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr): a number is made an address
+    return reinterpret_cast<void *>(a);
+}
+
 /* maps [p, p + n) where nothing is mapped; 0, or the errno */
 static int vaddress_map_fixed(uintptr_t p, size_t n)
 {
     void *got = mmap(
-        reinterpret_cast<void *>(p), n, PROT_READ | PROT_WRITE,
+        address_pointer(p), n, PROT_READ | PROT_WRITE,
         MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
 
     if (got == MAP_FAILED)
         return errno;
-    if (reinterpret_cast<uintptr_t>(got) !=
+    if (std::bit_cast<uintptr_t>(got) !=
         p) { /* a kernel before 4.17 took it as a hint */
         port::memory_unmap(got, n);
         return EEXIST;
@@ -352,11 +359,11 @@ static void vaddress_zone_begin()
 
     /* the top of user address space: the stack is just below it */
     int local = 0;
-    auto s = reinterpret_cast<uintptr_t>(&local);
+    auto s = std::bit_cast<uintptr_t>(&local);
     uintptr_t top = static_cast<uintptr_t>(1) << std::bit_width(s);
     vaddress_zone_low = top / 32;
     vaddress_zone_high = top / 32 * 12;
-    auto program = reinterpret_cast<uintptr_t>(&vaddress_zone_begin);
+    auto program = std::bit_cast<uintptr_t>(&vaddress_zone_begin);
     if (program >= vaddress_zone_low && program < vaddress_zone_high)
         vaddress_zone_high =
             program & ~static_cast<uintptr_t>(port::VaddressGuard - 1);
@@ -437,12 +444,11 @@ static VaddressRange *vaddress_take_back(size_t size)
         if (r->size < size)
             continue;
         asked++;
-        if (mincore(reinterpret_cast<void *>(r->base), vaddress_page,
-                    &resident) == 0 ||
+        if (mincore(address_pointer(r->base), vaddress_page, &resident) == 0 ||
             errno != ENOMEM)
             continue; /* still mapped: in use */
         /* the rest of it too: a caller may have unmapped only the start */
-        if (!port::memory_unmap(reinterpret_cast<void *>(r->base), r->size))
+        if (!port::memory_unmap(address_pointer(r->base), r->size))
             continue;
         return r;
     }
@@ -475,7 +481,7 @@ static void *vaddress_claim(size_t n)
         r->frontier = base + vaddress_page;
         std::atomic_ref(vaddress_range_count)
             .store(vaddress_range_count + 1, std::memory_order_release);
-        return reinterpret_cast<void *>(base);
+        return address_pointer(base);
     }
     VaddressRange *r = vaddress_take_back(size);
     if (!r || vaddress_map_fixed(r->base, vaddress_page))
@@ -485,7 +491,7 @@ static void *vaddress_claim(size_t n)
     r->frontier = r->base + vaddress_page;
     std::atomic_ref(r->limit).store(common::align_up_power(n, vaddress_page),
                                     std::memory_order_release);
-    return reinterpret_cast<void *>(r->base);
+    return address_pointer(r->base);
 }
 
 void *vaddress_reserve(size_t n)
@@ -511,7 +517,7 @@ void *vaddress_reserve(size_t n)
 
 void vaddress_touch(const void *p, size_t n)
 {
-    auto a = reinterpret_cast<uintptr_t>(p);
+    auto a = std::bit_cast<uintptr_t>(p);
 
     if (!vaddress_is_lazy() || !n || a < vaddress_zone_low ||
         a >= vaddress_zone_high)
@@ -520,12 +526,12 @@ void vaddress_touch(const void *p, size_t n)
     uintptr_t end = a + n;
     for (a &= ~static_cast<uintptr_t>(vaddress_page - 1); a < end;
          a += vaddress_page)
-        (void)*reinterpret_cast<const volatile char *>(a);
+        (void)*static_cast<const volatile char *>(address_pointer(a));
 }
 
 void vaddress_drop(void *p, size_t n)
 {
-    auto a = reinterpret_cast<uintptr_t>(p);
+    auto a = std::bit_cast<uintptr_t>(p);
 
     if (!vaddress_is_lazy() || !vaddress_range_of(a)) {
         if (mmap(p, n, PROT_READ | PROT_WRITE,
@@ -540,7 +546,7 @@ void vaddress_drop(void *p, size_t n)
         a += vaddress_page;
         n -= vaddress_page;
     }
-    port::memory_unmap(reinterpret_cast<void *>(a),
+    port::memory_unmap(address_pointer(a),
                        n); /* touched again, it is mapped zero again */
     /* from here a job fills it front to back again */
     if (a < std::atomic_ref(r->frontier).load(std::memory_order_relaxed)) {

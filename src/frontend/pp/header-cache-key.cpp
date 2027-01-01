@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
 module;
 
+#include <bit>
 #include <string_view>
 #include <array>
 #include <atomic>
@@ -150,7 +151,7 @@ pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 {
     size_t sl = strlen(spath);
     uint64_t h = common::hash_combine(
-        common::hash_combine(0, reinterpret_cast<uintptr_t>(f)),
+        common::hash_combine(0, std::bit_cast<uintptr_t>(f)),
         static_cast<uint64_t>(sig) << 40 |
             static_cast<uint64_t>(static_cast<uint32_t>(sdir)) << 16 |
             static_cast<uint64_t>(sys) << 15 | nfile);

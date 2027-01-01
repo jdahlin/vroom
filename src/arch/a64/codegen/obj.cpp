@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module codegen;
@@ -856,8 +857,8 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
 int a64_function_commit(CodegenCommitContext *context,
                         const CodegenCodeHeader *h)
 {
-    const auto *in = reinterpret_cast<const A64Record *>(h + 1);
-    const char *raw = reinterpret_cast<const char *>(in + h->record_count);
+    const auto *in = common::object_at<const A64Record>(h + 1);
+    const char *raw = common::object_at<const char>(in + h->record_count);
     std::array<uint32_t, 16> w;
     CodegenCommitFixup f{};
 

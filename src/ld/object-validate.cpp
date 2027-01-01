@@ -1,6 +1,7 @@
 /* Validation of a relocatable ELF input (every offset and size is checked before use) and its parsing into an Obj. */
 module;
 
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include <stdarg.h>
 #include <atomic>
@@ -60,7 +61,7 @@ static uint32_t relocation_width(uint32_t type, uint16_t machine)
 static const uint32_t *section_words(const ld::Object *o,
                                      const ld::ElfSectionHeader *h)
 {
-    return reinterpret_cast<const uint32_t *>(o->file_bytes + h->sh_offset);
+    return common::object_at<const uint32_t>(o->file_bytes + h->sh_offset);
 }
 
 /* a string table: in the file, NUL-terminated */
@@ -97,7 +98,7 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
         n - eh->e_shoff < sizeof(ld::ElfSectionHeader))
         return object_invalid(ctx, "%s: invalid section header table offset",
                               o->path);
-    o->section_headers = reinterpret_cast<const ld::ElfSectionHeader *>(
+    o->section_headers = common::object_at<const ld::ElfSectionHeader>(
         o->file_bytes + eh->e_shoff);
     /* more than 0xff00 sections: the count in sh[0].sh_size, the index in sh_link */
     uint64_t nsh = 0;
@@ -143,7 +144,7 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
         !ld::string_table_is_valid(o, shstrndx))
         return object_invalid(ctx, "%s: invalid section name string table",
                               o->path);
-    o->section_name_table = reinterpret_cast<const char *>(o->file_bytes) +
+    o->section_name_table = common::object_at<const char>(o->file_bytes) +
                             o->section_headers[shstrndx].sh_offset;
     uint64_t shstrsz = o->section_headers[shstrndx].sh_size;
     const ld::ElfSectionHeader *symtab = nullptr, *extended = nullptr;
@@ -178,7 +179,7 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
             return object_invalid(ctx, "%s: invalid sh_info in symbol table",
                                   o->path);
         strsz = o->section_headers[symtab->sh_link].sh_size;
-        const auto *y = reinterpret_cast<const ld::ElfSymbol *>(
+        const auto *y = common::object_at<const ld::ElfSymbol>(
             o->file_bytes + symtab->sh_offset);
 
         const uint32_t *indices = nullptr;
@@ -239,7 +240,7 @@ bool object_is_valid(ld::Context *ctx, ld::Object *o,
                                   o->path, s);
         const ld::ElfSectionHeader *t = &o->section_headers[h->sh_info];
         const auto *r =
-            reinterpret_cast<const ld::ElfRela *>(o->file_bytes + h->sh_offset);
+            common::object_at<const ld::ElfRela>(o->file_bytes + h->sh_offset);
         /* (its size is that of what it holds: once that is read) */
         const bool is_sized =
             t->sh_type != ld::ShtNobits && !(t->sh_flags & ld::ShfCompressed);
@@ -273,14 +274,14 @@ void object_parse(void *arg, size_t i)
         if (!o->file_bytes)
             return;
     }
-    if ((reinterpret_cast<uintptr_t>(o->file_bytes) & 7) && !o->mapped) {
+    if ((std::bit_cast<uintptr_t>(o->file_bytes) & 7) && !o->mapped) {
         /* a member of a regular archive (at 4 mod 8, after its header): the headers need 8-byte alignment */
         auto *c = static_cast<uint8_t *>(ld::region_alloc(o->size));
 
         memcpy(c, o->file_bytes, o->size);
         o->file_bytes = c;
     }
-    const auto *eh = reinterpret_cast<const ld::ElfFileHeader *>(o->file_bytes);
+    const auto *eh = common::object_at<const ld::ElfFileHeader>(o->file_bytes);
     if (o->size < sizeof(ld::ElfFileHeader) ||
         memcmp(eh->e_ident, "\177ELF", 4) || eh->e_ident[4] != 2 ||
         eh->e_ident[5] != 1) {
@@ -337,7 +338,7 @@ void object_parse(void *arg, size_t i)
         if (rewritten == ld::Rewritten::Invalid ||
             !ld::object_is_valid(
                 ctx, o,
-                reinterpret_cast<const ld::ElfFileHeader *>(o->file_bytes))) {
+                common::object_at<const ld::ElfFileHeader>(o->file_bytes))) {
             o->file_bytes = nullptr;
             return;
         }
@@ -345,13 +346,13 @@ void object_parse(void *arg, size_t i)
     for (const auto &section_header :
          common::vspan(o->section_headers, o->section_header_count)) {
         if (section_header.sh_type == ld::ShtSymtab) {
-            o->symbols = reinterpret_cast<const ld::ElfSymbol *>(
+            o->symbols = common::object_at<const ld::ElfSymbol>(
                 o->file_bytes + section_header.sh_offset);
             o->symbol_count = static_cast<uint32_t>(section_header.sh_size /
                                                     sizeof(ld::ElfSymbol));
             o->first_global_index = section_header.sh_info;
             o->string_table =
-                reinterpret_cast<const char *>(o->file_bytes) +
+                common::object_at<const char>(o->file_bytes) +
                 o->section_headers[section_header.sh_link].sh_offset;
         }
         if (section_header.sh_type == ld::ShtSymtabShndx)

@@ -1,6 +1,7 @@
 /* SHF_MERGE sections: splitting into pieces and deduplicating them in 32 parallel shards. */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -61,7 +62,7 @@ static void merge_pieces_split(void *arg, size_t i)
         for (uint64_t p = 0; p < n;) {
             uint64_t q = 0, len = 0;
             if (es == 1) {
-                len = strlen(reinterpret_cast<const char *>(d) + p);
+                len = strlen(common::object_at<const char>(d) + p);
                 q = p + len + 1;
             } else {
                 q = p;

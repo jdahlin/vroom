@@ -6,6 +6,7 @@ module;
 #include <atomic>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 
@@ -133,7 +134,7 @@ void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m)
 static inline bool memory_is_translation_unit(const pp::Context *p,
                                               const char *s)
 {
-    const auto *u = reinterpret_cast<const uint8_t *>(s);
+    const auto *u = common::object_at<const uint8_t>(s);
 
     return (u >= p->temporary_region.base &&
             u < p->temporary_region.base + p->temporary_region.cap) ||

@@ -205,7 +205,6 @@ inline uint32_t lex_mask(LexVector m)
 {
     return static_cast<uint32_t>(_mm256_movemask_epi8(m));
 }
-/* an unaligned load */
 #else
 using LexVector = __m128i;
 inline constexpr uint32_t lex_vector_bytes = 16;
@@ -238,7 +237,6 @@ inline uint32_t lex_mask(LexVector m)
 {
     return static_cast<uint32_t>(_mm_movemask_epi8(m));
 }
-/* an unaligned load */
 #endif
 
 /* the bytes a search stops at, as a bit mask (identifier and blank: the

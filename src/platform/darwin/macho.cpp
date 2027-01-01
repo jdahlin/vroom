@@ -342,7 +342,7 @@ static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
         return obj::MData;
     if (pfx(se, ".rodata")) {
         /* pointers need rebasing: __DATA,__const */
-        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
         for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next)
             for (uint32_t i = obj::elf_frag(o, f)->fix_head; i; i = fx[i].next)
                 if (is_reloc_word(fx[i].type) && fx[i].v.add &&
@@ -811,7 +811,7 @@ size_t macho_finish(obj::ElfObj *o)
     /* relocation buffers: at most two entries per fixup */
     {
         std::array<uint32_t, obj::MnCount> cnt = {0};
-        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[obj::elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
@@ -825,7 +825,7 @@ size_t macho_finish(obj::ElfObj *o)
             return 0;
     }
     {
-        auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+        auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
         ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
         resolve(o, m, &fx[i]);
     }

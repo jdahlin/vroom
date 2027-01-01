@@ -85,6 +85,18 @@ inline const uint8_t *text_bytes(const char *text)
     return static_cast<const uint8_t *>(static_cast<const void *>(text));
 }
 
+/* the T at p: of a mapped file, of a record written as bytes, or what lies
+   behind a header in one allocation.  The one place that says what raw bytes
+   are; p is aligned for a T */
+template <class T> const T *object_at(const void *p)
+{
+    return static_cast<const T *>(p);
+}
+template <class T> T *object_at(void *p)
+{
+    return static_cast<T *>(p);
+}
+
 /* the low n bytes of v, of any unsigned type (past its last: zeros) */
 template <class T> inline void bytes_store(uint8_t *p, T v, int n)
 {

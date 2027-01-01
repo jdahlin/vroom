@@ -5,6 +5,7 @@ module;
 
 #include "port/sync.h"
 
+#include "common/bytes.h"
 #include "common/hash-table.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ struct IncludeAnswer {
 
 static inline const char *include_answer_key(const struct pp::IncludeAnswer *p)
 {
-    return reinterpret_cast<const char *>(p + 1);
+    return common::object_at<const char>(p + 1);
 }
 
 char *string_copy(pp::Context *p, const char *s, size_t n)
@@ -531,11 +532,11 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
         m->used = used, m->used_signature = p->search_path_signatures[used],
         m->search_directory = *sdir, m->f = f;
         m->epoch = ep;
-        memcpy((reinterpret_cast<char *>(m + 1)), kb, kp);
+        memcpy(common::object_at<char>(m + 1), kb, kp);
         m->path = nullptr;
         if (f) {
-            memcpy((reinterpret_cast<char *>(m + 1)) + kp, *path, pl + 1);
-            m->path = (reinterpret_cast<char *>(m + 1)) + kp;
+            memcpy(common::object_at<char>(m + 1) + kp, *path, pl + 1);
+            m->path = common::object_at<char>(m + 1) + kp;
         }
         if (stale && std::atomic_compare_exchange_strong_explicit(
                          stale, &old, m, std::memory_order_acq_rel,

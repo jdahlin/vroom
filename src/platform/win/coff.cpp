@@ -28,6 +28,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "obj/obj.h"
 
@@ -406,7 +407,7 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
             return;
         }
         w->symidx[w->symidx_count++] = static_cast<uint32_t>(
-            x - reinterpret_cast<obj::ElfFix *>(o->fixes.base));
+            x - common::object_at<obj::ElfFix>(o->fixes.base));
         return;
     }
     if (b) {
@@ -579,7 +580,7 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
         }
     }
     /* the registered symbols, in order */
-    uint32_t *regs = reinterpret_cast<uint32_t *>(o->regs.base),
+    uint32_t *regs = common::object_at<uint32_t>(o->regs.base),
              weak_defaults = 0;
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t id = regs[r];
@@ -860,7 +861,7 @@ size_t coff_finish(obj::ElfObj *o)
         &o->arena, sizeof(CoffRelocation) * (o->nfix + 1), 8));
     w->symidx = static_cast<uint32_t *>(
         common::region_push(&o->arena, sizeof(uint32_t) * (o->nfix + 1), 8));
-    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     coff_resolve(o, w, &fx[i]);
     if (o->has_err)

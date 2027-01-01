@@ -34,6 +34,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "common/hash-table.h"
 #include "common/attributes.h"
 #include "port/job-regions.h"
@@ -74,7 +75,7 @@ struct ElfChunk {
 
 inline uint8_t *elf_chunk_data(obj::ElfChunk *p)
 {
-    return reinterpret_cast<uint8_t *>(p + 1);
+    return common::object_at<uint8_t>(p + 1);
 }
 
 struct ElfFrag {
@@ -244,15 +245,15 @@ uint32_t elf_subsection(obj::ElfObj *o, uint32_t sec,
 uint32_t elf_split(obj::ElfObj *o, uint32_t frag);
 inline obj::ElfSec *elf_sec(obj::ElfObj *o, uint32_t s)
 {
-    return reinterpret_cast<obj::ElfSec *>(o->secs.base) + s;
+    return common::object_at<obj::ElfSec>(o->secs.base) + s;
 }
 inline obj::ElfFrag *elf_frag(obj::ElfObj *o, uint32_t f)
 {
-    return reinterpret_cast<obj::ElfFrag *>(o->frags.base) + f;
+    return common::object_at<obj::ElfFrag>(o->frags.base) + f;
 }
 inline obj::ElfSym *elf_symp(obj::ElfObj *o, uint32_t s)
 {
-    return reinterpret_cast<obj::ElfSym *>(o->syms.base) + s;
+    return common::object_at<obj::ElfSym>(o->syms.base) + s;
 }
 
 /* the object writers (ELF, Mach-O, COFF): section s's laid-out bytes (its frags at their bases) to d */

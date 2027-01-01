@@ -12,6 +12,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module as;
@@ -252,7 +253,7 @@ void symver_finish(as::Context *a)
             /* only referenced through the alias: weak */
             if (!t->reg && !(t->flags & obj::EsymBindset))
                 t->bind = obj::StbWeak;
-            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
             for (uint32_t k = 0; k < o->nfix; k++) {
                 if (fx[k].v.add == yo) {
                     fx[k].v.add = yv;
@@ -317,7 +318,7 @@ void symver_finish(as::Context *a)
         }
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
-            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
             for (auto &elffix : common::vspan(fx, o->nfix)) {
                 if (elffix.v.add == yo)
                     elffix.v.add = yv;

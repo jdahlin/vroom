@@ -1,3 +1,4 @@
+#include "common/bytes.h"
 #include <algorithm>
 
 /* pe-input.cpp: the PE linker's inputs (see the comment below). */
@@ -308,7 +309,7 @@ static const char *pe_obj_symbol_name(ld::PeFile *f, const uint8_t *cs,
         *len = static_cast<size_t>(e - s);
         return s;
     }
-    const char *s = reinterpret_cast<const char *>(cs);
+    const char *s = common::object_at<const char>(cs);
     size_t n = 0;
     while (n < 8 && s[n])
         n++;
@@ -345,8 +346,8 @@ static ld::PeChunk *pe_section_read(ld::PeFile *f, uint32_t i, bool comdat)
     const char *name = f->secnames[i];
     if (!strcmp(name, ".drectve")) {
         if (h->size_of_raw_data) {
-            f->directives = reinterpret_cast<const char *>(f->data) +
-                            h->pointer_to_raw_data;
+            f->directives =
+                common::object_at<const char>(f->data) + h->pointer_to_raw_data;
             f->directives_len = h->size_of_raw_data;
         }
         return nullptr;
@@ -457,7 +458,7 @@ static bool pe_obj_validate(ld::PeFile *f)
             pe_error("%s: string table extends past the end of the file", fn);
             return false;
         }
-        f->strtab = reinterpret_cast<const char *>(st);
+        f->strtab = common::object_at<const char>(st);
     } else {
         static constexpr char empty[4] = {0};
         f->strtab = empty;
@@ -1001,8 +1002,8 @@ static bool pe_import_parse(ld::PeFile *f)
                  machine, pe_machine_text());
         return false;
     }
-    const char *p = reinterpret_cast<const char *>(d) + CoffImportHeaderSize,
-               *end = reinterpret_cast<const char *>(d) + f->size;
+    const char *p = common::object_at<const char>(d) + CoffImportHeaderSize,
+               *end = common::object_at<const char>(d) + f->size;
     const char *z1 =
         static_cast<const char *>(memchr(p, 0, static_cast<size_t>(end - p)));
     if (!z1) {
@@ -1280,9 +1281,9 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
                 static_cast<uint64_t>(n) * 2 >
             second_size)
             goto bad;
-        const char *names = reinterpret_cast<const char *>(idx) +
+        const char *names = common::object_at<const char>(idx) +
                             static_cast<size_t>(n) * 2,
-                   *nend = reinterpret_cast<const char *>(second) + second_size;
+                   *nend = common::object_at<const char>(second) + second_size;
         a->symbols = static_cast<decltype(a->symbols)>(
             pe_memory.allocate_zeroed(n * sizeof *a->symbols));
         for (uint32_t i = 0; i < n; i++) {
@@ -1310,9 +1311,9 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         if (static_cast<uint64_t>(4) + static_cast<uint64_t>(n) * 4 >
             first_size)
             goto bad;
-        const char *names = reinterpret_cast<const char *>(first) + 4 +
+        const char *names = common::object_at<const char>(first) + 4 +
                             static_cast<size_t>(n) * 4,
-                   *nend = reinterpret_cast<const char *>(first) + first_size;
+                   *nend = common::object_at<const char>(first) + first_size;
         a->symbols = static_cast<decltype(a->symbols)>(
             pe_memory.allocate_zeroed(n * sizeof *a->symbols));
         for (uint32_t i = 0; i < n; i++) {

@@ -825,7 +825,7 @@ UniversalCharacterName universal_character_name(const char *s, size_t n)
  */
 static size_t identifier_extended_length(const char *s, size_t p, bool first)
 {
-    const uint8_t *u = reinterpret_cast<const uint8_t *>(s) + p;
+    const uint8_t *u = common::object_at<const uint8_t>(s) + p;
     const IdentifierCharacters allowed = lex::identifier_characters;
     uint32_t c = 0;
     size_t n = 0;
@@ -1060,7 +1060,7 @@ static inline uint64_t mask_window(const uint64_t *m, size_t p)
 {
     uint64_t x = 0;
 
-    memcpy(&x, reinterpret_cast<const char *>(m) + (p >> 3), 8);
+    memcpy(&x, common::object_at<const char>(m) + (p >> 3), 8);
     return x >> (p & 7);
 }
 
@@ -1176,9 +1176,9 @@ static VNOINLINE void identifiers_intern(port::InternCache *ic, const char *s,
                                          uint32_t ni)
 {
     for (uint32_t i = 0; i < ni; i++) {
-        auto *k = reinterpret_cast<lex::Token *>(
-            reinterpret_cast<char *>(out) +
-            (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
+        auto *k = common::object_at<lex::Token>(
+            common::object_at<char>(out) +
+            (il[i] - static_cast<uint32_t>(std::bit_cast<uintptr_t>(out))));
 
         k->id = port::intern_fast(ic, s + k->off, k->len);
     }
@@ -1192,7 +1192,7 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
                               size_t to, uint64_t *m[LEX_MASK_COUNT])
 {
     common::keep_min(to, nblk);
-    lex::lex_bytes_classify(reinterpret_cast<const uint8_t *>(s), from, to, m);
+    lex::lex_bytes_classify(common::object_at<const uint8_t>(s), from, to, m);
     if (from <= (n >> 6) && (n >> 6) < to) {
         for (int j = 0; j < LEX_MASK_COUNT; j++)
             if (j != LEX_MASK_HANDLER)
@@ -1392,7 +1392,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
     size_t nb = n / 64 + 3, nblk = n / 64 + 1, p = 0, st = 0, q = 0, a = 0,
            b = 0, bad = 0;
     uint64_t *m[LEX_MASK_COUNT];
-    uint32_t *il = reinterpret_cast<uint32_t *>(
+    uint32_t *il = common::object_at<uint32_t>(
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
     unsigned fl = lex::LexTokenFlagLineStart, kind = 0;
@@ -1453,8 +1453,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 		 * briefly point '"', '/', '\\' ... at l_other while another
 		 * thread is already lexing with the table.
 		 */
-        if (!std::atomic_load_explicit(
-                reinterpret_cast<std::atomic<uint8_t> *>(&disp[0]),
+        if (!std::atomic_ref<uint8_t>(disp[0]).load(
                 std::memory_order_relaxed)) {
             port::once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
@@ -1628,7 +1627,7 @@ fast:
             /* Keep clang from introducing a second induction variable. */
             __asm__("" : "+r"(t));
 #endif
-            il[ni] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(t));
+            il[ni] = static_cast<uint32_t>(std::bit_cast<uintptr_t>(t));
             ni += kind2 == lex::LexTokenIdentifier;
             t++;
 
@@ -1762,7 +1761,7 @@ l_high:
         p = lex::identifier_end(s, p + q, &fl);
         EMIT_IDENT();
     }
-    p += lex::utf8_length(reinterpret_cast<const uint8_t *>(s) + p);
+    p += lex::utf8_length(common::object_at<const uint8_t>(s) + p);
     EMIT(lex::LexTokenUnknown);
 l_other:
     p++;
@@ -2512,7 +2511,7 @@ struct CacheEntry {
 
 static inline const char *cache_path(const lex::CacheEntry *p)
 {
-    return reinterpret_cast<const char *>(p + 1);
+    return common::object_at<const char>(p + 1);
 }
 
 /*
@@ -2583,9 +2582,9 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
             memset(static_cast<void *>(mine), 0, sizeof(*mine));
             mine->hash = h;
             mine->len = static_cast<uint32_t>(len);
-            memcpy((reinterpret_cast<char *>(mine + 1)), path, len);
-            (reinterpret_cast<char *>(mine + 1))[len] = 0;
-            mine->f.path = (reinterpret_cast<char *>(mine + 1));
+            memcpy(common::object_at<char>(mine + 1), path, len);
+            common::object_at<char>(mine + 1)[len] = 0;
+            mine->f.path = common::object_at<char>(mine + 1);
             std::atomic_store_explicit(&mine->state, st0,
                                        std::memory_order_relaxed);
             std::atomic_store_explicit(&mine->epoch, lex::vcache_epoch(),

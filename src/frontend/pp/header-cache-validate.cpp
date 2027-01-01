@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: may an #include be a region, and does an entry's recorded input match this TU */
 module;
 
+#include <bit>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -116,7 +117,7 @@ static bool header_cache_children_valid(pp::Context *p,
 
         if (!lex_character_next && !k->exclusion_count) {
             uint32_t h =
-                common::hash_u64(reinterpret_cast<uintptr_t>(k->e) >> 4) >> 20;
+                common::hash_u64(std::bit_cast<uintptr_t>(k->e) >> 4) >> 20;
 
             if (p->child_verdicts[h].e == k->e &&
                 p->child_verdicts[h].gen == p->child_verdict_generation) {

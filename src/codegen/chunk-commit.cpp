@@ -13,6 +13,7 @@
  */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -42,7 +43,7 @@ size_t codegen_item_open(CodegenContext *e, uint32_t kind)
     common::vtext_need(b, 16);
     b->n = (b->n + 7) & ~static_cast<size_t>(7);
     h = b->n;
-    (reinterpret_cast<CodegenItem *>(b->p + h))->kind = kind;
+    common::object_at<CodegenItem>(b->p + h)->kind = kind;
     b->n += sizeof(CodegenItem);
     return h;
 }
@@ -53,7 +54,7 @@ void codegen_item_close(CodegenContext *e, size_t h)
 
     if (h == SIZE_MAX)
         return;
-    (reinterpret_cast<CodegenItem *>(b->p + h))->length =
+    common::object_at<CodegenItem>(b->p + h)->length =
         static_cast<uint32_t>(b->n - h - sizeof(CodegenItem));
     common::vtext_need(b, 8);
     while (b->n & 7)
@@ -134,9 +135,8 @@ static void codegen_commit_zero_append(obj::ElfObj *o, uint32_t frag,
 static int codegen_commit_data(CodegenCommitContext *context,
                                const CodegenDataHeader *h)
 {
-    const auto *rel = reinterpret_cast<const CodegenItemRelocation *>(h + 1);
-    const auto *d =
-        reinterpret_cast<const uint8_t *>(rel + h->relocation_count);
+    const auto *rel = common::object_at<const CodegenItemRelocation>(h + 1);
+    const auto *d = common::object_at<const uint8_t>(rel + h->relocation_count);
     obj::ElfObj *o = context->object;
     uint32_t frag = as::fragment_current(context->assembler);
     uint64_t at = 0;
@@ -327,8 +327,8 @@ int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
     const char *e = p + n;
 
     while (p < e) {
-        const auto *it = reinterpret_cast<const CodegenItem *>(p);
-        const char *q = reinterpret_cast<const char *>(it + 1);
+        const auto *it = common::object_at<const CodegenItem>(p);
+        const char *q = common::object_at<const char>(it + 1);
         int r = 0;
 
         switch (it->kind) {
@@ -340,28 +340,28 @@ int codegen_commit_chunk(CodegenCommitContext *context, const char *p, size_t n)
             break;
         case CodegenItemCode:
             r = a64_function_commit(
-                context, reinterpret_cast<const CodegenCodeHeader *>(q));
+                context, common::object_at<const CodegenCodeHeader>(q));
             break;
         case CodegenItemData:
             r = codegen_commit_data(
-                context, reinterpret_cast<const CodegenDataHeader *>(q));
+                context, common::object_at<const CodegenDataHeader>(q));
             break;
         case CodegenItemLabel:
             r = as::label_define_symbol(
                 context->assembler,
                 codegen_commit_symbol_find(
-                    context, *reinterpret_cast<const uint32_t *>(q)));
+                    context, *common::object_at<const uint32_t>(q)));
             break;
         case CodegenItemSymbolHeader:
             r = codegen_commit_symbol_header(
-                context, reinterpret_cast<const CodegenSymbolHeader *>(q));
+                context, common::object_at<const CodegenSymbolHeader>(q));
             break;
         case CodegenItemFunctionEnd:
             r = codegen_commit_function_end(
-                context, *reinterpret_cast<const uint32_t *>(q));
+                context, *common::object_at<const uint32_t>(q));
             break;
         case CodegenItemObjectSize: {
-            const auto *z = reinterpret_cast<const CodegenObjectSize *>(q);
+            const auto *z = common::object_at<const CodegenObjectSize>(q);
             obj::ElfSym *y = obj::elf_symp(
                 context->object,
                 codegen_commit_symbol_find(

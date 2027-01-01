@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
 module;
 
+#include "common/bytes.h"
 #include <atomic>
 #include <stddef.h>
 #include <stdint.h>
@@ -87,8 +88,8 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
         mine->h = h;
         mine->n = n;
         mine->element_size = esz;
-        memcpy((reinterpret_cast<char *>(mine + 1)), a, bytes);
-        memset((reinterpret_cast<char *>(mine + 1)) + bytes, 0, 16);
+        memcpy(common::object_at<char>(mine + 1), a, bytes);
+        memset(common::object_at<char>(mine + 1) + bytes, 0, 16);
         return mine;
     };
     const pp::HeaderCacheChunk *shared = common::atomic_table_get(

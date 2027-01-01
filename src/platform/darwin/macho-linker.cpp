@@ -558,7 +558,7 @@ static bool macho_object_read(MachoContext *ctx, MachoObject *o)
             o->symbols = static_cast<const MachoNlist *>(
                 static_cast<const void *>(b + symoff));
             o->symbol_count = nsyms;
-            o->string_table = reinterpret_cast<const char *>(b) + stroff;
+            o->string_table = common::object_at<const char>(b) + stroff;
             o->string_table_size = strsize;
         } else if (cmd == ld::LcBuildVersion) {
             o->minimum_os_version = macho_u32_load(lc + 12);

@@ -28,6 +28,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module as;
@@ -370,7 +371,7 @@ static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     for (obj::ElfChunk *c = f->head; c; c = c->next) {
         for (uint32_t i = 0; i < c->used;) {
             size_t k = strlen(
-                reinterpret_cast<const char *>(obj::elf_chunk_data(c)) + i);
+                common::object_at<const char>(obj::elf_chunk_data(c)) + i);
             if (k == s.length &&
                 !memcmp(obj::elf_chunk_data(c) + i, s.text, s.length))
                 return off + i;
@@ -1216,7 +1217,7 @@ void gen_dwarf_finish(as::Context *a)
     }
     as::gen_dwarf_put(o, info, &b, fx, nfx);
     uint32_t line = as::gen_dwarf_section_new(o, ".debug_line");
-    (reinterpret_cast<obj::ElfFix *>(o->fixes.base))[stmt].v.add =
+    common::object_at<obj::ElfFix>(o->fixes.base)[stmt].v.add =
         obj::elf_sec(o, line)->sym;
 }
 

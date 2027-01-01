@@ -26,6 +26,7 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "port/job-regions.h"
@@ -197,8 +198,8 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             static_cast<size_t>(slot_allocation_capacity) *
                 (sizeof(CodegenSlotAllocation) + sizeof(uint32_t)),
             "emit.sla"));
-    e->live_slots = reinterpret_cast<uint32_t *>(e->slot_allocations +
-                                                 slot_allocation_capacity);
+    e->live_slots = common::object_at<uint32_t>(e->slot_allocations +
+                                                slot_allocation_capacity);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
@@ -211,7 +212,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             static_cast<size_t>(e->eh_node_capacity) * sizeof(CodegenEhNode),
         "emit.eh"));
     e->eh_nodes =
-        reinterpret_cast<CodegenEhNode *>(e->eh_sites + e->label_capacity / 2);
+        common::object_at<CodegenEhNode>(e->eh_sites + e->label_capacity / 2);
 }
 
 /* (after the stitch: the chunks point into e->out) */

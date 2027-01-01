@@ -4,6 +4,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -69,7 +70,7 @@ static void local_symbols_write(void *arg, size_t i)
     if (!o->file_bytes || !o->kept_local_count)
         return;
     ld::ElfSymbol *d =
-        reinterpret_cast<ld::ElfSymbol *>(ctx->symbol_table.symtab) +
+        common::object_at<ld::ElfSymbol>(ctx->symbol_table.symtab) +
         o->first_local_output_index;
     uint64_t so = o->string_offset;
     for (const auto &kept_local :
@@ -111,7 +112,7 @@ static void global_symbols_write(void *arg, size_t c)
     for (uint32_t i = b; i < e; i++)
         ld::global_symbol_record_store(
             ctx,
-            reinterpret_cast<ld::ElfSymbol *>(ctx->symbol_table.symtab) +
+            common::object_at<ld::ElfSymbol>(ctx->symbol_table.symtab) +
                 ctx->symbol_table.globals[i].index,
             ctx->symbol_table.globals[i].string_offset,
             ctx->symbol_table.globals[i].global_symbol,

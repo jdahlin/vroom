@@ -4,6 +4,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 
 module ld;
@@ -39,11 +40,11 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     auto *b = static_cast<uint8_t *>(ld::region_alloc(
         sizeof(ld::ElfFileHeader) + 5 * sizeof(ld::ElfSectionHeader) +
         (n + 2) * sizeof(ld::ElfSymbol) + strsz + 64 + datasz));
-    auto *eh = reinterpret_cast<ld::ElfFileHeader *>(b);
+    auto *eh = common::object_at<ld::ElfFileHeader>(b);
     auto *sh =
-        reinterpret_cast<ld::ElfSectionHeader *>(b + sizeof(ld::ElfFileHeader));
-    auto *sy = reinterpret_cast<ld::ElfSymbol *>(sh + 5);
-    char *str = reinterpret_cast<char *>(sy + n + 2);
+        common::object_at<ld::ElfSectionHeader>(b + sizeof(ld::ElfFileHeader));
+    auto *sy = common::object_at<ld::ElfSymbol>(sh + 5);
+    char *str = common::object_at<char>(sy + n + 2);
     char *shstr = str + strsz;
     const size_t names_offset = sizeof(ld::ElfFileHeader) +
                                 5 * sizeof(ld::ElfSectionHeader) +
@@ -94,7 +95,7 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names, uint32_t n)
     auto *o = static_cast<ld::Object *>(ld::region_alloc(sizeof(ld::Object)));
     o->path = "<vroom-stubs>";
     o->file_bytes = b;
-    o->size = static_cast<size_t>(reinterpret_cast<uint8_t *>(shstr) + 32 +
+    o->size = static_cast<size_t>(common::object_at<uint8_t>(shstr) + 32 +
                                   datasz - b);
     o->section_headers = sh;
     o->section_header_count = 5;

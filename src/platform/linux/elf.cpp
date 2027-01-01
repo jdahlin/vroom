@@ -25,6 +25,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/literal.h"
 #include "obj/obj.h"
 
@@ -150,7 +151,7 @@ size_t elf_finish(obj::ElfObj *o)
     /* fixups, in layout order */
     w->rel = static_cast<Rel *>(
         common::region_push(&o->arena, sizeof(Rel) * (o->nfix + 1), 8));
-    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
     ELF_EACH_FIXUP_IN_LAYOUT(o, fx, i)
     obj::elf_resolve(o, w, &fx[i]);
     return elf_finish_tail(o, w);
@@ -207,7 +208,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         common::region_push(&o->arena, sizeof(uint32_t) * o->nsym * 2, 8));
     uint32_t *glob = w->symtab + o->nsym;
     uint32_t nl = 0, ng = 0;
-    auto *rl = reinterpret_cast<uint32_t *>(o->regs.base);
+    auto *rl = common::object_at<uint32_t>(o->regs.base);
     for (uint32_t r = 0; r < o->nreg; r++) {
         uint32_t i = rl[r];
         obj::ElfSym *y = obj::elf_symp(o, i);

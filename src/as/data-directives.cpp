@@ -10,6 +10,7 @@
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 module;
 
+#include "common/bytes.h"
 #include <limits>
 #include <math.h>
 
@@ -146,7 +147,7 @@ static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
                             uint8_t *at, uint32_t type, as::Value v)
 {
     obj::elf_fixup(o, f, off, at, type, v);
-    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = common::object_at<obj::ElfFix>(o->fixes.base);
     obj::ElfFrag *fr = obj::elf_frag(o, f);
     uint32_t id = o->nfix - 1;
     if (fr->fix_head == id)

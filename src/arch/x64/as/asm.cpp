@@ -14,6 +14,7 @@ module;
 #include <string.h>
 #include <string_view>
 #include <utility>
+#include "common/bytes.h"
 #include "common/fail.h"
 
 module as;
@@ -1287,8 +1288,8 @@ int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
         target.c -= 4;
         obj::elf_fixup(a->object, fr, off + 1, p + 1, RX8664Plt32, target);
         if (mod == as::XmPlt)
-            (reinterpret_cast<obj::ElfFix *>(
-                a->object->fixes.base))[a->object->nfix - 1]
+            common::object_at<obj::ElfFix>(
+                a->object->fixes.base)[a->object->nfix - 1]
                 .pad = 1; /* sym@PLT: never resolved in place (MC) */
         return 0;
     }

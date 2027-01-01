@@ -8,6 +8,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "common/bytes.h"
 #include "common/fail.h"
 #include "common/literal.h"
 #include "../as/operand.h" /* layering: as's own */
@@ -241,8 +242,8 @@ static int x64_encode_instruction(CodegenCommitContext *context,
 
 int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
 {
-    uint32_t fid = *reinterpret_cast<const uint32_t *>(p);
-    const auto *in = reinterpret_cast<const Record *>(p + 8);
+    uint32_t fid = *common::object_at<const uint32_t>(p);
+    const auto *in = common::object_at<const Record>(p + 8);
     const Record *end = in + (n - 8) / sizeof *in;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto integer_op =

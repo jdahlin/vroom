@@ -1,6 +1,7 @@
 /* The undefined-symbol diagnostics: spelling suggestions, reference locations, the report. */
 module;
 
+#include "common/bytes.h"
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -167,8 +168,8 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 ctx->inputs.sections[o->first_input_section + h->sh_info]
                         .kind == ld::LdSectionKindNone)
                 continue;
-            const auto *r = reinterpret_cast<const ld::ElfRela *>(
-                o->file_bytes + h->sh_offset);
+            const auto *r = common::object_at<const ld::ElfRela>(o->file_bytes +
+                                                                 h->sh_offset);
             for (uint64_t j = 0; j < h->sh_size / sizeof(ld::ElfRela); j++) {
                 auto si = static_cast<uint32_t>(r[j].r_info >> 32);
 

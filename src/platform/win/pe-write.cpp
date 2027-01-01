@@ -58,7 +58,7 @@ static size_t pe_strtab_group(uint32_t from, uint32_t to, size_t size)
                                   pe_strings[i].n, &pe_strings[i].offset);
     size =
         common::string_table_layout(v, to - from, static_cast<uint32_t>(size));
-    common::string_table_fill(reinterpret_cast<uint8_t *>(pe_strtab), v,
+    common::string_table_fill(common::object_at<uint8_t>(pe_strtab), v,
                               to - from, 4);
     return size;
 }

@@ -1,6 +1,7 @@
 /* The section name table, the ELF and section headers, synthetic contents and the build id. */
 module;
 
+#include "common/bytes.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -58,7 +59,7 @@ void section_name_table_build(ld::Context *ctx)
 
 void headers_write(ld::Context *ctx)
 {
-    auto *eh = reinterpret_cast<ld::ElfFileHeader *>(ctx->output.image);
+    auto *eh = common::object_at<ld::ElfFileHeader>(ctx->output.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     if (ctx->options.relocatable) {
         eh->e_type = 1;
@@ -123,7 +124,7 @@ void headers_write(ld::Context *ctx)
                ctx->layout.program_headers.data(),
                ctx->layout.program_headers.size() *
                    sizeof(ld::ElfProgramHeader));
-    auto *sh = reinterpret_cast<ld::ElfSectionHeader *>(
+    auto *sh = common::object_at<ld::ElfSectionHeader>(
         ctx->output.image + ctx->layout.section_header_offset);
     for (uint32_t i = 0; i < ctx->layout.output_sections.size(); i++) {
         ld::OutputSection *os =
