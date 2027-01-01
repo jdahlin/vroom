@@ -227,13 +227,29 @@ bool is_for(const char *text, int edition)
     return true;
 }
 
-constexpr uid_t Nobody = 65534;
+#ifndef _WIN32
+bool is_root()
+{
+    return geteuid() == 0;
+}
 
 /* whether the one who runs the programs has PATH now */
 bool is_handed_over(const char *path)
 {
-    return geteuid() != 0 || chown(path, Nobody, Nobody) == 0;
+    constexpr uid_t nobody = 65534;
+    return !is_root() || chown(path, nobody, nobody) == 0;
 }
+#else
+bool is_root()
+{
+    return false;
+}
+
+bool is_handed_over(const char *)
+{
+    return true;
+}
+#endif
 
 /* builds and runs it: null, or what went wrong */
 char *failure_of(const LibcxxTest &test, char *directory)
@@ -292,7 +308,7 @@ char *failure_of(const LibcxxTest &test, char *directory)
     if (!is_handed_over(directory))
         return text_format("run: cannot give %s to nobody", directory);
     common::vector<char *> command;
-    if (geteuid() == 0)
+    if (is_root())
         for (const char *word : {"/usr/bin/setpriv", "--reuid=65534",
                                  "--regid=65534", "--clear-groups"})
             command.push_back(text_dup(word));
