@@ -299,11 +299,11 @@ Status crates_find(Command &command, vroom::Files &files,
     finder.program_add(command.crate, command.makes_object());
     if (finder.status != Status::Ok)
         return finder.status;
-    auto &source = std::get<vroom::SourceInput>(invocation.inputs[0]);
-    std::get<vroom::RustOptions>(source.language).externals =
+    auto &source = *std::get_if<vroom::SourceInput>(&invocation.inputs[0]);
+    std::get_if<vroom::RustOptions>(&source.language)->externals =
         storage.array_copy<vroom::RustExternal>(finder.externals);
     if (!command.library.object.empty())
-        std::get<vroom::RustOptions>(source.language).crate_objects =
+        std::get_if<vroom::RustOptions>(&source.language)->crate_objects =
             storage.array_copy<std::string_view>(finder.objects);
     if (invocation.action != vroom::Action::Link)
         return Status::Ok;
