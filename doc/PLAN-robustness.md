@@ -323,6 +323,8 @@ could hide it (`virbuild_allocation_check`, one for both targets).  Instructions
 | no second round when nothing failed, blocks visited in order | +6.1 % | +3.4 % |
 
 (Stockfish, before those changes: search.cpp +3.4 %, +2.8 %; position.cpp +0.9 %, +1.0 %.)
+Since 2027-01-01 the checker runs in every compile only in a compiler built with
+`VCC_CHECK_ALLOCATION`, the default on CI's runners; elsewhere `-fvir-check` asks for it.
 The verifier stays `-fvir-verify`, +5.7 % and +2.5 % on SQLite, on in CI's `checks` job:
 the C suites, `cxx-run` and `eh` at `-O0` to `-O3`, after every pass.  Not
 measured: the kernel.

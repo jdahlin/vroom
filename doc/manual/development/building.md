@@ -73,6 +73,7 @@ cmake --preset vcc -DVCC_WERROR=OFF
 | `VCC_WERROR` | `ON` | Treats warnings as errors |
 | `VCC_EXTRA_WARNINGS` | `ON` | Turns on more warnings than `-Wall -Wextra` |
 | `VCC_CCACHE` | `ON` | Uses `ccache` if it's installed |
+| `VCC_CHECK_ALLOCATION` | `ON` on GitHub's runners, otherwise `OFF` | Checks the register allocation in every compile, like `-fvir-check` |
 | `VCC_HOST_CPU` | Depends on the system | Options for the processor that vroom itself runs on |
 | `VCC_SANITIZE` | Empty | `address` or `thread` |
 | `VCC_LTO` | Empty | An option for link-time optimization, such as `-flto=thin` |

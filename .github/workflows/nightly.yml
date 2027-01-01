@@ -77,12 +77,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
       # Configuring lists the packages tests when it finds a vcpkg program; those jobs fetch vcpkg itself.
-      # arm64's default is the processor it is built on, which a release cannot ask for.
+      # arm64's default is the processor it is built on, which a release cannot ask for.  The release does not check
+      # each register allocation, which is the default here.
       - run: |
           mkdir -p work/vcpkg
           printf '#!/bin/sh\nexit 1\n' > work/vcpkg/vcpkg
           chmod +x work/vcpkg/vcpkg
-          cd src && cmake --preset vcc ${{ matrix.flags }} && cmake --build --preset vcc
+          cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=OFF ${{ matrix.flags }} && cmake --build --preset vcc
           ../build/linux/src/vtest --tests --preset packages -N
       # (the headers v++ reads from a build tree are links to the checkout and to the image's clang, which the jobs
       # that take these files have at the same places; an artifact would hold copies)
@@ -369,7 +370,7 @@ jobs:
             for ((done = 0; done < PROGRAMS; done += 2000)); do
               batch=$((PROGRAMS - done < 2000 ? PROGRAMS - done : 2000))
               VTEST_SEED=$((first + done)) VTEST_PROGRAMS=$batch build/linux/src/vtest asm-random -O $level -j "$(nproc)" \
-                --vflags "-fvir-verify -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
+                --vflags "-fvir-verify -fvir-check -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
             done
             grep -v ' 0 failed' build/linux/ci-logs/O$level.log | head -n 20 || true
             tail -n 1 build/linux/ci-logs/O$level.log
