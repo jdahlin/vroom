@@ -321,6 +321,27 @@ b2:
 }
 )",
      .wanted = First::Even},
+    {.name = "a count in memory has not reached zero yet",
+     .text = R"(vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4u v0
+  v2:i32 = sub v1, 1
+  store.4 v0, v2
+  brif v2, b1, b2
+b1:
+  br b3(3:i64)
+b2:
+  br b3(4:i64)
+b3(v9:i64):
+  ret v9
+}
+)",
+     .wanted = First::Usually},
     {.name = "what is returned was computed",
      .text = R"(vir 1
 target x86_64-linux

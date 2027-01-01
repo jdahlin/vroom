@@ -7,7 +7,7 @@
  *     b4:  brif v2, b2, b3                   ...
  *
  * An edit puts a new block behind all others (vir/edit.h), also one that runs in the middle, as
- * split-conditions' second test does.  The register allocator goes through the blocks in order and holds a
+ * a test that thread-branches copied or a way into a computed goto does.  The register allocator goes through the blocks in order and holds a
  * range of them for a loop (vir/loops.cpp, block_ranges_build): what lives where such an edge goes back to
  * then lives in every block in between, and across the calls there.  CPython's _PyObject_Free saved three
  * registers on each call for a copy of values that a call in its last block does not leave alive.

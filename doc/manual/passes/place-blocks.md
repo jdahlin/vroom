@@ -5,84 +5,146 @@
 ## Example
 
 ```cpp
-struct Range { unsigned from, to; };
-void miss();
-
-static inline bool holds(const Range *r, unsigned n) {
-  return r->from != 0 && n >= r->from;
-}
-
-void count(const Range *r, unsigned n, int *c) {
-  if (n < r->to || __builtin_expect(holds(r, n), 1))
-    ++*c;
-  else
-    miss();
+unsigned run(unsigned x, int n) {
+  static void *const code[] = {&&add, &&mix};
+  unsigned y = 3;
+  if (x & 4)
+    goto mix;
+  goto *code[x & 1];
+add:
+  x += 7 * y;
+  goto *code[x & 1];
+mix:
+  y ^= x;
+  if (--n)
+    goto *code[y & 1];
+  return x ^ y;
 }
 ```
 
-[`split-conditions`](split-conditions.md) makes a second branch for `holds`, and puts it at the end of the function. Compiled with `-O2`, the function looks like this in VIR before `place-blocks` runs:
+The jump to `mix` and the one through the table both enter the code of `mix`, so an earlier pass has put `mix`, and a block that only jumps to it, where neither runs in order. Compiled with `-O2`, the function looks like this in VIR before `place-blocks` runs:
 
 ```rust
-func @_Z5countPK5RangejPi %s0 {
+func @_Z3runji %s0 {
+  slot $0 size 4 align 4
+  slot $1 size 4 align 4
+  slot $2 size 4 align 4
 b0:
-  v0:ptr = param 0.0
+  v0:i64 = param 0.0
   v1:i64 = param 1.0
-  v2:ptr = param 2.0
-  v3:i32 = trunc v1
-  v4:ptr = ptradd v0, 4
-  v5:i32 = load.4u v4 align 4 tag 3
-  v6:i32 = icmp.ult v3, v5
-  brif v6, b2, b1
+  v2:i32 = trunc v0
+  store.4 $0, v0 align 4
+  store.4 $1, v1 align 4
+  store.4 $2, 3:i32 align 4 tag 3
+  v3:i32 = and v2, 4
+  v4:i32 = icmp.ne v3, 0
+  brif v4, b1, b2
 b1:
-  v7:i32 = load.4u v0 align 4 tag 3
-  v8:i32 = icmp.ne v7, 0
-  brif v8, b5, b3 likely
+  br b5
 b2:
-  v9:i32 = load.4u v2 align 4 tag 3
-  v10:i32 = add v9, 1 nsw
-  store.4 v2, v10 align 4 tag 3
-  br b4
-b3 cold:
-  call @_Z4missv %s1 ()
-  br b4
-b4:
-  ret
-b5:
-  v11:i32 = icmp.uge v3, v7
-  brif v11, b2, b3 likely
+  v5:i32 = and v2, 1
+  v6:i64 = ext.4u v5
+  v7:i64 = mul v6, 8 nsw
+  v8:ptr = ptradd @_ZZ3runjiE4code, v7
+  v9:ptr = load.8 v8 align 8 tag 9
+  br b3(v9, 3)
+b3(v10:ptr, v11:i32):
+  ibr v10 [b4, b5]
+b4 addr:
+  v12:i32 = shl v11, 3
+  v13:i32 = sub v12, v11
+  v14:i32 = load.4u $0 align 4 tag 3
+  v15:i32 = add v13, v14
+  store.4 $0, v15 align 4 tag 3
+  v16:i32 = and v15, 1
+  v17:i64 = ext.4u v16
+  v18:i64 = mul v17, 8 nsw
+  v19:ptr = ptradd @_ZZ3runjiE4code, v18
+  v20:ptr = load.8 v19 align 8 tag 9
+  br b3(v20, v11)
+b5 addr:
+  v21:i32 = load.4u $2 align 4 tag 3
+  v22:i32 = load.4u $0 align 4 tag 3
+  v23:i32 = xor v21, v22
+  store.4 $2, v23 align 4 tag 3
+  v24:i32 = load.4u $1 align 4 tag 3
+  v25:i32 = sub v24, 1 nsw
+  v26:i32 = icmp.ne v25, 0
+  store.4 $1, v25 align 4 tag 3
+  brif v26, b6, b7
+b6:
+  v27:i32 = and v23, 1
+  v28:i64 = ext.4u v27
+  v29:i64 = mul v28, 8 nsw
+  v30:ptr = ptradd @_ZZ3runjiE4code, v29
+  v31:ptr = load.8 v30 align 8 tag 9
+  br b3(v31, v23)
+b7:
+  v32:i64 = ext.4u v21
+  ret v32
 }
 ```
 
 And after:
 
 ```rust
-func @_Z5countPK5RangejPi %s0 {
+func @_Z3runji %s0 {
+  slot $0 size 4 align 4
+  slot $1 size 4 align 4
+  slot $2 size 4 align 4
 b0:
-  v0:ptr = param 0.0
+  v0:i64 = param 0.0
   v1:i64 = param 1.0
-  v2:ptr = param 2.0
-  v3:i32 = trunc v1
-  v4:ptr = ptradd v0, 4
-  v5:i32 = load.4u v4 align 4 tag 3
-  v6:i32 = icmp.ult v3, v5
-  brif v6, b4, b1
+  v2:i32 = trunc v0
+  store.4 $0, v0 align 4
+  store.4 $1, v1 align 4
+  store.4 $2, 3:i32 align 4 tag 3
+  v3:i32 = and v2, 4
+  v4:i32 = icmp.ne v3, 0
+  brif v4, b2, b1
 b1:
-  v7:i32 = load.4u v0 align 4 tag 3
-  v8:i32 = icmp.ne v7, 0
-  brif v8, b2, b3 likely
+  v5:i32 = and v2, 1
+  v6:i64 = ext.4u v5
+  v7:i64 = mul v6, 8 nsw
+  v8:ptr = ptradd @_ZZ3runjiE4code, v7
+  v9:ptr = load.8 v8 align 8 tag 9
+  br b5(v9, 3)
 b2:
-  v9:i32 = icmp.uge v3, v7
-  brif v9, b4, b3 likely
-b3 cold:
-  call @_Z4missv %s1 ()
-  br b5
+  br b3
+b3 addr:
+  v10:i32 = load.4u $2 align 4 tag 3
+  v11:i32 = load.4u $0 align 4 tag 3
+  v12:i32 = xor v10, v11
+  store.4 $2, v12 align 4 tag 3
+  v13:i32 = load.4u $1 align 4 tag 3
+  v14:i32 = sub v13, 1 nsw
+  v15:i32 = icmp.ne v14, 0
+  store.4 $1, v14 align 4 tag 3
+  brif v15, b4, b7
 b4:
-  v10:i32 = load.4u v2 align 4 tag 3
-  v11:i32 = add v10, 1 nsw
-  store.4 v2, v11 align 4 tag 3
-  br b5
-b5:
-  ret
+  v16:i32 = and v12, 1
+  v17:i64 = ext.4u v16
+  v18:i64 = mul v17, 8 nsw
+  v19:ptr = ptradd @_ZZ3runjiE4code, v18
+  v20:ptr = load.8 v19 align 8 tag 9
+  br b5(v20, v12)
+b5(v21:ptr, v22:i32):
+  ibr v21 [b6, b3]
+b6 addr:
+  v23:i32 = shl v22, 3
+  v24:i32 = sub v23, v22
+  v25:i32 = load.4u $0 align 4 tag 3
+  v26:i32 = add v24, v25
+  store.4 $0, v26 align 4 tag 3
+  v27:i32 = and v26, 1
+  v28:i64 = ext.4u v27
+  v29:i64 = mul v28, 8 nsw
+  v30:ptr = ptradd @_ZZ3runjiE4code, v29
+  v31:ptr = load.8 v30 align 8 tag 9
+  br b5(v31, v22)
+b7:
+  v32:i64 = ext.4u v10
+  ret v32
 }
 ```
 

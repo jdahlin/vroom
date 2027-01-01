@@ -6,6 +6,7 @@
  *  - a pointer is not null, and not equal to another pointer, unless that is the address of an object by its name: a
  *    test for a type or for a shared object, which mostly finds it;
  *  - a number is not negative, and not equal to another number, unless that is 0 or 1 or both are fields of a few bits;
+ *  - a count in memory that was just brought down by one has not reached zero: the last reference goes once;
  *  - a way that returns a null pointer or a negative number reports an error, which is rare;
  *  - a way that only returns a constant (`return 0`, `return &empty`), where the function returns something it
  *    computed elsewhere, had nothing to do, which is the rarer case;
@@ -32,6 +33,7 @@ constexpr uint32_t EXPECTED = 1014;        /* the source's word: GCC's 99 % */
 constexpr uint32_t POINTER = 717;          /* 70 % */
 constexpr uint32_t NOT_NEGATIVE = 655;     /* 64 % */
 constexpr uint32_t NOT_EQUAL = 676;        /* 66 % */
+constexpr uint32_t COUNT_LEFT = 932;       /* 91 % */
 constexpr uint32_t NULL_RETURN = 932;      /* 91 % */
 constexpr uint32_t NEGATIVE_RETURN = 1004; /* 98 % */
 constexpr uint32_t CONSTANT_RETURN = 666;  /* 65 % */
@@ -99,12 +101,39 @@ uint32_t differ_chance(const vir::Function *f, const vir::Insn &test,
     return bound && (*bound == 0 || *bound == 1) ? CHANCE_ONE / 2 : NOT_EQUAL;
 }
 
-/* the chance that the condition of `out` is not zero */
-uint32_t condition_chance(const vir::Function *f, const vir::Insn &out)
+/* v is what block b has just written over the integer it read there, less one: a count, of references or of what is left */
+bool is_counted_down(const vir::Function *f, uint32_t b, uint32_t v)
+{
+    const vir::Insn &less = f->insns[v];
+    const vir::Block &k = f->blocks[b];
+    int64_t step = 0;
+
+    if ((less.op != vir::Op::Sub && less.op != vir::Op::Add) ||
+        !vir::alias::signed_constant(f, less.b, &step) ||
+        step != (less.op == vir::Op::Sub ? 1 : -1))
+        return false;
+    /* (an int may be read as 64 bits) */
+    const vir::Insn *read = &f->insns[less.a];
+    if (read->op == vir::Op::Trunc)
+        read = &f->insns[read->a];
+    if (read->op != vir::Op::Load)
+        return false;
+    for (uint32_t i = k.first; i < k.first + k.insn_count; i++)
+        if (f->insns[i].op == vir::Op::Store && f->insns[i].b == v &&
+            f->insns[i].a == read->a)
+            return true;
+    return false;
+}
+
+/* the chance that the condition of `out`, the end of block b, is not zero */
+uint32_t condition_chance(const vir::Function *f, uint32_t b,
+                          const vir::Insn &out)
 {
     const vir::Insn &test = f->insns[out.a];
     int64_t bound = 0;
 
+    if (is_counted_down(f, b, out.a))
+        return COUNT_LEFT;
     if (test.op != vir::Op::Icmp)
         return CHANCE_ONE / 2;
     const bool is_bound = vir::alias::signed_constant(f, test.b, &bound);
@@ -112,7 +141,9 @@ uint32_t condition_chance(const vir::Function *f, const vir::Insn &out)
     if (condition == vir::IntCondition::Eq ||
         condition == vir::IntCondition::Ne) {
         const uint32_t differ =
-            differ_chance(f, test, is_bound ? &bound : nullptr);
+            is_bound && !bound && is_counted_down(f, b, test.a)
+                ? COUNT_LEFT
+                : differ_chance(f, test, is_bound ? &bound : nullptr);
         return condition == vir::IntCondition::Ne ? differ
                                                   : CHANCE_ONE - differ;
     }
@@ -226,7 +257,7 @@ uint32_t branch_chance(const vir::Function *f, uint32_t b, bool vary)
         return CHANCE_ONE - EXPECTED;
     if (first_cold != second_cold)
         return first_cold ? CHANCE_ONE - EXPECTED : EXPECTED;
-    uint32_t chance = condition_chance(f, out);
+    uint32_t chance = condition_chance(f, b, out);
     const Way first = way_look(f, out.b, vary),
               second = way_look(f, out.c, vary);
     if (first.error != second.error)

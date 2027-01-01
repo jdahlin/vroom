@@ -318,8 +318,7 @@ bool slp_run(vir::Function *f, vir::PassContext *ctx);
 bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
 /* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/dispatch-copies.cpp) */
 bool dispatch_copies_run(vir::Function *f, vir::PassContext *ctx);
-/* of two ways that meet again, the one for a negative number, or for a count that has reached zero, is
-   cold (vir/pass/unlikely-arms.cpp) */
+/* a way that is hardly ever taken, by the guesses of vir/branch-prediction.h, is cold (vir/pass/unlikely-arms.cpp) */
 bool unlikely_arms_run(vir::Function *f, vir::PassContext *ctx);
 /* the blocks in an order in which only a loop's edges go back (vir/pass/place-blocks.cpp) */
 bool place_blocks_run(vir::Function *f, vir::PassContext *ctx);
@@ -347,7 +346,6 @@ const vir::RoundingFunction *rounding_call(const vir::Function *f,
                                            const vir::PassContext *ctx,
                                            const vir::Insn &call);
 bool const_calls_run(vir::Function *f, vir::PassContext *ctx);
-bool field_masks_run(vir::Function *f, vir::PassContext *ctx);
 bool factor_sums_run(vir::Function *f, vir::PassContext *ctx);
 bool group_invariants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_scalars_run(vir::Function *f, vir::PassContext *ctx);
@@ -391,8 +389,6 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* a counter that only its loop's test reads counts down to zero */
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);
-/* an expected branch on two conditions joined is one on each (vir/pass/split-conditions.cpp) */
-bool split_conditions_run(vir::Function *f, vir::PassContext *ctx);
 /* a value that only one way out of a branch reads, made on that way */
 bool branch_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* an int counter that its loop extends to index with counts in 64 bits (vir/pass/widen-counters.cpp) */

@@ -667,11 +667,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("overwritten-stores", 18)},
-    /* bit-fields put into a word one after another, now that it is stored once */
-    {.name = "field-masks",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("field-masks", 11)},
     /* a sum of products by one constant is the product of the sum (vir/pass/factor-sums.cpp),
        then the simplifier on what that leaves */
     {.name = "factor-sums",
@@ -990,11 +985,6 @@ static const VirbuildPass virbuild_passes[] = {
     /* a value that only one way out of a branch reads: made there.  Behind the passes that turn
        branches into choices, which want short ways, those that move values up,
        and slp, which looks for both ways' values in front of the branch */
-    {.name = "split-conditions",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir =
-         vir::pass_find("split-conditions", 16)}, /* in front of branch-sink */
     {.name = "branch-sink",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,

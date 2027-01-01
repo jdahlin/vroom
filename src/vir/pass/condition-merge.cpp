@@ -33,7 +33,6 @@
 #include <array>
 #include <utility>
 #include "../vir-internal.h"
-#include "interval.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -241,6 +240,51 @@ ConstantCompare magnitude_compare(const vir::Function *f, uint32_t c1,
 }
 
 constexpr std::array<uint8_t, 10> inverse = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+
+/* the numbers low, low + 1, ... of a type, `size` of them, past the largest on from 0; size 0: not one
+   interval, or it holds none or all */
+struct Interval {
+    uint64_t low = 0, size = 0;
+};
+
+/* the numbers for which `icmp condition x, k` holds; mask: the type's largest */
+Interval interval_of(vir::IntCondition condition, uint64_t k, uint64_t mask)
+{
+    using enum vir::IntCondition;
+    /* the smallest number of the order */
+    uint64_t least = 0;
+    if (condition >= Slt && condition <= Sge)
+        least = mask / 2 + 1;
+    Interval interval = {};
+
+    switch (condition) {
+    case Eq:
+        interval = {.low = k, .size = 1};
+        break;
+    case Ne:
+        interval = {.low = k + 1, .size = mask};
+        break;
+    case Slt:
+    case Ult:
+        interval = {.low = least, .size = k - least};
+        break;
+    case Sle:
+    case Ule:
+        interval = {.low = least, .size = k + 1 - least};
+        break;
+    case Sgt:
+    case Ugt:
+        interval = {.low = k + 1, .size = least - (k + 1)};
+        break;
+    case Sge:
+    case Uge:
+        interval = {.low = k, .size = least - k};
+        break;
+    }
+    interval.low &= mask;
+    interval.size &= mask;
+    return interval;
+}
 
 Interval intersection(Interval a, Interval b, uint64_t mask)
 {

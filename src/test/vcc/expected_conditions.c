@@ -1,5 +1,5 @@
-/* A branch with a hint on two or three conditions joined, which an inlined function leaves as one value, is a branch on
-   each (vir/pass/split-conditions.cpp).  Every way each may go, and what is done on it. */
+/* A branch with a hint on two or three conditions joined, which an inlined function leaves as one value.
+   Every way each may go, and what is done on it. */
 int printf(const char *, ...);
 
 static int both(int a, int b, int limit) { return a < limit && b != 0; }

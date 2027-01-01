@@ -1,5 +1,5 @@
-/* Bit-fields assigned one after another take one load, one mask and one store of their word (vir/pass/field-masks,
-   overwritten-stores): every field keeps its own bits, whatever is stored to the ones around it, and a read or a call
+/* Bit-fields assigned one after another take one load and one store of their word
+   (vir/pass/overwritten-stores): every field keeps its own bits, whatever is stored to the ones around it, and a read or a call
    in between sees what was stored so far. */
 #include <stdio.h>
 

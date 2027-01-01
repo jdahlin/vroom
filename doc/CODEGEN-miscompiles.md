@@ -93,17 +93,6 @@ Template:
 - **Class**: new: one fact of a convention in two places.
 - **Structure**: each place of a convention is asked of the one walk that knows it.
 
-### 2027-01-01 `field-masks` keeps bits that a later mask clears
-- **Symptom**: a word of bit-fields with a wrong bit, where an i32 is shifted by its width or more.  Seen in VIR alone: C leaves
-  such a shift undefined.
-- **Reduced**: `vir/pass/field-masks/keep-never-shift-past-width.vir`.
-- **Root cause**: the pass had its own copy of the question which bits of a value may be set, without VIR's rule that a count is
-  taken modulo the width.
-- **Why nothing caught it**: no fixture had such a shift, and the random programs did not find one.
-- **Fix and test**: one `value_possible_bits` (`vir/facts.cpp`) for 32 and 64 bits; the test fails without the count's check.
-- **Class**: new: a fact about values computed twice.
-- **Structure**: what is known of a value is in `vir/facts.cpp` alone.
-
 ### 2026-12-31 Rust: a constant named as an argument has the value of another one
 - **Symptom**: with `const A: usize = 3; const B: usize = 5;` a `Size<B>` is a `Size<3>`, at every level: a wrong number, or
   valid code refused with "expected `Me<4>`, found `Me<N>`".

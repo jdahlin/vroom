@@ -1,11 +1,10 @@
-/* Bit-fields assigned one after another: their word is loaded, masked and stored once.
+/* Bit-fields assigned one after another: their word is loaded and stored once.
  *
  * Why: CPython's PyUnicode_New sets five fields of a string's state, and stored it five times.
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2 -O3
  * COUNT: set: %e..?, 32\(%rdi\)$: 1
- * COUNT: set: \$-[0-9]+: 1
  * COUNT: twice: 32\(%rdi\)$: 1
  */
 struct object {

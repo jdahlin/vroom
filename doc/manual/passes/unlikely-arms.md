@@ -58,7 +58,9 @@ b2:
 
 ## Notes
 
-It knows two such cases: a short piece of code for a negative number, and one for a count in memory that has just reached zero, as when the last reference to an object goes away.
+The compiler guesses from the code how often each way is taken, and this pass acts only when it's at least 90% sure. That's the case when a count in memory has just reached zero, as when the last reference to an object goes away, and when the program says which way is likely.
+
+The two ways also have to meet again. The code behind a loop, for example, is left alone.
 
 ## When it runs
 
