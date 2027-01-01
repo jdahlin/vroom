@@ -120,6 +120,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`condition-merge`](passes/condition-merge.md) | Makes one branch of two that share a destination, as `a && b` and `a || b` do. |
 | [`dead-branches`](passes/dead-branches.md) | Removes a branch when both its ways do nothing and meet again with the same values. |
 | [`default-cases`](passes/default-cases.md) | Drops a `case` that does what `default` does for the same value. |
+| [`dispatch-copies`](passes/dispatch-copies.md) | Gives each path to a short block that ends in a computed `goto` a jump of its own. |
 | [`early-returns`](passes/early-returns.md) | Returns right away instead of jumping to a block that only returns. |
 | [`if-conversion`](passes/if-conversion.md) | Replaces a branch that chooses between two values with a `select`. |
 | [`null-checks`](passes/null-checks.md) | Removes a test for null when the program has already read or written through the pointer. |
@@ -387,6 +388,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `merge-blocks` | [`merge-blocks`](passes/merge-blocks.md) |  | yes | yes | yes | yes |  |
 | `early-returns` | [`early-returns`](passes/early-returns.md) |  | yes | yes | yes | yes |  |
 | `unlikely-arms` | [`unlikely-arms`](passes/unlikely-arms.md) |  | yes | yes | yes | yes |  |
+| `dispatch-copies` | [`dispatch-copies`](passes/dispatch-copies.md) |  |  | yes |  |  |  |
 | `place-blocks` | [`place-blocks`](passes/place-blocks.md) |  | yes | yes | yes | yes |  |
 | `cold-blocks` | [`cold-blocks`](passes/cold-blocks.md) |  | yes | yes | yes | yes |  |
 

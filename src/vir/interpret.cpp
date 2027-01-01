@@ -2278,6 +2278,19 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                 *next_block = f_->extra[in->c + 1 + k];
                 return true;
             }
+        /* (a label of C is a symbol, and which block that is the function does not say: the same one each time, by
+           the label's number, is enough to compare it before and after a pass) */
+        constexpr std::string_view label_prefix = ".Ltmp.lbl.";
+        for (uint32_t s = 0; n && u_ && s < u_->symbols.size(); s++) {
+            const std::string_view name = u_->symbols[s].name;
+            if (symbol_address(s, 0) != a.lo || !name.starts_with(label_prefix))
+                continue;
+            uint32_t number = 0;
+            for (const char digit : name.substr(label_prefix.size()))
+                number = number * 10 + static_cast<uint32_t>(digit - '0');
+            *next_block = f_->extra[in->c + 1 + number % n];
+            return true;
+        }
         fail(vir::RunStatus::Ub, "ibr to an address it does not list");
         return false;
     }

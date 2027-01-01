@@ -258,6 +258,33 @@ What gcc still has there: a copy of `_copy_characters` for the callers that do n
 taken branches); and `unicode_dealloc`'s last call (0.3%), which comes behind the scope of the variable whose address got out.  VIR has no end of a
 variable's scope.
 
+Then the returns: 5.0% of `js`'s taken branches (gcc 0.3%) were jumps to the one place that takes the frame back.  A return on the usual way does that
+itself now, where it is `pop`s alone: `js` 177.7 to 171.0 M, `cp` 171.7 to 164.2 M, both with the next paragraph's, which is as many as gcc's (170.6 and
+164.1).  It costs 29 KB of `.text` (0.9%) and 78 KB of unwind tables (21%); `-O1`, `-Os` and `-Oz` keep the jump.
+
+By itself that made `co` 8% slower, and the cause was no return: 27 of 60 random placements of the evaluation loop's blocks, with no other change, had twice
+the wrong guesses of where a computed `goto` leads (0.67 instead of 0.29 M in recursive coroutines, 0.50 instead of 0.34 in recursive functions).
+57 of the 60 are told apart by one address bit: whether the two ways of `POP_JUMP_IF_TRUE` met in the same 64 bytes as the jump they shared.  Each has a
+jump of its own now (`dispatch-copies`, 4 KB in the loop), and `co` has 0.42 M in all of 24 layouts (gcc 0.43 to 0.70, mean 0.54).  The loop built by gcc and
+by clang into the same program, over 12 such placements, before the pass: 0.31 and 0.55 M in recursive coroutines, 0.48 for v++ and 0.31 with the copies made by hand.
+
+Cycles against the build before the two, 24 layouts, three rounds (standard error in brackets):
+
+| | `dispatch-copies` | and the returns | gcc |
+|---|---|---|---|
+| `nb` | -0.4% (0.3) | -0.4% (0.3) | +2.6% (0.3) |
+| `ob` | -0.6% (0.5) | -0.3% (0.5) | +2.1% (0.5) |
+| `cp` | -1.6% (0.4) | -1.6% (0.4) | -3.0% (0.4) |
+| `js` | -0.2% (0.8) | -3.4% (0.7) | -3.4% (0.8) |
+| `co` | -1.4% (1.6) | -1.9% (1.6) | -1.7% (2.0) |
+| `lst` | +1.1% (0.6) | +1.3% (0.4) | -0.3% (0.6) |
+| mean | -0.5% (0.3) | -1.1% (0.3) | -0.6% (0.4) |
+
+The random functions (`vir-random`) have a small interpreter now, and VIR's own interpreter follows a computed `goto` of C: neither could show what a
+pass does to one before.
+
+Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
+
 Tried and left out:
 
 - `unlikely-arms` knows a count that reached zero by `v - 1 == 0`, and simplification has made `v == 1` of 10,000 of them.  Knowing that form too moves

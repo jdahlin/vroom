@@ -1102,6 +1102,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unlikely-arms", 13)},
+    /* behind the rows that make one of equal blocks, and all that reads where ways join */
+    {.name = "dispatch-copies",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("dispatch-copies",
+                           15)}, /* vir/pass/dispatch-copies.cpp */
     /* the allocator goes through the blocks in order: behind the rows that make some */
     {.name = "place-blocks",
      .run = nullptr,
@@ -1368,6 +1374,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.symbol_data = e->compile_context;
     ctx.pointers_wrap = e->unit->options->pointers_wrap;
     ctx.minimum_size = e->unit->options->minimum_size != 0;
+    ctx.for_size = e->unit->options->for_size;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
         ctx.sum_accumulators = static_cast<uint32_t>(

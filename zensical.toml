@@ -228,6 +228,7 @@ nav = [
         { "condition-merge" = "manual/passes/condition-merge.md" },
         { "dead-branches" = "manual/passes/dead-branches.md" },
         { "default-cases" = "manual/passes/default-cases.md" },
+        { "dispatch-copies" = "manual/passes/dispatch-copies.md" },
         { "early-returns" = "manual/passes/early-returns.md" },
         { "if-conversion" = "manual/passes/if-conversion.md" },
         { "null-checks" = "manual/passes/null-checks.md" },

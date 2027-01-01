@@ -1,0 +1,106 @@
+; PASSES: canon,dispatch-copies
+; CHANGES: no
+; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
+; more than 24 instructions: the copy costs more than the goto gains
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  brif v2, b1, b2
+b1:
+  br b3(v1)
+b2:
+  v3:i64 = add v1, 1
+  br b3(v3)
+b3(v4:i64):
+  v20:i64 = add v4, 3
+  v21:i64 = xor v20, 4
+  v22:i64 = add v21, 5
+  v23:i64 = xor v22, 6
+  v24:i64 = add v23, 7
+  v25:i64 = xor v24, 8
+  v26:i64 = add v25, 9
+  v27:i64 = xor v26, 10
+  v28:i64 = add v27, 11
+  v29:i64 = xor v28, 12
+  v30:i64 = add v29, 13
+  v31:i64 = xor v30, 14
+  v32:i64 = add v31, 15
+  v33:i64 = xor v32, 16
+  v34:i64 = add v33, 17
+  v35:i64 = xor v34, 18
+  v36:i64 = add v35, 19
+  v37:i64 = xor v36, 20
+  v38:i64 = add v37, 21
+  v39:i64 = xor v38, 22
+  v40:i64 = add v39, 23
+  v41:i64 = xor v40, 24
+  v5:i32 = trunc v41
+  v6:i32 = and v5, 1
+  v7:ptr = select v6, &b6, &b5
+  br b4(v7, v4)
+b4(v8:ptr, v9:i64):
+  ibr v8 [b5, b6]
+b5 addr:
+  ret v9
+b6 addr:
+  v10:i64 = mul v9, 10
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  brif v2, b1, b2
+b1:
+  br b3(v1)
+b2:
+  v3:i64 = add v1, 1
+  br b3(v3)
+b3(v4:i64):
+  v5:i64 = add v4, 3
+  v6:i64 = xor v5, 4
+  v7:i64 = add v6, 5
+  v8:i64 = xor v7, 6
+  v9:i64 = add v8, 7
+  v10:i64 = xor v9, 8
+  v11:i64 = add v10, 9
+  v12:i64 = xor v11, 10
+  v13:i64 = add v12, 11
+  v14:i64 = xor v13, 12
+  v15:i64 = add v14, 13
+  v16:i64 = xor v15, 14
+  v17:i64 = add v16, 15
+  v18:i64 = xor v17, 16
+  v19:i64 = add v18, 17
+  v20:i64 = xor v19, 18
+  v21:i64 = add v20, 19
+  v22:i64 = xor v21, 20
+  v23:i64 = add v22, 21
+  v24:i64 = xor v23, 22
+  v25:i64 = add v24, 23
+  v26:i64 = xor v25, 24
+  v27:i32 = trunc v26
+  v28:i32 = and v27, 1
+  v29:ptr = select v28, &b6, &b5
+  br b4(v29, v4)
+b4(v30:ptr, v31:i64):
+  ibr v30 [b5, b6]
+b5 addr:
+  ret v31
+b6 addr:
+  v32:i64 = mul v31, 10
+  ret v32
+}

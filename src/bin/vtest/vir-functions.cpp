@@ -349,6 +349,7 @@ struct Writer {
     /* a tail call of the function to itself: no address of its frame goes anywhere (tail-recursion asks that), so its
        bases are the two pointers */
     bool calls_itself = false;
+    bool dispatches = false; /* it has its one computed goto */
     std::array<size_t, LOCALS> local_type = {};
 
     bool chance(size_t percent)
@@ -1700,6 +1701,76 @@ struct Writer {
         result_store(next_value - 1, 8);
     }
 
+    /* where the next operation is, behind `value` and the `count` so far: &first or &second, and &end after a few.
+       Then a jump to the function's one `ibr` with all three */
+    void dispatch(const char *value, const char *count, int first, int goto_)
+    {
+        const int v = next_value;
+
+        next_value += 6;
+        fprintf(out,
+                "  v%d:i32 = add %s, 1:i32\n  v%d:i64 = and %s, %d:i64\n"
+                "  v%d:i32 = icmp.ne v%d, 0:i64\n"
+                "  v%d:ptr = select v%d, &b%d, &b%d\n"
+                "  v%d:i32 = icmp.ult v%d, %zu:i32\n"
+                "  v%d:ptr = select v%d, v%d, &b%d\n"
+                "  br b%d(%s, v%d, v%d)\n",
+                v, count, v + 1, value, 1 << random.below(4), v + 2, v + 1,
+                v + 3, v + 2, first, first + 1, v + 4, v, 2 + random.below(9),
+                v + 5, v + 4, v + 3, first + 2, goto_, value, v, v + 5);
+    }
+
+    /* an interpreter of two operations: one tests something, and both its ways go to one block that finds the next.  In
+       half of them the first is found there too, and the operations may read what it makes */
+    void interpreter(Values *values)
+    {
+        const int goto_ = block_make(), first = block_make(),
+                  second = block_make(), end = block_make(),
+                  shared = block_make(), one = block_make(),
+                  other = block_make();
+        const bool through_shared = chance(50), reads = chance(60);
+        const Operand start = operand(I64, *values);
+        const int made = next_value, v = made + 3;
+
+        dispatches = true;
+        next_value += 12;
+        /* made: the shared block's two parameters and what it makes */
+        if (through_shared)
+            fprintf(out, "  br b%d(%s, 0:i32)\n", shared, start.data());
+        else
+            dispatch(start.data(), "0:i32", first, goto_);
+        fprintf(out, "b%d(v%d:i64, v%d:i32):\n  v%d:i64 = mul v%d, %zu:i64\n",
+                shared, made, made + 1, made + 2, made, 3 + random.below(9));
+        dispatch(value_named(made).data(), value_named(made + 1).data(), first,
+                 goto_);
+        fprintf(out,
+                "b%d(v%d:i64, v%d:i32, v%d:ptr):\n"
+                "  ibr v%d [b%d, b%d, b%d]\n",
+                goto_, v, v + 1, v + 2, v + 2, first, second, end);
+        Operand read = operand(I64, *values);
+        if (through_shared && reads)
+            read = value_named(made + 2);
+        fprintf(out,
+                "b%d addr:\n  v%d:i64 = xor v%d, %s\n"
+                "  v%d:i32 = icmp.slt v%d, %s\n  brif v%d, b%d, b%d\n"
+                "b%d:\n  v%d:i64 = add v%d, %zu:i64\n"
+                "  br b%d(v%d, v%d)\n"
+                "b%d:\n  br b%d(v%d, v%d)\n",
+                first, v + 3, v, read.data(), v + 4, v + 3,
+                operand(I64, *values).data(), v + 4, one, other, one, v + 5,
+                v + 3, 1 + random.below(9), shared, v + 5, v + 1, other, shared,
+                v + 3, v + 1);
+        fprintf(out, "b%d addr:\n  v%d:i64 = lshr v%d, 1:i64\n", second, v + 6,
+                v);
+        if (chance(50))
+            dispatch(value_named(v + 6).data(), value_named(v + 1).data(),
+                     first, goto_);
+        else
+            fprintf(out, "  br b%d(v%d, v%d)\n", shared, v + 6, v + 1);
+        fprintf(out, "b%d addr:\n", end);
+        values->add(I64, v);
+    }
+
     void statements(int depth, size_t count, Values *values)
     {
         for (size_t k = 0; k < count && budget > 0; k++) {
@@ -1739,7 +1810,9 @@ struct Writer {
             } else if (what < 94 && depth < 3) {
                 loop(depth, values);
             } else if (what < 96 && depth < 3) {
-                if (!depth && chance(12))
+                if (!depth && !dispatches && chance(15))
+                    interpreter(values);
+                else if (!depth && chance(12))
                     wrapping_loop(values);
                 else if (chance(25))
                     search_loop(values);

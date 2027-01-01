@@ -287,6 +287,8 @@ cc::Options generator_options(const CompileJob &job,
     options.emit = emit;
     options.opt = level_number(settings.level);
     options.minimum_size = settings.level == OptimizationLevel::MinimumSize;
+    options.for_size = settings.level == OptimizationLevel::Size ||
+                       settings.level == OptimizationLevel::MinimumSize;
     options.optimize = optimizations_of(codegen.optimizations, target);
     options.sibling_calls =
         codegen.optimizations.has(Optimization::SiblingCalls) ? 1 : -1;

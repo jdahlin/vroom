@@ -919,20 +919,22 @@ static void x64_return_in_body_append(CodegenContext *e, common::Buffer *b,
         common::vtext_string_append(b, "\n\t.cfi_restore_state");
 }
 
-/* whether the epilogue is the return alone: a jump to it is as well a return */
-static bool x64_epilogue_is_empty(const CodegenContext *e, int64_t frame)
+/* what a jump to the epilogue does as well itself: Return where that is the return alone, Pops where it only takes back
+   what was pushed (up to seven registers, 15 bytes) */
+enum class ShortEpilogue : uint8_t { None, Return, Pops };
+
+static ShortEpilogue x64_epilogue_short(const CodegenContext *e, int64_t frame)
 {
     const X64LoweringContext *context = e->x64_context;
 
     if (context->winframe || context->interrupt || x64_tail_ref(e) ||
         e->walk_state->stack_pointer_needed ||
         e->walk_state->frame_alignment > 16 ||
-        (context->stack_pointer_frame && frame) ||
         (!context->stack_pointer_frame && !context->frame_free))
-        return false;
+        return ShortEpilogue::None;
     for (int r = 0; r < 16; r++)
         if (context->vector_save_slots[r] || context->callee_save_slots[r])
-            return false;
+            return ShortEpilogue::None;
     /* (the hidden result pointer goes to rax there) */
     uint32_t k = 0;
     while (k < context->record_count &&
@@ -943,14 +945,18 @@ static bool x64_epilogue_is_empty(const CodegenContext *e, int64_t frame)
            (context->records[k].opcode == X64OpLabel ||
             context->records[k].opcode == X64OpBarrier))
         k++;
-    return k == context->record_count ||
-           context->records[k].opcode == X64OpReturn;
+    if (k < context->record_count && context->records[k].opcode != X64OpReturn)
+        return ShortEpilogue::None;
+    return context->stack_pointer_frame && frame ? ShortEpilogue::Pops
+                                                 : ShortEpilogue::Return;
 }
 
 /* The jumps to an epilogue that is the return alone are returns, those to a label that stands with the return label (of a
-   block nothing was left of) too.  (In the records: an object is made from them without this text.)  A short epilogue at
-   its jumps, as LLVM's tail duplication has it, made CPython no faster and its unwind tables 15% larger */
-static void x64_returns_at_jumps(X64LoweringContext *context)
+   block nothing was left of) too.  (In the records: an object is made from them without this text.)  One of pops is made
+   in place of the jumps in front of it alone: behind it stands what seldom runs.  5% of the taken jumps of CPython's json
+   went to one; its text is 0.9% larger for it and its unwind tables 21% */
+static void x64_returns_at_jumps(X64LoweringContext *context,
+                                 ShortEpilogue epilogue)
 {
     uint32_t first = 0;
 
@@ -964,8 +970,10 @@ static void x64_returns_at_jumps(X64LoweringContext *context)
     while (end < context->record_count &&
            context->records[end].opcode == X64OpLabel)
         end++;
-    for (Record &jump :
-         common::vspan(context->records, context->record_count)) {
+    uint32_t looked_at = context->record_count;
+    if (epilogue == ShortEpilogue::Pops)
+        looked_at = first;
+    for (Record &jump : common::vspan(context->records, looked_at)) {
         if (jump.opcode != X64OpJmp)
             continue;
         bool returns = jump.label == context->return_label;
@@ -974,7 +982,7 @@ static void x64_returns_at_jumps(X64LoweringContext *context)
         if (!returns)
             continue;
         jump.opcode = X64OpReturn;
-        jump.condition = 1;
+        jump.condition = epilogue == ShortEpilogue::Return;
     }
 }
 
@@ -1241,9 +1249,12 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
     context->frame_size = frame;
     context->stack_pointer_delta = 0;
-    const bool returns_at_jumps = e->unit->options->opt >= 1 &&
-                                  !e->unit->cleanups_disabled &&
-                                  x64_epilogue_is_empty(e, frame);
+    ShortEpilogue epilogue = ShortEpilogue::None;
+    if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
+        epilogue = x64_epilogue_short(e, frame);
+    if (epilogue == ShortEpilogue::Pops &&
+        (e->unit->options->opt < 2 || e->unit->options->for_size))
+        epilogue = ShortEpilogue::None;
     uint64_t wsaves = 0; /* the Windows frame's saved registers */
     bool seh = false, aftercall = false;
     context->wsave = 0;
@@ -1399,8 +1410,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
     else
         context->frame_size = 0;
     bool framed = at_entry; /* (what is printed runs with the frame) */
-    if (returns_at_jumps)
-        x64_returns_at_jumps(context);
+    if (epilogue != ShortEpilogue::None)
+        x64_returns_at_jumps(context, epilogue);
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
     bool vex = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX);
     bool user_text = false;
