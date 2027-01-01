@@ -16,4 +16,18 @@ If `<iostream>` isn't found, install a library: on Debian and Ubuntu, `libstdc++
 
 `-stdlib=vroom` takes the headers that come with vroom. They're written to compile fast, and they follow the standard. They aren't finished: a header that isn't there yet gives an error, and the library has no stable binary interface. It works on Linux, and a program links with `libc++abi`, so install `libc++abi-dev`.
 
-What it has so far: `<compare>`, `<exception>`, `<initializer_list>`, `<new>`, `<stdexcept>`, `<string>`, `<string_view>`, `<tuple>`, `<type_traits>`, `<typeinfo>`, `<utility>` and `<vector>` without `vector<bool>`.
+Only `v++` can compile these headers. They use [extensions](../extensions.md) of vroom where they make it faster, and they don't try to work with other compilers.
+
+What it has so far:
+
+| About | Headers |
+| --- | --- |
+| Language support | `<compare>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<typeinfo>` |
+| Errors | `<stdexcept>`, `<system_error>` |
+| Utilities | `<bitset>`, `<functional>`, `<memory>`, `<optional>`, `<ratio>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
+| Strings | `<string>`, `<string_view>` |
+| Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
+| Algorithms | `<algorithm>`, `<iterator>`, `<numeric>` |
+| Time and threads | `<atomic>`, `<chrono>`, `<condition_variable>`, `<mutex>`, `<shared_mutex>`, `<thread>` |
+
+Streams, such as `<iostream>`, aren't there yet. C++20's ranges, calendars, and `std::jthread` aren't either.

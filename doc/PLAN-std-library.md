@@ -50,6 +50,12 @@ that counts its own headers too.
 
 A third library, chosen with `-stdlib=vroom`.  The default does not change until SL9.
 
+### For vroom alone
+
+The library is designed for `v++` and nothing else.  Portability to another compiler, compatibility with older versions of
+the headers, compiler `#ifdef`s and feature checks are not goals, and none are written.  What is expensive in C++ becomes an
+extension that the headers name directly, and the compiler does it itself.
+
 ### Binary interface: our own
 Decided by the owner, 2027-01-01: everything is in an inline namespace of ours (`std::__v1`), with our own layouts and our own run-time library.
 A call into an object built with libc++ that passes a `std::string` then fails to link, instead of crashing.  (A `std` type that is only

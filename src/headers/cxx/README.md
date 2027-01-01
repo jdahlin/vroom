@@ -13,11 +13,31 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 | `__v/base.h` | what the containers share: errors, growth |
 | `__v/exception.h`, `__v/new.h`, `__v/stdexcept.h` | the headers of their names, and `<typeinfo>` |
 | `__v/iterator.h` | `<iterator>` without the streams' iterators and C++20's concepts |
+| `__v/limits.h`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
 | `__v/memory.h` | allocators, and objects in raw storage |
-| `__v/vector.h` | `<vector>`, without `vector<bool>` |
+| `__v/unique_ptr.h`, `__v/shared_ptr.h` | the rest of `<memory>` |
+| `__v/functional.h`, `__v/optional.h`, `__v/variant.h` | the headers of their names |
+| `__v/array.h`, `__v/vector.h`, `__v/deque.h`, `__v/list.h` | the headers of their names; `list.h` has `<forward_list>` too |
+| `__v/bits.h`, `__v/vector_bool.h`, `__v/bitset.h` | sequences of bits |
+| `__v/node.h` | what the containers of nodes share, and how containers compare |
+| `__v/tree.h`, `__v/hash_table.h` | `<map>` and `<set>`; the unordered ones |
+| `__v/queue.h` | `<queue>` and `<stack>` |
+| `__v/ordered.h`, `__v/algorithm.h`, `__v/numeric.h` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
 | `__v/string_view.h`, `__v/string.h` | the headers of their names, and `hash` |
+| `__v/atomic.h`, `__v/chrono.h`, `__v/system_error.h` | the headers of their names, and `<ratio>` |
+| `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
+
+## For vroom alone
+
+These headers are compiled by `v++` and by no other compiler, and only by the `v++` that they come with.  So there is no
+portability to another compiler, no compatibility with an older version of the headers or of their binary interface, and no
+question whether the compiler has a feature: no `__has_builtin`, `__has_feature`, `__clang__` or `__GNUC__`.  What would be
+slow or long in C++ is made an extension of vroom, and the headers use it as if the language had it.
+
+Two things still choose what is there: the edition (`__cplusplus`), because the standard says so, and the options
+`-fno-exceptions` and `-fno-rtti`, because a program that is compiled with them has no `throw` and no `typeid`.
 
 ## Rules
 

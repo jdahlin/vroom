@@ -765,7 +765,7 @@ inline constexpr bool __sorted_in_library<_Tp *> =
     __is_arithmetic(_Tp) && sizeof(_Tp) <= 8 && !__is_same(_Tp, bool) &&
     !__is_same(_Tp, wchar_t) && !__is_same(_Tp, char16_t) &&
     !__is_same(_Tp, char32_t) &&
-#ifdef __cpp_char8_t
+#if __cplusplus >= 202002L
     !__is_same(_Tp, char8_t) &&
 #endif
     !__is_const(_Tp) && !__is_volatile(_Tp);

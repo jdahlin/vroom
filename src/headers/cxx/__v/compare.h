@@ -281,6 +281,19 @@ struct __three_way_result<_Tp, _Up,
 template <class _Tp, class _Up = _Tp>
 struct compare_three_way_result : __three_way_result<_Tp, _Up> {};
 
+// [comparisons.three.way]
+struct compare_three_way {
+    using is_transparent = void;
+    template <class _Tp, class _Up>
+    constexpr auto operator()(_Tp &&__t, _Up &&__u) const
+        noexcept(noexcept(static_cast<_Tp &&>(__t) <=>
+                          static_cast<_Up &&>(__u)))
+            -> decltype(static_cast<_Tp &&>(__t) <=> static_cast<_Up &&>(__u))
+    {
+        return static_cast<_Tp &&>(__t) <=> static_cast<_Up &&>(__u);
+    }
+};
+
 // [expos.only.entity]: synth-three-way
 template <class _Tp, class _Up>
 constexpr auto __synth_three_way(const _Tp &__t, const _Up &__u)

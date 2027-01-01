@@ -985,7 +985,7 @@ using string = basic_string<char>;
 using wstring = basic_string<wchar_t>;
 using u16string = basic_string<char16_t>;
 using u32string = basic_string<char32_t>;
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 using u8string = basic_string<char8_t>;
 #endif
 extern template class basic_string<char>;
@@ -1249,7 +1249,7 @@ _VXX_CONSTEXPR20 inline u32string operator""s(const char32_t *__s, size_t __n)
 {
     return u32string(__s, __n);
 }
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 _VXX_CONSTEXPR20 inline u8string operator""s(const char8_t *__s, size_t __n)
 {
     return u8string(__s, __n);

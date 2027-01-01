@@ -183,7 +183,7 @@ template <>
 struct char_traits<char32_t>
     : __char_traits<char32_t, __UINT_LEAST32_TYPE__,
                     static_cast<__UINT_LEAST32_TYPE__>(-1), false> {};
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 template <>
 struct char_traits<char8_t>
     : __char_traits<char8_t, unsigned, static_cast<unsigned>(-1), true> {};
@@ -588,7 +588,7 @@ using string_view = basic_string_view<char>;
 using wstring_view = basic_string_view<wchar_t>;
 using u16string_view = basic_string_view<char16_t>;
 using u32string_view = basic_string_view<char32_t>;
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 using u8string_view = basic_string_view<char8_t>;
 #endif
 
@@ -614,7 +614,7 @@ constexpr u32string_view operator""sv(const char32_t *__s, size_t __n) noexcept
 {
     return u32string_view(__s, __n);
 }
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 constexpr u8string_view operator""sv(const char8_t *__s, size_t __n) noexcept
 {
     return u8string_view(__s, __n);
@@ -654,7 +654,7 @@ _VXX_HASH(unsigned char)
 _VXX_HASH(wchar_t)
 _VXX_HASH(char16_t)
 _VXX_HASH(char32_t)
-#if __cpp_char8_t
+#if __cplusplus >= 202002L
 _VXX_HASH(char8_t)
 #endif
 _VXX_HASH(short)
@@ -666,7 +666,6 @@ _VXX_HASH(unsigned long)
 _VXX_HASH(long long)
 _VXX_HASH(unsigned long long)
 #undef _VXX_HASH
-#ifdef __SIZEOF_INT128__
 template <> struct hash<__int128> {
     size_t operator()(__int128 __v) const noexcept
     {
@@ -679,7 +678,6 @@ template <> struct hash<unsigned __int128> {
         return static_cast<size_t>(__v ^ (__v >> 64));
     }
 };
-#endif
 // (both zeros are equal)
 template <> struct hash<float> {
     size_t operator()(float __v) const noexcept
