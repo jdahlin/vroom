@@ -67,6 +67,7 @@
 #include <cuchar>
 #include <cwchar>
 #include <cwctype>
+#include <filesystem>
 #include <fstream>
 #include <future>
 #include <iomanip>
