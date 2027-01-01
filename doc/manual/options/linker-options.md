@@ -29,4 +29,4 @@ End `--whole-archive` with `-Wl,--no-whole-archive`, or it also applies to the s
 
 ## Limits
 
-An option that the linker doesn't know is an error, and `--defsym` is one of those. `-u NAME` isn't implemented.
+An option that the linker doesn't know is an error, and `--defsym` is one of those. `-u NAME` isn't implemented. The list that `-Map` writes leaves out the assignments of a linker script.
