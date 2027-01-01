@@ -589,6 +589,8 @@ uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 {
     if (!t->expansion) /* (no macro's: it is where it was read) */
         return t->token.loc;
+    if (pp::embed_spells(t->token.s)) /* (it is in no file's text) */
+        return 0;
     auto s = std::bit_cast<uintptr_t>(t->token.s);
     auto within = [&](uint32_t i) {
         const pp::FileEntry *e = &p->files[i];

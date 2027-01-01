@@ -32,6 +32,7 @@ namespace pp
 enum {
     PpTokenKindDirectiveLine = lex::
         LexTokenKindCount, /* a line to pass through: s = "pragma ...", "ident ..." */
+    PpTokenKindEmbedRun, /* #embed's bytes, s[0, len): embed_runs() */
 };
 
 enum {
@@ -321,6 +322,15 @@ void token_next(pp::Context *p, pp::Ptok *t);
  * brackets that pp_token_next with pp_temporary_hold(p, 1) ... (p, 0).
  */
 void temporary_hold(pp::Context *p, int on);
+/* #embed gives one token, PpTokenKindEmbedRun, instead of an integer literal
+   a byte with commas between them; its bytes are kept as a made spelling is
+   (temporary_hold) */
+void embed_runs(pp::Context *p, bool on);
+/* of a file of n bytes, the first being b[0], the i-th of those 2 n - 1
+   tokens; loc: the directive's */
+Ptok embed_token(const uint8_t *b, uint64_t i, uint32_t loc);
+/* whether s is the spelling of one of them */
+bool embed_spells(const char *s);
 /*
  * -E: the whole TU as clang -E -P prints it (instead of pp_token_next), with the
  * header cache (VXX_NOHC=1: off).  *out stays valid until pp_close.

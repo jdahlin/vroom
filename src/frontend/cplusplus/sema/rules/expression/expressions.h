@@ -633,6 +633,7 @@ class ExpressionRules
     /* [expr.comma] */
     Analysed<Expression> comma_values(Location at, Expression left,
                                       Expression right);
+    Analysed<Expression> comma_operand(SyntaxElement operand);
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
     /* [expr.cond] (conditional-operator.cpp) */

@@ -947,6 +947,11 @@ LiteralKind SourceReader::literal_kind(SyntaxElement literal)
     return tokens[literal.token()].literal;
 }
 
+bool SourceReader::is_embedded(SyntaxElement clause) const
+{
+    return clause.is_token() && tokens[clause.token()].is_embedded();
+}
+
 Type SourceReader::integer_literal_type(SyntaxElement literal)
 {
     return Type::fundamental(tokens[literal.token()].type());

@@ -494,6 +494,7 @@ enum class LiteralCategory : uint8_t {
     Boolean,
     Floating,
     Pointer,
+    Embedded,    /* a byte of #embed's: an integer-literal */
     Initialized, /* [dcl.init]/8: no literal: T() of scalar type T */
 };
 

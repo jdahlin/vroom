@@ -89,6 +89,7 @@ class TokenStream
     void read_c_preprocessor(pp::Context &p)
     {
         c_source = p;
+        pp::embed_runs(&p, true);
         files.use_c_preprocessor(p);
     }
 
@@ -96,6 +97,7 @@ class TokenStream
     void share_c_preprocessor(pp::Context &p)
     {
         c_source = p;
+        pp::embed_runs(&p, true);
         files.share_c_preprocessor(p);
     }
 
@@ -334,6 +336,8 @@ class TokenStream
        what the command line set) */
     bool pragma_ran = true;
     void read_c(pp::CxxToken &t);
+    void add_embedded(const pp::CxxToken &run);
+    bool is_clause_of_braces(const pp::CxxToken &next) const;
     bool add_file_token();
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
@@ -348,6 +352,11 @@ class TokenStream
     OwnedArray<pp::CxxToken> c_pieces;
     pp::CxxToken c_ahead = {};
     bool c_has_ahead = false;
+    /* #embed's bytes that are read as tokens (pp::embed_token), and the next
+       of those */
+    OwnedArray<uint8_t> embedded_bytes;
+    uint64_t next_embedded = 0;
+    uint32_t embedded_at = 0;
 };
 
 /* ---- the syntax tree ---------------------------------------------------- */

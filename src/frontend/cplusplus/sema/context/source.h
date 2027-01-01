@@ -389,6 +389,8 @@ class SourceReader
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);
+    /* Token::is_embedded */
+    bool is_embedded(SyntaxElement clause) const;
     Type integer_literal_type(SyntaxElement literal);
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);

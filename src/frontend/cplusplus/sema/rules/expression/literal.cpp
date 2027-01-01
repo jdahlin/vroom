@@ -446,6 +446,9 @@ Analysed<Expression> ExpressionRules::imaginary_of(SyntaxElement token,
    string": its code units and, /12, the '\0' appended to them */
 Analysed<Expression> ExpressionRules::string_literal(SyntaxElement token)
 {
+    if (context.is_embedded(token))
+        return context.not_yet(token, "dcl.init.list",
+                               "#embed in this place of a braced-init-list");
     Type character = Type::fundamental(context.string_literal_type(token));
     if (!character.is_integral())
         return context.not_yet(token, "lex.string", "this string-literal");

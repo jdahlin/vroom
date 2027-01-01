@@ -154,6 +154,85 @@ void InitializationRules::c99_designators(
     }
 }
 
+/* P1967R14 (C++26): an integer-literal for each byte */
+void InitializationRules::embedded_clauses(SyntaxElement embedded,
+                                           ScratchFrame<Expression> *out)
+{
+    StringUnits bytes = context.string_literal_units(embedded);
+    for (uint32_t i = 0; i < bytes.count; i++)
+        out->append(new (context) LiteralExpression(
+            embedded, Type::fundamental(FundamentalType::Int),
+            context.code_unit(bytes, i), LiteralCategory::Embedded));
+}
+
+/* OPTIMIZATION: an array of char, signed char or unsigned char whose clauses
+   are #embed's, with or without small integer-literals beside them (the 0
+   that ends a text): as by a string-literal of those bytes
+   ([dcl.init.string]), but that the '\0' after them is no element.  Null for
+   any other */
+Optional<Expression> InitializationRules::embedded_array(Type destination,
+                                                         BracedInitList list)
+{
+    auto array = destination.as_array();
+    /* (a bound that depends is known at the instantiation) */
+    if (!array || array->is_variable() || destination.is_dependent())
+        return none_value;
+    Type element = array->element();
+    if (!element.is_integral() || element.is_enumeration())
+        return none_value;
+    FundamentalType to = element.unqualified().fundamental_type();
+    if (to != FundamentalType::Char && to != FundamentalType::SignedChar &&
+        to != FundamentalType::UnsignedChar)
+        return none_value;
+    ScratchFrame<syntax::ListClause> written(context.scratch);
+    syntax::list_clauses(SyntaxRef(list), &written);
+    SyntaxElement embedded;
+    uint64_t count = 0;
+    for (syntax::ListClause one : written) {
+        if (one.designation || one.expansion || !one.item.is_token())
+            return none_value;
+        if (context.is_embedded(one.item)) {
+            embedded = one.item;
+            count += context.string_literal_units(one.item).count;
+            continue;
+        }
+        if (context.literal_kind(one.item) != LiteralKind::IntegerLiteral ||
+            context.literal_suffix_offset(one.item) ||
+            !context.integer_literal_known(one.item) ||
+            context.integer_literal_value(one.item) > 0x7f)
+            return none_value;
+        count++;
+    }
+    /* (too many: the clauses' error) */
+    if (!embedded || count >= UINT32_MAX ||
+        (array->has_bound() && count > array->bound()))
+        return none_value;
+    StringUnits bytes = context.string_literal_units(embedded);
+    if (written.size() > 1) {
+        OwnedArray<char> all;
+        for (syntax::ListClause one : written) {
+            if (!context.is_embedded(one.item)) {
+                all.append(
+                    static_cast<char>(context.integer_literal_value(one.item)));
+                continue;
+            }
+            StringUnits part = context.string_literal_units(one.item);
+            for (uint32_t i = 0; i < part.count; i++)
+                all.append(static_cast<char>(context.code_unit(part, i)));
+        }
+        bytes = context.synthesized_units(all.data(), all.size());
+    }
+    if (!array->has_bound())
+        destination = context.array_of(element, count);
+    Type character = Type::fundamental(FundamentalType::Char);
+    Expression literal = new (context) StringLiteralExpression(
+        embedded,
+        context.array_of(character.qualified({.const_ = true}),
+                         Optional<uint64_t>(count + 1)),
+        bytes);
+    return Expression(new (context) ArrayCopy(literal, destination));
+}
+
 Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
 {
     ScratchFrame<syntax::ListClause> written(context.scratch);
@@ -164,6 +243,10 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
     Failures failures;
     ExpansionChecks checks(context);
     for (syntax::ListClause one : written) {
+        if (context.is_embedded(one.item)) {
+            embedded_clauses(one.item, &clauses);
+            continue;
+        }
         checks.begin();
         auto value = clause(one.item);
         /* [temp.variadic]/5 */
@@ -191,6 +274,8 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                                           BracedInitList list,
                                                           bool copy)
 {
+    if (auto array = embedded_array(destination, list))
+        return *array;
     auto analysed = braced_list(list);
     if (!analysed)
         return analysed.failure();

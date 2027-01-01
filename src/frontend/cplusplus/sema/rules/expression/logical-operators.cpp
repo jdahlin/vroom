@@ -168,6 +168,19 @@ Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
     return new (context) LogicalExpression(at, and_, **l, **r);
 }
 
+/* #embed's bytes where a statement begins, which its braces do not tell from a
+   braced-init-list: operands of as many comma operators, each discarded but
+   the last */
+Analysed<Expression> ExpressionRules::comma_operand(SyntaxElement operand)
+{
+    if (!context.is_embedded(operand))
+        return expression(operand);
+    StringUnits bytes = context.string_literal_units(operand);
+    return Expression(new (context) LiteralExpression(
+        operand, Type::fundamental(FundamentalType::Int),
+        context.code_unit(bytes, bytes.count - 1), LiteralCategory::Embedded));
+}
+
 /* [expr.comma]/1: "A pair of expressions separated by a comma is
    evaluated left-to-right; the left expression is a discarded-value
    expression.  The left expression is sequenced before the right
@@ -177,8 +190,8 @@ Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
 Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
                                                       BinaryOperands parts)
 {
-    auto left = expression(parts.left);
-    auto right = expression(parts.right);
+    auto left = comma_operand(parts.left);
+    auto right = comma_operand(parts.right);
     if (auto poison = poisoned(left, right))
         return *poison;
     for (Expression operand : {*left, *right})

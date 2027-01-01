@@ -1044,6 +1044,7 @@ struct Context {
     uint8_t line_start_name_active, directive_on_line, comment_starts_line;
     /* cmt_sol: -C, an empty expansion began the line: a comment next starts it */ /* edir: a directive was printed on this line (clang's EmittedDirectiveOnThisLine) */
     uint32_t output_line;
+    bool embed_runs; /* pp::embed_runs() */
     uint8_t embed_space_pending, embed_tail;
     /* -E after #embed: pending, tokens were suffix()/if_empty() */ /* -E: the previous token was #embed's last byte */
     uint8_t output_text_mode;
