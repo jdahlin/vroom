@@ -28,6 +28,7 @@ else()
   if("${CMAKE_CXX_COMPILER}" MATCHES "/v\\+\\+$")
     set(CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS "${CMAKE_CXX_COMPILER}" CACHE FILEPATH "The module scanner")
   endif()
+  include(cmake/module-scanner.cmake) # clang's own clang-scan-deps
   project(vcc LANGUAGES C CXX ASM)
   # vcc links with the C driver and no C++ library, as the Makefile does
   set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
