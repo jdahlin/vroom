@@ -4,7 +4,7 @@
 namespace [[maybe_unused]] N1 {
 int x = 1;
 }
-namespace N2 [[deprecated]] {
+namespace N2 [[deprecated]] { /*% may error */
 int y = 2;
 }
 inline namespace [[]] {

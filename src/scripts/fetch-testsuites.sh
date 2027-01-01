@@ -16,7 +16,7 @@
 # spec is what the C++ front end is checked against, generated into
 # work/spec/ (src/scripts/paths.py SPEC) because neither text has a licence that
 # lets us redistribute it: cxx-spec/, the C++20 draft (cplusplus/draft at tag
-# $CXX_DRAFT_TAG) as Markdown by src/scripts/cxx-spec.py, and itanium-abi-*.tsv
+# $CXX_DRAFT_TAG) as Markdown by src/scripts/cxx-spec.py, and itanium-abi-*.md
 # from the itanium-abi suite by src/scripts/itanium-abi.py, and parse-examples/,
 # the standard's examples as parser tests (vtest --gen parse-examples) and as
 # conformance tests (vtest --gen spec-examples).  Nothing is done when
@@ -349,7 +349,7 @@ if [ -n "$spec" ]; then
     echo "$stamp" > "$out/STAMP"
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
-  # as src/test/cxx/parse/spec-annotations.tsv changes)
+  # as src/test/cxx/parse/spec changes)
   VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen parse-examples
   VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen spec-examples
 fi

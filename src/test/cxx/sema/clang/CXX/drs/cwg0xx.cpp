@@ -762,7 +762,7 @@ namespace cwg47 { // cwg47: sup 329
     //   expected-note@#cwg47-f {{previous definition is here}}
   };
   A<int> a;
-  A<float> b; // #cwg47-b
+  A<float> b; // #cwg47-b /*% error */
 
   void f();
   void g() { f(); }

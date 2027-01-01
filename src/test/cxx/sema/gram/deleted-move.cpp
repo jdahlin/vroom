@@ -6,6 +6,6 @@ struct Move {
     Move(Move &&) = delete;
 };
 Move make() { return Move(); }
-Move bad_return() { Move x; return x; }
-void bad_direct() { Move x; Move y(static_cast<Move &&>(x)); }
+Move bad_return() { Move x; return x; } /*% error */
+void bad_direct() { Move x; Move y(static_cast<Move &&>(x)); } /*% error */
 void copy() { Move x; Move y(x); }

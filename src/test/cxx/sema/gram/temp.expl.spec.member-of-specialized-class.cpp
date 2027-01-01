@@ -2,4 +2,4 @@
 template <class T> struct A { void f(T); };
 template <> struct A<char> { void f(char); };
 void A<char>::f(char) {}
-template <> void A<char>::f(char) {}
+template <> void A<char>::f(char) {} /*% error */

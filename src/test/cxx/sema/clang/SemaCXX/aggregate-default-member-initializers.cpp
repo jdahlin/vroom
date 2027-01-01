@@ -43,21 +43,21 @@ constexpr int paren() {
   return x;
 }
 
-static_assert(one() == 0); /*% differs why=the test is newer than clang 23: the temporary of a default member initializer lives as long as the aggregate */
-static_assert(two() == 0); /*% differs why=the test is newer than clang 23: the temporary of a default member initializer lives as long as the aggregate */
-static_assert(paren() == 0); /*% differs why=the test is newer than clang 23: the temporary of a default member initializer lives as long as the aggregate */
+static_assert(one() == 0);
+static_assert(two() == 0);
+static_assert(paren() == 0);
 
 } // namespace lifetime
 
 namespace unevaluated {
 
 template <typename T> int noInstantiate() {
-  static_assert(false);
+  static_assert(false); /*% error */
   return 0;
 }
 
 struct S {
-  int x = noInstantiate<int>();
+  int x = noInstantiate<int>(); /*% error */
 };
 
 int size = sizeof(S{});

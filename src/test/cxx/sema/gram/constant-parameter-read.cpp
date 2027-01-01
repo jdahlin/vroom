@@ -8,27 +8,27 @@ struct node {
 };
 void pointer_read(node *p)
 {
-    constexpr int v = p->value;
+    constexpr int v = p->value; /*% error */
 }
 void pointer_compare(node *p)
 {
-    constexpr bool v = p == nullptr;
+    constexpr bool v = p == nullptr; /*% error */
 }
 void pointer_null_test(node *p)
 {
-    constexpr bool v = !p;
+    constexpr bool v = !p; /*% error */
 }
 void reference_member(node &r)
 {
-    constexpr int v = r.value;
+    constexpr int v = r.value; /*% error */
 }
 void reference_read(int &r)
 {
-    constexpr int v = r;
+    constexpr int v = r; /*% error */
 }
 void rvalue_reference_read(int &&r)
 {
-    constexpr int v = r;
+    constexpr int v = r; /*% error */
 }
 void constant_pointer_size(node *p)
 {

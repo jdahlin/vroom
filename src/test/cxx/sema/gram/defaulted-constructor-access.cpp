@@ -17,9 +17,9 @@ protected:
 struct Derived : Protected { Derived() {} };
 struct Member { Protected value; };
 void valid() { Friend f; Derived d; }
-void private_use() { Private p; }
-void deleted_derived() { NotFriend n; }
-void deleted_member() { Member m; }
+void private_use() { Private p; } /*% error */
+void deleted_derived() { NotFriend n; } /*% error */
+void deleted_member() { Member m; } /*% error */
 struct DerivedWithMember : Protected { Protected member; };
 static_assert(!__is_constructible(DerivedWithMember));
 struct Reference {

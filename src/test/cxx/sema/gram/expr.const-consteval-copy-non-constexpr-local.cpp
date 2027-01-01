@@ -8,5 +8,5 @@ consteval int *begin(S r) { return r.p; }
 
 void f() {
   S r = {nullptr};
-  (void)begin(r);
+  (void)begin(r); /*% error */
 }

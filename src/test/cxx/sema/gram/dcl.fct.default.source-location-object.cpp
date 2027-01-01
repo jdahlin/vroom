@@ -3,7 +3,7 @@ namespace std {
 class source_location {
   struct __impl;
 public:
-  static constexpr int current(const __impl *p = __builtin_source_location()) noexcept { return 1; }
+  static constexpr int current(const __impl *p = __builtin_source_location()) noexcept { return 1; } /*% error */
 private:
   struct __impl { unsigned line; };
 };

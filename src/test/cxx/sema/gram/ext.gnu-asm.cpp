@@ -18,11 +18,11 @@ void ok7(S &s) { asm("" : "=r"(s.m), "=r"(s.r) : "r"(fn(g))); }
 void ok8(int &r, int *p) { asm("" : "+r"(r) : "m"(*p)); }
 void ok9() { asm("" : "=r"(g) : "r"(fn)); }
 void ok10() { asm goto("" : : : : done); done:; }
-void bad1() { asm("" : "r"(g)); }
-void bad2() { asm("" : : "=r"(g)); }
-void bad3() { asm("" : "=r"(cg)); }
-void bad4() { asm("" : "=r"(1)); }
-void bad5() { asm("" : [a] "=r"(g), [a] "=r"(g2)); }
-void bad6() { asm("" : : "r"(undeclared_name)); }
-void bad7() { asm("" : "=r"(fn)); }
-void bad8() { asm("" : "+r"(g + 1)); }
+void bad1() { asm("" : "r"(g)); } /*% error */
+void bad2() { asm("" : : "=r"(g)); } /*% error */
+void bad3() { asm("" : "=r"(cg)); } /*% error */
+void bad4() { asm("" : "=r"(1)); } /*% error */
+void bad5() { asm("" : [a] "=r"(g), [a] "=r"(g2)); } /*% error */
+void bad6() { asm("" : : "r"(undeclared_name)); } /*% error */
+void bad7() { asm("" : "=r"(fn)); } /*% error */
+void bad8() { asm("" : "+r"(g + 1)); } /*% error */

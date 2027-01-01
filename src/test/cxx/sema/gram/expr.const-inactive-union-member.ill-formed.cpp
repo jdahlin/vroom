@@ -6,4 +6,4 @@ union U {
 };
 constexpr U u = {1};
 static_assert(u.a == 1, "");
-static_assert(u.b == 1, "");
+static_assert(u.b == 1, ""); /*% error */

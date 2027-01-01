@@ -21,4 +21,4 @@ B &&(*p2)(B &&) = N::fw<B>;
 B &&(&r1)(B &) = N::fw<B>;
 B *(*p3)(int &) = &N::f<B>; // expected-error {{address of overloaded function 'f' does not match required type 'B *(int &)'}} expected-note@10 {{candidate template ignored}} expected-note@11 {{candidate template ignored}}
 int (*p4)(B &&) = &N::g<B>;
-int (*p5)(B &) = &N::g<B>; // expected-note {{in instantiation of}}
+int (*p5)(B &) = &N::g<B>; // expected-note {{in instantiation of}} /*% error */

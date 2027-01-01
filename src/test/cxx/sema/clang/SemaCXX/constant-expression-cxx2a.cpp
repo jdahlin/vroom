@@ -1541,5 +1541,5 @@ namespace GH197403 {
     BugTrigger<Outer> bt;
     return 0;
   }
-  static_assert(test() == 0); /*% differs why=the test is newer than clang 23: GH197403, the destructor of an anonymous union's member in a constant */
+  static_assert(test() == 0);
 }

@@ -742,7 +742,7 @@ namespace cwg345 { // cwg345: 2.7
   //   expected-note@#cwg345-f-a {{in instantiation of function template specialization 'cwg345::f<cwg345::A>' requested here}}
   //   expected-note@#cwg345-int-X {{referenced member 'X' is declared here}}
 
-  template void f<A>(A); // #cwg345-f-a
+  template void f<A>(A); // #cwg345-f-a /*% error */
   template void f<B>(B);
 } // namespace cwg345
 
@@ -1175,8 +1175,8 @@ namespace cwg372 { // cwg372: no
       //   expected-note@#cwg372-ex1-Type {{declared protected here}}
       T1<T> {};
 
-    Z1<int, X, Y> z1; // #cwg372-z1
-    Z2<int, X, Y> z2; // #cwg372-z2
+    Z1<int, X, Y> z1; // #cwg372-z1 /*% error */
+    Z2<int, X, Y> z2; // #cwg372-z2 /*% error */
   }
 
   namespace example2 {
@@ -1190,7 +1190,7 @@ namespace cwg372 { // cwg372: no
       //   expected-note@#cwg372-ax {{in instantiation of template class 'cwg372::example2::A<cwg372::example2::X>' requested here}}
       //   expected-note@#cwg372-ex2-Type {{declared private here}}
     };
-    A<X> ax; // #cwg372-ax
+    A<X> ax; // #cwg372-ax /*% error */
   }
 
   namespace example3 {
@@ -1209,8 +1209,8 @@ namespace cwg372 { // cwg372: no
     //   expected-note@#cwg372-y {{in instantiation of template class 'cwg372::example3::D<cwg372::example3::A>' requested here}}
     //   expected-note@#cwg372-N {{declared protected here}}
 
-    C<A> x; // #cwg372-x
-    D<A> y; // #cwg372-y
+    C<A> x; // #cwg372-x /*% error */
+    D<A> y; // #cwg372-y /*% error */
   }
 
   namespace example4 {
@@ -1843,7 +1843,7 @@ namespace cwg399 { // cwg399: 11
       // expected-error@-1 {{no type named 'T' in 'cwg399::QualifiedLookupInScope::N::S<int>'}}
       //   expected-note@#cwg399-f {{in instantiation of function template specialization 'cwg399::QualifiedLookupInScope::f<int>' requested here}}
     }
-    template void f<int>(N::S<int>::Inner *); // #cwg399-f
+    template void f<int>(N::S<int>::Inner *); // #cwg399-f /*% error */
 
     template <typename U> void g(U *p) {
       typedef U T;

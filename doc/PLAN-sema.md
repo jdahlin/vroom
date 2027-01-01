@@ -30,15 +30,14 @@ parameter of a lambda with captures or of a conversion function, and
 [basic.scope.scope]'s rule that `f(int)` and `f(this A &, int)` are one
 function declared twice.
 
-sema's measure is `vtest sema`: the C++20 runs (1,017 on 2026-12-24) (last `-std=` is c++20, gnu++20 or c++2a) of
-clang's tests and ours (clang/test/CXX, SemaCXX, SemaTemplate, src/test/cxx/sema), judged
-against clang's recorded error lines (`src/test/cxx/sema/clang-oracle.tsv`,
-no clang runs): agree, not yet (a refusal), not parsed (the parser's or
-preprocessor's errors stop sema), wrong and crash; all but the first are failures.
-Where sema differs from clang 23 and the test's own `-verify` directives agree with
-sema, the run agrees; where both are wrong, a copy of the test in
-`src/test/cxx/sema/clang` has the reason on the line (`/*% differs why=... */`).  The summary
-tallies refusals by subclause in the tests' own files: what to write next.
+sema's measure is `vtest sema`: the C++20 runs (1,008 on 2027-01-01) of clang's tests and ours
+(`src/test/cxx/sema/{clang,gram}`), judged against the lines with an error that each test names
+itself: clang's `expected-error` comments and our markers (`/*% error */`, `/*% may error */`,
+`/*% xfail bug=#N */`, `/*% differs why=... */`; the comment of `src/bin/vtest/suite-sema.cpp`
+describes them).  clang's tests are ours to change.  The outcomes: agree, not yet (a refusal), not
+parsed (the parser's or preprocessor's errors stop sema), wrong, crash and xfail; all but agree
+and xfail are failures.  The summary tallies refusals by subclause in the tests' own files: what
+to write next.
 
 ## Layers
 

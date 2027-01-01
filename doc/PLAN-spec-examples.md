@@ -60,7 +60,7 @@ writes one file per example, never edited by hand:
   only the prose defines, needs a second TU, needs a module partition, ...),
   not guessed.  Module examples with several TUs (`module` has 11 multi-block
   examples) become one file per TU when the blocks name their files.
-- An overlay `src/test/cxx/spec/overlay.tsv` (hand-written, small) can fix
+- An overlay, `OVERLAY` in `src/tools/gen-spec-examples.py` (hand-written, small) can fix
   a verdict the regex misreads or add a check for a value stated in prose
   (`f` is 3 -> `static_assert(f == 3)`).  The overlay is the only
   hand-written input; each entry cites the paragraph.
@@ -83,13 +83,13 @@ reason), and the examples are its text.  So the tests are rendered outside
 the tree and only what is ours is checked in:
 
 - `src/tools/gen-spec-examples.py`: picks each example's wrapping with clang
-  and writes `src/test/cxx/spec/<draft>/manifest.tsv` (test, rule, line of
+  and writes `src/bin/vtest/spec-examples-<draft>-data.h` (test, rule, line of
   the example, expected verdict per line) and `UNEXTRACTED.md` (reason per
   example, no standard text); `--render` writes the tests from the manifest
   without clang into `work/spec/conformance-examples/<draft>/<clause>/
   <stable.name>.<N>.cpp` (`fetch-testsuites.sh spec` and CI do);
   `--check` (needs clang, ~45 s) says whether the manifest is current;
-- `src/test/cxx/spec/overlay.tsv` and, later, `completions/`: hand-written
+- `OVERLAY` in `src/tools/gen-spec-examples.py` and, later, `completions/`: hand-written
   corrections and completions (SE2b), our text only;
 - `vtest cxx-spec` (harness).
 

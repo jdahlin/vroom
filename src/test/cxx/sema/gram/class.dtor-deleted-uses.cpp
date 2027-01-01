@@ -4,22 +4,22 @@
 // constructor that would destroy such a subobject; vtest sema
 // compares each verdict with clang's.
 struct A { ~A() = delete; };
-A g1;
+A g1; /*% error */
 extern A g2;
 struct Holder { A a; };
-Holder h1;
+Holder h1; /*% error */
 struct Derived : A {};
-Derived d1;
+Derived d1; /*% error */
 struct Plain { int x; };
 Plain ok1;
 struct C { C(); A a; };
-C::C() {}
+C::C() {} /*% error */
 struct E { A *p; E() {} };
 E ok2;
 struct Wrapped { Wrapped(); Plain p; };
 Wrapped::Wrapped() {}
 void f() {
-  A a1;
-  static A a2;
+  A a1; /*% error */
+  static A a2; /*% error */
   Plain ok3;
 }

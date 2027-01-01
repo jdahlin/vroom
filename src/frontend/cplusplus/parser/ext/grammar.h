@@ -3,7 +3,7 @@
  * of [syntax]: a nonterminal, an alternative of it, terminals as they are
  * spelled, _opt for the subscript.  This is the extensions' counterpart of
  * the standard's bnf blocks (work/spec/cxx-spec) and of the ABI's mangling
- * grammar (work/spec/itanium-abi-grammar.tsv): code that parses an extension
+ * grammar (work/spec/itanium-abi-grammar.md): code that parses an extension
  * cites it as [ext:NAME] and quotes its productions, and
  * vtest check spec-refs checks each quote against these rows, as it
  * checks the standard's.  It and vtest --gen syntax-views read the rows as

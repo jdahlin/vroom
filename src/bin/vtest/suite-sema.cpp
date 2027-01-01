@@ -1,33 +1,38 @@
 /*
- * The sema suite: the C++ analysis (doc/PLAN-sema.md) on the C++20 runs of
- * clang's tests: clang/test/CXX, SemaCXX and SemaTemplate (work/testsuites/llvm,
- * src/scripts/fetch-testsuites.sh llvm) and src/test/cxx/sema.  Clang's answers are the recorded
- * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
- * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a;
- * and clang's builtin tests without one, recorded at C++20 in
- * src/test/cxx/sema/clang-builtins.tsv), compiled with `v++ -std=MODE -fsyntax-only`, for
- * arm64 Linux and with clang's resource headers alone where the oracle is (the builtins: for x86-64), and the line's -D and -U options.  Its outcome:
+ * The sema suite: the C++ analysis (doc/PLAN-sema.md) on tests that say themselves which lines have an error:
+ * clang's (src/test/cxx/sema/clang, from clang/test/CXX, SemaCXX and SemaTemplate; ours to change) and ours
+ * (src/test/cxx/sema/gram).  A run is a RUN line in C++20, or the `//% run -std=MODE` of a test of clang's that has
+ * none; a test without either is one run in C++20.  It is compiled with `v++ -fsyntax-only` for arm64 Linux (for
+ * `//% run`: x86-64) and with clang's resource headers alone, with the line's -D, -U, -I and language options.
  *
- *   agree      no refusal, and the error lines are clang's
+ * The lines with an error are those of the expected-error comments, as clang's -verify reads them, and those with a
+ * marker in a block comment:
+ *
+ *   % error [run=N]      an error no comment tells of, or the outermost use of an instantiation that has one
+ *   % may error [run=N]  there may be one (after a syntax error)
+ *   % xfail bug=#N       v++ differs from the test here: a known bug
+ *   % differs why=TEXT   v++ differs from the test here, and is right or is not asked the same
+ *
+ * `//% xfail bug=#N` on a line of its own is for the whole test.  A marker no run needs fails a run of the whole
+ * suite.  `vtest --list-xfails` lists the xfails.  The outcomes:
+ *
+ *   agree      no refusal, and the error lines are the test's
  *   not-yet    sema refused something (has no rule yet): the first refused subclause is named
- *   not-parsed the parser reported errors (the parser's to fix, not sema's): sema checked what
- *              parsed, and its lines are not yet clang's
- *   wrong      no refusal, and the error lines differ from clang's
+ *   not-parsed the parser reported errors, and the lines are not the test's
+ *   wrong      no refusal, and the error lines differ from the test's
  *   crash      v++ ended by a signal
+ *   xfail      another outcome than agree, and the whole test has an xfail
  *
- * Every other outcome than "agree" is a failure.  A line may have an error that clang 23 has not
- * when an expected-error of the test's names it (the tests are newer than that clang).  Any other
- * difference is a block comment "% differs why=REASON" on the line: why clang, or the test too, is
- * wrong.  A test that has one is a copy in src/test/cxx/sema/clang, which runs in place of the fetched one.
- * A marker that no run needs fails a run of the whole suite.  The summary counts the outcomes and
- * the subclauses most refused.
+ * Every outcome but "agree" and "xfail" is a failure.  The summary counts the outcomes and the subclauses most refused.
  */
 #include "check.h"
 #include "collect.h"
 #include "collector.h"
+#include "common/span.h"
 #include "port/tree.h"
 #include "sema-inventory.h"
 #include "verify-directives.h"
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,10 +80,10 @@ char *clang_resource_find()
 namespace
 {
 
-enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash };
+enum class Outcome : uint8_t { Agree, NotYet, NotParsed, Wrong, Crash, Known };
 
-constexpr std::array<const char *, 5> outcome_names = {
-    "agree", "not-yet", "not-parsed", "wrong", "crash"};
+constexpr std::array<const char *, 6> outcome_names = {
+    "agree", "not-yet", "not-parsed", "wrong", "crash", "xfail"};
 
 /* what goes before the `at`th item of a comma-separated list */
 const char *separator(int at)
@@ -89,26 +94,23 @@ const char *separator(int at)
 }
 
 struct Run {
-    char *test = nullptr;       /* the oracle's TEST */
-    char *name = nullptr;       /* TEST, or TEST#N for its Nth C++20 run */
-    char *path = nullptr;       /* the test's file */
-    char *original = nullptr;   /* ... or what it is a marked copy of */
-    char *standard = nullptr;   /* -std=c++20 or -std=gnu++20 */
-    char *defines = nullptr;    /* its -D and -U options, space-separated */
-    bool arm64 = false;         /* recorded for arm64 Linux */
-    common::vector<int> errors; /* clang's error lines */
-    common::vector<int>
-        syntax; /* ... of those its parser reports: an error of ours there is right */
-    common::vector<int> excused; /* the marked lines it needed */
-    int fatal = 0; /* the line of clang's fatal error, which ends its run */
-    int crash = 0; /* the line clang crashed at: it judged none from there on */
+    char *test = nullptr;         /* its path in the checkout */
+    char *name = nullptr;         /* TEST, or TEST#N for its Nth C++20 run */
+    char *path = nullptr;         /* the test's file */
+    int number = 0;               /* N, from 1 */
+    char *standard = nullptr;     /* -std=c++20 or -std=gnu++20 */
+    char *defines = nullptr;      /* its -D and -U options, space-separated */
+    char *xfail = nullptr;        /* the issue that the whole run fails for */
+    bool arm64 = false;           /* recorded for arm64 Linux */
+    common::vector<int> errors;   /* the lines the test says have an error */
+    common::vector<int> optional; /* ... and may have one */
+    common::vector<int> excused;  /* the marked lines it needed */
     Outcome outcome = Outcome::NotYet;
     char *detail = nullptr; /* not-yet: the subclause; wrong: the lines */
     InventoryUnit unit;     /* every refusal, a header's too */
 };
 
 struct SemaSuite {
-    char *tests = nullptr;     /* clang/test */
     char *root = nullptr;      /* the checkout */
     char *resource = nullptr;  /* clang's include directory */
     char *multiarch = nullptr; /* the host's C library headers for its CPU */
@@ -119,7 +121,7 @@ struct SemaSuite {
 
 SemaSuite suite;
 
-/* LINE of the test's source carries a "differs why=" marker (line 0, an error in no line of the
+/* LINE of the test's source carries a "differs why=" or "xfail bug=" marker (line 0, an error in no line of the
    test's: the first line does) */
 bool marked(const char *source, int line)
 {
@@ -133,25 +135,14 @@ bool marked(const char *source, int line)
     }
     if (!at)
         return false;
-    const char *marker = strstr(at, "/*% differs why=");
-    return marker && marker < at + strcspn(at, "\n");
+    const char *end = at + strcspn(at, "\n");
+    for (const char *kind : {"/*% differs why=", "/*% xfail bug=#"})
+        if (const char *marker = strstr(at, kind); marker && marker < end)
+            return true;
+    return false;
 }
 
 /* [N,N,...] -> numbers */
-void numbers_read(const char *field, common::vector<int> *out)
-{
-    for (const char *p = field; *p;) {
-        char *end = nullptr;
-        long v = strtol(p, &end, 10);
-        if (end == p)
-            break;
-        out->push_back(static_cast<int>(v));
-        p = end;
-        if (*p == ',')
-            p++;
-    }
-}
-
 bool contains(const common::vector<int> &a, int v)
 {
     for (int i = 0; i < std::ssize(a); i++)
@@ -210,7 +201,7 @@ common::vector<char *> run_options(const Run &r)
    ./Inputs and the like */
 char *run_directory(const Run &r)
 {
-    char *directory = text_dup(r.original);
+    char *directory = text_dup(r.path);
     *strrchr(directory, '/') = 0;
     return directory;
 }
@@ -239,27 +230,57 @@ char *conditions_preprocessed(const Run &r, const char *source)
     return out;
 }
 
-/* a difference from clang 23's verdict on the line that is not an error: the test's copy here has a
-   marker on it, with the reason; or the test says that it may have an error ("0+"), or, of an error
-   of OURS that clang has not, that it has one */
-bool excused(Run &r, int line, bool ours)
+/* a difference from what the test says of the line, which has a marker with the reason */
+bool excused(Run &r, const char *source, int line)
 {
-    char *source = file_text(r.path, nullptr);
-    if (!source)
+    if (!marked(source, line))
         return false;
-    if (marked(source, line)) {
-        /* (line 0's marker is on the first) */
-        r.excused.push_back(line + (line == 0));
-        free(source);
-        return true;
-    }
-    VerifyLines lines;
+    /* (line 0's marker is on the first) */
+    r.excused.push_back(line + (line == 0));
+    return true;
+}
+
+/* what the test says of its lines in this run: the expected-error comments, and for what they leave out the marker
+   on the line, `% error` or `% may error` in a block comment, with `run=N` for one of its runs alone */
+void expectations_read(Run &r, const char *source)
+{
+    VerifyLines said;
     verify_lines_read(source, r.standard, r.defines,
-                      conditions_preprocessed(r, source), &lines);
-    free(source);
-    const LineExpectation said = lines.at(line);
-    return said == LineExpectation::Any ||
-           (ours && said == LineExpectation::Some);
+                      conditions_preprocessed(r, source), &said);
+    for (int line : said.some)
+        if (!contains(r.errors, line))
+            r.errors.push_back(line);
+    for (int line : said.any)
+        r.optional.push_back(line);
+    int line = 1;
+    for (const char *at = source; *at; at++) {
+        line += *at == '\n';
+        if (strncmp(at, "/*% ", 4) != 0)
+            continue;
+        const char *word = at + 4;
+        const bool may = !strncmp(word, "may ", 4);
+        if (may)
+            word += 4;
+        if (strncmp(word, "error", 5) != 0)
+            continue;
+        word += 5;
+        int named = line;
+        if (!strncmp(word, " elsewhere", 10)) {
+            named = 0;
+            word += 10;
+        }
+        /* (of a file with #line directives) */
+        if (!strncmp(word, " line=", 6)) {
+            named = atoi(word + 6);
+            word += 6 + strspn(word + 6, "0123456789");
+        }
+        if (!strncmp(word, " run=", 5) && atoi(word + 5) != r.number)
+            continue;
+        if (may)
+            r.optional.push_back(named);
+        else if (!contains(r.errors, named))
+            r.errors.push_back(named);
+    }
 }
 
 /* whether the line at `line` is another "in instantiation of" note */
@@ -286,10 +307,6 @@ int analyse(const Run &r, const char *templates, char *directory,
          {"-fsyntax-only", "-fcxx-analysis-notes", "-fno-color-diagnostics",
           "-fno-caret-diagnostics", "-ferror-limit=0", templates})
         args.push_back(text_dup(option));
-    if (strcmp(r.path, r.original)) {
-        args.push_back(text_dup("-iquote"));
-        args.push_back(directory);
-    }
     args.push_back(r.path);
     return compile_capture(directory, args.data(),
                            static_cast<int>(args.size()), diagnostics, nullptr);
@@ -342,10 +359,11 @@ void run_one(Run &r)
         r.detail = r.unit.refusals[0].subclause;
         return;
     }
+    char *source = file_text(r.path, nullptr);
+    expectations_read(r, source);
     /* sema did not run: the parser's or the preprocessor's errors */
     bool stopped = strstr(diagnostics, ": fatal error: ");
-    if (strstr(diagnostics, "note: not analysed after syntax errors") ||
-        (stopped && !r.fatal)) {
+    if (strstr(diagnostics, "note: not analysed after syntax errors")) {
         r.outcome = Outcome::NotParsed;
         return;
     }
@@ -371,6 +389,8 @@ void run_one(Run &r)
         if (next)
             *next = 0;
         char *error = strstr(line, ": error: ");
+        if (!error)
+            error = strstr(line, ": fatal error: ");
         bool of_warning = false;
         if (char *warning = strstr(line, ": warning: ")) {
             warned = line;
@@ -435,11 +455,7 @@ void run_one(Run &r)
                     in_copy = ours && (included || in_copy);
                 }
             }
-            bool judged = !r.crash || number < r.crash;
-            /* (a fatal error stops clang there, in a header included at the
-               line perhaps: neither goes on to be compared) */
-            if (r.fatal && (!number || number > r.fatal))
-                judged = false;
+            bool judged = true;
             if (of_warning && !contains(r.errors, number))
                 judged = false;
             if (!in_copy && judged && !contains(lines, number))
@@ -450,42 +466,32 @@ void run_one(Run &r)
             break;
         line = next + 1;
     }
-    int counted = 0;
-    for (int number : lines) {
-        bool clangs = contains(r.errors, number);
-        if (!clangs && contains(r.syntax, number))
-            continue;
-        if (clangs || !excused(r, number, true))
-            counted++;
-    }
     bool same = true;
-    for (int i = 0; i < std::ssize(r.errors); i++) {
-        bool ours = contains(lines, r.errors[i]);
-        /* (clang's own mistake, which sema need not make) */
-        if (!ours && excused(r, r.errors[i], false))
-            counted++;
-        else
-            same = same && ours;
-    }
-    same = same && counted == std::ssize(r.errors);
+    /* (every marker that is needed is noted, after a difference too) */
+    for (int number : lines)
+        if (!contains(r.errors, number) && !contains(r.optional, number) &&
+            !excused(r, source, number))
+            same = false;
+    for (int number : r.errors)
+        if (!contains(lines, number) && !excused(r, source, number))
+            same = false;
     if (same) {
         r.outcome = Outcome::Agree;
         run_by_default(r, directory);
         return;
     }
     /* after syntax errors the lines are the parser's to fix first */
-    if (in_error || stopped) {
-        r.outcome = Outcome::NotParsed;
-        return;
-    }
     r.outcome = Outcome::Wrong;
+    if (in_error || stopped)
+        r.outcome = Outcome::NotParsed;
     char *ours = text_dup("");
     for (int i = 0; i < std::ssize(lines); i++)
         ours = text_format("%s%s%d", ours, separator(i), lines[i]);
     char *clangs = text_dup("");
     for (int i = 0; i < std::ssize(r.errors); i++)
         clangs = text_format("%s%s%d", clangs, separator(i), r.errors[i]);
-    r.detail = text_format("errors on lines [%s], clang's [%s]", ours, clangs);
+    r.detail =
+        text_format("errors on lines [%s], the test's [%s]", ours, clangs);
 }
 
 char *judge_run(void *, const Instance &instance)
@@ -493,6 +499,13 @@ char *judge_run(void *, const Instance &instance)
     Run &r = suite.runs[instance.index];
     run_one(r);
     const char *outcome = outcome_names[static_cast<size_t>(r.outcome)];
+    /* (no xfail covers a crash) */
+    if (r.xfail && r.outcome != Outcome::Crash) {
+        if (r.outcome == Outcome::Agree)
+            return text_format("passes: remove its `//%% xfail` (%s)", r.xfail);
+        r.outcome = Outcome::Known;
+        return nullptr;
+    }
     if (r.outcome == Outcome::Agree)
         return nullptr;
     if (!r.detail)
@@ -531,7 +544,7 @@ void tally_print(const char *heading, common::vector<char *> &subclauses,
 
 void summary_print()
 {
-    std::array<int, 5> counts = {};
+    std::array<int, 6> counts = {};
     common::vector<char *> first, every;
     common::vector<int> first_counts, every_counts;
     int refusals = 0;
@@ -555,9 +568,9 @@ void summary_print()
     }
     printf("sema: %d C++20 runs (clang/test/CXX, SemaCXX, SemaTemplate, "
            "src/test/cxx/sema): %d agree, %d not yet, %d not parsed, %d wrong, "
-           "%d crash; %d refusals in the tests' files\n",
+           "%d crash, %d xfail; %d refusals in the tests' files\n",
            static_cast<int>(suite.runs.size()), counts[0], counts[1], counts[2],
-           counts[3], counts[4], refusals);
+           counts[3], counts[4], counts[5], refusals);
     tally_print("runs by first refusal", first, first_counts);
     tally_print("refusals by subclause", every, every_counts);
 }
@@ -594,115 +607,118 @@ int stale_differences()
     return stale;
 }
 
-/* the C++20 runs of the record at `relative`, taken for arm64 Linux or for x86-64 */
-bool record_load(const Host &h, const char *relative, bool arm64)
+bool name_before(const char *a, const char *b)
+{
+    return strcmp(a, b) < 0;
+}
+
+/* the files and the directories in DIRECTORY, each sorted */
+void names_read(const char *directory, common::vector<char *> *files,
+                common::vector<char *> *directories)
+{
+    port::DirList entries(directory);
+    if (!entries)
+        return;
+    while (const char *name = entries.next()) {
+        if (name[0] == '.')
+            continue;
+        struct stat st = {};
+        if (stat(text_format("%s/%s", directory, name), &st))
+            continue;
+        if (S_ISDIR(st.st_mode))
+            directories->push_back(text_dup(name));
+        else
+            files->push_back(text_dup(name));
+    }
+    std::sort(files->begin(), files->end(), name_before);
+    std::sort(directories->begin(), directories->end(), name_before);
+}
+
+/* the issue of a `//% xfail bug=#N` line, a known failure of the whole test; null without one */
+char *run_xfail(const char *source)
+{
+    constexpr const char *marker = "\n//% xfail bug=";
+    const char *at = strstr(source, marker);
+    if (!at)
+        return nullptr;
+    at += strlen(marker);
+    return text_format("%.*s", static_cast<int>(strcspn(at, " \n")), at);
+}
+
+/* the runs of the .cpp files below DIRECTORY, a path in the checkout */
+void runs_collect(const Host &h, const char *directory)
 {
 #ifdef __APPLE__
-    /* the tests taken for x86-64 Linux whose answers are that system's */
+    /* the tests for x86-64 Linux whose answers are that system's */
     struct LinuxOnly {
         const char *test;
         const char *why;
     };
     static constexpr std::array<LinuxOnly, 2> linux_only = {
-        {{.test = "SemaCXX/builtin-classify-type.cpp",
+        {{.test = "/SemaCXX/builtin-classify-type.cpp",
           .why = "macOS has blocks without -fblocks"},
-         {.test = "SemaCXX/builtin-exception-spec.cpp",
+         {.test = "/SemaCXX/builtin-exception-spec.cpp",
           .why = "macOS has no <malloc.h>"}}};
 #endif
-    char *oracle_path = text_format("%s/%s", h.source_root, relative);
-    size_t n = 0;
-    char *oracle = file_text(oracle_path, &n);
-    if (!oracle) {
-        fprintf(stderr, "cannot read %s\n", oracle_path);
-        return false;
-    }
-    for (char *line = oracle; line && *line;) {
-        char *next = strchr(line, '\n');
-        if (next)
-            *next = 0;
-        /* TEST TAB OPTIONS TAB err=LINES|skip=WHY [TAB syn=LINES ...] */
-        std::array<char *, 8> f = {};
-        size_t k = 0;
-        for (char *rest = line; rest && k < f.size();) {
-            f[k++] = rest;
-            char *tab = strchr(rest, '\t');
-            rest = nullptr;
-            if (tab) {
-                *tab = 0;
-                rest = tab + 1;
-            }
-        }
-        char *standard = nullptr;
-        if (*line != '#' && k >= 3)
-            standard = cxx20(f[1]);
+    common::vector<char *> files;
+    common::vector<char *> directories;
+    names_read(text_format("%s/%s", h.source_root, directory), &files,
+               &directories);
+    for (const char *name : files) {
+        const size_t n = strlen(name);
+        if (n < 4 || strcmp(name + n - 4, ".cpp") != 0)
+            continue;
+        char *test = text_format("%s/%s", directory, name);
 #ifdef __APPLE__
+        const char *dropped = nullptr;
         for (const LinuxOnly &only : linux_only)
-            if (standard && !arm64 && !strcmp(only.test, f[0])) {
-                suite.dropped.push_back(
-                    text_format("%s: %s", only.test, only.why));
-                standard = nullptr;
-            }
-#endif
-        if (standard && !strncmp(f[2], "err=", 4)) {
-            int same_test = 0;
-            for (int i = 0; i < std::ssize(suite.runs); i++)
-                same_test += !strcmp(suite.runs[i].test, f[0]);
-            Run &r = suite.runs.emplace_back();
-            r.test = text_dup(f[0]);
-            r.name = text_dup(f[0]);
-            if (same_test)
-                r.name = text_format("%s#%d", f[0], same_test + 1);
-            /* src/... is this checkout's, the rest clang's */
-            const char *tests = suite.tests;
-            if (!strncmp(f[0], "src/", 4))
-                tests = h.source_root;
-            r.original = text_format("%s/%s", tests, f[0]);
-            r.path = marked_copy(h, "cxx/sema/clang", f[0], r.original);
-            r.standard = standard;
-            r.arm64 = arm64;
-            r.defines = defines_of(f[1]);
-            numbers_read(f[2] + 4, &r.errors);
-            if (f[3] && !strncmp(f[3], "syn=", 4))
-                numbers_read(f[3] + 4, &r.syntax);
-            for (const char *field : f) {
-                if (field && !strncmp(field, "crash=", 6))
-                    r.crash = atoi(field + 6);
-                if (field && !strncmp(field, "fatal=", 6))
-                    r.fatal = atoi(field + 6);
-            }
+            if (strstr(test, only.test))
+                dropped = only.why;
+        if (dropped) {
+            suite.dropped.push_back(text_format("%s: %s", test, dropped));
+            continue;
         }
-        if (!next)
-            break;
-        line = next + 1;
+#endif
+        char *path = text_format("%s/%s", h.source_root, test);
+        char *source = file_text(path, nullptr);
+        if (!source)
+            continue;
+        common::vector<TestRun> declared;
+        runs_read(source, &declared);
+        for (int i = 0; i < std::ssize(declared); i++) {
+            Run &r = suite.runs.emplace_back();
+            r.test = test;
+            r.name = test;
+            if (i)
+                r.name = text_format("%s#%d", test, i + 1);
+            r.number = i + 1;
+            r.path = path;
+            r.standard = declared[i].standard;
+            r.defines = declared[i].defines;
+            r.arm64 = !declared[i].x86;
+            r.xfail = run_xfail(source);
+        }
+        free(source);
     }
-    return true;
+    for (const char *name : directories)
+        runs_collect(h, text_format("%s/%s", directory, name));
 }
 
-/* the oracle's C++20 runs; false when clang's tests are not here */
-int runs_load(const Host &h)
+void runs_load(const Host &h)
 {
     suite.root = text_dup(h.source_root);
-    suite.tests =
-        text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
     suite.resource = clang_resource_find();
     suite.other_linux_host =
         !strcmp(h.os, "linux") && strcmp(h.cpu, "x86_64") != 0;
     suite.multiarch = text_format("/usr/include/%s-linux-gnu", h.cpu);
-    struct stat st = {};
-    if (stat(suite.tests, &st)) {
-        fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
-                suite.tests);
-        return exit_nothing_run;
-    }
-    /* the oracle's C++20 runs, then clang's builtin tests that have none */
-    return !record_load(h, "src/test/cxx/sema/clang-oracle.tsv", true) ||
-           !record_load(h, "src/test/cxx/sema/clang-builtins.tsv", false);
+    for (const char *directory :
+         {"src/test/cxx/sema/clang", "src/test/cxx/sema/gram"})
+        runs_collect(h, directory);
 }
 
 int run_sema(const Host &h, const Options &o)
 {
-    if (int status = runs_load(h))
-        return status;
+    runs_load(h);
     Collector collector;
     for (int i = 0; i < std::ssize(suite.runs); i++)
         collector.test(suite.runs[i].name);
@@ -734,7 +750,7 @@ Suite sema_suite = {.name = "sema",
                     .covers = "src/frontend/cplusplus/sema "
                               "src/test/cxx/sema",
                     .about = "the analysis on the C++20 runs of clang's C++ "
-                             "tests, against clang's recorded error lines",
+                             "tests, against the error lines the tests name",
                     .run = run_sema};
 SuiteRegistration sema_registration(&sema_suite);
 

@@ -22,7 +22,7 @@ void not_last(int *p) {
     p->B::id<int>::id<int>::~id<int>(); // expected-error {{shall name}}
 }
 using type = int;
-template <typename T> using bad = typename id<T>::type;
+template <typename T> using bad = typename id<T>::type; /*% error */
 void leak(int *p) {
     p->bad<int>::~bad<int>(); // expected-error {{}}
 }

@@ -2,7 +2,7 @@
 template <class T>
 concept Never = false;
 
-const Never auto f()
+const Never auto f() /*% error */
 {
     return;
 }

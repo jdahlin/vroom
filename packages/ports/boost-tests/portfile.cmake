@@ -1,8 +1,8 @@
 # Every Boost library's own test suite (libs/NAME/test, and the sub-libraries' libs/NAME/SUB/test),
 # built by v++ (the vcc build in $VCC_BUILD, default build/linux/src of the checkout) through b2, the
 # build system Boost's tests are written for, and run.  b2 itself is built by v++ too.  A test that
-# fails and is not in known-failures.txt fails the install, and so does one listed there that passes;
-# nothing is installed but a stamp and the per-library counts.
+# fails fails the install, after all the libraries have run: Boost's tests are not ours to change, and
+# there is no list of known failures.  Nothing is installed but a stamp and the per-library counts.
 # $VCC_BOOST_LIBS (a regular expression on the test directory, as "libs/(core|mp11)/test") narrows the
 # run while bringing a library up; the b2 tree is kept between runs, so a rerun builds what changed.
 #
@@ -43,22 +43,10 @@ vcpkg_execute_required_process(
 file(MAKE_DIRECTORY "${dir}/include")
 file(CREATE_LINK "${CURRENT_INSTALLED_DIR}/include/nlohmann" "${dir}/include/nlohmann" SYMBOLIC)
 
-file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/known-failures.txt" known_failures REGEX "^[^# ]")
-# (those of one architecture)
-if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/known-failures-${VCPKG_TARGET_ARCHITECTURE}.txt")
-    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/known-failures-${VCPKG_TARGET_ARCHITECTURE}.txt" architecture_failures
-        REGEX "^[^# ]")
-    list(APPEND known_failures ${architecture_failures})
-endif()
-set(may_pass ${known_failures})
-list(FILTER may_pass INCLUDE REGEX "^[?] ")
-list(TRANSFORM may_pass REPLACE "^[?] " "")
-list(TRANSFORM known_failures REPLACE "^[?] " "")
-
 file(GLOB test_dirs RELATIVE "${SOURCE_PATH}" "${SOURCE_PATH}/libs/*/test" "${SOURCE_PATH}/libs/*/*/test")
 list(SORT test_dirs)
 set(summary "")
-set(unexpected "")
+set(all_failures "")
 foreach(test_dir IN LISTS test_dirs)
     if(DEFINED ENV{VCC_BOOST_LIBS} AND NOT test_dir MATCHES "$ENV{VCC_BOOST_LIBS}")
         continue()
@@ -105,32 +93,19 @@ foreach(test_dir IN LISTS test_dirs)
     endforeach()
     list(REMOVE_DUPLICATES failures)
     list(LENGTH failures failed_count)
-    set(known_count 0)
-    foreach(failure IN LISTS failures)
-        if("${failure}" IN_LIST known_failures)
-            math(EXPR known_count "${known_count} + 1")
-        else()
-            list(APPEND unexpected "${failure} (fails)")
-        endif()
-    endforeach()
-    foreach(known IN LISTS known_failures)
-        string(FIND "${known}" "${test_dir}/" at)
-        if(at EQUAL 0 AND NOT known IN_LIST failures AND NOT known IN_LIST may_pass)
-            list(APPEND unexpected "${known} (passes, or is gone: remove it from known-failures.txt)")
-        endif()
-    endforeach()
+    list(APPEND all_failures ${failures})
     # (b2 stopped before it built what it was asked for)
     if(NOT status EQUAL 0 AND NOT failures)
-        list(APPEND unexpected "${test_dir} (b2: ${status})")
+        list(APPEND all_failures "${test_dir} (b2: ${status})")
     endif()
-    set(counts "passed ${passed_count}, failed ${failed_count} (known ${known_count})")
-    string(APPEND summary "${test_dir}\t${counts}\n")
+    set(counts "passed ${passed_count}, failed ${failed_count}")
+    string(APPEND summary "${test_dir}: ${counts}\n")
     message(STATUS "${test_dir}: ${counts}")
 endforeach()
-file(WRITE "${CURRENT_BUILDTREES_DIR}/summary-${TARGET_TRIPLET}.tsv" "${summary}")
-if(unexpected)
-    list(JOIN unexpected "\n  " unexpected)
-    message(FATAL_ERROR "Boost's tests:\n  ${unexpected}\n(logs: ${CURRENT_BUILDTREES_DIR}/b2-*-${TARGET_TRIPLET}.log)")
+file(WRITE "${CURRENT_BUILDTREES_DIR}/summary-${TARGET_TRIPLET}.txt" "${summary}")
+if(all_failures)
+    list(JOIN all_failures "\n  " all_failures)
+    message(FATAL_ERROR "Boost's tests that fail:\n  ${all_failures}\n(logs: ${CURRENT_BUILDTREES_DIR}/b2-*-${TARGET_TRIPLET}.log)")
 endif()
 file(WRITE "${CURRENT_PACKAGES_DIR}/share/${PORT}/tested" "${summary}")
 file(INSTALL "${SOURCE_PATH}/LICENSE_1_0.txt" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}" RENAME copyright)

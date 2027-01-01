@@ -374,7 +374,7 @@ public:
 };
 
 Inner Outer::MyMethod(Inner arg) {  // expected-error {{unknown type name 'Inner'; did you mean 'Outer::Inner'?}}
-  return Inner();
+  return Inner(); /*% error */
 }
 
 class Result {
@@ -491,7 +491,7 @@ template <typename T> struct Wrappable {
 // the actual typo, which is the leading "::".
 // TODO: Suggest removing the "::" from "::PR18213" (the right correction)
 // instead of incorrectly suggesting dropping "PR18213::WrapperInfo::".
-template <> /*% differs why=the test expects the errors on the declaration's second line; clang 23 has one on its first */
+template <>
 PR18213::WrapperInfo ::PR18213::Wrappable<int>::kWrapperInfo = { 0 };  // expected-error {{no member named 'PR18213' in 'PR18213::WrapperInfo'; did you mean simply 'PR18213'?}} \
                                                                        // expected-error {{a type specifier is required for all declarations}}
 }

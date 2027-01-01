@@ -6,7 +6,7 @@
 template <class T> void f(T t) { t.foo(); }
 struct S { void foo(); };
 template void f<S>(S);
-template void f<int>(int); // expected-error@6 {{member reference base type}} expected-note {{in instantiation}}
+template void f<int>(int); // expected-error@6 {{member reference base type}} expected-note {{in instantiation}} /*% error */
 template <class T> T g() { return 1; }
 template int g<int>();
-template void g<void>(); // expected-error@10 {{should not return a value}} expected-note {{in instantiation}}
+template void g<void>(); // expected-error@10 {{should not return a value}} expected-note {{in instantiation}} /*% error */

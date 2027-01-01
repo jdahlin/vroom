@@ -2,4 +2,4 @@
 // leaves the array is not a constant expression
 constexpr int a[2] = {1, 2};
 static_assert(*(a + 1) == 2, "");
-static_assert(*(a + 3) == 2, "");
+static_assert(*(a + 3) == 2, ""); /*% error */

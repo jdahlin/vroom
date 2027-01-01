@@ -3,7 +3,7 @@
 // and a variable of it are analysed.
 struct A;
 struct B {
-  A a;
+  A a; /*% error */
   int x;
 };
 struct C : B {};

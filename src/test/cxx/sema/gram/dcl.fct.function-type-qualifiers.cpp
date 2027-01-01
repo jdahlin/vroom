@@ -3,16 +3,16 @@
 // refers to, as a typedef or alias's; one per line (ill-formed first, then
 // the well-formed near misses), each verdict compared with clang's.
 struct S { int f() const; };
-int g1() const;
-int (*p1)() const;
-int (&r1)() const = *p1;
+int g1() const; /*% error */
+int (*p1)() const; /*% error */
+int (&r1)() const = *p1; /*% error */
 typedef int F() const;
-F x1;
-F *p2;
-void g2(F);
-void g3(int () const);
-void g4(int (*)() const);
-auto g5() -> int () const;
+F x1; /*% error */
+F *p2; /*% error */
+void g2(F); /*% error */
+void g3(int () const); /*% error */
+void g4(int (*)() const); /*% error */
+auto g5() -> int () const; /*% error */
 int (S::*q1)() const;
 int (S::*q2)() const volatile &;
 int (S::*q3)() &&;

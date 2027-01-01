@@ -4,7 +4,7 @@
  * CI runs, `--render`, without clang.
  *
  * Reads the Markdown that src/scripts/cxx-spec.py generated (work/spec/cxx-spec) and
- * src/test/cxx/spec/DRAFT/manifest.tsv (per test: the rule that made it self-contained, written
+ * src/bin/vtest/spec-examples-DRAFT-data.h (per test: the rule that made it self-contained, written
  * once by gen-spec-examples.py with clang's answers), and writes, outside the tree (the
  * standard's text may not be redistributed), one test per example with code in
  * work/spec/conformance-examples/DRAFT/CLAUSE/STABLE.NAME.K.cpp (K the example's position in its
@@ -18,6 +18,7 @@
 #include "port/fd.h"
 #include "common/digest.h"
 #include "source-check.h"
+#include "spec-examples-n4861-data.h"
 
 namespace vtest_check
 {
@@ -567,8 +568,8 @@ void all_examples(const char *spec, common::vector<Example> *out)
 }
 
 struct Row {
-    char *file = nullptr;
-    char *rule = nullptr;
+    const char *file = nullptr;
+    const char *rule = nullptr;
     int first_line = 0;
     bool used = false;
 };
@@ -613,37 +614,20 @@ int run_spec_examples(Context &c)
         std = "c++17";
     else if (!strcmp(draft, "n4140"))
         std = "c++14";
-    char *manifest = vtest_suite::text_format(
-        "%s/src/test/cxx/spec/%s/manifest.tsv", c.root, draft);
-    char *out_dir =
-        vtest_suite::text_format("%s/conformance-examples/%s", spec_dir, draft);
-    size_t length = 0;
-    char *text = vtest_suite::file_text(manifest, &length);
-    if (!text) {
-        c.print("cannot read %s", manifest);
+    if (strcmp(draft, "n4861") != 0) {
+        c.print("no examples of %s: src/tools/gen-spec-examples.py --draft %s",
+                draft, draft);
         return 1;
     }
+    char *out_dir =
+        vtest_suite::text_format("%s/conformance-examples/%s", spec_dir, draft);
     common::vector<Row> rows;
-    for (const char *p = text; *p;) {
-        const char *e = strchr(p, '\n');
-        size_t n = strlen(p);
-        if (e)
-            n = static_cast<size_t>(e - p);
-        if (*p != '#' && n) {
-            char *line = dup_n(p, n);
-            common::vector<char *> fields;
-            for (char *rest = line, *f = nullptr; (f = strsep(&rest, "\t"));)
-                fields.push_back(f);
-            if (std::ssize(fields) >= 5) {
-                Row &r = rows.emplace_back();
-                r.file = fields[0];
-                r.rule = fields[3];
-                r.first_line = atoi(fields[4]);
-            }
-        }
-        if (!e)
-            break;
-        p = e + 1;
+    for (const vtest_suite::SpecExample &example :
+         vtest_suite::spec_examples_n4861) {
+        Row &r = rows.emplace_back();
+        r.file = example.file;
+        r.rule = example.rule;
+        r.first_line = example.first_line;
     }
     common::vector<Example> examples;
     all_examples(spec, &examples);
@@ -714,7 +698,7 @@ int run_spec_examples(Context &c)
         }
     }
     if (left) {
-        c.print("%d manifest rows have no example in %s (e.g. %s): rerun "
+        c.print("%d rows have no example in %s (e.g. %s): rerun "
                 "src/tools/gen-spec-examples.py",
                 left, spec, first_left);
         return 1;
@@ -723,11 +707,12 @@ int run_spec_examples(Context &c)
     return 0;
 }
 
-Check gen_spec_examples = {.name = "gen-spec-examples",
-                           .about = "work/spec/conformance-examples: the "
-                                    "standard's examples, from the manifest",
-                           .run = run_spec_examples,
-                           .in_all = false};
+Check gen_spec_examples = {
+    .name = "gen-spec-examples",
+    .about = "work/spec/conformance-examples: the "
+             "standard's examples, from spec-examples-n4861-data.h",
+    .run = run_spec_examples,
+    .in_all = false};
 CheckRegistration gen_spec_examples_registration(&gen_spec_examples);
 
 } // namespace

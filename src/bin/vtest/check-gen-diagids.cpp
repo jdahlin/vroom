@@ -7,7 +7,7 @@
  *   - the format literals the calls of CALLS (the diagnostic functions of the sources, with the
  *     argument that is the format) pass,
  *   - the ids the sources set themselves (`d->id = "name"`),
- *   - clang's names, classes, -W groups and templates, recorded in src/diag/clang-diagnostic-names.tsv
+ *   - clang's names, classes, -W groups and templates, recorded in src/bin/vtest/clang-diagnostics-data.h
  *     by `vtest --snapshot diagids` (src/scripts/clangdiag.py names; the one place clang's .td files are read),
  *   - the table as it stands: a format already in it keeps its id (the match of a vcc format to a
  *     clang diagnostic is a judgement made once, by hand or by the earlier matcher); a format new to it
@@ -20,6 +20,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include "common/format.h"
+#include "clang-diagnostics-data.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -502,86 +503,6 @@ bool template_normalize(const char *s, common::vector<char> *out)
     return true;
 }
 
-struct ClangName {
-    char *name = nullptr;
-    char *kind = nullptr;
-    char *group = nullptr;
-    char *text = nullptr;
-};
-
-/* the next tab separated field of a line, NUL ended in place */
-char *field_next(char **p)
-{
-    char *start = *p;
-    char *tab = strchr(start, '\t');
-    if (tab) {
-        *tab = 0;
-        *p = tab + 1;
-    } else {
-        *p = start + strlen(start);
-    }
-    return start;
-}
-
-void template_unescape(char *s)
-{
-    char *w = s;
-    for (const char *r = s; *r; r++) {
-        if (*r == '\\' && r[1] == 'n') {
-            *w++ = '\n';
-            r++;
-        } else if (*r == '\\' && r[1] == 't') {
-            *w++ = '\t';
-            r++;
-        } else if (*r == '\\' && r[1] == '\\') {
-            *w++ = '\\';
-            r++;
-        } else {
-            *w++ = *r;
-        }
-    }
-    *w = 0;
-}
-
-/* clang-diagnostic-names.tsv: the version (first line), then name, class, group, template */
-bool names_load(Context &c, common::vector<ClangName> *names, char **version)
-{
-    size_t length = 0;
-    char *text = vtest_suite::file_text(
-        c.path("src/diag/clang-diagnostic-names.tsv"), &length);
-    if (!text) {
-        c.print("gen-diagids: cannot read src/diag/clang-diagnostic-names.tsv "
-                "(vtest --snapshot diagids)");
-        return false;
-    }
-    *version = copy_n("", 0);
-    for (char *p = text; *p;) {
-        char *e = strchr(p, '\n');
-        if (e)
-            *e = 0;
-        if (*p == '#') {
-            const char *v = strstr(p, "clang ");
-            const char *colon = nullptr;
-            if (v)
-                colon = strchr(v, ':');
-            if (colon)
-                *version = copy_n(v + 6, static_cast<size_t>(colon - v - 6));
-        } else if (*p) {
-            char *q = p;
-            ClangName &n = names->emplace_back();
-            n.name = field_next(&q);
-            n.kind = field_next(&q);
-            n.group = field_next(&q);
-            n.text = field_next(&q);
-            template_unescape(n.text);
-        }
-        if (!e)
-            break;
-        p = e + 1;
-    }
-    return true;
-}
-
 /* a clang class a call of that kind can report */
 bool kind_fits(const char *clang, const char *kind)
 {
@@ -593,19 +514,19 @@ bool kind_fits(const char *clang, const char *kind)
 }
 
 /* the id of the clang diagnostic whose template reads as the format (the first by name), or null */
-const char *clang_match(const common::vector<ClangName> &names,
-                        const char *format, const char *kind)
+const char *clang_match(const char *format, const char *kind)
 {
     common::vector<char> want;
     format_normalize(format, &want);
     want.push_back(0);
-    for (int i = 0; i < std::ssize(names); i++) {
+    for (const ClangDiagnostic &diagnostic : clang_diagnostics) {
         common::vector<char> have;
-        if (!template_normalize(names[i].text, &have))
+        if (!template_normalize(diagnostic.text, &have))
             continue;
         have.push_back(0);
-        if (!strcmp(want.data(), have.data()) && kind_fits(names[i].kind, kind))
-            return names[i].name;
+        if (!strcmp(want.data(), have.data()) &&
+            kind_fits(diagnostic.kind, kind))
+            return diagnostic.name;
     }
     return nullptr;
 }
@@ -719,10 +640,6 @@ bool table_generate(Context &c, const common::vector<char *> &old_ids,
                     const common::vector<Site> &sites,
                     common::vector<char> *out)
 {
-    common::vector<ClangName> names;
-    char *version = nullptr;
-    if (!names_load(c, &names, &version))
-        return false;
     common::vector<char *> formats;
     common::vector<const char *> kinds;
     for (int i = 0; i < std::ssize(sites); i++) {
@@ -759,7 +676,7 @@ bool table_generate(Context &c, const common::vector<char *> &old_ids,
     for (int i = 0; i < std::ssize(formats); i++) {
         if (ids[i])
             continue;
-        const char *clang = clang_match(names, formats[i], kinds[i]);
+        const char *clang = clang_match(formats[i], kinds[i]);
         if (clang) {
             ids[i] = copy_n(clang, strlen(clang));
         } else {
@@ -782,13 +699,14 @@ bool table_generate(Context &c, const common::vector<char *> &old_ids,
     }
     std::sort(did.begin(), did.end(), text_less);
     text_append(out, "/* generated by vtest --gen diagids from clang ");
-    text_append(out, version);
-    text_append(out, "'s Diagnostic*.td (src/diag/clang-diagnostic-names.tsv) "
-                     "and vcc's sources: do not edit */\n"
-                     "#pragma once\n"
-                     "#include <array>\n\n"
-                     "namespace diag\n"
-                     "{\n\n");
+    text_append(out, clang_diagnostics_version);
+    text_append(out,
+                "'s Diagnostic*.td (src/bin/vtest/clang-diagnostics-data.h) "
+                "and vcc's sources: do not edit */\n"
+                "#pragma once\n"
+                "#include <array>\n\n"
+                "namespace diag\n"
+                "{\n\n");
     text_append(out,
                 "/* an id: its name, clang's class (\"vcc\": vcc's own), -W "
                 "group (\"\": none) */\n"
@@ -798,10 +716,12 @@ bool table_generate(Context &c, const common::vector<char *> &old_ids,
                 "inline constexpr auto diagnostic_ids = "
                 "std::to_array<DiagnosticId>({\n");
     for (int i = 0; i < std::ssize(did); i++) {
-        const ClangName *clang = nullptr;
-        for (int k = 0; k < std::ssize(names) && !clang; k++) {
-            if (!strcmp(names[k].name, did[i]))
-                clang = &names[k];
+        const ClangDiagnostic *clang = nullptr;
+        for (const ClangDiagnostic &diagnostic : clang_diagnostics) {
+            if (!strcmp(diagnostic.name, did[i])) {
+                clang = &diagnostic;
+                break;
+            }
         }
         text_append(out, id_row_start);
         text_append(out, did[i]);

@@ -38,7 +38,7 @@ template<int N> concept Positive = N > 0;
 template<int N> requires Positive<N> struct A {};
 // expected-note@-1 {{'A' declared here}}
 template<template<int N> requires Positive<N> typename T> struct Wrapper {};
-using X = Wrapper<A>; /*% differs why=the test is newer than clang 23: GH182671, the constraints of a template template parameter's parameter */
+using X = Wrapper<A>;
 
 template<template<int N> requires Positive<N + 1> typename T> struct Wrapper2 {};
 // expected-note@-1 {{'T' declared here}}

@@ -185,7 +185,9 @@ Rules:
 - **A skip runs nothing, so nothing tells when it is needed no more.**  It is
   for a test that can say nothing here (another CPU, an output that differs
   each run); what fails the same way each run is an `xfail`.
-- **No lists of known failures or skips**: the test says it, in its first line.
+- **No lists of known failures or skips**, and no baseline of them: the test says it, in its
+  first line.  `vtest --list-xfails [TEXT...]` finds them all: `--list-xfails '#2136'` those
+  of an issue, `--list-xfails win64` those of a target.
 - **A codegen change gets a test that fails without it** (`asm-shape`,
   `vir-shape` or a run test), in the same PR.
 - **No new harness in Python or shell.**  A new kind of test is a
@@ -309,7 +311,7 @@ build/linux/src/vtest asm-shape      # src/test/asm-shape: C in, assembly checke
 build/linux/src/vtest asm-random -O 2   # 48 random programs of inline asm constraint shapes as C and C++, self-checking; VTEST_PROGRAMS=N, VTEST_SEED=N, VTEST_QEMU=1 for arm64; `vtest --gen asm-shapes x86-64 SEED` prints one (<2 s)
 build/linux/src/vtest vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
-build/linux/src/vtest vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols / skip-aarch64.tsv / xfail-aarch64.tsv hold what differs from x86-64's; `--bless` on an arm64 target writes only those
+build/linux/src/vtest vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols hold what differs from x86-64's; `--bless` on an arm64 target writes only those
 build/linux/src/vtest vcc -j 6   # our own regression tests (src/test/vcc), ~1 s; also gcc, tcc, inline, alias (x86-64 and arm64 Linux, glibc)
 build/linux/src/vtest vcc -j 6 -O 1   # vcc at another level (default -O2; -O2 up the vectorizer)
 build/linux/src/vtest vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   # ... with flags for vcc alone (VIR's verifier and allocation check, as CI)
@@ -319,9 +321,8 @@ build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
-vtest --snapshot sema            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema-oracle.py)
 build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=, os=, os!=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
-build/linux/src/vtest sema   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema/clang, and fails when it is needed no more
+build/linux/src/vtest sema   # clang's C++20 tests and ours (src/test/cxx/sema): the lines with an error against those the test names, in clang's expected-error comments and in our markers `/*% error */`, `/*% may error */`, `/*% xfail bug=#N */` and `/*% differs why=... */` (suite-sema.cpp); a marker that is needed no more fails
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
 build/linux/src/vtest cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
@@ -337,7 +338,7 @@ build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.h's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest cxx-spec [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, the verdict lines in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): every one must be right (~3 s)
-vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
+vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): src/bin/vtest/spec-examples-D-data.h and UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.] (<1 s)
 build/linux/src/vtest --check cxx-record-writers   # sema's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
 build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
@@ -348,10 +349,10 @@ build/linux/src/vtest --check hash-tables   # no hash table written by hand (a p
 build/linux/src/vtest --check hashes   # no hash function written by hand (the multipliers and seeds of the known ones): common/hash.h; exceptions in src/bin/vtest/check-hashes.cpp (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.h, syntax-view-declarations.h and dump/syntax-conformance-tables.h current); --suites adds clang's C++ tests (<2 s, ~10 s)
-src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
+src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.md from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vxx-flags: --lint */ for `lint_naming`)
-vtest --gen diagids [--check]         # diag/diagnostic-ids.h regenerated from the sources (the diagnostic calls' format literals, `->id = "..."`, src/diag/clang-diagnostic-names.tsv, the table as it stands), no clang; --check: sorted, unique, every DFMT id a DID, every format has a row, regenerating gives the file (<1 s)
-vtest --snapshot diagids              # developer-only: src/scripts/clangdiag.py names records clang's Diagnostic*.td (src/scripts/clangdiag.py fetch) in src/diag/clang-diagnostic-names.tsv; then vtest --gen diagids
+vtest --gen diagids [--check]         # diag/diagnostic-ids.h regenerated from the sources (the diagnostic calls' format literals, `->id = "..."`, src/bin/vtest/clang-diagnostics-data.h, the table as it stands), no clang; --check: sorted, unique, every DFMT id a DID, every format has a row, regenerating gives the file (<1 s)
+vtest --snapshot diagids              # developer-only: src/scripts/clangdiag.py names records clang's Diagnostic*.td (src/scripts/clangdiag.py fetch) in src/bin/vtest/clang-diagnostics-data.h; then vtest --gen diagids
 VCC_TRACK_DIAG=1 v++ ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 v++ ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
 v++ -fdiagnostics-style=vcc|clang|narrated -fdiagnostics-text-art-charset=ascii|unicode   # text styles (vcc default)

@@ -3,4 +3,4 @@ template <class T, class R> struct C {
   void f(T t) { R r = t; }
 };
 template struct C<int, long>;
-template struct C<int, char *>; // expected-error@3 {{cannot initialize}} expected-note {{in instantiation}}
+template struct C<int, char *>; // expected-error@3 {{cannot initialize}} expected-note {{in instantiation}} /*% error */

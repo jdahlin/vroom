@@ -11,7 +11,7 @@ __typeof(c) *a4 = &c;
 int *a5 = &a1;
 __typeof(r) *a6 = &g;
 int &a7 = a2;
-__typeof(c) a8;
+__typeof(c) a8; /*% error */
 __typeof(g, c) a9 = 0;
 __typeof(g) &a11 = g;
 void f(__typeof(g) x, __typeof(g) y);

@@ -1,0 +1,3 @@
+2 needs P5 (__func__ in a ctor-initializer: S is not declared here)
+3 status annotated
+9 append  // semantic

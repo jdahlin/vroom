@@ -25,4 +25,4 @@ constexpr int leaked()
     return 1;
 }
 static_assert(freed() == 1, "");
-static_assert(leaked() == 1, "");
+static_assert(leaked() == 1, ""); /*% error */

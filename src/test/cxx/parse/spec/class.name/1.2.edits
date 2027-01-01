@@ -1,0 +1,6 @@
+2 needs P5
+3 status annotated
+4 blank void example() {
+5 append  // semantic
+6 append  // semantic
+7 insert }

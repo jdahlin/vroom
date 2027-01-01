@@ -5,6 +5,6 @@ void f() noexcept(sizeof(T) && [] { return true; }())
 }
 
 template <class T>
-void f() noexcept(sizeof(T) && [] { return true; }())
+void f() noexcept(sizeof(T) && [] { return true; }()) /*% error */
 {
 }

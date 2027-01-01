@@ -36,8 +36,8 @@ static_assert(__builtin_stdc_count_zeros(0ull) == 64u);
 static_assert(__builtin_stdc_has_single_bit(6u) == false);
 static_assert(__builtin_stdc_rotate_right((unsigned char)1, 1) == 0x80);
 static_assert(__builtin_bitreverseg(true) == true);
-constexpr auto bad_signed = __builtin_stdc_bit_width(1);
-constexpr auto bad_count = __builtin_stdc_rotate_left(1u, 1.0);
-constexpr auto bad_bool = __builtin_stdc_leading_zeros(true);
-constexpr auto bad_arity = __builtin_stdc_leading_zeros(1u, 2);
-constexpr auto bad_float = __builtin_bitreverseg(1.0);
+constexpr auto bad_signed = __builtin_stdc_bit_width(1); /*% error */
+constexpr auto bad_count = __builtin_stdc_rotate_left(1u, 1.0); /*% error */
+constexpr auto bad_bool = __builtin_stdc_leading_zeros(true); /*% error */
+constexpr auto bad_arity = __builtin_stdc_leading_zeros(1u, 2); /*% error */
+constexpr auto bad_float = __builtin_bitreverseg(1.0); /*% error */

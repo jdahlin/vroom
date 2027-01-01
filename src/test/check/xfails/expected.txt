@@ -1,0 +1,5 @@
+exit 0
+src/test/a.cpp:2: //% xfail bug=#12 when=opt:2
+src/test/b.c:1: /* vcc-xfail-win64: no such call (#34) */
+src/test/b.c:2: /* vcc-xfail: #56 */
+3 expected failures

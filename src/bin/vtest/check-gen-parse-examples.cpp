@@ -5,26 +5,26 @@
  *   vtest --gen parse-examples                 write every annotated example
  *   vtest --gen parse-examples --check         ... compare instead of writing
  *   vtest --gen parse-examples --add LABEL...  annotate a subclause's examples
- *   vtest --gen parse-examples --extract       the table from edited files
+ *   vtest --gen parse-examples --extract       the edits from edited files
  *   vtest --gen parse-examples --list [CLAUSE] examples per subclause
  *
  * Each code block of an example in work/spec/cxx-spec/CLAUSE/LABEL.md becomes
  * work/spec/parse-examples/LABEL/N.cpp, N counting the subclause's examples from 1 (the
  * standard's own numbering), which the parse harness runs.  They are not in the tree, as the
  * standard's text is not (no licence to redistribute it): what is ours is
- * src/test/cxx/parse/spec-annotations.tsv, a line per edit
+ * src/test/cxx/parse/spec/LABEL/N.edits, a line per edit
  *
- *     FILE <tab> LINE <tab> OP <tab> TEXT
+ *     LINE OP TEXT
  *
  * with OP one of `needs` and `status` (the file's second and third lines), `append` (TEXT after
  * line LINE of the standard's example, as rendered here), `insert` (a line TEXT before line LINE;
- * one past the end appends) and `blank` (TEXT in place of the blank line LINE).  Every file
- * listed there is written; a subclause without a line is not a test yet.
+ * one past the end appends) and `blank` (TEXT in place of the blank line LINE).  Every example
+ * with an edits file is written; a subclause without one is not a test yet.
  *
  * A file starts with where it is from and two lines to fill in by hand once the step that parses
  * it is written; every line the standard marks as an error gets one of `// syntax-error` or
  * `// semantic` appended, replacing status: unannotated.  Edit the files in
- * work/spec/parse-examples, then --extract writes the table back; an edit that changes the
+ * work/spec/parse-examples, then --extract writes the edits back; an edit that changes the
  * standard's own lines is refused.
  */
 #include <algorithm>
@@ -66,7 +66,7 @@ struct State {
     Context *c = nullptr;
     char *spec = nullptr;  /* cxx-spec */
     char *out = nullptr;   /* parse-examples */
-    char *table = nullptr; /* the annotations */
+    char *table = nullptr; /* the directory of the edits */
     common::vector<TableEntry> entries;
     common::vector<char *> cache_labels;
     common::vector<common::vector<Rendered>> cache;
@@ -366,8 +366,7 @@ char *base_of(Context &c, const char *key)
 {
     const char *slash = strchr(key, '/');
     if (!slash) {
-        c.print("%s: %s is no example of [%s]",
-                "src/test/cxx/parse/spec-annotations.tsv", key, key);
+        c.print("src/test/cxx/parse/spec/%s is no example", key);
         return nullptr;
     }
     char *label = dup_n(key, static_cast<size_t>(slash - key));
@@ -377,8 +376,7 @@ char *base_of(Context &c, const char *key)
     for (int i = 0; i < std::ssize(*list); i++)
         if (!strcmp((*list)[i].name, slash + 1))
             return (*list)[i].text;
-    c.print("src/test/cxx/parse/spec-annotations.tsv: %s is no example of [%s]",
-            key, label);
+    c.print("src/test/cxx/parse/spec: %s is no example of [%s]", key, label);
     return nullptr;
 }
 
@@ -394,44 +392,93 @@ TableEntry *entry_for(const char *key, bool create)
     return &state.entries.back();
 }
 
-bool read_table(Context &c)
+/* the table's order of keys: label, then the numbers of the file name */
+bool key_less(const TableEntry &x, const TableEntry &y)
 {
+    const char *ka = x.key, *kb = y.key;
+    const char *sa = strchr(ka, '/'), *sb = strchr(kb, '/');
+    auto la = static_cast<size_t>(sa - ka);
+    auto lb = static_cast<size_t>(sb - kb);
+    int c = strncmp(ka, kb, std::min(la, lb));
+    if (c)
+        return c < 0;
+    if (la != lb)
+        return la < lb;
+    const char *pa = sa + 1, *pb = sb + 1;
+    for (;;) {
+        long na = strtol(pa, nullptr, 10), nb = strtol(pb, nullptr, 10);
+        if (na != nb)
+            return na < nb;
+        const char *da = strchr(pa, '.'), *db = strchr(pb, '.');
+        /* ".cpp" ends the numbers: a name with more numbers is longer */
+        bool more_a = da && da[1] >= '0' && da[1] <= '9';
+        bool more_b = db && db[1] >= '0' && db[1] <= '9';
+        if (!more_a || !more_b)
+            return !more_a && more_b;
+        pa = da + 1;
+        pb = db + 1;
+    }
+}
+
+/* src/test/cxx/parse/spec/LABEL/N.edits for the key "LABEL/N.cpp" */
+char *edits_path(const char *key)
+{
+    return vtest_suite::text_format("%s/%.*s.edits", state.table,
+                                    static_cast<int>(strlen(key) - 4), key);
+}
+
+bool edits_read(Context &c, const char *label, const char *name)
+{
+    char *path = vtest_suite::text_format("%s/%s/%s", state.table, label, name);
     size_t length = 0;
-    char *text = vtest_suite::file_text(state.table, &length);
-    if (!text)
-        return true;
+    char *text = vtest_suite::file_text(path, &length);
+    if (!text) {
+        c.print("%s: cannot read", path);
+        return false;
+    }
+    char *key = vtest_suite::text_format(
+        "%s/%.*s.cpp", label, static_cast<int>(strlen(name) - strlen(".edits")),
+        name);
+    TableEntry *entry = entry_for(key, true);
     common::vector<char *> lines = split_nl(text);
     for (int n = 0; n < std::ssize(lines); n++) {
         char *line = lines[n];
-        if (!*line || *line == '#')
+        if (!*line)
             continue;
-        char *t1 = strchr(line, '\t');
-        char *t2 = nullptr;
-        if (t1)
-            t2 = strchr(t1 + 1, '\t');
-        char *t3 = nullptr;
-        if (t2)
-            t3 = strchr(t2 + 1, '\t');
-        bool ok = t3 != nullptr;
+        char *op = strchr(line, ' ');
+        char *edit = nullptr;
+        if (op)
+            edit = strchr(op + 1, ' ');
+        bool ok = edit != nullptr;
         if (ok) {
-            *t1 = *t2 = *t3 = 0;
-            const char *op = t2 + 1;
+            *op++ = 0;
+            *edit++ = 0;
             ok = !strcmp(op, "needs") || !strcmp(op, "status") ||
                  !strcmp(op, "append") || !strcmp(op, "insert") ||
                  !strcmp(op, "blank");
         }
         if (!ok) {
-            c.print("src/test/cxx/parse/spec-annotations.tsv:%d: not "
-                    "FILE<tab>LINE<tab>OP<tab>TEXT",
-                    n + 1);
+            c.print("src/test/cxx/parse/spec/%s/%s:%d: not LINE OP TEXT", label,
+                    name, n + 1);
             return false;
         }
-        Edit e;
-        e.line = atoi(t1 + 1);
-        e.op = t2 + 1;
-        e.text = t3 + 1;
-        entry_for(line, true)->edits.push_back(e);
+        Edit &e = entry->edits.emplace_back();
+        e.line = atoi(line);
+        e.op = op;
+        e.text = edit;
     }
+    return true;
+}
+
+bool read_table(Context &c)
+{
+    for (char *label : list_dir(state.table, true)) {
+        char *directory = vtest_suite::text_format("%s/%s", state.table, label);
+        for (char *name : list_dir(directory, false))
+            if (ends_with(name, ".edits") && !edits_read(c, label, name))
+                return false;
+    }
+    std::sort(state.entries.begin(), state.entries.end(), key_less);
     return true;
 }
 
@@ -573,53 +620,25 @@ bool diff(Context &c, const char *base, const char *mine, const char *where,
     return true;
 }
 
-/* the table's order of keys: label, then the numbers of the file name */
-bool key_less(const TableEntry &x, const TableEntry &y)
+void write_table(Context &c, const common::vector<TableEntry> &entries)
 {
-    const char *ka = x.key, *kb = y.key;
-    const char *sa = strchr(ka, '/'), *sb = strchr(kb, '/');
-    auto la = static_cast<size_t>(sa - ka);
-    auto lb = static_cast<size_t>(sb - kb);
-    int c = strncmp(ka, kb, std::min(la, lb));
-    if (c)
-        return c < 0;
-    if (la != lb)
-        return la < lb;
-    const char *pa = sa + 1, *pb = sb + 1;
-    for (;;) {
-        long na = strtol(pa, nullptr, 10), nb = strtol(pb, nullptr, 10);
-        if (na != nb)
-            return na < nb;
-        const char *da = strchr(pa, '.'), *db = strchr(pb, '.');
-        /* ".cpp" ends the numbers: a name with more numbers is longer */
-        bool more_a = da && da[1] >= '0' && da[1] <= '9';
-        bool more_b = db && db[1] >= '0' && db[1] <= '9';
-        if (!more_a || !more_b)
-            return !more_a && more_b;
-        pa = da + 1;
-        pb = db + 1;
+    remove_tree(state.table);
+    mkdir(state.table, 0777);
+    for (const TableEntry &entry : entries) {
+        char *path = edits_path(entry.key);
+        char *slash = strrchr(path, '/');
+        *slash = 0;
+        mkdir(path, 0777);
+        *slash = '/';
+        FILE *f = fopen(path, "w");
+        if (!f) {
+            c.print("%s: cannot write", path);
+            return;
+        }
+        for (const Edit &edit : entry.edits)
+            fprintf(f, "%d %s %s\n", edit.line, edit.op, edit.text);
+        fclose(f);
     }
-}
-
-void write_table(Context &c, common::vector<TableEntry> entries)
-{
-    std::sort(entries.begin(), entries.end(), key_less);
-    FILE *f = fopen(state.table, "w");
-    if (!f) {
-        c.print("%s: cannot write", state.table);
-        return;
-    }
-    fputs("# The standard's examples as parser tests: our edits of each, "
-          "applied by\n"
-          "# vtest --gen parse-examples to the text work/spec/cxx-spec gives.\n"
-          "# FILE\tLINE\tOP\tTEXT (OP: needs, status, append, insert, blank)\n",
-          f);
-    for (int i = 0; i < std::ssize(entries); i++)
-        for (int k = 0; k < std::ssize(entries[i].edits); k++)
-            fprintf(f, "%s\t%d\t%s\t%s\n", entries[i].key,
-                    entries[i].edits[k].line, entries[i].edits[k].op,
-                    entries[i].edits[k].text);
-    fclose(f);
 }
 
 char *file_or_null(const char *path)
@@ -655,7 +674,7 @@ int run_parse_examples(Context &c)
     state.c = &c;
     state.spec = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     state.out = vtest_suite::text_format("%s/parse-examples", spec_dir);
-    state.table = c.path("src/test/cxx/parse/spec-annotations.tsv");
+    state.table = c.path("src/test/cxx/parse/spec");
     char *readme = vtest_suite::text_format("%s/README.md", state.spec);
     if (access(readme, 0) != 0) {
         c.print("cxx-spec-examples: no %s; src/scripts/fetch-testsuites.sh "
@@ -748,7 +767,7 @@ int run_parse_examples(Context &c)
             }
         }
         write_table(c, fresh);
-        c.print("src/test/cxx/parse/spec-annotations.tsv: %d files",
+        c.print("src/test/cxx/parse/spec: %d files",
                 static_cast<int>(fresh.size()));
         return 0;
     }

@@ -1,6 +1,6 @@
 // The builtin-consistency suite: the facts vcc keeps about each builtin of its C table agree
 // (doc/PLAN-builtins.md; replaces src/scripts/vcc-builtins-consistency.py).  For every builtin of
-// src/test/builtins/table.tsv (name, flags, signature, encoding; written once from the sources of the
+// builtin-signatures-data.h (name, flags, signature, encoding; written once from the sources of the
 // table) the suite runs v++, with no other compiler, per language (C, C++) and target (aarch64, x86-64):
 //
 //   has      __has_builtin(NAME)
@@ -17,6 +17,7 @@
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
 #include "collector.h"
+#include "builtin-signatures-data.h"
 #include "frontend/builtin-fold.h"
 #include "port/fd.h"
 #include "port/tree.h"
@@ -34,19 +35,13 @@ namespace vtest_suite
 namespace
 {
 
-struct Row {
-    char *name = nullptr;
-    char *signature = nullptr;
-    bool vcc_letters = true;
-};
-
 struct Sample {
     char *params_a = nullptr, *call_a = nullptr;
     char *params_b = nullptr, *call_b = nullptr;
     char *constant = nullptr;
     bool same = false; /* variant a is variant b */
     int row = 0;
-    char *name = nullptr;
+    const char *name = nullptr;
 };
 
 struct Observation {
@@ -62,7 +57,6 @@ struct Found {
 struct ConsistencyContext {
     char *root = nullptr;
     char *scratch = nullptr;
-    common::vector<Row> rows;
     common::vector<Sample> samples;
     common::vector<const char *>
         cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.h */
@@ -662,7 +656,7 @@ bool name_matches(const char *name, const char *pattern)
 }
 
 /* the sample of a row; false with nothing set when the row has no typed call */
-bool sample_build(const Row &row, int index, Sample *out)
+bool sample_build(const BuiltinSignature &row, int index, Sample *out)
 {
     for (const Special &s : special_forms)
         if (!strcmp(s.name, row.name))
@@ -953,10 +947,11 @@ struct Has {
 void has_builtins(int target, const char *language, common::vector<Has> *out)
 {
     char *source = text_dup("");
-    for (int i = 0; i < std::ssize(consistency.rows); i++)
-        source = text_format(
-            "%s%d __has_builtin(%s) __has_constexpr_builtin(%s)\n", source, i,
-            consistency.rows[i].name, consistency.rows[i].name);
+    int number = 0;
+    for (const BuiltinSignature &row : builtin_signatures)
+        source =
+            text_format("%s%d __has_builtin(%s) __has_constexpr_builtin(%s)\n",
+                        source, number++, row.name, row.name);
     const char *suffix = ".c";
     if (!strcmp(language, "c++"))
         suffix = ".cpp";
@@ -1005,7 +1000,7 @@ void has_builtins(int target, const char *language, common::vector<Has> *out)
         }
         line = next;
     }
-    if (n != std::ssize(consistency.rows)) {
+    if (n != std::ssize(builtin_signatures)) {
         fprintf(stderr, "__has_builtin query failed for %s %s: %s\n",
                 targets[static_cast<size_t>(target)], language, err);
         _exit(3);
@@ -1257,45 +1252,6 @@ char *judge_consistency(void *, const Instance &instance)
     return problems;
 }
 
-/* the table.tsv rows: NAME TAB FLAGS TAB SIGNATURE TAB ENCODING */
-bool table_read(const char *path)
-{
-    size_t length = 0;
-    char *text = file_text(path, &length);
-    if (!text)
-        return false;
-    for (char *line = text; line && *line;) {
-        char *eol = strchr(line, '\n');
-        char *next = nullptr;
-        if (eol) {
-            *eol = 0;
-            next = eol + 1;
-        }
-        if (*line != '#' && *line) {
-            std::array<char *, 4> f = {};
-            size_t k = 0;
-            char *rest = line;
-            while (k < f.size() && rest) {
-                f[k++] = rest;
-                char *tab = strchr(rest, '\t');
-                rest = nullptr;
-                if (tab) {
-                    *tab = 0;
-                    rest = tab + 1;
-                }
-            }
-            if (k == 4) {
-                Row &r = consistency.rows.emplace_back();
-                r.name = text_dup(f[0]);
-                r.signature = text_dup(f[2]);
-                r.vcc_letters = f[3][0] == 'v';
-            }
-        }
-        line = next;
-    }
-    return !consistency.rows.empty();
-}
-
 int run_consistency(const Host &h, const Options &o)
 {
     consistency.root = text_dup(h.source_root);
@@ -1305,14 +1261,10 @@ int run_consistency(const Host &h, const Options &o)
     consistency.scratch = text_format("%s/builtin-consistency", scratch);
     if (!port::tree_make(consistency.scratch))
         return 1;
-    char *table = text_format("%s/src/test/builtins/table.tsv", h.source_root);
-    if (!table_read(table)) {
-        fprintf(stderr, "cannot read %s\n", table);
-        return 1;
-    }
-    for (int i = 0; i < std::ssize(consistency.rows); i++) {
+    int number = 0;
+    for (const BuiltinSignature &row : builtin_signatures) {
         Sample s;
-        if (sample_build(consistency.rows[i], i, &s))
+        if (sample_build(row, number++, &s))
             consistency.samples.push_back(s);
     }
     for (const VfoldRow &row : vfold_spelling_rows)

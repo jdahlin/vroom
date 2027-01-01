@@ -12,7 +12,7 @@ public:
 };
 void friend_set(X *p, int i) { p->a = i; }
 void X::member_set(int i) { a = i; }
-void not_friend(X *p, int i) { p->a = i; }   // error: a is private
+void not_friend(X *p, int i) { p->a = i; }   // error: a is private /*% error */
 }
 
 // /2: a befriended class's bases, members and nested classes
@@ -28,8 +28,8 @@ struct X : A::B {
   class Y { A::B my; };
 };
 class Y { int v[A::a]; };
-class Z { int v[A::a]; };                    // error: A::a is private
-class D { friend class E {}; };              // error: defined in a friend
+class Z { int v[A::a]; };                    // error: A::a is private /*% error */
+class D { friend class E {}; };              // error: defined in a friend /*% may error */
 }
 
 // /3: the three forms; a type that is no class is ignored
@@ -40,17 +40,17 @@ class X1 { friend C; };
 class X2 { friend Ct; };
 class X3 { friend class D; };
 class X4 { friend int; };
-class X5 { friend const C; };                // error: cv-qualifier
-class X6 { int friend; };                    // error: friend not first
+class X5 { friend const C; };                // error: cv-qualifier /*% error */
+class X6 { int friend; };                    // error: friend not first /*% error */
 class X7 { friend unsigned int; };
 template <typename T> class R { friend T; int secret; };
 class C { int get(R<C> &r) { return r.secret; } };
 R<int> ri;
-int nc(R<int> &r) { return r.secret; }       // error: int is not a friend
+int nc(R<int> &r) { return r.secret; }       // error: int is not a friend /*% error */
 typedef int I;
-class X8 { friend class I; };                // error: a typedef-name
+class X8 { friend class I; };                // error: a typedef-name /*% error */
 union U;
-class X9 { friend struct U; };               // error: U is a union
+class X9 { friend struct U; };               // error: U is a union /*% error */
 }
 
 // /3: a class nested in the class granting friendship
@@ -67,14 +67,14 @@ namespace p6 {
 void f1();
 struct X { void f2(); };
 struct Y {
-  friend void ::p6::f1() {}                  // error: qualified definition
+  friend void ::p6::f1() {}                  // error: qualified definition /*% error */
 };
 struct Y2 {
-  friend void X::f2() {}                     // error: qualified definition
+  friend void X::f2() {}                     // error: qualified definition /*% error */
 };
 struct M { friend void f() {} };
-struct S1 { friend static void g(); };       // error: storage class
-struct S2 { friend extern void h(); };       // error: storage class
+struct S1 { friend static void g(); };       // error: storage class /*% error */
+struct S2 { friend extern void h(); };       // error: storage class /*% error */
 }
 
 // /10: friendship is neither inherited nor transitive
@@ -85,12 +85,12 @@ class A {
 };
 class B { friend class C; };
 class C {
-  void f(A *p) { p->a++; }                   // error: not a friend of A
+  void f(A *p) { p->a++; }                   // error: not a friend of A /*% error */
 };
 class D : public B {
-  void f(A *p) { p->a++; }                   // error: derived from a friend
+  void f(A *p) { p->a++; }                   // error: derived from a friend /*% error */
 };
-class B2 { void f(A *p) { p->a++; } };
+class B2 { void f(A *p) { p->a++; } }; /*% error */
 }
 
 // /11: friends of a local class
@@ -110,13 +110,13 @@ void f() {
 }
 void g() {
   class A { friend class Z; };
-  Z *pz;                                     // error: no Z is found
+  Z *pz;                                     // error: no Z is found /*% error */
 }
-void h() { class A { friend void a(); }; }   // error: ::a not considered
-void i() { class A { friend void c(); }; }   // error: no prior declaration
+void h() { class A { friend void a(); }; }   // error: ::a not considered /*% error */
+void i() { class A { friend void c(); }; }   // error: no prior declaration /*% error */
 void j() {
   void d();
-  class A { friend void d() {} };            // error: definition
+  class A { friend void d() {} };            // error: definition /*% error */
 }
 }
 
@@ -131,22 +131,22 @@ template <class T> struct A {
   X::Y ab;
 };
 A<int> ai;
-struct B { int get(X &x) { return x.y; } };  // error: not a friend
+struct B { int get(X &x) { return x.y; } };  // error: not a friend /*% error */
 }
 
 // [temp.friend]/6, /7
 namespace temp6 {
 template <class T> class A {};
 class X {
-  template <class T> friend class A<T *>;    // error: partial specialization
+  template <class T> friend class A<T *>;    // error: partial specialization /*% error */
 };
 template <class U> struct S {};
 class Y {
-  template <class U> friend S<U>;            // error: no elaborated type
+  template <class U> friend S<U>;            // error: no elaborated type /*% error */
 };
 void f() {
   struct L {
-    template <class T> friend void g(T);     // error: in a local class
+    template <class T> friend void g(T);     // error: in a local class /*% error */
   };
 }
 }
@@ -212,23 +212,23 @@ struct B {
   friend constexpr A &A::operator=(const A &) noexcept;
   friend constexpr A &A::operator=(A &&) noexcept;
 };
-struct B1 { friend A::A() noexcept; };        // error: not constexpr
-struct B2 { friend constexpr A::A(); };       // error: not noexcept
+struct B1 { friend A::A() noexcept; };        // error: not constexpr /*% error */
+struct B2 { friend constexpr A::A(); };       // error: not noexcept /*% error */
 struct U { U(int); ~U(); U &operator=(const U &); };
 struct V {
   friend U::U(int);
   friend U::~U();
   friend U &U::operator=(const U &);
 };
-struct W1 { friend U::U(); };                // error: U has a constructor
-struct W2 { friend U &U::operator=(U &&); }; // error: no move assignment
+struct W1 { friend U::U(); };                // error: U has a constructor /*% error */
+struct W2 { friend U &U::operator=(U &&); }; // error: no move assignment /*% error */
 template <class T> struct X { int f(const T &) const; void g(); };
 class Y {
   friend int X<Y>::f(const Y &) const;
   friend void X<Y>::g();
   static const int v = 2;
 };
-struct W3 { friend void X<Y>::g() const; };  // error: g is not const
+struct W3 { friend void X<Y>::g() const; };  // error: g is not const /*% error */
 }
 
 // [temp.friend]/4: a member function of a dependent type
@@ -287,10 +287,10 @@ int a = f(ni);
 int b = f(nc);
 static_assert(sizeof(f(ni)) == sizeof(int));
 struct P {
-  friend void h() requires true;             // error: not a definition
+  friend void h() requires true;             // error: not a definition /*% error */
 };
 struct Q {
-  friend void k() requires true {}           // error: not templated
+  friend void k() requires true {}           // error: not templated /*% error */
 };
 template <class R> concept Any = true;
 template <class S> struct T1 {
