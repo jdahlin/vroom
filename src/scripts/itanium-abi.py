@@ -4,14 +4,16 @@
 The ABI's text has no licence that lets it be copied into the tree, so it
 is fetched (src/scripts/fetch-testsuites.sh itanium-abi: abi.html and
 abi-eh.html at a pinned commit), and so is the index made from it:
-WORK/spec/itanium-abi-index.tsv, a line per section
+WORK/spec/itanium-abi-index.md, a line per section
 
-    LABEL <tab> FILE <tab> NUMBER <tab> TITLE
+    - LABEL: FILE NUMBER TITLE
 
 which vtest --check spec-refs checks citations against, and
-WORK/spec/itanium-abi-grammar.tsv, the mangling grammar: a line per alternative
+WORK/spec/itanium-abi-grammar.md, the mangling grammar: a heading
+per section, a line per alternative
 
-    LABEL <tab> NONTERMINAL <tab> ALTERNATIVE
+    ## LABEL
+    - NONTERMINAL ::= ALTERNATIVE
 
 (the section that gives the production, `<encoding>`, `<function name>
 <bare-function-type>`; spaces collapsed, the `# ...` remark after an
@@ -54,8 +56,8 @@ def work_dir():
 
 SOURCE = os.path.join(work_dir(), 'testsuites', 'itanium-abi')
 SPEC = os.environ.get('VCC_SPEC') or os.path.join(work_dir(), 'spec')
-INDEX = os.path.join(SPEC, 'itanium-abi-index.tsv')
-GRAMMAR = os.path.join(SPEC, 'itanium-abi-grammar.tsv')
+INDEX = os.path.join(SPEC, 'itanium-abi-index.md')
+GRAMMAR = os.path.join(SPEC, 'itanium-abi-grammar.md')
 TEXT = os.path.join(work_dir(), 'itanium-abi')
 HEADING = re.compile(r'<h([1-5])>(.*?)</h\1>', re.S | re.I)
 
@@ -101,13 +103,13 @@ def sections():
 
 def index_text(found):
     out = ['# The Itanium C++ ABI\'s sections: src/scripts/itanium-abi.py from the files',
-           '# src/scripts/fetch-testsuites.sh itanium-abi fetches.  LABEL FILE NUMBER TITLE']
+           '# src/scripts/fetch-testsuites.sh itanium-abi fetches.']
     seen = set()
     for label, name, number, title, _ in found:
         if label in seen:
             continue
         seen.add(label)
-        out.append(f'{label}\t{name}\t{number}\t{title}')
+        out.append(' '.join(f'- {label}: {name} {number} {title}'.split()))
     return '\n'.join(out) + '\n'
 
 
@@ -121,8 +123,9 @@ def grammar_text(found):
     """the productions of every section: `<x> ::= a` starts a nonterminal's
     production, `::= b` is another alternative of the last one"""
     out = ['# The Itanium C++ ABI\'s mangling grammar: src/scripts/itanium-abi.py from the',
-           '# files src/scripts/fetch-testsuites.sh itanium-abi fetches.  LABEL NONTERMINAL ALTERNATIVE']
+           '# files src/scripts/fetch-testsuites.sh itanium-abi fetches.']
     seen = set()
+    headed = None
     for label, _, _, _, body in found:
         nonterminal = None
         for line in body.split('\n'):
@@ -137,7 +140,10 @@ def grammar_text(found):
             key = (label, nonterminal, alternative)
             if alternative and key not in seen:
                 seen.add(key)
-                out.append(f'{label}\t{nonterminal}\t{alternative}')
+                if headed != label:
+                    headed = label
+                    out.append(f'\n## {label}')
+                out.append(f'- {nonterminal} ::= {alternative}')
     return '\n'.join(out) + '\n'
 
 
@@ -153,7 +159,7 @@ def main():
                 print(f'itanium-abi: {path} is not what the fetched files give')
                 return 1
         print(f'itanium-abi: {len(text.splitlines()) - 2} sections, '
-              f'{len(grammar.splitlines()) - 2} alternatives, index and grammar current')
+              f'{grammar.count(' ::= ')} alternatives, index and grammar current')
         return 0
     os.makedirs(SPEC, exist_ok=True)
     open(INDEX, 'w', encoding='utf-8').write(text)
@@ -163,7 +169,7 @@ def main():
         with open(os.path.join(TEXT, label + '.txt'), 'w', encoding='utf-8') as f:
             f.write(f'{number} {title} [abi:{label}] ({name})\n\n{body}\n')
     print(f'itanium-abi: {len(text.splitlines()) - 2} sections -> {INDEX}, '
-          f'{len(grammar.splitlines()) - 2} alternatives -> {GRAMMAR}, '
+          f'{grammar.count(' ::= ')} alternatives -> {GRAMMAR}, '
           f'text in {os.path.relpath(TEXT, R)}/')
     return 0
 

@@ -17,10 +17,10 @@ messages in src/scripts/vcc-diagcov.py.
   src/scripts/clangdiag.py stats             counts per bucket and class
   src/scripts/clangdiag.py show REGEX        records whose name or message matches
   src/scripts/clangdiag.py names [FILE]      record name, class, -W group and template of every diagnostic as
-                                       tab separated text (default src/diag/clang-diagnostic-names.tsv:
+                                       a C++ table (default src/bin/vtest/clang-diagnostics-data.h:
                                        what `vtest --gen diagids` reads instead of the .td files)
 """
-import itertools, os, re, subprocess, sys
+import itertools, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
@@ -462,17 +462,26 @@ def main():
         print(f'{len(groups)} -W groups, {len(subst)} substitutions')
         return 0
     if a[0] == 'names':
-        out = a[1] if len(a) > 1 else f'{R}/src/diag/clang-diagnostic-names.tsv'
-        esc = lambda t: t.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n')
+        out = a[1] if len(a) > 1 else f'{R}/src/bin/vtest/clang-diagnostics-data.h'
+        def text(t):
+            quoted = json.dumps(t, ensure_ascii=False)
+            if '\\' not in quoted:
+                return quoted
+            assert ')"' not in t
+            return f'R"({t})"'
         keep = set(re.findall(r'^    \{\.name = "(\w+)",', open(f'{R}/src/diag/diagnostic-ids.h').read(), re.M))
-        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.h (src/scripts/clangdiag.py names; escapes \\ \\t \\n)']
+        lines = []
         for n in sorted(diags, key=lambda x: x.encode()):
             r = diags[n]
             if n.startswith(':') or not r['text'] or (r['bucket'] != 'c' and n not in keep):
                 continue
-            lines.append('\t'.join((n, r['class'], r['group'] or '', esc(r['text']))))
-        open(out, 'w').write('\n'.join(lines) + '\n')
-        print(f'{out}: {len(lines) - 1} diagnostics')
+            lines.append(f'    {{.name = {text(n)}, .kind = {text(r["class"])}, .group = {text(r["group"] or "")}, .text = {text(r["text"])}}},\n')
+        old = open(f'{R}/src/bin/vtest/clang-diagnostics-data.h').read()
+        row = old.index('    {.name')
+        version = os.environ.get('CLANG_TD_VERSION') or clang_version()
+        head = re.sub(r'(clang_diagnostics_version = )"[^"]*"', lambda m: m.group(1) + text(version), old[:row])
+        open(out, 'w').write(head + ''.join(lines) + old[old.index('});', row):])
+        print(f'{out}: {len(lines)} diagnostics')
         return 0
     if a[0] == 'show':
         for r in diags.values():

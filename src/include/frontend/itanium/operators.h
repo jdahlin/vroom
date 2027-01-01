@@ -51,7 +51,7 @@
  *                     ::= qu  # ?
  *
  * and rs (>>), rS (>>=), gt (>) and ge (>=), which the section's table has
- * and work/spec/itanium-abi-grammar.tsv's extraction of it lacks.
+ * and work/spec/itanium-abi-grammar.md's extraction of it lacks.
  *
  * A row: the section's table, in its order (a name starts with its code:
  * NtLogicalNot is nt); arity its operand count (0 for the allocation

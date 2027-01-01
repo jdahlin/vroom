@@ -12,7 +12,7 @@ src/frontend/cplusplus/parser/ext/grammar.h: gnu-nothing is defined but no other
 src/frontend/cplusplus/parser/ext/grammar.h: sneaky-expr is defined but no other production uses it
 src/frontend/cplusplus/sema/rules/a.cpp:1: [expr.add] has no paragraph 9
 src/frontend/cplusplus/sema/rules/a.cpp:1: [nope.x] is no subclause of work/spec/cxx-spec
-src/frontend/cplusplus/sema/rules/a.cpp:2: [abi:nope] is no section of work/spec/itanium-abi-index.tsv
+src/frontend/cplusplus/sema/rules/a.cpp:2: [abi:nope] is no section of work/spec/itanium-abi-index.md
 src/frontend/cplusplus/sema/rules/a.cpp:3: <name> ::= <nested-name> is [abi:mangle.name]'s, not [abi:nope]'s
 src/frontend/cplusplus/sema/rules/a.cpp:4: <name> ::= <local-name> is [abi:mangle.name]'s, not [abi:nope]'s
 src/frontend/cplusplus/sema/rules/a.cpp:5: <name> ::= <unknown-name> is none of the alternatives of the ABI's grammar

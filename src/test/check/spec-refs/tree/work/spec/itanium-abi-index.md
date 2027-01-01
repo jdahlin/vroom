@@ -1,0 +1,2 @@
+- mangle.name: abi.html Name
+- mangle.type: abi.html Type

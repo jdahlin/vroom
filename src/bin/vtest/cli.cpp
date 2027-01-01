@@ -273,8 +273,9 @@ struct Tool {
     bool operand;
 };
 
-constexpr std::array<Tool, 8> tools = {{
+constexpr std::array<Tool, 9> tools = {{
     {.option = "--check", .part = "check", .operand = true},
+    {.option = "--list-xfails", .part = "list-xfails", .operand = false},
     {.option = "--gen", .part = "gen", .operand = true},
     {.option = "--snapshot", .part = "snapshot", .operand = true},
     {.option = "--msvc-run", .part = "msvc-run", .operand = true},
@@ -460,6 +461,8 @@ void usage_print(FILE *out)
         "[--check]   the generators\n"
         "  --snapshot NAME     record clang's answers        --msvc-run "
         "emit|judge  the MSVC job\n"
+        "  --list-xfails [TEXT...]                            the expected "
+        "failures, by issue, path or target\n"
         "  --show ID  --rerun ID  --report ID  --prune        the run archive\n"
         "  --run NAME  --list-runs                            named runs\n"
         "  --tests [--preset NAME] [-L RE] [-R RE] ...        the test list "

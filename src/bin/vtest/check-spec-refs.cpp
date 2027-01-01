@@ -19,7 +19,7 @@
  *   rules     per clause, the rules ("shall", "ill-formed" sentences of a paragraph) a comment
  *             quotes, of all of the clause's
  *   abi       every [abi:anchor] names a section of the Itanium C++ ABI
- *             (work/spec/itanium-abi-index.tsv), and every production of its mangling grammar a
+ *             (work/spec/itanium-abi-index.md), and every production of its mangling grammar a
  *             comment quotes after one (`<x> ::= alternative`) is one of that section's
  *   ext       the extensions' grammar (parser/ext/grammar.h) and every [ext:NAME]
  *   mangler   no mangler file spells a terminal of the encoder's tables or writes a byte itself
@@ -1018,56 +1018,56 @@ int run_refs(Context &c)
     /* the ABI */
     common::vector<char *> abi_sections;
     char *abi_index =
-        vtest_suite::text_format("%s/itanium-abi-index.tsv", spec_dir);
+        vtest_suite::text_format("%s/itanium-abi-index.md", spec_dir);
     size_t length = 0;
     char *text = vtest_suite::file_text(abi_index, &length);
     if (text) {
         Lines l = split_lines(text, length);
         for (int i = 0; i < std::ssize(l.v); i++) {
+            /* - LABEL: FILE NUMBER TITLE */
             char *line = l.v[i];
-            if (!*line || line[0] == '#')
+            char *colon = strchr(line, ':');
+            if (!starts_with(line, "- ") || !colon)
                 continue;
-            bool blank = true;
-            for (const char *p = line; *p; p++)
-                blank = blank && space_at(p) != 0;
-            if (blank)
-                continue;
-            char *tab = strchr(line, '\t');
-            if (tab)
-                *tab = 0;
+            *colon = 0;
+            line += 2;
             abi_sections.push_back(line);
         }
     }
+    if (abi_sections.empty()) {
+        c.print("spec-refs: no %s: run src/scripts/itanium-abi.py", abi_index);
+        return 1;
+    }
     common::vector<AbiSection> abi;
     char *abi_grammar =
-        vtest_suite::text_format("%s/itanium-abi-grammar.tsv", spec_dir);
+        vtest_suite::text_format("%s/itanium-abi-grammar.md", spec_dir);
     text = vtest_suite::file_text(abi_grammar, &length);
     if (text) {
         Lines l = split_lines(text, length);
+        char *label = nullptr;
         for (int i = 0; i < std::ssize(l.v); i++) {
+            /* ## LABEL, then - NONTERMINAL ::= ALTERNATIVE */
             char *line = l.v[i];
-            if (!*line || line[0] == '#')
+            if (starts_with(line, "## ")) {
+                label = line + 3;
                 continue;
-            char *t1 = strchr(line, '\t');
-            if (!t1)
+            }
+            char *is = strstr(line, " ::= ");
+            if (!label || !starts_with(line, "- ") || !is)
                 continue;
-            char *t2 = strchr(t1 + 1, '\t');
-            if (!t2)
-                continue;
-            *t1 = 0;
-            *t2 = 0;
+            *is = 0;
             AbiSection *s = nullptr;
             for (int k = 0; k < std::ssize(abi); k++)
-                if (!strcmp(abi[k].label, line))
+                if (!strcmp(abi[k].label, label))
                     s = &abi[k];
             if (!s) {
                 AbiSection &n = abi.emplace_back();
-                n.label = line;
+                n.label = label;
                 s = &abi.back();
             }
             AbiAlt &a = s->alts.emplace_back();
-            a.nonterminal = t1 + 1;
-            a.alternative = t2 + 1;
+            a.nonterminal = line + 2;
+            a.alternative = is + 5;
         }
     }
     common::vector<AbiKey> abi_quoted;
@@ -1244,7 +1244,7 @@ int run_refs(Context &c)
                 abi_citations++;
                 if (!has(abi_sections, name)) {
                     c.print("%s:%d: [abi:%s] is no section of "
-                            "work/spec/itanium-abi-index.tsv",
+                            "work/spec/itanium-abi-index.md",
                             rel, abi_lines.at(static_cast<size_t>(m - content)),
                             name);
                     errors++;

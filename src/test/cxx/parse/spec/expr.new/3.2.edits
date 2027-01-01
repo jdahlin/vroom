@@ -1,0 +1,5 @@
+2 needs P6 (*[10] begins a lambda-expression until then)
+3 status annotated
+4 blank void example() {
+5 append  // syntax-error
+6 insert }

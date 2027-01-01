@@ -77,4 +77,6 @@ A test for a bug has to fail without the fix. Try it.
 
 If you mark a test with `xfail`, name the issue. When the bug is fixed, the test passes, `vtest` reports that as an error, and the marker goes away in the same change.
 
+To see every expected failure, run `vtest --list-xfails`. Add an issue number, a directory or a target to see only those: `vtest --list-xfails '#2136'`.
+
 There are no lists of known failures. What's special about a test is in the test.

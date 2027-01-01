@@ -1,9 +1,9 @@
 /*
  * The cxx-spec suite: vcc on the C++ standard's examples (doc/PLAN-spec-examples.md).  The
  * examples are rendered into work/spec/conformance-examples/DRAFT by src/tools/gen-spec-examples.py
- * --render; their verdict lines (accept, reject) are the manifest in src/test/cxx/spec/DRAFT.  Every
+ * --render; their verdict lines (accept, reject) are in spec-examples-DRAFT-data.h.  Every
  * one of them must be as vcc has it: there is no list of those that are not.  A verdict that is the
- * example's own mistake is taken back in src/test/cxx/spec/overlay.tsv, with the reason.
+ * example's own mistake is taken back in src/tools/gen-spec-examples.py (OVERLAY), with the reason.
  *
  * Per example: the example with every error line blanked scores the accept lines and the example as
  * a whole; then one variant per error line, the other error lines blanked (vcc may stop at a
@@ -13,6 +13,7 @@
 #include "check.h"
 #include "collector.h"
 #include "port/tree.h"
+#include "spec-examples-n4861-data.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -480,48 +481,14 @@ int run_spec(const Host &h, const Options &o)
         fprintf(stderr, "no libc++ headers in %s (LIBCXX_INC)\n", spec.library);
         return 1;
     }
-    char *base =
-        text_format("%s/src/test/cxx/spec/%s", h.source_root, draft_name);
-    char *manifest_path = text_format("%s/manifest.tsv", base);
-    size_t n = 0;
-    char *manifest = file_text(manifest_path, &n);
-    if (!manifest) {
-        fprintf(stderr, "cannot read %s\n", manifest_path);
-        return 1;
-    }
-    for (char *line = manifest; line && *line;) {
-        char *next = strchr(line, '\n');
-        if (next)
-            *next = 0;
-        if (*line != '#' && *line) {
-            std::array<char *, 9> f = {};
-            size_t k = 0;
-            char *rest = line;
-            while (k < f.size() && rest) {
-                f[k++] = rest;
-                char *tab = strchr(rest, '\t');
-                if (tab)
-                    *tab = 0;
-                rest = nullptr;
-                if (tab)
-                    rest = tab + 1;
-            }
-            if (k == 9) {
-                Entry &e = spec.entries.emplace_back();
-                e.file = text_dup(f[0]);
-                numbers_read(f[5], &e.accept);
-                numbers_read(f[6], &e.reject);
-                for (int i = 0; i < std::ssize(e.accept); i++)
-                    e.marked.push_back(e.accept[i]);
-                for (int i = 0; i < std::ssize(e.reject); i++)
-                    e.marked.push_back(e.reject[i]);
-                numbers_read(f[7], &e.marked);
-                numbers_read(f[8], &e.marked);
-            }
-        }
-        if (!next)
-            break;
-        line = next + 1;
+    for (const SpecExample &example : spec_examples_n4861) {
+        Entry &e = spec.entries.emplace_back();
+        e.file = text_dup(example.file);
+        numbers_read(example.accept, &e.accept);
+        numbers_read(example.reject, &e.reject);
+        for (const char *lines :
+             {example.accept, example.reject, example.ifndr, example.undefined})
+            numbers_read(lines, &e.marked);
     }
     char *scratch = text_format("%s/build", h.source_root);
     if (o.out_directory)

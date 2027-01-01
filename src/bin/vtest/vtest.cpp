@@ -1887,8 +1887,6 @@ int main(int argc, char **argv)
 #endif
     /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
-    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "sema"))
-        return system("python3 src/scripts/sema-oracle.py") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
         return system(
                    "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "
@@ -1900,6 +1898,15 @@ int main(int argc, char **argv)
         return vtest_suite::msvc_run_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "gen"))
         return vtest_check::check_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "list-xfails")) {
+        common::vector<char *> check;
+        for (const char *word : {"vtest", "check", "xfails"})
+            check.push_back(vtest_suite::text_dup(word));
+        for (int i = 2; i < argc; i++)
+            check.push_back(argv[i]);
+        return vtest_check::check_main(static_cast<int>(check.size()),
+                                       check.data());
+    }
     if (argc > 1 && !strcmp(argv[1], "check"))
         return vtest_check::check_main(argc, argv);
 #ifdef __APPLE__

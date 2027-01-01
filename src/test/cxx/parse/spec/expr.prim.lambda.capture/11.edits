@@ -1,0 +1,4 @@
+2 needs P6 (std::cout is not declared: those statements stay unparsed)
+4 blank void example() {
+5 insert 
+17 insert }

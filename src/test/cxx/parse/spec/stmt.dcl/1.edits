@@ -1,0 +1,3 @@
+2 needs P4 (X is not declared: its declaration stays unparsed)
+3 status annotated
+7 append  // semantic

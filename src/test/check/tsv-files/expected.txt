@@ -1,0 +1,2 @@
+exit 1
+src/test/list.tsv: no .tsv file: put a test's data in the test, a table in a constexpr array
