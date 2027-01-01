@@ -82,6 +82,7 @@ enum class AttributeMeaning : uint8_t {
     GnuInline,
     Nothrow,
     Pure,
+    Format,
     Const,
     Overloadable,
     AlwaysInline,

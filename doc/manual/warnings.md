@@ -26,7 +26,6 @@ The last two columns say when you get the warning in C and in C++:
 | error | it stops the build, unless you ask for less |
 | `-Wall`, `-pedantic` | with that option |
 | by name | only if you ask for this one |
-| arm64 | on, but only for arm64 Linux and macOS |
 | Windows | on, but only with Microsoft's rules: for Windows, or with `-fms-compatibility` |
 | no | not in this language yet |
 | empty | the mistake can't be made in this language, or is an ordinary error |
@@ -118,8 +117,8 @@ The last two columns say when you get the warning in C and in C++:
 
 | Warning | What it finds | C | C++ |
 | --- | --- | --- | --- |
-| [`-Wformat`](warnings/format.md) | a `printf` format that doesn't fit its arguments | arm64 | no |
-| [`-Wformat-security`](warnings/format-security.md) | `printf(text)` | arm64 | no |
+| [`-Wformat`](warnings/format.md) | a `printf` format that doesn't fit its arguments | on | on |
+| [`-Wformat-security`](warnings/format-security.md) | `printf(text)` | on | on |
 
 ## Functions
 

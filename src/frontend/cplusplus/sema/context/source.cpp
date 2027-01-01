@@ -1184,6 +1184,13 @@ bool SourceReader::is_x86_64() const
 }
 
 /* (of the targets, the one whose long is narrower than a pointer) */
+frontend::FormatTarget SourceReader::format_target() const
+{
+    const auto &behavior = tokens.files.behavior;
+    return frontend::format_target(behavior.target, true,
+                                   !behavior.plain_char_is_signed);
+}
+
 bool SourceReader::is_windows() const
 {
     return tokens.files.behavior.long_width <

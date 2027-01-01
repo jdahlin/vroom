@@ -496,6 +496,7 @@ class SourceReader
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;
     bool is_windows() const;
+    frontend::FormatTarget format_target() const;
     /* [ext:microsoft_declspec]: `declared` dllimport: it is another DLL's, an
        inline one too, and its address known when that is loaded */
     bool is_imported(Declaration declared) const;

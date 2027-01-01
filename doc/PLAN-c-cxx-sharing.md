@@ -99,6 +99,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | C23's functions of bits as bodies in C++ too: 14 functions, instead of a signature, a constant evaluation and three lowerings (a word, two words, any `_BitInt`).  C's registry has a body's row from `builtin-bodies.h`, and the tables of the library's functions are generated from clang's (`c/library-builtins.h`, equal to the 720 rows kept by hand).  `__builtin_clzg(x, width)`, `std::countl_zero`'s, has no test of zero in C++ | −1337 | 357.8 to 357.8 (32.3 ms, 31.8 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,480.0 (111 ms, 110 ms; 54 MB, 54 MB) |
 | x86-64's SSE2 shuffles, shifts, conversions and comparisons: 19 more rows of `x86_instructions`, instead of an expression in each front end.  A shift by a count is one instruction; `x86-operators` folds the shuffle that keeps the order and the shift that leaves nothing | −403 | 357.8 to 357.9 (34.0 ms, 33.9 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (117 ms, 116 ms; 54 MB, 54 MB) |
 | What was left of the builtins: C's library functions from the generated table, `__builtin_dump_struct`'s formats (`frontend/dump-formats.h`), add with carry, and C's rotations and counts of a `_BitInt` as bodies; functions and record flags nothing used | −1,000 | 357.9 to 357.8 (32.5 ms, 32.5 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (112 ms, 112 ms; 55 MB, 55 MB) |
+| The checks of a `printf` format: one reader (`c/format-string.cpp`) and clang's rule for what a conversion expects as code (`c/format-conversion.cpp`), instead of a generated table of arm64's answers and its generator.  C checks on every target, C++ for the first time | see below | 418.8 to 418.9 (development build) | 1,739.1 to 1,741.2 (development build) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -128,6 +129,9 @@ now folds each that clang does.
 Memory is what the compiler allocates (`RssAnon` at exit).  The peak resident
 size also counts the pages of the compiler's own file, and differs by 1 MB
 between two copies of one binary.
+
+Of 112,000 conversions and arguments (ten targets and languages) two are
+unlike clang's: an unsigned enumeration with `%lc` or `%wc` in macOS's C++.
 
 ## Left
 

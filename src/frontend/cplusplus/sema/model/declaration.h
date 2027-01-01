@@ -233,6 +233,8 @@ struct UseAdvice {
     enum class Purity : uint8_t { Unsaid, Pure, Const };
     Discard discard = Discard::Unsaid;
     Purity purity = Purity::Unsaid;
+    /* [ext:gnu_attributes] format(printf, M, N) */
+    frontend::FormatPlace format;
     Optional<Name> discard_message;
     /* warn_unused: a class whose temporary object, made for nothing, is
        warned of though its constructor may do something */
@@ -248,7 +250,8 @@ struct UseAdvice {
     bool any() const
     {
         return object || maybe_unused || deprecated ||
-               discard != Discard::Unsaid || purity != Purity::Unsaid;
+               discard != Discard::Unsaid || purity != Purity::Unsaid ||
+               format.format != 0;
     }
     void merge(const UseAdvice &other)
     {
@@ -257,6 +260,8 @@ struct UseAdvice {
             discard_message = other.discard_message;
         }
         purity = std::max(purity, other.purity);
+        if (other.format.format)
+            format = other.format;
         object = object || other.object;
         maybe_unused = maybe_unused || other.maybe_unused;
         if (other.deprecated) {
