@@ -1929,7 +1929,7 @@ void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
     /* COFF: a function outside .text (-ffunction-sections' .text$NAME COMDATs, a section
 			   attribute) makes the unit's pc range DW_AT_ranges, one range per function, as clang
 			   (a debugger finds the unit of an address by its ranges); not below DWARF 3.  ELF: so
-               does a function in a COMDAT group (C++ vague linkage); Mach-O: one with a section
+               do these and a function in a COMDAT group (C++ vague linkage); Mach-O: one with a section
        attribute.  WebAssembly: a section each, and an address is one within a function */
     bool ranges = target_is_wasm(c) && v >= 3;
 
@@ -1945,6 +1945,7 @@ void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
             ranges = codegen_symbol_attributes(c, s)->section;
         else
             ranges =
+                (o->sections & 1) || codegen_symbol_attributes(c, s)->section ||
                 SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagComdat;
     }
     const char *selected = debug_section_flags(c);
