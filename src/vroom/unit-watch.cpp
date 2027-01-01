@@ -17,11 +17,11 @@
 
 #include "common/allocator.h"
 #include "common/hash-table.h"
+#include "common/owned-array.h"
 #include "common/vector.h"
 
 #include <algorithm>
 #include <bit>
-#include <new>
 #include <utility>
 
 namespace vroom
@@ -939,7 +939,7 @@ cplusplus::PrefixWatch *unit_watch(void (*missed)(const char *why,
                                                   const char *what))
 {
     void *memory = common::HeapAllocator::allocate(sizeof(UnitWatch));
-    return new (memory) UnitWatch(missed);
+    return new (common::OwnedPlacement{}, memory) UnitWatch(missed);
 }
 
 } // namespace vroom

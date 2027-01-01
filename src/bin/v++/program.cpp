@@ -327,9 +327,17 @@ int program_run(const command::CommandLine &line, const Runner &runner)
                !runner.boundary) {
         status = command_run(parsed, *runner.shared, streams, console);
     } else if (status == Status::Ok) {
+        vroom::HeaderImage image = {.directory = parsed.image_directory,
+                                    .is_told = parsed.is_image_told,
+                                    .again = runner.again,
+                                    .context = runner.again_context};
+        /* (what was said already would be said twice) */
+        const bool has_image = !image.directory.empty() && runner.again &&
+                               parsed.diagnostics.all().empty();
         vroom::Session session({.one_command = runner.process_ends,
                                 .job_threads = parsed.threads,
-                                .boundary = runner.boundary});
+                                .boundary = runner.boundary,
+                                .image = has_image ? &image : nullptr});
         console.boundary = runner.boundary;
         status = command_run(parsed, session, streams, console);
     }
