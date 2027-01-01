@@ -354,7 +354,7 @@ if [ -n "$spec" ]; then
   else
     rm -rf "$out" && mkdir -p "$out"
     python3 src/scripts/cxx-spec.py --tag "$CXX_DRAFT_TAG" --out "$out/cxx-spec"
-    python3 src/scripts/itanium-abi.py
+    python3 src/scripts/itanium-abi.py --out "$out"
     echo "$stamp" > "$out/STAMP"
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
