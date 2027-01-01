@@ -248,6 +248,16 @@ behind the branch now where that costs the other way nothing, and on the way bac
 -0.2% (standard error 0.17%), none slower beyond the error.  In that run gcc is 0.2% ahead of the build without this (0.20%): the two are level, with `nb` 3% for
 v++ and `js` and `cp` 3% and 2% for gcc.
 
+Then the tail calls, by function against gcc (which calls end in a jump): one address in the frame that got out anywhere, or one
+`__builtin_frame_address(0)`, made every call of its function a call.  `encoder_listencode_obj` asks how deep the stack is before it goes into a list or
+a dictionary, and returned through itself from each integer and string.  Only the calls behind such an escape are kept from it now: 176 more tail
+calls in the interpreter (3390, gcc 3367), and `js` 180.4 to 178.0 M taken branches (16 runs, standard error 0.2 M; gcc 170.6) with 0.6% fewer instructions.
+The cycles of the six: +0.25% (0.20%), within the error, and four of the six run the same instructions as before.
+
+What gcc still has there: a copy of `_copy_characters` for the callers that do not check, which returns nothing and so ends in a jump to `memcpy` (1.2% of `js`'s
+taken branches); and `unicode_dealloc`'s last call (0.3%), which comes behind the scope of the variable whose address got out.  VIR has no end of a
+variable's scope.
+
 Tried and left out:
 
 - `unlikely-arms` knows a count that reached zero by `v - 1 == 0`, and simplification has made `v == 1` of 10,000 of them.  Knowing that form too moves

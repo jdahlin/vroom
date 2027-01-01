@@ -8,6 +8,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include <utility>
+#include "common/keep-extremum.h"
 
 module codegen;
 
@@ -432,16 +433,44 @@ void virbuild_lower_body(VirbuildLowering *d)
         t->after_blocks(d->ctx);
 }
 
+/* what an escape in a block reaches: every block behind it, from its first instruction on */
+static void virbuild_escapes_spread(const vir::Function *f,
+                                    common::vector<uint32_t> &until)
+{
+    common::vector<uint32_t> waiting;
+
+    for (uint32_t b = 0; b < f->block_count; b++)
+        if (until[b] != UINT32_MAX)
+            waiting.push_back(b);
+    while (!waiting.empty()) {
+        const uint32_t b = waiting.back();
+        waiting.pop_back();
+        const vir::Block &k = f->blocks[b];
+        vir::OperandIterator it =
+            vir::operand_iterator(const_cast<vir::Function *>(f),
+                                  &f->insns[k.first + k.insn_count - 1], true);
+        while (const uint32_t *to = vir::operand_iterator_next(&it)) {
+            const uint32_t first = f->blocks[*to].first;
+            if (until[*to] <= first)
+                continue;
+            until[*to] = first;
+            waiting.push_back(*to);
+        }
+    }
+}
+
 /*
- * Why the function's calls cannot be sibling calls (NULL: those right before a ret can):
- * the callee must not see the frame, so no slot's address may leave the loads, stores
- * and copies that use it (as LLVM's TailCallElim: no escaping alloca); one stored in the frame
- * itself does not, but then what is loaded from that slot counts as such an address.  d (one byte per instruction) may
- * arrive with the instructions already marked that are addresses in the frame.
+ * Which of the function's calls may be sibling calls.  The callee must not see the frame: a slot's address that
+ * leaves the loads, stores and copies that use it may be known to whatever runs behind that (as LLVM's TailCallElim: no
+ * escaped alloca), and to nothing in front of it.  `until` gets for each block its first instruction that comes behind
+ * such an escape, or is one.  An address stored in the frame itself does not escape, but then what is loaded from that
+ * slot counts as such an address.  d (one byte per instruction) may arrive with the instructions already marked that are
+ * addresses in the frame.  Returns why no call at all can be one (NULL: some may).
  */
 static const char *virbuild_tail_call_scan(CodegenContext *e,
                                            const vir::Function *f, uint8_t *d,
-                                           uint64_t *points)
+                                           uint64_t *points,
+                                           common::vector<uint32_t> &until)
 {
     bool ch = true;
     /* which slots each address in the frame may point to (bit 63: some slot not known) and which
@@ -489,16 +518,21 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
 
     while (ch) {
         ch = false;
-        for (const auto &block : f->blocks_range())
+        for (uint32_t b = 0; b < f->block_count; b++) {
+            const vir::Block &block = f->blocks[b];
             for (uint32_t i = block.first; i < block.first + block.insn_count;
                  i++) {
                 vir::Insn x = f->insns[i];
                 uint32_t *p = nullptr;
 
                 /* (inline assembly reaches the frame through its operands alone, seen below) */
-                if (x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
-                    x.op == vir::Op::Stacksave || x.op == vir::Op::VaStart)
+                if (x.op == vir::Op::Retaddr || x.op == vir::Op::Stacksave ||
+                    x.op == vir::Op::VaStart)
                     return "the frame's address";
+                /* (an address in the frame like a slot's, of no slot known: CPython's check for too deep a recursion
+                   reads it, on ways of its own) */
+                if (x.op == vir::Op::Frameaddr && !d[i])
+                    ch = d[i] = 1;
                 if (x.op == vir::Op::Setjmp)
                     return "a call that returns twice";
                 if (x.op == vir::Op::Alloca || x.op == vir::Op::Stackrestore)
@@ -524,11 +558,10 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                 if (x.op == vir::Op::Memcpy && in_frame(x.b)) {
                     uint64_t held = read_contents(slots_of(x.b));
 
-                    if (held) {
-                        if (!in_frame(x.a))
-                            return "a slot's address escapes";
+                    if (held && !in_frame(x.a))
+                        common::keep_min(until[b], i);
+                    else if (held)
                         write_contents(slots_of(x.a), held);
-                    }
                 }
                 vir::OperandIterator it = vir::operand_iterator(
                     const_cast<vir::Function *>(f), &x, false);
@@ -561,11 +594,13 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                                    x.op == vir::Op::Memset) &&
                                   it.pos == 0) ||
                                  (x.op == vir::Op::Memcpy && it.pos <= 1))) {
-                        return "a slot's address escapes";
+                        common::keep_min(until[b], i);
                     }
                 }
             }
+        }
     }
+    virbuild_escapes_spread(f, until);
     return nullptr;
 }
 
@@ -577,7 +612,9 @@ const char *virbuild_tail_call_reason(CodegenContext *e, const vir::Function *f,
 
     if (!points)
         return "out of memory";
-    const char *why = virbuild_tail_call_scan(e, f, d, points);
+    common::vector<uint32_t> &until = virbuild_context_get(e)->tail_calls_until;
+    until.assign(f->block_count, UINT32_MAX);
+    const char *why = virbuild_tail_call_scan(e, f, d, points, until);
 
     free(points);
     return why;
@@ -697,7 +734,7 @@ bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     if (vir::signature_preserves_none(f->extra[f->insns[i].b]) &&
         !vir::signature_preserves_none(f->extra[f->signature]))
         return false;
-    if (!tail ||
+    if (!tail || i >= virbuild_context_get(e)->tail_calls_until[b] ||
         (t->op == vir::Op::Symaddr &&
          reference_kind(t->a) == CodegenReferenceSymbol &&
          !em_tail_target_ok(e, codegen_symbol_canonical(

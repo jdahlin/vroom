@@ -85,10 +85,10 @@ Most passes start here ("The passes" below).  Besides them:
   behind the last jump when nothing returns (`asm-shape/x64-tail-call-frame.cpp`).  A forwarding wrapper (`return f(args);` alone)
   jumps without a frame.  Any other call in tail position (`return f(...);`, or
   a `void` function's last call; direct or indirect, any arguments and results
-  in registers) jumps after the epilogue, when the function takes no address in
-  its frame (`&local`, a local array or vector not just indexed, a compound
-  literal, inline asm, a VLA or `alloca`, `setjmp`, `__builtin_frame_address`,
-  a `try`) -- an address passed to a function whose source drops it before
+  in registers) jumps after the epilogue, when no address in the function's
+  frame got out before it (`&local`, a local array or vector not just indexed, a compound
+  literal, inline asm, `__builtin_frame_address`: on no way to the call; a VLA or `alloca`, `setjmp`,
+  a `try`: nowhere in the function; `asm-shape/x64-tail-call-before-escape.c`) -- an address passed to a function whose source drops it before
   returning, inlined or not, does not count (`opt/tail-borrow.cpp`: a static or
   C++ inline function that only loads and stores through it, hands it to such
   functions or `memcpy`'s bytes, or returns it to its caller's own such use;

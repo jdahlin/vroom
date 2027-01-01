@@ -138,6 +138,9 @@ struct VirbuildContext {
     common::vector<uint8_t> lowering_uses;
     /* x86-64: per instruction, X64VirContext's saves_registers and the calls that are jumps */
     common::vector<uint8_t> lowering_saves, lowering_jumps;
+    /* per block: its first instruction that may run with a slot's address known outside the function's own loads and
+       stores (virbuild_tail_call_reason); UINT32_MAX none */
+    common::vector<uint32_t> tail_calls_until;
     common::vector<bool> lowering_edge_written;
     common::vector<uint32_t> lowering_edge_labels, lowering_layout,
         lowering_labels;
@@ -642,8 +645,9 @@ void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
 /* callee (a symbol's address) returns twice: setjmp and the like */
 bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee);
-/* why no call of f may be a sibling call (NULL: those in tail position can); d: one byte per
-   instruction, 1 where the instruction is already known to be an address in the frame */
+/* why no call of f may be a sibling call (NULL: those in tail position can that no escape of an address in the frame
+   comes before, tail_calls_until); d: one byte per instruction, 1 where the instruction is already known to be an
+   address in the frame */
 const char *virbuild_tail_call_reason(CodegenContext *e,
                                             const vir::Function *f, uint8_t *d);
 /* the call at i, in block b, is followed only by the return of its result (ret32: of a 32-bit

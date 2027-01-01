@@ -21,7 +21,7 @@ This matters most when a function calls itself. Each ordinary call takes more of
 
 ## When the call stays
 
-`v++` keeps an ordinary call when the function isn't quite finished. That's the case if a destructor still has to run, or if you pass the address of a local variable. It also happens when the arguments need more space on the stack than the caller has.
+`v++` keeps an ordinary call when the function isn't quite finished. That's the case if a destructor still has to run, or if another function may already have the address of a local variable. It also happens when the arguments need more space on the stack than the caller has.
 
 ## Turn it off
 
