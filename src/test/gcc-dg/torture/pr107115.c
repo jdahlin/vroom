@@ -1,4 +1,3 @@
-/*% xfail when=arch:x86_64+opt:1,2 stage=signal bug=#2057 */
 /* { dg-do run } */
 /* PR/107115 */
 /* { dg-additional-options "-fno-schedule-insns -fno-schedule-insns2" } */

@@ -3432,3 +3432,19 @@ Template:
   entry above, seen to fail without it.
 - **Class**: new: the floating-point environment as an input and output nobody names.
 - **Structure**: none known.
+
+### 2027-01-01 A store that only changes the type of its bytes is dropped
+- **Symptom**: memory written as `long`, then as `long long`, read back and stored as
+  `long`, reads the first value; x86-64 and arm64, `-O1` and up (#2057).  clang 23 and, from
+  `-O2`, GCC 15 get it wrong too.
+- **Reduced**: `gcc-dg/torture/pr107115.c`.
+- **Root cause**: simplify removes a store of the value a load read from the same bytes.
+  It changes no byte, but it gives them the type of its alias tag: without it the last load
+  is forwarded from the first store, across one whose tag says it writes something else.
+- **Why nothing caught it**: `vir-equiv` interprets memory as bytes, without tags; GCC's
+  test found it, and was marked.
+- **Fix and test**: `store_is_of_loaded` (`simplify/load-forwarding.cpp`) asks for equal
+  tags; `vcc/alias-retyped-store.c`, seen to fail without it, and GCC's test without its mark.
+- **Class**: new: a write judged by its bytes alone.
+- **Structure**: the interpreter keeps the tag of each byte's last store, and a load of
+  another nonzero tag is an error of the pass before.

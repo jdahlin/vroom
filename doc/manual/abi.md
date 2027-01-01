@@ -119,5 +119,6 @@ Two files can disagree even with the same ABI, if the options differ:
 
 * `-fshort-enums`, `-fpack-struct`, and other options for [type layout](options/type-layout.md) change the size of types.
 * `-mavx` changes how [vectors](extensions/vectors.md) of 32 bytes are passed. `v++` warns about it with [`-Wpsabi`](warnings.md).
+* `_Atomic` structures in a function with [Microsoft's calling convention](extensions/attributes.md) are passed as the same structure without `_Atomic`, as GCC does. clang splits them into their members, so such a function can't be called between the two.
 * The C++ library has to be the same. libc++ and libstdc++ have different classes for `std::string`.
 * `_GLIBCXX_USE_CXX11_ABI` and `_GLIBCXX_DEBUG` change the types in libstdc++.
