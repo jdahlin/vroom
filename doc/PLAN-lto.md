@@ -111,261 +111,64 @@ without its tests, configure among it, at `-j 6`, measured once on 2026-12-30, a
 nothing that is above the noise for 12%.  Furthest behind clang without it: `telco` (1.27), `unpack_sequence` (1.22),
 `scimark_sparse_mat_mult` (1.16), `scimark_fft` (1.15); ahead: `regex_effbot` (0.78), `nbody` (0.89), `xml_etree_generate` (0.91).
 
-The interpreter's loop by itself, user cycles of six small programs, the mean of 8 code layouts each, the builds in turn: v++ takes
-2% fewer than before `unlikely-arms` counted references and the allocator moved registers in front of a branch, and gcc 6% fewer
-than that (from 1.5% more in `lst` to 11% fewer in `co`).  The way for an object that is freed is behind the function's code now, as gcc
-has it; what gcc still does better is moving fewer registers and jumping less over short tests.  The 37 programs after that change:
-1.033, gcc 0.950, on a loaded machine: no difference that this measurement can show.
+The interpreter by itself, six small programs without `-flto`, `-O3`, against main of 2026-12-31 and gcc 15.  Instructions and taken
+branches are exact to 0.1% (`js`: 0.5%); cycles are not given, since one build is off by up to 8% with where its code lies.
 
-Then the functions around the loop, where most of what was left to gcc is: a call that rarely runs saves its registers itself
-(`_PyObject_Malloc` and `_PyObject_Free` push nothing on their usual way), a jump to another function needs no frame, a pointer that one
-way read through is not tested on it, and bit-fields set one after another are one store (`PyUnicode_New`).  Instructions of the same six
-programs, against gcc: 1.3% more (3.1% before); against clang: 0.6% more (2.4% before).
-
-| | `js` | `nb` | `ob` | `co` | `cp` | `lst` |
+| | `nb` | `ob` | `cp` | `js` | `co` | `lst` |
 |---|---|---|---|---|---|---|
-| v++ before | 1528 M | 1883 M | 2173 M | 1469 M | 1689 M | 2853 M |
-| v++ | 1492 M | 1878 M | 2123 M | 1427 M | 1663 M | 2811 M |
-| clang 23 | 1460 M | 1856 M | 2150 M | 1432 M | 1613 M | 2851 M |
-| gcc 15 | 1411 M | 1808 M | 2176 M | 1429 M | 1624 M | 2847 M |
+| main, M instructions | 1956 | 2243 | 1732 | 1549 | 1501 | 2965 |
+| v++ | 1810 | 2106 | 1627 | 1464 | 1405 | 2752 |
+| gcc 15 | 1809 | 2178 | 1627 | 1404 | 1429 | 2847 |
+| main, M taken branches | 237 | 257 | 204 | 216 | 139 | 353 |
+| v++ | 187 | 211 | 164 | 175 | 118 | 294 |
+| gcc 15 | 197 | 221 | 164 | 170 | 127 | 306 |
 
-Cycles moved less: 1% fewer over the 8 layouts, where clang takes 1% and gcc 5% fewer than v++ now does.  The 37 programs are not measured again.
+What each piece is worth, by leaving it out (instructions of the six; SQLite's speedtest1, zlib's compression at `-6` and decompression):
 
-Then branches: a choice between two constants one apart, or 0 and a power of two, is computed (`if-conversion`), and branches are guessed
-(`vir/branch-prediction.cpp`), so that what seldom runs stands last (`-freorder-blocks`).  The same programs, millions of
-instructions, of taken branches and of user cycles; cycles are the mean of 8 layouts, the best of 4 or 5 runs in each, two builds in turn:
-
-| | `js` | `nb` | `ob` | `co` | `cp` | `lst` |
-|---|---|---|---|---|---|---|
-| v++, instructions | 1490 | 1878 | 2127 | 1423 | 1664 | 2799 |
-| gcc 15, instructions | 1402 | 1808 | 2176 | 1429 | 1625 | 2847 |
-| v++ before, taken | 203 | 237 | 228 | 127 | 189 | 327 |
-| v++, taken | 191 | 212 | 221 | 126 | 179 | 302 |
-| gcc 15, taken | 170 | 196 | 222 | 126 | 163 | 306 |
-| v++, cycles against before | -2.9% | -2.3% | -0.4% | -1.6% | -3.8% | -3.9% |
-| gcc 15, cycles against v++ | -3.9% | -3.6% | +0.6% | -7.9% | -3.4% | +0.5% |
-
-In the mean v++ takes 2.5% fewer cycles than before and gcc 3.0% fewer than v++ (standard errors 0.5 to 2% for a program).  Text and
-read-only data: 5.30 MB, and 6.82 MB with `-flto`.  CPython's own tests pass with and without `-flto` (48,281 run).
-The 37 programs are not measured again.  Built, measured and left out, each for more cycles:
-
-- Moving the seldom blocks that stand behind a return as well: `ob` +3%.
-- Aligning only the heads of true loops: `ob` +3%.  Aligning places that are jumped back to helps too.
-- Letting a call on less than half of the ways save its registers itself, not only one in a cold block: 0.1 to 0.5% fewer
-  instructions in four of the six programs (0.7% more in `js`), but no fewer cycles (0.3% more in the mean, standard error 0.2%,
-  measured as below) and 0.5% more text.
-
-How to measure: 24 layouts, and a fresh copy of the binary for every run.  8 layouts do not show 1 to 2% in one program, and the
-physical pages a file's cache happens to have are worth up to 40% for as long as it stays there (23 times the misses in the
-instruction cache; copies of the same file have none of it).  The tables above are from before that was known.
-
-Then what gcc inlines and v++ did not, in user cycles, the standard errors 0.2% for a mean and 0.3 to 0.5% for a program (`co` 1.1%):
-
-- A function passed to an inlined one is inlined there as well (`_PyFloat_ExactDealloc`, given to `_Py_DECREF_SPECIALIZED`): 1.0%
-  fewer in the mean, up to 1.3% fewer instructions, 0.1% more text.
-- At `-O3`, a call that takes 15% of the time of its caller and callee together, a wrapper's, up to the size of one in a loop of a
-  loop: 1.0% more text (5.36 MB) and, measured as below, 0.75% fewer cycles (standard error 0.22): `nb` -1.2%, `ob` -0.8%,
-  `cp` -0.6%, `js` -0.5%, `co` -0.5%, `lst` -0.9%, of which `nb` and `lst` are certain by themselves.
-  `nb` makes 32.0 million calls (38.2 before both, gcc 31.9), `cp` 23.8 (gcc 24.7).  Stockfish: 0.7% fewer, its text the same.
-
-gcc's 7.9% in `co` is mostly not better code: both run as many instructions, and the difference is indirect jumps guessed wrong,
-which changes with the layout.
-
-Left in `js` (31.3 million calls, gcc 27.5): `encoder_listencode_list` and `_dict`, which call each other in a circle, are not
-inlined into `encoder_listencode_obj`, `_PyDict_Next` is not inlined into `PyDict_Next`, and `new_keys_object` runs 90 instructions where gcc has 55.
-
-The timing method since: 24 links, each with **every function** in another random place (`-ffunction-sections`, lld's
-`--shuffle-sections`), the least of 3 runs, each of a fresh copy of the binary (the physical pages that the file cache has for a
-file are worth up to 40% for as long as they stay).  Before, only the object files were shuffled, and the order of the functions
-inside each stayed: an accident of that order was in all 24.  It made the rule above look 1.9% worse in `js`, with the same
-instructions, branches and wrong guesses, but the decoder waiting for code; in random order that is gone.  It also
-made gcc look 3.5% ahead of v++; it is 2.0%.  The numbers further up are from the older ways.
-
-The interpreter whose instructions are functions that jump to each other (`cpython[tail-calls]`, `--with-tail-call-interp`), which
-needs `preserve_none` and `musttail`, and gcc; user cycles against v++'s ordinary loop (standard errors 0.3% for a mean, 0.3 to 1.2% for a program):
-
-| | `nb` | `ob` | `cp` | `js` | `co` | `lst` | mean |
-|---|---|---|---|---|---|---|---|
-| v++, tail calls | +2.3% | +2.7% | +3.5% | +1.9% | +9.2% | +3.3% | +3.8% |
-| gcc 15, ordinary loop | -2.5% | -0.3% | -2.8% | -4.3% | -1.8% | -0.2% | -2.0% |
-
-It is no gain with v++, so the port does not use it unless asked: 0.3 to 5% more instructions (`nb` 1920 M, 1853 M in the loop) and
-0.4% more text.  gcc 15 has no `preserve_none` for x86-64.
-
-2026-12-31, the ordinary loop with main merged, `place-blocks`, loop ranges that nest, comparisons that follow from others
-(`thread-branches`); user cycles against v++ before all of these, 24 random orders (standard errors 0.2% for a mean, 0.3 to 0.7% for
-a program):
-
-| | `nb` | `ob` | `cp` | `js` | `co` | `lst` | mean |
-|---|---|---|---|---|---|---|---|
-| v++ now | -5.0% | -1.7% | -1.0% | +0.1% | -1.3% | +0.9% | -1.4% |
-| gcc 15 | -2.6% | -0.3% | -3.4% | -4.0% | -1.4% | -0.2% | -2.0% |
-
-gcc is 0.6% ahead in the mean.  How much of it is main's is not measured.  The dictionary lookup lost 7 of 27 stores to the stack,
-which `js` does not show in cycles: 0.6% fewer instructions and 2.6% fewer stores, still 5% and 11% more than gcc's.  `lst` made 0.9%
-more branches than before: `thread-branches` split the interval tests of `PyLong_FromLong`.  With that mended it runs 0.6% fewer instructions
-(a round 1828, 1840 before), but its cycles stay (+0.6%, standard error 0.35%); the mean is -1.8%, gcc's -2.4% in the same run.  Left in the lookup: the key is reloaded from the stack each probe, because registers go to values
-that live across the comparison call, which gcc takes to be unlikely.
-
-Where the cycles go, by hardware counters (Zen 5, 8 dispatch slots a cycle; 24 random orders, one run each):
-
-| | `js` v++, gcc | `cp` v++, gcc | `nb` v++, gcc | `ob` v++, gcc | `co` v++, gcc | `lst` v++, gcc |
-|---|---|---|---|---|---|---|
-| slots without instructions to run (front end) | 44%, 41% | 50%, 48% | 17%, 22% | 12%, 9% | 14%, 16% | 11%, 9% |
-| slots waiting for data or units (back end) | 5%, 7% | 6%, 6% | 29%, 22% | 25%, 25% | 27%, 20% | 28%, 24% |
-| wrong guesses, M | 1.38, 1.35 | 0.62, 0.62 | 0.66, 1.28 | 0.35, 0.40 | 1.12, 1.25 | 0.35, 0.35 |
-| taken branches, M | 184, 170 | 172, 164 | 193, 197 | 218, 222 | 122, 127 | 300, 306 |
-| loads fed by a store under way, M | 123, 109 | 103, 108 | 216, 188 | 169, 182 | 104, 100 | 250, 224 |
-
-`js` and `cp`, where gcc leads most, wait for code.  In `js` the front end costs v++ 20 M cycles more than gcc and the back end 6 M fewer; the gap
-is 16 M.  It is not the caches of data, wrong guesses or the amount of hot code (90% of the samples are in 30 KB with both, of a 32 KB
-instruction cache): v++ has 8% (`js`) and 5% (`cp`) more taken branches.  The other four wait for the back end, `lst` and `nb` with more loads fed by stores.
-
-Which jumps those are, from the processor's branch records (samples per function are not to be trusted here: they blamed
-`py_encode_basestring_ascii`, which has half of gcc's jumps with v++): the conditional ones, where the way mostly taken stands behind the other.
-A better order would save 52 M of them in `js` (gcc's 36 M) and 55 M in `cp` (48 M).  One cause was not the guesses: code that needs
-no frame was put in front of the prologue whatever the layout said, so each early return stood in the usual way.  It now stays where the
-layout has it (x86-64), and a way that only returns a constant is guessed to be the rarer one.  Taken branches, M, and cycles against the
-build before `place-blocks` (24 random orders, 3 runs each, machine not idle):
-
-| | before | now | gcc |
+| | CPython | SQLite | zlib |
 |---|---|---|---|
-| `js`, taken branches | 183.8 | 181.5 | 170.0 |
-| `cp`, taken branches | 172.1 | 171.3 | 164.3 |
-| `js`, cycles (standard error 0.6 to 0.8%) | -0.8% | -1.4% | -4.4% |
-| `cp`, cycles (0.4%) | -0.1% | -0.4% | -2.9% |
-| mean of the six (0.2%) | -1.6% | -1.7% | -2.0% |
+| `place-blocks` | 0.7 to 11% | 9% | 0 |
+| a join has its values where its usual way in has them | | | 22% at `-6` |
+| a loop keeps in registers what its usual rounds read | 0 | 0 | 7% |
+| a constant is made where it is written over | 0.1 to 0.4% | 0 | 5% decompressing |
+| a call that is a jump needs no frame | 0.3 to 2% | 0.2% | 0 |
+| a function passed to an inlined one is inlined | 0 to 2% | 0 | 0 |
+| a frame's address that is only compared needs no `rbp` | 0.4 to 1.5% | 0 | 0 |
+| the last jump to a dispatch gives its register up (`vir_is_jump_target`) | 0.2 to 2% | 0 | 0 |
+| `-O3` inlines where the call is much of the time | 0 to 1%, and 0.75% of the cycles (Stockfish 0.7%) | not at `-O2` | not at `-O2` |
 
-So a sixth of the gap in `js` is closed and the change in cycles is within the error.  What is left in `js` is mostly in `long_to_decimal_string_internal`,
-`_copy_characters` and `_Py_dict_lookup`; in `cp` in the evaluation loop, `_Py_Dealloc` and the frame functions.  arm64 still puts every block without a frame in front.
+And in taken branches: seldom code last 4 to 11% (SQLite 5%, zlib 28%), moves of one way in front of the branch 1 to 4%, the usual return's own
+epilogue 1 to 4% (SQLite 1.6%) for 2% more text, `dispatch-copies` 3% in three of the six.
 
-(All the v++ layouts of that table loaded the newest build's extension modules, `_json` among them: `js` there shows only what changed in the
-interpreter itself.  Later layouts have modules of their own.)
+On 2027-01-01 what was worth less than it cost in code went again, in two rounds.  Nothing in SQLite or zlib, and in CPython:
 
-Next to it, by function against gcc: more than half of what was left of `js` was the encoder in `_json` (24.8 M taken branches, gcc 18.1 M).  A value's reload or move on one
-way out of a branch stood behind the function's end, two jumps for one instruction, in `encoder_listencode_list` in each round.  It stands
-behind the branch now where that costs the other way nothing, and on the way back to a loop's top.  `js`: 181.0 to 179.6 M; `cp` the same (171.6); cycles of the six
--0.2% (standard error 0.17%), none slower beyond the error.  In that run gcc is 0.2% ahead of the build without this (0.20%): the two are level, with `nb` 3% for
-v++ and `js` and `cp` 3% and 2% for gcc.
+- nothing: `field-masks`, `split-conditions`, two constants chosen by a bit in `if-conversion`, stores to the same base in `overwritten-stores`,
+  the field behind an indexed address in `address-offsets`, a shifted index in `increment-sink`, loops told from edges that only go back in the array,
+  a tail call in front of what lets a local's address out, a guess for two small fields and for a constant returned;
+- 0.1 to 0.5%: calls in cold blocks that save registers themselves (the largest: a second kind of frame, the unwind rows, debug values and the
+  allocator's checker knew of it), `unlikely-arms`, a pointer known not to be null where one way accessed it, a symbol's address with a bit set,
+  moves behind a branch, early returns behind the code with the frame.
 
-Then the tail calls, by function against gcc (which calls end in a jump): one address in the frame that got out anywhere, or one
-`__builtin_frame_address(0)`, made every call of its function a call.  `encoder_listencode_obj` asks how deep the stack is before it goes into a list or
-a dictionary, and returned through itself from each integer and string.  Only the calls behind such an escape are kept from it now: 176 more tail
-calls in the interpreter (3390, gcc 3367), and `js` 180.4 to 178.0 M taken branches (16 runs, standard error 0.2 M; gcc 170.6) with 0.6% fewer instructions.
-The cycles of the six: +0.25% (0.20%), within the error, and four of the six run the same instructions as before.
+- up to 1.3%, 0.5% in the mean: loop ranges that overlap nest and are not merged to one (`vir/loops.cpp`).  A function with many cleanups has
+  hundreds of them, each in the one before, and compiled in quadratic time (`sema-growth`, `member-cleanups`).
 
-What gcc still has there: a copy of `_copy_characters` for the callers that do not check, which returns nothing and so ends in a jump to `memcpy` (1.2% of `js`'s
-taken branches); and `unicode_dealloc`'s last call (0.3%), which comes behind the scope of the variable whose address got out.  VIR has no end of a
-variable's scope.
+Together they cost 1.6% more instructions in the six programs.  The end of a loop's round copied to both arms went too: it had mended `unpack_sequence`, which was
+12% slower than with main, and the other cuts took most of that back: 3 to 10% more cycles than main in a loop of unpacking alone, 2% fewer instructions.
 
-Then the returns: 5.0% of `js`'s taken branches (gcc 0.3%) were jumps to the one place that takes the frame back.  A return on the usual way does that
-itself now, where it is `pop`s alone: `js` 177.7 to 171.0 M, `cp` 171.7 to 164.2 M, both with the next paragraph's, which is as many as gcc's (170.6 and
-164.1).  It costs 29 KB of `.text` (0.9%) and 78 KB of unwind tables (21%); `-O1`, `-Os` and `-Oz` keep the jump.
+37 programs of pyperformance, four rounds of random function orders, before all of these went: v++ 8.6% (standard error 0.6%) faster than main of
+2026-12-31, gcc 9.4% (0.5%).
 
-By itself that made `co` 8% slower, and the cause was no return: 27 of 60 random placements of the evaluation loop's blocks, with no other change, had twice
-the wrong guesses of where a computed `goto` leads (0.67 instead of 0.29 M in recursive coroutines, 0.50 instead of 0.34 in recursive functions).
-57 of the 60 are told apart by one address bit: whether the two ways of `POP_JUMP_IF_TRUE` met in the same 64 bytes as the jump they shared.  Each has a
-jump of its own now (`tail-duplication`, 4 KB in the loop), and `co` has 0.42 M in all of 24 layouts (gcc 0.43 to 0.70, mean 0.54).  The loop built by gcc and
-by clang into the same program, over 12 such placements, before the pass: 0.31 and 0.55 M in recursive coroutines, 0.48 for v++ and 0.31 with the copies made by hand.
+How to measure cycles: 24 links, each with every function in another random place (`-ffunction-sections`, lld's `--shuffle-sections`), the least of 3 runs, each of
+a fresh copy of the binary: the physical pages that the file cache has for a file are worth up to 40% for as long as they stay.  An order of the
+functions leaves the evaluation loop as it is, which is luck of its own.
 
-Cycles against the build before the two, 24 layouts, three rounds (standard error in brackets):
+Where the cycles go, by hardware counters (Zen 5): `js` and `cp` wait for code (41 to 50% of the dispatch slots, as with gcc), the other four for data and units.
 
-| | `tail-duplication` | and the returns | gcc |
-|---|---|---|---|
-| `nb` | -0.4% (0.3) | -0.4% (0.3) | +2.6% (0.3) |
-| `ob` | -0.6% (0.5) | -0.3% (0.5) | +2.1% (0.5) |
-| `cp` | -1.6% (0.4) | -1.6% (0.4) | -3.0% (0.4) |
-| `js` | -0.2% (0.8) | -3.4% (0.7) | -3.4% (0.8) |
-| `co` | -1.4% (1.6) | -1.9% (1.6) | -1.7% (2.0) |
-| `lst` | +1.1% (0.6) | +1.3% (0.4) | -0.3% (0.6) |
-| mean | -0.5% (0.3) | -1.1% (0.3) | -0.6% (0.4) |
+The interpreter whose instructions are functions that jump to each other (`cpython[tail-calls]`, which needs `preserve_none` and `musttail`) takes 3.8%
+more cycles with v++ than the ordinary loop, so the port does not use it unless asked.
 
-The random functions (`vir-random`) have a small interpreter now, and VIR's own interpreter follows a computed `goto` of C: neither could show what a
-pass does to one before.
-
-Then the key of `_Py_dict_lookup`, which was read from the stack for each entry looked at.  Three causes:
-
-- Nothing was guessed of two unknown values compared for equality, so the full comparison, a call, was taken to run on most rounds and the loop
-  to need registers that a call keeps.  They are guessed to differ now, as GCC does.  GCC's rule in full made `long_dealloc`, `PyFloat_AsDouble` and `_copy_characters` jump
-  more (`lst` 289 to 300 M taken branches): a test for an object by its name (`Py_TYPE(x) == &PyLong_Type`) and one of two fields of a few bits say nothing here.
-- A value in its slot in front of a loop is loaded there when the loop has a register for it; the blocks around the rare call, where 16 values are live, said no.
-  Only blocks that run on a quarter of the rounds are asked now.
-- A join took the places of its values from the way in with the most of them in registers, however rare.  It takes them from the way that most of its runs come by.
-
-The probe has no access to the stack left, but that was worth little: lookups of integers in a dictionary take 0.3% fewer cycles where nothing is compared in full and
-2.6% where it is (12 layouts; gcc +4.7% and +5.5% for a miss and a hit by identity, -3.7% in full).  The six programs: -0.1% (0.18%), gcc +0.4% (0.21%) in the same run;
-`co` -1.0% and `lst` -0.9%, `nb` +0.5%, the others within the error.  zlib gains more, from the join in `longest_match`: compression at `-6` takes 10% fewer
-instructions, 30% fewer taken branches and 2.0% fewer cycles, 0.9% behind clang (3.0% before).
-
-Then `cp`, where gcc still led: by function, 6 of the 7 M cycles between the two were the evaluation loop's, and by bytecode (the line table, with `-g`, once a unit compiled
-with `-ffunction-sections` said where its code is) what makes or tests a bool: `CALL_TYPE_1`, `IS_OP`, `POP_JUMP_IF_FALSE`.  Two things:
-
-- gcc goes to another file's variable directly in a program that can be loaded anywhere; v++, as clang, through the offset table, which the linker makes an address of its own but
-  not one with an offset.  `-fdirect-access-external-data` (clang's option) is there now, and the `cpython` port asks for it; a build with LTO knows its variables anyway.
-- `&_Py_TrueStruct | 1`, which marks a reference that is not counted, is one address, `_Py_TrueStruct+1`, as the variable is aligned (x86-64).  gcc computes the `or`.
-
-Against the build before, 24 layouts, three rounds (standard error in brackets):
-
-| | v++ | gcc | instructions, M: before, now, gcc |
-|---|---|---|---|
-| `nb` | 0.0% (0.4) | +3.1% (0.3) | 1825, 1801, 1809 |
-| `ob` | -0.3% (0.6) | +2.3% (0.5) | 2081, 2063, 2178 |
-| `cp` | -1.0% (0.4) | -0.6% (0.3) | 1622, 1607, 1628 |
-| `js` | +0.1% (0.6) | -0.3% (0.7) | 1454, 1446, 1403 |
-| `co` | -0.9% (0.4) | -0.6% (0.5) | 1390, 1373, 1429 |
-| `lst` | -0.4% (0.6) | -0.3% (0.6) | 2779, 2744, 2847 |
-| mean | -0.4% (0.2) | +0.6% (0.2) | |
-
-`.text` is 50 KB smaller (0.9% of the program).  Only `js` still runs more instructions than gcc's, 3%.
-
-Then `js`, the one program with more instructions than gcc's (36 M of 1440).  No function of it was far behind, several were a little, by the same small things everywhere:
-`digits[n - 1]` of an object's array took an lea and an addition (`address-offsets`); `digits[n++] = x` a shift and a copy (`increment-sink`); and `(1 << n) - 1` a copy of the 1,
-because the register allocator counted a use that takes an immediate as one of the register, and kept a constant that an operation writes over for other paths.  Instructions, M:
-
-| | before | now | gcc |
-|---|---|---|---|
-| `nb` | 1801 | 1793 | 1809 |
-| `ob` | 2063 | 2059 | 2178 |
-| `cp` | 1609 | 1598 | 1628 |
-| `js` | 1440 | 1429 | 1405 |
-| `co` | 1373 | 1369 | 1429 |
-| `lst` | 2744 | 2741 | 2847 |
-| zlib -1 | 1531 | 1509 | |
-| zlib -6 | 4734 | 4715 | |
-| zlib -d | 451 | 431 | |
-
-The cycles did not follow: +0.2% (0.2) over 24 layouts of the functions.  `cp` was 0.6% (0.2) slower over 72, and -0.3% (0.3) over 40 random placements *within* the evaluation
-loop, which an order of the functions leaves as it is: luck of the placement, not the code.  Of the 25 M that `js` has left against gcc, some 6 are `PyUnicode_New`'s (gcc has a path of its own for
-ASCII, and writes the bit-fields of a new string with one store of a byte; v++ loads, masks and merges them).
-
-Three things of this branch went again on 2027-01-01, as each was worth less than it cost in code: `field-masks` (nothing, in any of the six), `split-conditions` (0.2% of
-the instructions; nothing in SQLite or zlib) and what one comparison says of another in `thread-branches` (0.0 to 0.2%).  `unlikely-arms` had two patterns of its own; it asks
-`vir/branch-prediction.cpp` now.  The instructions stay within 0.4%.
-
-37 programs of pyperformance, four rounds of random function orders, before those three went: v++ is 8.6% (standard error 0.6%) faster than main of 2026-12-31, and gcc 9.4% (0.5%), so
-gcc is still 0.9% ahead there.  `unpack_sequence` was 12% slower than with main, in every round: an object that is never freed has a negative count, which is guessed to be seldom, so that arm stood behind the loop,
-and each small integer unpacked took two jumps more.  `tail-duplication` (`dispatch-copies` before) gives such an arm its own end of the round, as gcc does.  A loop of that alone, 1 M rounds, M:
-
-| | instructions | jumps taken | cycles |
-|---|---|---|---|
-| main, a list | 2547 | 328 | 491 |
-| before | 2512 | 353 | 570 |
-| now | 2432 | 273 | 478 |
-| gcc | 2670 | 250 | 541 |
-
-The code grows by 0.2% (CPython), 0.4% (SQLite) and 0.2% (zlib), which run as before.
-
-With main of 2027-01-01 merged and the branch reviewed: the same instructions and cycles (-0.0%, standard error 0.2%, 24 layouts, two rounds), and gcc takes 0.8% (0.2%) more
-cycles in the same run: 4.4% and 3.4% more in `nb` and `ob`, 1.6% (0.8%) fewer in `js`, within about one standard error in the other three.
-
-Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
-
-Tried and left out:
-
-- `unlikely-arms` knows a count that reached zero by `v - 1 == 0`, and simplification has made `v == 1` of 10,000 of them.  Knowing that form too moves
-  each `_Py_Dealloc` call out of the way, and makes `nb` 5.4% slower and the mean 0.9% (0.19%); the last reference is probably released too often for that guess.
-- `thread-branches` stops before blocks that only pass a value on are joined, so `_Py_dict_lookup` tests a -1 for being negative.  Joining them between the rounds mends
-  that, 2.5 KB less code, but no fewer jumps in `js` and `cp` and 0.3% more instructions in `ob`.
+Tried and left out: aligning only the heads of true loops (`ob` +3%); moving the seldom blocks behind a return as well (`ob` +3%); joining blocks that
+only pass a value on between the rounds of `thread-branches` (no fewer jumps, 0.3% more instructions in `ob`).
 
 CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
 the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:

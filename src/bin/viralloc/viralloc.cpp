@@ -712,7 +712,7 @@ int main(int argc, char **argv)
             nbad++;
             continue;
         }
-        if (!vir::block_ranges_build(&f, &lp)) {
+        if (!vir::loops_build(&f, &lp)) {
             common::buffer_format_append(&out, "@%s: no loops\n",
                                          vir::function_name(&u, &f));
             nbad++;
@@ -848,7 +848,7 @@ int main(int argc, char **argv)
                             err.data(), sizeof(err));
             for (uint32_t k = 0; k < rep; k++) {
                 t0 = port::clock_seconds();
-                vir::block_ranges_build(&f, &lp);
+                vir::loops_build(&f, &lp);
                 double t1 = port::clock_seconds();
 
                 vir::alloc(&f, &lp, &t.registers, &opt, &o);

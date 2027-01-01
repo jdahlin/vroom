@@ -1091,44 +1091,6 @@ static bool slot_index_fold(X64VirContext *context, uint32_t b, uint32_t v,
     return true;
 }
 
-/* the registers that live across call v below rsp in front of it (saves), or back behind it: the vector
-   registers first, whose place is aligned.  Where rsp is, only the printer knows */
-static void x64_vir_live_registers_save(X64VirContext *context, uint32_t v,
-                                        bool saves)
-{
-    CodegenContext *e = context->context;
-    const vir::AllocOut *o = context->allocation;
-    const vir::AllocKept *kept = std::lower_bound(
-        o->kept, o->kept + o->kept_count, v,
-        [](const vir::AllocKept &k, uint32_t call) { return k.call < call; });
-    const std::array<uint64_t, 2> live = kept->live;
-    const int64_t bytes =
-        8 * std::popcount(live[0]) + 16 * std::popcount(live[1]);
-    CodegenLvalue at = {.kind = CodegenLvalueRegister, .register_number = Rsp};
-
-    if (saves) {
-        Record *lower = x64_record_emit(e, X64OpAdjsp);
-        lower->immediate = -bytes;
-        lower->condition = X64AdjustSaves;
-    }
-    for (uint32_t c : {1u, 0u}) {
-        const int width = c ? 16 : 8;
-
-        for (uint64_t left = live[c]; left; left &= left - 1) {
-            const uint8_t r = vir::register_make(c, std::countr_zero(left));
-
-            x64_record_emit_memory(e, saves ? X64OpSt : X64OpLd, width,
-                                   x64_vir_register_number(r), &at, false);
-            at.offset += width;
-        }
-    }
-    if (!saves) {
-        Record *raise = x64_record_emit(e, X64OpAdjsp);
-        raise->immediate = bytes;
-        raise->condition = X64AdjustRestores;
-    }
-}
-
 void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                         const uint8_t *p, uint32_t n, uint8_t res)
 {
@@ -2383,10 +2345,6 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                      context->tail, b, v);
         if (total && (!musttail || stacked))
             x64_record_emit(e, X64OpAdjsp)->immediate = -total;
-        const bool saves =
-            !sibling && context->saves_registers && context->saves_registers[v];
-        if (saves)
-            x64_vir_live_registers_save(context, v, true);
         X64Arguments stored(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
             X64Argument argument = stored.next();
@@ -2619,11 +2577,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_eh_site_end(context, eh_site);
         if (total)
             x64_record_emit(e, X64OpAdjsp)->immediate = total;
-        if (saves)
-            x64_vir_live_registers_save(context, v, false);
         x64_vir_x87_result_move(context, i->b, false);
-        /* (what has_calls says is that the frame keeps rsp aligned for them) */
-        e->has_calls = e->has_calls || !saves;
+        e->has_calls = true;
         if (i->op == vir::Op::Invoke)
             x64_vir_invoke_finish(context, b, i, res, d);
         return;
@@ -2843,8 +2798,6 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_mov(e, d, a);
             return;
         }
-        if (d == a && x64::vir_extension_is_unread(context, b, v))
-            return;
         /* (a comparison's result is 0 or 1 in its whole register, setcc and movzbl: an
            unsigned extension of it is the value, !x's ext.1u before its xor) */
         if (!(i->flags & vir::VirInsnFlagMs) &&
@@ -4067,12 +4020,9 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         x64_vir_goto_emit(context, b, i->a);
         return;
     case vir::Op::Brif: {
-        const uint32_t next = x64_vir_block_next(context);
-        const std::array<uint32_t, 2> asked = {
-            x64_vir_edge_label(context, b, 0),
-            x64_vir_edge_label(context, b, 1)};
         uint32_t yes = x64_vir_edge_target(context, b, 0, i->b),
                  no = x64_vir_edge_target(context, b, 1, i->c), nt = i->c;
+        uint32_t next = x64_vir_block_next(context);
         uint8_t cc = 0;
         /* an equal or unequal float compare in front of this branch, its
            flags still live: jumps on the flags, not a boolean tested */
@@ -4094,7 +4044,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 bool unequal =
                     e->x64_context->records[context->fsetcc_record].condition ==
                     1;
-                uint32_t go = yes;
+                uint32_t go = yes, other = no;
                 uint32_t other_target = i->c;
 
                 memmove(&e->x64_context->records[context->fsetcc_record],
@@ -4109,6 +4059,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                 /* une: not equal or unordered goes to yes; oeq: those go to no */
                 if (!unequal) {
                     go = no;
+                    other = yes;
                     other_target = i->b;
                 }
                 Record *r1 = x64_record_emit(e, X64OpJcc);
@@ -4119,8 +4070,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
 
                 r2->condition = X64ConditionP;
                 r2->label = go;
-                const uint32_t way = other_target == i->c ? 1 : 0;
-                x64_vir_edge_go(context, b, way, other_target, asked[way]);
+                if (other ==
+                    x64_vir_block_label(context, context->chase[other_target]))
+                    x64_vir_goto_emit(context, b, other_target);
+                else
+                    x64_jump(e, other);
                 return;
             }
         }
@@ -4152,29 +4106,13 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             cc ^= 1;
             nt = i->b;
         }
-        /* a way with moves of its own is written here, not jumped to: on the way to the next block, where
-           neither way goes there, and back to a loop's top, for which what follows the loop gets the jump */
-        const uint32_t jumps_to = nt == i->c ? i->b : i->c;
-        if (yes != x64_vir_block_label(context, context->chase[jumps_to])) {
-            const uint32_t at = context->position[b];
-            const bool no_is_plain =
-                no == x64_vir_block_label(context, context->chase[nt]);
-            const bool no_is_next =
-                next != vir::BLOCK_NONE && no == context->label[next];
-            if (context->chase[jumps_to] == next ||
-                (no_is_plain && !no_is_next) ||
-                (no_is_plain &&
-                 context->position[context->chase[jumps_to]] <= at)) {
-                std::swap(yes, no);
-                cc ^= 1;
-                nt = jumps_to;
-            }
-        }
         Record *r = x64_record_emit(e, X64OpJcc);
         r->condition = cc;
         r->label = yes;
-        const uint32_t way = nt == i->c ? 1 : 0;
-        x64_vir_edge_go(context, b, way, nt, asked[way]);
+        if (no == x64_vir_block_label(context, context->chase[nt]))
+            x64_vir_goto_emit(context, b, nt);
+        else
+            x64_jump(e, no);
         return;
     }
     case vir::Op::Ret:

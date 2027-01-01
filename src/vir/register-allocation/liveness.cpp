@@ -147,20 +147,6 @@ void alloc_loop_depths(vir::Allocator *a)
     }
 }
 
-/* operand j of an instruction with constraint x is the integer constant v, and may be an immediate */
-static bool alloc_operand_is_immediate(const vir::Function *f,
-                                       const vir::RegisterConstraint &x,
-                                       uint32_t v, uint32_t j)
-{
-    if (!vir::alloc_value_is_constant(f, v) ||
-        f->insns[v].op != vir::Op::Iconst ||
-        (j < x.operand_count && x.operands[j] != vir::VirRegisterNone))
-        return false;
-    return (j < 32 && (x.mem >> j & 1)) ||
-           (j >= x.operand_count &&
-            (x.flags & vir::VirConstraintFlagRestMemory));
-}
-
 /* the registers of class c that an instruction with constraint x writes or wants an operand in */
 static uint64_t alloc_constraint_registers(const vir::RegisterConstraint &x,
                                            uint32_t c)
@@ -435,11 +421,6 @@ bool alloc_liveness_sweep(vir::Allocator *a)
             for (uint32_t j = n; j-- > 0;) {
                 uint32_t v = a->operands[j];
 
-                /* (an immediate: nothing to keep a register for, `(1 << n) - 1`) */
-                if (alloc_operand_is_immediate(f, fx, v, j)) {
-                    ax.stk[a->stack_count++] = ax.nu[v];
-                    continue;
-                }
                 if (!cold)
                     vir::alloc_use_count(a, v, b);
                 if (vir::alloc_value_is_constant(f, v)) {

@@ -8,8 +8,7 @@
  * indexed address, then a constant, then the access: arch/x64/vir/folds.cpp) and a shift, an lea and
  * a plain access of the first.  Every reader of the addition i is the index of a ptradd in i's
  * block, so i goes; each of them (an unrolled loop's second load and store, of one array or of two)
- * gets an indexed address of its own in front of it, where the lowering folds it.  A constant that is
- * added to p (the field, in `object->digits[n - 1]`) joins that displacement.  Only for x86-64,
+ * gets an indexed address of its own in front of it, where the lowering folds it.  Only for x86-64,
  * whose displacements reach +-2 GiB.
  */
 #include <algorithm>
@@ -87,16 +86,8 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
         ed.block_restart(b);
         for (uint32_t p = block.first; p < block.first + block.insn_count;
              p++) {
-            /* (p itself, or a constant added to it, which is then its one reader) */
-            vir::Insn in = f->insns[p];
-            int64_t field = 0;
-            if (in.op == vir::Op::Ptradd && in.a >= block.first &&
-                uses[in.a] == 1 && offset_constant(f, in.b, &field) &&
-                has_offset_index(f, in.a, block.first, &k) &&
-                !uses[f->insns[in.a].b] &&
-                k + field == static_cast<int32_t>(k + field))
-                in = f->insns[in.a];
-            else if (!has_offset_index(f, p, block.first, &k) || uses[in.b]) {
+            const vir::Insn in = f->insns[p];
+            if (!has_offset_index(f, p, block.first, &k) || uses[in.b]) {
                 ed.copy(p);
                 continue;
             }
@@ -106,20 +97,10 @@ bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
                                                          .a = in.a,
                                                          .b = sum.a},
                                                p);
-            uint32_t displacement = sum.b;
-            if (field) {
-                const auto bits = static_cast<uint64_t>(k + field);
-                displacement =
-                    ed.insert({.op = vir::Op::Iconst,
-                               .type = vir::Type::I64,
-                               .b = static_cast<uint32_t>(bits),
-                               .c = static_cast<uint32_t>(bits >> 32)},
-                              p);
-            }
             ed.replace(p, ed.insert(vir::Insn{.op = vir::Op::Ptradd,
                                               .type = vir::Type::Ptr,
                                               .a = indexed,
-                                              .b = displacement},
+                                              .b = sum.b},
                                     p));
         }
     }

@@ -62,21 +62,6 @@ static int alloc_choice_reuse(vir::Allocator *a, uint32_t v, uint32_t c,
     return found;
 }
 
-/* call i saves the registers itself: those that hold a value behind it, but for its result's */
-static void alloc_kept_note(vir::Allocator *a, uint32_t i, uint8_t result)
-{
-    AllocKept kept{.call = i, .live = {}};
-
-    for (uint32_t c = 0; c < 2; c++) {
-        kept.live[c] =
-            a->registers->alloc[c] & ~ax.fr[c] & ~a->registers->callee[c];
-        if (result != vir::VirRegisterNone &&
-            vir::register_class_of(result) == c)
-            kept.live[c] &= ~(1ull << vir::register_number(result));
-    }
-    ax.kept[a->out->kept_count++] = kept;
-}
-
 bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
 {
     vir::Function *f = a->function;
@@ -321,19 +306,6 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
                 (ax.dmark[v] == i || alloc_value_goes_back(a, v)))
                 vir::alloc_register_clear(a, ax.reg[v]);
         }
-        /* (around a call that saves the registers itself: a constant is made again instead) */
-        if (a->options && a->options->saves_registers &&
-            a->options->saves_registers[i])
-            for (uint32_t c = 0; c < 2; c++)
-                for (uint64_t m = a->registers->alloc[c] & ~ax.fr[c] &
-                                  ~a->registers->callee[c];
-                     m; m &= m - 1) {
-                    const uint32_t r =
-                        vir::register_make(c, vir::alloc_mask_lowest_bit(m));
-                    if (ax.regval[r] &&
-                        vir::alloc_value_is_constant(f, ax.regval[r]))
-                        vir::alloc_register_clear(a, r);
-                }
         /* 4: clobbers: live values leave the clobbered registers */
         vir::alloc_clobbers_apply(a, &fx, lock.data(), fixm.data(), i);
     }
@@ -483,9 +455,6 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
             }
         }
     }
-    if (a->options && a->options->saves_registers &&
-        a->options->saves_registers[i])
-        alloc_kept_note(a, i, fx.result);
     if (term) /* (an invoke with a result: its block's end, with the result in place) */
         vir::alloc_state_save(a, ax.end_off, ax.end_n, b);
     return true;

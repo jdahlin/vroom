@@ -266,21 +266,6 @@ static void alloc_check_clobbers_apply(vir::AllocChecker *c,
     }
 }
 
-/* behind call i, which saves registers itself, the caller-saved ones it does not save hold nothing */
-static void alloc_check_kept_apply(vir::AllocChecker *c, uint32_t i,
-                                   uint32_t *st)
-{
-    const vir::AllocKept *kept = vir::alloc_kept_find(c->out, i);
-
-    if (!kept)
-        return;
-    vir::RegisterConstraint lost = vir::fix_none();
-    for (size_t cl = 0; cl < 2; cl++)
-        lost.clobbered[cl] = c->registers->alloc[cl] &
-                             ~c->registers->callee[cl] & ~kept->live[cl];
-    alloc_check_clobbers_apply(c, &lost, st);
-}
-
 static bool alloc_check_move_apply(vir::AllocChecker *c, uint32_t *st,
                                    const vir::EdgeMove *m, uint32_t b)
 {
@@ -553,8 +538,6 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         if (in.op !=
             vir::Op::Landingpad) { /* (a pad's: at the block's entry) */
             vir::alloc_check_clobbers_apply(c, &fx, st);
-            if (in.op == vir::Op::Call && o->kept_count)
-                alloc_check_kept_apply(c, i, st);
             vir::alloc_check_results_define(c, i, st);
         }
         if (in.type != vir::Type::Void && in.type != vir::Type::Multi) {

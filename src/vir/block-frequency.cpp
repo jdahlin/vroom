@@ -48,7 +48,7 @@ class Walk
          const uint32_t *offsets, const uint32_t *successors,
          uint64_t *frequency, uint64_t *edges)
         : f(f), loops(loops), offsets(offsets), successors(successors),
-          frequency(frequency), edges(edges), vary(vir::returns_vary(f))
+          frequency(frequency), edges(edges)
     {
         scale.resize(loops.count);
     }
@@ -142,7 +142,7 @@ class Walk
     /* what of b's frequency goes to its first or second way, both as good for all that the loops say */
     uint64_t guessed(uint32_t b, uint32_t way) const
     {
-        const uint32_t first = vir::branch_chance(f, b, vary);
+        const uint32_t first = vir::branch_chance(f, b);
 
         const uint32_t chance = way ? vir::CHANCE_ONE - first : first;
 
@@ -160,7 +160,6 @@ class Walk
     const vir::Loops &loops;
     const uint32_t *offsets, *successors;
     uint64_t *frequency, *edges; /* edges: null when nobody asks */
-    const bool vary;             /* vir::returns_vary of f */
     common::Owned<common::vector<uint64_t>> scale;
 };
 

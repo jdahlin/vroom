@@ -1,4 +1,5 @@
-/* A constant argument that leaves little of the callee has it inlined, one that leaves most does not (as clang);
+/* A constant argument that leaves little of the callee has it inlined, one that leaves most does not at -O2
+   (asm-shape/inline-constant-leaves-most.c);
    ignored arguments, and nested once-only cost. */
 #define NI __attribute__((noinline))
 static unsigned long single_use(unsigned long x) {

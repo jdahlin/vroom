@@ -8,10 +8,9 @@
  *     store.4 p, 1
  *
  * What -O1 code of C globals looks like once the simplifier has forwarded the loads between the
- * two (Dhrystone's BoolGlob), and what bit-fields set one after another are, each a store of the whole word:
- * clang's instcombine and DSE drop the first.  Two addresses are compared by the value they are based on and the
- * constants added to it; a store to another address does not read, so it does not end the first one's chance,
- * nor does a load of other bytes behind the same value.
+ * two (Dhrystone's BoolGlob): clang's instcombine and DSE drop the first.  Only the address value
+ * itself counts (two instructions that compute the same address are one after value numbering);
+ * a store to another address does not read, so it does not end the first one's chance.
  *
  * A slot whose address goes nowhere is known by its bytes instead: a store there goes when a
  * later one covers it, and only a load of some of its bytes, or a call, ends its chance.
@@ -45,41 +44,12 @@ namespace
 
 constexpr uint32_t OVERWRITTEN_MAX = 32;
 
-/* width bytes at a value plus a constant */
-struct Bytes {
-    uint32_t base = 0, width = 0;
-    uint64_t offset = 0;
-
-    /* all of other's bytes are among these (addresses wrap, and so does the distance) */
-    bool covers(const Bytes &other) const
-    {
-        const uint64_t distance = other.offset - offset;
-
-        return base == other.base && other.width <= width &&
-               distance <= width - other.width;
-    }
-    bool is_beside(const Bytes &other) const
-    {
-        return base == other.base && other.offset - offset >= width &&
-               offset - other.offset >= other.width;
-    }
-};
-
-Bytes bytes_accessed(const vir::Function *f, const vir::Insn &in)
-{
-    Bytes bytes = {.width = vir::alias::access_bytes(f, &in)};
-
-    bytes.base = vir::alias::without_constants(f, in.a, &bytes.offset);
-    return bytes;
-}
-
 struct Pending {
-    uint32_t insn = 0;
-    Bytes at;
+    uint32_t insn, address, width;
     /* the bytes, of a slot whose address goes nowhere; size 0: any other address */
-    vir::alias::SlotRange range = {};
+    vir::alias::SlotRange range;
     /* the bytes of a slot, also of one whose address goes somewhere; size 0: of no slot */
-    vir::alias::SlotRange bytes = {};
+    vir::alias::SlotRange bytes;
 };
 
 /* the bytes in writes or reads of a private slot (escaped[] is slots_escaping's) */
@@ -96,9 +66,9 @@ vir::alias::SlotRange private_range(const vir::Function *f, const vir::Insn &in,
 }
 
 /* the stores to slots, and those to other addresses, that something may read: of the bytes in
-   range of a private slot, or of anything else when that is empty; not of the bytes beside `loaded`, where that is known */
+   range of a private slot, or of anything else when that is empty */
 uint32_t read(std::array<Pending, OVERWRITTEN_MAX> &pending, uint32_t count,
-              const vir::alias::SlotRange &range, const Bytes &loaded = {})
+              const vir::alias::SlotRange &range)
 {
     for (uint32_t j = 0; j < count; j++) {
         const vir::alias::SlotRange &held = pending[j].range;
@@ -107,8 +77,6 @@ uint32_t read(std::array<Pending, OVERWRITTEN_MAX> &pending, uint32_t count,
             continue;
         if (!held.size && range.size)
             continue; /* (and no other address reaches it) */
-        if (loaded.width && loaded.is_beside(pending[j].at))
-            continue;
         pending[j] = pending[--count];
         j--;
     }
@@ -169,7 +137,7 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
 
             if (in.op == vir::Op::Store) {
                 /* (bytes, a vector store's whole size: its width flag is one lane's) */
-                const Bytes at = bytes_accessed(f, in);
+                uint32_t width = vir::alias::access_bytes(f, &in);
 
                 if (in.flags & vir::VirInsnFlagVol) {
                     count = 0;
@@ -188,9 +156,10 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                 if (!vir::alias::slot_access(f, &in, &bytes))
                     bytes = {};
                 for (uint32_t j = 0; j < count; j++) {
-                    if (!at.covers(pending[j].at) &&
-                        (!bytes.size || !pending[j].bytes.size ||
-                         !vir::alias::covers(bytes, pending[j].bytes)))
+                    bool same =
+                        pending[j].address == in.a && pending[j].width <= width;
+                    if (!same && (!bytes.size || !pending[j].bytes.size ||
+                                  !vir::alias::covers(bytes, pending[j].bytes)))
                         continue;
                     f->insns[pending[j].insn] =
                         vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
@@ -199,16 +168,18 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
                     j--;
                 }
                 if (count < OVERWRITTEN_MAX)
-                    pending[count++] = {
-                        .insn = i, .at = at, .range = range, .bytes = bytes};
+                    pending[count++] = {.insn = i,
+                                        .address = in.a,
+                                        .width = width,
+                                        .range = range,
+                                        .bytes = bytes};
                 continue;
             }
             if (in.op == vir::Op::Load) {
                 /* a private slot is read by a load of its bytes alone */
                 if (in.flags & vir::VirInsnFlagVol)
                     count = 0;
-                count = read(pending, count, private_range(f, in, escaped),
-                             bytes_accessed(f, in));
+                count = read(pending, count, private_range(f, in, escaped));
                 continue;
             }
             int64_t length = 0;
@@ -226,12 +197,12 @@ bool overwritten_stores_run(vir::Function *f, vir::PassContext *ctx)
             if (zeroed.size) {
                 count = overwritten(f, pending, count, zeroed, &removed);
                 if (count < OVERWRITTEN_MAX)
-                    pending[count++] = {
-                        .insn = i,
-                        .at = {.base = in.a,
-                               .width = static_cast<uint32_t>(zeroed.size)},
-                        .range = zeroed,
-                        .bytes = zeroed};
+                    pending[count++] = {.insn = i,
+                                        .address = in.a,
+                                        .width =
+                                            static_cast<uint32_t>(zeroed.size),
+                                        .range = zeroed,
+                                        .bytes = zeroed};
                 continue;
             }
             uint32_t eff = vir::opcode_info(in.op).effects &

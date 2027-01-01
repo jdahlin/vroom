@@ -1,4 +1,4 @@
-; PASSES: canon,tail-duplication
+; PASSES: canon,dispatch-copies
 ; CHANGES: no
 ; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
 ; more than 24 instructions: the copy costs more than the goto gains

@@ -16,9 +16,8 @@
  *
  * Only add, sub and ptradd of a constant, and only within the block: the value moves later,
  * never past a use of itself, and has no effect.  Two refinements, both for the lowerings:
- *  - an address the next instruction alone reads (a ptradd, or the index * 2, 4 or 8 of one) stays
- *    in front of that reader, so the two remain neighbours and the lowering folds the address, which
- *    reads the base where the access is: `digits[n++] = x`;
+ *  - an address the next instruction alone reads (a ptradd) stays in front of that reader, so the
+ *    two remain neighbours and the lowering folds the address;
  *  - behind an integer compare of a (not volatile) load, which the sum would otherwise stand
  *    between: the lowering folds the load into the compare as its memory operand.
  * Several sums that move behind one instruction keep their order.  -fno-sink-increments leaves the
@@ -67,22 +66,6 @@ bool sink_increment_base(const vir::Function *f, uint32_t p, uint32_t *base)
         return false;
     *base = in->a;
     return true;
-}
-
-/* q is a part of an address that an access may have as its operand */
-bool sink_is_address(const vir::Function *f, uint32_t q)
-{
-    const vir::Insn &in = f->insns[q];
-
-    if (in.op == vir::Op::Ptradd)
-        return true;
-    if ((in.op != vir::Op::Mul && in.op != vir::Op::Shl) ||
-        in.type != vir::Type::I64 || in.b >= f->constant_count ||
-        f->insns[in.b].op != vir::Op::Iconst || f->insns[in.b].c)
-        return false;
-    const uint32_t k = f->insns[in.b].b;
-    return in.op == vir::Op::Shl ? k >= 1 && k <= 3
-                                 : k == 2 || k == 4 || k == 8;
 }
 
 /* q is an integer compare of a load (and not of the increment p), not volatile */
@@ -171,8 +154,8 @@ bool sink_block(vir::Function *f, uint32_t b, uint32_t *use, uint32_t *link)
         if (link[target] & SINK_MOVED)
             continue; /* the base's last use moved itself: a follower has none */
         /* an address the next instruction alone reads: behind that one */
-        while (at < n && sink_is_address(f, target) && use[target] &&
-               sink_first(use[target]) == at + 1 &&
+        while (at < n && f->insns[target].op == vir::Op::Ptradd &&
+               use[target] && sink_first(use[target]) == at + 1 &&
                sink_last(use[target]) == at + 1 &&
                !(link[s + at] & SINK_MOVED) &&
                !(read && first_read <= at + 1)) {

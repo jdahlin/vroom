@@ -1193,10 +1193,7 @@ uint32_t x64_vir_block_next(const X64VirContext *context)
     while (++p < nb && context->order[p] &&
            context->chase[context->order[p]] != context->order[p])
         ;
-    /* (code with the frame does not run on into code without) */
-    const uint32_t frameless = context->drv.frameless;
-    if (p >= nb || (p >= frameless &&
-                    context->position[context->block_current] < frameless))
+    if (p >= nb)
         return vir::BLOCK_NONE;
     /* (at the save point what is asked for of edge blocks comes first) */
     if (context->order[p] == context->save_point)
@@ -1225,31 +1222,6 @@ void x64_vir_goto_emit(X64VirContext *context, uint32_t b, uint32_t target)
     }
     if (t != next)
         x64_jump(context->context, x64_vir_block_label(context, t));
-}
-
-/* the label of the block with the moves of b's way k, 0 where nothing asked for one */
-uint32_t x64_vir_edge_label(const X64VirContext *context, uint32_t b,
-                            uint32_t k)
-{
-    const vir::AllocOut *o = context->allocation;
-    const uint32_t g = o->edge_indices[o->slot_offsets[b] + k];
-
-    return g == vir::BLOCK_NONE ? 0 : context->edge_labels[g];
-}
-
-/* the end of block b, its way k (to `target`): the edge's moves, if any, then the jump, none where the target comes
-   next.  `asked`: x64_vir_edge_label before this branch, which itself needs no block with the moves */
-void x64_vir_edge_go(X64VirContext *context, uint32_t b, uint32_t k,
-                     uint32_t target, uint32_t asked)
-{
-    const vir::AllocOut *o = context->allocation;
-    const uint32_t g = o->edge_indices[o->slot_offsets[b] + k];
-
-    if (g != vir::BLOCK_NONE && o->edge[g].count) {
-        context->edge_labels[g] = asked;
-        vx_edge_moves(context, g);
-    }
-    x64_vir_goto_emit(context, b, target);
 }
 } // namespace codegen
 

@@ -91,7 +91,6 @@ notre work @T@
 lowered wrapped layer1 layer2 constant0 constant1 general ignored0 ignored1
 notre constant0,wrapped @T@
 re layer1,layer2 @T@wrapped\b
-re constant1,general @T@specialize\b
 re ignored0,ignored1 @T@unused\b
 @ vir_inline_large.c
 lowered large reference

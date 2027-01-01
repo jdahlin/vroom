@@ -126,7 +126,7 @@ enum {
     X64OpTail, /* ref: terminal sibling-call marker, emitted after the epilogue */
     X64OpPush,
     X64OpPop,   /* r1 / r0 */
-    X64OpAdjsp, /* rsp += imm; cond an X64Adjust */
+    X64OpAdjsp, /* rsp += imm */
     X64OpCqo,   /* rdx = sign of rax (sz 4: cltd, 8: cqto) */
     X64OpIdiv,
     X64OpDiv,   /* rdx:rax / r1: rax quotient, rdx remainder */
@@ -191,7 +191,6 @@ enum {
     X64OpReturn, /* the epilogue and the return, in front of the cold blocks (else they are the end);
                    condition 1: the return alone, in front of the prologue */
     X64OpPrologue, /* the frame is made here, not at the entry (shrink-wrapping) */
-    X64OpFrameless, /* what follows runs without the frame, as what is in front of the X64OpPrologue */
     X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
                   X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
                   a mov r0, r2 in front, then r2 is r0).  Also X64OpFadd to X64OpFdiv; r1 rip
@@ -205,10 +204,6 @@ enum {
     X64OpStxi, /* [r1 + (r3 << sh) + off] = a 24-bit signed immediate (x64_indexed_store_immediate) */
     X64OpCount
 };
-
-/* X64OpAdjsp's condition: the two around a call that saves registers itself, which move rsp 8 more
-   where it is not aligned */
-enum { X64AdjustPlain, X64AdjustSaves, X64AdjustRestores };
 
 enum {
     X64X87Ldt,
@@ -275,7 +270,6 @@ struct X64LoweringContext {
         red_zone{}; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
     uint32_t return_label{}; /* the label of the epilogue */
     bool returns_in_body{};  /* it is at an X64OpReturn, not at the end */
-    bool frame_ends{}; /* there is an X64OpFrameless: the function does not end with the frame */
     bool
         stack_pointer_frame{}; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size{},

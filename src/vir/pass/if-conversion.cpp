@@ -23,9 +23,6 @@
  *
  * The last test of `p && q`, whose 0 the tests before it pass on too, is the value itself.
  *
- * A choice between two constants that are one apart, or 0 and a power of two, is no select but the condition's
- * bit moved to its place: `c ? 1 : 0`.
- *
  * A choice between x and -x by a bit is no select but the bit xor'ed into x's sign.
  *
  * A choice stays a branch when the next round's condition loads from where it leads (the larger
@@ -35,7 +32,6 @@
  * Two rounds on the editing layer (vir/edit.h): the conversions, then the trivial parameters
  * (vir::parameters_trivial_remove, pass/trivial-parameters.cpp).
  */
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <utility>
@@ -116,29 +112,6 @@ struct Pass {
                resolve(in.a) == resolve(x) &&
                vir::alias::signed_constant(f, in.b, &k) && k == 1;
     }
-
-    /* the choice of one of two constants is the condition's bit, moved up or added to the smaller one: they are one
-       apart, or the smaller one is 0 and the other a power of two */
-    static bool constants_are_bit(int64_t yes, int64_t no)
-    {
-        const int64_t less = std::min(yes, no);
-        const uint64_t apart = static_cast<uint64_t>(std::max(yes, no)) -
-                               static_cast<uint64_t>(less);
-
-        return less == static_cast<int32_t>(less) &&
-               (apart == 1 || (!less && std::has_single_bit(apart)));
-    }
-    uint32_t constant_insert(vir::Type type, int64_t k, uint32_t at) const
-    {
-        vir::Insn in = {
-            .op = vir::Op::Iconst, .type = type, .b = static_cast<uint32_t>(k)};
-
-        if (type == vir::Type::I64)
-            in.c = static_cast<uint32_t>(static_cast<uint64_t>(k) >> 32);
-        return ed->insert(in, at);
-    }
-    uint32_t constants_choose(uint32_t cond, bool cond_is_boolean, int64_t yes,
-                              int64_t no, vir::Type type, uint32_t at) const;
 
     /* a and b compute the same: the same pure expression, budget bounding the search */
     bool same_expression(uint32_t a, uint32_t b, uint32_t *budget) const
@@ -266,12 +239,7 @@ struct Pass {
             if (resolve(f->insns[q].a) == cond ||
                 resolve(f->insns[q].b) == cond)
                 return false;
-            /* (a compare is made in the whole register) */
-            if (op == vir::Op::Trunc ||
-                (op == vir::Op::Ext &&
-                 f->insns[resolve(f->insns[q].a)].op == vir::Op::Icmp))
-                continue;
-            if (++*n > 2)
+            if (op != vir::Op::Trunc && ++*n > 2)
                 return false;
         }
         return true;
@@ -640,8 +608,7 @@ static bool only_goes_on(const vir::Function *f, const Pass &pass, uint32_t a)
     return true;
 }
 
-/* The last test of `p && q` is its value: b's branch goes to a block that passes 1 on and to one that passes 0 (or two
-   other constants a bit apart), which the
+/* The last test of `p && q` is its value: b's branch goes to a block that passes 1 on and to one that passes 0, which the
    tests before it go to as well.  b passes the condition itself, or its opposite, and the shared block stays theirs */
 bool Pass::truth_convert(uint32_t b)
 {
@@ -660,7 +627,6 @@ bool Pass::truth_convert(uint32_t b)
     const uint32_t count = blocks[join].parameter_count;
     uint32_t chosen = NONE;
     int64_t one = 0, other = 0;
-    vir::Type type = vir::Type::I32;
     if (count > args.size())
         return false;
     for (uint32_t i = 0; i < count; i++) {
@@ -668,19 +634,18 @@ bool Pass::truth_convert(uint32_t b)
         const uint32_t against = resolve(br_argument(f, no_end, i));
         if (args[i] == against)
             continue;
-        type = f->insns[blocks[join].first + i].type;
         if (chosen != NONE ||
-            (type != vir::Type::I32 && type != vir::Type::I64) ||
+            f->insns[blocks[join].first + i].type != vir::Type::I32 ||
             !vir::alias::signed_constant(f, args[i], &one) ||
             !vir::alias::signed_constant(f, against, &other) ||
-            !constants_are_bit(one, other))
+            (one | other) != 1 || (one & other))
             return false;
         chosen = i;
     }
     if (chosen == NONE)
         return false;
     /* (before the edit: block_of does not know the copy) */
-    const bool cond_is_boolean = value_is_boolean(cond, 4);
+    const bool is_value = one && value_is_boolean(cond, 4);
     uint32_t begin = 0, end = 0;
     block_body(f, b, &begin, &end);
     inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
@@ -689,51 +654,24 @@ bool Pass::truth_convert(uint32_t b)
     for (uint32_t q = blocks[b].first; q < end; q++)
         if (resolve(q) == q)
             ed->copy(q);
-    args[chosen] =
-        constants_choose(resolve(cond), cond_is_boolean, one, other, type, t);
+    args[chosen] = resolve(cond);
+    if (!is_value) {
+        const uint32_t zero = ed->insert(
+            vir::Insn{.op = vir::Op::Iconst, .type = vir::Type::I32}, t);
+        args[chosen] =
+            ed->insert(vir::Insn{.op = vir::Op::Icmp,
+                                 .type = vir::Type::I32,
+                                 .flags = static_cast<uint16_t>(one != 0),
+                                 .a = resolve(cond),
+                                 .b = zero},
+                       t);
+    }
     ed->insert(vir::Insn{.op = vir::Op::Br,
                          .type = vir::Type::Void,
                          .a = join,
                          .c = vir::extra_add(f, args.data(), count)},
                t);
     return true;
-}
-
-uint32_t Pass::constants_choose(uint32_t cond, bool cond_is_boolean,
-                                int64_t yes, int64_t no, vir::Type type,
-                                uint32_t at) const
-{
-    const int64_t less = std::min(yes, no);
-    uint32_t v = cond;
-
-    if (!cond_is_boolean || yes < no)
-        v = ed->insert(vir::Insn{.op = vir::Op::Icmp,
-                                 .type = vir::Type::I32,
-                                 .flags = static_cast<uint16_t>(yes > no),
-                                 .a = cond,
-                                 .b = constant_insert(vir::Type::I32, 0, at)},
-                       at);
-    if (type == vir::Type::I64)
-        v = ed->insert(vir::Insn{.op = vir::Op::Ext,
-                                 .type = type,
-                                 .flags = 2, /* (from 32 bits) */
-                                 .a = v},
-                       at);
-    if (const int up = std::countr_zero(static_cast<uint64_t>(yes) -
-                                        static_cast<uint64_t>(no));
-        up)
-        v = ed->insert(vir::Insn{.op = vir::Op::Shl,
-                                 .type = type,
-                                 .a = v,
-                                 .b = constant_insert(type, up, at)},
-                       at);
-    if (less)
-        v = ed->insert(vir::Insn{.op = vir::Op::Add,
-                                 .type = type,
-                                 .a = v,
-                                 .b = constant_insert(type, less, at)},
-                       at);
-    return v;
 }
 
 bool Pass::convert(uint32_t b)
@@ -874,12 +812,24 @@ bool Pass::convert(uint32_t b)
         int64_t yes = 0, no = 0;
         uint32_t s = 0;
 
-        if ((ty == vir::Type::I32 || ty == vir::Type::I64) &&
-            f->insns[cond].type == vir::Type::I32 &&
+        /* a choice of 1 and 0 is the condition compared with zero (the condition itself when
+           it is 0 or 1), not a select */
+        if (ty == vir::Type::I32 && f->insns[cond].type == vir::Type::I32 &&
             vir::alias::signed_constant(f, tv[k], &yes) &&
-            vir::alias::signed_constant(f, fv[k], &no) &&
-            constants_are_bit(yes, no)) {
-            s = constants_choose(cond, cond_is_boolean, yes, no, ty, t);
+            vir::alias::signed_constant(f, fv[k], &no) && (yes | no) == 1 &&
+            !(yes & no)) {
+            if (yes && cond_is_boolean) {
+                args[sel[k]] = cond;
+                continue;
+            }
+            uint32_t zero = ed->insert(
+                vir::Insn{.op = vir::Op::Iconst, .type = vir::Type::I32}, t);
+            s = ed->insert(vir::Insn{.op = vir::Op::Icmp,
+                                     .type = vir::Type::I32,
+                                     .flags = static_cast<uint16_t>(yes != 0),
+                                     .a = cond,
+                                     .b = zero},
+                           t);
         } else if (cond_is_boolean && low_bit_changes(tv[k], fv[k])) {
             /* c ? x ^ 1 : x is x ^ c, and so with or (McGill/misr) */
             uint32_t bit = cond;

@@ -42,7 +42,7 @@ With `-fno-reorder-blocks`, the usual path has to jump over it:
 	retq
 ```
 
-`v++` also takes negative numbers and paths that return an error as unlikely. The same goes for a path that only returns a constant, such as `return 0`, in a function that works out its result elsewhere. If it guesses wrong, say what you know with `[[likely]]` or `[[unlikely]]`.
+`v++` also takes negative numbers and paths that return an error as unlikely. If it guesses wrong, say what you know with `[[likely]]` or `[[unlikely]]`.
 
 ## When to use it
 

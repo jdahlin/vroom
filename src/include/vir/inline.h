@@ -22,11 +22,9 @@ struct CallSite {
     bool cold = false;
     /* it runs sixty times and more for each call of f: in a loop of a loop */
     bool hot = false;
-    /* how often it runs for each call of f, in parts of BLOCK_FREQUENCY_ENTRY, and f's expected_time.  0: not known, nor
-       `block`, which it is in */
+    /* how often it runs for each call of f, in parts of BLOCK_FREQUENCY_ENTRY, and f's expected_time.  0: not known */
     uint64_t frequency = 0;
     uint64_t caller_time = 0;
-    uint32_t block = 0;
 };
 
 /* the source locations of a copy's instructions: a debugger shows the call as one the callee is in */
@@ -95,12 +93,6 @@ uint32_t inline_optimized_cost(const vir::Function *g,
 inline constexpr uint64_t TIME_ONE = 16;
 inline constexpr uint64_t CALL_TIME = 10 * TIME_ONE;
 uint64_t expected_time(const vir::Function *g, const uint64_t *frequency);
-
-/* a constant that the call at site passes decides a branch of g: the call takes one way, and g's expected_time is of all */
-bool site_decides_branch(const vir::Function *g, const vir::CallSite &site);
-/* what the caller does behind the call at site is to return, its result or nothing: the call is likely to be a jump.
-   For an estimate: the result may still go through a slot, and what else keeps the caller's frame is not asked */
-bool site_is_last(const vir::CallSite &site);
 
 /* f's `unwind`s are `resume`s: f is compiled now, and copied nowhere any more.  The selector's
    load goes with it */

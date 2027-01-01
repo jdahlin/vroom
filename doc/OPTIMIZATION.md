@@ -88,10 +88,10 @@ Most passes start here ("The passes" below).  Besides them:
   behind the last jump when nothing returns (`asm-shape/x64-tail-call-frame.cpp`).  A forwarding wrapper (`return f(args);` alone)
   jumps without a frame.  Any other call in tail position (`return f(...);`, or
   a `void` function's last call; direct or indirect, any arguments and results
-  in registers) jumps after the epilogue, when no address in the function's
-  frame got out before it (`&local`, a local array or vector not just indexed, a compound
-  literal, inline asm, `__builtin_frame_address`: on no way to the call; a VLA or `alloca`, `setjmp`,
-  a `try`: nowhere in the function; `asm-shape/x64-tail-call-before-escape.c`) -- an address passed to a function whose source drops it before
+  in registers) jumps after the epilogue, when the function takes no address in
+  its frame (`&local`, a local array or vector not just indexed, a compound
+  literal, inline asm, a VLA or `alloca`, `setjmp`, `__builtin_frame_address`,
+  a `try`) -- an address passed to a function whose source drops it before
   returning, inlined or not, does not count (`opt/tail-borrow.cpp`: a static or
   C++ inline function that only loads and stores through it, hands it to such
   functions or `memcpy`'s bytes, or returns it to its caller's own such use;
@@ -123,8 +123,7 @@ Most passes start here ("The passes" below).  Besides them:
   A callee too large as the front end built it is weighed as optimized
   (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
   in a loop of a loop or where the call takes 15% of the time that caller and callee take together, estimated by
-  `vir::expected_time`: a wrapper's call, as gcc's `inline-min-speedup`; not where a constant argument decides a branch of
-  the callee, whose time is then another, nor for a call that can be a jump), 65 for one written `inline` (not
+  `vir::expected_time`: a wrapper's call, as gcc's `inline-min-speedup`), 65 for one written `inline` (not
   for a member function defined in its class, a `constexpr` one or a template's
   instance that are not), 9 where the call is cold: in a block marked so, or
   one that runs on fewer than every fiftieth call of the caller by
@@ -188,9 +187,9 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic, or a load from a table of constants |
-| `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) by an earlier branch or by an access through the pointer it tests, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`), and two compares of an integer with constants that hold for one interval as one (`c >= '0' && c <= '9'`: `c - '0' < 10`) |
+| `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) or by an earlier branch, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`), and two compares of an integer with constants that hold for one interval as one (`c >= '0' && c <= '9'`: `c - '0' < 10`) |
 | `unread-stores` | `-O1` | a store to a frame slot whose bytes no path from it reads goes; slots of at most 64 bytes |
-| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; the last test of `p && q` is the value itself, no branch to a 1 and a 0; two constants one apart, or 0 and a power of two, are the condition shifted and added to; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
+| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; the last test of `p && q` is the value itself, no branch to a 1 and a 0; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a divisor that is a power of two on every way to it is a shift; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
@@ -206,11 +205,11 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `overwritten-stores` | `-O1` | a store another store covers before any read |
 | `const-calls` | `-O1` | calls of `floor`, `ceil`, `trunc` and of functions declared `const` with the same arguments are one; of a constant, they are its value; `pow(x, 1)`, `pow(x, 0)` and `pow(1, x)` need no call, nor does `pow(x, 2)` with `-fno-math-errno` (the call sets `errno` when the square overflows); `__builtin_powi` with a constant exponent is its multiplications, not at `-Oz` |
 | `factor-sums`, `simplify-factored`* | `-O1` | `a*x + b*x` |
-| `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), among them a variable's address and an offset, or a bit set that its alignment keeps 0, as one address, and `lane-moves` over the joins they make |
+| `x86-operators`, `lane-moves-joined`* | `-O1` | x86-64's own operator rules (`arch/x64/vir/operators.cpp`), and `lane-moves` over the joins they make |
 | `wasm-operators` | `-O1` | WebAssembly's own operator rules (`arch/wasm/vir/operators.cpp`): `extmul`, `andnot`, a splat of bytes |
 | `lane-division` | `-O1` | x86-64: 16-bit lanes divided by a constant as a product (the lowering has no other way) |
 | `integer-addresses` | `-O1` | an address computed as an integer (`*(int *)(tagged - 1 + 8)`) is a pointer and an offset, which every access then folds |
-| `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index, together with a field's place behind it (`x->digits[n - 1]`) |
+| `address-clone`, `row-offsets`, `address-offsets` | `-O1` | x86-64: accesses fold a shared address as their displacement, and the constant in front of or in an index |
 | `fused-chains` | `-O1` | x86-64 with FMA, on a CPU whose addition is faster than an fma (`fused_addend_waits`, `include/arch/x64/tuning.h`): a sum that a loop carries is a product and an addition again |
 | `multiply-steps` | `-O1`, not `-Oz` | x86-64: a product by a constant that two of `lea`, `shl`, `add` and `sub` make (24, 45, 31, 33) is those |
 | `carry-placement` | `-O1` | a carry or borrow test right behind its addition, whose flags the lowering reads |
@@ -262,8 +261,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `early-returns` | `-O1` | a jump to a block that only returns the value passed to it is a return: a way that is done at once then needs no frame, which is made where the work begins |
-| `unlikely-arms` | `-O1` | of two ways that meet again, one that is taken at most 1 time in 10 by the guesses of `vir/branch-prediction.cpp` (a count in memory has just reached zero) is marked `cold`: the usual one needs no jump over it |
-| `tail-duplication` | `-O2`, not for size | a short block that several ways reach is copied for each that jumps to it: the processor guesses where a `goto` leads from the jumps in front of it, and one that stands for both outcomes of a test was wrong twice as often in half of the code's possible positions.  The same for the end of a short loop's round: an arm that stands behind the loop takes one jump, not two |
+| `dispatch-copies` | `-O2`, not for size | a short block that several ways reach and that ends in a computed `goto` is copied for each that jumps to it: the processor guesses where a `goto` leads from the jumps in front of it, and one that stands for both outcomes of a test was wrong twice as often in half of the code's possible positions |
 | `place-blocks` | `-O1` | a block that an edit put behind all others goes to where it runs: the allocator goes through the blocks in order and takes an edge back for a loop's |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
@@ -363,8 +361,8 @@ up.  An option overrides the level whatever their order.
 | Option | From | What it does |
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
-| `-freorder-blocks` | `-O1` | what a branch seldom goes to stands behind the other blocks, and the function's return in front of it: a way for a null pointer or a negative number, one for two equal numbers or pointers (not a test for a named object, `p == &type`, nor of two fields of a few bits), one that returns an error, one that only returns a constant where the function returns what it computed elsewhere, one that calls or returns where the other goes on (`vir/branch-prediction.cpp`; GCC's chances), where fewer jumps are taken then |
-| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp, and what the layout has behind code with a frame stays there); x86-64: a call in a cold block saves the registers that live across it itself where the usual way has no frame |
+| `-freorder-blocks` | `-O1` | what a branch seldom goes to stands behind the other blocks, and the function's return in front of it: a way for a null pointer or a negative number, one for two equal numbers or pointers (not a test for a named object, `p == &type`), one that returns an error, one that calls or returns where the other goes on (`vir/branch-prediction.cpp`; GCC's chances), where fewer jumps are taken then |
+| `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-finline`, `-finline-functions` | `-O1` | calls of functions of the unit are inlined (`-fno-inline`, `-fno-inline-functions`: only `always_inline` ones; `__NO_INLINE__` is then defined).  As clang, `-f[no-]inline` decides where both are given, whatever their order |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
 | `-fslp-vectorize` (`-ftree-slp-vectorize`) | `-O2` | straight code in lanes (`slp`) |
@@ -373,7 +371,7 @@ up.  An option overrides the level whatever their order.
 | `-fhoist-loop-values` | `-O1` | VIR: pure arithmetic that a loop repeats on values it does not change is made once in front of it (`vir/pass/hoist-loop-values.cpp`), also where a round might not reach it (undefined overflow is then defined); an integer division only when the loop always runs it.  When too many values would live through the loop only divisions and square roots go |
 | `-faddress-clone` | `-O1` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
 | `-fdelete-null-pointer-checks` | `-O1` | VIR: a pointer that was accessed is not null, and a later check of it goes (`vir/pass/null-checks.cpp`); off for code whose address 0 is memory, as the Linux kernel asks |
-| `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`; an index that the access scales, `digits[n++] = x`, too) and the compare reads its second load from memory; never past a reader of the sum |
+| `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
 | `-fhoist-loop-addresses` | `-O1` | VIR: in an innermost loop without calls, a pointer addition of a base and a non-constant index that the loop does not change (with the extensions and scalings that make them) is made once in front of the loop (`vir/pass/hoist-loop-addresses.cpp`), at most four to a loop: Stanford/Puzzle's `p[i][j]` row address |
 | `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, or one that cannot reach the bytes: one of the two in the function's own frame and the other from a parameter or a global, or one of them the function's result, whose address goes nowhere else (`vir/alias.h`, `pointers_distinct`); a store through another pointer stops it |
 | `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |

@@ -134,13 +134,10 @@ struct X64VirContext {
     uint32_t fsetcc_value{}, fsetcc_record{}, fsetcc_block{};
     bool carry_is_set{}; /* ... true when it carried (else when it did not) */
     uint8_t *uses{};
-    const uint8_t *
-        saves_registers{}; /* per instruction, or NULL: vir::AllocOptions's */
     const vir::Loops *loops{};
     uint32_t *order{}, *position{}, *rotations{}, *chase{}, block_current{};
     /* shrink-wrapping: the block the prologue stands in front of (vir::BLOCK_NONE: at the entry),
-       whether the code being lowered runs without the frame (in front of it, or behind the blocks
-       that have it: VirbuildLowering::frameless), and per block in front of it the label
+       whether the code being lowered runs in front of it, and per block in front of it the label
        of the copy that code behind it goes to (0 none) */
     uint32_t save_point{};
     bool is_before_save_point{};
@@ -329,10 +326,6 @@ void x64_vir_edge_emit(X64VirContext *context5, uint32_t b, uint32_t k);
 void vx_edge_moves(X64VirContext *context6, uint32_t g);
 uint32_t x64_vir_edge_target(X64VirContext *context7, uint32_t b,
                                    uint32_t k, uint32_t target);
-uint32_t x64_vir_edge_label(const X64VirContext *context, uint32_t b,
-                            uint32_t k);
-void x64_vir_edge_go(X64VirContext *context, uint32_t b, uint32_t k,
-                     uint32_t target, uint32_t asked);
 uint32_t x64_vir_block_next(const X64VirContext *context8);
 uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t);
 void x64_vir_goto_emit(X64VirContext *context9, uint32_t b,
@@ -414,8 +407,6 @@ bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
 void vir_setcc_take_back(X64VirContext *context, uint32_t value);
 bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
                                uint32_t v);
-/* v extends 32 bits for the return of a 32-bit result alone, whose upper half is unspecified */
-bool vir_extension_is_unread(X64VirContext *context, uint32_t b, uint32_t v);
 bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
                                     uint32_t v);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */

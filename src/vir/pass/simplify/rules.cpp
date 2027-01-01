@@ -9,7 +9,6 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
-#include "../condition-chain.h"
 #include "../integer-fold.h"
 #include "../nonnegative.h"
 #include "simplify-internal.h"
@@ -657,15 +656,6 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
             u |= ~0ull << 8 * k_value;
         *r = constant_integer(state, in.type, static_cast<int64_t>(u));
         return false;
-    }
-    /* (0 and 1 have no sign to extend) */
-    if (s && value_is_boolean(state, x, 4)) {
-        if (xi.type == in.type) {
-            *r = x;
-            return false;
-        }
-        f->insns[q].flags = 2;
-        return true;
     }
     if (k_value >= ts &&
         xs == ts) { /* (the whole value: a copy or a plain widening) */
@@ -1577,8 +1567,7 @@ bool addresses_compare(State *state, uint32_t q)
 
 /* q, a value with two outcomes compared with the constant k, is a constant or the choice itself
    compared with 0: a choice between two constants (`c ? 3 : 2`, then `<= 2`: Misc/whetstone's
-   conditional jumps), a value of 0 or 1 (`b < 1`), or what a few steps with constants make of one
-   (`(c != 0) + 2`, as if-conversion writes that choice) */
+   conditional jumps), or a value of 0 or 1 (`b < 1`) */
 static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
                              uint32_t cc, int64_t k, uint32_t *r)
 {
@@ -1598,21 +1587,9 @@ static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
         condition = state->resolve(choice.a);
         if (f->insns[condition].type != vir::Type::I32)
             return false;
-    } else {
-        Chain chain;
-
-        while (f->insns[condition].type != vir::Type::I32 ||
-               !value_is_boolean(state, condition, 4)) {
-            const uint32_t from = chain_operand(f, f->insns[condition]);
-            if (!from || chain.count == CHAIN_MAX)
-                return false;
-            chain.step[chain.count++] = condition;
-            condition = state->resolve(from);
-        }
-        if ((!chain.count && cc <= 1) || state->is_constant(condition))
-            return false; /* (eq and ne of a boolean: its own comparison already) */
-        if (!chain_value(f, chain, &yes) || !chain_value(f, chain, &no))
-            return false;
+    } else if (type != vir::Type::I32 || cc <= 1 ||
+               !value_is_boolean(state, value, 4)) {
+        return false; /* (eq and ne of a boolean: its own comparison already) */
     }
     const bool holds_yes = compare_constants(cc, type, yes, k),
                holds_no = compare_constants(cc, type, no, k);

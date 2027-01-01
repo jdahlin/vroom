@@ -1,9 +1,10 @@
-; PASSES: canon,tail-duplication
+; PASSES: canon,dispatch-copies
 ; CHANGES: no
 ; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
-; every way to the operations leads through the block that two ways reach, and one reads what it made
+; the blocks join in front of a return, not a computed goto
 vir 1
 target x86_64-linux
+extern @g
 sig %s = (int, int) -> int
 func @f %s {
 b0:
@@ -19,19 +20,14 @@ b2:
 b3(v4:i64):
   v5:i32 = trunc v4
   v6:i32 = and v5, 1
-  v7:i64 = mul v4, 3
-  v8:ptr = select v6, &b6, &b5
-  br b4(v8)
-b4(v9:ptr):
-  ibr v9 [b5, b6]
-b5 addr:
-  ret v0
-b6 addr:
-  ret v7
+  v12:i64 = mul v4, 3
+  v13:i64 = add v12, 1
+  ret v13
 }
 ; ---
 vir 1
 target x86_64-linux
+extern @g
 sig %s0 = (int, int) -> int
 
 func @f %s0 {
@@ -49,12 +45,6 @@ b3(v4:i64):
   v5:i32 = trunc v4
   v6:i32 = and v5, 1
   v7:i64 = mul v4, 3
-  v8:ptr = select v6, &b6, &b5
-  br b4(v8)
-b4(v9:ptr):
-  ibr v9 [b5, b6]
-b5 addr:
-  ret v0
-b6 addr:
-  ret v7
+  v8:i64 = add v7, 1
+  ret v8
 }

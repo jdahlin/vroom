@@ -1467,22 +1467,6 @@ static uint32_t float_bits_join(vir::Function *f, uint32_t *uses)
     return made;
 }
 
-/* the bits of `tag` are 0 in the symbol's address, since the variable is aligned: to set them is to add them (CPython
-   marks a reference that it does not count by the lowest one: `&_Py_TrueStruct | 1`) */
-static bool symbol_has_zero_bits(cc::Unit *c, const vir::Insn &symbol,
-                                 int64_t tag)
-{
-    if (reference_kind(symbol.a) != CodegenReferenceSymbol)
-        return false;
-    const uint32_t s = codegen_symbol_canonical(c, reference_index(symbol.a));
-    if (SymbolInfo::of(c, s, false).kind != cc::AstSymbolKind::Variable)
-        return false;
-    const uint64_t zero = uint64_t{codegen_symbol_alignment(c, s)} - 1;
-    const auto set = static_cast<uint64_t>(tag);
-    const auto from = static_cast<uint64_t>(x64_vir_constant_bits(&symbol));
-    return zero != UINT64_MAX && (set & ~zero) == 0 && (set & from) == 0;
-}
-
 /* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
    one address, as %fs:symbol@TPOFF+offset.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
    far from a symbol the small code model may reach, clang's limit too) */
@@ -1493,14 +1477,10 @@ static bool symbol_offset(cc::Unit *c, const vir::Function *f,
     int64_t k = 0;
 
     /* (@symbol + 0 is an address made in front of a loop on purpose: address-clone.cpp) */
-    const bool is_tag = in.op == vir::Op::Or && in.type == vir::Type::I64 &&
-                        f->insns[in.a].op == vir::Op::P2i;
-    if ((in.op != vir::Op::Ptradd && !is_tag) ||
-        !integer_constant(f, in.b, &k) || !k)
+    if (in.op != vir::Op::Ptradd || !integer_constant(f, in.b, &k) || !k)
         return false;
-    const vir::Insn &symbol = f->insns[is_tag ? f->insns[in.a].a : in.a];
-    if (symbol.op != vir::Op::Symaddr ||
-        (is_tag && !symbol_has_zero_bits(c, symbol, k)))
+    const vir::Insn &symbol = f->insns[in.a];
+    if (symbol.op != vir::Op::Symaddr)
         return false;
     /* (a thread-local's is an operand in %fs, vir_is_direct_operand) */
     const bool is_thread = reference_kind(symbol.a) == CodegenReferenceTlsLe &&
@@ -1538,19 +1518,12 @@ static uint32_t symbols_offset(cc::Unit *c, vir::Function *f)
                 ed.copy(q);
                 continue;
             }
-            const bool is_tag = in.op == vir::Op::Or;
-            const uint32_t from = is_tag ? f->insns[in.a].a : in.a;
-            uint32_t address = ed.insert({.op = vir::Op::Symaddr,
-                                          .type = vir::Type::Ptr,
-                                          .a = f->insns[from].a,
-                                          .b = static_cast<uint32_t>(offset),
-                                          .c = 0},
-                                         q);
-            if (is_tag)
-                address = ed.insert(
-                    {.op = vir::Op::P2i, .type = vir::Type::I64, .a = address},
-                    q);
-            ed.replace(q, address);
+            ed.replace(q, ed.insert({.op = vir::Op::Symaddr,
+                                     .type = vir::Type::Ptr,
+                                     .a = f->insns[in.a].a,
+                                     .b = static_cast<uint32_t>(offset),
+                                     .c = 0},
+                                    q));
             made++;
         }
     }

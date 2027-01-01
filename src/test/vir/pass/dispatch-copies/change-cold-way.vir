@@ -1,4 +1,4 @@
-; PASSES: canon,tail-duplication
+; PASSES: canon,dispatch-copies
 ; CHANGES: yes
 ; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
 ; the cold way keeps the shared block, the other has its own copy
@@ -63,4 +63,4 @@ b6 addr:
   v13:i64 = mul v12, 10
   ret v13
 }
-; pass tail-duplication @f: changed, 4 instructions
+; pass dispatch-copies @f: changed, 4 instructions

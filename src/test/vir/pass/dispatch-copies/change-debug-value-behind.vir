@@ -1,4 +1,4 @@
-; PASSES: canon,tail-duplication
+; PASSES: canon,dispatch-copies
 ; CHANGES: yes
 ; a debug value in another block names one of the copied block: which copy ran is not known there, so it has none
 vir 1
@@ -66,4 +66,4 @@ b5 addr:
   v14:i64 = mul v13, 10
   ret v14
 }
-; pass tail-duplication @f: changed, 6 instructions
+; pass dispatch-copies @f: changed, 6 instructions

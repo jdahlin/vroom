@@ -21,16 +21,6 @@ namespace vir
 
 /* an invoke's `proj`s are the first instructions of its normal successor,
    which only it reaches: that block need not be laid out next */
-const AllocKept *alloc_kept_find(const AllocOut *out, uint32_t i)
-{
-    const AllocKept *end = out->kept + out->kept_count;
-    const AllocKept *kept = std::lower_bound(
-        static_cast<const AllocKept *>(out->kept), end, i,
-        [](const AllocKept &k, uint32_t call) { return k.call < call; });
-
-    return kept != end && kept->call == i ? kept : nullptr;
-}
-
 static bool alloc_invoke_proj_first(const vir::Function *f, uint32_t i)
 {
     uint32_t c = f->insns[i].a;
@@ -207,8 +197,6 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
                         : vir::BLOCK_NONE;
     if (a->failed)
         return false;
-    if (opt && opt->saves_registers)
-        alloc_saving_calls_choose(a, opt->saves_registers);
     const bool entry_needs_frame = a->save_point == 0;
     if (entry_needs_frame)
         a->save_point = vir::BLOCK_NONE;
@@ -323,7 +311,6 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     out->callee[1] = a->used_callee[1];
     out->callee_first = ax.cfirst.data();
     out->save_point = a->save_point;
-    out->kept = ax.kept;
     out->statistics.slots = a->spill_count;
     out->statistics.callee = static_cast<uint32_t>(
         std::popcount(a->used_callee[0]) + std::popcount(a->used_callee[1]));

@@ -1,7 +1,7 @@
-; PASSES: canon,tail-duplication
+; PASSES: canon,dispatch-copies
 ; CHANGES: no
 ; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
-; the blocks join in front of a return, not a computed goto
+; a call in the shared block: its list is not copied
 vir 1
 target x86_64-linux
 extern @g
@@ -18,11 +18,18 @@ b2:
   v3:i64 = add v1, 1
   br b3(v3)
 b3(v4:i64):
+  v11:i64 = call @g %s (v0, v4)
   v5:i32 = trunc v4
   v6:i32 = and v5, 1
-  v12:i64 = mul v4, 3
-  v13:i64 = add v12, 1
-  ret v13
+  v7:ptr = select v6, &b6, &b5
+  br b4(v7, v4)
+b4(v8:ptr, v9:i64):
+  ibr v8 [b5, b6]
+b5 addr:
+  ret v9
+b6 addr:
+  v10:i64 = mul v9, 10
+  ret v10
 }
 ; ---
 vir 1
@@ -42,9 +49,16 @@ b2:
   v3:i64 = add v1, 1
   br b3(v3)
 b3(v4:i64):
-  v5:i32 = trunc v4
-  v6:i32 = and v5, 1
-  v7:i64 = mul v4, 3
-  v8:i64 = add v7, 1
-  ret v8
+  v5:i64 = call @g %s0 (v0, v4)
+  v6:i32 = trunc v4
+  v7:i32 = and v6, 1
+  v8:ptr = select v7, &b6, &b5
+  br b4(v8, v4)
+b4(v9:ptr, v10:i64):
+  ibr v9 [b5, b6]
+b5 addr:
+  ret v10
+b6 addr:
+  v11:i64 = mul v10, 10
+  ret v11
 }

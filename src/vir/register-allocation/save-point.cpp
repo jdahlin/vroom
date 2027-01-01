@@ -107,8 +107,7 @@ uint32_t alloc_save_point_find(vir::Allocator *a, const vir::AllocOptions *opt)
 
             switch (f->insns[i].op) {
             case vir::Op::Call:
-                need = !(opt->no_frame && opt->no_frame[i]) &&
-                       !(opt->saves_registers && opt->saves_registers[i]);
+                need = !(opt->no_frame && opt->no_frame[i]);
                 break;
             case vir::Op::Invoke:
             case vir::Op::Landingpad:
@@ -150,60 +149,6 @@ uint32_t alloc_save_point_find(vir::Allocator *a, const vir::AllocOptions *opt)
     if (s == vir::BLOCK_NONE)
         return vir::BLOCK_NONE;
     return alloc_save_point_settle(a, s);
-}
-
-/* whether a way from block `from` returns without passing the save point or a cold block */
-static bool alloc_returns_without_frame(vir::Allocator *a, uint32_t from)
-{
-    const vir::Function *f = a->function;
-    constexpr uint32_t reached = 1;
-
-    std::fill_n(ax.bmark, f->block_count, uint32_t{0});
-    ax.bmark[from] = reached;
-    for (uint32_t b = from; b < f->block_count; b++) {
-        if (ax.bmark[b] != reached || b == a->save_point ||
-            (f->blocks[b].flags & vir::VirBlockFlagCold))
-            continue;
-        if (f->insns[alloc_block_last(f, b)].op == vir::Op::Ret)
-            return true;
-        /* (the blocks are in dominator order: a way out needs no edge back) */
-        for (uint32_t k = ax.soff[b]; k < ax.soff[b + 1]; k++)
-            if (ax.succ[k] > b)
-                ax.bmark[ax.succ[k]] = reached;
-    }
-    return false;
-}
-
-/* A call that could save the registers itself does so only in front of the save point, and only when a usual
-   way returns from there with no frame: else one frame has the values in saved registers for all calls
-   (CPython's _PyFloat_FromDouble_ConsumeInputs, which drops two references and calls on every way, ran a
-   fifth more instructions) */
-void alloc_saving_calls_choose(vir::Allocator *a, uint8_t *saves)
-{
-    const vir::Function *f = a->function;
-    /* (linear: the frame is made at the entry, whatever needs it) */
-    const uint32_t frame = a->linear ? 0 : a->save_point;
-    uint32_t above = frame;
-    bool any = false;
-
-    if (frame == vir::BLOCK_NONE)
-        return;
-    for (uint32_t b = 0; b < f->block_count; b++)
-        for (uint32_t i = f->blocks[b].first;
-             i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            if (!saves[i])
-                continue;
-            if (!frame || vir::block_dominates(f, frame, b)) {
-                saves[i] = 0;
-                continue;
-            }
-            any = true;
-            above = alloc_dominator_common(f, above, b);
-        }
-    if (!any || alloc_returns_without_frame(a, above))
-        return;
-    std::fill_n(saves, f->insn_count, uint8_t{0});
-    a->save_point = alloc_save_point_settle(a, above);
 }
 
 /* a register byte (or an edge move's location) is a register the function saves, or a slot */

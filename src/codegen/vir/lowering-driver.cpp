@@ -341,12 +341,10 @@ static bool virbuild_block_only_returns(const vir::Function *f,
            f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
 }
 
-uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
-                                   bool returns_to_frameless)
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
 {
     vir::Function *f = d->f;
     uint32_t n = f->block_count, before = 0, behind = 0, usual = n;
-    uint32_t seldom = 0;
 
     if (save == vir::BLOCK_NONE)
         return save;
@@ -356,12 +354,9 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
             usual = behind;
         if (vir::block_dominates(f, save, b))
             d->path[behind++] = b;
-        else if (returns_to_frameless && (behind || p >= d->usual))
-            d->path[n - ++seldom] = b; /* (from the end, turned round below) */
         else
             d->order[before++] = b;
     }
-    std::reverse(d->path + n - seldom, d->path + n);
     /* (a run that the layout moved may stand behind what its first block leads to) */
     uint32_t *first = std::find(d->path, d->path + behind, save);
     if (first - d->path >= usual)
@@ -371,14 +366,12 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
     d->usual = before + std::min(usual, behind);
     memcpy(&d->order[before], d->path,
            static_cast<size_t>(behind) * sizeof *d->path);
-    memcpy(&d->order[before + behind], d->path + n - seldom,
-           static_cast<size_t>(seldom) * sizeof *d->path);
     for (uint32_t p = 0; p < n; p++)
         d->position[d->order[p]] = p;
     /* (never the case in dominator order; the order stays) */
     if (d->chase[save] != save || d->order[before] != save)
         return vir::BLOCK_NONE;
-    for (uint32_t p = before; p < before + behind; p++) {
+    for (uint32_t p = before; p < n; p++) {
         const vir::Block &k = f->blocks[d->order[p]];
         vir::Insn t = f->insns[k.first + k.insn_count - 1];
         uint32_t *x = nullptr;
@@ -389,7 +382,6 @@ uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
                 !virbuild_block_only_returns(f, f->blocks[d->chase[*x]]))
                 return vir::BLOCK_NONE;
     }
-    d->frameless = before + behind;
     return save;
 }
 
@@ -402,13 +394,12 @@ void virbuild_lower_body(VirbuildLowering *d)
     d->usual = vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize,
                                  d->reorder && d->optimize, d->order,
                                  d->position, d->rotation);
-    d->frameless = f->block_count;
     virbuild_labels_place(d);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
-    bool cold = false, frameless = false;
+    bool cold = false;
     for (uint32_t p = 0; p < f->block_count; p++) {
         const uint32_t b = d->order[p];
 
@@ -416,10 +407,6 @@ void virbuild_lower_body(VirbuildLowering *d)
             continue; /* (a block every branch goes past: not emitted) */
         if (!cold && b && p >= d->usual)
             cold = !t->before_cold || t->before_cold(d->ctx, b);
-        if (!frameless && p >= d->frameless) {
-            t->before_frameless(d->ctx);
-            frameless = true;
-        }
         if (t->before_label)
             t->before_label(d->ctx, b);
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
@@ -451,44 +438,16 @@ PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
     return use;
 }
 
-/* what an escape in a block reaches: every block behind it, from its first instruction on */
-static void virbuild_escapes_spread(const vir::Function *f,
-                                    common::vector<uint32_t> &until)
-{
-    common::Owned<common::vector<uint32_t>> waiting;
-
-    for (uint32_t b = 0; b < f->block_count; b++)
-        if (until[b] != UINT32_MAX)
-            waiting.push_back(b);
-    while (!waiting.empty()) {
-        const uint32_t b = waiting.back();
-        waiting.pop_back();
-        const vir::Block &k = f->blocks[b];
-        vir::OperandIterator it =
-            vir::operand_iterator(const_cast<vir::Function *>(f),
-                                  &f->insns[k.first + k.insn_count - 1], true);
-        while (const uint32_t *to = vir::operand_iterator_next(&it)) {
-            const uint32_t first = f->blocks[*to].first;
-            if (until[*to] <= first)
-                continue;
-            until[*to] = first;
-            waiting.push_back(*to);
-        }
-    }
-}
-
 /*
- * Which of the function's calls may be sibling calls.  The callee must not see the frame: a slot's address that
- * leaves the loads, stores and copies that use it may be known to whatever runs behind that (as LLVM's TailCallElim: no
- * escaped alloca), and to nothing in front of it.  `until` gets for each block its first instruction that comes behind
- * such an escape, or is one.  An address stored in the frame itself does not escape, but then what is loaded from that
- * slot counts as such an address.  d (one byte per instruction) may arrive with the instructions already marked that are
- * addresses in the frame.  Returns why no call at all can be one (NULL: some may).
+ * Why the function's calls cannot be sibling calls (NULL: those right before a ret can):
+ * the callee must not see the frame, so no slot's address may leave the loads, stores
+ * and copies that use it (as LLVM's TailCallElim: no escaping alloca); one stored in the frame
+ * itself does not, but then what is loaded from that slot counts as such an address.  d (one byte per instruction) may
+ * arrive with the instructions already marked that are addresses in the frame.
  */
 static const char *virbuild_tail_call_scan(CodegenContext *e,
                                            const vir::Function *f, uint8_t *d,
-                                           uint64_t *points,
-                                           common::vector<uint32_t> &until)
+                                           uint64_t *points)
 {
     bool ch = true;
     /* which slots each address in the frame may point to (bit 63: some slot not known) and which
@@ -536,23 +495,16 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
 
     while (ch) {
         ch = false;
-        for (uint32_t b = 0; b < f->block_count; b++) {
-            const vir::Block &block = f->blocks[b];
+        for (const auto &block : f->blocks_range())
             for (uint32_t i = block.first; i < block.first + block.insn_count;
                  i++) {
                 vir::Insn x = f->insns[i];
                 uint32_t *p = nullptr;
 
                 /* (inline assembly reaches the frame through its operands alone, seen below) */
-                if (x.op == vir::Op::Retaddr || x.op == vir::Op::Stacksave ||
-                    x.op == vir::Op::VaStart)
+                if (x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
+                    x.op == vir::Op::Stacksave || x.op == vir::Op::VaStart)
                     return "the frame's address";
-                /* (an address in the frame like a slot's, of no slot known: CPython's check for too deep a recursion
-                   reads it, on ways of its own) */
-                if (x.op == vir::Op::Frameaddr && !d[i]) {
-                    d[i] = 1;
-                    ch = true;
-                }
                 if (x.op == vir::Op::Setjmp)
                     return "a call that returns twice";
                 if (x.op == vir::Op::Alloca || x.op == vir::Op::Stackrestore)
@@ -578,10 +530,11 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                 if (x.op == vir::Op::Memcpy && in_frame(x.b)) {
                     uint64_t held = read_contents(slots_of(x.b));
 
-                    if (held && !in_frame(x.a))
-                        common::keep_min(until[b], i);
-                    else if (held)
+                    if (held) {
+                        if (!in_frame(x.a))
+                            return "a slot's address escapes";
                         write_contents(slots_of(x.a), held);
+                    }
                 }
                 vir::OperandIterator it = vir::operand_iterator(
                     const_cast<vir::Function *>(f), &x, false);
@@ -614,13 +567,11 @@ static const char *virbuild_tail_call_scan(CodegenContext *e,
                                    x.op == vir::Op::Memset) &&
                                   it.pos == 0) ||
                                  (x.op == vir::Op::Memcpy && it.pos <= 1))) {
-                        common::keep_min(until[b], i);
+                        return "a slot's address escapes";
                     }
                 }
             }
-        }
     }
-    virbuild_escapes_spread(f, until);
     return nullptr;
 }
 
@@ -632,9 +583,7 @@ const char *virbuild_tail_call_reason(CodegenContext *e, const vir::Function *f,
 
     if (!points)
         return "out of memory";
-    common::vector<uint32_t> &until = virbuild_context_get(e)->tail_calls_until;
-    until.assign(f->block_count, UINT32_MAX);
-    const char *why = virbuild_tail_call_scan(e, f, d, points, until);
+    const char *why = virbuild_tail_call_scan(e, f, d, points);
 
     free(points);
     return why;
@@ -754,7 +703,7 @@ bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     if (vir::signature_preserves_none(f->extra[f->insns[i].b]) &&
         !vir::signature_preserves_none(f->extra[f->signature]))
         return false;
-    if (!tail || i >= virbuild_context_get(e)->tail_calls_until[b] ||
+    if (!tail ||
         (t->op == vir::Op::Symaddr &&
          reference_kind(t->a) == CodegenReferenceSymbol &&
          !em_tail_target_ok(e, codegen_symbol_canonical(

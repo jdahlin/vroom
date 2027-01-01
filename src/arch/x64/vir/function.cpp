@@ -191,71 +191,25 @@ static void vx_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<X64VirContext *>(ctx);
 
-    const X64LoweringContext *x = l->context->x64_context;
-
-    /* (a failed stack guard's call and a jump in place of the return stand at the end, with the frame) */
-    l->save_point = virbuild_save_point_order(
-        &l->drv, l->save_point,
-        !x->winframe && !x->interrupt && !x64_tail_ref(l->context) &&
-            !l->context->walk_state->stack_pointer_needed);
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
 }
 
-/* the end of the code that has the frame: the edge blocks, and the copies of the returns that run without */
-static void vx_frame_blocks_end(X64VirContext *l)
+/* after the last block: the edge blocks, and the copies of the returns in front of the save point */
+static void vx_target_after_blocks(void *ctx)
 {
+    auto *l = static_cast<X64VirContext *>(ctx);
+
     vx_edge_blocks(l);
     if (l->save_point == vir::BLOCK_NONE)
         return;
-    /* (asking for a label is no jump: the way may have become a return) */
-    const X64LoweringContext *x = l->context->x64_context;
-    common::Owned<common::vector<uint8_t>> used;
-    uint32_t noted = 0;
-    for (uint32_t b = 0; b < l->function->block_count; b++) {
-        if (!l->copy_labels[b])
-            continue;
-        for (; noted < x->record_count; noted++) {
-            const Record &r = x->records[noted];
-            /* (a record of no jump has other things in the field) */
-            if (!r.label || r.label > l->context->walk_state->label_count ||
-                r.opcode == X64OpLabel)
-                continue;
-            if (r.label >= used.size())
-                used.resize(size_t{r.label} + 1);
-            used[r.label] = 1;
-        }
-        if (l->copy_labels[b] < used.size() && used[l->copy_labels[b]]) {
+    for (uint32_t b = 0; b < l->function->block_count; b++)
+        if (l->copy_labels[b]) {
             x64_label(l->context, l->copy_labels[b]);
             l->block_current = b;
             l->drv.mark_depth++;
             virbuild_lower_block(&l->drv, b);
             l->drv.mark_depth--;
         }
-    }
-}
-
-static void vx_target_after_blocks(void *ctx)
-{
-    auto *l = static_cast<X64VirContext *>(ctx);
-
-    if (l->context->x64_context->frame_ends)
-        vx_edge_blocks(l);
-    else
-        vx_frame_blocks_end(l);
-}
-
-/* what has the frame ends here, its return with it: at the end of the usual code where nothing cold followed that */
-static void vx_target_before_frameless(void *ctx)
-{
-    auto *l = static_cast<X64VirContext *>(ctx);
-    X64LoweringContext *x = l->context->x64_context;
-
-    if (!x->returns_in_body)
-        x64_vir_return_place(l, vir::BLOCK_NONE);
-    vx_frame_blocks_end(l);
-    if (!x->returns_in_body)
-        x64_vir_return_place(l, vir::BLOCK_NONE);
-    x64_record_emit(l->context, X64OpFrameless);
-    x->frame_ends = true;
 }
 
 static const VirbuildLoweringTarget vx_lowering_target = {
@@ -270,7 +224,6 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .loop_align = vx_target_loop_align,
     .order_adjust = vx_target_order_adjust,
     .before_cold = vx_target_before_cold,
-    .before_frameless = vx_target_before_frameless,
     .before_label = vx_target_before_label,
     .after_blocks = vx_target_after_blocks,
     /* unresolved differences from arm64 (Q-VIRB-02) */
@@ -390,42 +343,6 @@ static bool x64_vir_jumps_find(const X64VirContext *context,
             if (!jump || x64::vir_call_has_stack_arguments(f, in))
                 continue;
             jumps[i] = 1;
-            any = true;
-        }
-    }
-    return any;
-}
-
-/* saves[i]: call i is in a cold block and saves the registers that live across it itself, where the way
-   past it would otherwise make a frame for them: CPython's _PyObject_Malloc, which calls only where a
-   pool is full, pushed and popped three registers each time.  Not one with arguments on the stack, or
-   more results than one register.  Whether there is any */
-static bool x64_vir_cold_calls_find(const vir::Function *f,
-                                    const uint8_t *jumps,
-                                    common::vector<uint8_t> &saves)
-{
-    bool any = false;
-
-    saves.assign(size_t{f->insn_count} + 1, 0);
-    for (const vir::Block &k : common::vspan(f->blocks, f->block_count)) {
-        if (!(k.flags & vir::VirBlockFlagCold))
-            continue;
-        for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
-            const vir::Insn &in = f->insns[i];
-
-            if (in.op != vir::Op::Call || in.type == vir::Type::Multi ||
-                (jumps && jumps[i]) ||
-                (in.flags & vir::VirInsnFlagCallMusttail) ||
-                vir::signature_is_ms(f->extra[in.b]) ||
-                vir::signature_preserves_none(f->extra[in.b]) ||
-                f->extra[in.c] + 1 > vir::REGISTER_CONSTRAINT_MAX ||
-                x64::vir_call_has_stack_arguments(f, in))
-                continue;
-            const vir::Insn &callee = f->insns[in.a];
-            if (callee.op == vir::Op::Symaddr &&
-                reference_kind(callee.a) == CodegenReferenceTlsGd)
-                continue;
-            saves[i] = 1;
             any = true;
         }
     }
@@ -826,7 +743,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.scratch_register10 = r10;
     if (r10)
         regs.alloc[0] |= 1u << R10;
-    if (!vir::block_ranges_build(f, &context->loops)) {
+    if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureX64LoopAnalysis);
         return false;
     }
@@ -872,11 +789,6 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     if (options.shrink &&
         x64_vir_jumps_find(&x64_vir_context, context->lowering_jumps))
         options.no_frame = context->lowering_jumps.data();
-    if (options.shrink && x64_vir_context.vector_size == 16 &&
-        x64_vir_cold_calls_find(f, options.no_frame, context->lowering_saves)) {
-        options.saves_registers = context->lowering_saves.data();
-        x64_vir_context.saves_registers = options.saves_registers;
-    }
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
@@ -1083,7 +995,6 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.ret = virbuild_walk_label_new(e);
     e->x64_context->return_label = x64_vir_context.ret;
     e->x64_context->returns_in_body = false;
-    e->x64_context->frame_ends = false;
     context->lowering_layout.resize_for_overwrite(6 * f->block_count);
     uint32_t *layout = context->lowering_layout.data();
     x64_vir_context.copy_labels = layout + 5 * f->block_count;

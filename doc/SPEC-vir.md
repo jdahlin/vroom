@@ -1411,8 +1411,8 @@ a sparse set (a list and a per-value index that validate each other).
   a block, before or after the back-edge target (it is live there by `lend`
   without being in the block's list).
 - A **loop** here is a range of the block array: for each edge to the same or
-  an earlier block, target to source; one that another range begins in and
-  goes past is extended to that one's end. `vir_canon` builds the forest with the dominators (22.5). On
+  an earlier block, target to source, with partially overlapping ranges
+  merged. `vir_canon` builds the forest with the dominators (22.5). On
   irreducible control flow a value can be listed as live in a block its
   definition does not dominate; it is never read there (15.8).
 - **Linear mode.** If the live-in pool would exceed its limit (the
@@ -1585,8 +1585,6 @@ values in caller-saved registers that live across a call move to free
 callee-saved ones, by edits before S's first instruction. The output names S
 (`spoint`); the lowering places the prologue there and decides, from the code it
 produced, whether the blocks in front can run without the frame.
-On x86-64 those of them that the layout has behind a block that needs the frame, or among the
-seldom ones, stand behind the code that has the frame, whose unwind rows end there.
 With `shrink_spills` (x86-64) S is looked for again when the values are placed: a block that
 reloads, spills or writes a callee-saved register, or has an edge that does, needs the frame
 too, so a function without calls gets a save point, and one whose S did not cover its
@@ -1605,16 +1603,6 @@ each reload whose register nothing reads after the instruction it stands before,
 over an edge; x86-64 then reads the slot in that instruction (`cmp 8(%rsp), %eax`).
 A `switch` reads its selector more than once, so its reload is never one; nor is one that a cast
 hands on in the same register, as the cast may be no instruction.
-
-15.16 **Calls that save registers themselves** (`AllocOptions::saves_registers`; x86-64, with
-`shrink`).  The target marks the calls around which its lowering can store the live registers below
-the stack pointer and load them back: those in cold blocks, with no argument on the stack and at most
-one result.  Such a call clobbers nothing and needs no frame.  The allocator takes the mark back where
-a frame serves the call anyway: when S is the entry, behind S, and in front of S when no way over
-blocks that are not cold returns without passing S, in which case S moves up to dominate those calls.
-Constants leave their registers in front of the call, to be made again.  `kept` names for each marked
-call the caller-saved registers with a value that lives on; the checker takes the others as clobbered. A variable
-in a register that such a call saves is in none while it runs, for a debugger (`debug_locations_build`).
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and

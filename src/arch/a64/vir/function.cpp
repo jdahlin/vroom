@@ -241,7 +241,7 @@ static void vl_target_order_adjust(void *ctx)
 {
     auto *l = static_cast<A64VirContext *>(ctx);
 
-    l->save_point = virbuild_save_point_order(&l->drv, l->save_point, false);
+    l->save_point = virbuild_save_point_order(&l->drv, l->save_point);
 }
 
 namespace
@@ -380,7 +380,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     if (none)
         regs.callee[0] = regs.callee[1] = 0;
     e->function_is_preserve_none = none;
-    if (!vir::block_ranges_build(f, &context->loops)) {
+    if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }

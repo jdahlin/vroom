@@ -1088,16 +1088,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("early-returns", 13)},
-    {.name = "unlikely-arms",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("unlikely-arms", 13)},
     /* behind the rows that make one of equal blocks, and all that reads where ways join */
-    {.name = "tail-duplication",
+    {.name = "dispatch-copies",
      .run = nullptr,
      .flags = 0,
-     .vir = vir::pass_find("tail-duplication",
-                           16)}, /* vir/pass/tail-duplication.cpp */
+     .vir = vir::pass_find("dispatch-copies",
+                           15)}, /* vir/pass/dispatch-copies.cpp */
     /* the allocator goes through the blocks in order: behind the rows that make some */
     {.name = "place-blocks",
      .run = nullptr,
@@ -1340,7 +1336,6 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 
     ctx.simplify_host = &host;
     ctx.simplifies_after = e->unit->options->opt >= 2;
-    ctx.null_is_memory = !e->unit->options->optimize.delete_null_pointer_checks;
     std::array<char, 130> name;
     const cc::VirAids &aid = e->unit->options->vir_aid;
     if (aid.bisect) {

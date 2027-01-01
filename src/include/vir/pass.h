@@ -208,8 +208,6 @@ struct PassContext {
     bool for_size;     /* -Os, -Oz: no copy of code that only saves time */
     bool
         pointers_wrap; /* -fwrapv-pointer: a pointer plus a constant may be anywhere */
-    bool
-        null_is_memory; /* -fno-delete-null-pointer-checks: an accessed pointer may be null */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
     /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;
@@ -316,10 +314,8 @@ bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* a jump to a block that only returns is a return (vir/pass/early-returns.cpp) */
 bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
-/* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/tail-duplication.cpp) */
-bool tail_duplication_run(vir::Function *f, vir::PassContext *ctx);
-/* a way that is hardly ever taken, by the guesses of vir/branch-prediction.h, is cold (vir/pass/unlikely-arms.cpp) */
-bool unlikely_arms_run(vir::Function *f, vir::PassContext *ctx);
+/* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/dispatch-copies.cpp) */
+bool dispatch_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* the blocks in an order in which only a loop's edges go back (vir/pass/place-blocks.cpp) */
 bool place_blocks_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others

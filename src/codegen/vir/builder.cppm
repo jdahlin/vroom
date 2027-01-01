@@ -136,11 +136,8 @@ struct VirbuildContext {
     /* x86 lowering buffers, reused per codegen_context */
     common::vector<int64_t> lowering_slots, lowering_spills;
     common::vector<uint8_t> lowering_uses;
-    /* x86-64: per instruction, X64VirContext's saves_registers and the calls that are jumps */
-    common::vector<uint8_t> lowering_saves, lowering_jumps;
-    /* per block: its first instruction that may run with a slot's address known outside the function's own loads and
-       stores (virbuild_tail_call_reason); UINT32_MAX none */
-    common::vector<uint32_t> tail_calls_until;
+    common::vector<uint8_t>
+        lowering_jumps; /* x86-64: per instruction, 1: a call that is a jump */
     common::vector<bool> lowering_edge_written;
     common::vector<uint32_t> lowering_edge_labels, lowering_layout,
         lowering_labels;
@@ -557,8 +554,6 @@ struct VirbuildLoweringTarget {
     /* the cold blocks follow, b the first (vir/layout.cpp; x86-64: the epilogue stands in front of them; NULL on
        arm64, whose returns stand where they are); false: not yet, b is in front of the save point */
     bool (*before_cold)(void *ctx, uint32_t b);
-    /* the blocks that need no frame but seldom run follow those that have it (NULL where the order has none) */
-    void (*before_frameless)(void *ctx);
     /* block b's label comes next (x86-64: at the save point, what still runs in front of it; or NULL) */
     void (*before_label)(void *ctx, uint32_t b);
     /* after the last block of the layout (arm64: the returns in front of the save point; x86-64: all edge blocks) */
@@ -585,7 +580,6 @@ struct VirbuildLowering {
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
     uint32_t usual{}; /* the layout: from this place in `order` on, blocks seldom reached or cold */
-    uint32_t frameless{}; /* from this place on, blocks behind those with the frame that run without it */
     const uint32_t *block_label{};
     bool
         optimize{}; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
@@ -632,11 +626,8 @@ inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
 void virbuild_lower_body(VirbuildLowering *d);
 /* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,
    then it and what it dominates, the prologue between them.  vir::BLOCK_NONE where that cannot be:
-   from behind the save point only a block that returns may be reached in front of it.
-   `returns_to_frameless`: what runs without the frame but that the layout has behind a block with it, or among the
-   seldom ones, stands behind the blocks that have it */
-uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save,
-                                   bool returns_to_frameless);
+   from behind the save point only a block that returns may be reached in front of it */
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save);
 /* block b's code (its label defined by the caller): also for a copy of a block at a jump (vir_layout_duplicate) */
 void virbuild_lower_block(const VirbuildLowering *d, uint32_t b);
 /* an edge's block: its label, then the edge's moves (the caller ends it with a jump) */
@@ -653,9 +644,8 @@ struct PreserveNoneUse {
 PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
                                            bool (*fits)(const vir::Function *,
                                                         uint32_t));
-/* why no call of f may be a sibling call (NULL: those in tail position can that no escape of an address in the frame
-   comes before, tail_calls_until); d: one byte per instruction, 1 where the instruction is already known to be an
-   address in the frame */
+/* why no call of f may be a sibling call (NULL: those in tail position can); d: one byte per
+   instruction, 1 where the instruction is already known to be an address in the frame */
 const char *virbuild_tail_call_reason(CodegenContext *e,
                                             const vir::Function *f, uint8_t *d);
 /* the call at i, in block b, is followed only by the return of its result (ret32: of a 32-bit
