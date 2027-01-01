@@ -460,6 +460,11 @@ bool image_compile(const CompileJob &job, const CompileRun &how,
         if (is_made)
             wrong = port::zone_write(path.data(), bytes.data(), bytes.size(),
                                      root().inside.stack);
+        /* (the next compile would try the same) */
+        bytes.clear();
+        if (wrong &&
+            about_make(*root().stop, key, nanoseconds(now), true, bytes))
+            (void)port::zone_refuse(path.data(), bytes.data(), bytes.size());
     } else {
         wrong = "a file of the library is being written";
     }
