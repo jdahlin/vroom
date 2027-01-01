@@ -29,7 +29,7 @@ This file has `__TIME__` in it, so it's different in each compile.
 
 ## The directory
 
-An image takes about 94 MB. Compiles with other options that matter to the library, such as `-std`, `-O`, or `-I`, get an image of their own. `v++` removes the oldest ones when the directory grows beyond 5 GiB. You can delete the directory at any time.
+An image takes about 94 MB. Compiles with other options, such as `-std`, `-O`, `-I`, or `-ffunction-sections`, get an image of their own. `v++` removes the oldest ones when the directory grows beyond 5 GiB. You can delete the directory at any time.
 
 `v++` makes a new image when a header of the library, or `v++` itself, changes. It only uses images that belong to you and that nobody else can write to.
 
@@ -37,4 +37,4 @@ An image takes about 94 MB. Compiles with other options that matter to the libra
 
 It's off by default. `-fno-std-image` turns it off again when an earlier option turned it on.
 
-It works on Linux, and only with `-stdlib=vroom`. Compiles with `-g`, with `-U`, or with a precompiled header don't use an image yet.
+It works on Linux, and only with `-stdlib=vroom`. Compiles with `-g`, `-U`, `-S`, or a precompiled header don't use an image yet.

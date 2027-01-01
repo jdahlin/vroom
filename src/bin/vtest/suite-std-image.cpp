@@ -236,6 +236,35 @@ char *judge_not_included()
     return nullptr;
 }
 
+/* an option that changes only the output: an image that was made without it is
+   not for a compile with it */
+char *judge_output_options()
+{
+    const Place place = place_make("image-output-options", vector_unit);
+    Words first;
+    first.push_back("-O2");
+    first.push_back("-DN=3");
+    first.push_back(place.option);
+    (void)compile(first, place.source, place.object);
+    for (const char *option :
+         {"-ffunction-sections", "-falign-functions=64",
+          "-fno-omit-frame-pointer", "-fdata-sections", "-fPIC"}) {
+        Words words;
+        words.push_back("-O2");
+        words.push_back("-DN=3");
+        words.push_back(option);
+        const Compiled alone = compile(words, place.source, place.object);
+        if (alone.status)
+            return text_format("%s: it does not compile: %s", option,
+                               text_or_empty(alone.messages));
+        words.push_back(place.option);
+        if (char *wrong = differs(
+                alone, compile(words, place.source, place.object), option))
+            return wrong;
+    }
+    return nullptr;
+}
+
 /* a unit that is another one with an image is not tried twice, until its source
    is another file */
 char *judge_missed_before()
@@ -377,6 +406,7 @@ struct FileCase {
 constexpr std::array file_cases = {
     FileCase{.name = "image-all-headers", .judge = judge_all_headers},
     FileCase{.name = "image-used", .judge = judge_used},
+    FileCase{.name = "image-output-options", .judge = judge_output_options},
     FileCase{.name = "image-missed-before", .judge = judge_missed_before},
     FileCase{.name = "image-not-included", .judge = judge_not_included},
     FileCase{.name = "image-debug", .judge = judge_debug},

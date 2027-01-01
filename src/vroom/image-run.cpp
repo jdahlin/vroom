@@ -131,6 +131,8 @@ const char *image_job_make(const CompileJob &job, Storage &storage,
         job.source.is_preprocessed || job.source.path == "-" ||
         !job.place.given_files.empty())
         return "this kind of source";
+    if (job.action != CompileAction::Object)
+        return "an output other than an object";
     if (job.target.system != System::Linux)
         return "the target's system";
     /* (the line table's files are in the order that they are read) */
@@ -466,7 +468,9 @@ bool image_compile(const CompileJob &job, const CompileRun &how,
         static_cast<unsigned long long>(program.st_size),
         static_cast<unsigned long long>(nanoseconds(program.st_mtim)),
         static_cast<unsigned long long>(nanoseconds(program.st_ctim)));
-    const uint64_t key = prefix_key(image.job, {build.data(), build->n});
+    /* (not prefix_key: the image goes on with the options that it was made
+       with, also those that change only the output) */
+    const uint64_t key = compile_job_key(image.job, {build.data(), build->n});
     common::OwnedBuffer path;
     common::buffer_format_append(path.get(), "%.*s/%016llx",
                                  static_cast<int>(how.image->directory.size()),

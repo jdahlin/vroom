@@ -198,7 +198,8 @@ the same:
 
 The last has other flags (`-Weverything` among them), and 2,472 of its files miss by `<stdexcept>`; why is not known yet.
 
-What is left: compiles with `-g`, `-U` or a precompiled header; one image for several sets of `-I` directories (94 MB
+What is left: compiles with `-g`, `-U`, `-S` or a precompiled header; the library's tokens, which the end of each unit
+reads again for builtins; one image for several sets of `-I` directories (94 MB
 each); the files that still miss; on by default.
 
 ### What an image saves
