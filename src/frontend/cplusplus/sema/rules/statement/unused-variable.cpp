@@ -35,22 +35,34 @@ Optional<Expression> value_of(Variable v)
     return initializer;
 }
 
-/* whether an object of `c` is made by a constructor that runs code */
-bool constructed(Context &context, Class c, Optional<Expression> value)
+/* whether an object of `c`, declared `at`, is made by a constructor that runs
+   code: one whose call is no constant, as clang, which a constexpr
+   constructor's may be too ([dcl.constexpr]/7, of a template) */
+bool constructed(Context &context, Location at, Class c,
+                 Optional<Expression> value)
 {
     /* (no constructor is constexpr before C++11) */
     bool constexpr_ = context.has(LanguageFeature::ConstexprSpecifier);
-    if (!value)
-        return !c.has_trivial_default_constructor() &&
-               !(constexpr_ && c.has_constexpr_default_constructor());
-    /* (which constructor is not known yet) */
-    if (value->is_type_dependent())
-        return true;
-    if (value->kind() != ExpressionKind::Construct ||
-        value->called().is_trivial())
-        return false;
-    if (value->is_value_dependent() || !constexpr_)
-        return true;
+    if (!value) {
+        if (c.has_trivial_default_constructor())
+            return false;
+        /* (/7 of [dcl.init]: nor is one that leaves a scalar without a
+           value) */
+        if (!constexpr_ || !c.has_constexpr_default_constructor() ||
+            !c.is_const_default_constructible())
+            return true;
+        value =
+            Expression(new (context) ValueInitialized(at, Type::of_class(c)));
+    } else {
+        /* (which constructor is not known yet) */
+        if (value->is_type_dependent())
+            return true;
+        if (value->kind() != ExpressionKind::Construct ||
+            value->called().is_trivial())
+            return false;
+        if (value->is_value_dependent() || !constexpr_)
+            return true;
+    }
     Evaluator evaluator(context, EvaluationPurpose::Language);
     return evaluator.evaluate_result(*value).status != EvaluationStatus::Value;
 }
@@ -81,7 +93,8 @@ bool unused_for_a_reason(Context &context, Variable v)
         return true;
     if (of_type.object)
         return false;
-    return c->has_nontrivial_destructor() || constructed(context, *c, value);
+    return c->has_nontrivial_destructor() ||
+           constructed(context, v.where(), *c, value);
 }
 
 } // namespace
