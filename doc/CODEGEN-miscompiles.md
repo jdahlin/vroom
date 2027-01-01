@@ -3470,3 +3470,21 @@ Template:
 - **Class**: new: a write judged by its bytes alone.
 - **Structure**: the interpreter keeps the tag of each byte's last store, and a load of
   another nonzero tag is an error of the pass before.
+
+### 2027-01-01 C++ rounds in the wrong mode, and uses tables that were forbidden
+- **Symptom**: in C++, `1.0 / 3.0` under `-frounding-math` is rounded to nearest whatever the
+  mode is; `-fshort-wchar` changes the macros and not the type; `-fno-jump-tables`,
+  `-fstrict-flex-arrays` and `-ffp-contract` change nothing (#2251).
+- **Reduced**: `cxx/run/rounding-math.cpp`.
+- **Root cause**: C reads each option where it acts on it; the C++ front end was written
+  later with its own constant evaluator and lowering, and did not ask for these.
+- **Why nothing caught it**: the option is stored, so nothing said that no one reads it; the
+  tests of each were C.
+- **Fix and test**: `ImplementationDefinedBehavior` carries them to the analysis, the
+  lowering fuses with C's own routine (`gen::fused_sum`), and the switch passes ask
+  `PassContext::no_jump_tables`.  `cxx/run/{rounding-math,short-wchar,no-jump-tables}.cpp`,
+  `cxx/run/strict-flex-arrays-*.cpp`, `asm-shape/{x64,a64}-fp-contract.cpp` and
+  `{x64,a64}-no-jump-tables-*.cpp`; all but `no-jump-tables.cpp`, which checks values alone,
+  were seen to fail without it or, on arm64, have an x86-64 twin that was.
+- **Class**: new: an option that one of two front ends reads.
+- **Structure**: none known.

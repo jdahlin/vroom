@@ -451,6 +451,20 @@ struct ExceptionFilter {
     uint32_t count;
 };
 
+/* a product that a sum may be fused with: its fmul, and VirInsnFlagNegp
+   where the value is that negated */
+struct Product {
+    uint32_t insn = 0; /* 0: none */
+    uint32_t flags = 0;
+};
+/* the product that value v of f is, but of constants: that is folded, and
+   rounded on its own */
+Product product_of(const vir::Function &f, uint32_t v);
+/* left + right or, subtracts, left - right, one of which is the product, in
+   one operation that rounds once; a negated operand is a flag */
+vir::Insn fused_sum(const vir::Function &f, bool subtracts, Product product,
+                    bool product_is_left, uint32_t left, uint32_t right);
+
 class FunctionBuilder
 {
   public:
@@ -631,6 +645,11 @@ class FunctionBuilder
     Value square_root(Value a);
     /* a * b + c with one rounding */
     Value fused_multiply_add(Value a, Value b, Value c);
+    /* left + right or left - right, fused with an operand that is a product:
+       the left one first; none where neither is */
+    std::optional<Value> fused_with_product(bool subtracts, Value left,
+                                            bool left_may, Value right,
+                                            bool right_may);
     /* the address bytes (an i64) past p, and the same for a constant */
     Value offset(Value p, Value bytes);
     Value offset(Value p, int64_t bytes);

@@ -1350,6 +1350,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.shuffles_any_bytes = target_is_wasm(e->compile_context);
     if (target_is_wasm(e->compile_context))
         ctx.table_cases_min = 4;
+    ctx.no_jump_tables = e->unit->options->no_jump_tables != 0;
     ctx.no_math_errno = e->unit->options->no_math_errno;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
     ctx.aligned_accesses = e->unit->options->strict_align;

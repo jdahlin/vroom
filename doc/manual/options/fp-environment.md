@@ -18,4 +18,4 @@ Normally `v++` computes the answer when it compiles. With `-frounding-math`, the
 
 ## Limits
 
-These work in C. In C++, `v++` accepts them and still computes such constants while compiling. If you need the rounding mode there, read the number from a `volatile` variable.
+Some values are always computed while compiling, rounded to nearest: `constexpr` variables, and variables outside functions that start with a constant.

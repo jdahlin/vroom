@@ -818,7 +818,7 @@ struct Options : ParseOptions {
     int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8
-	   -mindirect-branch-cs-prefix; -fpatchable-function-entry=N,M; -fstack-protector (1),
+	   -mindirect-branch-cs-prefix, 16 -fcf-protection=return (the SHSTK note); -fpatchable-function-entry=N,M; -fstack-protector (1),
 	   -strong (2), -all (3) with its guard (sp_gs: %gs, sp_sym: the symbol, else %fs:40);
 	   -ftrivial-auto-var-init=zero (every target) */
     int xcf, pfe_n, pfe_m, sprot, sp_gs, autozero;

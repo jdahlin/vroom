@@ -1037,14 +1037,17 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     codegen::function_chunks_order(&unit, c);
     port::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                             "emit.hdr");
-    if (target_is_x64(c) && (o->xcf & 1))
-        /* -fcf-protection=branch: GNU_PROPERTY_X86_FEATURE_1_AND = IBT, as clang's start of file */
+    if (target_is_x64(c) && (o->xcf & (1 | 16))) {
+        /* -fcf-protection: GNU_PROPERTY_X86_FEATURE_1_AND = IBT (1), SHSTK (2), as clang's start of file */
+        const int features = (o->xcf & 1) | (o->xcf & 16 ? 2 : 0);
         common::vtext_string_append(
             &hdr, "\t.section\t.note.gnu.property,\"a\",@note\n\t.p2align\t3, "
                   "0x0\n\t.long\t4\n\t.long\t16\n"
                   "\t.long\t5\n\t.asciz\t\"GNU\"\n\t.long\t3221225474\n\t."
-                  "long\t4\n\t.long\t1\n\t.p2align\t3, 0x0\n\t.text\n");
-    else if (c->o->target == pp::PpWasm32)
+                  "long\t4\n\t.long\t");
+        common::vtext_signed_append(&hdr, features);
+        common::vtext_string_append(&hdr, "\n\t.p2align\t3, 0x0\n\t.text\n");
+    } else if (c->o->target == pp::PpWasm32)
         common::vtext_string_append(&hdr,
                                     "\t.globaltype\t__stack_pointer, i32\n");
     else if (target_is_wasm(c))
