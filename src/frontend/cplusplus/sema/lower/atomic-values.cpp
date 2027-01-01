@@ -11,6 +11,7 @@ module;
 
 #include <array>
 #include <bit>
+#include <optional>
 #include <stdint.h>
 
 module cplusplus;
@@ -99,30 +100,30 @@ static const char *sixteen_operation(BinaryOperator op)
    a result of 16 bytes stored at `out` */
 Value Lowering::atomic_sixteen(const char *name,
                                CheckedSpan<const WideOperand> given,
-                               Optional<Value> out, Optional<Scalar> result,
-                               FunctionBuilder &b)
+                               std::optional<Value> out,
+                               std::optional<Scalar> result, FunctionBuilder &b)
 {
     codegen::gen::Signature shape;
     if (back_end.microsoft_convention())
         shape.microsoft();
-    Optional<WideKind> whole;
+    std::optional<WideKind> whole;
     if (out) {
         whole = WideKind::Unsigned128;
-        shape.result(wide_passing(*whole, true));
+        shape.result(wide(b).passing(*whole, true));
     } else if (result) {
         shape.result(*result);
     }
     Value callee = b.symbol_address(runtime_function(name).reference());
-    return helper_call(callee, given, shape, result, whole, out, b);
+    return wide(b).helper_call(callee, given, shape, result, whole, out);
 }
 
-Lowering::WideOperand Lowering::sixteen_bytes(Value at)
+WideOperand Lowering::sixteen_bytes(Value at)
 {
     return {.kind = WideKind::Unsigned128, .value = at};
 }
 
 /* (every access is sequentially consistent) */
-Lowering::WideOperand Lowering::memory_order(FunctionBuilder &b)
+WideOperand Lowering::memory_order(FunctionBuilder &b)
 {
     return {.value = b.integer(vir::Type::I32, seq_cst), .scalar = Scalar::I32};
 }
@@ -152,7 +153,7 @@ void Lowering::atomic_load_into(const AtomicAccess &object, Value to,
             WideOperand{.value = object.address, .scalar = Scalar::Ptr},
             memory_order(b)};
         (void)atomic_sixteen("__atomic_load_16", {given.data(), given.size()},
-                             to, none_value, b);
+                             to, std::nullopt, b);
         return;
     }
     std::array given = {
@@ -178,7 +179,7 @@ void Lowering::atomic_store_from(const AtomicAccess &object, Value from,
             WideOperand{.value = object.address, .scalar = Scalar::Ptr},
             sixteen_bytes(from), memory_order(b)};
         (void)atomic_sixteen("__atomic_store_16", {given.data(), given.size()},
-                             none_value, none_value, b);
+                             std::nullopt, std::nullopt, b);
         return;
     }
     std::array given = {
@@ -211,7 +212,7 @@ Value Lowering::atomic_compare_exchange_from(const AtomicAccess &object,
             WideOperand{.value = expected, .scalar = Scalar::Ptr},
             sixteen_bytes(desired), memory_order(b), memory_order(b)};
         return atomic_sixteen("__atomic_compare_exchange_16",
-                              {given.data(), given.size()}, none_value,
+                              {given.data(), given.size()}, std::nullopt,
                               Scalar::Bool, b);
     }
     std::array given = {
@@ -301,15 +302,15 @@ Optional<Value> Lowering::atomic_wide_delta(Expression e, Value right,
     Value delta = right;
     if (!is_wide(operand)) {
         delta = b.slot(16, 16);
-        wide_from_scalar(right, *scalar_of(operand), delta, wide_kind(value),
-                         b);
+        wide(b).from_scalar(right, *scalar_of(operand), delta,
+                            wide_kind(value));
     }
     Value old = b.slot(16, 16);
     std::array given = {
         WideOperand{.value = object.address, .scalar = Scalar::Ptr},
         sixteen_bytes(delta), memory_order(b)};
     (void)atomic_sixteen(function, {given.data(), given.size()}, old,
-                         none_value, b);
+                         std::nullopt, b);
     return old;
 }
 

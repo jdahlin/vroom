@@ -295,7 +295,7 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     PassingRules rules = passing_rules();
     if (WideKind kind = wide_kind(type);
         kind != WideKind::None && !is_big(kind)) {
-        out.passing = wide_passing(wide_kind(type), result);
+        out.passing = wide_passing(passing_rules(), wide_kind(type), result);
         return true;
     }
     if (auto vector = type.as_vector())

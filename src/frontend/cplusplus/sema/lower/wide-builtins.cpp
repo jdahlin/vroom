@@ -273,8 +273,8 @@ bool TwoWordBuiltin::read_operands()
         types[count] = type;
         if (lowering.is_wide(type) && is_int128(lowering.wide_kind(type))) {
             Value at = lowering.wide_address(argument, b);
-            operands[count] = {.low = lowering.wide_word(at, 0, false, b),
-                               .high = lowering.wide_word(at, 1, false, b)};
+            operands[count] = {.low = lowering.wide(b).word(at, 0, false),
+                               .high = lowering.wide(b).word(at, 1, false)};
         } else if (auto scalar = lowering.scalar_of(type)) {
             Value v = lowering.expression(argument, b);
             values[count] = v;
@@ -305,7 +305,7 @@ Value TwoWordBuiltin::made(Words of)
         Value out = into.value_or(Value{});
         if (!into)
             out = lowering.temporary(e.type(), b);
-        lowering.store_wide(out, of.low, of.high, false, b);
+        lowering.wide(b).store(out, of.low, of.high, false);
         if (lowering.padded_width(e.type()))
             lowering.extend_object(e.type(), out, b);
         return out;
@@ -415,7 +415,7 @@ Value TwoWordBuiltin::exceeds_result(Exact exact)
     Words stored = bits.negated_where(exact.magnitude, sign);
     Value at = values[2];
     if (lowering.is_wide(result)) {
-        lowering.store_wide(at, stored.low, stored.high, false, b);
+        lowering.wide(b).store(at, stored.low, stored.high, false);
         if (lowering.padded_width(result))
             lowering.extend_object(result, at, b);
     } else {
@@ -510,16 +510,16 @@ Value TwoWordBuiltin::rotated()
     Value by = b.convert(turn, Scalar::I64, Scalar::I32);
     Value back = b.convert(rest, Scalar::I64, Scalar::I32);
     Value source = lowering.temporary(types[0], b);
-    lowering.store_wide(source, x.low, x.high, false, b);
+    lowering.wide(b).store(source, x.low, x.high, false);
     Value one = lowering.temporary(types[0], b);
     Value other = lowering.temporary(types[0], b);
-    lowering.wide_shift(one, left, false, source, by, b);
-    lowering.wide_shift(other, !left, false, source, back, b);
+    lowering.wide(b).shift(one, left, false, source, by);
+    lowering.wide(b).shift(other, !left, false, source, back);
     return made(
-        {.low = bits.op(Binary::Or, lowering.wide_word(one, 0, false, b),
-                        lowering.wide_word(other, 0, false, b)),
-         .high = bits.op(Binary::Or, lowering.wide_word(one, 1, false, b),
-                         lowering.wide_word(other, 1, false, b))});
+        {.low = bits.op(Binary::Or, lowering.wide(b).word(one, 0, false),
+                        lowering.wide(b).word(other, 0, false)),
+         .high = bits.op(Binary::Or, lowering.wide(b).word(one, 1, false),
+                         lowering.wide(b).word(other, 1, false))});
 }
 
 Value TwoWordBuiltin::value()

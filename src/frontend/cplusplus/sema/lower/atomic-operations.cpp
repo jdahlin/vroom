@@ -8,10 +8,11 @@
  */
 module;
 
-#include <string_view>
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <stdint.h>
+#include <string_view>
 #include "common/fail.h"
 
 module cplusplus;
@@ -251,10 +252,10 @@ void Lowering::atomic_combined_wide(const AtomicOperation &operation, Value old,
                                     FunctionBuilder &b)
 {
     using Kind = AtomicOperation::Kind;
-    Value low = wide_word(old, 0, false, b);
-    Value high = wide_word(old, 1, false, b);
-    Value other_low = wide_word(operand, 0, false, b);
-    Value other_high = wide_word(operand, 1, false, b);
+    Value low = wide(b).word(old, 0, false);
+    Value high = wide(b).word(old, 1, false);
+    Value other_low = wide(b).word(operand, 0, false);
+    Value other_high = wide(b).word(operand, 1, false);
     auto carried = [&](Value x, Value than) {
         return b.convert(b.compare(Compare::Lt, x, than, false), Scalar::U32,
                          Scalar::U64);
@@ -265,15 +266,15 @@ void Lowering::atomic_combined_wide(const AtomicOperation &operation, Value old,
         Value sum = b.binary(Binary::Add, low, other_low, false, false);
         Value upper = b.binary(Binary::Add, high, other_high, false, false);
         upper = b.binary(Binary::Add, upper, carried(sum, low), false, false);
-        store_wide(made, sum, upper, false, b);
+        wide(b).store(made, sum, upper, false);
         return;
     }
     case Kind::Sub: {
         Value upper = b.binary(Binary::Sub, high, other_high, false, false);
         upper =
             b.binary(Binary::Sub, upper, carried(low, other_low), false, false);
-        store_wide(made, b.binary(Binary::Sub, low, other_low, false, false),
-                   upper, false, b);
+        wide(b).store(made, b.binary(Binary::Sub, low, other_low, false, false),
+                      upper, false);
         return;
     }
     case Kind::Min:
@@ -316,7 +317,7 @@ void Lowering::atomic_combined_wide(const AtomicOperation &operation, Value old,
         lower = b.binary(Binary::Xor, lower, ones, false, false);
         upper = b.binary(Binary::Xor, upper, ones, false, false);
     }
-    store_wide(made, lower, upper, false, b);
+    wide(b).store(made, lower, upper, false);
 }
 
 /* libatomic's own operation of a 16-byte integer: none of min and max */
@@ -357,26 +358,26 @@ void Lowering::atomic_combined_floating(const AtomicOperation &operation,
         Binary op = Binary::Add;
         if (operation.kind == Kind::Sub)
             op = Binary::Sub;
-        Value left = half_to_float(old, kind, Scalar::F32, b);
-        Value right = half_to_float(operand, kind, Scalar::F32, b);
-        half_from_float(made, kind, b.binary(op, left, right, true, false),
-                        Scalar::F32, b);
+        Value left = wide(b).half_to_float(old, kind, Scalar::F32);
+        Value right = wide(b).half_to_float(operand, kind, Scalar::F32);
+        wide(b).half_from_float(
+            made, kind, b.binary(op, left, right, true, false), Scalar::F32);
         return;
     }
     if (operation.kind == Kind::Add) {
-        float_arithmetic(BinaryOperator::Add, kind, made, old, operand, b);
+        wide(b).float_arithmetic(Binary::Add, kind, made, old, operand);
         return;
     }
     if (operation.kind == Kind::Sub) {
-        float_arithmetic(BinaryOperator::Subtract, kind, made, old, operand, b);
+        wide(b).float_arithmetic(Binary::Sub, kind, made, old, operand);
         return;
     }
     Compare order = Compare::Lt;
     if (operation.kind == Kind::Max)
         order = Compare::Gt;
     Value replaces =
-        b.binary(Binary::Or, float_compare(order, operand, old, kind, b),
-                 float_compare(Compare::Ne, old, old, kind, b), false, false);
+        b.binary(Binary::Or, wide(b).compare(order, operand, old, kind),
+                 wide(b).compare(Compare::Ne, old, old, kind), false, false);
     codegen::gen::Label replace = b.label();
     codegen::gen::Label joined = b.label();
     b.copy(made, bytes, old, bytes, bytes);
@@ -411,7 +412,7 @@ Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
             WideOperand{.value = access.address, .scalar = Scalar::Ptr},
             sixteen_bytes(operand), memory_order(b)};
         (void)atomic_sixteen(function, {given.data(), given.size()}, from,
-                             none_value, b);
+                             std::nullopt, b);
         desired = b.slot(16, 16);
         if (operation.after)
             combined(from, desired);
@@ -575,7 +576,7 @@ void Lowering::atomic_exchange_from(const AtomicAccess &access, Value from,
             WideOperand{.value = access.address, .scalar = Scalar::Ptr},
             sixteen_bytes(from), memory_order(b)};
         (void)atomic_sixteen("__atomic_exchange_16",
-                             {given.data(), given.size()}, to, none_value, b);
+                             {given.data(), given.size()}, to, std::nullopt, b);
         return;
     }
     std::array given = {

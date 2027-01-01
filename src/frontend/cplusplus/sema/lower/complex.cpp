@@ -134,14 +134,14 @@ ComplexLowering::Value ComplexLowering::convert(Value v, const Part &from,
         return v;
     if (from.held != WideKind::None && to.held != WideKind::None) {
         Value made = lowering.temporary(to.type, b);
-        lowering.wide_convert(made, to.held, v, from.held, b);
+        lowering.wide(b).convert(made, to.held, v, from.held);
         return made;
     }
     if (from.held != WideKind::None)
-        return lowering.wide_to_scalar(v, from.held, to.scalar, b);
+        return lowering.wide(b).to_scalar(v, from.held, to.scalar);
     if (to.held != WideKind::None) {
         Value made = lowering.temporary(to.type, b);
-        lowering.wide_from_scalar(v, from.scalar, made, to.held, b);
+        lowering.wide(b).from_scalar(v, from.scalar, made, to.held);
         return made;
     }
     return b.convert(v, from.scalar, to.scalar);
@@ -152,7 +152,8 @@ ComplexLowering::Value ComplexLowering::arithmetic(BinaryOperator op, Value x,
 {
     if (p.held != WideKind::None) {
         Value made = lowering.temporary(p.type, b);
-        lowering.float_arithmetic(op, p.held, made, x, y, b);
+        lowering.wide(b).float_arithmetic(*arithmetic_operator(op), p.held,
+                                          made, x, y);
         return made;
     }
     Binary made = Binary::Add;
@@ -171,7 +172,7 @@ ComplexLowering::Value ComplexLowering::negate(Value x, const Part &p)
 {
     if (p.held != WideKind::None) {
         Value made = lowering.temporary(p.type, b);
-        lowering.float_negate(made, x, p.held, b);
+        lowering.wide(b).float_negate(made, x, p.held);
         return made;
     }
     if (codegen::gen::scalar_is_float(p.scalar))
@@ -183,7 +184,7 @@ ComplexLowering::Value ComplexLowering::equal(Compare c, Value x, Value y,
                                               const Part &p)
 {
     if (p.held != WideKind::None)
-        return lowering.float_compare(c, x, y, p.held, b);
+        return lowering.wide(b).compare(c, x, y, p.held);
     return b.compare(c, x, y, false);
 }
 
@@ -234,7 +235,7 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
             words.append(b.to_piece(part, p.scalar));
             continue;
         }
-        Passing one = lowering.wide_passing(p.held, false);
+        Passing one = lowering.wide(b).passing(p.held, false);
         shape.parameter(one);
         if (one.kind == Passing::Kind::Memory) {
             words.append(part);

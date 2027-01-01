@@ -23,7 +23,7 @@ good if the work stops after any of them.
 | L1 | **The trial**: the hook, and C's lowering of scalars, pointers, records, bit-fields, control flow, calls and variable arguments | 0 | 2,500-3,500 | lands only if it holds the limits |
 | L2 | U1 of the other plan: C++ and Rust make no tree nodes; a processor's builtin is a record | 350 | 250 | yes |
 | L3 | Questions answered after inlining, in VIR; the walker stops inlining | 900-1,300 | 600-900 | yes: fixes C++ |
-| L4 | `long double`, `__float128`, `_Float16`: C++'s code moves to `gen/`, the walker calls it | 1,100 | 150 | yes |
+| L4 | `long double`, `__float128`, `_Float16`: C++'s code moves to `gen/` (`WideValues`), C's lowering calls it | 0 | 600 | yes |
 | L5 | The same for `__int128`, `_BitInt` and overflow checks | 1,050 | 250 | yes |
 | L6 | The same for vectors, then x86-64's and WebAssembly's builtins | 2,200 | 400 | yes |
 | L7 | The same for atomics | 450 | 100 | yes |
@@ -31,10 +31,11 @@ good if the work stops after any of them.
 | L9 | C's lowering of what is left: VLAs, `cleanup`, statement expressions, computed `goto`, the types of L4 to L8, builtins, attributes of functions | 0 | 3,000-4,000 | yes, with two paths |
 | L10 | The walker goes, with `opt/`, the prepass and the builder's part that only it uses | 17,000-19,000 | 300 | the end |
 
-L0, L2 and L3 to L8 are worth having whatever the trial says.  L4 to L8 delete early because
-**the old walker calls the shared code as soon as it is shared**: `virbuild_with_builder`
-already lets it use a `FunctionBuilder` for a fragment, in five places.  All but L10 can change
+L0, L2 and L3 to L8 are worth having whatever the trial says.  All but L10 can change
 places after L1, except that L8 and the builtins of L6 need L2, and L9 needs them all.
+**In L4 to L8 it is C's lowering that calls what is shared, not the walker** (changed 2027-01-02, when the trial had
+landed): a walker that calls it needs code that L10 throws away, and C's lowering needs the types anyway.  So the
+"Old, deleted" of these rows goes with the walker, in L10; until then the walker's copies serve what is declined for another reason.
 
 L0 takes away a known difference before the trial measures it.  **Done**: zlib as C++ runs 5,260 M instructions
 at `-O2` (6,125 M before it, 5,102 M as C), its text is 79.8 KB (80.8 KB), and compiling costs the same.  zstd does not change.

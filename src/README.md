@@ -164,6 +164,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   operators, conversions and shuffles of vector types of any width in whole registers, for
   the front ends that build VIR through `gen.h`; what they plan no instruction for the
   caller does lane by lane.
+  `codegen/gen/wide-values.cpp` (`include/codegen/wide-values.h`): `__int128`, x87's `long double`, binary128 and the
+  halves as objects, their operators, conversions and run-time calls, for those front ends too.
   Every walker function is a template over its target (`walk/target.h`: the
   VIR builder), compiled once;
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:

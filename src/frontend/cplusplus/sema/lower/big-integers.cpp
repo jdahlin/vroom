@@ -521,7 +521,7 @@ Value BigIntegerLowering::to_scalar(Value from, Type type, Scalar to)
         return b.convert(load(from), Scalar::U64, to);
     Leading leading = leading_bits(x);
     Value value =
-        lowering.wide_to_scalar(leading.object, WideKind::Unsigned128, to, b);
+        lowering.wide(b).to_scalar(leading.object, WideKind::Unsigned128, to);
     return scaled(value, to, leading.exponent, leading.sign);
 }
 
@@ -554,8 +554,8 @@ void BigIntegerLowering::convert(Value out, Type to, Value from, Type type)
     if (to.is_integral()) {
         Words made = of(out, to);
         if (is_half(given)) {
-            from_double(made, b.convert(lowering.half_to_float(from, given,
-                                                               Scalar::F32, b),
+            from_double(made, b.convert(lowering.wide(b).half_to_float(
+                                            from, given, Scalar::F32),
                                         Scalar::F32, Scalar::F64));
             return;
         }
@@ -585,7 +585,7 @@ void BigIntegerLowering::convert(Value out, Type to, Value from, Type type)
         return;
     }
     Leading leading = leading_bits(of(from, type));
-    lowering.wide_convert(out, kind, leading.object, WideKind::Unsigned128, b);
+    lowering.wide(b).convert(out, kind, leading.object, WideKind::Unsigned128);
     scale_object(out, kind, leading.exponent, leading.sign);
 }
 
@@ -649,10 +649,9 @@ void BigIntegerLowering::scale_object(Value at, WideKind kind, Value exponent,
                                       Value sign)
 {
     if (is_half(kind)) {
-        Value value = lowering.half_to_float(at, kind, Scalar::F32, b);
-        lowering.half_from_float(at, kind,
-                                 scaled(value, Scalar::F32, exponent, sign),
-                                 Scalar::F32, b);
+        Value value = lowering.wide(b).half_to_float(at, kind, Scalar::F32);
+        lowering.wide(b).half_from_float(
+            at, kind, scaled(value, Scalar::F32, exponent, sign), Scalar::F32);
         return;
     }
     uint32_t greatest = 16383;
@@ -671,8 +670,7 @@ void BigIntegerLowering::scale_object(Value at, WideKind kind, Value exponent,
                      apply(Binary::Shl, sign, word(63)));
     }
     store(b.offset(factor, 8), high);
-    lowering.float_arithmetic(BinaryOperator::Multiply, kind, at, at, factor,
-                              b);
+    lowering.wide(b).float_arithmetic(Binary::Mul, kind, at, at, factor);
 }
 
 /* [conv.fpint]/1: a mantissa of two words times 2**shift, truncated */

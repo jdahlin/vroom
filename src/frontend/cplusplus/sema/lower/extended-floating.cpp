@@ -11,6 +11,7 @@
 module;
 
 #include <array>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -79,7 +80,7 @@ void Lowering::store_wide_constant(Value at, ConstantValue value, Type type,
     }
     if (is_half(wide_kind(type))) {
         uint16_t bits = context.half_storage(value.low, type.representation());
-        store_half_bits(at, b.integer(vir::Type::I32, bits), false, b);
+        wide(b).store_half_bits(at, b.integer(vir::Type::I32, bits), false);
         return;
     }
     if (is_extended(wide_kind(type))) {
@@ -88,192 +89,9 @@ void Lowering::store_wide_constant(Value at, ConstantValue value, Type type,
         memcpy(&value.low, bytes.data(), 8);
         memcpy(&value.high, bytes.data() + 8, 8);
     }
-    store_wide(at, b.integer(vir::Type::I64, static_cast<int64_t>(value.low)),
-               b.integer(vir::Type::I64, static_cast<int64_t>(value.high)),
-               false, b);
-}
-
-/* 2**bits as an x87 value (bits 62 and up), in a slot of its own */
-Value Lowering::x87_power_of_two(uint32_t bits, FunctionBuilder &b)
-{
-    Value power = b.slot(16, 16);
-    b.x87(vir::Type::Void, power, b.integer(vir::Type::I64, int64_t{1} << 62),
-          vir::x87_operand(vir::X87Op::FromInt));
-    for (uint32_t at = 62; at < bits; at++)
-        b.x87(vir::Type::Void, power, power, vir::x87_operand(vir::X87Op::Add));
-    return power;
-}
-
-/* [conv.double], [conv.fpint]: `value` of the scalar `from` as the x87 or
-   binary128 object at `at` */
-void Lowering::float_from_scalar(Value value, Scalar from, Value at,
-                                 WideKind to, FunctionBuilder &b)
-{
-    bool floating = codegen::gen::scalar_is_float(from);
-    bool is_signed = codegen::gen::scalar_is_signed(from);
-    uint32_t size = codegen::gen::scalar_size(from);
-    if (to == WideKind::X87) {
-        if (floating) {
-            b.x87(vir::Type::Void, at, value,
-                  vir::x87_operand(vir::X87Op::FromFloat));
-            return;
-        }
-        Value number = b.convert(value, from, Scalar::I64);
-        b.x87(vir::Type::Void, at, number,
-              vir::x87_operand(vir::X87Op::FromInt));
-        if (is_signed || size != 8)
-            return;
-        /* (the top bit set: it was read as negative, 2**64 less) */
-        codegen::gen::Label negative = b.label();
-        codegen::gen::Label joined = b.label();
-        Value zero = b.integer(vir::Type::I64, 0);
-        b.branch_if(b.compare(Compare::Lt, number, zero, true), negative,
-                    joined);
-        b.place(negative);
-        b.x87(vir::Type::Void, at, x87_power_of_two(64, b),
-              vir::x87_operand(vir::X87Op::Add));
-        b.branch(joined);
-        b.place(joined);
-        return;
-    }
-    WideOperand given = {.value = value, .scalar = from};
-    Runtime helper = Runtime::Extendsftf2;
-    if (from == Scalar::F64) {
-        helper = Runtime::Extenddftf2;
-    } else if (!floating && size <= 4) {
-        Scalar promoted = Scalar::U32;
-        helper = Runtime::Floatunsitf;
-        if (is_signed) {
-            promoted = Scalar::I32;
-            helper = Runtime::Floatsitf;
-        }
-        given = {.value = b.convert(value, from, promoted), .scalar = promoted};
-    } else if (!floating) {
-        helper = Runtime::Floatunditf;
-        if (is_signed)
-            helper = Runtime::Floatditf;
-    }
-    wide_result(helper, {&given, 1}, at, to, b);
-}
-
-/* ... the object's value as the scalar `to` */
-Value Lowering::float_to_scalar(Value from, WideKind kind, Scalar to,
-                                FunctionBuilder &b)
-{
-    bool floating = codegen::gen::scalar_is_float(to);
-    bool is_signed = codegen::gen::scalar_is_signed(to);
-    uint32_t size = codegen::gen::scalar_size(to);
-    if (kind == WideKind::Binary128) {
-        WideOperand given = {.kind = kind, .value = from};
-        Runtime helper = Runtime::Fixunstfsi;
-        Scalar held = Scalar::U32;
-        if (to == Scalar::F32 || to == Scalar::F64) {
-            helper = Runtime::Trunctfsf2;
-            if (to == Scalar::F64)
-                helper = Runtime::Trunctfdf2;
-            held = to;
-        } else if (size == 8) {
-            helper = Runtime::Fixunstfdi;
-            held = to;
-            if (is_signed)
-                helper = Runtime::Fixtfdi;
-        } else if (is_signed) {
-            helper = Runtime::Fixtfsi;
-            held = Scalar::I32;
-        }
-        return b.convert(wide_call(helper, {&given, 1}, held, b), held, to);
-    }
-    Value scratch = b.slot(16, 16);
-    if (floating)
-        return b.x87(codegen::gen::scalar_type(to), from, scratch,
-                     vir::x87_operand(vir::X87Op::ToFloat));
-    if (to == Scalar::U64) {
-        /* (fistp is signed: from 2**63 up, convert x - 2**63 and set the top
-           bit.  One conversion, of what fits: another would raise "invalid") */
-        Value above = b.convert(
-            b.x87(vir::Type::I32, from, x87_power_of_two(63, b),
-                  vir::x87_operand(vir::X87Op::Compare,
-                                   static_cast<uint32_t>(Compare::Ge))),
-            Scalar::U32, Scalar::U64);
-        Value excess_half = b.binary(
-            Binary::Shl, above, b.integer(vir::Type::I64, 62), false, false);
-        Value top = b.binary(Binary::Shl, above, b.integer(vir::Type::I64, 63),
-                             false, false);
-        Value excess = b.slot(16, 16);
-        b.x87(vir::Type::Void, excess, excess_half,
-              vir::x87_operand(vir::X87Op::FromInt));
-        b.x87(vir::Type::Void, excess, excess,
-              vir::x87_operand(vir::X87Op::Add));
-        Value rest = b.slot(16, 16);
-        b.copy(rest, 16, from, 16, 16);
-        b.x87(vir::Type::Void, rest, excess,
-              vir::x87_operand(vir::X87Op::Subtract));
-        Value converted = b.x87(vir::Type::I64, rest, scratch,
-                                vir::x87_operand(vir::X87Op::ToInt, 8));
-        return b.binary(Binary::Xor, converted, top, false, false);
-    }
-    /* (the widths fistp stores: SPEC-vir.md 7.6.3) */
-    uint32_t width = 8;
-    if (is_signed && size <= 2)
-        width = 2;
-    else if (size <= 2 || (is_signed && size == 4))
-        width = 4;
-    vir::Type result = vir::Type::I32;
-    Scalar held = Scalar::I32;
-    if (width == 8) {
-        result = vir::Type::I64;
-        held = Scalar::I64;
-    }
-    return b.convert(b.x87(result, from, scratch,
-                           vir::x87_operand(vir::X87Op::ToInt, width)),
-                     held, to);
-}
-
-/* [conv.bool]/1: not zero (a NaN is none) */
-Value Lowering::float_truth(Value x, WideKind kind, FunctionBuilder &b)
-{
-    if (kind == WideKind::X87)
-        return b.x87(vir::Type::I32, x, x, vir::x87_operand(vir::X87Op::Test));
-    /* (every bit but the sign) */
-    Value high = b.binary(Binary::Shl, wide_word(x, 1, false, b),
-                          b.integer(vir::Type::I64, 1), false, false);
-    Value any =
-        b.binary(Binary::Or, wide_word(x, 0, false, b), high, false, false);
-    return b.compare(Compare::Ne, any, b.integer(vir::Type::I64, 0), false);
-}
-
-/* [conv.double], [conv.fpint]: between two objects, one of them or both of
-   a floating-point type */
-void Lowering::float_convert(Value out, WideKind to, Value x, WideKind from,
-                             FunctionBuilder &b)
-{
-    Runtime helper = Runtime::Extendxftf2;
-    bool is_signed = is_signed_wide(to) || is_signed_wide(from);
-    if (is_int128(from)) {
-        if (to == WideKind::Binary128) {
-            helper = Runtime::Floatuntitf;
-            if (is_signed)
-                helper = Runtime::Floattitf;
-        } else {
-            helper = Runtime::Floatuntixf;
-            if (is_signed)
-                helper = Runtime::Floattixf;
-        }
-    } else if (is_int128(to)) {
-        if (from == WideKind::Binary128) {
-            helper = Runtime::Fixunstfti;
-            if (is_signed)
-                helper = Runtime::Fixtfti;
-        } else {
-            helper = Runtime::Fixunsxfti;
-            if (is_signed)
-                helper = Runtime::Fixxfti;
-        }
-    } else if (to == WideKind::X87) {
-        helper = Runtime::Trunctfxf2;
-    }
-    WideOperand given = {.kind = from, .value = x};
-    wide_result(helper, {&given, 1}, out, to, b);
+    wide(b).store(
+        at, b.integer(vir::Type::I64, static_cast<int64_t>(value.low)),
+        b.integer(vir::Type::I64, static_cast<int64_t>(value.high)), false);
 }
 
 /* [expr.mul], [expr.add] of two operands of one of the types */
@@ -289,196 +107,7 @@ void Lowering::float_binary(Expression e, Value out, FunctionBuilder &b)
                "lowering this operator of a floating-point value");
         return;
     }
-    float_arithmetic(op, kind, out, x, y, b);
-}
-
-/* the object at `out`: those at `x` and `y` added, subtracted, multiplied
-   or divided */
-void Lowering::float_arithmetic(BinaryOperator op, WideKind kind, Value out,
-                                Value x, Value y, FunctionBuilder &b)
-{
-    Runtime helper = Runtime::Addtf3;
-    vir::X87Op x87 = vir::X87Op::Add;
-    if (op == BinaryOperator::Subtract) {
-        helper = Runtime::Subtf3;
-        x87 = vir::X87Op::Subtract;
-    } else if (op == BinaryOperator::Multiply) {
-        helper = Runtime::Multf3;
-        x87 = vir::X87Op::Multiply;
-    } else if (op == BinaryOperator::Divide) {
-        helper = Runtime::Divtf3;
-        x87 = vir::X87Op::Divide;
-    }
-    if (kind == WideKind::X87) {
-        b.copy(out, 16, x, 16, 16);
-        b.x87(vir::Type::Void, out, y, vir::x87_operand(x87));
-        return;
-    }
-    std::array given = {WideOperand{.kind = kind, .value = x},
-                        WideOperand{.kind = kind, .value = y}};
-    wide_result(helper, {given.data(), 2}, out, kind, b);
-}
-
-/* [expr.unary.op]/8: the sign flipped */
-void Lowering::float_negate(Value out, Value x, WideKind kind,
-                            FunctionBuilder &b)
-{
-    if (kind == WideKind::X87) {
-        b.x87(vir::Type::Void, out, x, vir::x87_operand(vir::X87Op::Negate));
-        return;
-    }
-    Value high = b.binary(
-        Binary::Xor, wide_word(x, 1, false, b),
-        b.integer(vir::Type::I64, static_cast<int64_t>(uint64_t{1} << 63)),
-        false, false);
-    store_wide(out, wide_word(x, 0, false, b), high, false, b);
-}
-
-/* [expr.rel], [expr.eq] (a NaN is unordered: only != holds) */
-Value Lowering::float_compare(Compare c, Value x, Value y, WideKind kind,
-                              FunctionBuilder &b)
-{
-    if (is_half(kind))
-        return half_compare(c, x, y, kind, b);
-    if (kind == WideKind::X87)
-        return b.x87(
-            vir::Type::I32, x, y,
-            vir::x87_operand(vir::X87Op::Compare, static_cast<uint32_t>(c)));
-    /* (compiler-rt's answer compared with 0 as the operands are) */
-    static constexpr std::array helpers = {Runtime::Eqtf2, Runtime::Netf2,
-                                           Runtime::Lttf2, Runtime::Letf2,
-                                           Runtime::Gttf2, Runtime::Getf2};
-    std::array given = {WideOperand{.kind = kind, .value = x},
-                        WideOperand{.kind = kind, .value = y}};
-    Value result = wide_call(helpers[static_cast<size_t>(c)], {given.data(), 2},
-                             Scalar::I32, b);
-    return b.compare(c, result, b.integer(vir::Type::I32, 0), true);
-}
-
-/* the class of the number at `x`, the one bit of __builtin_isfpclass's
-   mask: 1 a signaling NaN, 2 a quiet one; of a negative number 4 infinite,
-   8 normal, 16 subnormal, 32 zero; of a positive one 64 zero, 128
-   subnormal, 256 normal, 512 infinite */
-Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
-{
-    auto number = [&](uint64_t v) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(v));
-    };
-    auto op = [&](Binary o, Value left, Value right) {
-        return b.binary(o, left, right, false, false);
-    };
-    auto is = [&](Value left, Compare c, uint64_t right) {
-        return b.compare(c, left, number(right), false);
-    };
-    Value low, high;
-    if (is_half(kind)) {
-        low = b.convert(half_bits(x, false, b), Scalar::U16, Scalar::U64);
-        high = low;
-    } else {
-        low = wide_word(x, 0, false, b);
-        high = wide_word(x, 1, false, b);
-    }
-    /* x87's integer bit and 63 of fraction in the low word, the sign and
-       exponent below them; binary128's from the top of the high word */
-    uint32_t sign_at = 15;
-    uint64_t quiet = uint64_t{1} << 62;
-    Value quiet_word = low;
-    Value fraction = op(Binary::And, low, number(INT64_MAX));
-    Value significand = low;
-    Value exponent = op(Binary::And, high, number(0x7fff));
-    uint64_t all_ones = 0x7fff;
-    if (is_half(kind)) {
-        /* (the sign, the exponent and the fraction in two bytes) */
-        uint32_t fraction_bits = 10;
-        all_ones = 0x1f;
-        if (kind == WideKind::Bfloat) {
-            fraction_bits = 7;
-            all_ones = 0xff;
-        }
-        quiet = uint64_t{1} << (fraction_bits - 1);
-        quiet_word = low;
-        fraction =
-            op(Binary::And, low, number((uint64_t{1} << fraction_bits) - 1));
-        significand = fraction;
-        exponent =
-            op(Binary::And,
-               b.binary(Binary::Shr, low, number(fraction_bits), false, false),
-               number(all_ones));
-    }
-    if (kind == WideKind::Binary128) {
-        sign_at = 63;
-        quiet = uint64_t{1} << 47;
-        quiet_word = high;
-        fraction =
-            op(Binary::Or, low, op(Binary::And, high, number(0xffffffffffff)));
-        significand = fraction;
-        exponent = op(Binary::And,
-                      b.binary(Binary::Shr, high, number(48), false, false),
-                      number(0x7fff));
-    }
-    Value negative = is(op(Binary::And, high, number(uint64_t{1} << sign_at)),
-                        Compare::Ne, 0);
-    Value most = is(exponent, Compare::Eq, all_ones);
-    Value least = is(exponent, Compare::Eq, 0);
-    Value empty = is(fraction, Compare::Eq, 0);
-    Value nothing = is(significand, Compare::Eq, 0);
-    Value quiet_bit =
-        is(op(Binary::And, quiet_word, number(quiet)), Compare::Ne, 0);
-    auto word = [&](uint32_t v) {
-        return b.integer(vir::Type::I32, static_cast<int64_t>(v));
-    };
-    auto no = [&](Value flag) { return op(Binary::Xor, flag, word(1)); };
-    /* `flag` times the bit of its sign */
-    auto signed_class = [&](Value flag, uint32_t positive, uint32_t minus) {
-        Value bit = op(Binary::Sub, word(positive),
-                       op(Binary::Mul, negative, word(positive - minus)));
-        return op(Binary::Mul, flag, bit);
-    };
-    Value nan = op(Binary::And, most, no(empty));
-    Value made = op(Binary::Mul, op(Binary::And, nan, no(quiet_bit)), word(1));
-    made = op(Binary::Or, made,
-              op(Binary::Mul, op(Binary::And, nan, quiet_bit), word(2)));
-    made = op(Binary::Or, made,
-              signed_class(op(Binary::And, most, empty), 512, 4));
-    made = op(Binary::Or, made,
-              signed_class(op(Binary::And, no(most), no(least)), 256, 8));
-    made = op(Binary::Or, made,
-              signed_class(op(Binary::And, least, no(nothing)), 128, 16));
-    return op(Binary::Or, made,
-              signed_class(op(Binary::And, least, nothing), 64, 32));
-}
-
-/* the object at `out`: the magnitude of the one at `x`, the sign of the one
-   at `sign` if there is one */
-void Lowering::float_copy_sign(Value out, Value x, Optional<Value> sign,
-                               WideKind kind, FunctionBuilder &b)
-{
-    if (is_half(kind)) {
-        Value bits = b.binary(Binary::And, half_bits(x, false, b),
-                              b.integer(vir::Type::I32, 0x7fff), false, false);
-        if (sign)
-            bits = b.binary(Binary::Or, bits,
-                            b.binary(Binary::And, half_bits(*sign, false, b),
-                                     b.integer(vir::Type::I32, 0x8000), false,
-                                     false),
-                            false, false);
-        store_half_bits(out, bits, false, b);
-        return;
-    }
-    uint32_t at = 15;
-    if (kind == WideKind::Binary128)
-        at = 63;
-    Value mask =
-        b.integer(vir::Type::I64, static_cast<int64_t>(uint64_t{1} << at));
-    Value high =
-        b.binary(Binary::Or, wide_word(x, 1, false, b), mask, false, false);
-    high = b.binary(Binary::Xor, high, mask, false, false);
-    if (sign)
-        high = b.binary(Binary::Or, high,
-                        b.binary(Binary::And, wide_word(*sign, 1, false, b),
-                                 mask, false, false),
-                        false, false);
-    store_wide(out, wide_word(x, 0, false, b), high, false, b);
+    wide(b).float_arithmetic(*arithmetic_operator(op), kind, out, x, y);
 }
 
 /* [impl.clang]: a builtin of an operand or a result VIR has no scalar of;
@@ -537,7 +166,7 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
         return b.binary(o, left, right, false, false);
     };
     auto compared = [&](Compare c, Value x, Value y) {
-        return float_compare(c, x, y, kind, b);
+        return wide(b).compare(c, x, y, kind);
     };
     auto among = [&](Value of, uint32_t classes) {
         return b.compare(Compare::Ne, op(Binary::And, of, word(classes)),
@@ -546,12 +175,12 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
     switch (id) {
     case BuiltinId::Fabsl: {
         Value out = result();
-        float_copy_sign(out, values[0], none_value, kind, b);
+        wide(b).copy_sign(out, values[0], std::nullopt, kind);
         return out;
     }
     case BuiltinId::CopySign: {
         Value out = result();
-        float_copy_sign(out, values[0], values[1], kind, b);
+        wide(b).copy_sign(out, values[0], values[1], kind);
         return out;
     }
     case BuiltinId::IsGreater:
@@ -574,18 +203,18 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
     }
     case BuiltinId::Signbit: {
         if (is_half(kind))
-            return b.binary(Binary::Shr, half_bits(values[0], false, b),
+            return b.binary(Binary::Shr, wide(b).half_bits(values[0], false),
                             word(15), false, false);
         uint32_t at = 15;
         if (kind == WideKind::Binary128)
             at = 63;
-        Value bit = b.binary(Binary::Shr, wide_word(values[0], 1, false, b),
+        Value bit = b.binary(Binary::Shr, wide(b).word(values[0], 1, false),
                              b.integer(vir::Type::I64, at), false, false);
         return b.convert(op(Binary::And, bit, b.integer(vir::Type::I64, 1)),
                          Scalar::U64, Scalar::I32);
     }
     case BuiltinId::FpClassify: {
-        Value of = float_class(values[5], kind, b);
+        Value of = wide(b).float_class(values[5], kind);
         /* (a NaN, an infinity, a normal number, a subnormal, a zero) */
         static constexpr std::array<uint32_t, 5> classes = {0x3, 0x204, 0x108,
                                                             0x90, 0x60};
@@ -599,7 +228,7 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
     default:
         break;
     }
-    Value of = float_class(values[0], kind, b);
+    Value of = wide(b).float_class(values[0], kind);
     switch (id) {
     case BuiltinId::IsNan:
         return among(of, 0x3);
@@ -652,8 +281,8 @@ Value Lowering::power_of_integer(Expression e, FunctionBuilder &b,
         signature.parameter(type);
         words.append(b.to_piece(x, type));
     } else {
-        Passing p = wide_passing(kind, false);
-        signature.result(wide_passing(kind, true));
+        Passing p = wide(b).passing(kind, false);
+        signature.result(wide(b).passing(kind, true));
         signature.parameter(p);
         if (p.kind == Passing::Kind::Memory) {
             words.append(x);
@@ -672,7 +301,7 @@ Value Lowering::power_of_integer(Expression e, FunctionBuilder &b,
         return b.call(callee, signature, words.data(), words.size(), type,
                       true);
     Value out = into.value_or(temporary(e.type(), b));
-    Passing whole = wide_passing(kind, true);
+    Passing whole = wide(b).passing(kind, true);
     std::array<Value, 4> pieces;
     b.call(callee, signature, words.data(), words.size(), &whole,
            pieces.data());
@@ -691,7 +320,7 @@ Value Lowering::wide_nan(Expression e, Value text, FunctionBuilder &b,
     if (e.type().representation() == FundamentalType::Float128)
         name = "nanf128";
     Value out = into.value_or(temporary(e.type(), b));
-    Passing whole = wide_passing(kind, true);
+    Passing whole = wide(b).passing(kind, true);
     codegen::gen::Signature signature;
     signature.result(whole);
     signature.parameter(Scalar::Ptr);

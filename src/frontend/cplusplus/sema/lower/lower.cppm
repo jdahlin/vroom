@@ -43,7 +43,7 @@ import :context;
 extern "C++" {
 #include "vir/all.h"
 #include "codegen/x86-stencil.h"
-#include "codegen/gen.h"
+#include "codegen/wide-values.h"
 #include "codegen/emit.h"
 #include "codegen/lane-operations.h"
 #include "codegen/initializer-section.h"

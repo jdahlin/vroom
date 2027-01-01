@@ -5065,7 +5065,7 @@ void Lowering::store_wide_bit_field(DataMember field, Value at, Value from,
         store_bits(b.offset(at, first / 8),
                    {.shift = first % 8,
                     .width = std::min(field.bit_width() - k * 64, 64U)},
-                   wide_word(from, k, false, b), is_volatile, b);
+                   wide(b).word(from, k, false), is_volatile, b);
     }
 }
 
