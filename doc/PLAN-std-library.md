@@ -164,7 +164,7 @@ written is measured.
 | Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
 | A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
 | libc++'s tests | its tests of the standard, by directory | #2335 |
-| The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | not begun |
+| The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | a prototype was measured ("What an image saves") |
 | The rest | `<format>`, `<filesystem>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, `<execution>`, calendars and time zones, the ranges of C++23, `import std`; our own C++ ABI run time | not begun |
 | The default | where nothing prebuilt is in the way | the owner decides |
 
@@ -181,6 +181,35 @@ User instructions, one core, x86-64, C++17, commit 0f5541ee28 (libc++ 23, libstd
 | Stockfish, instructions of `bench 16 1 10` | 20.83 G | 20.75 G | 20.13 G |
 
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
+
+### What an image saves
+
+Tried on 2027-01-01 with the throwaway prototype of `hack/header-image`, on top of these headers (branch
+`hack/stdlib-image`, never to land): the process's memory after all the library's headers, written to a file and
+mapped by the next compilation.  One core, x86-64, task time of `v++`.
+
+| Headers in the image | C++17 | C++20 |
+| --- | --- | --- |
+| vector, string, map, unordered_map, memory, algorithm, functional | 17.8 MB | 23.7 MB |
+| all of ours | 46.3 MB (10.1 MB as zstd) | 56.1 MB (12.8 MB) |
+
+| C++17 | libc++ | libc++, image | ours | ours, image |
+| --- | --- | --- | --- | --- |
+| a `main` of one line with those seven headers, `-O0` | 84.6 ms | 6.4 ms | 21.5 ms | 3.9 ms |
+| the same, and a use of `map` and `vector`, `-O0` | 95.8 ms | 20.5 ms | 25.2 ms | 8.0 ms |
+| Stockfish, 23 files, front end | 4,284 ms | 1,193 ms | 1,279 ms | 567 ms |
+| Stockfish, `-O3`, objects | 6,347 ms | 2,694 ms | 1,975 ms | 1,281 ms |
+| index-cpp, front end | 1,336 ms | 1,137 ms | 493 ms | 418 ms |
+
+- The image holds all headers in each row; libc++'s image is 99 to 131 MB.
+- The objects that were compared (the small files, and index-cpp at `-O0` and `-O2`) are the same bytes with and
+  without it.
+- It removes reading headers, not using them: the headers are 0.5 G of index-cpp's 5.9 G instructions.  So the two
+  multiply, and what one more use of a type costs stays the goal for large files.
+- Common instantiations in the image (`vector`, `map` and others of `int`, `string` and so on) add 12 MB at most and
+  save 3 % of index-cpp's instructions and 8 % of Stockfish's.  Later, if at all.
+- Not solved by the prototype: each image was made with the command line that used it.  A real one needs a key (edition,
+  target, options, macros), names of headers that were not included, and no dependence on where libc is.
 
 ## Tests
 - **libc++'s suite**, from the port, at `-O0` and `-O2`, hardened and not, in every edition from C++17.  Tests of its internals
