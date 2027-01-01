@@ -493,12 +493,13 @@ class Histories
     {
         calls[call.b] = history;
     }
-    bool has(const vir::Insn &call, uint32_t symbol) const
+    /* the copies of symbol that call is in */
+    uint32_t count(const vir::Insn &call, uint32_t symbol) const
     {
+        uint32_t n = 0;
         for (uint32_t at = of(call); at; at = copies[at - 1].outer)
-            if (copies[at - 1].symbol == symbol)
-                return true;
-        return false;
+            n += uint32_t{copies[at - 1].symbol == symbol};
+        return n;
     }
 
     Histories() = default;
@@ -985,7 +986,14 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
                  !sizes.fits(g, SMALL_CALLEE_MAX)))
                 continue;
-            if (histories.has(in, f->insns[in.a].a))
+            /* (f's own calls of itself: the host says how deep) */
+            const bool is_own = f->insns[in.a].a == host.symbol;
+            if (is_own && size + g->insn_count > host.own_max)
+                continue;
+            uint32_t copies_most = 1;
+            if (is_own)
+                copies_most = host.own_depth;
+            if (histories.count(in, f->insns[in.a].a) >= copies_most)
                 continue;
             Shape shape = shape_of(g, always);
             /* (a filter is the last clause of its pad: none of the pad
@@ -1798,9 +1806,39 @@ bool never_returns(const vir::Function *g)
     return g->block_count != 0;
 }
 
+/* f's calls of itself are a tenth of its expected time or more: what its loops do is not faster in a copy, which is
+   only larger (a quicksort was 4% slower) */
+static bool own_calls_matter(vir::Function *f, uint32_t symbol)
+{
+    if (!calls_symbol(f, symbol))
+        return false;
+    common::AutoFree frequency =
+        static_cast<uint64_t *>(malloc(f->block_count * sizeof(uint64_t)));
+    if (!frequency)
+        common::out_of_memory();
+    if (!vir::block_frequencies(f, frequency))
+        return false;
+    constexpr uint64_t FREQUENCY_MAX = uint64_t{1} << 40;
+    uint64_t calls = 0;
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t i = f->blocks[b].first;
+             i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
+            const vir::Insn &in = f->insns[i];
+            if (vir::op_is_call(in.op) &&
+                f->insns[in.a].op == vir::Op::Symaddr &&
+                f->insns[in.a].a == symbol)
+                calls += std::min(frequency[b], FREQUENCY_MAX);
+        }
+    return calls * vir::CALL_TIME / vir::BLOCK_FREQUENCY_ENTRY * 10 >=
+           vir::expected_time(f, frequency);
+}
+
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
+    vir::InlineHost chosen = host;
+    if (host.own_depth && !own_calls_matter(f, host.symbol))
+        chosen.own_depth = 0;
     ExpandedSizes sizes(host);
     RecursiveFrame frame(host);
     Histories histories;
@@ -1811,7 +1849,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
             vir::context_get()->fail = true;
             break;
         }
-        uint32_t n = round_run(f, host, sizes, frame, histories);
+        uint32_t n = round_run(f, chosen, sizes, frame, histories);
         if (!n)
             break;
         made += n;
