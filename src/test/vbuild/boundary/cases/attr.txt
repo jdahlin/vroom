@@ -25,7 +25,7 @@ struct __attribute__((aligned(64))) S;
 #include "a.h"
 int f() { return ua(); }
 //--- u3.cpp
-// failed
+// missed
 struct __attribute__((ms_struct)) S;
 #include "a.h"
 int f() { return ua(); }

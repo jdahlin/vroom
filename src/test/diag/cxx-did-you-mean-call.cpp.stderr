@@ -1,0 +1,82 @@
+cxx-did-you-mean-call.cpp:26:5: error: use of undeclared identifier 'ordere'; did you mean 'orders'? [basic.lookup.unqual]
+   26 |     ordere(first);
+      |     ^~~~~~
+      |     orders
+cxx-did-you-mean-call.cpp:8:6: note: 'orders' declared here
+    8 | void orders(int);
+      |      ^
+cxx-did-you-mean-call.cpp:27:5: error: use of undeclared identifier 'ordere'; did you mean 'order'? [basic.lookup.unqual]
+   27 |     ordere();
+      |     ^~~~~~
+      |     order
+cxx-did-you-mean-call.cpp:7:6: note: 'order' declared here
+    7 | void order();
+      |      ^
+cxx-did-you-mean-call.cpp:28:5: error: use of undeclared identifier 'ordere' [basic.lookup.unqual]
+   28 |     ordere(first, first);
+      |     ^
+cxx-did-you-mean-call.cpp:29:5: error: use of undeclared identifier 'order_defaulted'; did you mean 'order_default'? [basic.lookup.unqual]
+   29 |     order_defaulted(1);
+      |     ^~~~~~~~~~~~~~~
+      |     order_default
+cxx-did-you-mean-call.cpp:9:6: note: 'order_default' declared here
+    9 | void order_default(int, int = 1);
+      |      ^
+cxx-did-you-mean-call.cpp:30:5: error: use of undeclared identifier 'order_defaulted'; did you mean 'order_default'? [basic.lookup.unqual]
+   30 |     order_defaulted(1, (2, 3));
+      |     ^~~~~~~~~~~~~~~
+      |     order_default
+cxx-did-you-mean-call.cpp:9:6: note: 'order_default' declared here
+    9 | void order_default(int, int = 1);
+      |      ^
+cxx-did-you-mean-call.cpp:31:5: error: use of undeclared identifier 'order_defaulted' [basic.lookup.unqual]
+   31 |     order_defaulted(1, 2, 3);
+      |     ^
+cxx-did-you-mean-call.cpp:32:5: error: use of undeclared identifier 'convart'; did you mean 'convert'? [basic.lookup.unqual]
+   32 |     convart(1);
+      |     ^~~~~~~
+      |     convert
+cxx-did-you-mean-call.cpp:10:25: note: 'convert' declared here
+   10 | template <class T> void convert(T);
+      |                         ^
+cxx-did-you-mean-call.cpp:33:5: error: use of undeclared identifier 'convart' [basic.lookup.unqual]
+   33 |     convart();
+      |     ^
+cxx-did-you-mean-call.cpp:34:5: error: use of undeclared identifier 'Clazs'; did you mean 'Class'? [basic.lookup.unqual]
+   34 |     Clazs(1, 2);
+      |     ^~~~~
+      |     Class
+cxx-did-you-mean-call.cpp:11:8: note: 'Class' declared here
+   11 | struct Class {
+      |        ^
+cxx-did-you-mean-call.cpp:35:5: error: use of undeclared identifier 'Numbar'; did you mean 'Number'? [basic.lookup.unqual]
+   35 |     Numbar(1);
+      |     ^~~~~~
+      |     Number
+cxx-did-you-mean-call.cpp:14:13: note: 'Number' declared here
+   14 | typedef int Number;
+      |             ^
+cxx-did-you-mean-call.cpp:36:5: error: use of undeclared identifier 'Numbar' [basic.lookup.unqual]
+   36 |     Numbar(1, 2);
+      |     ^
+cxx-did-you-mean-call.cpp:37:5: error: use of undeclared identifier 'pointar'; did you mean 'pointer'? [basic.lookup.unqual]
+   37 |     pointar(1);
+      |     ^~~~~~~
+      |     pointer
+cxx-did-you-mean-call.cpp:15:8: note: 'pointer' declared here
+   15 | void (*pointer)(int);
+      |        ^
+cxx-did-you-mean-call.cpp:38:5: error: use of undeclared identifier 'pointar' [basic.lookup.unqual]
+   38 |     pointar();
+      |     ^
+cxx-did-you-mean-call.cpp:39:5: error: use of undeclared identifier 'callabel' [basic.lookup.unqual]
+   39 |     callabel(1);
+      |     ^
+cxx-did-you-mean-call.cpp:40:8: error: no member named 'orderef' in namespace 'n'; did you mean 'ordered'? [basic.lookup.qual]
+   40 |     n::orderef();
+      |        ^~~~~~~
+      |        ordered
+cxx-did-you-mean-call.cpp:21:6: note: 'ordered' declared here
+   21 | void ordered(int);
+      |      ^
+15 errors generated.

@@ -145,6 +145,46 @@ are not walked (`FindUnset`).  Of the 4,758 files of `test/cxx/run` nine
 differ from clang, none in `-Wreturn-type`: clang's checks of references,
 fields and constructors under the same names, and the order in two macros.
 
+### Speed of the C++ analysis
+
+After the sharing, the work that C++ did more than once.  Release build, one
+core, `-fsyntax-only`, the best of several runs:
+
+| File | Instructions (M) | Time (ms) | Clang 23 (ms) |
+|---|---|---|---|
+| OpenTTD `economy.cpp` | 5,689 to 5,128 | 465 to 436 | 1,667 |
+| OpenTTD `network_gui.cpp` | 4,779 to 4,403 | 400 to 378 | 1,314 |
+| OpenTTD `town_cmd.cpp` | 5,770 to 5,271 | 467 to 443 | 1,770 |
+| abseil `parse.cc` | 4,312 to 3,917 | 351 to 331 | 1,073 |
+| abseil `log_message.cc` | 2,830 to 2,580 | 233 to 217 | 723 |
+| abseil `arg.cc` | 1,596 to 1,529 | 133 to 130 | 338 |
+| abseil `str_cat.cc` | 1,488 to 1,428 | 124 to 121 | 313 |
+| `<regex>` and other headers | 2,086 to 1,890 | 169 to 160 | 587 |
+| Stockfish | 3,543 to 3,249 | 287 to 273 | 907 |
+| SQLite as C++ | 1,485 to 1,482 | 111 to 110 | 250 |
+
+Allocated memory, the median of nine runs: +0.2 to +2 %, at most 1.5 MB.
+SQLite in C is unchanged (343 M, 30.6 ms).
+
+What was done again, and is not now:
+
+- a function template's deduction with the same arguments, the failed ones until
+  something new is declared or defined (`sema/storage/deduced-functions.h`);
+- which of two constraints is the more constrained, for each call;
+- the search of all specializations of the unit at each template-id, in the
+  parser (6,000 of them: 1,079 M to 395 M);
+- a full comparison with each earlier partial specialization (1,500 of one
+  template: 2,207 M to 426 M);
+- the quotient of a decimal literal, a bit at a time.
+
+Of 35 constructs generated 1,500 and 6,000 times, 27 take four times as long and
+five grow with the square as in clang: overloads, operators, using-directives
+and the uses of partial specializations.  Three do where clang's do not: partial
+specializations of one template, the friends of one class and the labels of one
+function.  What is left is flat: no function has more than 3 % of the
+instructions, and the kernel's share (9 to 13 %) is memory used for the first
+time.
+
 ## Left
 
 Sizes are the lines of C / C++ on the subject, not what a merge saves.

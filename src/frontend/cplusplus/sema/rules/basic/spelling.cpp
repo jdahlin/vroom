@@ -76,16 +76,37 @@ bool SpellingRules::fits(Declaration d) const
         return false;
     /* (T(x) is an expression) */
     if (type)
-        return called;
-    auto variable = d.as_variable();
-    if (!called || !variable)
+        return called && (!arguments || *arguments <= 1 || d.as_class());
+    return !arguments || takes_arguments(d);
+}
+
+/* clang's FunctionCallFilterCCC: a function of as many parameters, or a
+   pointer or reference to one; no object of a class */
+bool SpellingRules::takes_arguments(Declaration d) const
+{
+    if (auto of = d.as_template())
+        if (auto pattern = of->pattern())
+            d = *pattern;
+    if (d.as_class())
         return true;
-    /* (not a variable whose type is no function's or class's) */
+    if (auto f = d.as_function())
+        return f->parameters().size() >= *arguments &&
+               f->parameters().required() <= *arguments;
+    auto variable = d.as_variable();
+    if (!variable)
+        return false;
     Type t = variable->type();
-    if (auto reference = t.as_reference())
+    if (auto pointer = t.as_pointer())
+        t = pointer->pointee();
+    else if (auto reference = t.as_reference())
         t = reference->referred();
-    return t.is_dependent() || t.as_class() || t.as_pointer() ||
-           t.as_function_type() || t.has_placeholder();
+    auto function = t.as_function_type();
+    if (!function)
+        return false;
+    uint32_t count = 0;
+    for ([[maybe_unused]] Type parameter : function->parameter_types())
+        count++;
+    return count == *arguments;
 }
 
 void SpellingRules::members(Scope region)
@@ -100,7 +121,12 @@ void SpellingRules::members(Scope region)
             continue;
         /* (what a using-declaration names; none: a friend's alone) */
         auto named = region.find(d.name());
-        if (named && !named->is_hidden() && fits(*named) && search.offer(name))
+        if (!named || named->is_hidden())
+            continue;
+        /* (each of a function's overloads is asked) */
+        if (d.as_function() && !d.is_hidden())
+            named = d;
+        if (fits(*named) && search.offer(name))
             meant = named;
     }
 }
@@ -178,6 +204,8 @@ Failed SpellingRules::undeclared(SyntaxElement id, const char *rule,
         return context.ill_formed(*at, rule, message);
     wanted = what;
     called = context.is_before_parenthesis(*at);
+    if (called && what == Wanted::Value)
+        arguments = context.written_argument_count(*at);
     size_t length = 0;
     const char *text = context.spelling(*written, &length);
     if (context.spelling_limit.takes_one()) {

@@ -222,6 +222,9 @@ class SourceReader
     bool assigned_by_statement(Location at) const;
     /* whether a ( is after the token at `at` */
     bool is_before_parenthesis(Location at) const;
+    /* ... how many arguments are between it and its ')', by the commas (one in
+       a template-argument-list counts too: for an error's hint) */
+    uint32_t written_argument_count(Location at) const;
     /* whether a ; is between the two places */
     bool ends_statement(Location from, Location to) const;
     /* the token after that at `at`, in the same file: where its name ends, as

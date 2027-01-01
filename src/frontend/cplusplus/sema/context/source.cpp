@@ -478,6 +478,34 @@ bool SourceReader::is_before_parenthesis(Location at) const
            PreprocessingOpOrPunc::LeftParenthesis;
 }
 
+uint32_t SourceReader::written_argument_count(Location at) const
+{
+    TokenIndex first = at.token + 2;
+    uint32_t depth = 0, commas = 0;
+    for (TokenIndex i = first; tokens[i].kind != TokenKind::EndOfFile; i++) {
+        switch (tokens[i].op_or_punc) {
+        case PreprocessingOpOrPunc::LeftParenthesis:
+        case PreprocessingOpOrPunc::LeftBracket:
+        case PreprocessingOpOrPunc::LeftBrace:
+            depth++;
+            break;
+        case PreprocessingOpOrPunc::RightParenthesis:
+        case PreprocessingOpOrPunc::RightBracket:
+        case PreprocessingOpOrPunc::RightBrace:
+            if (depth == 0)
+                return i == first ? 0 : commas + 1;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::Comma:
+            commas += depth == 0;
+            break;
+        default:
+            break;
+        }
+    }
+    return commas;
+}
+
 bool SourceReader::ends_statement(Location from, Location to) const
 {
     for (TokenIndex at = from.token; at < to.token; at = at + 1)

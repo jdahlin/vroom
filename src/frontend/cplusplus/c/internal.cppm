@@ -956,6 +956,7 @@ inline constexpr int CcTypoKeywordsStatement = 2;
 uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                            uint32_t loc, bool types, int kws, uint32_t *kw);
 uint32_t typo_keyword_find(Context *c, uint32_t id, int kws);
+void typo_function_note(Context *c, uint32_t id, uint32_t loc);
 bool token_is_typedef_name(Context *c, const pp::Ptok *t);
 uint32_t node_new(Context *c, AstNodeKind op, AstQualifiedType ty,
                   uint32_t loc);

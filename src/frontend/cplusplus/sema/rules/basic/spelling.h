@@ -41,12 +41,16 @@ class SpellingRules
     void members_and_bases(Class of, uint32_t depth);
     void keywords();
     bool fits(Declaration d) const;
+    bool takes_arguments(Declaration d) const;
     Failed report(const char *rule, const char *message);
 
     Context &context;
     Wanted wanted = Wanted::Value;
     /* the name is called */
     bool called = false;
+    /* ... with so many arguments, which clang asks of an unqualified name's
+       corrections only */
+    Optional<uint32_t> arguments;
     Optional<Location> at;
     Optional<Name> written;
     frontend::SpellingSearch search;

@@ -54,11 +54,22 @@ static bool typo_keyword_is_offered(Context *c, uint16_t k)
     return true;
 }
 
-/* the visible symbol id is a typo of (frontend::SpellingSearch), of a type name
-   (types) or of anything else, or with kws (KWS_*) a keyword closer than any
+/* what an undeclared name can have been meant for */
+enum class TypoOf : uint8_t { Value, Type, Function };
+
+static bool typo_symbol_fits(const Sym &y, TypoOf wanted)
+{
+    if (wanted == TypoOf::Function)
+        return y.kind == AstSymbolKind::Function;
+    return y.kind != AstSymbolKind::Builtin &&
+           (y.kind == AstSymbolKind::Typedef) == (wanted == TypoOf::Type);
+}
+
+/* the visible symbol id is a typo of (frontend::SpellingSearch), of those that
+   fit `wanted`, or with kws (KWS_*) a keyword closer than any
    symbol (*kw).  Returns the symbol, 0 if none */
-static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
-                                 uint32_t *kw)
+static uint32_t typo_symbol_find(Context *c, uint32_t id, TypoOf wanted,
+                                 int kws, uint32_t *kw)
 {
     uint32_t pick = 0, kpick = 0;
 
@@ -70,9 +81,7 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
 
-        if (!y->name || y->name == id ||
-            (y->kind == AstSymbolKind::Typedef) != types ||
-            y->kind == AstSymbolKind::Builtin)
+        if (!y->name || y->name == id || !typo_symbol_fits(*y, wanted))
             continue;
         std::string_view name = identifier_text(y->name);
         if (search.is_close(name) && symbol_lookup(c, y->name) == i &&
@@ -110,7 +119,9 @@ uint32_t typo_keyword_find(Context *c, uint32_t id, int kws)
 
     if (tok(c)->flags & pp::PpTokenFlagFromMacro)
         return 0;
-    typo_symbol_find(c, id, kws == CcTypoKeywordsType, kws, &kw);
+    typo_symbol_find(c, id,
+                     kws == CcTypoKeywordsType ? TypoOf::Type : TypoOf::Value,
+                     kws, &kw);
     return kw;
 }
 
@@ -173,6 +184,27 @@ void typo_c23_word_help(Context *c, diag::Record *d, uint32_t id)
         diag::record_help_set(pp::diagnostics(c->p), d, "%s", h);
 }
 
+/* after the error of a call to id, which nothing declares: the function that it
+   is a typo of (clang: of any type) */
+void typo_function_note(Context *c, uint32_t id, uint32_t loc)
+{
+    uint32_t s = typo_symbol_find(c, id, TypoOf::Function, 0, {});
+    if (!s)
+        return;
+    int m = 0;
+    const char *text = identifier_name(c->syms[s].name, &m);
+    /* (a fix-it's text ends in a NUL) */
+    char *name =
+        static_cast<char *>(heap_allocate(c, static_cast<size_t>(m) + 1));
+    memcpy(name, text, static_cast<size_t>(m)), name[m] = 0;
+    diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+    diag::Fixit fx =
+        VCC_LITERAL(diag::Fixit, r.b, r.e, name, diag::ApplicabilityMaybe);
+    report(c, "note", loc, common::vspan(&r, 1), common::vspan(&fx, 1),
+           "did you mean '%s'?", name);
+    report_note(c, c->syms[s].loc, "'%s' declared here", name);
+}
+
 /* "<msg> 'id'; did you mean 'x'?" with the fix-it and the "declared here" note,
    or just "<msg> 'id'"; returns the correction, a symbol or with kws (KWS_*) and kw
    a keyword in *kw */
@@ -182,8 +214,10 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
     /* clang does not correct a name from a macro expansion (and says where it was spelled) */
     bool mac = (tok(c)->loc == loc ? tok(c)->flags : c->previous.flags) &
                pp::PpTokenFlagFromMacro;
-    uint32_t k = 0,
-             s = mac ? 0 : typo_symbol_find(c, id, types, kw ? kws : 0, &k);
+    uint32_t k = 0, s = mac ? 0
+                            : typo_symbol_find(
+                                  c, id, types ? TypoOf::Type : TypoOf::Value,
+                                  kw ? kws : 0, &k);
     diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     bool tn =
         msg[1] ==
