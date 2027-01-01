@@ -1,0 +1,8 @@
+{
+  "name": "skia-full",
+  "version-date": "2026-11-11",
+  "description": "All of Skia that its GN build has for Linux, with the libraries that it brings itself: Ganesh and Graphite, PDF, SVG, Skottie, text shaping and the tools, built by v++ with vroom's own C++ library (-stdlib=vroom); the port runs dm's unit tests and drawings on the CPU inside the install.  The port skia is the small build, with vcpkg's libraries",
+  "homepage": "https://skia.org",
+  "license": "BSD-3-Clause",
+  "supports": "linux & (x64 | arm64)"
+}

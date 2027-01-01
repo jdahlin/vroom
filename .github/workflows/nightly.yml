@@ -407,7 +407,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        project: [v8, skia, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libreoffice,
+        project: [v8, skia, skia-full, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libreoffice,
           boost-tests a-c, boost-tests d-g, boost-tests h-n, boost-tests o-z, libraries]
     permissions:
       contents: read
@@ -422,7 +422,7 @@ jobs:
     timeout-minutes: 350
     env:
       PROJECT: ${{ matrix.project }}
-      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium|llvm)[.]
+      LARGE: ^packages[.](v8|skia|skia-full|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium|llvm)[.]
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
@@ -434,7 +434,7 @@ jobs:
           # Boost.DLL loads the system's libz.so)
           apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison bzip2 flex \
             fonts-liberation gettext gperf libarchive-zip-perl patch \
-            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
+            libegl-dev libfontconfig-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
             tzdata unzip xsltproc xz-utils zip zlib1g-dev
       - uses: actions/download-artifact@v8
         with:
