@@ -1078,7 +1078,14 @@ uint32_t ast_builder_x86_operands_call(Unit *unit, const char *name,
     IdList typed;
     id_list_init(c, &typed);
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t a = ast_builder_operand_node(c, operands[i]);
+        AstBuilderOperand operand = operands[i];
+        /* (the analysis has checked the call; a vector's type here says how
+           wide a lane is, not which of the char types it has, and that is no
+           conversion for -fno-lax-vector-conversions to refuse) */
+        if (i < f->n && type_is_vector(c, operand.type) &&
+            type_is_vector(c, c->types.params[f->aux + i]))
+            operand.type = c->types.params[f->aux + i];
+        uint32_t a = ast_builder_operand_node(c, operand);
         if (i < f->n)
             a = conversion_apply(c, a, c->types.params[f->aux + i]);
         id_list_append(&typed, a);

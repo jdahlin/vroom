@@ -34,4 +34,9 @@ What it has so far:
 
 C++20's calendars, `std::format`, and `std::jthread` aren't there yet, and neither are the ranges that C++23 added. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
 
+The iterators of `vector`, `string`, `span`, and `array` are pointers. In other libraries they're classes of `std`, and many programs count on that, so with this library `v++` accepts two things that the standard doesn't:
+
+- `sort(v.begin(), v.end())` without `std::`. A call that has a pointer among its arguments, and finds no function of that name, is looked up in `std`.
+- `++v.begin()`. `++` and `--` take a pointer that a function returns.
+
 These headers include few others. A program that forgot one still builds: `v++` finds the header, includes it, and tells you with [`-Wmissing-include`](../warnings/missing-include.md).

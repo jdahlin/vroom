@@ -1,6 +1,7 @@
 // shared_ptr [util.smartptr].  The counts and what ends them are no template: __owners, in libv++.a.
 #pragma once
 #include <__v/exception.h>
+#include <__v/memory_order.h>
 #include <__v/unique_ptr.h>
 #include <functional>
 #include <iosfwd>
@@ -777,6 +778,106 @@ template <class _Tp> void swap(weak_ptr<_Tp> &__x, weak_ptr<_Tp> &__y) noexcept
 {
     __x.swap(__y);
 }
+#if __cplusplus <= 202302L
+// A shared_ptr as an atomic object [depr.util.smartptr.shared.atomic], until C++26.  It is two pointers, so a lock of its
+// address guards it, in libv++.a: every order is then sequential consistency.  What a store ends, it ends without the lock.
+void __shared_lock(const void *) noexcept;
+void __shared_unlock(const void *) noexcept;
+
+template <class _Tp> bool atomic_is_lock_free(const shared_ptr<_Tp> *) noexcept
+{
+    return false;
+}
+template <class _Tp>
+shared_ptr<_Tp> atomic_load_explicit(const shared_ptr<_Tp> *__p,
+                                     memory_order) noexcept
+{
+    __v1::__shared_lock(__p);
+    shared_ptr<_Tp> __r(*__p);
+    __v1::__shared_unlock(__p);
+    return __r;
+}
+template <class _Tp>
+shared_ptr<_Tp> atomic_load(const shared_ptr<_Tp> *__p) noexcept
+{
+    return __v1::atomic_load_explicit(__p, memory_order_seq_cst);
+}
+template <class _Tp>
+shared_ptr<_Tp> atomic_exchange_explicit(shared_ptr<_Tp> *__p,
+                                         shared_ptr<_Tp> __r,
+                                         memory_order) noexcept
+{
+    __v1::__shared_lock(__p);
+    __p->swap(__r);
+    __v1::__shared_unlock(__p);
+    return __r;
+}
+template <class _Tp>
+shared_ptr<_Tp> atomic_exchange(shared_ptr<_Tp> *__p,
+                                shared_ptr<_Tp> __r) noexcept
+{
+    return __v1::atomic_exchange_explicit(
+        __p, static_cast<shared_ptr<_Tp> &&>(__r), memory_order_seq_cst);
+}
+template <class _Tp>
+void atomic_store_explicit(shared_ptr<_Tp> *__p, shared_ptr<_Tp> __r,
+                           memory_order __m) noexcept
+{
+    __v1::atomic_exchange_explicit(__p, static_cast<shared_ptr<_Tp> &&>(__r),
+                                   __m);
+}
+template <class _Tp>
+void atomic_store(shared_ptr<_Tp> *__p, shared_ptr<_Tp> __r) noexcept
+{
+    __v1::atomic_exchange_explicit(__p, static_cast<shared_ptr<_Tp> &&>(__r),
+                                   memory_order_seq_cst);
+}
+// (equivalent: the same pointer, and the same owners)
+template <class _Tp>
+bool atomic_compare_exchange_strong_explicit(shared_ptr<_Tp> *__p,
+                                             shared_ptr<_Tp> *__v,
+                                             shared_ptr<_Tp> __w, memory_order,
+                                             memory_order) noexcept
+{
+    shared_ptr<_Tp> __now;
+    __v1::__shared_lock(__p);
+    const bool __same = __p->get() == __v->get() && !__p->owner_before(*__v) &&
+                        !__v->owner_before(*__p);
+    if (__same)
+        __p->swap(__w);
+    else
+        __now = *__p;
+    __v1::__shared_unlock(__p);
+    if (!__same)
+        __v->swap(__now);
+    return __same;
+}
+template <class _Tp>
+bool atomic_compare_exchange_strong(shared_ptr<_Tp> *__p, shared_ptr<_Tp> *__v,
+                                    shared_ptr<_Tp> __w) noexcept
+{
+    return __v1::atomic_compare_exchange_strong_explicit(
+        __p, __v, static_cast<shared_ptr<_Tp> &&>(__w), memory_order_seq_cst,
+        memory_order_seq_cst);
+}
+template <class _Tp>
+bool atomic_compare_exchange_weak_explicit(shared_ptr<_Tp> *__p,
+                                           shared_ptr<_Tp> *__v,
+                                           shared_ptr<_Tp> __w,
+                                           memory_order __m,
+                                           memory_order __n) noexcept
+{
+    return __v1::atomic_compare_exchange_strong_explicit(
+        __p, __v, static_cast<shared_ptr<_Tp> &&>(__w), __m, __n);
+}
+template <class _Tp>
+bool atomic_compare_exchange_weak(shared_ptr<_Tp> *__p, shared_ptr<_Tp> *__v,
+                                  shared_ptr<_Tp> __w) noexcept
+{
+    return __v1::atomic_compare_exchange_strong(
+        __p, __v, static_cast<shared_ptr<_Tp> &&>(__w));
+}
+#endif
 template <class _Tp> struct hash<shared_ptr<_Tp>> {
     size_t operator()(const shared_ptr<_Tp> &__x) const noexcept
     {

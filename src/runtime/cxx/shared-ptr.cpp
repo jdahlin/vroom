@@ -1,5 +1,6 @@
 // The owners of a shared_ptr's object.
 #include <memory>
+#include <mutex>
 
 namespace std
 {
@@ -36,6 +37,21 @@ bool __owners::__lock() noexcept
                                         __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
             return true;
     return false;
+}
+
+// the locks of the shared_ptrs that programs use as atomic objects, by address (a shared_ptr is 16 bytes)
+static mutex __locks[16];
+static mutex &__lock_of(const void *__p) noexcept
+{
+    return __locks[reinterpret_cast<__UINTPTR_TYPE__>(__p) / 16 % 16];
+}
+void __shared_lock(const void *__p) noexcept
+{
+    __lock_of(__p).lock();
+}
+void __shared_unlock(const void *__p) noexcept
+{
+    __lock_of(__p).unlock();
 }
 
 } // namespace __v1

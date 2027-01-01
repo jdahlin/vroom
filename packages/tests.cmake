@@ -53,11 +53,11 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   endif()
 
   # the installs: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium, boost-tests and libreoffice test inside their install (the port runs the project's
+  # projects; nlohmann-json-tests, openttd, postgresql, skia, skia-full, v8, webkit-jsc, webkit-wpe, chromium, boost-tests and libreoffice test inside their install (the port runs the project's
   # tests / `openttd -h` / `make check-world` / `dm` / `mjsunit` / `jsc -e` / a page in a headless view;
   # chromium loads one in headless_shell; libreoffice's `make unitcheck slowcheck`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia skia-full v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   package_install(sqlite3-tests sqlite3-tests ${pkg_arch}-linux-vcc)
@@ -86,7 +86,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   # (hours on the nightly job's four processors: webkit-wpe is 2,900 files and its libraries)
-  foreach(port ffmpeg openttd postgresql skia v8 webkit-jsc webkit-wpe)
+  foreach(port ffmpeg openttd postgresql skia skia-full v8 webkit-jsc webkit-wpe)
     vcc_test_properties(packages.${port}.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 18000)
   endforeach()
   vcc_test_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
