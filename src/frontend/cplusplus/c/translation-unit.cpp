@@ -82,6 +82,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     c->p = p;
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
     c->o = o;
+    c->spelling_limit = frontend::SpellingLimit(pp::option_spell_limit(p));
     /* a set this thread's last TU still holds: that job failed out of
        translation_unit_run (job_fail's longjmp) before translation_unit_free.
        Back to the pool, its regions marked busy are mapped afresh */

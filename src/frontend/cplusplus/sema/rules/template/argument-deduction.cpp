@@ -565,10 +565,13 @@ TemplateRules::deduced_specialization(Template of,
     key.arguments = {copied.data(), copied.size()};
     uint32_t errors = context.errors();
     uint32_t explained = context.constraint_failures.deductions;
+    ClosureIndex closures = context.next_closure();
     bool unconverted = std::exchange(argument_unconverted, false);
     auto made = specialization_anew(of, deduced, own, called_with);
     unconverted = std::exchange(argument_unconverted, unconverted);
-    if (!made)
+    /* ([expr.prim.lambda.closure]/1: a lambda-expression in a default template
+       argument has another type each time) */
+    if (!made || closures != context.next_closure())
         return made;
     Optional<DeclarationIndex> found;
     if (*made)

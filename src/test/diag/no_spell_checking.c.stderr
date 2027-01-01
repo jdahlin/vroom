@@ -1,0 +1,7 @@
+no_spell_checking.c:4:22: error: use of undeclared identifier 'countr'
+    4 | int f(void) { return countr; }
+      |                      ^~~~~~
+no_spell_checking.c:5:22: error: call to undeclared function 'orderz'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    5 | int g(void) { return orderz(1); }
+      |                      ^
+2 errors generated.

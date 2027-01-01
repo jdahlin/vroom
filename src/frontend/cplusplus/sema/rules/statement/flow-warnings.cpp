@@ -19,6 +19,7 @@ import :internal;
 import :context;
 import :model;
 import :rules_statement;
+import :rules_template;
 
 extern "C++" {
 
@@ -315,6 +316,10 @@ class BodyFlow
     bool variables = false;
     /* FindUnset::has_label */
     bool has_label = false;
+    /* a call of a function that always throws ends its path, as one of a
+       noreturn function does */
+    bool throwing_stops = false;
+    bool has_call = false;
     /* too deep for the stack: no answer */
     bool refused = false;
     common::Owned<common::vector<FlowPlace>> places;
@@ -556,6 +561,29 @@ bool stops_when_called(Expression callee)
            Declaration(e.accessed_member()).symbol_attributes().advice.noreturn;
 }
 
+/* whether all that `f`, defined by now, does is to throw: clang's
+   isKnownToAlwaysThrow, which asks no virtual function and no specialization
+   but a member of one */
+bool always_throws(Context &context, Function f)
+{
+    if (f.is_virtual() || f.specialization() ||
+        f.explicitly() == Explicitly::Specialized)
+        return false;
+    auto body = f.body();
+    /* (a member of a specialization: as its pattern was written) */
+    if (!body)
+        TemplateRules(context).analyse_waiting_origins(f);
+    if (auto from = Declaration(f).instantiated_from(); !body && from)
+        if (auto pattern = from->as_function())
+            body = pattern->body();
+    if (!body || body->kind() != StatementKind::Compound ||
+        body->statements().size() != 1)
+        return false;
+    Statement only = *body->statements().begin();
+    return only.kind() == StatementKind::Expression && only.operand() &&
+           only.operand()->kind() == ExpressionKind::Throw;
+}
+
 void BodyFlow::call(Expression e)
 {
     if (e.kind() == ExpressionKind::IndirectCall) {
@@ -573,7 +601,9 @@ void BodyFlow::call(Expression e)
     if (e.kind() == ExpressionKind::MemberCall)
         expression(e.object_pointer());
     arguments(e, called.parameters(), does_nothing);
-    if (called.is_noreturn())
+    has_call = true;
+    if (called.is_noreturn() ||
+        (throwing_stops && always_throws(context, called)))
         flow.leave(FlowBlock::End::Stop);
     else if (!watched.empty() && returns_twice(called))
         flow.initialize_all();
@@ -1212,6 +1242,17 @@ void FlowWarningRules::body(Function f, bool lambda)
     auto end = frontend::FlowEnd::Never;
     if (ends && !is_naked(f))
         end = frontend::flow_end(graph);
+    /* (clang: such a call says nothing of a noreturn function's end, or of
+       what is uninitialized) */
+    if (end != frontend::FlowEnd::Never && !is_noreturn && flow.has_call) {
+        FlowGraph shorter;
+        BodyFlow again(context, f, shorter);
+        again.has_label = find.has_label;
+        again.throwing_stops = true;
+        again.statement(*body);
+        again.finish();
+        end = frontend::flow_end(shorter);
+    }
     Statement whole = *body;
     if (whole.kind() == StatementKind::Try)
         whole = whole.body();

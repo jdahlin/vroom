@@ -1,0 +1,32 @@
+cxx-return-after-throwing.cpp:18:31: warning: non-void function does not return a value [-Wreturn-type]
+   18 | int h(S &s) { s.overridden(); }
+      |                               ^
+cxx-return-after-throwing.cpp:19:27: warning: non-void function does not return a value [-Wreturn-type]
+   19 | int i() { specialized(1); }
+      |                           ^
+cxx-return-after-throwing.cpp:20:19: warning: non-void function does not return a value [-Wreturn-type]
+   20 | int j() { more(); }
+      |                   ^
+cxx-return-after-throwing.cpp:21:30: warning: non-void function does not return a value [-Wreturn-type]
+   21 | int k(int c) { sometimes(c); }
+      |                              ^
+cxx-return-after-throwing.cpp:22:20: warning: non-void function does not return a value [-Wreturn-type]
+   22 | int l() { later(); }
+      |                    ^
+cxx-return-after-throwing.cpp:23:51: warning: non-void function does not return a value in all control paths [-Wreturn-type]
+   23 | int m(int c) { if (c > 2) return 1; if (c) die(); }
+      |                                                   ^
+cxx-return-after-throwing.cpp:25:32: warning: function declared 'noreturn' should not return [-Winvalid-noreturn]
+   25 | [[noreturn]] void n() { die(); }
+      |                                ^
+cxx-return-after-throwing.cpp:26:27: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+   26 | int o(int c) { int x; if (c) x = 1; else die(); return x; }
+      |                     -     ^                            - uninitialized use occurs here
+      |                     |     |
+      |                     |     remove the 'if' if its condition is always true
+      |                     |
+      |                     initialize the variable 'x' to silence this warning
+cxx-return-after-throwing.cpp:26:56: note: uninitialized use occurs here
+cxx-return-after-throwing.cpp:26:27: note: remove the 'if' if its condition is always true
+cxx-return-after-throwing.cpp:26:21: note: initialize the variable 'x' to silence this warning
+8 warnings generated.

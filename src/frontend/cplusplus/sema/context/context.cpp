@@ -1656,9 +1656,11 @@ void Context::nominate(Namespace nominated, Location at)
          .next = here.directives,
          .token = token,
          .unit = storage.module_units.current()});
-    if (current.kind() == ScopeKind::Namespace)
-        gains(PrefixSearched::Kind::Directives, current.index().hashed(),
-              {.number = UINT64_MAX, .token = token});
+    if (current.kind() != ScopeKind::Namespace)
+        return;
+    substituted_types.found_otherwise();
+    gains(PrefixSearched::Kind::Directives, current.index().hashed(),
+          {.number = UINT64_MAX, .token = token});
 }
 
 /* [basic.scope.namespace]/2: a using-directive is seen by the units of its
@@ -1887,6 +1889,8 @@ Declaration Context::declare_using(Location at, Declaration target, Name name)
          .next = none_value,
          .same_name = none_value});
     chain_name(current.index(), name, made);
+    if (namespace_member)
+        substituted_types.found_otherwise();
     return {storage, made};
 }
 
@@ -1998,6 +2002,8 @@ void Context::set_default_argument(Function function, uint32_t i,
                                .parameters.first.after(i)];
     if (!record.has_default)
         altered(function);
+    if (!record.has_default && !Declaration(function).instantiated_from())
+        substituted_types.found_otherwise();
     record.has_default = true;
     if (value)
         record.default_argument = value->index();
@@ -2766,6 +2772,9 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
     gains_definition(variable, at);
+    /* (its value, or its type's bound, may be known now) */
+    if (!Declaration(variable).instantiated_from())
+        substituted_types.found_otherwise();
 }
 
 void Context::forget_definition(Variable variable)
@@ -3122,6 +3131,8 @@ void Context::redeclare_template(
     }
     if (definition)
         d.defined = true;
+    /* (a call whose deduction failed may have its default now) */
+    substituted_types.found_otherwise();
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,
