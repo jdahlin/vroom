@@ -1,7 +1,7 @@
-# The style's checks (doc/STYLE.md), run by vtest check lint
-# against src/scripts/cxx-lint-baseline.json: a count per check and file may only
-# fall.  A migration adds its checks to the list below in the commit that
-# applies it, so what it fixed stays fixed and what it left is counted.
+# The style's checks (doc/STYLE.md), run by vtest --check
+# lint: one finding fails.  A migration adds its checks to the list below in the
+# commit that fixes what they find; where a check cannot apply, the line says why
+# (NOLINTNEXTLINE(check): reason).
 #
 # Left out on purpose:
 #   modernize-avoid-setjmp-longjmp       vjob_fail's failure path is a longjmp
