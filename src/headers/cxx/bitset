@@ -276,5 +276,41 @@ template <size_t __n> struct hash<bitset<__n>> {
     }
 };
 
+// [bitset.operators]/4
+template <class _Ch, class _Tr, size_t __n>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const bitset<__n> &__x)
+{
+    return __o << __x.template to_string<_Ch, _Tr>(__o.widen('0'),
+                                                   __o.widen('1'));
+}
+template <class _Ch, class _Tr, size_t __n>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                    bitset<__n> &__x)
+{
+    bitset<__n> __r;
+    size_t __k = 0;
+    _Ch __c;
+    for (; __k != __n && __i.get(__c); ++__k) {
+        if (!__k)
+            while (__c == __i.widen(' ') || __c == __i.widen('\n') ||
+                   __c == __i.widen('\t'))
+                if (!__i.get(__c))
+                    return __i;
+        if (__c != __i.widen('0') && __c != __i.widen('1')) {
+            __i.unget();
+            break;
+        }
+        __r <<= 1;
+        __r[0] = __c == __i.widen('1');
+    }
+    if (__k)
+        __x = __r;
+    // (the end after some digits is no failure)
+    __i.clear(__k || !__n ? __i.rdstate() & ~__i.failbit
+                          : __i.rdstate() | __i.failbit);
+    return __i;
+}
+
 } // namespace __v1
 } // namespace std

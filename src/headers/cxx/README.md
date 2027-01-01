@@ -3,7 +3,7 @@
 `v++ -stdlib=vroom` takes these headers in the place of libstdc++'s and libc++'s (Linux only so far).  They exist to compile
 fast.  The design, and what is written next: `doc/PLAN-std-library.md`.
 
-A public header is a few lines; what it declares is in `__v/`, one file for each group that is always needed together.
+A header is one file, without a wrapper.  Only what several headers share is in `__v/`.
 
 | File | Has |
 | --- | --- |
@@ -12,7 +12,7 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 | `<tuple>` | `<tuple>` |
 | `__v/base.h` | what the containers share: errors, growth |
 | `__v/exception.h`, `<new>`, `<stdexcept>` | the headers of their names, and `<typeinfo>` |
-| `<iterator>` | `<iterator>` without the streams' iterators and C++20's concepts |
+| `__v/iterator.h`, `<iterator>` | what the containers need of it; that and the iterators of the streams.  Not C++20's concepts |
 | `<limits>`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
 | `__v/memory.h` | allocators, and objects in raw storage |
 | `__v/unique_ptr.h`, `__v/shared_ptr.h` | the rest of `<memory>` |
@@ -25,6 +25,9 @@ A public header is a few lines; what it declares is in `__v/`, one file for each
 | `__v/ordered.h`, `<algorithm>`, `<numeric>` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
+| `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
+| `__v/locale.h`, `<locale>` | the locale and the facets that the streams use; the rest of `<locale>` |
+| `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
@@ -38,6 +41,13 @@ slow or long in C++ is made an extension of vroom, and the headers use it as if 
 
 Two things still choose what is there: the edition (`__cplusplus`), because the standard says so, and the options
 `-fno-exceptions` and `-fno-rtti`, because a program that is compiled with them has no `throw` and no `typeid`.
+
+## Performance decides
+
+For each cost, in this order: do not do it at all; do less of it; do it faster.  The place for that is the header, an
+extension that the header names, or the compiler itself, whichever gives most; usually it is a combination.  So a header is
+measured when it is written (front end and `-O0 -c`, against libc++ and libstdc++), and a declaration that is slower to read
+than it should be is a fault of the compiler to look into, not something to live with.
 
 ## Rules
 

@@ -1,0 +1,15 @@
+// -*- C++ -*-
+// <iostream> [iostream.syn].
+#pragma once
+#include <istream>
+
+namespace std
+{
+inline namespace __v1
+{
+extern istream cin;
+extern ostream cout, cerr, clog;
+extern wistream wcin;
+extern wostream wcout, wcerr, wclog;
+} // namespace __v1
+} // namespace std

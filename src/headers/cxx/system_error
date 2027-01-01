@@ -342,5 +342,13 @@ class system_error : public runtime_error
 };
 [[noreturn]] void __throw_system_error(int, const char *);
 
+// [syserr.errcode.nonmembers]/2
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const error_code &__e)
+{
+    return __o << __e.category().name() << ':' << __e.value();
+}
+
 } // namespace __v1
 } // namespace std

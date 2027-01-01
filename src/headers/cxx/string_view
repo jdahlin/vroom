@@ -4,7 +4,8 @@
 // Not here yet: construction from a range (C++23).
 #pragma once
 #include <__v/hash.h>
-#include <iterator>
+#include <__v/iterator.h>
+#include <iosfwd>
 #if __cplusplus >= 202002L
 #include <compare>
 #endif
@@ -14,8 +15,6 @@ namespace std
 inline namespace __v1
 {
 
-using streamoff = long long;
-using streamsize = ptrdiff_t;
 template <class _State> class fpos
 {
     streamoff __offset = 0;
@@ -59,23 +58,13 @@ template <class _State> class fpos
         return __r -= __o;
     }
 };
-// (mbstate_t is libc's, whose header the core does not read: this is as large and as zero)
-struct __multibyte_state {
-    int __count = 0;
-    unsigned __bytes = 0;
-};
-using streampos = fpos<__multibyte_state>;
-using wstreampos = streampos;
-using u16streampos = streampos;
-using u32streampos = streampos;
-
 // the traits of a character, whose bytes compare as it does when _Byte says so
 template <class _Ch, class _Int, _Int __eof, bool __byte> struct __char_traits {
     using char_type = _Ch;
     using int_type = _Int;
     using off_type = streamoff;
     using pos_type = streampos;
-    using state_type = __multibyte_state;
+    using state_type = mbstate_t;
 #if __cplusplus >= 202002L
     using comparison_category = strong_ordering;
 #endif
@@ -625,6 +614,13 @@ constexpr u8string_view operator""sv(const char8_t *__s, size_t __n) noexcept
 #pragma clang diagnostic pop
 } // namespace string_view_literals
 } // namespace literals
+
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    basic_string_view<_Ch, _Tr> __s)
+{
+    return __o.__put_text(__s.data(), __s.size());
+}
 
 template <class _Ch> struct hash<basic_string_view<_Ch, char_traits<_Ch>>> {
     size_t operator()(basic_string_view<_Ch> __s) const noexcept

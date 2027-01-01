@@ -8,6 +8,7 @@
 #include <__v/chrono.h>
 #include <functional>
 #include <__v/shared_ptr.h>
+#include <iosfwd>
 #include <system_error>
 
 namespace std
@@ -810,6 +811,12 @@ template <> struct hash<thread::id> {
         return __t.__number();
     }
 };
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    thread::id __t)
+{
+    return __o << __t.__number();
+}
 namespace this_thread
 {
 inline thread::id get_id() noexcept

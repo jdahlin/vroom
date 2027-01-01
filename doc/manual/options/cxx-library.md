@@ -26,8 +26,12 @@ What it has so far:
 | Errors | `<stdexcept>`, `<system_error>` |
 | Utilities | `<bitset>`, `<functional>`, `<memory>`, `<optional>`, `<ratio>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
 | Strings | `<string>`, `<string_view>` |
+| Input and output | `<fstream>`, `<iomanip>`, `<ios>`, `<iosfwd>`, `<iostream>`, `<istream>`, `<locale>`, `<ostream>`, `<sstream>`, `<streambuf>` |
 | Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
 | Algorithms | `<algorithm>`, `<iterator>`, `<numeric>` |
 | Time and threads | `<atomic>`, `<chrono>`, `<condition_variable>`, `<mutex>`, `<shared_mutex>`, `<thread>` |
+| From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 
-Streams, such as `<iostream>`, aren't there yet. C++20's ranges, calendars, and `std::jthread` aren't either.
+C++20's ranges, calendars, and `std::jthread` aren't there yet. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
+
+These headers include few others. A program that forgot one still builds: `v++` finds the header, includes it, and tells you with [`-Wmissing-include`](../warnings/missing-include.md).

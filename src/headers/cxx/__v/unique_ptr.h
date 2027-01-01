@@ -9,6 +9,13 @@ namespace std
 inline namespace __v1
 {
 
+// _Up (*)[] converts to _Ep (*)[]: only qualifiers are added.  (Not written so:
+// there is no array of an abstract class)
+template <class _Up, class _Ep>
+inline constexpr bool __only_qualifies =
+    __is_convertible(_Up *, _Ep *) &&
+    (!__is_class(_Ep) || __is_same(__remove_cv(_Up), __remove_cv(_Ep)));
+
 template <class _Tp> struct default_delete {
     constexpr default_delete() noexcept = default;
     template <class _Up, enable_if_t<__is_convertible(_Up *, _Tp *), int> = 0>
@@ -24,13 +31,11 @@ template <class _Tp> struct default_delete {
 };
 template <class _Tp> struct default_delete<_Tp[]> {
     constexpr default_delete() noexcept = default;
-    template <class _Up,
-              enable_if_t<__is_convertible(_Up (*)[], _Tp (*)[]), int> = 0>
+    template <class _Up, enable_if_t<__only_qualifies<_Up, _Tp>, int> = 0>
     _VXX_CONSTEXPR20 default_delete(const default_delete<_Up[]> &) noexcept
     {
     }
-    template <class _Up,
-              enable_if_t<__is_convertible(_Up (*)[], _Tp (*)[]), int> = 0>
+    template <class _Up, enable_if_t<__only_qualifies<_Up, _Tp>, int> = 0>
     _VXX_CONSTEXPR20 void operator()(_Up *__p) const
     {
         static_assert(sizeof(_Up) > 0,
@@ -75,13 +80,13 @@ template <class _Tp, class _Dp = default_delete<_Tp>> class unique_ptr
     static constexpr bool __takes =
         !__several || __is_same(_Up, pointer) || __is_same(_Up, nullptr_t) ||
         (__is_same(pointer, _Ep *) && __is_pointer(_Up) &&
-         __is_convertible(__remove_pointer(_Up) (*)[], _Ep (*)[]));
+         __only_qualifies<__remove_pointer(_Up), _Ep>);
     template <class _Up, class _Ep2>
     static constexpr bool __takes_from =
         __is_convertible(typename unique_ptr<_Up, _Ep2>::pointer, pointer) &&
-        (__several ? __is_array(_Up) &&
-                         __is_convertible(__remove_extent(_Up) (*)[], _Ep (*)[])
-                   : !__is_array(_Up));
+        (__several
+             ? __is_array(_Up) && __only_qualifies<__remove_extent(_Up), _Ep>
+             : !__is_array(_Up));
     static constexpr bool __makes_deleter =
         __is_constructible(_Dp) && !__is_pointer(_Dp);
 

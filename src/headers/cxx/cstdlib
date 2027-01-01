@@ -1,0 +1,20 @@
+// -*- C++ -*-
+// <cstdlib>: <stdlib.h> in namespace std.
+#pragma once
+#include <stdlib.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::size_t, ::div_t, ::ldiv_t, ::lldiv_t, ::abort, ::atexit,
+    ::at_quick_exit, ::exit, ::_Exit, ::quick_exit, ::getenv, ::system,
+    ::calloc, ::free, ::malloc, ::realloc, ::atof, ::atoi, ::atol, ::atoll,
+    ::strtod, ::strtof, ::strtold, ::strtol, ::strtoll, ::strtoul, ::strtoull,
+    ::mblen, ::mbtowc, ::wctomb, ::mbstowcs, ::wcstombs, ::bsearch, ::qsort,
+    ::rand, ::srand, ::abs, ::labs, ::llabs, ::div, ::ldiv, ::lldiv;
+#ifndef __APPLE__
+using ::aligned_alloc;
+#endif
+} // namespace __v1
+} // namespace std

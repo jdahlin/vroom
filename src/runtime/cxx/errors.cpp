@@ -98,6 +98,10 @@ void __throw_out_of_range(const char *where)
 {
     throw out_of_range(where);
 }
+void __throw_runtime_error(const char *what)
+{
+    throw runtime_error(what);
+}
 void __throw_overflow_error(const char *what)
 {
     throw overflow_error(what);

@@ -1,0 +1,12 @@
+// -*- C++ -*-
+// <csignal>: <signal.h> in namespace std.
+#pragma once
+#include <signal.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::sig_atomic_t, ::signal, ::raise;
+} // namespace __v1
+} // namespace std

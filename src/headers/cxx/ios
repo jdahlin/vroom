@@ -1,0 +1,321 @@
+// -*- C++ -*-
+// <ios> [ios.syn].
+#pragma once
+#include <streambuf>
+#include <system_error>
+
+namespace std
+{
+inline namespace __v1
+{
+
+enum class io_errc { stream = 1 };
+template <> struct is_error_code_enum<io_errc> : true_type {};
+const error_category &iostream_category() noexcept;
+inline error_code make_error_code(io_errc __e) noexcept
+{
+    return error_code(static_cast<int>(__e), __v1::iostream_category());
+}
+inline error_condition make_error_condition(io_errc __e) noexcept
+{
+    return error_condition(static_cast<int>(__e), __v1::iostream_category());
+}
+
+enum __fmtflags : unsigned {
+    __fmt_boolalpha = 1,
+    __fmt_dec = 2,
+    __fmt_fixed = 4,
+    __fmt_hex = 8,
+    __fmt_internal = 16,
+    __fmt_left = 32,
+    __fmt_oct = 64,
+    __fmt_right = 128,
+    __fmt_scientific = 256,
+    __fmt_showbase = 512,
+    __fmt_showpoint = 1024,
+    __fmt_showpos = 2048,
+    __fmt_skipws = 4096,
+    __fmt_unitbuf = 8192,
+    __fmt_uppercase = 16384
+};
+enum __iostate : unsigned {
+    __state_good = 0,
+    __state_bad = 1,
+    __state_eof = 2,
+    __state_fail = 4
+};
+_VXX_BITMASK(__fmtflags)
+_VXX_BITMASK(__iostate)
+
+// [ios.base]
+class ios_base
+{
+  public:
+    class failure : public system_error
+    {
+      public:
+        explicit failure(const string &,
+                         const error_code & = io_errc::stream);
+        explicit failure(const char *, const error_code & = io_errc::stream);
+        failure(const failure &) noexcept = default;
+        failure &operator=(const failure &) noexcept = default;
+        ~failure() noexcept override;
+    };
+    using fmtflags = __fmtflags;
+    static constexpr fmtflags
+        boolalpha = __fmt_boolalpha, dec = __fmt_dec, fixed = __fmt_fixed,
+        hex = __fmt_hex, internal = __fmt_internal, left = __fmt_left,
+        oct = __fmt_oct, right = __fmt_right, scientific = __fmt_scientific,
+        showbase = __fmt_showbase, showpoint = __fmt_showpoint,
+        showpos = __fmt_showpos, skipws = __fmt_skipws,
+        unitbuf = __fmt_unitbuf, uppercase = __fmt_uppercase,
+        adjustfield = left | right | internal, basefield = dec | oct | hex,
+        floatfield = scientific | fixed;
+    using iostate = __iostate;
+    static constexpr iostate badbit = __state_bad, eofbit = __state_eof,
+                             failbit = __state_fail, goodbit = __state_good;
+    using openmode = __openmode;
+    static constexpr openmode app = __mode_app, ate = __mode_ate,
+                              binary = __mode_binary, in = __mode_in,
+                              out = __mode_out, trunc = __mode_trunc;
+#if __cplusplus >= 202302L
+    static constexpr openmode noreplace = __mode_noreplace;
+#endif
+    using seekdir = __seekdir;
+    static constexpr seekdir beg = __seek_beg, cur = __seek_cur,
+                             end = __seek_end;
+    // (the streams are there before the first initializer of a program)
+    class Init
+    {
+      public:
+        Init()
+        {
+        }
+        Init(const Init &) = default;
+        Init &operator=(const Init &) = default;
+        ~Init();
+    };
+
+    fmtflags flags() const
+    {
+        return __fl;
+    }
+    fmtflags flags(fmtflags __f)
+    {
+        const fmtflags __old = __fl;
+        __fl = __f;
+        return __old;
+    }
+    fmtflags setf(fmtflags __f)
+    {
+        return flags(__fl | __f);
+    }
+    fmtflags setf(fmtflags __f, fmtflags __mask)
+    {
+        return flags((__fl & ~__mask) | (__f & __mask));
+    }
+    void unsetf(fmtflags __mask)
+    {
+        __fl &= ~__mask;
+    }
+    streamsize precision() const
+    {
+        return __prec;
+    }
+    streamsize precision(streamsize __n)
+    {
+        const streamsize __old = __prec;
+        __prec = __n;
+        return __old;
+    }
+    streamsize width() const
+    {
+        return __wide;
+    }
+    streamsize width(streamsize __n)
+    {
+        const streamsize __old = __wide;
+        __wide = __n;
+        return __old;
+    }
+    locale imbue(const locale &);
+    locale getloc() const
+    {
+        return __loc;
+    }
+    static int xalloc();
+    long &iword(int);
+    void *&pword(int);
+    enum event { erase_event, imbue_event, copyfmt_event };
+    using event_callback = void (*)(event, ios_base &, int);
+    void register_callback(event_callback, int);
+    static bool sync_with_stdio(bool = true);
+    virtual ~ios_base();
+    ios_base(const ios_base &) = delete;
+    ios_base &operator=(const ios_base &) = delete;
+
+  protected:
+    ios_base();
+
+    struct __extra; // the words and the callbacks, of the few streams that have any
+    __fmtflags __fl = __fmt_skipws | __fmt_dec;
+    __iostate __st = __state_good, __ex = __state_good;
+    streamsize __prec = 6, __wide = 0;
+    locale __loc;
+    __extra *__more = nullptr;
+    void *__buf = nullptr;
+    void __call(event);
+    void __copy(const ios_base &);
+    void __swap(ios_base &) noexcept;
+    __extra &__words();
+};
+
+// [ios]
+template <class _Ch, class _Tr> class basic_ios : public ios_base
+{
+    basic_ostream<_Ch, _Tr> *__t = nullptr;
+    _Ch __f = _Ch(' ');
+
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+
+    explicit operator bool() const
+    {
+        return !fail();
+    }
+    bool operator!() const
+    {
+        return fail();
+    }
+    iostate rdstate() const
+    {
+        return __st;
+    }
+    void clear(iostate = goodbit);
+    void setstate(iostate __s)
+    {
+        clear(__st | __s);
+    }
+    bool good() const
+    {
+        return !__st;
+    }
+    bool eof() const
+    {
+        return __st & eofbit;
+    }
+    bool fail() const
+    {
+        return __st & (failbit | badbit);
+    }
+    bool bad() const
+    {
+        return __st & badbit;
+    }
+    iostate exceptions() const
+    {
+        return __ex;
+    }
+    void exceptions(iostate __e)
+    {
+        __ex = __e;
+        clear(__st);
+    }
+    explicit basic_ios(basic_streambuf<_Ch, _Tr> *__b)
+    {
+        init(__b);
+    }
+    ~basic_ios() override;
+    basic_ostream<_Ch, _Tr> *tie() const
+    {
+        return __t;
+    }
+    basic_ostream<_Ch, _Tr> *tie(basic_ostream<_Ch, _Tr> *__x)
+    {
+        basic_ostream<_Ch, _Tr> *__old = __t;
+        __t = __x;
+        return __old;
+    }
+    basic_streambuf<_Ch, _Tr> *rdbuf() const
+    {
+        return static_cast<basic_streambuf<_Ch, _Tr> *>(__buf);
+    }
+    basic_streambuf<_Ch, _Tr> *rdbuf(basic_streambuf<_Ch, _Tr> *__b)
+    {
+        basic_streambuf<_Ch, _Tr> *__old = rdbuf();
+        __buf = __b;
+        clear();
+        return __old;
+    }
+    basic_ios &copyfmt(const basic_ios &);
+    _Ch fill() const
+    {
+        return __f;
+    }
+    _Ch fill(_Ch __c)
+    {
+        const _Ch __old = __f;
+        __f = __c;
+        return __old;
+    }
+    locale imbue(const locale &);
+    char narrow(_Ch, char) const;
+    _Ch widen(char) const;
+
+    // an exception of the buffer, or of a facet: bad, and thrown on when the program asked for it
+    void __failed();
+
+  protected:
+    basic_ios();
+    void init(basic_streambuf<_Ch, _Tr> *);
+    void move(basic_ios &);
+    void move(basic_ios &&__x)
+    {
+        move(__x);
+    }
+    void swap(basic_ios &) noexcept;
+    void set_rdbuf(basic_streambuf<_Ch, _Tr> *__b)
+    {
+        __buf = __b;
+    }
+};
+
+// [std.ios.manip]
+#define _VXX_FLAG(__name, ...)                                                 \
+    inline ios_base &__name(ios_base &__s)                                     \
+    {                                                                          \
+        __s.__VA_ARGS__;                                                       \
+        return __s;                                                            \
+    }
+_VXX_FLAG(boolalpha, setf(__fmt_boolalpha))
+_VXX_FLAG(noboolalpha, unsetf(__fmt_boolalpha))
+_VXX_FLAG(showbase, setf(__fmt_showbase))
+_VXX_FLAG(noshowbase, unsetf(__fmt_showbase))
+_VXX_FLAG(showpoint, setf(__fmt_showpoint))
+_VXX_FLAG(noshowpoint, unsetf(__fmt_showpoint))
+_VXX_FLAG(showpos, setf(__fmt_showpos))
+_VXX_FLAG(noshowpos, unsetf(__fmt_showpos))
+_VXX_FLAG(skipws, setf(__fmt_skipws))
+_VXX_FLAG(noskipws, unsetf(__fmt_skipws))
+_VXX_FLAG(uppercase, setf(__fmt_uppercase))
+_VXX_FLAG(nouppercase, unsetf(__fmt_uppercase))
+_VXX_FLAG(unitbuf, setf(__fmt_unitbuf))
+_VXX_FLAG(nounitbuf, unsetf(__fmt_unitbuf))
+_VXX_FLAG(internal, setf(__fmt_internal, ios_base::adjustfield))
+_VXX_FLAG(left, setf(__fmt_left, ios_base::adjustfield))
+_VXX_FLAG(right, setf(__fmt_right, ios_base::adjustfield))
+_VXX_FLAG(dec, setf(__fmt_dec, ios_base::basefield))
+_VXX_FLAG(hex, setf(__fmt_hex, ios_base::basefield))
+_VXX_FLAG(oct, setf(__fmt_oct, ios_base::basefield))
+_VXX_FLAG(fixed, setf(__fmt_fixed, ios_base::floatfield))
+_VXX_FLAG(scientific, setf(__fmt_scientific, ios_base::floatfield))
+_VXX_FLAG(hexfloat, setf(ios_base::floatfield, ios_base::floatfield))
+_VXX_FLAG(defaultfloat, unsetf(ios_base::floatfield))
+#undef _VXX_FLAG
+
+} // namespace __v1
+} // namespace std

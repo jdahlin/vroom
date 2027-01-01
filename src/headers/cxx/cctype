@@ -1,0 +1,14 @@
+// -*- C++ -*-
+// <cctype>: <ctype.h> in namespace std.
+#pragma once
+#include <ctype.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::isalnum, ::isalpha, ::isblank, ::iscntrl, ::isdigit, ::isgraph,
+    ::islower, ::isprint, ::ispunct, ::isspace, ::isupper, ::isxdigit,
+    ::tolower, ::toupper;
+} // namespace __v1
+} // namespace std

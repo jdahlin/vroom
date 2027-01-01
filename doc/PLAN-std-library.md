@@ -50,6 +50,13 @@ that counts its own headers too.
 
 A third library, chosen with `-stdlib=vroom`.  The default does not change until SL9.
 
+### Performance decides
+
+For each cost, in this order: do not do it at all; do less of it; do it faster.  The place for that is the header, an
+extension that the header names, or the compiler itself, whichever gives most; usually it is a combination.  So a header is
+measured when it is written (front end and `-O0 -c`, against libc++ and libstdc++), and a declaration that is slower to read
+than it should be is a fault of the compiler to look into, not something to live with.
+
 ### For vroom alone
 
 The library is designed for `v++` and nothing else.  Portability to another compiler, compatibility with older versions of

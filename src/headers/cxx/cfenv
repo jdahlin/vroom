@@ -1,0 +1,14 @@
+// -*- C++ -*-
+// <cfenv>: <fenv.h> in namespace std.
+#pragma once
+#include <fenv.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::fenv_t, ::fexcept_t, ::feclearexcept, ::fegetexceptflag,
+    ::feraiseexcept, ::fesetexceptflag, ::fetestexcept, ::fegetround,
+    ::fesetround, ::fegetenv, ::feholdexcept, ::fesetenv, ::feupdateenv;
+} // namespace __v1
+} // namespace std

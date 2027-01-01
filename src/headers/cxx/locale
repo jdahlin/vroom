@@ -1,0 +1,344 @@
+// -*- C++ -*-
+// <locale> [locale.syn].
+//
+// Not here yet: num_get, num_put, time, money and messages, whose work the streams do themselves; wstring_convert.
+#pragma once
+#include <__v/locale.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// [category.ctype]
+class ctype_base
+{
+  public:
+    using mask = unsigned short;
+    static constexpr mask space = 1, print = 2, cntrl = 4, upper = 8,
+                          lower = 16, alpha = 32, digit = 64, punct = 128,
+                          xdigit = 256, blank = 512, alnum = alpha | digit,
+                          graph = alnum | punct;
+};
+template <class _Ch> class ctype;
+template <> class ctype<char> : public locale::facet, public ctype_base
+{
+    const mask *__t;
+    bool __del;
+
+  public:
+    using char_type = char;
+    static locale::id id;
+    static constexpr size_t table_size = 256;
+    explicit ctype(const mask *__x = nullptr, bool __d = false,
+                   size_t __n = 0);
+    bool is(mask __m, char __c) const
+    {
+        return __t[static_cast<unsigned char>(__c)] & __m;
+    }
+    const char *is(const char *, const char *, mask *) const;
+    const char *scan_is(mask, const char *, const char *) const;
+    const char *scan_not(mask, const char *, const char *) const;
+    char toupper(char __c) const
+    {
+        return do_toupper(__c);
+    }
+    const char *toupper(char *__x, const char *__y) const
+    {
+        return do_toupper(__x, __y);
+    }
+    char tolower(char __c) const
+    {
+        return do_tolower(__c);
+    }
+    const char *tolower(char *__x, const char *__y) const
+    {
+        return do_tolower(__x, __y);
+    }
+    char widen(char __c) const
+    {
+        return do_widen(__c);
+    }
+    const char *widen(const char *__x, const char *__y, char *__to) const
+    {
+        return do_widen(__x, __y, __to);
+    }
+    char narrow(char __c, char __d) const
+    {
+        return do_narrow(__c, __d);
+    }
+    const char *narrow(const char *__x, const char *__y, char __d,
+                       char *__to) const
+    {
+        return do_narrow(__x, __y, __d, __to);
+    }
+    const mask *table() const noexcept
+    {
+        return __t;
+    }
+    static const mask *classic_table() noexcept;
+
+  protected:
+    ~ctype() override;
+    virtual char do_toupper(char) const;
+    virtual const char *do_toupper(char *, const char *) const;
+    virtual char do_tolower(char) const;
+    virtual const char *do_tolower(char *, const char *) const;
+    virtual char do_widen(char) const;
+    virtual const char *do_widen(const char *, const char *, char *) const;
+    virtual char do_narrow(char, char) const;
+    virtual const char *do_narrow(const char *, const char *, char,
+                                  char *) const;
+};
+template <> class ctype<wchar_t> : public locale::facet, public ctype_base
+{
+  public:
+    using char_type = wchar_t;
+    static locale::id id;
+    explicit ctype(size_t __n = 0) : facet(__n)
+    {
+    }
+    bool is(mask __m, wchar_t __c) const
+    {
+        return do_is(__m, __c);
+    }
+    const wchar_t *is(const wchar_t *__x, const wchar_t *__y, mask *__v) const
+    {
+        return do_is(__x, __y, __v);
+    }
+    const wchar_t *scan_is(mask __m, const wchar_t *__x,
+                           const wchar_t *__y) const
+    {
+        return do_scan_is(__m, __x, __y);
+    }
+    const wchar_t *scan_not(mask __m, const wchar_t *__x,
+                            const wchar_t *__y) const
+    {
+        return do_scan_not(__m, __x, __y);
+    }
+    wchar_t toupper(wchar_t __c) const
+    {
+        return do_toupper(__c);
+    }
+    const wchar_t *toupper(wchar_t *__x, const wchar_t *__y) const
+    {
+        return do_toupper(__x, __y);
+    }
+    wchar_t tolower(wchar_t __c) const
+    {
+        return do_tolower(__c);
+    }
+    const wchar_t *tolower(wchar_t *__x, const wchar_t *__y) const
+    {
+        return do_tolower(__x, __y);
+    }
+    wchar_t widen(char __c) const
+    {
+        return do_widen(__c);
+    }
+    const char *widen(const char *__x, const char *__y, wchar_t *__to) const
+    {
+        return do_widen(__x, __y, __to);
+    }
+    char narrow(wchar_t __c, char __d) const
+    {
+        return do_narrow(__c, __d);
+    }
+    const wchar_t *narrow(const wchar_t *__x, const wchar_t *__y, char __d,
+                          char *__to) const
+    {
+        return do_narrow(__x, __y, __d, __to);
+    }
+
+  protected:
+    ~ctype() override;
+    virtual bool do_is(mask, wchar_t) const;
+    virtual const wchar_t *do_is(const wchar_t *, const wchar_t *,
+                                 mask *) const;
+    virtual const wchar_t *do_scan_is(mask, const wchar_t *,
+                                      const wchar_t *) const;
+    virtual const wchar_t *do_scan_not(mask, const wchar_t *,
+                                       const wchar_t *) const;
+    virtual wchar_t do_toupper(wchar_t) const;
+    virtual const wchar_t *do_toupper(wchar_t *, const wchar_t *) const;
+    virtual wchar_t do_tolower(wchar_t) const;
+    virtual const wchar_t *do_tolower(wchar_t *, const wchar_t *) const;
+    virtual wchar_t do_widen(char) const;
+    virtual const char *do_widen(const char *, const char *, wchar_t *) const;
+    virtual char do_narrow(wchar_t, char) const;
+    virtual const wchar_t *do_narrow(const wchar_t *, const wchar_t *, char,
+                                     char *) const;
+};
+
+// [classification], [conversions.character]
+#define _VXX_IS(__name)                                                        \
+    template <class _Ch> bool is##__name(_Ch __c, const locale &__l)           \
+    {                                                                          \
+        return __v1::use_facet<ctype<_Ch>>(__l).is(ctype_base::__name, __c);   \
+    }
+_VXX_IS(space)
+_VXX_IS(print)
+_VXX_IS(cntrl)
+_VXX_IS(upper)
+_VXX_IS(lower)
+_VXX_IS(alpha)
+_VXX_IS(digit)
+_VXX_IS(punct)
+_VXX_IS(xdigit)
+_VXX_IS(blank)
+_VXX_IS(alnum)
+_VXX_IS(graph)
+#undef _VXX_IS
+template <class _Ch> _Ch toupper(_Ch __c, const locale &__l)
+{
+    return __v1::use_facet<ctype<_Ch>>(__l).toupper(__c);
+}
+template <class _Ch> _Ch tolower(_Ch __c, const locale &__l)
+{
+    return __v1::use_facet<ctype<_Ch>>(__l).tolower(__c);
+}
+
+// [facet.numpunct]
+template <class _Ch> class numpunct : public locale::facet
+{
+  public:
+    using char_type = _Ch;
+    using string_type = basic_string<_Ch>;
+    static locale::id id;
+    explicit numpunct(size_t __n = 0) : facet(__n)
+    {
+    }
+    _Ch decimal_point() const
+    {
+        return do_decimal_point();
+    }
+    _Ch thousands_sep() const
+    {
+        return do_thousands_sep();
+    }
+    string grouping() const
+    {
+        return do_grouping();
+    }
+    string_type truename() const
+    {
+        return do_truename();
+    }
+    string_type falsename() const
+    {
+        return do_falsename();
+    }
+
+  protected:
+    ~numpunct() override;
+    virtual _Ch do_decimal_point() const;
+    virtual _Ch do_thousands_sep() const;
+    virtual string do_grouping() const;
+    virtual string_type do_truename() const;
+    virtual string_type do_falsename() const;
+};
+
+// [locale.collate]
+template <class _Ch> class collate : public locale::facet
+{
+  public:
+    using char_type = _Ch;
+    using string_type = basic_string<_Ch>;
+    static locale::id id;
+    explicit collate(size_t __n = 0) : facet(__n)
+    {
+    }
+    int compare(const _Ch *__a, const _Ch *__b, const _Ch *__c,
+                const _Ch *__d) const
+    {
+        return do_compare(__a, __b, __c, __d);
+    }
+    string_type transform(const _Ch *__a, const _Ch *__b) const
+    {
+        return do_transform(__a, __b);
+    }
+    long hash(const _Ch *__a, const _Ch *__b) const
+    {
+        return do_hash(__a, __b);
+    }
+
+  protected:
+    ~collate() override;
+    virtual int do_compare(const _Ch *, const _Ch *, const _Ch *,
+                           const _Ch *) const;
+    virtual string_type do_transform(const _Ch *, const _Ch *) const;
+    virtual long do_hash(const _Ch *, const _Ch *) const;
+};
+template <class _Ch, class _Tr, class _Al>
+bool locale::operator()(const basic_string<_Ch, _Tr, _Al> &__x,
+                        const basic_string<_Ch, _Tr, _Al> &__y) const
+{
+    return __v1::use_facet<__v1::collate<_Ch>>(*this).compare(
+               __x.data(), __x.data() + __x.size(), __y.data(),
+               __y.data() + __y.size()) < 0;
+}
+
+// [locale.codecvt]
+class codecvt_base
+{
+  public:
+    enum result { ok, partial, error, noconv };
+};
+template <class _In, class _Ex, class _State>
+class codecvt : public locale::facet, public codecvt_base
+{
+  public:
+    using intern_type = _In;
+    using extern_type = _Ex;
+    using state_type = _State;
+    static locale::id id;
+    explicit codecvt(size_t __n = 0) : facet(__n)
+    {
+    }
+    result out(_State &__s, const _In *__f, const _In *__fe,
+               const _In *&__fn, _Ex *__t, _Ex *__te, _Ex *&__tn) const
+    {
+        return do_out(__s, __f, __fe, __fn, __t, __te, __tn);
+    }
+    result unshift(_State &__s, _Ex *__t, _Ex *__te, _Ex *&__tn) const
+    {
+        return do_unshift(__s, __t, __te, __tn);
+    }
+    result in(_State &__s, const _Ex *__f, const _Ex *__fe,
+              const _Ex *&__fn, _In *__t, _In *__te, _In *&__tn) const
+    {
+        return do_in(__s, __f, __fe, __fn, __t, __te, __tn);
+    }
+    int encoding() const noexcept
+    {
+        return do_encoding();
+    }
+    bool always_noconv() const noexcept
+    {
+        return do_always_noconv();
+    }
+    int length(_State &__s, const _Ex *__f, const _Ex *__fe,
+               size_t __max) const
+    {
+        return do_length(__s, __f, __fe, __max);
+    }
+    int max_length() const noexcept
+    {
+        return do_max_length();
+    }
+
+  protected:
+    ~codecvt() override;
+    virtual result do_out(_State &, const _In *, const _In *, const _In *&,
+                          _Ex *, _Ex *, _Ex *&) const;
+    virtual result do_unshift(_State &, _Ex *, _Ex *, _Ex *&) const;
+    virtual result do_in(_State &, const _Ex *, const _Ex *, const _Ex *&,
+                         _In *, _In *, _In *&) const;
+    virtual int do_encoding() const noexcept;
+    virtual bool do_always_noconv() const noexcept;
+    virtual int do_length(_State &, const _Ex *, const _Ex *, size_t) const;
+    virtual int do_max_length() const noexcept;
+};
+
+} // namespace __v1
+} // namespace std

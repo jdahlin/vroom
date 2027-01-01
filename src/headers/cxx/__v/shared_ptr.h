@@ -1,8 +1,9 @@
 // shared_ptr [util.smartptr].  The counts and what ends them are no template: __owners, in libv++.a.
 #pragma once
 #include <__v/exception.h>
-#include <functional>
 #include <__v/unique_ptr.h>
+#include <functional>
+#include <iosfwd>
 
 namespace std
 {
@@ -168,7 +169,7 @@ inline constexpr bool __is_compatible<_Yp[__n], _Up[]> =
     __is_same(__remove_cv(_Yp), __remove_cv(_Up));
 template <class _Tp, class _Yp>
 inline constexpr bool __owns =
-    __is_array(_Tp) ? __is_convertible(_Yp (*)[], __remove_extent(_Tp) (*)[])
+    __is_array(_Tp) ? __only_qualifies<_Yp, __remove_extent(_Tp)>
                     : __is_convertible(_Yp *, _Tp *);
 
 template <class _Tp> class shared_ptr
@@ -796,6 +797,22 @@ template <> struct owner_less<void> {
         return __x.owner_before(__y);
     }
 };
+
+// [util.smartptr.shared.io], [unique.ptr.io]
+template <class _Ch, class _Tr, class _Tp>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const shared_ptr<_Tp> &__p)
+{
+    return __o << __p.get();
+}
+#if __cplusplus >= 202002L
+template <class _Ch, class _Tr, class _Tp, class _Dp>
+auto operator<<(basic_ostream<_Ch, _Tr> &__o, const unique_ptr<_Tp, _Dp> &__p)
+    -> decltype(__o << __p.get())
+{
+    return __o << __p.get();
+}
+#endif
 
 } // namespace __v1
 } // namespace std

@@ -1,0 +1,53 @@
+// -*- C++ -*-
+// <cstddef> [cstddef.syn].
+#pragma once
+#include <__v/traits.h>
+#include <stddef.h>
+
+namespace std
+{
+inline namespace __v1
+{
+using ::max_align_t;
+
+// [support.types.byteops]
+enum class byte : unsigned char {};
+#define _VXX_SHIFT(__op)                                                       \
+    template <class _Int, enable_if_t<__is_integral(_Int), int> = 0>           \
+    constexpr byte operator __op(byte __b, _Int __n) noexcept                  \
+    {                                                                          \
+        return static_cast<byte>(static_cast<unsigned>(__b) __op __n);         \
+    }                                                                          \
+    template <class _Int, enable_if_t<__is_integral(_Int), int> = 0>           \
+    constexpr byte &operator __op##=(byte &__b, _Int __n) noexcept             \
+    {                                                                          \
+        return __b = __b __op __n;                                             \
+    }
+_VXX_SHIFT(<<)
+_VXX_SHIFT(>>)
+#undef _VXX_SHIFT
+#define _VXX_BITS(__op)                                                        \
+    constexpr byte operator __op(byte __x, byte __y) noexcept                  \
+    {                                                                          \
+        return static_cast<byte>(static_cast<unsigned>(__x)                    \
+                                     __op static_cast<unsigned>(__y));         \
+    }                                                                          \
+    constexpr byte &operator __op##=(byte &__x, byte __y) noexcept             \
+    {                                                                          \
+        return __x = __x __op __y;                                             \
+    }
+_VXX_BITS(|)
+_VXX_BITS(&)
+_VXX_BITS(^)
+#undef _VXX_BITS
+constexpr byte operator~(byte __x) noexcept
+{
+    return static_cast<byte>(~static_cast<unsigned>(__x));
+}
+template <class _Int, enable_if_t<__is_integral(_Int), int> = 0>
+constexpr _Int to_integer(byte __b) noexcept
+{
+    return static_cast<_Int>(__b);
+}
+} // namespace __v1
+} // namespace std

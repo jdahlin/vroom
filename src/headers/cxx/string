@@ -1183,6 +1183,57 @@ constexpr size_t erase(basic_string<_Ch, _Tr, _Al> &__c, const _Up &__v)
 }
 #endif
 
+// [string.io]
+template <class _Ch, class _Tr, class _Al>
+basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                    const basic_string<_Ch, _Tr, _Al> &__s)
+{
+    return __o.__put_text(__s.data(), __s.size());
+}
+// (how the stream, which does not know the string, fills it: no characters at all empty it)
+template <class _String, class _Ch>
+void __append_to(void *__s, const _Ch *__p, size_t __n)
+{
+    if (__p)
+        static_cast<_String *>(__s)->append(__p, __n);
+    else
+        static_cast<_String *>(__s)->clear();
+}
+template <class _Ch, class _Tr, class _Al>
+basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                    basic_string<_Ch, _Tr, _Al> &__s)
+{
+    return __i.__get_word(
+        &__s, &__v1::__append_to<basic_string<_Ch, _Tr, _Al>, _Ch>,
+        __s.max_size());
+}
+template <class _Ch, class _Tr, class _Al>
+basic_istream<_Ch, _Tr> &getline(basic_istream<_Ch, _Tr> &__i,
+                                 basic_string<_Ch, _Tr, _Al> &__s, _Ch __d)
+{
+    return __i.__get_line(
+        &__s, &__v1::__append_to<basic_string<_Ch, _Tr, _Al>, _Ch>,
+        __s.max_size(), __d);
+}
+template <class _Ch, class _Tr, class _Al>
+basic_istream<_Ch, _Tr> &getline(basic_istream<_Ch, _Tr> &__i,
+                                 basic_string<_Ch, _Tr, _Al> &__s)
+{
+    return __v1::getline(__i, __s, __i.widen('\n'));
+}
+template <class _Ch, class _Tr, class _Al>
+basic_istream<_Ch, _Tr> &getline(basic_istream<_Ch, _Tr> &&__i,
+                                 basic_string<_Ch, _Tr, _Al> &__s, _Ch __d)
+{
+    return __v1::getline(__i, __s, __d);
+}
+template <class _Ch, class _Tr, class _Al>
+basic_istream<_Ch, _Tr> &getline(basic_istream<_Ch, _Tr> &&__i,
+                                 basic_string<_Ch, _Tr, _Al> &__s)
+{
+    return __v1::getline(__i, __s, __i.widen('\n'));
+}
+
 // [string.conversions]
 int stoi(const string &, size_t * = nullptr, int = 10);
 long stol(const string &, size_t * = nullptr, int = 10);
