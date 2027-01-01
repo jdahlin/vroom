@@ -534,8 +534,11 @@ void call_once(once_flag &__f, _Fn &&__fn, _Args &&...__args)
 enum class cv_status { no_timeout, timeout };
 class condition_variable
 {
-    unsigned __w = 0;          // changes with each notification
-    unsigned long __waits = 0; // how many may have to be woken
+    struct __waiter;
+    __waiter *__first = nullptr; // who waits, in the order they came
+    __waiter *__last = nullptr;
+    void __add(__waiter &) noexcept;
+    void __remove(__waiter &) noexcept;
     bool __wait(mutex &, long __ns) noexcept;
 
   public:
