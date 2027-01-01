@@ -213,7 +213,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class list
     }
     list &operator=(const list &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if constexpr (allocator_traits<
                           _Al>::propagate_on_container_copy_assignment::value) {
@@ -227,7 +227,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class list
     list &operator=(list &&__x) noexcept(
         allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if constexpr (__moves_allocator<_Al>)
@@ -485,7 +485,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class list
     {
         if (__f.__n == __l.__n || __i.__n == __l.__n)
             return;
-        if (this != &__x)
+        if (this != __builtin_addressof(__x))
             for (__list_links *__m = __f.__n; __m != __l.__n;
                  __m = __m->__next) {
                 --__x.__n;
@@ -532,7 +532,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class list
     }
     template <class _Cmp> void merge(list &__x, _Cmp __cmp)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return;
         __list_links *__m = __h.__next;
         while (__m != &__h && __x.__n) {
@@ -769,7 +769,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class forward_list
     }
     forward_list &operator=(const forward_list &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if constexpr (allocator_traits<
@@ -781,7 +781,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class forward_list
     forward_list &operator=(forward_list &&__x) noexcept(
         allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if constexpr (__moves_allocator<_Al>)
@@ -1044,7 +1044,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class forward_list
     }
     template <class _Cmp> void merge(forward_list &__x, _Cmp __cmp)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return;
         __chain_link *__m = &__h;
         for (; __m->__next && __x.__h.__next; __m = __m->__next)

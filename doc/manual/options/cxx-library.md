@@ -14,7 +14,7 @@ If `<iostream>` isn't found, install a library: on Debian and Ubuntu, `libstdc++
 
 ## vroom's own library
 
-`-stdlib=vroom` takes the headers that come with vroom. They're written to compile fast, and they follow the standard. They aren't finished: a header that isn't there yet gives an error, and the library has no stable binary interface. It works on Linux, and a program links with `libc++abi`, so install `libc++abi-dev`.
+`-stdlib=vroom` takes the headers that come with vroom. They're written to compile fast, and they follow the standard. They aren't finished: a header that isn't there yet gives an error, and the library has no stable binary interface. It works on Linux, where it passes about 88% of the tests of the standard that come with `libc++` and that it has the headers for. A program links with `libc++abi`, so install `libc++abi-dev`.
 
 Only `v++` can compile these headers. They use [extensions](../extensions.md) of vroom where they make it faster, and they don't try to work with other compilers.
 

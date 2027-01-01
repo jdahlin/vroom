@@ -158,8 +158,13 @@ bool shared_mutex::__wait(bool shared, long ns) noexcept
         long left = -1;
         if (ns >= 0) {
             left = end - now(CLOCK_MONOTONIC);
-            if (left <= 0)
+            if (left <= 0) {
+                // (readers wait behind a writer, which gives up here: those
+                // that still wait say so again)
+                __atomic_fetch_and(&__w, ~__waits, __ATOMIC_RELAXED);
+                __wake_word(&__w, true);
                 return false;
+            }
         }
         __wait_word(&__w, w | __waits, left);
         w = __atomic_load_n(&__w, __ATOMIC_RELAXED);
@@ -197,20 +202,29 @@ void once_flag::__end(bool done) noexcept
 
 // ---- condition_variable ----
 
+// A program can destroy it as soon as all who wait are notified
+// ([thread.condition.condvar]/5), so that a waiter does not touch it once it is
+// awake: who notifies counts it out.  One whose time ended, or that saw __w
+// change before it slept, stays counted, which costs a call to the kernel later.
+// __w is read before the waiter is counted: who counts it out changes __w after
+// that, so that nobody sleeps uncounted.
 bool condition_variable::__wait(mutex &m, long ns) noexcept
 {
-    __atomic_fetch_add(&__waits, 1, __ATOMIC_SEQ_CST);
     const unsigned w = __atomic_load_n(&__w, __ATOMIC_SEQ_CST);
+    __atomic_fetch_add(&__waits, 1, __ATOMIC_SEQ_CST);
     m.unlock();
     const bool in_time = __wait_word(&__w, w, ns);
-    __atomic_fetch_sub(&__waits, 1, __ATOMIC_RELEASE);
     m.lock();
     return in_time;
 }
 void condition_variable::notify_one() noexcept
 {
-    if (!__atomic_load_n(&__waits, __ATOMIC_SEQ_CST))
-        return;
+    unsigned long n = __atomic_load_n(&__waits, __ATOMIC_SEQ_CST);
+    do {
+        if (!n)
+            return;
+    } while (!__atomic_compare_exchange_n(&__waits, &n, n - 1, true,
+                                          __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
     __atomic_fetch_add(&__w, 1, __ATOMIC_SEQ_CST);
     __wake_word(&__w, false);
 }
@@ -218,6 +232,7 @@ void condition_variable::notify_all() noexcept
 {
     if (!__atomic_load_n(&__waits, __ATOMIC_SEQ_CST))
         return;
+    __atomic_store_n(&__waits, 0, __ATOMIC_SEQ_CST);
     __atomic_fetch_add(&__w, 1, __ATOMIC_SEQ_CST);
     __wake_word(&__w, true);
 }

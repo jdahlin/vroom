@@ -337,7 +337,7 @@ class __tree
     }
     __tree &operator=(const __tree &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if constexpr (allocator_traits<
@@ -351,7 +351,7 @@ class __tree
         allocator_traits<_Al>::is_always_equal::value &&
         __is_nothrow_assignable(_Cmp &, _Cmp &&))
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         __c = static_cast<_Cmp &&>(__x.__c);

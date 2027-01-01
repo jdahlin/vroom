@@ -13,6 +13,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/base.h` | what the containers share: errors, growth |
 | `__v/exception.h`, `<new>`, `<stdexcept>` | the headers of their names, and `<typeinfo>` |
 | `__v/iterator.h`, `<iterator>` | what the containers need of it; that and the iterators of the streams |
+| `__v/compare.h` | the classes of `<=>` and what containers need of them; `<compare>` adds the concepts and the orders (`strong_order`, ...) |
 | `__v/iterator_concepts.h`, `__v/range_access.h`, `__v/range_compare.h` | C++20's concepts of iterators and ranges, and what is built on them: `<iterator>` |
 | `__v/subrange.h`, `<ranges>` | `view_interface` and `subrange`, which the algorithms need, and the other views |
 | `__v/range_algorithms.h`, `__v/range_memory.h` | the algorithms of `std::ranges` in `<algorithm>` and `<memory>` |

@@ -224,7 +224,9 @@ class linear_congruential_engine
     }
     result_type operator()()
     {
-        if constexpr (__mod * __a <= ~__u64(0))
+        // (a modulus of 2^64 has no value in 64 bits)
+        if constexpr (__mod <= ~__u64(0) &&
+                      (__mod - 1) * __a + __c <= ~__u64(0))
             __x = static_cast<_Ut>((__u64(__a) * __x + __c) % __u64(__mod));
         else
             __x = static_cast<_Ut>((__u128(__a) * __x + __c) % __mod);

@@ -149,7 +149,7 @@ template <class _Al> class vector<bool, _Al>
     }
     _VXX_CONSTEXPR20 vector &operator=(const vector &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if constexpr (allocator_traits<
                           _Al>::propagate_on_container_copy_assignment::value) {
@@ -164,7 +164,7 @@ template <class _Al> class vector<bool, _Al>
     _VXX_CONSTEXPR20 vector &operator=(vector &&__x) noexcept(
         allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if (__moves_allocator<_Al> || __a == __x.__a) {
             __free();
@@ -391,7 +391,8 @@ template <class _Al> class vector<bool, _Al>
     }
     _VXX_CONSTEXPR20 iterator erase(const_iterator __f, const_iterator __l)
     {
-        for (size_t __i = __l.__i, __to = __f.__i; __i != __n; ++__i, ++__to)
+        for (size_t __i = __l.__i, __to = __f.__i; __i != __n;
+             (void)++__i, ++__to)
             __bit_reference(__w, __to) =
                 static_cast<bool>(__bit_reference(__w, __i));
         __n -= __l.__i - __f.__i;

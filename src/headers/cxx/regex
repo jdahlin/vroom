@@ -1206,7 +1206,7 @@ _Out __regex_replace(_Out __o, _It __first, _It __last,
     for (regex_iterator<_It, _Ch, _Tr> __i(__first, __last, __e, __g), __end;
          __i != __end; ++__i) {
         if (__copies)
-            for (; __at != __i->prefix().second; ++__at, ++__o)
+            for (; __at != __i->prefix().second; (void)++__at, ++__o)
                 *__o = *__at;
         __o = __i->format(__o, __f, __f + __n, __g);
         __at = (*__i)[0].second;
@@ -1214,7 +1214,7 @@ _Out __regex_replace(_Out __o, _It __first, _It __last,
             break;
     }
     if (__copies)
-        for (; __at != __last; ++__at, ++__o)
+        for (; __at != __last; (void)++__at, ++__o)
             *__o = *__at;
     return __o;
 }

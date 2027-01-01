@@ -4,7 +4,7 @@
 #include <__v/hash.h>
 #include <typeinfo>
 #if __cplusplus >= 202002L
-#include <compare>
+#include <__v/compare.h>
 #endif
 
 namespace std

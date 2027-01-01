@@ -311,7 +311,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class deque
     }
     deque &operator=(const deque &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if constexpr (allocator_traits<
                           _Al>::propagate_on_container_copy_assignment::value) {
@@ -327,7 +327,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class deque
     deque &operator=(deque &&__x) noexcept(
         allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if (__moves_allocator<_Al> || __a == __x.__a) {
@@ -349,7 +349,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class deque
     template <class _It, __if_iterator<_It> = 0> void assign(_It __f, _It __l)
     {
         size_t __i = __first;
-        for (; __f != __l && __i != __last; ++__f, ++__i)
+        for (; __f != __l && __i != __last; (void)++__f, ++__i)
             __at(__i) = *__f;
         __end_at(__i);
         for (; __f != __l; ++__f)
@@ -634,7 +634,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class deque
         const size_t __i = __p.__i - __first, __old = size();
         if (__i < __old / 2) {
             size_t __n = 0;
-            for (; __f != __l; ++__f, ++__n)
+            for (; __f != __l; (void)++__f, ++__n)
                 emplace_front(*__f);
             __reverse(0, __n);
             __turn(0, __n, __n + __i);

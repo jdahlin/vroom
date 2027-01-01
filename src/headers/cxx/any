@@ -151,7 +151,7 @@ class any
     }
     any &operator=(any &&__x) noexcept
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             reset();
             __take(__x);
         }

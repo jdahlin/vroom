@@ -227,6 +227,28 @@ concept equivalence_relation = relation<_Rel, _Tp, _Up>;
 template <class _Rel, class _Tp, class _Up>
 concept strict_weak_order = relation<_Rel, _Tp, _Up>;
 
+// [cmp.concept]
+template <class _Tp, class _Cat>
+concept __compares_as = same_as<common_comparison_category_t<_Tp, _Cat>, _Cat>;
+template <class _Tp, class _Cat = partial_ordering>
+concept three_way_comparable = __equals<_Tp, _Tp> && __ordered_with<_Tp, _Tp> &&
+                               requires(const __remove_reference_t(_Tp) &__a,
+                                        const __remove_reference_t(_Tp) &__b) {
+                                   { __a <=> __b } -> __compares_as<_Cat>;
+                               };
+template <class _Tp, class _Up, class _Cat = partial_ordering>
+concept three_way_comparable_with =
+    three_way_comparable<_Tp, _Cat> && three_way_comparable<_Up, _Cat> &&
+    common_reference_with<const __remove_reference_t(_Tp) &,
+                          const __remove_reference_t(_Up) &> &&
+    three_way_comparable<__both_as<_Tp, _Up>, _Cat> && __equals<_Tp, _Up> &&
+    __ordered_with<_Tp, _Up> &&
+    requires(const __remove_reference_t(_Tp) &__t,
+             const __remove_reference_t(_Up) &__u) {
+        { __t <=> __u } -> __compares_as<_Cat>;
+        { __u <=> __t } -> __compares_as<_Cat>;
+    };
+
 } // namespace __v1
 } // namespace std
 #endif

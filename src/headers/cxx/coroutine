@@ -2,7 +2,7 @@
 // <coroutine> [coroutine.syn].
 #pragma once
 #if __cplusplus >= 202002L // (and empty before)
-#include <compare>
+#include <__v/compare.h>
 #include <__v/hash.h>
 
 namespace std

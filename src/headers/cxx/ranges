@@ -269,13 +269,13 @@ template <class _Tp> struct __box {
     constexpr __box &operator=(const __box &__x)
         requires copy_constructible<_Tp>
     {
-        if (this != &__x)
+        if (this != __builtin_addressof(__x))
             *this = __box(__x);
         return *this;
     }
     constexpr __box &operator=(__box &&__x)
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             __v.~_Tp();
             __v1::construct_at(__builtin_addressof(__v),
                                    static_cast<_Tp &&>(__x.__v));
@@ -776,7 +776,7 @@ template <class _Tp, bool __copies> struct __later {
     }
     constexpr __later &operator=(const __later &__x)
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             __reset();
             if constexpr (__copies)
                 if (__x.__has)
@@ -786,7 +786,7 @@ template <class _Tp, bool __copies> struct __later {
     }
     constexpr __later &operator=(__later &&__x)
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             __reset();
             if constexpr (__copies) {
                 if (__x.__has)
@@ -1845,7 +1845,7 @@ constexpr subrange<_It> __find_pattern(_It __f, _Sp __l, _Pat &__r)
     const auto __pl = ranges::end(__r);
     for (;; ++__f) {
         _It __i = __f;
-        for (auto __j = __pf;; ++__i, ++__j) {
+        for (auto __j = __pf;; (void)++__i, ++__j) {
             if (__j == __pl)
                 return {__f, __i};
             if (__i == __l)
@@ -2319,7 +2319,7 @@ class common_iterator
     }
     constexpr common_iterator &operator=(const common_iterator &__x)
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             __end();
             __make(__x);
         }

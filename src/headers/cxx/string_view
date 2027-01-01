@@ -7,7 +7,7 @@
 #include <__v/iterator.h>
 #include <iosfwd>
 #if __cplusplus >= 202002L
-#include <compare>
+#include <__v/compare.h>
 #endif
 
 namespace std

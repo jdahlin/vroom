@@ -183,7 +183,7 @@ class basic_string
 
     _VXX_CONSTEXPR20 basic_string &operator=(const basic_string &__s)
     {
-        if (this == &__s)
+        if (this == __builtin_addressof(__s))
             return *this;
         if constexpr (allocator_traits<
                           _Al>::propagate_on_container_copy_assignment::value) {
@@ -196,7 +196,7 @@ class basic_string
     _VXX_CONSTEXPR20 basic_string &operator=(basic_string &&__s) noexcept(
         __moves_allocator<_Al> || allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__s)
+        if (this == __builtin_addressof(__s))
             return *this;
         if constexpr (!__moves_allocator<_Al>)
             if (!(__a == __s.__a))

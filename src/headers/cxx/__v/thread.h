@@ -418,32 +418,33 @@ template <class _L1, class... _Ln> int try_lock(_L1 &__first, _Ln &...__rest)
     __l.release();
     return -1;
 }
-// (waits for the one that was taken, and tries the others: no order is needed)
-template <class _L1, class... _Ln>
-bool __lock_from(int &__i, _L1 &__first, _Ln &...__rest)
+// (waits for the lock __i, which was taken, and tries the others: no order is
+// needed.  Returns the one that is taken now, or -1)
+template <size_t __turned, class _L1, class... _Ln>
+int __lock_from(int __i, _L1 &__first, _Ln &...__rest)
 {
-    unique_lock<_L1> __l(__first);
-    const int __busy = __v1::try_lock(__rest...);
-    if (__busy == -1) {
-        __l.release();
-        return true;
+    int __busy;
+    if constexpr (__turned != sizeof...(_Ln)) {
+        if (__i != 0) {
+            __busy =
+                __v1::__lock_from<__turned + 1>(__i - 1, __rest..., __first);
+            return __busy == -1
+                       ? -1
+                       : (__busy + 1) % static_cast<int>(sizeof...(_Ln) + 1);
+        }
     }
-    __i = __busy + 1;
-    return false;
+    unique_lock<_L1> __l(__first);
+    __busy = __v1::try_lock(__rest...);
+    if (__busy == -1)
+        __l.release();
+    return __busy == -1 ? -1
+                        : (__busy + 1) % static_cast<int>(sizeof...(_Ln) + 1);
 }
 template <class _L1, class _L2, class... _Ln>
 void lock(_L1 &__x, _L2 &__y, _Ln &...__rest)
 {
-    int __i = 0;
-    for (;;) {
-        if (__i == 1) {
-            if (__v1::__lock_from(__i, __y, __rest..., __x))
-                return;
-            __i = (__i + 1) % static_cast<int>(sizeof...(_Ln) + 2);
-        } else if (__v1::__lock_from(__i, __x, __y, __rest...)) {
-            return;
-        }
-    }
+    for (int __i = 0; __i != -1;)
+        __i = __v1::__lock_from<0>(__i, __x, __y, __rest...);
 }
 template <class... _Mx> class [[nodiscard]] scoped_lock
 {
@@ -533,8 +534,8 @@ void call_once(once_flag &__f, _Fn &&__fn, _Args &&...__args)
 enum class cv_status { no_timeout, timeout };
 class condition_variable
 {
-    unsigned __w = 0;     // changes with each notification
-    unsigned __waits = 0; // how many may have to be woken
+    unsigned __w = 0;          // changes with each notification
+    unsigned long __waits = 0; // how many may have to be woken
     bool __wait(mutex &, long __ns) noexcept;
 
   public:

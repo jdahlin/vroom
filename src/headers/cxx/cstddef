@@ -4,6 +4,8 @@
 #include <__v/traits.h>
 #include <stddef.h>
 
+using nullptr_t = decltype(nullptr); // ([depr.c.headers]: <stddef.h> has it)
+
 namespace std
 {
 inline namespace __v1

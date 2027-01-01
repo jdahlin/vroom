@@ -295,6 +295,8 @@ struct Options {
     const char *pic =
         "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
+    const char *edition =
+        nullptr; /* "20": of a case, for the `when=std:20` of its directives */
     common::vector<char *> vflags; /* more flags for vcc alone */
     common::vector<char *>
         nodes; /* --node ID: exact ids (pytest's path::id); none: all */

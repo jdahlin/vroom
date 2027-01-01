@@ -102,7 +102,7 @@ template <class _Node, class _Key, class _Mapped, class _Al> class __node_handle
     }
     __node_handle &operator=(__node_handle &&__x) noexcept
     {
-        if (this != &__x) {
+        if (this != __builtin_addressof(__x)) {
             __drop();
             ::new (static_cast<void *>(this))
                 __node_handle(static_cast<__node_handle &&>(__x));
@@ -204,7 +204,7 @@ constexpr const _Key *__key_in([[maybe_unused]] const _Ap &__a,
 template <class _Cp> bool __same_elements(const _Cp &__x, const _Cp &__y)
 {
     auto __i = __x.begin(), __e = __x.end(), __j = __y.begin(), __f = __y.end();
-    for (; __i != __e && __j != __f; ++__i, ++__j)
+    for (; __i != __e && __j != __f; (void)++__i, ++__j)
         if (!(*__i == *__j))
             return false;
     return __i == __e && __j == __f;
@@ -215,7 +215,7 @@ constexpr __synth_result<typename _Cp::value_type>
 __order_elements(const _Cp &__x, const _Cp &__y)
 {
     auto __i = __x.begin(), __e = __x.end(), __j = __y.begin(), __f = __y.end();
-    for (; __i != __e && __j != __f; ++__i, ++__j)
+    for (; __i != __e && __j != __f; (void)++__i, ++__j)
         if (auto __c = __v1::__synth_three_way(*__i, *__j); __c != 0)
             return __c;
     return (__i != __e) <=> (__j != __f);
@@ -224,7 +224,7 @@ __order_elements(const _Cp &__x, const _Cp &__y)
 template <class _Cp> bool __less_elements(const _Cp &__x, const _Cp &__y)
 {
     auto __i = __x.begin(), __e = __x.end(), __j = __y.begin(), __f = __y.end();
-    for (; __i != __e && __j != __f; ++__i, ++__j) {
+    for (; __i != __e && __j != __f; (void)++__i, ++__j) {
         if (*__i < *__j)
             return true;
         if (*__j < *__i)

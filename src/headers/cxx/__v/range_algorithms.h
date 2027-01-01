@@ -408,7 +408,7 @@ struct __for_each_n {
     operator()(_It __f, iter_difference_t<_It> __n, _Fn __fn,
                _Proj __j = {}) const
     {
-        for (; __n > 0; --__n, ++__f)
+        for (; __n > 0; (void)--__n, ++__f)
             _VXX_ON(__fn, __j, __f);
         return {static_cast<_It &&>(__f), static_cast<_Fn &&>(__fn)};
     }
@@ -481,7 +481,7 @@ _VXX_BY_ORDER(adjacent_find, forward, __pairs, equal_to, __same_it,
 #define _VXX_LENT_INS                                                          \
     in_in_result<borrowed_iterator_t<_Rng>, borrowed_iterator_t<_Rng2>>
 _VXX_OF_TWO(mismatch, input, __compares, equal_to, _VXX_INS, _VXX_LENT_INS, {
-    for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+    for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)
         if (!_VXX_ASK(__f, __f2))
             break;
     return {static_cast<_It &&>(__f), static_cast<_It2 &&>(__f2)};
@@ -498,7 +498,7 @@ _VXX_OF_TWO(search, forward, __compares, equal_to, subrange<_It>,
             __lent_subrange<_Rng>, {
                 for (;; ++__f) {
                     _It __i = __f;
-                    for (_It2 __k = __f2;; ++__i, ++__k) {
+                    for (_It2 __k = __f2;; (void)++__i, ++__k) {
                         if (__k == __l2)
                             return {__f, __i};
                         if (__i == __l)
@@ -515,7 +515,7 @@ _VXX_OF_TWO(find_end, forward, __compares, equal_to, subrange<_It>,
                     return __found;
                 for (;; ++__f) {
                     _It __i = __f;
-                    for (_It2 __k = __f2;; ++__i, ++__k) {
+                    for (_It2 __k = __f2;; (void)++__i, ++__k) {
                         if (__k == __l2) {
                             __found = {__f, __i};
                             break;
@@ -528,7 +528,7 @@ _VXX_OF_TWO(find_end, forward, __compares, equal_to, subrange<_It>,
                 }
             })
 _VXX_OF_TWO(lexicographical_compare, input, __orders_both, less, bool, bool, {
-    for (; __f2 != __l2; ++__f, ++__f2) {
+    for (; __f2 != __l2; (void)++__f, ++__f2) {
         if (__f == __l || _VXX_ASK(__f, __f2))
             return true;
         if (__builtin_invoke(__c, __builtin_invoke(__j2, *__f2),
@@ -548,7 +548,7 @@ _VXX_OF_TWO(includes, input, __orders_both, less, bool, bool, {
     return true;
 })
 _VXX_OF_TWO(is_permutation, forward, __equates_both, equal_to, bool, bool, {
-    for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+    for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)
         if (!_VXX_ASK(__f, __f2))
             break;
     if (ranges::distance(__f, __l) != ranges::distance(__f2, __l2))
@@ -586,7 +586,7 @@ struct __equal {
                       sized_sentinel_for<_Sp2, _It2>)
             if (__l - __f != __l2 - __f2)
                 return false;
-        for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+        for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)
             if (!_VXX_ASK(__f, __f2))
                 return false;
         return __f == __l && __f2 == __l2;
@@ -698,7 +698,7 @@ concept __side_by_side =
                 __v1::__name(__p, __p + __n, __v1::__to_address(__o));         \
                 return {__f + __n, __o + __n};                                 \
             } else {                                                           \
-                for (; __f != __l; ++__f, ++__o)                               \
+                for (; __f != __l; (void)++__f, ++__o)                         \
                     *__o = __value(__f);                                       \
                 return {static_cast<_It &&>(__f), static_cast<_Out &&>(__o)};  \
             }                                                                  \
@@ -751,7 +751,7 @@ struct __copy_n {
             return ranges::copy(__f, __f + (__n > 0 ? __n : 0),
                                 static_cast<_Out &&>(__o));
         } else {
-            for (; __n > 0; --__n, ++__f, ++__o)
+            for (; __n > 0; (void)--__n, (void)++__f, ++__o)
                 *__o = *__f;
             return {static_cast<_It &&>(__f), static_cast<_Out &&>(__o)};
         }
@@ -827,7 +827,7 @@ struct __swap_ranges {
     constexpr swap_ranges_result<_It, _It2>
     operator()(_It __f, _Sp __l, _It2 __f2, _Sp2 __l2) const
     {
-        for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+        for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)
             ranges::iter_swap(__f, __f2);
         return {static_cast<_It &&>(__f), static_cast<_It2 &&>(__f2)};
     }
@@ -852,7 +852,7 @@ struct __transform {
     constexpr unary_transform_result<_It, _Out>
     operator()(_It __f, _Sp __l, _Out __o, _Fn __fn, _Proj __j = {}) const
     {
-        for (; __f != __l; ++__f, ++__o)
+        for (; __f != __l; (void)++__f, ++__o)
             *__o = _VXX_ON(__fn, __j, __f);
         return {static_cast<_It &&>(__f), static_cast<_Out &&>(__o)};
     }
@@ -879,7 +879,7 @@ struct __transform {
     operator()(_It __f, _Sp __l, _It2 __f2, _Sp2 __l2, _Out __o, _Fn __c,
                _P1 __j = {}, _P2 __j2 = {}) const
     {
-        for (; __f != __l && __f2 != __l2; ++__f, ++__f2, ++__o)
+        for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2, ++__o)
             *__o = _VXX_ASK(__f, __f2);
         return {static_cast<_It &&>(__f), static_cast<_It2 &&>(__f2),
                 static_cast<_Out &&>(__o)};
@@ -960,7 +960,7 @@ struct __replace_copy {
     operator()(_It __f, _Sp __l, _Out __o, const _Tp &__old, const _Up &__v,
                _Proj __j = {}) const
     {
-        for (; __f != __l; ++__f, ++__o)
+        for (; __f != __l; (void)++__f, ++__o)
             if (__builtin_invoke(__j, *__f) == __old)
                 *__o = __v;
             else
@@ -989,7 +989,7 @@ struct __replace_copy_if {
     operator()(_It __f, _Sp __l, _Out __o, _Fn __p, const _Tp &__v,
                _Proj __j = {}) const
     {
-        for (; __f != __l; ++__f, ++__o)
+        for (; __f != __l; (void)++__f, ++__o)
             if (_VXX_ON(__p, __j, __f))
                 *__o = __v;
             else
@@ -1032,7 +1032,7 @@ struct __fill_n {
     constexpr _Out operator()(_Out __f, iter_difference_t<_Out> __n,
                               const _Tp &__v) const
     {
-        for (; __n > 0; --__n, ++__f)
+        for (; __n > 0; (void)--__n, ++__f)
             *__f = __v;
         return __f;
     }
@@ -1063,7 +1063,7 @@ struct __generate_n {
     constexpr _Out operator()(_Out __f, iter_difference_t<_Out> __n,
                               _Fn __fn) const
     {
-        for (; __n > 0; --__n, ++__f)
+        for (; __n > 0; (void)--__n, ++__f)
             *__f = __fn();
         return __f;
     }
@@ -1307,7 +1307,7 @@ struct __sample {
     {
         if constexpr (forward_iterator<_It>) {
             auto __left = ranges::distance(__f, __l);
-            for (; __n > 0 && __left > 0; ++__f, --__left)
+            for (; __n > 0 && __left > 0; (void)++__f, --__left)
                 if (__v1::__random_below(__g, __left) < __n) {
                     *__o = *__f;
                     ++__o;
@@ -1316,11 +1316,11 @@ struct __sample {
             return __o;
         } else {
             iter_difference_t<_It> __k = 0;
-            for (; __k < __n && __f != __l; ++__k, ++__f)
+            for (; __k < __n && __f != __l; (void)++__k, ++__f)
                 __o[static_cast<iter_difference_t<_Out>>(__k)] = *__f;
             if (__k < __n)
                 return __o + static_cast<iter_difference_t<_Out>>(__k);
-            for (; __f != __l; ++__f, ++__k) {
+            for (; __f != __l; (void)++__f, ++__k) {
                 const auto __at = __v1::__random_below(__g, __k + 1);
                 if (__at < __n)
                     __o[static_cast<iter_difference_t<_Out>>(__at)] = *__f;
@@ -1481,7 +1481,7 @@ struct __partial_sort_copy {
                _P1 __j = {}, _P2 __j2 = {}) const
     {
         _It2 __e = __f2;
-        for (; __f != __l && __e != __l2; ++__f, ++__e)
+        for (; __f != __l && __e != __l2; (void)++__f, ++__e)
             *__e = *__f;
         const __by<_Cmp, _P2> __lt{__c, __j2};
         __v1::make_heap(__f2, __e, __lt);

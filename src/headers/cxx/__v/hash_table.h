@@ -408,7 +408,7 @@ class __hash_table
     }
     __hash_table &operator=(const __hash_table &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         if constexpr (allocator_traits<
@@ -429,7 +429,7 @@ class __hash_table
         __is_nothrow_assignable(_Hash &, _Hash &&) &&
         __is_nothrow_assignable(_Eq &, _Eq &&))
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         clear();
         __give_buckets();

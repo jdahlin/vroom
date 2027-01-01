@@ -124,25 +124,25 @@ template <class _Tp> struct atomic {
 
     bool is_lock_free() const volatile noexcept
     {
-        return __atomic_is_lock_free(sizeof(_Tp), &__v);
+        return __atomic_is_lock_free(sizeof(_Tp), __builtin_addressof(__v));
     }
     void store(_Tp __x,
                memory_order __m = memory_order_seq_cst) volatile noexcept
     {
         if constexpr (__is_number)
-            __atomic_store_n(&__v, __x, static_cast<int>(__m));
+            __atomic_store_n(__builtin_addressof(__v), __x, static_cast<int>(__m));
         else
-            __atomic_store(&__v, __builtin_addressof(__x),
+            __atomic_store(__builtin_addressof(__v), __builtin_addressof(__x),
                            static_cast<int>(__m));
     }
     _Tp load(memory_order __m = memory_order_seq_cst) const volatile noexcept
     {
         if constexpr (__is_number) {
-            return __atomic_load_n(&__v, static_cast<int>(__m));
+            return __atomic_load_n(__builtin_addressof(__v), static_cast<int>(__m));
         } else {
             alignas(_Tp) unsigned char __b[sizeof(_Tp)];
             _Tp *__p = reinterpret_cast<_Tp *>(__b);
-            __atomic_load(&__v, __p, static_cast<int>(__m));
+            __atomic_load(__builtin_addressof(__v), __p, static_cast<int>(__m));
             return *__p;
         }
     }
@@ -165,9 +165,9 @@ template <class _Tp> struct atomic {
                  memory_order __m = memory_order_seq_cst) volatile noexcept
     {
         if constexpr (__is_number) {
-            return __atomic_exchange_n(&__v, __x, static_cast<int>(__m));
+            return __atomic_exchange_n(__builtin_addressof(__v), __x, static_cast<int>(__m));
         } else {
-            __atomic_exchange(&__v, __builtin_addressof(__x),
+            __atomic_exchange(__builtin_addressof(__v), __builtin_addressof(__x),
                               __builtin_addressof(__x), static_cast<int>(__m));
             return __x;
         }
@@ -176,14 +176,14 @@ template <class _Tp> struct atomic {
                                memory_order __f) volatile noexcept
     {
         return __atomic_compare_exchange(
-            &__v, __builtin_addressof(__old), __builtin_addressof(__x), true,
+            __builtin_addressof(__v), __builtin_addressof(__old), __builtin_addressof(__x), true,
             static_cast<int>(__m), static_cast<int>(__f));
     }
     bool compare_exchange_strong(_Tp &__old, _Tp __x, memory_order __m,
                                  memory_order __f) volatile noexcept
     {
         return __atomic_compare_exchange(
-            &__v, __builtin_addressof(__old), __builtin_addressof(__x), false,
+            __builtin_addressof(__v), __builtin_addressof(__old), __builtin_addressof(__x), false,
             static_cast<int>(__m), static_cast<int>(__f));
     }
     bool compare_exchange_weak(
@@ -191,7 +191,7 @@ template <class _Tp> struct atomic {
         memory_order __m = memory_order_seq_cst) volatile noexcept
     {
         return __atomic_compare_exchange(
-            &__v, __builtin_addressof(__old), __builtin_addressof(__x), true,
+            __builtin_addressof(__v), __builtin_addressof(__old), __builtin_addressof(__x), true,
             static_cast<int>(__m), __v1::__failure_order(__m));
     }
     bool compare_exchange_strong(
@@ -199,7 +199,7 @@ template <class _Tp> struct atomic {
         memory_order __m = memory_order_seq_cst) volatile noexcept
     {
         return __atomic_compare_exchange(
-            &__v, __builtin_addressof(__old), __builtin_addressof(__x), false,
+            __builtin_addressof(__v), __builtin_addressof(__old), __builtin_addressof(__x), false,
             static_cast<int>(__m), __v1::__failure_order(__m));
     }
 
@@ -208,13 +208,13 @@ template <class _Tp> struct atomic {
                   memory_order __m = memory_order_seq_cst) volatile noexcept
         __requires(__adds)
     {
-        return __atomic_fetch_add(&__v, __scaled(__d), static_cast<int>(__m));
+        return __atomic_fetch_add(__builtin_addressof(__v), __scaled(__d), static_cast<int>(__m));
     }
     _Tp fetch_sub(_Diff __d,
                   memory_order __m = memory_order_seq_cst) volatile noexcept
         __requires(__adds)
     {
-        return __atomic_fetch_sub(&__v, __scaled(__d), static_cast<int>(__m));
+        return __atomic_fetch_sub(__builtin_addressof(__v), __scaled(__d), static_cast<int>(__m));
     }
     _Tp operator+=(_Diff __d) volatile noexcept __requires(__adds)
     {
@@ -248,7 +248,7 @@ template <class _Tp> struct atomic {
         memory_order __m =                                                     \
             memory_order_seq_cst) volatile noexcept __requires(__number)       \
     {                                                                          \
-        return __atomic_fetch_##__name(&__v, __x, static_cast<int>(__m));      \
+        return __atomic_fetch_##__name(__builtin_addressof(__v), __x, static_cast<int>(__m));      \
     }                                                                          \
     _Tp operator __op## = (_Tp __x) volatile noexcept __requires(__number)     \
     {                                                                          \
@@ -268,16 +268,16 @@ template <class _Tp> struct atomic {
             if (__builtin_memcmp(__builtin_addressof(__x),
                                  __builtin_addressof(__old), sizeof(_Tp)))
                 return;
-            __v1::__wait_while(&__v, __builtin_addressof(__old), sizeof(_Tp));
+            __v1::__wait_while(__builtin_addressof(__v), __builtin_addressof(__old), sizeof(_Tp));
         }
     }
     void notify_one() volatile noexcept
     {
-        __v1::__wake(&__v, false);
+        __v1::__wake(__builtin_addressof(__v), false);
     }
     void notify_all() volatile noexcept
     {
-        __v1::__wake(&__v, true);
+        __v1::__wake(__builtin_addressof(__v), true);
     }
 #endif
 };
@@ -381,30 +381,30 @@ struct atomic_flag {
     atomic_flag &operator=(const atomic_flag &) volatile = delete;
     bool test_and_set(memory_order __m = memory_order_seq_cst) volatile noexcept
     {
-        return __atomic_exchange_n(&__v, true, static_cast<int>(__m));
+        return __atomic_exchange_n(__builtin_addressof(__v), true, static_cast<int>(__m));
     }
     void clear(memory_order __m = memory_order_seq_cst) volatile noexcept
     {
-        __atomic_store_n(&__v, false, static_cast<int>(__m));
+        __atomic_store_n(__builtin_addressof(__v), false, static_cast<int>(__m));
     }
 #if __cplusplus >= 202002L
     bool test(memory_order __m = memory_order_seq_cst) const volatile noexcept
     {
-        return __atomic_load_n(&__v, static_cast<int>(__m));
+        return __atomic_load_n(__builtin_addressof(__v), static_cast<int>(__m));
     }
     void wait(bool __old, memory_order __m = memory_order_seq_cst) const
         volatile noexcept
     {
         while (test(__m) == __old)
-            __v1::__wait_while(&__v, &__old, 1);
+            __v1::__wait_while(__builtin_addressof(__v), __builtin_addressof(__old), 1);
     }
     void notify_one() volatile noexcept
     {
-        __v1::__wake(&__v, false);
+        __v1::__wake(__builtin_addressof(__v), false);
     }
     void notify_all() volatile noexcept
     {
-        __v1::__wake(&__v, true);
+        __v1::__wake(__builtin_addressof(__v), true);
     }
 #endif
 };

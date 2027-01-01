@@ -177,7 +177,7 @@ template <class _It, class _It2 _VXX_CMP>
 [[nodiscard]] _VXX_CONSTEXPR20 bool
 lexicographical_compare(_It __f, _It __l, _It2 __f2, _It2 __l2 _VXX_LESS)
 {
-    for (; __f2 != __l2; ++__f, ++__f2) {
+    for (; __f2 != __l2; (void)++__f, ++__f2) {
         if (__f == __l || _VXX_LT(*__f, *__f2))
             return true;
         if (_VXX_LT(*__f2, *__f))
@@ -603,7 +603,7 @@ _VXX_CONSTEXPR20 _To partial_sort_copy(_It __f, _It __l, _To __first,
                                        _To __last _VXX_LESS)
 {
     _To __end = __first;
-    for (; __f != __l && __end != __last; ++__f, ++__end)
+    for (; __f != __l && __end != __last; (void)++__f, ++__end)
         *__end = *__f;
     const __difference_of<_To> __n = __end - __first, __top = 0;
     if (!__n)

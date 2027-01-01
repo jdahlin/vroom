@@ -35,7 +35,7 @@ class error_category
     virtual string message(int) const = 0;
     bool operator==(const error_category &__x) const noexcept
     {
-        return this == &__x;
+        return this == __builtin_addressof(__x);
     }
 #if __cplusplus >= 202002L
     strong_ordering operator<=>(const error_category &__x) const noexcept
@@ -45,7 +45,7 @@ class error_category
 #else
     bool operator!=(const error_category &__x) const noexcept
     {
-        return this != &__x;
+        return this != __builtin_addressof(__x);
     }
     bool operator<(const error_category &__x) const noexcept
     {

@@ -52,7 +52,7 @@ struct __pointer_traits<_Ptr,
     using element_type = typename __pointer_element<_Ptr>::element_type;
     template <class _Up>
     using rebind = typename __pointer_rebind<_Ptr, _Up>::type;
-    static _Ptr pointer_to(
+    static _VXX_CONSTEXPR20 _Ptr pointer_to(
         conditional_t<__is_void(element_type), __nothing, element_type> &__r)
     {
         return _Ptr::pointer_to(__r);
@@ -450,7 +450,7 @@ template <class _It> _VXX_CONSTEXPR20 void destroy(_It __first, _It __last)
 template <class _It, class _Size>
 _VXX_CONSTEXPR20 _It destroy_n(_It __first, _Size __n)
 {
-    for (; __n > 0; ++__first, --__n)
+    for (; __n > 0; (void)++__first, --__n)
         __v1::destroy_at(__builtin_addressof(*__first));
     return __first;
 }
@@ -511,7 +511,7 @@ _VXX_CONSTEXPR20 _Tp *__construct_copies(_Al &__a, _It __first, _End __last,
             return __to + (__last - __first);
         }
     __undo<_Al, _Tp> __made{__a, __to, __to};
-    for (; __first != __last; ++__first, ++__made.__at)
+    for (; __first != __last; (void)++__first, ++__made.__at)
         __v1::__construct(__a, __made.__at, *__first);
     return __made.__first = __made.__at;
 }
@@ -528,7 +528,7 @@ _VXX_CONSTEXPR20 _Tp *__construct_n(_Al &__a, _Tp *__to, size_t __n,
             return __to + __n;
         }
     __undo<_Al, _Tp> __made{__a, __to, __to};
-    for (; __n; --__n, ++__made.__at)
+    for (; __n; (void)--__n, ++__made.__at)
         __v1::__construct(__a, __made.__at, __value...);
     return __made.__first = __made.__at;
 }
@@ -547,14 +547,15 @@ _VXX_CONSTEXPR20 void __relocate(_Al &__a, _Tp *__first, _Tp *__last, _Tp *__to)
             return;
         }
     if constexpr (__is_nothrow_constructible(_Tp, _Tp &&) && __is_plain<_Al>) {
-        for (; __first != __last; ++__first, ++__to) {
+        for (; __first != __last; (void)++__first, ++__to) {
             ::new (static_cast<void *>(__to))
                 _Tp(static_cast<_Tp &&>(*__first));
             __first->~_Tp();
         }
     } else {
         __undo<_Al, _Tp> __made{__a, __to, __to};
-        for (_Tp *__from = __first; __from != __last; ++__from, ++__made.__at)
+        for (_Tp *__from = __first; __from != __last;
+             (void)++__from, ++__made.__at)
             __v1::__construct(__a, __made.__at,
                               __v1::move_if_noexcept(*__from));
         __made.__first = __made.__at;
@@ -607,7 +608,7 @@ _VXX_CONSTEXPR20 _To uninitialized_copy(_It __first, _It __last, _To __to)
                     __v1::destroy(__first, __at);
             }
         } __made{__to, __to};
-        for (; __first != __last; ++__first, ++__made.__at)
+        for (; __first != __last; (void)++__first, ++__made.__at)
             ::new (const_cast<void *>(static_cast<const volatile void *>(
                 __builtin_addressof(*__made.__at)))) _Tp(*__first);
         __made.__whole = true;
@@ -631,7 +632,7 @@ _VXX_CONSTEXPR20 _To uninitialized_copy_n(_It __first, _Size __n, _To __to)
                     __v1::destroy(__first, __at);
             }
         } __made{__to, __to};
-        for (; __n > 0; --__n, ++__first, ++__made.__at)
+        for (; __n > 0; (void)--__n, (void)++__first, ++__made.__at)
             ::new (const_cast<void *>(static_cast<const volatile void *>(
                 __builtin_addressof(*__made.__at)))) __value_of<_To>(*__first);
         __made.__whole = true;
@@ -664,7 +665,7 @@ _VXX_CONSTEXPR20 _It __uninitialized_n(_It __first, _Size __n,
                 __v1::destroy(__first, __at);
         }
     } __made{__first, __first};
-    for (; __n > 0; --__n, ++__made.__at)
+    for (; __n > 0; (void)--__n, ++__made.__at)
         ::new (const_cast<void *>(static_cast<const volatile void *>(
             __builtin_addressof(*__made.__at)))) __value_of<_It>(__value...);
     __made.__whole = true;
@@ -705,7 +706,7 @@ _VXX_CONSTEXPR20 _It uninitialized_default_construct_n(_It __first, _Size __n)
                 __v1::destroy(__first, __at);
         }
     } __made{__first, __first};
-    for (; __n > 0; --__n, ++__made.__at)
+    for (; __n > 0; (void)--__n, ++__made.__at)
         ::new (const_cast<void *>(static_cast<const volatile void *>(
             __builtin_addressof(*__made.__at)))) _Tp;
     __made.__whole = true;

@@ -172,7 +172,7 @@ template <class _Tp> class valarray
 
     valarray &operator=(const valarray &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if (__n != __x.__n)
             __fill(__x.__n,

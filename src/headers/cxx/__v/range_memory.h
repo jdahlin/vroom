@@ -84,7 +84,7 @@ struct __destroy_n {
         requires destructible<iter_value_t<_It>>
     constexpr _It operator()(_It __f, iter_difference_t<_It> __n) const noexcept
     {
-        for (; __n > 0; --__n, ++__f)
+        for (; __n > 0; (void)--__n, ++__f)
             __v1::destroy_at(__builtin_addressof(*__f));
         return __f;
     }
@@ -118,7 +118,7 @@ struct __destroy_n {
         {                                                                      \
             using _Tp = iter_value_t<_It>;                                     \
             __made_since<_It> __guard{__f, __f};                               \
-            for (; __n > 0; --__n, ++__f)                                      \
+            for (; __n > 0; (void)--__n, ++__f)                                \
                 ::new (ranges::__place(__f)) _Tp __init;                       \
             __guard.__is_done = true;                                          \
             return __f;                                                        \
@@ -144,7 +144,7 @@ _VXX_MAKE(uninitialized_value_construct, default_initializable, ())
         {                                                                      \
             using _Tp = iter_value_t<_Out>;                                    \
             __made_since<_Out> __guard{__o, __o};                              \
-            for (; __f != __l && __o != __l2; ++__f, ++__o)                    \
+            for (; __f != __l && __o != __l2; (void)++__f, ++__o)              \
                 ::new (ranges::__place(__o)) _Tp(__value(__f));                \
             __guard.__is_done = true;                                          \
             return {static_cast<_It &&>(__f), __o};                            \
@@ -169,7 +169,7 @@ _VXX_MAKE(uninitialized_value_construct, default_initializable, ())
         {                                                                      \
             using _Tp = iter_value_t<_Out>;                                    \
             __made_since<_Out> __guard{__o, __o};                              \
-            for (; __n > 0 && __o != __l2; --__n, ++__f, ++__o)                \
+            for (; __n > 0 && __o != __l2; (void)--__n, (void)++__f, ++__o)    \
                 ::new (ranges::__place(__o)) _Tp(__value(__f));                \
             __guard.__is_done = true;                                          \
             return {static_cast<_It &&>(__f), __o};                            \
@@ -207,7 +207,7 @@ struct __uninitialized_fill_n {
     _It operator()(_It __f, iter_difference_t<_It> __n, const _Tp &__v) const
     {
         __made_since<_It> __guard{__f, __f};
-        for (; __n > 0; --__n, ++__f)
+        for (; __n > 0; (void)--__n, ++__f)
             ::new (ranges::__place(__f)) iter_value_t<_It>(__v);
         __guard.__is_done = true;
         return __f;

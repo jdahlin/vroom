@@ -42,7 +42,7 @@ template <class _It, class _It2, class _Tp>
 [[nodiscard]] _VXX_CONSTEXPR20 _Tp inner_product(_It __f, _It __l, _It2 __f2,
                                                  _Tp __v)
 {
-    for (; __f != __l; ++__f, ++__f2)
+    for (; __f != __l; (void)++__f, ++__f2)
         __v = static_cast<_Tp &&>(__v) + *__f * *__f2;
     return __v;
 }
@@ -51,7 +51,7 @@ template <class _It, class _It2, class _Tp, class _Fn, class _Fn2>
                                                  _Tp __v, _Fn __sum,
                                                  _Fn2 __product)
 {
-    for (; __f != __l; ++__f, ++__f2)
+    for (; __f != __l; (void)++__f, ++__f2)
         __v = __sum(static_cast<_Tp &&>(__v), __product(*__f, *__f2));
     return __v;
 }
@@ -107,7 +107,7 @@ template <class _It, class _To, class _Tp, class _Fn, class _Fn2>
 _VXX_CONSTEXPR20 _To transform_exclusive_scan(_It __f, _It __l, _To __to,
                                               _Tp __v, _Fn __sum, _Fn2 __one)
 {
-    for (; __f != __l; ++__f, ++__to) {
+    for (; __f != __l; (void)++__f, ++__to) {
         _Tp __next = __sum(__v, __one(*__f));
         *__to = static_cast<_Tp &&>(__v);
         __v = static_cast<_Tp &&>(__next);
@@ -118,7 +118,7 @@ template <class _It, class _To, class _Tp, class _Fn>
 _VXX_CONSTEXPR20 _To exclusive_scan(_It __f, _It __l, _To __to, _Tp __v,
                                     _Fn __fn)
 {
-    for (; __f != __l; ++__f, ++__to) {
+    for (; __f != __l; (void)++__f, ++__to) {
         _Tp __next = __fn(__v, *__f);
         *__to = static_cast<_Tp &&>(__v);
         __v = static_cast<_Tp &&>(__next);
@@ -128,7 +128,7 @@ _VXX_CONSTEXPR20 _To exclusive_scan(_It __f, _It __l, _To __to, _Tp __v,
 template <class _It, class _To, class _Tp>
 _VXX_CONSTEXPR20 _To exclusive_scan(_It __f, _It __l, _To __to, _Tp __v)
 {
-    for (; __f != __l; ++__f, ++__to) {
+    for (; __f != __l; (void)++__f, ++__to) {
         _Tp __next = __v + *__f;
         *__to = static_cast<_Tp &&>(__v);
         __v = static_cast<_Tp &&>(__next);
@@ -139,7 +139,7 @@ template <class _It, class _To, class _Fn, class _Tp>
 _VXX_CONSTEXPR20 _To inclusive_scan(_It __f, _It __l, _To __to, _Fn __fn,
                                     _Tp __v)
 {
-    for (; __f != __l; ++__f, ++__to) {
+    for (; __f != __l; (void)++__f, ++__to) {
         __v = __fn(static_cast<_Tp &&>(__v), *__f);
         *__to = __v;
     }
@@ -159,7 +159,7 @@ template <class _It, class _To, class _Fn, class _Fn2, class _Tp>
 _VXX_CONSTEXPR20 _To transform_inclusive_scan(_It __f, _It __l, _To __to,
                                               _Fn __sum, _Fn2 __one, _Tp __v)
 {
-    for (; __f != __l; ++__f, ++__to) {
+    for (; __f != __l; (void)++__f, ++__to) {
         __v = __sum(static_cast<_Tp &&>(__v), __one(*__f));
         *__to = __v;
     }
@@ -207,7 +207,7 @@ _VXX_CONSTEXPR20 _To adjacent_difference(_It __f, _It __l, _To __to)
 template <class _It, class _Tp>
 _VXX_CONSTEXPR20 void iota(_It __f, _It __l, _Tp __v)
 {
-    for (; __f != __l; ++__f, ++__v)
+    for (; __f != __l; (void)++__f, ++__v)
         *__f = __v;
 }
 

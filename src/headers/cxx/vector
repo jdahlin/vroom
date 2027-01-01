@@ -119,7 +119,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
 
     _VXX_CONSTEXPR20 vector &operator=(const vector &__x)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if constexpr (allocator_traits<
                           _Al>::propagate_on_container_copy_assignment::value) {
@@ -135,7 +135,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         allocator_traits<_Al>::propagate_on_container_move_assignment::value ||
         allocator_traits<_Al>::is_always_equal::value)
     {
-        if (this == &__x)
+        if (this == __builtin_addressof(__x))
             return *this;
         if constexpr (!allocator_traits<
                           _Al>::propagate_on_container_move_assignment::value &&
@@ -460,7 +460,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             return __hole;
         _Tp *__to = __hole;
         for (_Tp *__from = __first + (__l - __first); __from != __last;
-             ++__from, ++__to)
+             (void)++__from, ++__to)
             *__to = static_cast<_Tp &&>(*__from);
         __end_at(__to);
         return __hole;
@@ -559,7 +559,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 __last += __n;
                 return;
             }
-        for (; __n; --__n, ++__last)
+        for (; __n; (void)--__n, ++__last)
             if constexpr (__is_plain<_Al>)
                 ::new (static_cast<void *>(__last)) _Tp(__v...);
             else
@@ -577,7 +577,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 __last += __n;
                 return;
             }
-        for (; __f != __l; ++__f, ++__last)
+        for (; __f != __l; (void)++__f, ++__last)
             if constexpr (__is_plain<_Al>)
                 ::new (static_cast<void *>(__last)) _Tp(*__f);
             else
@@ -605,7 +605,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 __swap_storage(__to);
                 return;
             }
-        for (_Tp *__from = __first; __from != __last; ++__from, ++__to.__last)
+        for (_Tp *__from = __first; __from != __last; (void)++__from, ++__to.__last)
             if constexpr (!__is_plain<_Al>)
                 allocator_traits<_Al>::construct(
                     __a, __to.__last,
@@ -727,7 +727,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 return;
             }
         _Tp *__to = __first;
-        for (; __f != __l && __to != __last; ++__f, ++__to)
+        for (; __f != __l && __to != __last; (void)++__f, ++__to)
             *__to = *__f;
         if (__f != __l)
             __append_range(__f, __l);
@@ -784,7 +784,7 @@ _VXX_CONSTEXPR20 bool operator==(const vector<_Tp, _Al> &__x,
     if (__x.size() != __y.size())
         return false;
     for (auto __i = __x.begin(), __j = __y.begin(); __i != __x.end();
-         ++__i, ++__j)
+         (void)++__i, ++__j)
         if (!(*__i == *__j))
             return false;
     return true;
@@ -795,7 +795,7 @@ constexpr __synth_result<_Tp> operator<=>(const vector<_Tp, _Al> &__x,
                                           const vector<_Tp, _Al> &__y)
 {
     auto __i = __x.begin(), __j = __y.begin();
-    for (; __i != __x.end() && __j != __y.end(); ++__i, ++__j)
+    for (; __i != __x.end() && __j != __y.end(); (void)++__i, ++__j)
         if (auto __c = __v1::__synth_three_way(*__i, *__j); __c != 0)
             return __c;
     return __x.size() <=> __y.size();
@@ -810,7 +810,7 @@ template <class _Tp, class _Al>
 bool operator<(const vector<_Tp, _Al> &__x, const vector<_Tp, _Al> &__y)
 {
     auto __i = __x.begin(), __j = __y.begin();
-    for (; __i != __x.end() && __j != __y.end(); ++__i, ++__j) {
+    for (; __i != __x.end() && __j != __y.end(); (void)++__i, ++__j) {
         if (*__i < *__j)
             return true;
         if (*__j < *__i)

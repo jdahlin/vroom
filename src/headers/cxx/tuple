@@ -434,7 +434,7 @@ template <size_t... __sizes> constexpr auto __cat_places()
     __cat_table<(__sizes + ... + 0)> __table;
     size_t __at = 0, __outer = 0;
     auto __row = [&](size_t __size) {
-        for (size_t __i = 0; __i != __size; ++__i, ++__at) {
+        for (size_t __i = 0; __i != __size; (void)++__i, ++__at) {
             __table.__outer[__at] = __outer;
             __table.__inner[__at] = __i;
         }

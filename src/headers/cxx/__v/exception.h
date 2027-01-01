@@ -2,7 +2,7 @@
 #pragma once
 #include <__v/utility.h>
 #if __cplusplus >= 202002L
-#include <compare>
+#include <__v/compare.h>
 #endif
 
 namespace std
@@ -194,7 +194,7 @@ class type_info
     {
 #if __cplusplus > 202002L
         if (__builtin_is_constant_evaluated())
-            return this == &__t;
+            return this == __builtin_addressof(__t);
 #endif
         return __type_name == __t.__type_name;
     }

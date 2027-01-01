@@ -45,7 +45,7 @@ _VXX_CONSTEXPR20 _Fn for_each(_It __f, _It __l, _Fn __fn)
 template <class _It, class _Size, class _Fn>
 _VXX_CONSTEXPR20 _It for_each_n(_It __f, _Size __n, _Fn __fn)
 {
-    for (; __n > 0; --__n, ++__f)
+    for (auto __k = +__n; __k > 0; (void)--__k, ++__f)
         __fn(*__f);
     return __f;
 }
@@ -129,7 +129,7 @@ struct __equal_objects {
         _It __f, _It __l, _It2 __f2, _It2 __l2 _VXX_EQUAL)                     \
     {                                                                          \
         for (; __f != __l && __f2 != __l2 && _VXX_EQ(*__f, *__f2);             \
-             ++__f, ++__f2)                                                    \
+             (void)++__f, ++__f2)                                                    \
             ;                                                                  \
         return {__f, __f2};                                                    \
     }                                                                          \
@@ -137,7 +137,7 @@ struct __equal_objects {
     [[nodiscard]] _VXX_CONSTEXPR20 pair<_It, _It2> mismatch(                   \
         _It __f, _It __l, _It2 __f2 _VXX_EQUAL)                                \
     {                                                                          \
-        for (; __f != __l && _VXX_EQ(*__f, *__f2); ++__f, ++__f2)              \
+        for (; __f != __l && _VXX_EQ(*__f, *__f2); (void)++__f, ++__f2)              \
             ;                                                                  \
         return {__f, __f2};                                                    \
     }                                                                          \
@@ -145,7 +145,7 @@ struct __equal_objects {
     [[nodiscard]] _VXX_CONSTEXPR20 bool equal(_It __f, _It __l,                \
                                               _It2 __f2 _VXX_EQUAL)            \
     {                                                                          \
-        for (; __f != __l; ++__f, ++__f2)                                      \
+        for (; __f != __l; (void)++__f, ++__f2)                                      \
             if (!(_VXX_EQ(*__f, *__f2)))                                       \
                 return false;                                                  \
         return true;                                                           \
@@ -157,7 +157,7 @@ struct __equal_objects {
         if constexpr (__is_random_access<_It> && __is_random_access<_It2>)     \
             if (__l - __f != __l2 - __f2)                                      \
                 return false;                                                  \
-        for (; __f != __l && __f2 != __l2; ++__f, ++__f2)                      \
+        for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)                      \
             if (!(_VXX_EQ(*__f, *__f2)))                                       \
                 return false;                                                  \
         return __f == __l && __f2 == __l2;                                     \
@@ -168,7 +168,7 @@ struct __equal_objects {
     {                                                                          \
         for (;; ++__f) {                                                       \
             _It __i = __f;                                                     \
-            for (_It2 __j = __f2;; ++__i, ++__j) {                             \
+            for (_It2 __j = __f2;; (void)++__i, ++__j) {                             \
                 if (__j == __l2)                                               \
                     return __f;                                                \
                 if (__i == __l)                                                \
@@ -202,7 +202,7 @@ struct __equal_objects {
             if (!(_VXX_EQ(*__f, __v)))                                         \
                 continue;                                                      \
             const _It __start = __f;                                           \
-            _Size __k = __n;                                                   \
+            auto __k = +__n;                                                   \
             for (;;) {                                                         \
                 if (--__k <= 0)                                                \
                     return __start;                                            \
@@ -231,7 +231,7 @@ struct __equal_objects {
         _It __f, _It __l, _It2 __f2, _It2 __l2 _VXX_EQUAL)                     \
     {                                                                          \
         for (; __f != __l && __f2 != __l2 && _VXX_EQ(*__f, *__f2);             \
-             ++__f, ++__f2)                                                    \
+             (void)++__f, ++__f2)                                                    \
             ;                                                                  \
         if (__v1::distance(__f, __l) != __v1::distance(__f2, __l2))            \
             return false;                                                      \
@@ -298,19 +298,20 @@ _VXX_CONSTEXPR20 _To copy(_It __f, _It __l, _To __to)
                     static_cast<size_t>(__l - __f) * sizeof(*__f));
             return __to + (__l - __f);
         }
-    for (; __f != __l; ++__f, ++__to)
+    for (; __f != __l; (void)++__f, ++__to)
         *__to = *__f;
     return __to;
 }
 template <class _It, class _Size, class _To>
 _VXX_CONSTEXPR20 _To copy_n(_It __f, _Size __n, _To __to)
 {
+    const auto __k = +__n; // (of a class that converts to a number)
     if constexpr (__is_random_access<_It>) {
-        return __n > 0 ? __v1::copy(__f, __f + __n, __to) : __to;
+        return __k > 0 ? __v1::copy(__f, __f + __k, __to) : __to;
     } else {
-        if (__n > 0) {
+        if (auto __left = __k; __left > 0) {
             *__to = *__f;
-            for (++__to; --__n > 0; ++__to)
+            for (++__to; --__left > 0; ++__to)
                 *__to = *++__f;
         }
         return __to;
@@ -348,7 +349,7 @@ _VXX_CONSTEXPR20 _To move(_It __f, _It __l, _To __to)
     if constexpr (__copies_bytes<_It, _To>)
         return __v1::copy(__f, __l, __to);
     else
-        for (; __f != __l; ++__f, ++__to)
+        for (; __f != __l; (void)++__f, ++__to)
             *__to = __v1::move(*__f);
     return __to;
 }
@@ -371,21 +372,21 @@ _VXX_CONSTEXPR20 void iter_swap(_It __a, _It2 __b)
 template <class _It, class _It2>
 _VXX_CONSTEXPR20 _It2 swap_ranges(_It __f, _It __l, _It2 __f2)
 {
-    for (; __f != __l; ++__f, ++__f2)
+    for (; __f != __l; (void)++__f, ++__f2)
         __v1::iter_swap(__f, __f2);
     return __f2;
 }
 template <class _It, class _To, class _Fn>
 _VXX_CONSTEXPR20 _To transform(_It __f, _It __l, _To __to, _Fn __fn)
 {
-    for (; __f != __l; ++__f, ++__to)
+    for (; __f != __l; (void)++__f, ++__to)
         *__to = __fn(*__f);
     return __to;
 }
 template <class _It, class _It2, class _To, class _Fn>
 _VXX_CONSTEXPR20 _To transform(_It __f, _It __l, _It2 __f2, _To __to, _Fn __fn)
 {
-    for (; __f != __l; ++__f, ++__f2, ++__to)
+    for (; __f != __l; (void)++__f, (void)++__f2, ++__to)
         *__to = __fn(*__f, *__f2);
     return __to;
 }
@@ -408,7 +409,7 @@ template <class _It, class _To, class _Tp>
 _VXX_CONSTEXPR20 _To replace_copy(_It __f, _It __l, _To __to, const _Tp &__old,
                                   const _Tp &__v)
 {
-    for (; __f != __l; ++__f, ++__to)
+    for (; __f != __l; (void)++__f, ++__to)
         if (*__f == __old)
             *__to = __v;
         else
@@ -419,7 +420,7 @@ template <class _It, class _To, class _Pred, class _Tp>
 _VXX_CONSTEXPR20 _To replace_copy_if(_It __f, _It __l, _To __to, _Pred __p,
                                      const _Tp &__v)
 {
-    for (; __f != __l; ++__f, ++__to)
+    for (; __f != __l; (void)++__f, ++__to)
         if (__p(*__f))
             *__to = __v;
         else
@@ -442,7 +443,7 @@ _VXX_CONSTEXPR20 void fill(_It __f, _It __l, const _Tp &__v)
 template <class _It, class _Size, class _Tp>
 _VXX_CONSTEXPR20 _It fill_n(_It __f, _Size __n, const _Tp &__v)
 {
-    for (; __n > 0; --__n, ++__f)
+    for (auto __k = +__n; __k > 0; (void)--__k, ++__f)
         *__f = __v;
     return __f;
 }
@@ -455,7 +456,7 @@ _VXX_CONSTEXPR20 void generate(_It __f, _It __l, _Fn __fn)
 template <class _It, class _Size, class _Fn>
 _VXX_CONSTEXPR20 _It generate_n(_It __f, _Size __n, _Fn __fn)
 {
-    for (; __n > 0; --__n, ++__f)
+    for (auto __k = +__n; __k > 0; (void)--__k, ++__f)
         *__f = __fn();
     return __f;
 }
@@ -542,7 +543,7 @@ template <class _It> _VXX_CONSTEXPR20 void reverse(_It __f, _It __l)
 {
     if constexpr (__is_random_access<_It>) {
         if (__f != __l)
-            for (--__l; __f < __l; ++__f, --__l)
+            for (--__l; __f < __l; (void)++__f, --__l)
                 __v1::iter_swap(__f, __l);
     } else {
         for (; __f != __l && __f != --__l; ++__f)
@@ -601,7 +602,7 @@ template <class _It>
 constexpr _It shift_left(_It __f, _It __l, __difference_of<_It> __n)
 {
     _It __from = __f;
-    for (; __n > 0; --__n, ++__from)
+    for (; __n > 0; (void)--__n, ++__from)
         if (__from == __l)
             return __f;
     return __v1::move(__from, __l, __f);
@@ -630,9 +631,11 @@ template <class _It, class _Pred>
 {
     for (; __f != __l && __p(*__f); ++__f)
         ;
-    for (; __f != __l; ++__f)
-        if (__p(*__f))
-            return false;
+    // (the one that ended the loop was asked: [alg.partitions]/4)
+    if (__f != __l)
+        for (++__f; __f != __l; ++__f)
+            if (__p(*__f))
+                return false;
     return true;
 }
 template <class _It, class _Pred>
@@ -714,7 +717,7 @@ template <class _Tp> struct __buffer {
     template <class _It>
     _VXX_CONSTEXPR20 _Tp *__take(_It __from, size_t __count)
     {
-        for (; __made != __count; ++__made, ++__from)
+        for (; __made != __count; (void)++__made, ++__from)
             ::new (static_cast<void *>(__first + __made))
                 _Tp(__v1::move(*__from));
         return __first;
@@ -801,7 +804,7 @@ template <class _It, class _It2, class _Cmp>
 lexicographical_compare_three_way(_It __f, _It __l, _It2 __f2, _It2 __l2,
                                   _Cmp __cmp) -> decltype(__cmp(*__f, *__f2))
 {
-    for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+    for (; __f != __l && __f2 != __l2; (void)++__f, ++__f2)
         if (const auto __c = __cmp(*__f, *__f2); __c != 0)
             return __c;
     return __f != __l     ? strong_ordering::greater
@@ -887,7 +890,7 @@ _To sample(_It __f, _It __l, _To __to, _Distance __n, _Rng &&__g)
 {
     if constexpr (__is_forward<_It>) {
         _Distance __left = static_cast<_Distance>(__v1::distance(__f, __l));
-        for (; __n > 0 && __f != __l; ++__f, --__left)
+        for (; __n > 0 && __f != __l; (void)++__f, --__left)
             if (__v1::__random_below(__g, __left) < __n) {
                 *__to = *__f;
                 ++__to;
@@ -896,7 +899,7 @@ _To sample(_It __f, _It __l, _To __to, _Distance __n, _Rng &&__g)
         return __to;
     } else {
         _Distance __k = 0;
-        for (; __f != __l && __k < __n; ++__f, ++__k)
+        for (; __f != __l && __k < __n; (void)++__f, ++__k)
             __to[__k] = *__f;
         const _Distance __size = __k;
         for (; __f != __l; ++__f) {
