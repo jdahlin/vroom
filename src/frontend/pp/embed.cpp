@@ -480,7 +480,8 @@ void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     if (!p->options->c23) {
         diag::Info di = {.what = "warning", .loc = nloc};
 
-        diag::warning_report(&p->diagnostics, "c23-extensions", true, {}, &di,
+        diag::warning_report(&p->diagnostics,
+                             diag::extension_warning_of("c23-extensions"), &di,
                              "#embed is a C23 extension");
     }
     pp::context_directive_line_push(p, c, b, e);

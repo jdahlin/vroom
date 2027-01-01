@@ -25,9 +25,9 @@ namespace pp
 static void invalid_comment_warn(pp::Context *p, const pp::PpContext *c,
                                  uint32_t at)
 {
-    static constexpr std::array<const char *, 1> groups = {"pedantic"};
     diag::Info d = {.what = "warning", .loc = c->location + at};
-    if (diag::warning_report(&p->diagnostics, "invalid-utf8", false, groups, &d,
+    if (diag::warning_report(&p->diagnostics,
+                             diag::extension_of("invalid-utf8"), &d,
                              "invalid UTF-8 in comment"))
         header_cache_region_reject(p,
                                    __LINE__); /* (a replay would not say it) */

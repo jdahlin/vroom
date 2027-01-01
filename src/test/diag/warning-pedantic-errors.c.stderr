@@ -1,0 +1,10 @@
+warning-pedantic-errors.c:4:12: error: unknown escape sequence '\q' [-Werror,-Wunknown-escape-sequence]
+    4 | char *s = "\q";
+      |            ^
+warning-pedantic-errors.c:5:16: warning: excess elements in array initializer [-Wexcess-initializers]
+    5 | int a[1] = {1, 2};
+      |                ^
+warning-pedantic-errors.c:8:26: error: use of GNU ?: conditional expression extension, omitting middle operand [-Werror,-Wgnu-conditional-omitted-operand]
+    8 | int f(int c) { return c ?: 1; }
+      |                          ^
+1 warning and 2 errors generated.

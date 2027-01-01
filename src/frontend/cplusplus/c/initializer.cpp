@@ -18,11 +18,9 @@ namespace cc
 /* at '{': "{}" before C23 (clang -pedantic) */
 static inline void initializer_empty_extension_check(Context *c)
 {
-    if ((extension_is_enabled(c, "c23-extensions", warning_group_pedantic)) &&
-        c->o->std != 23 && token_peek(c, 1)->kind == lex::LexTokenRightBrace)
-        [[unlikely]]
-        report_extension(c, "c23-extensions", warning_group_pedantic,
-                         tok(c)->loc,
+    if ((extension_is_enabled(c, "c23-extensions")) && c->o->std != 23 &&
+        token_peek(c, 1)->kind == lex::LexTokenRightBrace) [[unlikely]]
+        report_extension(c, "c23-extensions", tok(c)->loc,
                          "use of an empty initializer is a C23 extension");
 }
 
@@ -413,8 +411,8 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
         c->strs[node_at(c, s)->a].n - 1 > type_at(c, arr)->n) {
         diag::Span r = node_range(c, s);
 
-        report_warning(c, "excess-initializers", true, {}, r.b,
-                       common::vspan(&r, 1), {},
+        report_warning(c, diag::extension_warning_of("excess-initializers"),
+                       r.b, common::vspan(&r, 1), {},
                        "initializer-string for char array is too long");
     }
 }
@@ -439,7 +437,7 @@ static void initializer_excess_warn(Context *c, AstQualifiedType ty, bool *done,
     if (*done)
         return;
     *done = true;
-    report_warning(c, "excess-initializers", true, {}, r.b,
+    report_warning(c, diag::extension_warning_of("excess-initializers"), r.b,
                    common::vspan(&r, 1), {},
                    "excess elements in %s initializer", k);
 }
@@ -788,8 +786,8 @@ static void initializer_list_excess(Context *c, InitializerList *l,
     if (l->excess)
         return;
     l->excess = true;
-    report_warning(c, "excess-initializers", true, {}, loc, {}, {},
-                   "excess elements in %s initializer", k);
+    report_warning(c, diag::extension_warning_of("excess-initializers"), loc,
+                   {}, {}, "excess elements in %s initializer", k);
 }
 
 static void initializer_list_fill(Context *c, InitializerList *l, uint64_t pos,
@@ -1074,8 +1072,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
                     return v;
                 }
                 report_extension(
-                    c, "gnu-compound-literal-initializer", warning_group_gnu,
-                    at,
+                    c, "gnu-compound-literal-initializer", at,
                     "initialization of an array of type '%s' from a compound "
                     "literal of type '%s' is a GNU extension",
                     tyname(c, t), tyname(c, node_at(c, v)->ty));

@@ -17,4 +17,5 @@ export module diag;
 export extern "C++" {
 #include "diag/diag.h"
 #include "diag/warning-choice.h"
+#include "diag/warning-policy.h"
 }

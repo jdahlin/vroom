@@ -734,8 +734,8 @@ struct ParseOptions {
     int packing; /* -fpack-struct=N: #pragma pack's value where there is none */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
+    int declspec; /* -fdeclspec, and with the Microsoft extensions: __declspec is a keyword */
     int std;          /* -std=: 89, 99, 11, 17, 23 (0: gnu17) */
-    int implicit_int; /* implicit int allowed (-std=gnu89, -Wno-error=implicit-int) */
     int gnu89_inline; /* -std=gnu89 or -fgnu89-inline: plain inline is gnu_inline */
     int instrument; /* -finstrument-functions */
     int vcc_kernel; /* -fvcc-kernel (or -D__KERNEL__): error() calls left after folding are dropped */
@@ -755,13 +755,10 @@ struct ParseOptions {
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
-    int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
+    int c2y;        /* C2y additions, with the C23 keyword set */
     std::array<uint64_t, CcDisabledBuiltinWords>
         disabled_builtins; /* -fno-builtin-NAME */
-    int c2y;               /* C2y additions, with the C23 keyword set */
     int strict_std; /* -std=cNN (not gnuNN): clang's GNU-only library functions are not known */
-    int conv_warn; /* -Wno-error= (or -Wno-) of: 1 int-conversion, 2 incompatible-pointer-types,
-				   4 incompatible-function-pointer-types: a warning, not an error */
     int dump_layouts; /* append static_assert checks for clang to verify */
     int omit_frame_pointer; /* x86: permit frame-free leaf omission; explicit flags win */
     int sibling_calls; /* 0: optimization-level default, 1: explicit enable, -1: explicit disable */

@@ -244,8 +244,9 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 static_cast<uint32_t>(p->scratch_token_count - base);
             continue;
         } else if (t.kind == pp::PpTokenKindDirectiveLine) [[unlikely]] {
-            diag::report_at(&p->diagnostics, t.loc, "warning",
-                            "directive in macro arguments ignored");
+            const diag::Info info = {.what = "warning", .loc = t.loc};
+            diag::warning_report(&p->diagnostics, diag::warning_of(), &info,
+                                 "directive in macro arguments ignored");
             continue;
         }
         pp::scratch_token_push(p, &t);

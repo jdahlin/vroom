@@ -374,22 +374,21 @@ void options_restore(pp::Context *p, const pp::Opts *o)
 
 void warning_cache_fill(pp::Context *p)
 {
-    static constexpr const char *const g[] = {"pedantic"};
     const diag::Engine *d = &p->diagnostics;
 
     p->warning_cache_options = p->options;
     p->warning_cache[pp::PpWarningC2y] =
-        diag::warning_state(d, "c2y-extensions", false, g) != 0;
+        diag::warning_is_on(d, diag::extension_of("c2y-extensions")) != 0;
     p->warning_cache[pp::PpWarningVariadicMacro] =
-        diag::warning_state(d, "variadic-macros", false, g) != 0;
+        diag::warning_is_on(d, diag::extension_of("variadic-macros")) != 0;
     p->warning_cache[pp::PpWarningKeywordMacro] =
-        diag::warning_state(d, "keyword-macro", false, g) != 0;
+        diag::warning_is_on(d, diag::extension_of("keyword-macro")) != 0;
     p->warning_cache[pp::PpWarningUndef] =
-        diag::warning_state(d, "undef", false, {}) != 0;
+        diag::warning_is_on(d, diag::quiet_warning_of("undef")) != 0;
     p->warning_cache[pp::PpWarningUnusedMacros] =
-        diag::warning_state(d, "unused-macros", false, {}) != 0;
+        diag::warning_is_on(d, diag::quiet_warning_of("unused-macros")) != 0;
     p->warning_cache[pp::PpWarningInvalidUtf8] =
-        diag::warning_state(d, "invalid-utf8", false, g) != 0;
+        diag::warning_is_on(d, diag::extension_of("invalid-utf8")) != 0;
 }
 
 bool main_enter(pp::Context *p, const pp::LaterMain &main)
@@ -793,10 +792,11 @@ static pp::PrefixWithin prefix_within(const pp::Context *p, uint8_t sys,
         hash = common::hash_combine(hash, uint64_t{i} + 1);
         for (; state; state = d.pragma_nodes[state].prev) {
             const diag::PragmaNode &node = d.pragma_nodes[state];
-            hash = common::hash_combine(hash, node.act);
+            hash = common::hash_combine(hash,
+                                        static_cast<uint64_t>(node.severity));
             hash = common::hash_combine(
-                hash,
-                common::hash_fnv1a(node.name.data(), strlen(node.name.data())));
+                hash, common::hash_fnv1a(node.group.name.data(),
+                                         node.group.name.size()));
         }
     }
     within.diagnostics = hash;

@@ -136,10 +136,10 @@ static uint32_t tag_lookup_or_new(Context *c, AstTypeKind kind, uint32_t name,
 
         if (kind == AstTypeKind::Enum && !define) /* (clang -pedantic) */
             report_extension(
-                c, "pedantic", {}, loc,
+                c, "pedantic", loc,
                 "ISO C forbids forward references to 'enum' types");
         if (name && c->in_proto)
-            report_warning(c, "visibility", true, {}, loc, {}, {},
+            report_warning(c, diag::warning_of("visibility"), loc, {}, {},
                            "declaration of '%s %.*s' will not be visible "
                            "outside of this function",
                            kind == AstTypeKind::Struct  ? "struct"
@@ -587,6 +587,21 @@ declaration_specifiers_implicit_int_name(Context *c, DeclarationSpecifiers *ds)
     return type_basic(AstTypeKind::Int);
 }
 
+/* a declaration without a type specifier, at `loc`: an int until C23 */
+void implicit_int_report(Context *c, uint32_t loc)
+{
+    if (c->o->std == 23)
+        report_error(c, loc,
+                     "a type specifier is required for all declarations");
+    else if (c->o->std == 89)
+        report_warning(c, diag::quiet_warning_of("implicit-int"), loc, {}, {},
+                       "type specifier missing, defaults to 'int'");
+    else
+        report_warning(c, diag::default_error_of("implicit-int"), loc, {}, {},
+                       "type specifier missing, defaults to 'int'; ISO C99 and "
+                       "later do not support implicit int");
+}
+
 /* no type specifier: clang reports it at the declarator's name ("static *p", "volatile (v)") */
 static VNOINLINE VCOLD void
 declaration_specifiers_implicit_int_error(Context *c)
@@ -604,14 +619,7 @@ declaration_specifiers_implicit_int_error(Context *c)
     if (token_peek(c, static_cast<int>(i))->kind == lex::LexTokenIdentifier &&
         !token_keyword(token_peek(c, static_cast<int>(i))))
         at = token_peek(c, static_cast<int>(i))->loc;
-    if (c->o->std == 23)
-        report_error(c, at,
-                     "a type specifier is required for all declarations");
-    else
-        report_error(
-            c, at,
-            "type specifier missing, defaults to 'int'; ISO C99 and later do "
-            "not support implicit int [-Wimplicit-int]");
+    implicit_int_report(c, at);
 }
 
 bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
@@ -826,7 +834,7 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
 
             if (t->id == KW__ExtInt)
                 report_warning(
-                    c, "deprecated-type", true, {}, loc, {}, {},
+                    c, diag::warning_of("deprecated-type"), loc, {}, {},
                     "'_ExtInt' is deprecated; use '_BitInt' instead");
             if (base || have_named || nlong)
                 report_error(
@@ -1028,8 +1036,8 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
                         c->types.ty[c->types.tags[ti].ty].flags |=
                             AstTypeFlagTransparent;
                     declaration_specifiers_tag_body_end(c, kind);
-                    if (extension_is_enabled(c, "gnu-empty-struct",
-                                             warning_group_gnu)) [[unlikely]] {
+                    if (extension_is_enabled(c, "gnu-empty-struct"))
+                        [[unlikely]] {
                         const Tag *r2 = &c->types.tags[ti];
                         bool named2 = false;
 
@@ -1039,7 +1047,7 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
                                       type_is_record(c, r2->f[i].ty));
                         if (!named2)
                             report_extension(
-                                c, "gnu-empty-struct", warning_group_gnu, loc,
+                                c, "gnu-empty-struct", loc,
                                 r2->nfield
                                     ? "%s without named members is a GNU "
                                       "extension"
@@ -1069,9 +1077,9 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
             }
             if (kw == KW_typeof &&
                 c->o->std != 23) /* (clang -pedantic: the GNU spelling) */
-                report_extension(
-                    at_token(c, "typeof"), "language-extension-token",
-                    warning_group_pedantic, t->loc, "extension used");
+                report_extension(at_token(c, "typeof"),
+                                 "language-extension-token", t->loc,
+                                 "extension used");
             named = declaration_specifiers_typeof_parse(
                 c, kw == KW___typeof_unqual__);
             have_named = true;
@@ -1140,8 +1148,7 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
             if (c23auto && !nlong && !sgn && !cplx) {
                 /* C23: 'auto' without a type specifier infers the type, as __auto_type */
                 ds->auto_type = true;
-            } else if (!c->o->implicit_int &&
-                       !pp::location_is_in_system_header(c->p, ds->loc))
+            } else if (!pp::location_is_in_system_header(c->p, ds->loc))
                 declaration_specifiers_implicit_int_error(c);
         }
         ds->ty =

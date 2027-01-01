@@ -19,7 +19,6 @@ namespace diag
 
 /* ---------------- #pragma clang/GCC diagnostic ---------------- */
 
-enum { PragmaIgnored = 1, PragmaWarning, PragmaError };
 /* the nodes, and the transitions, a unit can have */
 static constexpr uint32_t pragma_table_max = 4096;
 
@@ -42,10 +41,17 @@ static void pragma_state_push(diag::Engine *engine, uint32_t st, uint32_t loc)
 void pragma_handle(diag::Engine *engine, const char *q, const char *e,
                    uint32_t loc)
 {
-    static const auto acts = std::to_array<const char *const>(
-        {"ignored", "warning", "error", "fatal"});
+    struct Word {
+        std::string_view text;
+        diag::Severity severity;
+    };
+    static constexpr auto words = std::to_array<Word>(
+        {{.text = "ignored", .severity = diag::Severity::Ignored},
+         {.text = "warning", .severity = diag::Severity::Warning},
+         {.text = "error", .severity = diag::Severity::Error},
+         {.text = "fatal", .severity = diag::Severity::Fatal}});
     size_t n = 0;
-    int act = 0;
+    const Word *act = nullptr;
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -65,15 +71,9 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
                 loc);
         return;
     }
-    for (int i = 0; i < 4; i++)
-        if (strlen(acts[static_cast<size_t>(i)]) == n &&
-            !memcmp(q, acts[static_cast<size_t>(i)], n)) {
-            if (i < 2) {
-                act = i + 1;
-            } else {
-                act = diag::PragmaError;
-            }
-        }
+    for (const Word &word : words)
+        if (word.text == std::string_view(q, n))
+            act = &word;
     if (!act)
         return;
     q += n;
@@ -84,24 +84,32 @@ void pragma_handle(diag::Engine *engine, const char *q, const char *e,
     q += 3;
     for (n = 0; q + n < e && q[n] != '"'; n++)
         ;
-    if (n >= sizeof(diag::PragmaNode::name) || (n > 3 && !memcmp(q, "no-", 3)))
+    const std::string_view name(q, n);
+    if (name.starts_with("no-"))
         return;
     if (!engine->pragma_nodes) {
         engine->pragma_nodes =
             static_cast<diag::PragmaNode *>(common::region_alloc(
                 engine->memory,
                 pragma_table_max * sizeof(*engine->pragma_nodes)));
-        memset(&engine->pragma_nodes[0], 0, sizeof(*engine->pragma_nodes));
+        engine->pragma_nodes[0] = {};
         engine->pragma_node_count = 1;
     }
     if (engine->pragma_node_count == pragma_table_max)
         return;
-    engine->pragma_nodes[engine->pragma_node_count].prev = engine->pragma_state;
-    engine->pragma_nodes[engine->pragma_node_count].act =
-        static_cast<uint8_t>(act);
-    memcpy(engine->pragma_nodes[engine->pragma_node_count].name.data(), q, n);
-    engine->pragma_nodes[engine->pragma_node_count].name[n] = 0;
-    engine->pragma_enabling_count += act != diag::PragmaIgnored;
+    diag::WarningGroup group = diag::warning_group_find(name);
+    if (group.row == diag::WarningGroup::no_row) {
+        /* (the pragma's text does not stay) */
+        char *kept = static_cast<char *>(
+            common::region_alloc(engine->memory, name.size() + 1));
+        memcpy(kept, name.data(), name.size());
+        group.name = {kept, name.size()};
+    }
+    engine->pragma_nodes[engine->pragma_node_count] = {
+        .prev = engine->pragma_state,
+        .severity = act->severity,
+        .group = group};
+    engine->pragma_enabling_count += act->severity != diag::Severity::Ignored;
     pragma_state_push(engine, engine->pragma_node_count++, loc);
 }
 
@@ -129,157 +137,34 @@ void pragma_file_end(diag::Engine *engine, uint32_t included_from)
         pragma_state_push(engine, engine->pragma_state, included_from + 1);
 }
 
-/* the command line's st (0 off, 1 warning, 2 error) under the pragmas in force at loc;
-   clang: "warning" is a warning, also under -Werror and -Werror=flag */
-static int pragma_level(const diag::Engine *engine, int st, const char *flag,
-                        diag::WarningGroups groups, uint32_t loc)
+diag::Severity severity_at(const diag::Engine *engine,
+                           const diag::Nature &nature, uint32_t loc)
 {
-    for (uint32_t s = pragma_state_at(engine, loc); s;
-         s = engine->pragma_nodes[s].prev) {
-        const char *n = engine->pragma_nodes[s].name.data();
-        bool hit = !strcmp(n, flag) || !strcmp(n, "everything");
-
-        for (const char *group : groups)
-            hit = hit || !strcmp(n, group);
-        if (hit) {
-            if (engine->pragma_nodes[s].act == diag::PragmaIgnored) {
-                return 0;
-            }
-            if (engine->pragma_nodes[s].act == diag::PragmaError) {
-                return 2;
-            }
-            return 1;
-        }
-    }
-    return st;
+    if (engine->pragma_transition_count && loc != UINT32_MAX) [[unlikely]]
+        for (uint32_t s = pragma_state_at(engine, loc); s;
+             s = engine->pragma_nodes[s].prev)
+            if (diag::group_reaches(engine->pragma_nodes[s].group, nature))
+                return diag::pragma_severity(engine->policy, nature,
+                                             engine->pragma_nodes[s].severity);
+    return diag::policy_severity(engine->policy, nature);
 }
 
-int pragma_count(const diag::Engine *engine)
+bool warning_is_on(const diag::Engine *engine, const diag::Nature &nature)
 {
-    return static_cast<int>(engine->pragma_transition_count);
+    return diag::policy_severity(engine->policy, nature) !=
+           diag::Severity::Ignored;
 }
 
-common::VspanRange<const WarningChoice>
-warning_choices(const diag::Engine *engine)
+int warning_level(const diag::Engine *engine, const diag::Nature &nature,
+                  uint32_t loc)
 {
-    return engine->options->warnings;
-}
-
-/* whether a choice of `chosen` is one of flag, or of a group it is in */
-static bool names_flag(std::string_view chosen, const char *flag,
-                       diag::WarningGroups groups)
-{
-    if (chosen == flag)
-        return true;
-    for (const char *group : groups)
-        if (chosen == group)
-            return true;
-    return false;
-}
-
-const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
-{
-    return &engine->pragma_enabling_count;
-}
-
-/* a warning -Werror leaves one (clang's DefaultWarnNoWerror: what the source
-   says to its reader); -Werror=FLAG makes it an error */
-static bool stays_warning(const char *flag)
-{
-    return !strcmp(flag, "#pragma-messages");
-}
-
-/* the command line's state of flag; *w: -w (no pragma turns it on) */
-static int warning_state_compute(const diag::Engine *engine, const char *flag,
-                                 bool on, diag::WarningGroups groups, bool *w,
-                                 bool deferr)
-{
-    bool err = deferr, allerr = false, noerr = false;
-
-    *w = engine->options->warnings_off;
-    for (const WarningChoice &choice : engine->options->warnings) {
-        const bool is_every =
-            choice.group.empty() || choice.group == "everything";
-        switch (choice.state) {
-        case WarningState::Error:
-            if (choice.group.empty())
-                allerr = !stays_warning(flag);
-            else if (names_flag(choice.group, flag, groups))
-                err = on = true, noerr = false;
-            break;
-        case WarningState::NotError:
-            if (choice.group.empty())
-                allerr = false;
-            else if (names_flag(choice.group, flag, groups))
-                noerr = true, err = false;
-            break;
-        case WarningState::On:
-            if (is_every || names_flag(choice.group, flag, groups))
-                on = true;
-            break;
-        case WarningState::Off:
-            if (is_every || names_flag(choice.group, flag, groups)) {
-                on = false;
-                if (deferr)
-                    err = false;
-            }
-            break;
-        }
-    }
-    if (*w && (!deferr || !(err || (allerr && !noerr))))
-        return 0;
-    if (!on)
-        return 0;
-    if (err || (allerr && !noerr)) {
-        return 2;
-    }
-    return 1;
-}
-
-int warning_state(const diag::Engine *engine, const char *flag, bool on,
-                  diag::WarningGroups groups)
-{
-    bool w = false;
-
-    return warning_state_compute(engine, flag, on, groups, &w, false);
-}
-
-/* the level a warning of flag is reported at at loc: LevelWarning, LevelError (-Werror), or -1 (off) */
-int warning_level(diag::Engine *engine, const char *flag, bool on,
-                  diag::WarningGroups groups, uint32_t loc)
-{
-    bool w = false;
-    int st = warning_state_compute(engine, flag, on, groups, &w, false);
-
-    if (engine->pragma_transition_count && loc != UINT32_MAX && !w) [[unlikely]]
-        st = pragma_level(engine, st, flag, groups, loc);
-    if (!st ||
+    const diag::Severity severity = diag::severity_at(engine, nature, loc);
+    if (severity == diag::Severity::Ignored ||
         (loc != UINT32_MAX && diag::location_is_in_system_header(engine, loc)))
         return -1;
-    if (st == 2) {
-        return diag::LevelError;
-    }
-    return diag::LevelWarning;
-}
-
-/* A recoverable error: its default severity survives -w/-Wno-error, but
- * named warning controls and diagnostic pragmas may downgrade or suppress it. */
-int error_level(diag::Engine *engine, const char *flag,
-                diag::WarningGroups groups, uint32_t loc)
-{
-    bool w = false;
-    int st = warning_state_compute(engine, flag, true, groups, &w, true);
-
-    if (engine->pragma_transition_count && loc != UINT32_MAX) [[unlikely]]
-        st = pragma_level(engine, st, flag, groups, loc);
-    if (!st ||
-        (st != 2 && (w || (loc != UINT32_MAX &&
-                           diag::location_is_in_system_header(engine, loc)))))
-        return -1;
-    if (st == 2) {
-        return diag::LevelError;
-    }
-    return diag::LevelWarning;
+    if (severity == diag::Severity::Warning)
+        return diag::LevelWarning;
+    return diag::LevelError;
 }
 
 /* any #pragma clang diagnostic changed a flag's state: per-location answers can differ */
@@ -288,38 +173,24 @@ int pragma_active(const diag::Engine *engine)
     return engine->pragma_transition_count != 0;
 }
 
-int warning_error_named(const diag::Engine *engine, const char *flag,
-                        diag::WarningGroups groups)
+const uint32_t *warning_enabled_count_reference(const diag::Engine *engine)
 {
-    int r = 0;
-
-    for (const WarningChoice &choice : engine->options->warnings) {
-        if (choice.group.empty() || !names_flag(choice.group, flag, groups))
-            continue;
-        if (choice.state == WarningState::Error)
-            r = 1;
-        else if (choice.state == WarningState::NotError)
-            r = -1;
-    }
-    return r;
+    return &engine->pragma_enabling_count;
 }
 
-bool warning_report(diag::Engine *engine, const char *flag, bool on,
-                    diag::WarningGroups groups, diag::Info *di, const char *fmt,
-                    ...)
+bool warning_report(diag::Engine *engine, const diag::Nature &nature,
+                    const diag::Info *di, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    int lv = diag::warning_level(engine, flag, on, groups, di->loc);
-    diag::Record *d = nullptr;
+    const int level = diag::warning_level(engine, nature, di->loc);
     va_list ap;
 
-    if (lv < 0)
+    if (level < 0)
         return false;
     va_start(ap, fmt);
-    d = diag::record_begin_va(engine, lv, di->loc, fmt, ap);
+    diag::Record *d = diag::record_begin_va(engine, level, di->loc, fmt, ap);
     va_end(ap);
-    diag::record_flag_set(d, flag);
-    d->werror = lv == diag::LevelError;
+    diag::record_nature_set(d, nature);
     record_info_add(engine, d, *di);
     diag::record_emit(engine, d);
     return true;

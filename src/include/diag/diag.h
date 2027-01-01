@@ -19,6 +19,7 @@
 #include "common/span.h"
 #include "common/buffer.h"
 #include "diag/warning-choice.h"
+#include "diag/warning-policy.h"
 #include "frontend/lex/lex.h"
 
 namespace diag
@@ -55,6 +56,10 @@ struct Options {
     int argc{};
     common::VspanRange<const WarningChoice> warnings; /* in order */
     bool warnings_off{};                              /* -w */
+    bool pedantic_errors{};                           /* -pedantic-errors */
+    /* -ferror-limit=: the error after so many is a fatal one that says so;
+       0: no limit */
+    int error_limit{};
     /* -verify: nothing is printed; the diagnostics are compared with the
        comments' directives of these prefixes (0: not verifying) */
     const char *const *verify_prefixes{};
@@ -183,9 +188,9 @@ struct Record {
 /* #pragma diagnostic: a state is a list of nodes, each one flag's mapping and
    the state it was set in (0: the command line's) */
 struct PragmaNode {
-    uint32_t prev;
-    uint8_t act;
-    std::array<char, 59> name;
+    uint32_t prev{};
+    Severity severity{};
+    WarningGroup group;
 };
 struct PragmaTransition {
     uint32_t loc, st;
@@ -193,35 +198,37 @@ struct PragmaTransition {
 
 /* a unit's diagnostics.  Zeroed memory, then engine_open. */
 struct Engine {
-    const Options *options;
-    const SourceMap *source;
-    void *source_context;
-    common::Region *memory; /* the records' */
-    int error_count, warning_count;
-    jmp_buf *fatal_jump; /* fatal errors end the unit here */
+    const Options *options{};
+    WarningPolicy policy; /* the options' */
+    const SourceMap *source{};
+    void *source_context{};
+    common::Region *memory{}; /* the records' */
+    int error_count{}, warning_count{};
+    jmp_buf *fatal_jump{}; /* fatal errors end the unit here */
     /* the state in force, and where it changed */
-    PragmaNode *pragma_nodes;
-    PragmaTransition *pragma_transitions;
-    uint32_t pragma_node_count, pragma_transition_count, pragma_state,
-        pragma_stack_depth;
-    std::array<uint32_t, 64> pragma_stack;
+    PragmaNode *pragma_nodes{};
+    PragmaTransition *pragma_transitions{};
+    uint32_t pragma_node_count{}, pragma_transition_count{}, pragma_state{},
+        pragma_stack_depth{};
+    std::array<uint32_t, 64> pragma_stack{};
     uint32_t
-        pragma_enabling_count; /* "warning"/"error" nodes: only they turn a warning on */
-    int color;                 /* diagnostics in colour */
+        pragma_enabling_count{}; /* "warning"/"error" nodes: only they turn a warning on */
+    int color{};                 /* diagnostics in colour */
     uint32_t
-        last_file; /* the file of the last diagnostic + 1 (for "In file included from") */
-    Record *head, *tail; /* the unit's records */
-    bool track;    /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
-    bool finished; /* finish ran (JSON flushed, SARIF written) */
-    bool fatal_returns;       /* (fatal_returns_set) */
-    const char *closing_note; /* (closing_note_set) */
+        last_file{}; /* the file of the last diagnostic + 1 (for "In file included from") */
+    Record *head{}, *tail{}; /* the unit's records */
+    bool track{};    /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
+    bool finished{}; /* finish ran (JSON flushed, SARIF written) */
+    bool fatal_returns{};       /* (fatal_returns_set) */
+    bool limit_reached{};       /* Options::error_limit's fatal error is out */
+    const char *closing_note{}; /* (closing_note_set) */
     Record *
-        pending_structured; /* -fdiagnostics-format=json: the record not yet written */
+        pending_structured{}; /* -fdiagnostics-format=json: the record not yet written */
     Record *
-        pending_text; /* vcc's text style: the record not yet rendered (its notes may follow) */
+        pending_text{}; /* vcc's text style: the record not yet rendered (its notes may follow) */
     uint32_t
-        previous_location; /* clang's LastLoc + 1 (0: none) and LastLevel: the previous record's */
-    uint8_t previous_level;
+        previous_location{}; /* clang's LastLoc + 1 (0: none) and LastLevel: the previous record's */
+    uint8_t previous_level{};
 };
 
 void engine_open(Engine *engine, const Options *options,
@@ -240,8 +247,6 @@ struct Fixit {
 }; /* app: Applicability* */
 using Spans = common::VspanRange<const Span>;
 using Fixits = common::VspanRange<const Fixit>;
-/* the groups a warning is in, "all" and the like */
-using WarningGroups = common::VspanRange<const char *const>;
 /*
  * A report with clang's source snippet extras: ranges underlined with ~
  * (locations [b, e)), and fix-it hints (replace [b, e) with s; b == e
@@ -269,10 +274,11 @@ VFORMAT(3, 4)
 void report_extended(Engine *engine, const Info *d, const char *fmt, ...);
 void report_extended_va(Engine *engine, const Info *d, const char *fmt,
                         va_list ap);
-/* report a warning of flag (clang's " [-Wflag]" / " [-Werror,-Wflag]" suffix); false if off */
-VFORMAT(6, 7)
-bool warning_report(Engine *engine, const char *flag, bool on,
-                    WarningGroups groups, Info *d, const char *fmt, ...);
+/* report a warning with its flag (clang's " [-Wflag]" / " [-Werror,-Wflag]"
+   suffix); false if it is off */
+VFORMAT(4, 5)
+bool warning_report(Engine *engine, const Nature &nature, const Info *d,
+                    const char *fmt, ...);
 
 VFORMAT(4, 5)
 Record *record_begin(Engine *engine, int level, uint32_t loc, const char *fmt,
@@ -305,6 +311,8 @@ void record_note_insert(Record *top, Record *after, Record *n);
 void record_macro_set(Record *d, const char *ms, uint32_t mlen);
 /* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */
 void record_flag_set(Record *d, const char *flag);
+/* ... and, of an error, whether an option or a pragma made it one */
+void record_nature_set(Record *d, const Nature &nature);
 /* ... and that -Werror made it an error */
 void record_promoted_set(Record *d);
 /* render (and keep) the record; a fatal error ends the unit */
@@ -328,27 +336,20 @@ const char *level_name(int level);
 
 /* ---------------- the warning options and #pragma diagnostic ---------------- */
 
-/* a warning's state after the -W options: 0 off, 1 warning, 2 error; on: its default
-   (flag without "-W"; groups: the warning's groups, e.g. "all") */
-int warning_state(const Engine *engine, const char *flag, bool on,
-                  WarningGroups groups);
-/* the last -Werror=/-Wno-error= naming flag (or one of groups): 1 -Werror=, -1 -Wno-error=, 0 none */
-int warning_error_named(const Engine *engine, const char *flag,
-                        WarningGroups groups);
-/* the level a warning of flag is reported at, at loc: LevelWarning, LevelError (-Werror), or -1 (off) */
-int warning_level(Engine *engine, const char *flag, bool on,
-                  WarningGroups groups, uint32_t loc);
-int error_level(Engine *engine, const char *flag, WarningGroups groups,
-                uint32_t loc);
-/* the -W/-w options, in order */
-common::VspanRange<const WarningChoice> warning_choices(const Engine *engine);
+/* a diagnostic's severity at loc by the options and the pragmas */
+Severity severity_at(const Engine *engine, const Nature &nature, uint32_t loc);
+/* ... by the options alone, whether there is any place where it shows */
+bool warning_is_on(const Engine *engine, const Nature &nature);
+/* the level one is reported at at loc: LevelWarning, LevelError, or -1: it is
+   off, or in a system header, where clang shows none of these, whatever the
+   options make of them */
+int warning_level(const Engine *engine, const Nature &nature, uint32_t loc);
 /* "push", "pop", "ignored|warning|error|fatal \"-Wflag\"": the text [q, e) after "diagnostic" */
 void pragma_handle(Engine *engine, const char *q, const char *e, uint32_t loc);
 /* the end of the file included at included_from (0: not included) */
 void pragma_file_end(Engine *engine, uint32_t included_from);
 /* any pragma changed a flag's state: per-location answers can differ */
 int pragma_active(const Engine *engine);
-int pragma_count(const Engine *engine); /* the transitions so far */
 /* the nodes that are "warning" or "error": the count, for a test inline */
 const uint32_t *warning_enabled_count_reference(const Engine *engine);
 

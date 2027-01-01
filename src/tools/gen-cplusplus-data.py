@@ -107,7 +107,7 @@ def diagnostics(td):
               '#include <array>',
               '#include <stdint.h>',
               '',
-              'namespace frontend',
+              'namespace diag',
               '{',
               '',
               '/* a -W group, by name; the groups it turns on with it, transitively, are',
@@ -141,7 +141,7 @@ def diagnostics(td):
                *group_rows, '});', '',
                'inline constexpr auto diagnostic_group_members = std::to_array<uint16_t>({']
     glines += ['    ' + ' '.join('%d,' % m for m in members[i:i + 16]) for i in range(0, len(members), 16)]
-    glines += ['});', '', '} // namespace frontend']
+    glines += ['});', '', '} // namespace diag']
     return messages, '\n'.join(glines) + '\n'
 
 
@@ -562,7 +562,7 @@ def main():
     messages, groups = diagnostics(td)
     files = {
         PUBLIC + 'diagnostic-messages.h': messages,
-        '../../include/frontend/diagnostic-groups.h': groups,
+        '../../include/diag/diagnostic-groups.h': groups,
         'lexer/keyword.h': keywords(td),
         'lexer/identifier.h': xid(),
         '../lex/character-name-table.h': names(),

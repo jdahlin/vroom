@@ -1,0 +1,14 @@
+warning-no-group-werror.c:2:17: error: expected ';' at end of declaration list [-Werror]
+    2 | struct S { int a };
+      |                 ^
+      |                 ;
+warning-no-group-werror.c:3:9: error: multi-character character constant [-Werror,-Wmultichar]
+    3 | int c = 'abcde';
+      |         ^
+warning-no-group-werror.c:3:9: error: character constant too long for its type [-Werror]
+    3 | int c = 'abcde';
+      |         ^
+warning-no-group-werror.c:4:14: error: weak identifier 'never' never declared [-Werror]
+    4 | #pragma weak never
+      |              ^
+4 errors generated.

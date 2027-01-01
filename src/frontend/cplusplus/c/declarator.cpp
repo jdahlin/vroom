@@ -77,7 +77,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
     if (!c->in_proto)
         c->prototype_tags.clear();
     if (token_is(c, lex::LexTokenRightParen)) {
-        if (keyword_map != keyword_map_c23.data())
+        if (c->o->std != 23)
             fl |= AstTypeFlagNoPrototype;
     } else if (token_is_keyword(c, KW_void) &&
                token_peek(c, 1)->kind == lex::LexTokenRightParen) {
@@ -369,8 +369,7 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
             v = 1;
         }
         if (v == 0) [[unlikely]]
-            report_extension(c, "zero-length-array", warning_group_gnu,
-                             node_range(c, n).b,
+            report_extension(c, "zero-length-array", node_range(c, n).b,
                              "zero size arrays are an extension");
         op->a = static_cast<uint32_t>(static_cast<uint64_t>(v));
         op->b = static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32);

@@ -45,7 +45,7 @@ void unused_result_check(Context *c, uint32_t e, bool last)
             diag::Span r = node_range(c, e);
             const Attrs *a = &c->attr[c->syms[node_at(c, f)->a].attrs];
 
-            report_warning(c, "unused-result", true, {},
+            report_warning(c, diag::warning_of("unused-result"),
                            node_range(c, node_at(c, e)->a).b,
                            common::vspan(&r, 1), {},
                            "ignoring return value of function declared with "
@@ -222,7 +222,7 @@ bool unused_comparison_check(Context *c, uint32_t e)
         bool eq =
             k == lex::LexTokenEqualEqual || k == lex::LexTokenExclamationEqual;
 
-        if (report_warning(c, "unused-comparison", true, warning_group_all, op,
+        if (report_warning(c, diag::warning_of("unused-comparison"), op,
                            common::vspan(&r, 1), {},
                            "%s comparison result unused",
                            eq ? "equality" : "relational") &&
@@ -271,7 +271,6 @@ void unused_set_only_check(Context *c, uint32_t e)
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
 void unused_value_check(Context *c, uint32_t e, bool comma)
 {
-    static constexpr std::array g = {"unused", "all", "most"};
     UnusedValueState w{};
     const char *ms = {};
     uint32_t ml = 0;
@@ -293,7 +292,7 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
         ms = identifier_string(c->syms[node_at(c, w.e)->a].name),
         ml = static_cast<uint32_t>(
             identifier_length(c->syms[node_at(c, w.e)->a].name));
-    report_runtime_defer(c, "unused-value", g, w.loc,
+    report_runtime_defer(c, diag::warning_of("unused-value"), w.loc,
                          common::vspan(w.r.data(), w.nr), {ms, ml}, "%s",
                          comma ? "left operand of comma operator has no effect"
                                : "expression result unused");

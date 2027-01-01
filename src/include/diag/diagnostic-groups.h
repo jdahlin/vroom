@@ -4,7 +4,7 @@
 #include <array>
 #include <stdint.h>
 
-namespace frontend
+namespace diag
 {
 
 /* a -W group, by name; the groups it turns on with it, transitively, are
@@ -1301,4 +1301,4 @@ inline constexpr auto diagnostic_group_members = std::to_array<uint16_t>({
     292, 111, 292, 1198,
 });
 
-} // namespace frontend
+} // namespace diag

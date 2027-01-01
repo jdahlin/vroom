@@ -233,7 +233,7 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                         .r = common::vspan(&r, 1),
                         .macro_token = {t, static_cast<uint32_t>(m)}};
 
-        report_error_limit(c), c->errors++, c->ndiag++;
+        c->errors++, c->ndiag++;
         diag::report_extended(pp::diagnostics(c->p), &d,
                               tn ? "unknown type name '%.*s'"
                                  : "use of undeclared identifier '%.*s'",
@@ -262,7 +262,7 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
 
         if (h || w) {
 
-            report_error_limit(c), c->errors++, c->ndiag++;
+            c->errors++, c->ndiag++;
             diag::Record *d = diag::record_begin(
                 pp::diagnostics(c->p), diag::LevelError, loc,
                 tn ? "unknown type name '%.*s'"

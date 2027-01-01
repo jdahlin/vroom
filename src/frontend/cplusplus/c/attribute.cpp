@@ -388,13 +388,16 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
         bool srcbr =
             std && !(tok(c)->flags &
                      pp::PpTokenFlagFromMacro); /* [[ written in the source */
+        const bool is_declspec =
+            tok(c)->id == KW___declspec || tok(c)->id == KW__declspec;
 
         next(c);
         if (std) {
             next(c);
         } else {
             token_expect(c, lex::LexTokenLeftParen, "'('");
-            token_expect(c, lex::LexTokenLeftParen, "'('");
+            if (!is_declspec)
+                token_expect(c, lex::LexTokenLeftParen, "'('");
         }
         while (!token_is(c, close)) {
             pp::Ptok *t = tok(c);
@@ -425,7 +428,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     .macro_token = {"1", 1}}; /* the note at the macro's body */
 
                 diag::warning_report(
-                    pp::diagnostics(c->p), "ignored-attributes", true, {}, &d,
+                    pp::diagnostics(c->p),
+                    diag::warning_of("ignored-attributes"), &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LexTokenIdentifier,
@@ -469,8 +473,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                         diag::Span r = {.b = sloc,
                                         .e = pp::token_end_find(c->p, end)};
 
-                        report_warning(c, "unknown-attributes", true, {}, sloc,
-                                       common::vspan(&r, 1), {},
+                        report_warning(c,
+                                       diag::warning_of("unknown-attributes"),
+                                       sloc, common::vspan(&r, 1), {},
                                        "unknown attribute '%.*s::%.*s' ignored",
                                        static_cast<int>(sn->len), sn->s,
                                        static_cast<int>(nm->len), nm->s);
@@ -480,10 +485,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
             }
             aid = t->id; /* t is gone after next() */
             an = attribute_lookup(aid);
-            /* cl's __declspec(align(N)) is __attribute__((aligned(N))) (predef.cpp's __declspec macro passes the name on) */
-            if (an == AttributeKind::None && c->o->microsoft_abi &&
-                port::intern_ents[aid].len == 5 &&
-                !memcmp(port::intern_ents[aid].s, "align", 5))
+            /* __declspec(align(N)) is __attribute__((aligned(N))) */
+            if (is_declspec && identifier_text(aid) == "align")
                 an = AttributeKind::Aligned;
             const uint32_t tid =
                 t->id; /* t is the queue head: stale after next() */
@@ -666,8 +669,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 continue;
             case AttributeKind::Musttail:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
-                    report_warning(c, "unknown-attributes", true, {}, loc, {},
-                                   {},
+                    report_warning(c, diag::warning_of("unknown-attributes"),
+                                   loc, {}, {},
                                    "unknown attribute 'gnu::musttail' "
                                    "ignored");
                     break;
@@ -860,8 +863,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
 
-                    report_warning(c, "ignored-attributes", true, {}, loc,
-                                   common::vspan(&r, 1), {},
+                    report_warning(c, diag::warning_of("ignored-attributes"),
+                                   loc, common::vspan(&r, 1), {},
                                    "'%.*s' calling convention is not "
                                    "supported for this target",
                                    static_cast<int>(nm->len), nm->s);
@@ -1031,25 +1034,26 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
 
                         snprintf(fb.data(), sizeof(fb), "%s%.*s", sp,
                                  static_cast<int>(fix.size()), fix.data());
-                        report_warning(c, "unknown-attributes", true, {}, sloc,
-                                       common::vspan(&r, 1),
-                                       common::vspan(&fx, 1),
-                                       "unknown attribute '%s%.*s' ignored; "
-                                       "did you mean '%s'?",
-                                       sp, static_cast<int>(written.size()),
-                                       written.data(), fb.data());
+                        report_warning(
+                            c, diag::warning_of("unknown-attributes"), sloc,
+                            common::vspan(&r, 1), common::vspan(&fx, 1),
+                            "unknown attribute '%s%.*s' ignored; "
+                            "did you mean '%s'?",
+                            sp, static_cast<int>(written.size()),
+                            written.data(), fb.data());
                     } else {
-                        report_warning(c, "unknown-attributes", true, {}, sloc,
-                                       common::vspan(&r, 1), {},
-                                       "unknown attribute '%s%.*s' ignored", sp,
-                                       static_cast<int>(written.size()),
-                                       written.data());
+                        report_warning(
+                            c, diag::warning_of("unknown-attributes"), sloc,
+                            common::vspan(&r, 1), {},
+                            "unknown attribute '%s%.*s' ignored", sp,
+                            static_cast<int>(written.size()), written.data());
                     }
                 }
             }
         }
         token_expect(c, close, cs);
-        token_expect(c, close, cs);
+        if (!is_declspec)
+            token_expect(c, close, cs);
     }
 }
 
@@ -1150,7 +1154,7 @@ uint32_t asm_label_parse(Context *c, Attrs *a)
         return 0;
     if (kw == KW_asm)
         report_extension(at_token(c, "asm"), "language-extension-token",
-                         warning_group_pedantic, tok(c)->loc, "extension used");
+                         tok(c)->loc, "extension used");
     next(c);
     token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = tok(c)->loc;

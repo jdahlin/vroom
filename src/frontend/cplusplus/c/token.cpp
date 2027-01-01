@@ -22,6 +22,32 @@ std::array<uint8_t, KwEnd> keyword_class;
 std::array<uint16_t, KwEnd> keyword_map_gnu, keyword_map_c23, keyword_map_iso,
     keyword_map_gnu89, keyword_map_c89;
 constinit thread_local const uint16_t *keyword_map = keyword_map_gnu.data();
+/* the edition's, with __declspec */
+static constinit thread_local std::array<uint16_t, KwEnd> keyword_map_declspec =
+    {};
+
+static const std::array<uint16_t, KwEnd> &
+keyword_map_of_edition(const Options &options)
+{
+    if (options.std == 23)
+        return keyword_map_c23;
+    if (options.std == 89)
+        return options.strict_std ? keyword_map_c89 : keyword_map_gnu89;
+    return options.strict_std ? keyword_map_iso : keyword_map_gnu;
+}
+
+void keyword_map_choose(const Options &options)
+{
+    const std::array<uint16_t, KwEnd> &map = keyword_map_of_edition(options);
+    keyword_map = map.data();
+    if (!options.declspec)
+        return;
+    /* one pair of parentheses apart, it is __attribute__ */
+    keyword_map_declspec = map;
+    keyword_map_declspec[KW___declspec] = KW___attribute__;
+    keyword_map_declspec[KW__declspec] = KW___attribute__;
+    keyword_map = keyword_map_declspec.data();
+}
 
 void keyword_table_init()
 {

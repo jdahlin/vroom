@@ -58,8 +58,30 @@ void text_write(const diag::Engine *engine, common::Buffer *text)
 
 /* ---------------- exported for the parser ---------------- */
 
+/* -ferror-limit=N, as clang has it: the error after the N-th is a fatal one
+   that says so.  It ends the unit, also from within an analysis whose errors
+   otherwise return: what is wrong may be a recursion that makes errors without
+   an end */
+static void error_limit_check(diag::Engine *engine)
+{
+    const int limit = engine->options->error_limit;
+    if (!limit || engine->error_count < limit)
+        return;
+    engine->limit_reached = true;
+    engine->fatal_returns = false;
+    const diag::Info no_place = {.what = "fatal error", .loc = UINT32_MAX};
+    diag::report_extended(
+        engine, &no_place,
+        "too many errors emitted, stopping now [-ferror-limit=]");
+}
+
 void record_emit(diag::Engine *engine, diag::Record *d)
 {
+    if (d->level == diag::LevelError && !engine->limit_reached)
+        error_limit_check(engine);
+    /* (preprocessed text goes on after it: nothing more is said) */
+    if (engine->limit_reached && d->level != diag::LevelFatal)
+        return;
     diag::Record *top = d;
     common::Buffer b = {.p = nullptr};
 

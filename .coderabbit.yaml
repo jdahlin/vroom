@@ -20,7 +20,7 @@ reviews:
     - "!src/driver/explain-pages.h"
     - "!src/diag/diagnostic-ids.h"
     - "!src/frontend/cplusplus/ext/clang/feature-checks.h"
-    - "!src/frontend/cplusplus/intro/diagnostic-groups.h"
+    - "!src/include/diag/diagnostic-groups.h"
     - "!src/frontend/cplusplus/lexer/identifier.h"
     - "!src/frontend/cplusplus/lexer/keyword.h"
     - "!src/frontend/cplusplus/dump/syntax-conformance-tables.h"

@@ -749,7 +749,7 @@ namespace
 /* a parsed translation unit (`int f();`) whose tokens a context reads:
    enough for a Location; the declarations are made through the context */
 struct ParsedUnit {
-    DiagnosticOptions diag_opts;
+    diag::WarningPolicy diag_opts;
     DiagnosticConsumer diagnostics{diag_opts};
     ImplementationDefinedBehavior behavior;
     SourceFiles files{behavior, diagnostics};
@@ -870,7 +870,7 @@ void mutation_through_its_own_context(TwoContexts &two)
    other's */
 struct TwoAnalyses {
     struct One {
-        DiagnosticOptions options;
+        diag::WarningPolicy options;
         DiagnosticConsumer diagnostics{options};
         ImplementationDefinedBehavior behavior;
         SourceFiles files{behavior, diagnostics};

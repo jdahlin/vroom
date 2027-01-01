@@ -20,10 +20,6 @@ bool open_failed(const pp::Context *p)
     return p->open_failed;
 }
 
-int option_error_limit(const pp::Context *p)
-{
-    return p->options->error_limit;
-}
 int option_spell_limit(const pp::Context *p)
 {
     return p->options->spell_limit;
@@ -113,7 +109,8 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
         } else {
             selected = "'";
         }
-        diag::warning_report(&p->diagnostics, "invalid-pp-token", true, {}, &d,
+        diag::warning_report(&p->diagnostics,
+                             diag::warning_of("invalid-pp-token"), &d,
                              "missing terminating %s character", selected);
     }
 }
@@ -157,7 +154,6 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
     {
         const char *q = s + off;
         auto ch = static_cast<unsigned char>(*q);
-
         if (ch == '_' || ch == '$' || ch >= 0x80 ||
             static_cast<unsigned>((ch | 0x20) - 'a') < 26u ||
             static_cast<unsigned>(ch - '0') < 10u) {
@@ -174,6 +170,15 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
                 if (num && (d == '+' || d == '-') && strchr("eEpP", q[-1]))
                     continue;
                 break;
+            }
+            if (p->options->split_dollars) [[unlikely]] {
+                /* ('$' is a token of its own) */
+                const char *b = s + off + 1;
+                const void *dollar = memchr(b, '$', static_cast<size_t>(q - b));
+                if (ch == '$')
+                    q = b;
+                else if (dollar)
+                    q = static_cast<const char *>(dollar);
             }
             return loc + static_cast<uint32_t>(q - (s + off));
         }

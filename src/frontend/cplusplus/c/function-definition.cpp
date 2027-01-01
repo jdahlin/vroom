@@ -88,9 +88,9 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
             y->flags |= AstSymbolFlagInvalid;
         }
         if (!y->name) { /* C23: unnamed parameters in definitions */
-            if (keyword_map != keyword_map_c23.data() &&
-                type_kind(c, y->ty) != AstTypeKind::Void)
-                report_warning(c, "c23-extensions", true, {}, y->loc, {}, {},
+            if (c->o->std != 23 && type_kind(c, y->ty) != AstTypeKind::Void)
+                report_warning(c, diag::extension_warning_of("c23-extensions"),
+                               y->loc, {}, {},
                                "omitting the parameter name in a function "
                                "definition is a C23 extension");
             continue;
@@ -119,7 +119,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         naked_body_check(c, body, d);
     if (d->kr && d->npsyms) /* (clang: at the end of the body) */
         report_warning(
-            c, "deprecated-non-prototype", true, {}, d->loc, {}, {},
+            c, diag::warning_of("deprecated-non-prototype"), d->loc, {}, {},
             "a function definition without a prototype is deprecated in all "
             "versions of C and is not supported in C23");
     report_runtime_flush(

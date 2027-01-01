@@ -13,7 +13,7 @@ adopted, adjusted, or replaced by a routine that C++ has too.
 | 2 | One entry point: `cplusplus::compile`, for both languages | done |
 | 2b | C's files in the C++ side's style, before more is replaced (section "Style") | done |
 | 3 | C's routines replaced by common ones (table "Left") | attributes, feature queries, warning groups, literals and complex constants done |
-| 4 | One set of options and one way to report a diagnostic | to do |
+| 4 | One set of options and one way to report a diagnostic (section "Options and diagnostics") | done |
 | 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator | to do |
 
 ## Style
@@ -79,7 +79,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 |---|---|---|---|
 | Complex constants (`common/complex-arithmetic.h`) | -184 | | |
 | Attribute names, nine lists (`frontend/attribute-names.h`) | -4,709 | | |
-| Feature queries, four tables (`frontend/pp/feature-answers.h`), and warning groups, two lists (`frontend/diagnostic-groups.h`) | -6,050 | 358.2 to 358.0 (first three rows) | 1,479.1 to 1,478.6 |
+| Feature queries, four tables (`frontend/pp/feature-answers.h`), and warning groups, two lists (`diag/diagnostic-groups.h`) | -6,050 | 358.2 to 358.0 (first three rows) | 1,479.1 to 1,478.6 |
 | Literals: the parts of a number and the characters of a literal (`frontend/lex/literal.h`) | +185 | 358.0 to 358.1 | 1,478.6 to 1,479.6 |
 | The move to `frontend/cplusplus/c/` and the one entry point | about 0 | 358.1 to 358.2 (32.6 ms, 32.6 ms) | 1,479.6 to 1,479.5 (113 ms, 114 ms) |
 | Style: typed kinds (four `enum class` steps) | | 358.0 to 358.1 (32.6 ms, 31.9 ms) | 1,479.7 to 1,479.8 (111 ms, 111 ms) |
@@ -105,6 +105,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Where the members of a record go (`frontend/record-placement.h`): bit-fields, `packed`, `aligned`, `#pragma pack` and `ms_struct`.  C++ adds its bases and empty subobjects, and so has `ms_struct`, `-mms-bitfields` and the bit-fields of MinGW, which it refused.  28,308 random records are clang's | +66 | 404.1 to 404.0 (development build) | 1,744.9 to 1,745.0 (development build) |
 | Integers of any size (`common/big-integer.h`, which C++ had): C's constants of `_BitInt` beyond 128 bits, their conversions, literals and overflow.  Its messages have decimal numbers, as clang's.  12,000 random constants are clang's | -339 | 404.0 to 403.5 (development build) | 1,745.2 to 1,745.0 (development build) |
 | `__has_builtin`: one table of clang's answers for each target (`frontend/pp/feature-answers.h`); C++'s own has only what C does not answer the same.  C++ now knows the C library's functions as builtins, and no longer claims arm64's on WebAssembly; GNU's functions are builtins in the GNU modes only, in C too | -235 | 403.5 to 403.4 (dev build) | 1,745.1 to 1,745.0 (dev build) |
+| Warning options, pragmas and groups, and the error limit (`diag/warning-policy.h`), and one home for each language option: section "Options and diagnostics".  C has `__declspec` with `-fdeclspec`, and `-fno-dollars-in-identifiers` works in both | -177 | 403.5 to 403.6 (dev build; 40.3 MB, 40.3 MB) | 1,741.0 to 1,741.0 (dev build) |
 
 The SSE2 step in instructions of a file with each of the 19 builtins: C++
 877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
@@ -184,6 +185,27 @@ specializations of one template, the friends of one class and the labels of one
 function.  What is left is flat: no function has more than 3 % of the
 instructions, and the kernel's share (9 to 13 %) is memory used for the first
 time.
+
+## Options and diagnostics
+
+How severe a warning is, is decided once (`diag/warning-policy.h`), from what the
+diagnostic is by itself and clang's table of groups.  C named the groups of a
+warning at each of 130 calls, and the lists were incomplete; its default errors
+were four option bits set by exact names.  Four files of warnings
+with 20 sets of options each differed from clang in 476 lines and now differ in
+301: 248 are warnings that C does not have, and most of the others the flow
+warnings that C gives after an error and clang does not.
+
+Two things stay apart, each for a reason:
+
+- The pragmas in effect at a place are found by location in C and in the
+  preprocessor, and by token in C++, whose function bodies are analysed after
+  the pragmas behind them were read.  What a pragma does is common.
+- C's calls give a format and its arguments, C++'s the finished text of a
+  `DiagnosticId` or of sema's.  Both end in `diag::record_emit`.
+
+An option that both languages obey is in `cc::Options`, `pp::Opts` or
+`diag::Options`; `cplusplus::FrontEndOptions` has what only C++ has.
 
 ## Left
 

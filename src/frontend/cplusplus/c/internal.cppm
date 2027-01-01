@@ -334,10 +334,6 @@ struct Context : Unit {
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     bool has_depr_tag;
     uint32_t nnparam; /* parameters declared nonnull so far */
-    common::IndexedTable<const char *, 16>
-        next_k; /* cc_extension_is_enabled's cache: flag (a literal), whether it is on (this TU's options) */
-    common::IndexedTable<bool, 16> next_v;
-    uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
     diag::Fixit
@@ -715,16 +711,6 @@ void *heap_allocate(Context *c, size_t n);
 void psabi_site_note(Context *c, PsabiSiteKind kind, uint32_t key,
                      uint32_t loc);
 /* diag.c */
-/* the groups of clang's warnings that several files name */
-inline constexpr std::array<const char *, 2> warning_group_all = {"all",
-                                                                  "most"};
-inline constexpr std::array<const char *, 1> warning_group_conversion = {
-    "conversion"};
-inline constexpr std::array<const char *, 2> warning_group_gnu = {"gnu",
-                                                                  "pedantic"};
-inline constexpr std::array<const char *, 1> warning_group_pedantic = {
-    "pedantic"};
-void report_error_limit(Context *c);
 void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
           va_list ap);
 VFORMAT(3, 4) void report_error(Context *c, uint32_t loc, const char *fmt, ...);
@@ -734,21 +720,21 @@ VFORMAT(6, 7)
 void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
             diag::Fixits fx, const char *fmt, ...);
 VFORMAT(3, 4) void report_note(Context *c, uint32_t loc, const char *fmt, ...);
-bool extension_enabled_slow(Context *c, const char *flag,
-                            diag::WarningGroups groups);
-/* is extension warning flag (one of diag.c's cc_extension_flags) on: one test in the common case */
-inline bool extension_is_enabled(Context *c, const char *flag,
-                                 diag::WarningGroups groups)
+bool extension_enabled_slow(Context *c, const char *group);
+/* can an extension warning of the group be on: one test in the common case */
+inline bool extension_is_enabled(Context *c, const char *group)
 {
     if ((c->ext_off > 0) && !*c->nenable) [[likely]]
         return false;
     if (c->in_extension) /* (GCC manual, Alternate Keywords) */
         return false;
-    return extension_enabled_slow(c, flag, groups);
+    return extension_enabled_slow(c, group);
 }
-VFORMAT(5, 6)
-void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
-                      uint32_t loc, const char *fmt, ...);
+/* clang's extension warnings (its ext_* of class Extension): off unless
+   -pedantic or the group is asked for */
+VFORMAT(4, 5)
+void report_extension(Context *c, const char *group, uint32_t loc,
+                      const char *fmt, ...);
 /* the context, for a report_extension at a token spelled `spelling` (from a macro: the caret at the invocation, the
    notes at the body) */
 inline Context *at_token(Context *c, const char *spelling)
@@ -756,26 +742,21 @@ inline Context *at_token(Context *c, const char *spelling)
     c->dms = spelling;
     return c;
 }
-void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
-                       uint32_t loc, diag::Spans r, const char *fmt, ...)
-    VFORMAT(6, 7);
+VFORMAT(4, 5)
+diag::Record *report_warning_begin(Context *c, const diag::Nature &nature,
+                                   uint32_t loc, const char *fmt, ...);
 VFORMAT(6, 7)
-diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
-                                   diag::WarningGroups groups, uint32_t loc,
-                                   const char *fmt, ...);
-void report_runtime_defer(Context *c, const char *flag,
-                          diag::WarningGroups groups, uint32_t loc,
+void report_runtime_defer(Context *c, const diag::Nature &nature, uint32_t loc,
                           diag::Spans r, std::string_view macro_token,
-                          const char *fmt, ...) VFORMAT(7, 8);
+                          const char *fmt, ...);
 void report_runtime_flush(Context *c);
 void report_runtime(Context *c, diag::Record *d);
 void unused_value_check(Context *c, uint32_t e, bool comma);
 bool unused_comparison_check(Context *c, uint32_t e);
 void unused_set_only_check(Context *c, uint32_t e);
-VFORMAT(8, 9)
-bool report_warning(Context *c, const char *flag, bool on,
-                    diag::WarningGroups groups, uint32_t loc, diag::Spans r,
-                    diag::Fixits fx, const char *fmt, ...);
+VFORMAT(6, 7)
+bool report_warning(Context *c, const diag::Nature &nature, uint32_t loc,
+                    diag::Spans r, diag::Fixits fx, const char *fmt, ...);
 const char *identifier_name(uint32_t id, int *len);
 int identifier_length(uint32_t id);
 const char *identifier_string(uint32_t id);
@@ -875,6 +856,8 @@ extern std::array<uint8_t, KwEnd> keyword_class;
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
  * GNU ones (bool -> _Bool...), so only -std=c23/gnu23 TUs see them (cc_translation_unit_run sets it) */
 extern thread_local constinit const uint16_t *keyword_map;
+/* the keywords of a unit compiled with `options`, for this thread */
+void keyword_map_choose(const Options &options);
 extern std::array<uint16_t, KwEnd> keyword_map_gnu, keyword_map_c23,
     keyword_map_iso, keyword_map_gnu89, keyword_map_c89;
 void keyword_table_init();
@@ -969,6 +952,7 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
                            uint32_t attribute_loc);
 diag::Span node_range_bare(Context *c,
                            uint32_t n); /* without the parentheses */
+void implicit_int_report(Context *c, uint32_t loc);
 void report_forward_note(Context *c, AstQualifiedType t);
 uint32_t node_new_operands(Context *c, AstNodeKind op, AstQualifiedType ty,
                            uint32_t loc, uint32_t a, uint32_t b);

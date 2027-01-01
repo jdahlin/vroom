@@ -1,0 +1,10 @@
+warning-group-default-error.c:4:8: warning: type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+    4 | static z;
+      |        ^
+warning-group-default-error.c:5:22: warning: call to undeclared function 'undeclared'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    5 | int f(void) { return undeclared(); }
+      |                      ^
+warning-group-default-error.c:7:7: error: incompatible pointer types initializing 'long *' with an expression of type 'int *' [-Wincompatible-pointer-types]
+    7 | long *q = (int *)0;
+      |       ^   ~~~~~~~~
+2 warnings and 1 error generated.

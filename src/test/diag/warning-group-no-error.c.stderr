@@ -1,0 +1,14 @@
+warning-group-no-error.c:3:19: warning: equality comparison result unused [-Wunused-comparison]
+    3 | void f(int a) { a == 1; int b; }
+      |                 ~~^~~~
+warning-group-no-error.c:3:19: note: use '=' to turn this equality comparison into an assignment
+    3 | void f(int a) { a == 1; int b; }
+      |                   ^~
+      |                   =
+warning-group-no-error.c:3:29: warning: unused variable 'b' [-Wunused-variable]
+    3 | void f(int a) { a == 1; int b; }
+      |                             ^
+warning-group-no-error.c:4:12: error: unknown escape sequence '\q' [-Werror,-Wunknown-escape-sequence]
+    4 | char *s = "\q";
+      |            ^
+2 warnings and 1 error generated.

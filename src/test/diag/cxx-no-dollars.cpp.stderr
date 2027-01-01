@@ -1,0 +1,4 @@
+cxx-no-dollars.cpp:2:6: error: expected ';' after the declaration ([dcl.pre])
+    2 | int b$c;
+      |      ^
+1 error generated.

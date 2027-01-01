@@ -27,6 +27,8 @@
 	X(__thread) X(__real__) X(__imag__) X(_Complex) X(__complex__) X(__complex) X(__real) X(__imag) X(static_assert) \
 	X(bool) X(true) X(false) X(nullptr) X(alignof) X(alignas) X(constexpr) \
 	X(thread_local) \
+	/* -fdeclspec: keywords only then (c/token.cpp) */ \
+	X(__declspec) X(_declspec) \
 	/* preprocessor */ \
 	X(define) X(undef) X(include) X(include_next) X(ifdef) X(ifndef) \
 	X(elif) X(elifdef) X(elifndef) X(endif) X(line) X(error) X(warning) \
