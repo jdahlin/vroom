@@ -138,6 +138,9 @@ Checked exceptions_available(Context &context, Location at,
 class ExpressionRules
 {
   public:
+    /* what a builtin asks of the arguments that shall be constants, of a call
+       that instantiation made */
+    Checked constant_operands(Location place, Expression call);
     /* a call of `f` is its argument (library-identity.cpp) */
     static bool is_library_identity(Context &context, Function f);
     static Failed library_identity_addressed(Context &context, Location at);
@@ -1166,6 +1169,10 @@ class ExpressionRules
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
     Analysed<Optional<Expression>>
+    float16_call(SyntaxElement callee, Location place, Name wider,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written, Location closing);
+    Analysed<Optional<Expression>>
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written, Location closing);
@@ -1175,8 +1182,17 @@ class ExpressionRules
                                     const ScratchFrame<Expression> &arguments,
                                     ScratchFrame<Expression> &values);
     Analysed<Expression>
-    lane_builtin(const BuiltinDescriptor &builtin, Location place,
-                 VectorOperator op, const ScratchFrame<Expression> &arguments);
+    lane_builtin(Location place, VectorOperator op,
+                 const ScratchFrame<Expression> &arguments);
+    /* [impl.clang]: the arguments of a call of the functions `found`, when
+       they are a builtin's made of its text (parser/builtin-definitions.cpp)
+       and its declaration does not say what they shall be */
+    Analysed<Expression> function_start(Location place, Expression named);
+    Checked defined_builtin_call(Location place, Name name,
+                                 const LookupResult &found,
+                                 const ScratchFrame<Expression> &arguments,
+                                 const ScratchFrame<SyntaxElement> &written,
+                                 Location closing);
     Analysed<Expression>
     shuffle_builtin(Location place, const ScratchFrame<Expression> &arguments);
     Analysed<Expression>
@@ -1206,6 +1222,9 @@ class ExpressionRules
     /* ... unless value-dependent, at most `most` */
     Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
                               Expression argument, uint64_t most);
+    /* (`written`: not converted yet, as an alignment is looked at) */
+    Checked constant_operand(const BuiltinDescriptor &builtin, Location place,
+                             uint32_t at, Expression argument, bool written);
     /* (`others`: argument-dependent lookup finds templates beside `found`) */
     bool misfits_at_instantiation(Template t,
                                   const ScratchFrame<SyntaxElement> &items,

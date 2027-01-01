@@ -53,7 +53,7 @@ class Console : public driver::Output
     {
         const vroom::LanguageOptions &language = job.source.language;
         command::MessageOrigin origin = {.directory = job.place.directory,
-                                         .source = job.source.path,
+                                         .source = source_of(job),
                                          .words = words};
         origin.cxx_keywords =
             std::holds_alternative<vroom::CxxOptions>(language);
@@ -80,7 +80,17 @@ class Console : public driver::Output
         return words;
     }
 
+    const vroom::HeaderBoundary *boundary = nullptr; /* Runner::boundary */
+
   private:
+    /* the source that the compile went on with */
+    std::string_view source_of(const vroom::CompileJob &job) const
+    {
+        if (boundary && !boundary->names.source.empty())
+            return boundary->names.source;
+        return job.source.path;
+    }
+
     const command::Presentation &look;
     common::VspanRange<const std::string_view> words;
 };
@@ -310,11 +320,14 @@ int program_run(const command::CommandLine &line, const Runner &runner)
     Status status = parsed.status;
     if (status == Status::Ok && parsed.query()) {
         status = answer(*parsed.query(), line.directory, console);
-    } else if (status == Status::Ok && runner.shared && !parsed.threads) {
+    } else if (status == Status::Ok && runner.shared && !parsed.threads &&
+               !runner.boundary) {
         status = command_run(parsed, *runner.shared, streams, console);
     } else if (status == Status::Ok) {
         vroom::Session session({.one_command = runner.process_ends,
-                                .job_threads = parsed.threads});
+                                .job_threads = parsed.threads,
+                                .boundary = runner.boundary});
+        console.boundary = runner.boundary;
         status = command_run(parsed, session, streams, console);
     }
     if (parsed.show_time)

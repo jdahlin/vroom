@@ -758,7 +758,7 @@ Expression *AssemblyParser::call_of(std::string_view function)
     OwnedArray<Expression *> arguments;
     arguments.push_back(given);
     Expression *call = parser.library_call(function, made.at, arguments);
-    call->assembly = &made;
+    call->add_more(unit.pool).assembly = &made;
     return call;
 }
 
@@ -895,7 +895,7 @@ void Parser::global_assembly(Path *name)
     f->body->at = name->at;
     f->body->scope = scope;
     f->body->tail = built_in_macro(name);
-    if (!failed && f->body->tail->assembly)
+    if (!failed && f->body->tail->more().assembly)
         unit.functions.push_back(f);
 }
 

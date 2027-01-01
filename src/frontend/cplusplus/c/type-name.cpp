@@ -83,6 +83,18 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     if (port::
             stack_guard_low()) /* int ******...*x spells one pointer per frame */
         report_fatal(c, tok(c)->loc, "type nested too deeply");
+    if (x->flags & AstTypeFlagAtomic) {
+        type_qualifiers_spell(&b, ast_type_qualifiers(t));
+        common::buffer_string_append(&b, "_Atomic(");
+        type_spell(c, ast_type_unqualified(type_unatomic(c, t)), "", &b, ok);
+        common::buffer_string_append(&b, ")");
+        if (inner[0]) {
+            common::buffer_string_append(&b, " ");
+            common::buffer_string_append(&b, inner);
+        }
+        common::buffer_append(out, b.p, b.n);
+        return;
+    }
     if (x->kind == AstTypeKind::Array && c->valist_tag &&
         type_at(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */
@@ -271,6 +283,9 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
                                                      AstTypeKind::Array
                                                  ? "struct __va_list_tag"
                                                  : "__builtin_va_list");
+        } else if (r->flags & AstRecordFlagComplex) {
+            common::buffer_string_append(&b, "_Complex ");
+            type_spell(c, complex_element_type(c, t), "", &b, ok);
         } else if (r->name) {
             uint32_t s = tag_lookup(c, r->name);
 
@@ -299,6 +314,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     }
     default: {
         const char *n = type_integer_name(x->kind);
+        if (x->kind == AstTypeKind::Bool && c->o->std == 23)
+            n = "bool";
 
         if (type_kind_is_integer(x->kind) && x->n &&
             !(x->flags & AstTypeFlagAtomic)) {

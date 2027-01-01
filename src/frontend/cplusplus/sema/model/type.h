@@ -681,7 +681,20 @@ class Type
     {
         return stored_.form == TypeForm::Fundamental &&
                stored_.which() >= FundamentalType::SveInt8 &&
-               stored_.which() <= FundamentalType::SveCount;
+               stored_.which() <= FundamentalType::SveUint8x2;
+    }
+    /* ... of two vectors, one after the other */
+    constexpr bool is_scalable_pair() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which() == FundamentalType::SveUint8x2;
+    }
+    /* ... of one bit for each byte of a vector, in a p register */
+    constexpr bool is_scalable_predicate() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               (stored_.which() == FundamentalType::SveBool ||
+                stored_.which() == FundamentalType::SveCount);
     }
     constexpr bool is_sizeless() const
     {

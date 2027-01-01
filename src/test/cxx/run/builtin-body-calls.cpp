@@ -34,6 +34,7 @@ static int classes(T zero, T tiny, T one)
 
 int main()
 {
+    __warn_memset_zero_len(); /* nothing, as in clang */
     volatile unsigned vu = 0x80000100u;
     volatile unsigned long long vq = 0;
     unsigned c;

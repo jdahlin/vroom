@@ -8,6 +8,7 @@ the same object
 [1/1] CXX damaged.o
 FAILED: damaged.o
 v++  -O2 -c damaged.pcm -o damaged.o
-vcc: error: damaged.pcm: not a module file of vcc's
+v++: error: 'damaged.pcm' is no module file of vroom's
+1 error generated.
 vbuild: build stopped: subcommand failed.
 status 1

@@ -232,8 +232,12 @@ void AmbiguousNames::first_segment(const Path &path, uint32_t use,
         if (!m->is_block)
             break;
     }
+    /* (alloc has a name where an `extern crate` gives it one) */
+    const Module *crates = path.scope->root()->crates;
+    const bool is_unnamed = unit.is_named(first, "alloc") &&
+                            !(crates && unit.definitions(crates, first));
     if (const Definitions *d = unit.crate_named(path.scope, first))
-        if (d->submodule)
+        if (d->submodule && !is_unnamed)
             found.push_back({.is = d->submodule});
     judge(path.segments[0], use);
 }
@@ -253,9 +257,11 @@ void check_ambiguous(Unit &unit)
 {
     AmbiguousNames names(unit);
     for (const MacroCall &call : unit.macro_calls)
-        names.check(call);
+        if (call.path->scope->is_compiled(unit.root))
+            names.check(call);
     for (const Import *i : unit.imports)
-        names.check(*i);
+        if (i->in->is_compiled(unit.root))
+            names.check(*i);
 }
 
 } // namespace rust

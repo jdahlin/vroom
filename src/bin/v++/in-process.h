@@ -7,6 +7,11 @@
 #ifndef VCC_BIN_VXX_IN_PROCESS_H
 #define VCC_BIN_VXX_IN_PROCESS_H
 
+namespace vroom
+{
+struct HeaderBoundary;
+} // namespace vroom
+
 namespace vxx
 {
 
@@ -17,6 +22,7 @@ struct TestPlace {
     /* a session of its own: for a test that changes headers or a sysroot from
        one command to the next.  Else all commands share one */
     bool is_alone = false;
+    vroom::HeaderBoundary *boundary = nullptr; /* Runner::boundary */
 };
 
 /* `arguments[0]` names the program: a .c file is C to vcc, C++ to v++.  The exit

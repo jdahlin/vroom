@@ -1,7 +1,9 @@
 /* builtin-fold.h: does a builtin fold in a constant expression, and how. */
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
+#include "common/softfloat.h"
 #include "frontend/integer-builtins.h"
 #include <array>
 #include <bit>
@@ -275,30 +277,30 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
     {.name = "__builtin_copysignl",
      .op = VfoldCopysign,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_CXX},
-    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_CXX},
+    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_num",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numf",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numl",
      .op = VfoldFminimumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_num",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numf",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numl",
      .op = VfoldFmaximumNum,
-     .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_val", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_valf",
      .op = VfoldHugeVal,
@@ -372,18 +374,18 @@ inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
     {.name = "__builtin_strcmp", .op = VfoldStrcmp, .languages = VFOLD_BOTH},
     {.name = "__builtin_strncmp", .op = VfoldStrncmp, .languages = VFOLD_BOTH},
     {.name = "__builtin_memcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_CXX},
+    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_BOTH},
     {.name = "__builtin_char_memchr",
      .op = VfoldMemchr,
-     .languages = VFOLD_CXX},
-    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_CXX},
-    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_CXX},
-    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_CXX},
-    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_CXX},
-    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_CXX},
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_BOTH},
+    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_BOTH},
 
     /* the overflow checks (they write the object the third argument points to) */
     {.name = "__builtin_add_overflow",
@@ -596,6 +598,113 @@ inline unsigned vfold_trailing_zeros(common::UInt128 value)
                     std::countr_zero(static_cast<uint64_t>(value >> 64)));
 }
 
+namespace frontend
+{
+
+/*
+ * The classification op of value, a value of format.  False when op is none.
+ */
+inline bool fold_float_class(int op, common::FloatFormat format,
+                             common::UInt128 value, int *result)
+{
+    const uint32_t is = common::float_class(format, value);
+    uint32_t wanted = 0;
+
+    switch (op) {
+    case VfoldIsnan:
+        wanted = common::FloatClassNan;
+        break;
+    case VfoldIsinf:
+        wanted = common::FloatClassInfinity;
+        break;
+    case VfoldIsinfSign:
+        *result = (is == common::FloatClassPositiveInfinity) -
+                  (is == common::FloatClassNegativeInfinity);
+        return true;
+    case VfoldIsfinite:
+        wanted = common::FloatClassFinite;
+        break;
+    case VfoldIsnormal:
+        wanted = common::FloatClassNormal;
+        break;
+    case VfoldIssubnormal:
+        wanted = common::FloatClassSubnormal;
+        break;
+    case VfoldIszero:
+        wanted = common::FloatClassZero;
+        break;
+    case VfoldIssignaling:
+        wanted = common::FloatClassSignalingNan;
+        break;
+    case VfoldSignbit: /* (a NaN's too, which its class does not say) */
+        *result = static_cast<int>(value >> 127);
+        return true;
+    default:
+        return false;
+    }
+    *result = (is & wanted) != 0;
+    return true;
+}
+
+/* the comparison op of two values of one format; false when op is none */
+inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
+                               int *result)
+{
+    /* (-1, 0, 1; 2 unordered) */
+    const int order = common::softfloat_compare(a, b);
+
+    switch (op) {
+    case VfoldIsgreater:
+        *result = order == 1;
+        return true;
+    case VfoldIsgreaterequal:
+        *result = order == 1 || order == 0;
+        return true;
+    case VfoldIsless:
+        *result = order == -1;
+        return true;
+    case VfoldIslessequal:
+        *result = order == -1 || order == 0;
+        return true;
+    case VfoldIslessgreater:
+        *result = order == -1 || order == 1;
+        return true;
+    case VfoldIsunordered:
+        *result = order == 2;
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* fmin, fmax and the *_num forms, as llvm's minnum, maxnum, minimumnum and
+   maximumnum: the *_num ones ignore a signaling NaN as any other, the others
+   give it quieted; -0 is below +0 */
+inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
+                                           common::UInt128 b)
+{
+    const common::UInt128 sign = common::UInt128{1} << 127;
+    const common::UInt128 quiet = common::UInt128{1} << 111;
+    const bool maximum = op == VfoldFmax || op == VfoldFmaximumNum;
+    const bool numbers = op == VfoldFminimumNum || op == VfoldFmaximumNum;
+    const bool a_nan = common::softfloat_is_nan(a);
+    const bool b_nan = common::softfloat_is_nan(b);
+
+    if (!numbers && a_nan && !(a & quiet))
+        return a | quiet;
+    if (b_nan && (a_nan || (!numbers && !(b & quiet))))
+        return b | quiet;
+    if (a_nan)
+        return b;
+    if (b_nan)
+        return a;
+    if (!common::softfloat_is_nonzero(a) && !common::softfloat_is_nonzero(b))
+        return ((a & sign) != 0) == maximum ? b : a;
+    return common::softfloat_compare(a, b) == (maximum ? -1 : 1) ? b : a;
+}
+
+} // namespace frontend
+
 /*
  * The integer operation op of the low width bits of value.  False when the
  * result is undefined and so not a constant: clz and ctz of 0 (clang's
@@ -679,127 +788,19 @@ inline common::UInt128 vfold_rotate(common::UInt128 value, unsigned width,
     return vfold_mask((bits << amount) | (bits >> (width - amount)), width);
 }
 
-/* ---- C23's stdc_* and bitreverseg (vfold_stdc_bits) -------------------- */
-
-/* the operations of the vfold_stdc_bits rows, C23 7.18.2-7.18.14 */
-enum VfoldStdcKind {
-    VfoldStdcLeadingZeros,
-    VfoldStdcLeadingOnes,
-    VfoldStdcTrailingOnes,
-    VfoldStdcFirstLeadingZero,
-    VfoldStdcFirstLeadingOne,
-    VfoldStdcFirstTrailingZero,
-    VfoldStdcFirstTrailingOne,
-    VfoldStdcCountZeros,
-    VfoldStdcBitWidth,
-    VfoldStdcHasSingleBit,
-    VfoldStdcBitCeil,
-    VfoldStdcBitFloor,
-    VfoldStdcRotateLeftBy,
-    VfoldStdcRotateRightBy,
-    VfoldStdcBitreverse,
-};
-
-/* the zero bits from the least significant end, width for a value with none */
-inline unsigned vfold_trailing_zeros_of(common::UInt128 value, unsigned width)
+/* ... of C23's rotations: a negative count turns the other way, by its
+   magnitude */
+inline common::UInt128 vfold_rotate_by(common::UInt128 bits, unsigned width,
+                                       common::UInt128 count,
+                                       bool count_negative, bool right)
 {
-    if (!value)
-        return width;
-    return vfold_trailing_zeros(value);
-}
-
-/*
- * The stdc operation kind of the low width bits of value (width 1 for a
- * bool).  A rotation's count is count, read as negative when
- * count_negative (a signed count rotates the other way when negative, by
- * its magnitude modulo the width); the other operations ignore it.  False
- * when the result is not a constant.  The result is not yet converted to
- * the call's type.
- */
-inline int vfold_stdc(int kind, common::UInt128 value, unsigned width,
-                      common::UInt128 count, int count_negative,
-                      common::UInt128 *result)
-{
-    common::UInt128 bits = vfold_mask(value, width);
-    common::UInt128 inverse = vfold_mask(~bits, width);
-    common::UInt128 r = 0;
-
-    switch (kind) {
-    case VfoldStdcLeadingZeros:
-        r = vfold_leading_zeros(bits, width);
-        break;
-    case VfoldStdcLeadingOnes:
-        r = vfold_leading_zeros(inverse, width);
-        break;
-    case VfoldStdcTrailingOnes:
-        r = vfold_trailing_zeros_of(inverse, width);
-        break;
-    case VfoldStdcFirstLeadingZero:
-        if (inverse)
-            r = vfold_leading_zeros(inverse, width) + 1;
-        break;
-    case VfoldStdcFirstLeadingOne:
-        if (bits)
-            r = vfold_leading_zeros(bits, width) + 1;
-        break;
-    case VfoldStdcFirstTrailingZero:
-        if (inverse)
-            r = vfold_trailing_zeros(inverse) + 1;
-        break;
-    case VfoldStdcFirstTrailingOne:
-        if (bits)
-            r = vfold_trailing_zeros(bits) + 1;
-        break;
-    case VfoldStdcCountZeros:
-        r = width - vfold_count_ones(bits);
-        break;
-    case VfoldStdcBitWidth:
-        r = width - vfold_leading_zeros(bits, width);
-        break;
-    case VfoldStdcHasSingleBit:
-        r = vfold_count_ones(bits) == 1;
-        break;
-    case VfoldStdcBitCeil:
-        /* 1 for 0 and 1; the power of two above x - 1, which wraps to 0
-           when the type has none (clang) */
-        r = 1;
-        if (bits > 1) {
-            unsigned shift = width - vfold_leading_zeros(bits - 1, width);
-
-            r = 0;
-            if (shift < width)
-                r = (static_cast<common::UInt128>(1)) << shift;
-        }
-        break;
-    case VfoldStdcBitFloor:
-        if (bits)
-            r = (static_cast<common::UInt128>(1))
-                << (width - 1 - vfold_leading_zeros(bits, width));
-        break;
-    case VfoldStdcRotateLeftBy:
-    case VfoldStdcRotateRightBy: {
-        int right = kind == VfoldStdcRotateRightBy;
-
-        r = bits;
-        if (width <= 1)
-            break;
-        if (count_negative) {
-            count = 0 - count;
-            right = !right;
-        }
-        r = vfold_rotate(bits, width, count % width, right);
-        break;
+    if (width <= 1)
+        return bits;
+    if (count_negative) {
+        count = 0 - count;
+        right = !right;
     }
-    case VfoldStdcBitreverse:
-        r = bits;
-        if (width > 1 && !vfold_integer(VfoldBitreverse, bits, width, &r))
-            return 0;
-        break;
-    default:
-        return 0;
-    }
-    *result = r;
-    return 1;
+    return vfold_rotate(bits, width, count % width, right);
 }
 
 /* ---- clang's __builtin_align_up, _down and is_aligned (vfold_align) ---- */

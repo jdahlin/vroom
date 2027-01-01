@@ -498,8 +498,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         bits = e.value;
         done = Evaluation::Done;
         /* (without a module it is of a body, which is checked) */
-        if (e.offset && in.module)
-            bits = offset_of(*e.offset, in);
+        if (e.more().offset && in.module)
+            bits = offset_of(*e.more().offset, in);
         if (type->is(Type::Kind::Integer) && e.may_overflow)
             bits = integer_wrapped(bits, *type);
         else if (type->is(Type::Kind::Integer) &&
@@ -717,7 +717,7 @@ Evaluation Program::evaluate_associated(Type *definition, Bits &bits)
     /* (one that is still being looked for) */
     definition = types.erase(types.resolve(definition, false));
     Type *own = implementation_of(definition);
-    if (!own || !own->function->constant->value)
+    if (!own || !read_value(unit, *own->function->constant))
         return Evaluation::NotConstant;
     if (own->arguments.empty())
         return evaluate_constant(*own->function->constant, bits);
@@ -827,7 +827,7 @@ bool Program::is_generic(const Expression &e, const Environment &in,
 {
     bool is = false;
     TokenKind before = TokenKind::End;
-    for (const Token &t : e.written) {
+    for (const Token &t : e.more().written) {
         const bool is_first =
             before != TokenKind::PathSeparator && before != TokenKind::Dot;
         before = t.kind;
@@ -841,7 +841,11 @@ bool Program::is_generic(const Expression &e, const Environment &in,
         }
         if (t.kind != TokenKind::Identifier || !is_first)
             continue;
-        for (uint32_t i = 0; i < in.arguments.count; i++) {
+        /* (a function's own arguments are there before its generics are:
+           Program::environment_of) */
+        const uint32_t count =
+            std::min(in.arguments.count, in.outer.count + in.inner.count);
+        for (uint32_t i = 0; i < count; i++) {
             const Generic *g = nullptr;
             if (i < in.outer.count)
                 g = &in.outer[i];
@@ -858,7 +862,7 @@ bool Program::is_generic(const Expression &e, const Environment &in,
 bool Program::names_constant(const Expression &e, const Environment &in) const
 {
     bool names = false;
-    for (const Token &t : e.written)
+    for (const Token &t : e.more().written)
         for (const Generics *generics : {&in.outer, &in.inner})
             for (const Generic &g : *generics)
                 names = names || (g.constant && g.name == t.name &&

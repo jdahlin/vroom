@@ -313,7 +313,6 @@ void SourceFiles::share_from(const SourceFiles &base)
     visibility_stack.clone_from(base.visibility_stack);
     visibility_pushes = base.visibility_pushes;
     symbol_pragmas.clone_from(base.symbol_pragmas);
-    system_markers.clone_from(base.system_markers);
     scratch_space = 0;
     scratch_capacity = 0;
     conversion.lex.share_from(base.conversion.lex);
@@ -412,23 +411,6 @@ PreprocessingToken SourceFiles::next(Entry &e, bool header_name_permitted)
     return t;
 }
 
-void SourceFiles::mark_system_header(SourceLocation location, bool system)
-{
-    SystemMarker m;
-    m.from = location;
-    m.system = system;
-    system_markers.append(m);
-}
-
-bool SourceFiles::in_main_file(SourceLocation location) const
-{
-    if (c_preprocessor)
-        return pp::location_is_in_main_file(&*c_preprocessor,
-                                            c_location(location));
-    Optional<const Entry &> file = find(location);
-    return !file || file->main;
-}
-
 SourceLocation SourceFiles::c_location(SourceLocation location) const
 {
     if (location < OWN_LOCATIONS)
@@ -482,14 +464,7 @@ bool SourceFiles::in_system_header(SourceLocation location) const
         return pp::location_is_in_system_header(&*c_preprocessor,
                                                 c_location(location));
     Optional<const Entry &> e = find(location);
-    if (!e)
-        return false;
-    /* the last line marker before location in its file */
-    for (size_t i = system_markers.size(); i-- > 0;)
-        if (system_markers[i].from <= location &&
-            system_markers[i].from >= e->base)
-            return system_markers[i].system;
-    return e->system_header;
+    return e && e->system_header;
 }
 
 Optional<const SourceFiles::Entry &>
@@ -544,18 +519,6 @@ SourcePosition SourceFiles::position(SourceLocation location) const
     if (!e)
         return {.file_name = "<unknown>", .line = 0, .column = 0};
     return e->file.position(location - e->base);
-}
-
-SourceLocation
-SourceFiles::first_character(const PreprocessingToken &token) const
-{
-    Optional<const Entry &> e = find(token.location);
-    if (!e || e->scratch)
-        return token.location;
-    Lexer::TranslationCharacter c = e->lex.peek(token.location - e->base);
-    if (!c.extent)
-        return token.location;
-    return token.location + c.extent - 1;
 }
 
 size_t SourceFiles::spelling(const PreprocessingToken &token,

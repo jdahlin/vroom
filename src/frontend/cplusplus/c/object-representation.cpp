@@ -902,65 +902,6 @@ static bool bit_cast_constant_read(BitCastState *state, Context *c, uint32_t n)
 
 /* Constant vector expressions are evaluated lane by lane without allocating
  * AST nodes: this reader is also used by parallel static-data emitters. */
-static U128 bit_cast_float128_bits(const Value *v, bool sign)
-{
-    if (v->kind == ValueKind::Float) {
-        if (v->ld) {
-            return v->q;
-        }
-        return common::softfloat_of_double(v->f);
-    }
-    return common::softfloat_of_integer(v->i, sign);
-}
-
-static bool bit_cast_value_convert(Context *c, Value *v, AstQualifiedType from,
-                                   AstQualifiedType to)
-{
-    if (ast_type_unqualified(from) == ast_type_unqualified(to))
-        return true;
-    if (type_is_integer(c, to)) {
-        I128 i = v->kind == ValueKind::Integer
-                     ? v->i
-                     : common::softfloat_to_integer_saturating(
-                           bit_cast_float128_bits(v, true),
-                           static_cast<int>(type_integer_bits(c, to)),
-                           type_is_signed(c, to));
-        if (type_kind(c, to) == AstTypeKind::Bool) {
-            if (v->kind == ValueKind::Integer) {
-                i = static_cast<I128>(v->i != 0);
-            } else {
-                i = static_cast<I128>(common::softfloat_is_nonzero(
-                    bit_cast_float128_bits(v, true)));
-            }
-        }
-        memset(v, 0, sizeof(*v));
-        v->kind = ValueKind::Integer;
-        v->i = constant_truncate(c, i, to);
-        return true;
-    }
-    if (!type_is_float(c, to))
-        return false;
-    U128 q = bit_cast_float128_bits(v, type_is_signed(c, from));
-    memset(v, 0, sizeof(*v));
-    v->kind = ValueKind::Float;
-    if (type_kind(c, to) == AstTypeKind::Float16)
-        v->f = common::h_to_d(common::softfloat_to_half(q));
-    else if (type_kind(c, to) == AstTypeKind::Bfloat16)
-        v->f = common::bf_to_d(common::softfloat_to_bfloat16(q));
-    else if (type_kind(c, to) == AstTypeKind::Float)
-        v->f = common::softfloat_to_float(q);
-    else if (type_kind(c, to) == AstTypeKind::Double ||
-             (type_kind(c, to) == AstTypeKind::LongDouble &&
-              type_size(c, to) == 8))
-        v->f = common::softfloat_to_double(q);
-    else {
-        v->ld = true;
-        v->q = common::softfloat_to_precision(q, float_precision_bits(c, to));
-        v->f = common::softfloat_to_double(v->q);
-    }
-    return true;
-}
-
 static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                                uint64_t lane, Value *v, unsigned depth)
 {
@@ -986,7 +927,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
     if (x->op == AstNodeKind::Cast &&
         (x->cast_kind() == AstCastKind::Splat || !vector))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1) &&
-               bit_cast_value_convert(c, v, node_at(c, x->a)->ty, et);
+               constant_number_convert(c, v, node_at(c, x->a)->ty, et);
     if (x->op == AstNodeKind::Builtin &&
         (x->builtin_id() == BuiltinId::Convertvector ||
          x->builtin_id() == BuiltinId::Shufflevector)) {
@@ -1008,7 +949,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         if (!bit_cast_lane_read(state, c, source, index, v, depth + 1))
             return false;
         return x->builtin_id() == BuiltinId::Shufflevector ||
-               bit_cast_value_convert(
+               constant_number_convert(
                    c, v, type_at(c, node_at(c, source)->ty)->base, et);
     }
     if (x->op == AstNodeKind::Conditional) {
@@ -1076,8 +1017,8 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                                   : node_at(c, x->a)->ty;
         memset(v, 0, sizeof(*v));
         if (a.kind == ValueKind::Float || b.kind == ValueKind::Float) {
-            U128 l = bit_cast_float128_bits(&a, type_is_signed(c, at)),
-                 r = bit_cast_float128_bits(&b, type_is_signed(c, at)), q = 0;
+            U128 l = constant_float128_get(&a, type_is_signed(c, at)),
+                 r = constant_float128_get(&b, type_is_signed(c, at)), q = 0;
             int cmp = common::softfloat_compare(l, r),
                 p = float_precision_bits(c, at);
             if (compare) {
@@ -1121,7 +1062,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
             v->ld = true;
             v->q = q;
             v->f = common::softfloat_to_double(q);
-            return bit_cast_value_convert(c, v, at, et);
+            return constant_number_convert(c, v, at, et);
         }
         U128 l = static_cast<U128>(a.i), r = static_cast<U128>(b.i), result = 0;
         bool sg = type_is_signed(c, at);

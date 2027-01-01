@@ -41,7 +41,8 @@ struct Reading : CommandReading {
     bool emits = false; /* any --emit */
     bool verbose = false;
     std::string_view source; /* empty: none yet */
-    std::string_view output, output_directory, extra_name, metadata_hash;
+    std::string_view output, output_directory, extra_name, metadata_hash,
+        incremental;
     std::string_view sysroot, triple;
     bool links_statically = false;
     bool leaves_library_out = false;

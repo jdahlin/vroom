@@ -57,6 +57,8 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
                            op == lex::LexTokenSlash ? "division" : "remainder");
         return;
     }
+    if (c->in_body) /* (a branch of a builtin's body that another width takes) */
+        return;
     {
         AstQualifiedType pt = node_promoted_type(c, l);
         uint64_t w = type_size(c, pt) * 8;

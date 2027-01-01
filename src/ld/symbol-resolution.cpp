@@ -102,6 +102,9 @@ void object_symbols_resolve(void *arg, size_t i)
         ld::atomic_u8_min(
             &gs->visibility_rank,
             static_cast<uint8_t>(ld::visibility_rank(y->st_other)));
+        if ((y->st_other & ld::StoAarch64VariantPcs) && !ctx->inputs.x86)
+            gs->variant_pcs.store(ld::StoAarch64VariantPcs,
+                                  std::memory_order_relaxed);
         if (y->st_shndx == ld::ShnCommon && ctx->options.relocatable)
             ld::error_report(ctx, "%s: common symbol %s not supported with -r",
                              o->path, o->string_table + y->st_name);

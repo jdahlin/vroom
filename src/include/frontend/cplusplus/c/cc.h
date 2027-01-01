@@ -201,12 +201,6 @@ inline constexpr int AstRecordFlagGccStruct = 2048;
 inline constexpr int AstRecordFlagMemberPointer = 4096;
 /* C++'s enum class: no implicit conversion to an integer */
 inline constexpr int AstRecordFlagEnumScoped = 8192;
-/* C++'s class non-trivial for the purposes of calls: passed
-   and returned by address ([abi:calls]), whatever its size */
-inline constexpr int AstRecordFlagCallsInMemory = 16384;
-/* C++'s empty class: its one byte holds no value, which
-   x86-64's classification passes in no register */
-inline constexpr int AstRecordFlagNoData = 32768;
 /* -g, C++: no enumeration but a character type of its own
    (char32_t), of the underlying type's representation */
 inline constexpr int AstRecordFlagCharacter = 65536;
@@ -603,7 +597,7 @@ inline TlsModel tls_model_parse(const char *m)
     return TlsModel::None;
 }
 
-/* generated libbuiltins.h indices */
+/* library-builtins.h indices */
 inline constexpr int CcDisabledBuiltinWords = 6;
 
 /*

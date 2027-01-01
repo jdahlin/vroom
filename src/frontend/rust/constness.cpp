@@ -401,7 +401,8 @@ void Checker::check_constant_use(const Expression &e)
     default:
         break;
     }
-    if (e.kind == Kind::Call && !e.callee && !e.variant && !e.async_call) {
+    if (e.kind == Kind::Call && !e.callee && !e.variant &&
+        !e.more().async_call) {
         uint32_t count = 0;
         Type *f = peel(e.left->type, count);
         if (f->is(Type::Kind::Function)) {
@@ -435,8 +436,8 @@ void Checker::check_constant_use(const Expression &e)
         check_constant_comparison(e);
     if (e.callee)
         check_constant_call(e, *e.callee, what);
-    if (e.kind == Kind::For && e.helpers[0])
-        check_constant_call(e, *e.helpers[0], what);
+    if (e.kind == Kind::For && e.more().helpers[0])
+        check_constant_call(e, *e.more().helpers[0], what);
 }
 
 } // namespace rust

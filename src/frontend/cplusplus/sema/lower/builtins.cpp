@@ -91,31 +91,18 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
             return b.convert(b.bits(*direct, of.value, vir::VirInsnFlagNz),
                              of.scalar, to);
         /* (arm64's are defined of zero: the width) */
-        if (!x86 && id == BuiltinId::StdcLeadingZeros)
+        if (!x86 && id == BuiltinId::Clzg)
             return b.convert(b.bits(vir::Op::Clz, of.value), of.scalar, to);
-        if (!x86 && id == BuiltinId::StdcTrailingZeros)
+        if (!x86 && id == BuiltinId::Ctzg)
             return b.convert(b.bits(vir::Op::Ctz, of.value), of.scalar, to);
         if (id == BuiltinId::Bswap || id == BuiltinId::Bswapg)
             return b.bits(vir::Op::Bswap, of.value);
-        if (id == BuiltinId::Popcount || id == BuiltinId::Popcountg ||
-            id == BuiltinId::StdcCountOnes)
+        if (id == BuiltinId::Popcount || id == BuiltinId::Popcountg)
             return b.convert(b.bits(vir::Op::Popcnt, of.value), of.scalar, to);
     }
     uint64_t mask = ~uint64_t{0} >> (64 - width);
     Value x = op(Binary::And, b.convert(of.value, of.scalar, Scalar::I64),
                  word(mask));
-    Value inverted = x;
-    switch (id) {
-    case BuiltinId::StdcCountZeros:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstTrailingZero:
-        inverted = op(Binary::Xor, x, word(mask));
-        break;
-    default:
-        break;
-    }
     auto leading = [&](Value y) {
         return op(Binary::Sub, count_zeros(vir::Op::Clz, y), word(64 - width));
     };
@@ -128,46 +115,23 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
     switch (id) {
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcCountZeros:
-        made = b.bits(vir::Op::Popcnt, inverted);
+        made = b.bits(vir::Op::Popcnt, x);
         break;
     case BuiltinId::Parity:
         made = op(Binary::And, b.bits(vir::Op::Popcnt, x), word(1));
         break;
-    case BuiltinId::StdcHasSingleBit:
-        made = test(Compare::Eq, b.bits(vir::Op::Popcnt, x), word(1));
-        break;
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcLeadingOnes:
-        made = leading(inverted);
+        made = leading(x);
         break;
     case BuiltinId::Ctz:
     case BuiltinId::Ctzg:
-    case BuiltinId::StdcTrailingZeros:
-    case BuiltinId::StdcTrailingOnes:
-        made = trailing(inverted);
+        made = trailing(x);
         break;
-    /* one more than the index of the first such bit, 0 for none */
+    /* one more than the index of the lowest one, 0 for none */
     case BuiltinId::Ffs:
-    case BuiltinId::StdcFirstTrailingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstLeadingZero: {
-        bool from_top = id == BuiltinId::StdcFirstLeadingOne ||
-                        id == BuiltinId::StdcFirstLeadingZero;
-        if (from_top)
-            made = leading(inverted);
-        else
-            made = trailing(inverted);
-        made = chosen(test(Compare::Eq, inverted, word(0)), word(0),
-                      op(Binary::Add, made, word(1)));
-        break;
-    }
-    case BuiltinId::StdcBitWidth:
-        made = op(Binary::Sub, word(width), leading(x));
+        made = chosen(test(Compare::Eq, x, word(0)), word(0),
+                      op(Binary::Add, trailing(x), word(1)));
         break;
     /* the bits after the sign that are the same as it */
     case BuiltinId::Clrsb: {
@@ -201,22 +165,6 @@ Value BuiltinCode::bits(BuiltinId id, BuiltinOperand of, Scalar to)
             }
         }
         made = op(Binary::Shr, b.bits(vir::Op::Bswap, made), word(64 - width));
-        break;
-    }
-    case BuiltinId::StdcBitCeil: {
-        /* (shifted twice: past the width it is 0) */
-        Value below = op(Binary::Or, op(Binary::Sub, x, word(1)), word(1));
-        Value top = op(Binary::Sub, word(63), count_zeros(vir::Op::Clz, below));
-        Value power = op(Binary::Shl, op(Binary::Shl, word(1), top), word(1));
-        made = chosen(test(Compare::Le, x, word(1)), word(1), power);
-        break;
-    }
-    case BuiltinId::StdcBitFloor: {
-        Value top = op(Binary::And,
-                       op(Binary::Sub, word(63), count_zeros(vir::Op::Clz, x)),
-                       word(63));
-        made = chosen(test(Compare::Eq, x, word(0)), word(0),
-                      op(Binary::Shl, word(1), top));
         break;
     }
     default:
@@ -588,6 +536,33 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
             if (!object_bits(context, array->element(),
                              base + i * element->size, bits))
                 return false;
+        return true;
+    }
+    if (auto complex = type.as_complex()) {
+        const Type part = complex->part();
+        auto layout = context.layout(part);
+        return layout && object_bits(context, part, base, bits) &&
+               object_bits(context, part, base + layout->size, bits);
+    }
+    if (auto vector = type.as_vector()) {
+        const Type lane = vector->element();
+        if (lane.fundamental_type() == FundamentalType::Bool) {
+            for (uint64_t i = base * 8; i < base * 8 + vector->lanes(); i++)
+                bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | 1U << (i % 8));
+            return true;
+        }
+        auto element = context.layout(lane);
+        if (!element)
+            return false;
+        for (uint32_t i = 0; i < vector->lanes(); i++)
+            if (!object_bits(context, lane, base + i * element->size, bits))
+                return false;
+        return true;
+    }
+    if (is_bit_int(type.fundamental_type())) {
+        const uint64_t end = base * 8 + bit_int_width(type.fundamental_type());
+        for (uint64_t i = base * 8; i < end; i++)
+            bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | 1U << (i % 8));
         return true;
     }
     auto of = type.as_class();
@@ -1094,24 +1069,20 @@ static bool takes_bit_precise(BuiltinId id)
     case BuiltinId::IsAligned:
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcTrailingZeros:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcFirstTrailingOne:
-    case BuiltinId::StdcCountZeros:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcHasSingleBit:
-    case BuiltinId::StdcBitWidth:
-    case BuiltinId::StdcBitFloor:
-    case BuiltinId::StdcBitCeil:
         return true;
     default:
         return false;
     }
+}
+
+/* OPTIMIZATION: `e`, a call of __builtin_clzg or _ctzg, asks for the width of
+   a zero, which the count is without a test: std::countl_zero's */
+bool Lowering::counts_zero_itself(Expression e)
+{
+    auto of_zero = constant(e.argument(1));
+    return of_zero &&
+           *of_zero ==
+               int64_t{context.width(e.argument(0).type().representation())};
 }
 
 /* [ext:clang_builtin_functions]: the items of an os_log() format written
@@ -1178,7 +1149,8 @@ Value Lowering::os_log(Expression e, FunctionBuilder &b)
 }
 
 /* __builtin_alloca: `size` bytes that the function's end gives back */
-Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b)
+Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b,
+                            bool zeroed)
 {
     /* [ext:clang_vla]: a variable length array's end gives the stack
        back, a later alloca's block with it */
@@ -1195,7 +1167,7 @@ Value Lowering::stack_space(Expression e, Value size, FunctionBuilder &b)
                    "__builtin_alloca in a handler, by Microsoft's ABI");
             break;
         }
-    Value space = zeroed_allocation(size, b);
+    Value space = zeroed ? zeroed_allocation(size, b) : b.stack_allocate(size);
     keep_stack(b);
     return space;
 }
@@ -1232,6 +1204,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         if (result_in_memory)
             return *result_object;
         return b.integer(vir::Type::Ptr, 0);
+    case BuiltinId::ArmSve:
+        return sve_builtin(e, b, into);
     case BuiltinId::ArmCrc32:
         return arm_crc32(e, b);
     case BuiltinId::ArmHint:
@@ -1369,7 +1343,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return code.bits(id, operands[0], to);
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
-        if (count == 2)
+        if (count == 2 && !counts_zero_itself(e))
             return code.bits_or(id, operands[0], values[1], to);
         return code.bits(id, operands[0], to);
     case BuiltinId::Clz:
@@ -1381,20 +1355,6 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::Clrsb:
     case BuiltinId::Bswap:
     case BuiltinId::Bitreverse:
-    case BuiltinId::StdcBitCeil:
-    case BuiltinId::StdcBitFloor:
-    case BuiltinId::StdcBitWidth:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcCountZeros:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstTrailingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcHasSingleBit:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcTrailingZeros:
         return code.bits(id, operands[0], to);
     case BuiltinId::RotateLeft:
     case BuiltinId::StdcRotateLeft:
@@ -1507,7 +1467,28 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return none;
     }
     case BuiltinId::Alloca:
-        return stack_space(e, from_word(values[0], false, b), b);
+    case BuiltinId::AllocaUninitialized:
+        return stack_space(e, from_word(values[0], false, b), b,
+                           id == BuiltinId::Alloca);
+    /* the stack pointer is a multiple of 16 bytes: more (the alignment is
+       in bits) is rounded up in a block that much larger */
+    case BuiltinId::AllocaWithAlign:
+    case BuiltinId::AllocaWithAlignUninitialized: {
+        auto asked = constant(e.argument(1));
+        if (!asked)
+            break;
+        int64_t align = *asked / 8;
+        Value size = from_word(values[0], false, b);
+        bool zeroed = id == BuiltinId::AllocaWithAlign;
+        if (align <= 16)
+            return stack_space(e, size, b, zeroed);
+        size = b.binary(codegen::gen::Binary::Add, size,
+                        b.integer(vir::Type::I64, align - 16), false, false);
+        return code.alignment(
+            BuiltinId::AlignUp,
+            {.value = stack_space(e, size, b, zeroed), .scalar = Scalar::Ptr},
+            {.value = b.integer(vir::Type::I64, align), .scalar = Scalar::I64});
+    }
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

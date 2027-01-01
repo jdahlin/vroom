@@ -71,6 +71,19 @@ Template:
 
 ## Entries
 
+### 2026-12-31 Rust: a constant named as an argument has the value of another one
+- **Symptom**: with `const A: usize = 3; const B: usize = 5;` a `Size<B>` is a `Size<3>`, at every level: a wrong number, or
+  valid code refused with "expected `Me<4>`, found `Me<N>`".
+- **Reduced**: `src/test/rust/run/constants-as-arguments.rs`; found by rustc's own `consts/unnormalized-param-env.rs`.
+- **Root cause**: `Size<B>` is parsed as a type, and `constant_from` made an expression of its path in a local variable.
+  `constants_found`, which came the same day, keeps a constant's value by its expression's address: the next local variable
+  was at the same one, and got the value of the first.
+- **Why nothing caught it**: the front end is wrong before there is VIR; no test had two such constants of one type, and
+  `{ B }` and `B * 1` are expressions of the tree.
+- **Fix and test**: `Program::value_named` makes one expression in the pool for each path.  The test fails without it.
+- **Class**: a table by address, asked for what does not live as long as the table.
+- **Structure**: only what is in the unit's pool is a key; a node of the tree is never a local variable that others keep.
+
 ### 2026-12-31 A template's static data member is gone from the program, its initializer kept
 - **Symptom**: two units initialize `Facet<int>::id`, whose constructor is empty; the first does not use it otherwise.  The
   program crashed on x86-64 when the other unit used it; on arm64 it did not link.  `-O1` and up, ELF.
@@ -83,6 +96,48 @@ Template:
   and up.  `vlink` has one check for both processors (`vlink-opts`' `undefined-discarded-x86-64`).
 - **Class**: what is emitted together is decided apart.
 - **Structure**: a group is one record that lists its members, and what is unused is dropped a whole group at a time.
+
+### 2026-12-31 C rotates a value of an odd width by a negative count to the wrong place
+- **Symptom**: `__builtin_stdc_rotate_left(x, -1)` of an `unsigned _BitInt(37)` turned `x` left by 6, not right by 1.
+  Every width that is no power of two, every level and target, constants too; C++ was right.
+- **Reduced**: `test/vcc/stdc_rotate_bitint.c`; found by comparing C's rotations with clang's while giving them one text.
+- **Root cause**: the count was converted to an unsigned type before its remainder was taken, and 2^32 is no multiple of 37.
+- **Why nothing caught it**: negative counts were tested at 8, 16, 32, 64 and 128 bits only.
+- **Fix and test**: the remainder is taken of the count as it is (`body_rotate`).  The test fails without it.
+- **Class**: an identity of powers of two, used for every width.
+- **Structure**: none known.
+
+### 2026-12-31 An always_inline function's frame address is its own
+- **Symptom**: `__builtin_frame_address(0)` and `__builtin_return_address(0)` in an `always_inline` function gave that function's
+  frame and return address; clang inlines it, and both are the caller's.  Seen in C++ at `-O2` on x86-64; the inliner is every language's and target's.
+- **Reduced**: `test/cxx/run/always-inline-frame-address.cpp`; found by writing `__builtin_dwarf_cfa` as such a function.
+- **Root cause**: the inliner refused every function that asks for its frame, `always_inline` or not, and said nothing.  For another
+  function that is right (inlining it would change the answer), for this one it is what the program asked for.
+- **Why nothing caught it**: the tests of `always_inline` look at results that do not depend on whether the call is there.
+- **Fix and test**: `shape_of` lets both operations through for an `always_inline` function.  Without the fix `-O2` was seen to call it.
+- **Class**: an inlining that is a promise, treated as an optimization.
+- **Structure**: a call of an `always_inline` function that the inliner leaves is reported with its reason; open.
+
+### 2026-12-31 C folds a NaN's payload away
+- **Symptom**: `(float)__builtin_nan("0x123456789abcd")` folded to `7fc00000`; the conversion at run time and clang give `7fc91a2b`.
+  Every conversion between floating types that drops or adds bits, every level and target.
+- **Reduced**: `test/vcc/float_nan_folds.c`; found by comparing 1,300 folded conversions with clang's.
+- **Root cause**: `softfloat_truncate` answered every NaN with the default one.  The analysis kept a payload in binary128 beside it
+  for some paths, so that only a conversion to the narrower type lost it.
+- **Why nothing caught it**: tests ask whether a value is a NaN, not which.
+- **Fix and test**: `softfloat_truncate` keeps the bits that fit, and quiets.  The test fails without it.
+- **Class**: a constant folded by another rule than the instruction's.
+- **Structure**: one conversion for constants (`constant_number_convert` over `common::float_round`), which both front ends' arithmetic is.
+
+### 2026-12-31 C compares a half with an integer beyond its range as if it were finite
+- **Symptom**: `__builtin_islessgreater((_Float16)__builtin_inff(), 100000)` folded to 1; at run time, in C++ and in clang it is 0.
+- **Reduced**: `test/vcc/float_compare_folds.c`.
+- **Root cause**: C's folding compared the integer's exact value, not the value converted to the other operand's type
+  ([C23 6.3.1.8]), which is an infinity.
+- **Why nothing caught it**: the builtins' tests had two floating operands.
+- **Fix and test**: the operand is converted first (`common::float_of_integer`).  The test fails without it.
+- **Class**: a constant folded by another rule than the instruction's.
+- **Structure**: as for the entry above: `frontend::fold_float_compare` is one function for both front ends.
 
 ### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
 - **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.
@@ -3236,3 +3291,35 @@ Template:
 - **Fix and test**: the scan reads the moved records.  The test fails at `-O1` to `-O3` without it.
 - **Class**: a rewrite in place that reads what it has overwritten.
 - **Structure**: a rewrite of the records writes to a list of its own, and the old one stays readable.
+
+### 2026-12-31 `__builtin_clear_padding` leaves the unused bits of a `_BitInt` and of a three-lane vector (#1899)
+- **Symptom**: the bytes behind a `_BitInt(37)`'s value and behind the third lane of a
+  vector of three keep what was there; C and C++, every level and target.  Two equal
+  objects compare different by `memcmp`, as an atomic compare-exchange does.
+- **Reduced**: `struct S { _BitInt(37) b; char c; } s; memset(&s, 255, sizeof s);
+  __builtin_clear_padding(&s);`: byte 4 is 255, not 31.
+- **Root cause**: whatever was no class, array or bit-field was taken to use every bit of
+  its size.  x87's `long double` was the one exception known.
+- **Why nothing caught it**: the tests had padding between members only.
+- **Fix and test**: `object_bits_mark` (`c/builtins-pointer.cpp`) and `object_bits`
+  (`sema/lower/builtins.cpp`) mark a `_BitInt`'s width, a vector's lanes and
+  (C++) both halves of a `_Complex long double`;
+  `vcc/builtin_object_address.c`, `cxx/run/gnu-builtin-clear-padding.cpp`, both seen to
+  fail without it.
+- **Class**: new: a type's value bits taken from its size.
+- **Structure**: the type layout says which of its bits hold the value, beside its size.
+
+### 2026-12-31 C's `__builtin_dump_struct` passes wrong extra arguments, or crashes
+- **Symptom**: with five or more arguments behind the printing function the compiler
+  writes past an array of its own; with fewer, an argument with side effects is evaluated
+  once, where clang evaluates it at each call of the function.
+- **Reduced**: `__builtin_dump_struct(&s, show, n++, n++, n++, n++, n++);`
+- **Root cause**: a builtin's body was assumed to have at most six arguments, which holds
+  for the bodies in the table and not for the one text made for the struct.
+- **Why nothing caught it**: the test passed one extra argument, a constant.
+- **Fix and test**: `body_call_build` (`c/builtin-body.cpp`) keeps them in a growing list
+  and takes arguments that are evaluated wherever the text names them;
+  `vcc/builtin_dump_struct.c`, seen to fail without it.
+- **Class**: new: a fixed array indexed by a count the source gives.
+- **Structure**: `common/`'s arrays check their index; `std::array` with an index of the
+  source's is what a source check could refuse.

@@ -16,6 +16,8 @@ namespace rust
    false: it did not start, which is reported */
 bool start_macros(Unit &unit, const char *path, Module *root);
 void end_macros(Unit &unit);
+/* those of another process are started when a macro of theirs is called */
+void forget_macros(Unit &unit);
 
 /* a call at `call` of m, which is a program's: the tokens it becomes, without
    an End.  first: #[m(first)], before the item.  length: the call's, or 0: only

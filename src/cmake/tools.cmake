@@ -25,9 +25,6 @@ vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.
 set(vtest_dep "")
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
-if(NOT VCC_VBUILD) # (cmake/vbuild-vccrt.cmake)
-  list(FILTER vtest_suite_files EXCLUDE REGEX "suite-(cxx-boundary|vbuild-boundary|vbuild-modules)\\.cpp$")
-endif()
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp bin/vtest/intrinsic-table.cpp bin/vtest/arm-intrinsics.cpp

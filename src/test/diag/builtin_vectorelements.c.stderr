@@ -1,0 +1,7 @@
+builtin_vectorelements.c:3:9: error: argument to __builtin_vectorelements must be of vector type
+    3 |         return __builtin_vectorelements(x) + __builtin_vectorelements(int);
+      |                ^
+builtin_vectorelements.c:3:39: error: argument to __builtin_vectorelements must be of vector type
+    3 |         return __builtin_vectorelements(x) + __builtin_vectorelements(int);
+      |                                              ^
+2 errors generated.

@@ -82,13 +82,6 @@ bool ast_builder_psabi_wanted(Unit *unit, AstQualifiedType t)
            type_size(c, t) > 16;
 }
 
-void ast_builder_psabi_site(Unit *unit, PsabiSiteKind kind, uint32_t key,
-                            uint32_t location)
-{
-    Context *c = context_of(unit);
-    psabi_site_note(c, kind, key, location);
-}
-
 /* whether the same call (caller, location, type, result) is among the sites,
    each of which is looked at once */
 static bool psabi_call_noted(Context *c, uint32_t caller, uint32_t location,
@@ -105,6 +98,13 @@ static bool psabi_call_noted(Context *c, uint32_t caller, uint32_t location,
     c->psabi_calls_seen = c->psabi_sites;
     return c->psabi_calls.contains(
         {.caller = caller, .location = location, .type = t, .result = result});
+}
+
+void ast_builder_psabi_site(Unit *unit, PsabiSiteKind kind, uint32_t key,
+                            uint32_t location)
+{
+    Context *c = context_of(unit);
+    psabi_site_note(c, kind, key, location);
 }
 
 void ast_builder_psabi_call(Unit *unit, uint32_t caller, uint32_t callee,
@@ -231,13 +231,6 @@ AstQualifiedType ast_builder_type_array(Unit *unit, AstQualifiedType element,
     return type_array(c, element, count, 0);
 }
 
-AstQualifiedType ast_builder_type_vla(Unit *unit, AstQualifiedType element,
-                                      uint32_t size)
-{
-    Context *c = context_of(unit);
-    return type_vla(c, element, size);
-}
-
 AstQualifiedType ast_builder_type_function(Unit *unit, AstQualifiedType result,
                                            const AstQualifiedType *parameters,
                                            uint32_t count, bool variadic)
@@ -264,12 +257,6 @@ AstQualifiedType ast_builder_type_va_list_tag(Unit *unit)
 {
     Context *c = context_of(unit);
     return ast_qualified_type(c->types.tags[c->valist_tag].ty, 0);
-}
-
-uint64_t ast_builder_type_size(Unit *unit, AstQualifiedType t)
-{
-    Context *c = context_of(unit);
-    return type_size(c, t);
 }
 
 AstQualifiedType ast_builder_type_record(Unit *unit, const char *name,
@@ -305,29 +292,6 @@ void ast_builder_type_record_complete(
     }
     r->flags |= AstRecordFlagComplete;
     layout_record(c, r, aligned, packed);
-}
-
-void ast_builder_type_record_aligned(Unit *unit, AstQualifiedType record,
-                                     uint32_t alignment)
-{
-    unit->types.tags[type_at(unit, record)->aux].maxalign = alignment;
-}
-
-void ast_builder_type_record_in_memory(Unit *unit, AstQualifiedType record)
-{
-    unit->types.tags[type_at(unit, record)->aux].flags |=
-        AstRecordFlagCallsInMemory;
-}
-
-void ast_builder_type_record_no_data(Unit *unit, AstQualifiedType record)
-{
-    unit->types.tags[type_at(unit, record)->aux].flags |= AstRecordFlagNoData;
-}
-
-uint64_t ast_builder_type_record_bit_offset(Unit *unit, AstQualifiedType record,
-                                            uint32_t field)
-{
-    return unit->types.tags[type_at(unit, record)->aux].f[field].off;
 }
 
 void ast_builder_type_record_set_offset(Unit *unit, AstQualifiedType record,
@@ -412,14 +376,6 @@ void ast_builder_symbol_priority(Unit *unit, uint32_t s, uint32_t priority)
 {
     Context *c = context_of(unit);
     ast_builder_attributes(c, s)->prio = static_cast<uint16_t>(priority);
-}
-
-void ast_builder_symbol_cleanup(Unit *unit, uint32_t s, uint32_t function)
-{
-    Context *c = context_of(unit);
-    ast_builder_attributes(c, s)->cleanup = function;
-    ast_builder_exceptions_ready(c, true); /* (the builder's users are C++) */
-    c->syms[function].flags |= AstSymbolFlagReferenced | AstSymbolFlagUsed;
 }
 
 void ast_builder_symbol_keep(Unit *unit, uint32_t s)
@@ -513,12 +469,6 @@ void ast_builder_symbol_debug_type(Unit *unit, uint32_t s, AstQualifiedType t)
     Context *c = context_of(unit);
     if (c->describe_location && t) /* (-g) */
         ast_builder_attributes(c, s)->debug_type = t;
-}
-
-void ast_builder_type_record_debug_type(Unit *unit, AstQualifiedType record,
-                                        uint32_t field, AstQualifiedType t)
-{
-    unit->types.tags[type_at(unit, record)->aux].f[field].debug_type = t;
 }
 
 AstQualifiedType ast_builder_type_debug_enum(Unit *unit, const char *name,
@@ -934,12 +884,6 @@ bool ast_builder_symbol_is_defined(Unit *unit, uint32_t s)
     return unit->syms[s].definition.defined;
 }
 
-void ast_builder_symbol_define_as(Unit *unit, uint32_t s, uint32_t like)
-{
-    unit->syms[s].definition = unit->syms[like].definition;
-    unit->syms[s].flags |= AstSymbolFlagDefined;
-}
-
 void ast_builder_toplevel(Unit *unit, uint32_t s)
 {
     unit->toplevel[unit->ntoplevel++] = s;
@@ -960,16 +904,6 @@ void ast_builder_location_describer(
 bool ast_builder_debugging(Unit *unit)
 {
     return !!unit->describe_location;
-}
-
-uint32_t ast_builder_location(Unit *unit, uint32_t location)
-{
-    Context *c = context_of(unit);
-    uint32_t previous = c->builder_location;
-
-    if (c->describe_location)
-        c->builder_location = location;
-    return previous;
 }
 
 uint32_t ast_builder_node(Unit *unit, AstNodeKind op, AstQualifiedType t,
@@ -1068,13 +1002,6 @@ bool ast_builder_symbol_has_x86_feature(const Unit *unit, uint32_t symbol,
                                        static_cast<unsigned>(bit));
 }
 
-bool ast_builder_x86_features_within(const Unit *unit, uint32_t callee,
-                                     uint32_t caller)
-{
-    return x86_features_subset(x86_features_get(unit, callee),
-                               x86_features_get(unit, caller));
-}
-
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result)
 {
@@ -1083,127 +1010,6 @@ bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
         return false;
     builtin_atomic_shape(b, written, result);
     return true;
-}
-
-uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
-                                  AstQualifiedType t, const uint32_t *args,
-                                  uint32_t count)
-{
-    Context *c = context_of(unit);
-    const Builtin *b = ast_builder_builtin(name, length);
-    if (!b)
-        return 0;
-    /* a builtin with a C body: the body's tree */
-    if (b->body) {
-        const struct BodyBinding *k = builtin_body_find(c, b);
-
-        if (k)
-            return builtin_body_apply(c, k, b, args, count, 0);
-    }
-    /* an __atomic_*, __sync_* or __c11_atomic_* call: the conversions of
-       the parsed call, then its node (the C++ front end has checked the
-       arguments) */
-    if (builtin_is_atomic(b)) {
-        IdList atomic;
-        id_list_init(c, &atomic);
-        for (auto arg : common::vspan(args, count))
-            id_list_append(&atomic, arg);
-        return builtin_atomic_apply(c, b, &atomic, 0);
-    }
-    /* the lock-free queries: constants where the size decides, else the
-       runtime call */
-    if (b->id == BuiltinId::AtomicLockFree) {
-        IdList query;
-        id_list_init(c, &query);
-        for (auto arg : common::vspan(args, count))
-            id_list_append(&query, arg);
-        return builtin_atomic_lock_free_apply(c, b, &query, 0);
-    }
-    /* the typed overflow builtins (__builtin_sadd_overflow, ...): the
-       operands converted to the parameters' types, as the parsed call does
-       (the C++ front end has checked the arguments' types) */
-    if ((b->id == BuiltinId::AddOverflow || b->id == BuiltinId::SubOverflow ||
-         b->id == BuiltinId::MulOverflow) &&
-        b->sig[1] != '.' && count == 3) {
-        const Ctype *f = type_at(c, builtin_type(c, b));
-        IdList typed;
-        id_list_init(c, &typed);
-        for (uint32_t i = 0; i < count; i++) {
-            uint32_t a = args[i];
-            if (i < 2)
-                a = conversion_apply(c, a, c->types.params[f->aux + i]);
-            id_list_append(&typed, a);
-        }
-        return builtin_node_new(c, b->id, t, 0, &typed);
-    }
-    /* the parser's tree of conditionals, as for C */
-    if (b->id == BuiltinId::Fpclassify && count == 6)
-        return fpclassify_build(c, args, 0);
-    /* the generic bit counts: the operand's precision, lowered from the
-       nodes as for C (the C++ front end has checked the arguments) */
-    if ((b->id == BuiltinId::Clzg || b->id == BuiltinId::Ctzg ||
-         b->id == BuiltinId::Popcountg) &&
-        count >= 1 && count <= 2) {
-        uint32_t fallback = 0;
-        if (count == 2)
-            fallback =
-                conversion_apply(c, args[1], type_basic(AstTypeKind::Int));
-        return builtin_bit_count_lower(c, b->id, conversion_decay(c, args[0]),
-                                       fallback, 0);
-    }
-    if (b->id == BuiltinId::CpuSupports || b->id == BuiltinId::CpuIs ||
-        b->id == BuiltinId::CpuInit) {
-        IdList queried;
-        id_list_init(c, &queried);
-        for (auto arg : common::vspan(args, count))
-            id_list_append(&queried, conversion_decay(c, arg));
-        return builtin_x86_cpu_build(c, b, &queried, 0);
-    }
-    /* the x86 vector builtins expanded into lanes, as the parsed call does:
-       the arguments converted to the signature's types first */
-    if (b->id == BuiltinId::X86Simd || b->id == BuiltinId::X86Instruction ||
-        b->id == BuiltinId::X86Stencil || b->id == BuiltinId::X86Pcmpstr) {
-        const Ctype *f = type_at(c, builtin_type(c, b));
-        IdList typed;
-        id_list_init(c, &typed);
-        for (uint32_t i = 0; i < count; i++) {
-            uint32_t a = args[i];
-            if (i < f->n)
-                a = conversion_apply(c, a, c->types.params[f->aux + i]);
-            id_list_append(&typed, a);
-        }
-        if (b->id == BuiltinId::X86Instruction)
-            return builtin_x86_instruction_build(c, b, &typed, t, 0);
-        if (b->id == BuiltinId::X86Stencil)
-            return builtin_x86_stencil_build(c, b, &typed, t, 0);
-        if (b->id == BuiltinId::X86Pcmpstr)
-            return builtin_x86_pcmpstr_build(c, b, &typed, t, 0);
-        return builtin_x86_simd_build(c, b, &typed, t, 0);
-    }
-    if (b->id == BuiltinId::Isfpclass && count == 2)
-        return builtin_isfpclass_build(c, b, args, 0);
-    IdList list;
-    id_list_init(c, &list);
-    for (auto arg : common::vspan(args, count))
-        id_list_append(&list, arg);
-    /* (nan of a string folding does not know: the library's, as C's) */
-    if ((b->id == BuiltinId::Nan || b->id == BuiltinId::Nanf ||
-         b->id == BuiltinId::Nans) &&
-        count == 1) {
-        uint32_t n = builtin_node_new(c, b->id, t, 0, &list);
-        Value cv{};
-        if (eval(c, n, &cv) &&
-            (cv.kind == ValueKind::Integer || cv.kind == ValueKind::Float))
-            return n;
-        return builtin_library_call_build(c, b, builtin_type(c, b), t, &list,
-                                          0);
-    }
-    return builtin_node_new(c, b->id, t, 0, &list);
-}
-
-int ast_builder_x86_header_params(const char *name, size_t length)
-{
-    return x86_header_body_params(name, length);
 }
 
 uint32_t library_call_build(Context *c, const char *name,
@@ -1240,13 +1046,6 @@ uint32_t library_call_build(Context *c, const char *name,
     return call;
 }
 
-uint32_t ast_builder_x86_generic(Unit *unit, const char *name,
-                                 const uint32_t *values, uint32_t n)
-{
-    Context *c = context_of(unit);
-    return lane_generic_build(c, name, values, n, 0);
-}
-
 /* the node an operand stands for: a constant itself, a value by a local of
    its type (nothing reads the value, only its type and which are constants) */
 static uint32_t ast_builder_operand_node(Context *c,
@@ -1266,12 +1065,22 @@ uint32_t ast_builder_x86_operands_call(Unit *unit, const char *name,
                                        uint32_t count)
 {
     Context *c = context_of(unit);
-    std::array<uint32_t, 32> nodes = {};
-    if (count > nodes.size())
+    const Builtin *b = ast_builder_builtin(name, length);
+    if (!b ||
+        (b->id != BuiltinId::X86Instruction && b->id != BuiltinId::X86Stencil))
         return 0;
-    for (uint32_t i = 0; i < count; i++)
-        nodes[i] = ast_builder_operand_node(c, operands[i]);
-    return ast_builder_builtin_call(c, name, length, t, nodes.data(), count);
+    const Ctype *f = type_at(c, builtin_type(c, b));
+    IdList typed;
+    id_list_init(c, &typed);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t a = ast_builder_operand_node(c, operands[i]);
+        if (i < f->n)
+            a = conversion_apply(c, a, c->types.params[f->aux + i]);
+        id_list_append(&typed, a);
+    }
+    if (b->id == BuiltinId::X86Instruction)
+        return builtin_x86_instruction_build(c, b, &typed, t, 0);
+    return builtin_x86_stencil_build(c, b, &typed, t, 0);
 }
 
 uint32_t ast_builder_x86_generic_operands(Unit *unit, const char *name,
@@ -1284,7 +1093,7 @@ uint32_t ast_builder_x86_generic_operands(Unit *unit, const char *name,
         return 0;
     for (uint32_t i = 0; i < count; i++)
         nodes[i] = ast_builder_operand_node(c, operands[i]);
-    return ast_builder_x86_generic(c, name, nodes.data(), count);
+    return lane_generic_build(c, name, nodes.data(), count, 0);
 }
 
 uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value)
@@ -1326,33 +1135,6 @@ uint32_t ast_builder_string_data(Unit *unit, const void *bytes, uint32_t count,
     if (added)
         c->strs[c->nstr++] = made;
     return i;
-}
-
-uint32_t ast_builder_string(Unit *unit, AstQualifiedType element,
-                            const void *bytes, uint32_t count, uint8_t size,
-                            uint8_t kind)
-{
-    Context *c = context_of(unit);
-    uint32_t i = ast_builder_string_data(c, bytes, count, size, kind);
-    uint32_t r =
-        node_new(c, AstNodeKind::String, type_array(c, element, count, 0), 0);
-    c->nodes[r].a = i;
-    c->nodes[r].flags = AstNodeFlagLvalue;
-    return r;
-}
-
-uint32_t ast_builder_string_index(const Unit *unit, uint32_t node)
-{
-    return unit->nodes[node].a;
-}
-
-bool ast_builder_integer_value(Unit *unit, uint32_t node, uint64_t *value)
-{
-    Value v{};
-    if (!eval(unit, node, &v) || v.kind != ValueKind::Integer)
-        return false;
-    *value = static_cast<uint64_t>(v.i);
-    return true;
 }
 
 uint32_t ast_builder_label(Unit *unit, const char *name, size_t length)
@@ -1432,15 +1214,6 @@ void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl)
 {
     unit->tlasm[unit->ntlasm++] =
         ast_builder_asm(unit, tmpl, false, false, false, {}, 0, 0, {}, 0);
-}
-
-uint32_t ast_builder_end_catch_function(Unit *unit)
-{
-    Context *c = context_of(unit);
-    if (!c->eh_end_catch_sym)
-        c->eh_end_catch_sym =
-            ast_builder_runtime_function(c, "__cxa_end_catch", true);
-    return c->eh_end_catch_sym;
 }
 
 bool ast_builder_exceptions_enabled(Unit *unit)

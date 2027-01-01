@@ -74,8 +74,8 @@ Value BigIntegerLowering::leading_zeros(Value x, uint32_t count)
     for (WordLoop i(b, count); i.next();) {
         Value held = load(i.at(x));
         Value own =
-            code.bits(BuiltinId::StdcLeadingZeros,
-                      {.value = held, .scalar = Scalar::U64}, Scalar::I32);
+            code.bits(BuiltinId::Clzg, {.value = held, .scalar = Scalar::U64},
+                      Scalar::I32);
         /* (of a word of zeros, those below it too) */
         Value below = apply(Binary::Add, load(zeros), word(64));
         store(zeros, b.select(b.compare(Compare::Ne, held, word(0), false),
@@ -91,24 +91,13 @@ Value BigIntegerLowering::trailing_zeros(Value x, uint32_t count)
     for (WordLoop i(b, count, WordLoop::Order::Down); i.next();) {
         Value held = load(i.at(x));
         Value own =
-            code.bits(BuiltinId::StdcTrailingZeros,
-                      {.value = held, .scalar = Scalar::U64}, Scalar::I32);
+            code.bits(BuiltinId::Ctzg, {.value = held, .scalar = Scalar::U64},
+                      Scalar::I32);
         Value above = apply(Binary::Add, load(zeros), word(64));
         store(zeros, b.select(b.compare(Compare::Ne, held, word(0), false),
                               b.convert(own, Scalar::I32, Scalar::I64), above));
     }
     return load(zeros);
-}
-
-void BigIntegerLowering::one_bit(Value out, Value n, Value present,
-                                 uint32_t count)
-{
-    Value which = apply(Binary::Shr, n, word(6));
-    Value bit = apply(Binary::Shl, present, apply(Binary::And, n, word(63)));
-    for (WordLoop i(b, count); i.next();)
-        store(i.at(out),
-              b.select(b.compare(Compare::Eq, i.index(), which, false), bit,
-                       word(0)));
 }
 
 /* the words in the opposite order, each one's bytes or bits too, then down
@@ -304,67 +293,21 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
                         "lowering this builtin of a signed _BitInt");
         return b.integer(vir::Type::I32, 0);
     }
-    /* ~x, of what the ones are asked: with the width's bits alone */
-    Value inverse = words(count);
-    bool of_zeros = id == BuiltinId::StdcLeadingOnes ||
-                    id == BuiltinId::StdcTrailingOnes ||
-                    id == BuiltinId::StdcFirstLeadingZero ||
-                    id == BuiltinId::StdcFirstTrailingZero ||
-                    id == BuiltinId::StdcCountZeros;
-    if (of_zeros) {
-        complement(inverse, x.at, count);
-        extend(types[0], inverse);
-        x.at = inverse;
-    }
     Value padding = word(uint64_t{count} * 64 - width);
     Value number_made;
     switch (id) {
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcCountZeros:
         number_made = population(x.at, count);
         break;
-    case BuiltinId::StdcHasSingleBit:
-        number_made = test(Compare::Eq, population(x.at, count), word(1));
-        break;
     case BuiltinId::Clzg:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcBitWidth:
         number_made = apply(Binary::Sub, leading_zeros(x.at, count), padding);
         break;
-    case BuiltinId::Ctzg:
-    case BuiltinId::StdcTrailingZeros:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcFirstTrailingOne: {
+    case BuiltinId::Ctzg: {
         Value zeros = trailing_zeros(x.at, count);
         number_made =
             b.select(b.compare(Compare::Gt, zeros, word(width), false),
                      word(width), zeros);
         break;
-    }
-    case BuiltinId::StdcBitFloor: {
-        Value length = apply(Binary::Sub, word(uint64_t{count} * 64),
-                             leading_zeros(x.at, count));
-        one_bit(out, apply(Binary::Sub, length, word(1)), nonzero(length),
-                count);
-        return out;
-    }
-    /* 2**(the length of x - 1), of 0 as of 1; past the width, 0 */
-    case BuiltinId::StdcBitCeil: {
-        Value less = words(count);
-        Value one = words(count);
-        widen(one, count, {.at = cell(1), .count = 1, .is_signed = false});
-        Value borrow = sum(less, x.at, one, count, true);
-        Value length = apply(Binary::Sub, word(uint64_t{count} * 64),
-                             leading_zeros(less, count));
-        length = b.select(b.convert(borrow, Scalar::U64, Scalar::U32), word(0),
-                          length);
-        one_bit(out, length, test(Compare::Lt, length, word(width)), count);
-        return out;
     }
     case BuiltinId::Bswapg:
     case BuiltinId::Bitreverseg:
@@ -427,28 +370,12 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
                         "lowering this builtin of a _BitInt this wide");
         return b.integer(vir::Type::I32, 0);
     }
-    /* the counts' own ends */
-    Value end = b.compare(Compare::Eq, number_made, word(width), false);
-    switch (id) {
-    case BuiltinId::Clzg:
-    case BuiltinId::Ctzg:
-        if (given == 2)
-            number_made = b.select(end, load(number(values[1], types[1]).at),
-                                   number_made);
-        break;
-    case BuiltinId::StdcBitWidth:
-        number_made = apply(Binary::Sub, word(width), number_made);
-        break;
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcFirstTrailingOne:
+    /* (of none, what the caller asks for) */
+    if ((id == BuiltinId::Clzg || id == BuiltinId::Ctzg) && given == 2 &&
+        !lowering.counts_zero_itself(call))
         number_made =
-            b.select(end, word(0), apply(Binary::Add, number_made, word(1)));
-        break;
-    default:
-        break;
-    }
+            b.select(b.compare(Compare::Eq, number_made, word(width), false),
+                     load(number(values[1], types[1]).at), number_made);
     return b.convert(number_made, Scalar::U64,
                      *lowering.scalar_of(call.type()));
 }

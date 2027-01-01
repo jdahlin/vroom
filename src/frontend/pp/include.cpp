@@ -1037,6 +1037,16 @@ void module_text_enter(pp::Context *p, const char *path, const char *text,
     p->contexts[p->context_depth - 1].barrier = 1;
 }
 
+void builtin_text_enter(pp::Context *p, const char *text, size_t length)
+{
+    pp::module_text_enter(p, "<builtins>", text, length);
+    pp::FileEntry &file =
+        p->files[p->contexts[p->context_depth - 1].file_index];
+    file.is_system = 1;
+    file.spelled_path = {}; /* (no dependency) */
+    file.included_from = 0;
+}
+
 void module_text_leave(pp::Context *p)
 {
     pp::PpContext *c = &p->contexts[p->context_depth - 1];

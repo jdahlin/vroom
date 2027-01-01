@@ -7,6 +7,7 @@
 
 #include "rustc-options.h"
 #include "target-triple.h"
+#include <optional>
 
 namespace command::rustc
 {
@@ -145,6 +146,9 @@ static void crate_finish(Reading &reading)
     if (apart.empty() && !reading.metadata_hash.empty())
         apart = storage.text_join({"_", reading.metadata_hash});
     crate.id = name_of(storage.text_join({crate.name, apart}), storage);
+    if (!reading.incremental.empty())
+        reading.rust.crates_image =
+            storage.text_join({reading.incremental, "/", crate.id, ".crates"});
     crate.source = reading.source;
     crate.directory = reading.invocation.directory;
     crate.edition = reading.rust.edition;
@@ -222,25 +226,39 @@ static void outputs_finish(Reading &reading)
     }
 }
 
+/* what the crate is made as: a library for other languages is not made, which is
+   no reason to refuse its rlib, nor to check it */
 static void type_finish(Reading &reading)
 {
+    using vroom::RustCrate;
+    std::optional<CrateType> made;
+    bool is_foreign = false;
     for (const CrateType type : reading.rustc.types) {
         if (type == CrateType::DynamicLibrary ||
             type == CrateType::StaticLibrary)
-            reading.report(Severity::Error, "crate-type",
-                           {"libraries for other languages are not supported "
-                            "yet: --crate-type=dylib, cdylib and staticlib"});
-        else if (type != reading.rustc.types[0])
+            is_foreign = true;
+        else if (made.value_or(type) != type)
             reading.report(Severity::Error, "crate-type",
                            {"one crate type at a time is supported"});
+        else
+            made = type;
     }
-    reading.rust.crate = vroom::RustCrate::Program;
-    if (reading.rustc.types.empty())
-        return;
-    if (reading.rustc.types[0] == CrateType::Library)
-        reading.rust.crate = vroom::RustCrate::Library;
-    else if (reading.rustc.types[0] == CrateType::ProceduralMacros)
-        reading.rust.crate = vroom::RustCrate::ProceduralMacros;
+    const bool is_linked = !reading.emits || reading.program.is_on;
+    if (is_foreign && is_linked && made)
+        reading.report(Severity::Warning, "crate-type",
+                       {"libraries for other languages are not supported yet: "
+                        "only the crate's other type is made"});
+    else if (is_foreign && is_linked)
+        reading.report(Severity::Error, "crate-type",
+                       {"libraries for other languages are not supported yet: "
+                        "--crate-type=dylib, cdylib and staticlib"});
+    if (is_foreign && !made)
+        made = CrateType::Library;
+    reading.rust.crate = RustCrate::Program;
+    if (made == CrateType::Library)
+        reading.rust.crate = RustCrate::Library;
+    else if (made == CrateType::ProceduralMacros)
+        reading.rust.crate = RustCrate::ProceduralMacros;
 }
 
 /* cargo says where it is: beside the rustc whose library a project is for */

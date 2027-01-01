@@ -171,6 +171,7 @@ class Checker
     void require_field(Location at, const char *code, const Variant &v,
                        const FieldSyntax &field);
     bool takes_unstable = false, passed_over = false;
+    bool passes_own = false; /* not a number's own methods */
     /* null: a constant is */
     const Type *checked_instance() const
     {
@@ -378,6 +379,7 @@ class Checker
     void check_literal(const Expression &e);
     Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
+    bool may_compare_others(const Expression &e, Type *left);
     Type *compared_with(const Expression &e, Type *left);
     void compare(Expression *e);
     Type *check_binary(Expression *e);
@@ -495,6 +497,7 @@ class Checker
     bool fits_delegated(Type *callee, Type *receiver);
     /* the name of the function whose arguments are checked */
     Location called_at;
+    void check_assembly_constants(const Expression &e);
     void check_arguments(Expression *e, List<Type *> parameters, uint32_t first,
                          bool is_variadic, List<Type *> hints = {});
 
@@ -612,6 +615,14 @@ class Checker
     OwnedArray<OpenCast> open_casts;
     /* the comparisons whose left operand's type is not known yet */
     OwnedArray<Expression *> open_comparisons;
+    struct OpenOperator {
+        Expression *of = nullptr;
+        Type *result = nullptr;
+    };
+    OwnedArray<OpenOperator> open_operators;
+    bool is_asked_of_impl(Type *t) const;
+    void settle_operator(const OpenOperator &one);
+    bool settle_operators(bool is_last);
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
     OwnedArray<Program::WrittenAlias> written_aliases;

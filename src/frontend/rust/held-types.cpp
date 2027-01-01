@@ -280,7 +280,8 @@ void find_held(Program &program, const Flow &flow, const Type *closure,
 {
     if (!closure || !closure->is_coroutine())
         return;
-    Expression &e = *closure->closure->expression;
+    ExpressionMore &e =
+        closure->closure->expression->add_more(program.unit.pool);
     e.held = {};
     if (!flow.stops.empty())
         e.held = HeldTypes(program, flow, closure).run();

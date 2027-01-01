@@ -271,6 +271,11 @@ static void vary(Unit &unit, Adt &a)
         a.variances[lifetimes] = Covariant;
     if (is_lang(unit, a, "unsafe_cell") && a.generics.count)
         a.variances[lifetimes] = Invariant;
+    /* (around an UnsafeCell, but only a NonNull is given out) */
+    if (is_lang(unit, a, "covariant_unsafe_cell") && a.generics.count) {
+        a.variances[lifetimes] = Covariant;
+        return;
+    }
     VarianceWalk walk(unit, a.generics, a.variances);
     for (const Variant &v : a.variants)
         for (const FieldSyntax &f : v.fields)

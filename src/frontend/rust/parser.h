@@ -257,6 +257,8 @@ struct UnreadBody {
     uint32_t expansions = 0;
     uint32_t depth = 0;
     bool allows_overflow = false;
+    BodyPlace place;
+    bool has_items = false; /* a late one's (late-bodies.cpp) */
 };
 
 struct Delegation;
@@ -265,6 +267,35 @@ struct GlobDelegation;
 void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
 /* late-bodies.cpp */
 bool is_read_late(Unit &unit, const UnreadBody &body);
+const UnreadBody *kept_body(Unit &unit, const UnreadBody &body);
+
+/* while it is there, the unit's lists of items are only of those that a late
+   body has: they are in their modules once they are collected, and who goes
+   through the unit's goes on where it was */
+class LateItems
+{
+  public:
+    explicit LateItems(Unit &of);
+    ~LateItems();
+    LateItems(const LateItems &) = delete;
+    LateItems &operator=(const LateItems &) = delete;
+
+  private:
+    void swap();
+
+    Unit &unit;
+    OwnedArray<Function *> functions;
+    OwnedArray<Adt *> adts;
+    OwnedArray<Constant *> constants;
+    OwnedArray<Impl *> impls, refusals, typed_impls;
+    OwnedArray<Trait *> traits;
+    OwnedArray<Alias *> aliases;
+    OwnedArray<Module *> modules;
+    OwnedArray<Import *> imports;
+    OwnedArray<UseTree> use_trees;
+    OwnedArray<const Import *> refused_imports;
+    Unit::Named named;
+};
 
 class Parser
 {
@@ -443,6 +474,7 @@ class Parser
     void value_of(Constant *c);
     bool is_for_later();
     bool calls_later_macro();
+    bool writes_later_macro(const MacroRules &m, uint32_t level);
     List<Token> tokens_between(uint32_t first, uint32_t last) const
     {
         return {.items = tokens.items + first, .count = last - first};
@@ -450,6 +482,8 @@ class Parser
     bool has_later_member();
     bool has_later_derive();
     bool is_later_derive();
+    void derived_helpers(OwnedArray<Name> &out);
+    bool is_later_attribute(const OwnedArray<Name> &helpers_here);
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
@@ -813,6 +847,7 @@ class Parser
     /* what is read is written for a #[derive(...)] */
     bool is_deriving = false;
     uint32_t expansions = 0;
+    BodyPlace body_place; /* of the body that is read */
     /* the body being read is a function's of core: Block::refused */
     /* a pattern_type! that is never 0 was read */
     bool has_nonzero = false;

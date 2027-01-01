@@ -150,6 +150,33 @@ bool Unit::is_readable(const char *path) const
            port::path_access(joined.data(), port::ACCESS_READ) == 0;
 }
 
+void SourceText::note_file(const char *at)
+{
+    port::FileStat st{};
+    if (port::path_stat(at, &st))
+        return;
+    device = st.st_dev;
+    file = st.st_ino;
+    size = st.st_size;
+    modified = st.st_mtim;
+}
+
+bool SourceText::is_as_noted(const char *directory) const
+{
+    if (!file)
+        return true;
+    if (!directory)
+        directory = ".";
+    std::array<char, 4096> joined{};
+    SourceText now;
+    if (!port::vpath_join(directory, path, joined.data(), joined.size()))
+        return false;
+    now.note_file(joined.data());
+    return now.device == device && now.file == file && now.size == size &&
+           now.modified.tv_sec == modified.tv_sec &&
+           now.modified.tv_nsec == modified.tv_nsec;
+}
+
 bool Unit::load(const char *path, uint32_t &source, bool is_raw)
 {
     std::array<char, 4096> joined{};
@@ -176,22 +203,21 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
         length = to;
     }
     source = add_source(path, kept, length);
-    port::FileStat st{};
-    if (!port::path_stat(joined.data(), &st)) {
-        sources[source].device = st.st_dev;
-        sources[source].file = st.st_ino;
-        sources[source].size = st.st_size;
-        sources[source].modified = st.st_mtim;
-    }
+    sources[source].note_file(joined.data());
     return true;
 }
 
 const SourceText *Unit::place_of_source(Location at) const
 {
-    size_t of = sources.size() - 1;
-    while (of && sources[of].base > at.at)
-        of--;
-    return &sources[of];
+    size_t first = 0, last = sources.size();
+    while (last - first > 1) {
+        const size_t middle = first + (last - first) / 2;
+        if (sources[middle].base > at.at)
+            last = middle;
+        else
+            first = middle;
+    }
+    return &sources[first];
 }
 
 Place Unit::place_of(Location at)
@@ -217,6 +243,17 @@ Place Unit::place_of(Location at)
         if ((source.text[i] & 0xc0) != 0x80)
             place.column++;
     return place;
+}
+
+bool file_mapped(const char *directory, const char *path,
+                 port::FileMapping &file)
+{
+    if (!directory)
+        directory = ".";
+    std::array<char, 4096> joined{};
+    port::FileStat st{};
+    return port::vpath_join(directory, path, joined.data(), joined.size()) &&
+           port::file_map(joined.data(), &file, &st);
 }
 
 std::string_view Unit::text_at(const Token &token) const
@@ -429,31 +466,43 @@ void Unit::unsupported(Location at, const char *what)
     error(at, nullptr, "%s is not supported yet", what);
 }
 
-uint64_t Unit::block_number(const Module &block)
+/* the files and the offsets in them of the text and the calls that it is of */
+uint64_t Unit::number_of_place(uint64_t number, Location at) const
+{
+    while (true) {
+        const SourceText &of = *place_of_source(at);
+        const std::string_view path = of.path;
+        number = common::hash_combine(
+            number, common::digest_xxh3(path.data(), path.size()));
+        number = common::hash_combine(number, at.at - of.base);
+        if (!at.expansion)
+            return number;
+        at = expansions[at.expansion].call;
+    }
+}
+
+BodyPlace Unit::place_body(const BodyPlace &outer, Location at)
+{
+    BodyPlace made{.inside = common::hash_combine(outer.inside, at.at)};
+    for (Location of = at; of.expansion;) {
+        of = expansions[of.expansion].call;
+        made.inside = common::hash_combine(made.inside, of.at);
+    }
+    const uint32_t before = bodies_at[made.inside]++;
+    made.inside = common::hash_combine(made.inside, before);
+    if (at.expansion || before || outer.number)
+        made.number =
+            common::hash_combine(number_of_place(outer.number, at), before);
+    return made;
+}
+
+uint64_t Unit::block_number(const Module &block, const BodyPlace &in)
 {
     /* (the crate's name is that of another compilation: a part of one) */
     if (!block.in_core && !block.root()->name)
         return ++blocks_numbered;
-    uint64_t number = 0;
-    Location at = block.at;
-    while (true) {
-        const SourceText *of = nullptr;
-        for (const SourceText &source : sources)
-            if (at.at >= source.base && at.at - source.base <= source.length)
-                of = &source;
-        uint32_t base = 0;
-        if (of) {
-            base = of->base;
-            const std::string_view path = of->path;
-            number = common::hash_combine(
-                number, common::digest_xxh3(path.data(), path.size()));
-        }
-        number = common::hash_combine(number, at.at - base);
-        if (!at.expansion)
-            break;
-        at = expansions[at.expansion].call;
-    }
-    /* (a macro may write one of its arguments twice) */
+    uint64_t number = number_of_place(in.number, block.at);
+    /* (a macro may write one of its arguments twice in a body) */
     while (!number || !library_blocks.insert(number).second)
         number++;
     return number;

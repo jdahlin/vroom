@@ -727,6 +727,12 @@ void Program::predicate_bounds(GenericScope &of, Type *self,
 void Program::bounds_about(Type *self, const Trait &trait,
                            OwnedArray<Bound *> &out)
 {
+    /* (what `where I::IntoIter: Iterator<Item = u8>` says goes before the
+       Item that IntoIterator gives its IntoIter) */
+    const bool is_projected =
+        self->is(Type::Kind::Parameter) && self->parameter->from;
+    for (GenericScope *s = scope; s && is_projected; s = s->also)
+        predicate_bounds(*s, self, trait, out);
     if (self->is(Type::Kind::Parameter)) {
         const TypeParameter &p = *self->parameter;
         if (p.is_self && scope)
@@ -741,7 +747,7 @@ void Program::bounds_about(Type *self, const Trait &trait,
         collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
                        trait, out);
     }
-    for (GenericScope *s = scope; s; s = s->also)
+    for (GenericScope *s = scope; s && !is_projected; s = s->also)
         predicate_bounds(*s, self, trait, out);
 }
 
@@ -1607,9 +1613,31 @@ bool Program::may_be_header(const Impl &i, const TraitRef &wanted)
     return true;
 }
 
+/* whether an impl or a bound is it: <A as B>::C in one, of an A that is not
+   known yet, is no error of the function that asks */
+class Trying
+{
+  public:
+    explicit Trying(Unit &of) : unit(of), hushed(of.hushed)
+    {
+    }
+    ~Trying()
+    {
+        if (!unit.quiet)
+            unit.hushed = hushed;
+    }
+    Trying(const Trying &) = delete;
+    Trying &operator=(const Trying &) = delete;
+
+  private:
+    Unit &unit;
+    uint32_t hushed;
+};
+
 bool Program::match_impl(Impl &i, const TraitRef &wanted,
                          List<Type *> &arguments)
 {
+    const Trying now(unit);
     /* an impl of bounds on itself would be asked without end */
     constexpr uint32_t usual = 100, deepest_ever = 400, most = 1u << 16;
     const uint32_t deepest =
@@ -2116,12 +2144,19 @@ Match Program::search_among(const TraitRef &wanted, bool commits,
     Impl *only = nullptr;
     OwnedArray<MatchedImpl> others;
     List<TypeTable::Found> found;
-    uint32_t last_order = std::numeric_limits<uint32_t>::max();
-    if (checker && checker->crate())
-        last_order = checker->crate()->order;
-    for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
-        /* (what is not known in a crate, one that uses it does not decide) */
-        if (is_open && i->module->root()->order > last_order)
+    const Module *own_crate = nullptr;
+    if (checker)
+        own_crate = checker->crate();
+    const uint64_t head = head_of(*self);
+    const List<ImplEntry> all = impls_of(*wanted.trait);
+    for (uint32_t n = all.count; n-- > 0;) {
+        if (!may_be_for_head(all.items[n], head))
+            continue;
+        Impl *const i = all.items[n].impl;
+        /* (what is not known in a crate, one that it does not load does not
+           decide) */
+        if (is_open && own_crate &&
+            !Unit::knows_crate(*own_crate, *i->module->root()))
             continue;
         size_t mark = types.mark();
         List<Type *> arguments;
@@ -2606,6 +2641,7 @@ bool Program::constant_is(const TraitRef &of, const Constant &c,
 bool Program::bound_holds(const Path &bound, Type *of, const Environment &in,
                           Unmet &missing)
 {
+    const Trying now(unit);
     TraitRef wanted = convert_trait(bound, of, in, false);
     if (!wanted)
         return true;

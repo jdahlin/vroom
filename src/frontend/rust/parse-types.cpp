@@ -659,7 +659,7 @@ List<Token> Parser::tokens_read(uint32_t from, size_t calls)
     const List<Token> whole{.items = tokens.items + from,
                             .count = position - from};
     if (calls == calls_read.size())
-        return whole;
+        return unit.kept(whole);
     OwnedArray<Token> all;
     OwnedArray<List<Token>> parts;
     parts.push_back(whole);
@@ -694,7 +694,7 @@ Expression *Parser::expression_with_tokens(bool is_operand)
         e = expression();
     no_impl_in = was_in;
     is_nested_impl = was_nested;
-    e->written = tokens_read(from, calls);
+    e->add_more(unit.pool).written = tokens_read(from, calls);
     if (!--constants_read)
         calls_read.clear();
     return e;

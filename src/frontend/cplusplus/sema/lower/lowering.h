@@ -266,6 +266,16 @@ class Lowering
                        size_t &size) const;
     codegen::gen::Value arm_crc32(Expression e,
                                   codegen::gen::FunctionBuilder &b);
+    /* scalable-vectors.cpp: the objects of Arm's SVE types */
+    void copy_scalable(Type type, codegen::gen::Value to,
+                       codegen::gen::Value from,
+                       codegen::gen::FunctionBuilder &b);
+    static bool names_variable(Expression e);
+    codegen::gen::Value scalable_operand(Expression e, bool unchanged,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value sve_builtin(Expression e,
+                                    codegen::gen::FunctionBuilder &b,
+                                    Optional<codegen::gen::Value> into);
     codegen::gen::Value arm_builtin(Expression e,
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value cpu_builtin(Expression e,
@@ -387,9 +397,6 @@ class Lowering
        constructor */
     bool structor_returns_object(bool destructor) const;
     bool returns_object(Function f) const;
-    /* true, and refused, where the ABI is Microsoft's: what is lowered as
-       the Itanium ABI says alone */
-    bool itanium_alone(Location at, const char *subclause, const char *what);
     /* a definition's or thunk's incoming pieces, all groups', appended */
     static void incoming_pieces(const AbiSignature &abi,
                                 OwnedArray<codegen::gen::Value> &out,
@@ -1019,6 +1026,7 @@ class Lowering
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value os_log(Expression e, codegen::gen::FunctionBuilder &b);
+    bool counts_zero_itself(Expression e);
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);
@@ -1286,7 +1294,8 @@ class Lowering
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value stack_space(Expression e, codegen::gen::Value size,
-                                    codegen::gen::FunctionBuilder &b);
+                                    codegen::gen::FunctionBuilder &b,
+                                    bool zeroed = true);
     codegen::gen::Value microsoft_list_start(Expression e,
                                              codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>

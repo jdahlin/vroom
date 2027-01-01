@@ -368,11 +368,11 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     const uint32_t count = c.parameters.count;
     ClosureRegions made{.of = &c, .result = fresh(c.result)};
     OwnedArray<RegionType> parameters;
-    const bool is_written = e.parameters.count == count;
+    const bool is_written = e.more().parameters.count == count;
     const uint32_t binds = new_binder();
     made.own_binder = binds;
     OwnedArray<RegionName> binder;
-    add_binder(e.binder, binds, binder);
+    add_binder(e.more().binder, binds, binder);
     unit.quiet++;
     if (c.bound && c.bound->last().arguments[0]->elements.count == count) {
         const PathSegment &last = c.bound->last();
@@ -415,8 +415,9 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
         made.binder = binds;
         for (uint32_t i = 0; i < count; i++) {
             Type *t = c.parameters[i];
-            if (is_written && e.parameters[i].type) {
-                parameters.push_back(convert(*e.parameters[i].type, t, own));
+            if (is_written && e.more().parameters[i].type) {
+                parameters.push_back(
+                    convert(*e.more().parameters[i].type, t, own));
             } else {
                 RegionType left_out = fresh(t);
                 if (c.has_wanted)
@@ -450,7 +451,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     }
     /* (|x: &'a u8| where one of any lifetime is asked for) */
     for (uint32_t i = 0; is_written && i < count; i++) {
-        const Parameter &p = e.parameters[i];
+        const Parameter &p = e.more().parameters[i];
         if (!p.type || parameters[i].regions.empty())
             continue;
         const RegionType written = convert(*p.type, c.parameters[i], in);
@@ -478,7 +479,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
             .object = in.object,
             .is_body = true};
         const RegionType written = convert(*e.annotation, c.result, own);
-        if (e.has_binder)
+        if (e.more().has_binder)
             made.result = written;
         const RegionType found = made.result;
         relate(written, found, e.annotation->at, Cause::Other);
@@ -2727,6 +2728,50 @@ RegionTrait RegionTable::trait_as(const RegionType &t, const PathSegment &s,
     return made;
 }
 
+/* a lifetime that a proof is of: any one of a `for<'a>` is as good */
+uint32_t RegionTable::any_of_binder(uint32_t region) const
+{
+    if (!(region & bound_region) &&
+        regions[region].kind == Region::Kind::Placeholder)
+        return UINT32_MAX;
+    return region;
+}
+
+/* whether the same was asked already on the way to what is proved: it asks
+   nothing new.  (An impl of A may ask for an A of the same type again, by a
+   supertrait of A's, and so in as many ways as there are) */
+bool RegionTable::is_proved(const RegionType &t, const RegionTrait &asked,
+                            const TraitRef &wanted)
+{
+    OwnedArray<uint32_t> its;
+    for (const uint32_t region : t.regions)
+        its.push_back(any_of_binder(region));
+    for (const uint32_t region : asked.lifetimes)
+        its.push_back(any_of_binder(region));
+    for (const RegionType &one : asked.arguments)
+        for (const uint32_t region : one.regions)
+            its.push_back(any_of_binder(region));
+    for (const Proof &before : proofs) {
+        bool is_same = before.wanted.trait == wanted.trait &&
+                       before.regions.count == its.size() &&
+                       before.wanted.arguments.count == wanted.arguments.count;
+        for (uint32_t i = 0; is_same && i < its.size(); i++)
+            is_same = before.regions[i] == its[i];
+        for (uint32_t i = 0; is_same && i < wanted.arguments.count; i++) {
+            const Type *a = TypeTable::known(before.wanted.arguments[i]);
+            const Type *b = TypeTable::known(wanted.arguments[i]);
+            /* (one that nothing said is as good as another) */
+            const bool are_open =
+                a->is(Type::Kind::Unknown) && b->is(Type::Kind::Unknown);
+            is_same = are_open || TypeTable::is_same(a, b);
+        }
+        if (is_same)
+            return true;
+    }
+    proofs.push_back({.wanted = wanted, .regions = unit.pool.list(its)});
+    return false;
+}
+
 void RegionTable::prove_impl(const RegionType &t, const RegionTrait &asked,
                              const TraitRef &wanted, const FoundImpl &found)
 {
@@ -2750,11 +2795,14 @@ void RegionTable::prove_impl(const RegionType &t, const RegionTrait &asked,
     }
     has.arguments = {.items = all.data(), .count = all.size()};
     equate(asked, has);
-    if (nested_proofs < deepest_proof) {
-        nested_proofs++;
-        bounds(i.generics, in);
-        nested_proofs--;
-    }
+    /* (an impl of A may ask for an A of the same type again, by a supertrait) */
+    if (nested_proofs >= deepest_proof || is_proved(t, asked, wanted))
+        return;
+    nested_proofs++;
+    bounds(i.generics, in);
+    nested_proofs--;
+    if (!nested_proofs)
+        proofs.clear();
 }
 
 void RegionTable::equate(const RegionType &a, const RegionType &b)
@@ -2803,8 +2851,14 @@ void RegionTable::outlive_bound(const RegionType &t, const Path &bound,
     const PathSegment &last = bound.last();
     if (of->marker == Marker::Callable && t.type && !is_known)
         call_as(t, bound, in);
-    else if (t.type && !is_known && !is_item)
+    else if (t.type && !is_known && !is_item && !nested)
+        /* (a supertrait is what the impl of the trait had to have) */
         prove(t, *of, bound, in);
+    /* (no lifetime is in it: nor does what A's supertraits are ask any, whose
+       impls may have an A of the same type again) */
+    if (t.type && !is_known && t.regions.empty() &&
+        of->generics.lifetimes.empty() && !of->generics.count)
+        return;
     RegionScope inner{.in = {.module = of->module}};
     OwnedArray<RegionName> names;
     const List<LifetimeParameter> &all = of->generics.lifetimes;

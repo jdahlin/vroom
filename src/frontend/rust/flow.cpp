@@ -394,8 +394,13 @@ uint32_t FlowBuilder::part(uint32_t parent, Step step, uint32_t number,
     for (uint32_t id = flow.places[parent].first; id;
          id = flow.places[id].next) {
         const FlowPlace &known = flow.places[id];
+        /* (a[1..] is not the a[0] that is there) */
+        const bool is_same =
+            step != Step::Index ||
+            TypeTable::known(known.type)->is(Type::Kind::Slice) ==
+                TypeTable::known(type)->is(Type::Kind::Slice);
         if (known.step == step && known.number == number &&
-            known.variant == variant)
+            known.variant == variant && is_same)
             return id;
     }
     /* (what a part of a type is said with is that of the whole) */
@@ -1331,8 +1336,8 @@ void FlowBuilder::stop_at(const Expression &e)
     for (Type *t : waiting)
         if (!program.is_lang(*TypeTable::known(t), "format_argument"))
             all.push_back(t);
-    if (e.kind == Kind::Await && e.helpers[0])
-        all.push_back(program.signature_of(e.helpers[0]).result);
+    if (e.kind == Kind::Await && e.more().helpers[0])
+        all.push_back(program.signature_of(e.more().helpers[0]).result);
     else if (e.kind == Kind::Await)
         all.push_back(e.left->type);
     flow.stops.push_back({.block = current,
@@ -1929,8 +1934,10 @@ void FlowBuilder::for_loop(Expression *e)
     RegionType own = all[0].of;
     RegionType item = table.fresh(e->pattern->whole);
     if (!own.regions.empty()) {
-        if (e->helpers[0] && e->helpers[0]->is(Type::Kind::Definition)) {
-            const RegionSignature of = table.signature(e->helpers[0], false);
+        if (e->more().helpers[0] &&
+            e->more().helpers[0]->is(Type::Kind::Definition)) {
+            const RegionSignature of =
+                table.signature(e->more().helpers[0], false);
             if (!of.parameters.empty())
                 relate(own, of.parameters[0], e->left->at, Cause::Argument);
             table.require_bounds(of, e->left->at);
@@ -2749,7 +2756,7 @@ void FlowBuilder::closure_body(const ClosureType &c, const ClosureRegions &own)
     const Expression &e = *c.expression;
     if (c.coroutine != Coroutine::Async && !own.parameters.empty())
         resumed = own.parameters[0];
-    parameters(e.parameters, own.parameters);
+    parameters(e.more().parameters, own.parameters);
     const FlowValue v = value(e.left);
     end_body(v, e.left, value_at(e.left));
 }

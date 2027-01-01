@@ -1,0 +1,58 @@
+elementwise_arguments.c:15:34: error: 1st argument must be a scalar or vector of floating-point types (was 'int')
+   15 |         (void)__builtin_elementwise_sin(i);
+      |                                         ^
+elementwise_arguments.c:16:34: error: 1st argument must be a scalar or vector of floating-point types (was 'V4' (vector of 4 'int' values))
+   16 |         (void)__builtin_elementwise_sin(v);
+      |                                         ^
+elementwise_arguments.c:17:34: error: too few arguments to function call, expected 1, have 0
+   17 |         (void)__builtin_elementwise_sin();
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~ ^
+elementwise_arguments.c:18:38: error: too many arguments to function call, expected 1, have 2
+   18 |         (void)__builtin_elementwise_sin(f, f);
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~     ^
+elementwise_arguments.c:19:34: error: arguments are of different types ('float' vs 'double')
+   19 |         (void)__builtin_elementwise_pow(f, d);
+      |                                         ^
+elementwise_arguments.c:20:34: error: arguments are of different types ('float' vs 'double')
+   20 |         (void)__builtin_elementwise_fma(f, f, d);
+      |                                         ^
+elementwise_arguments.c:21:39: error: 2nd argument must be a scalar or vector of integer types (was 'float')
+   21 |         (void)__builtin_elementwise_ldexp(f, f);
+      |                                              ^
+elementwise_arguments.c:22:36: error: vector operands do not have the same number of elements ('F4' (vector of 4 'float' values) and 'int')
+   22 |         (void)__builtin_elementwise_ldexp(fv, i);
+      |                                           ^
+elementwise_arguments.c:23:36: error: vector operands do not have the same number of elements ('float' and 'V4' (vector of 4 'int' values))
+   23 |         (void)__builtin_elementwise_ldexp(f, v);
+      |                                           ^
+elementwise_arguments.c:24:36: error: vector operands do not have the same number of elements ('F4' (vector of 4 'float' values) and 'V2' (vector of 2 'int' values))
+   24 |         (void)__builtin_elementwise_ldexp(fv, hv);
+      |                                           ^
+elementwise_arguments.c:25:35: error: 1st argument must be a scalar or vector of integer types (was 'float')
+   25 |         (void)__builtin_elementwise_pdep(f, f);
+      |                                          ^
+elementwise_arguments.c:26:35: error: arguments are of different types ('int' vs 'unsigned int')
+   26 |         (void)__builtin_elementwise_fshl(i, i, u);
+      |                                          ^
+elementwise_arguments.c:27:34: error: 1st argument must be a vector, integer or floating-point type (was 'int *')
+   27 |         (void)__builtin_elementwise_min(p, p);
+      |                                         ^
+elementwise_arguments.c:28:34: error: arguments are of different types ('int' vs 'unsigned int')
+   28 |         (void)__builtin_elementwise_max(i, u);
+      |                                         ^
+elementwise_arguments.c:29:38: error: 1st argument must be a scalar or vector of integer types (was 'float')
+   29 |         (void)__builtin_elementwise_add_sat(f, f);
+      |                                             ^
+elementwise_arguments.c:30:40: error: too many arguments to function call, expected 1, have 2
+   30 |         (void)__builtin_elementwise_sqrt(fv, f);
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~      ^
+elementwise_arguments.c:31:33: error: 1st argument must be a vector of floating-point types (was 'V4' (vector of 4 'int' values))
+   31 |         (void)__builtin_reduce_maximum(v);
+      |                                        ^
+elementwise_arguments.c:32:36: error: 1st argument must be a vector of floating-point types (was 'float')
+   32 |         (void)__builtin_reduce_assoc_fadd(f);
+      |                                           ^
+elementwise_arguments.c:33:41: error: too few arguments to function call, expected 2, have 1
+   33 |         (void)__builtin_reduce_in_order_fadd(fv);
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~   ^
+19 errors generated.

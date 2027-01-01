@@ -25,6 +25,7 @@
 
 #include "common/hash-table.h"
 #include "port/sync.h"
+#include "vroom/header-boundary.h"
 #include "vroom/kept.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
@@ -50,6 +51,9 @@ struct SessionOptions {
        for a system that is not installed.  A command's given files are its
        sources and change no toolchain */
     FileSource system;
+    /* where the compiles stop, for a session of one command with one source;
+       it outlives the session.  Null: nowhere */
+    HeaderBoundary *boundary = nullptr;
 };
 
 /* Called with each job's result, one call at a time, in the plan's order, on the

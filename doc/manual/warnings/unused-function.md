@@ -36,7 +36,7 @@ int skip_blanks(const char *s) {
 
 If you only call it under some `#if`, put the function under the same one, or mark it `__attribute__((unused))`.
 
-`-Wunneeded-internal-declaration` is the same warning for a function that's mentioned but never runs, for example only inside `sizeof`.
+For a function that's mentioned but never runs, the name is [`-Wunneeded-internal-declaration`](unneeded-internal-declaration.md).
 
 ## Turn it on or off
 

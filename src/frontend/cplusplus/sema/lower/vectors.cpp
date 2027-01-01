@@ -1492,19 +1492,6 @@ VectorLowering::Value VectorLowering::funnel(bool right, Scalar s, Value x,
         Scalar::I64, s);
 }
 
-/* the C math library's function of double that `op` is */
-static std::string_view math_function(VectorOperator op)
-{
-    static constexpr std::array<std::string_view, 30> functions{
-        "floor",     "ceil",     "trunc", "rint",  "nearbyint", "round",
-        "roundeven", "sin",      "cos",   "tan",   "asin",      "acos",
-        "atan",      "sinh",     "cosh",  "tanh",  "exp",       "exp2",
-        "exp10",     "log",      "log2",  "log10", "pow",       "atan2",
-        "fmod",      "copysign", "fmax",  "fmin",  "fmaximum",  "fminimum"};
-    return functions[static_cast<size_t>(op) -
-                     static_cast<size_t>(VectorOperator::Floor)];
-}
-
 /* the least or the greatest of the __int128 (`kind`) at x and y, or their
    saturated sum or difference, made at `at`; false: another operation */
 bool VectorLowering::integer_elementwise(VectorOperator which, WideKind kind,
@@ -1655,9 +1642,7 @@ bool VectorLowering::long_double_elementwise(VectorOperator which,
                                              CheckedSpan<const Value> given)
 {
     std::string_view function;
-    if (which >= VectorOperator::Floor && which < VectorOperator::Canonicalize)
-        function = math_function(which);
-    else if (which == VectorOperator::MultiplyAdd)
+    if (which == VectorOperator::MultiplyAdd)
         function = "fma";
     else if (which == VectorOperator::Minimum)
         function = "fmin";
@@ -1700,30 +1685,6 @@ bool VectorLowering::long_double_elementwise(VectorOperator which,
     return true;
 }
 
-/* one lane of the C math library's: the call of its function of float or
-   double */
-VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
-                                                Value x, Value y)
-{
-    std::string_view function = math_function(op);
-    std::array<char, 16> name{};
-    size_t length = function.size();
-    memcpy(name.data(), function.data(), length);
-    if (s == Scalar::F32)
-        name[length++] = 'f';
-    uint32_t count = 1;
-    if (op >= VectorOperator::Power)
-        count = 2;
-    codegen::gen::Signature signature;
-    signature.result(s);
-    std::array<Value, 2> given{x, y};
-    for (uint32_t i = 0; i < count; i++)
-        signature.parameter(s);
-    Symbol library = lowering.back_end.library_function({name.data(), length});
-    return b.call(b.symbol_address(library.reference()), signature,
-                  given.data(), count, s, true);
-}
-
 Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
                                                             Scalar s, Value x,
                                                             Value y, Value z,
@@ -1731,9 +1692,6 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
 {
     bool is_signed = scalar_is_signed(s);
     if (scalar_is_float(s)) {
-        if (e.vector_operator() >= VectorOperator::Floor &&
-            e.vector_operator() < VectorOperator::Canonicalize)
-            return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
         case VectorOperator::Minimum:
         case VectorOperator::Maximum:

@@ -114,12 +114,17 @@ struct CompileOptions {
     /* -Zlibrary-image: where the library is kept once it has been read, or
        null */
     const char *library_image = nullptr;
+    /* ... where the crates of `externals` are kept with it, or null */
+    const char *crates_image = nullptr;
     /* -Zlibrary-object: the library compiled, which the program is linked with,
        or null */
     const char *library_object = nullptr;
-    /* the objects of the other crates (crate-objects.h), or archives with one:
-       each a path and a NUL */
+    /* the objects of the other crates (library-object.h), or archives, which
+       may have what their macros said, too: each a path and a NUL */
     std::string_view crate_objects;
+    /* what the root crate's procedural macros say, for its archive
+       (macro-answers.h); null: it is not kept */
+    common::Buffer *macro_answers = nullptr;
     /* OneCrate: the root crate's functions, for other crates; without code->emit
        it alone is checked.  StandardLibrary: -Zbuild-library */
     MadePart part = MadePart::Program;
@@ -156,7 +161,7 @@ struct CompileOptions {
 
 /* 0 if the crate compiled, 1 after an error (which is told).  Without
    code->emit the crate is only checked */
-int compile(const CompileOptions &options, pp::Context *p,
+int compile(const CompileOptions &given, pp::Context *p,
             const cc::Options *code);
 
 } // namespace rust

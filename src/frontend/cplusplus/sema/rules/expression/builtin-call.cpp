@@ -73,6 +73,9 @@ spelled_builtin(const Context &context, Name name)
     std::string_view whole(spelled, length);
     if (whole.starts_with("__builtin_arm_") && context.is_x86_64())
         return none_value;
+    if (whole.starts_with("__builtin_sve_") &&
+        (context.is_x86_64() || context.is_wasm()))
+        return none_value;
     /* [impl.clang]: __rdtsc, which clang declares itself, and
        [ext:clang_builtin_functions] the cycle counter of this processor */
     if ((whole == "__rdtsc" || whole == "__builtin_readcyclecounter") &&
@@ -92,6 +95,25 @@ spelled_builtin(const Context &context, Name name)
             length);
     return spelled_builtin({builtin_table.data(), builtin_table.size()},
                            spelled, length);
+}
+
+/* the float's builtin a name of the _Float16's (__builtin_sinf16) asks for */
+static Optional<Name> float16_builtin(Context &context, Name name)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    std::string_view whole(spelled, length);
+    std::array<char, 64> wider = {};
+    /* (a signaling NaN's conversion quiets it) */
+    if (!whole.starts_with("__builtin_") || !whole.ends_with("f16") ||
+        length >= wider.size() || whole == "__builtin_nansf16")
+        return none_value;
+    memcpy(wider.data(), spelled, length - 2);
+    Name found = context.name_of(wider.data());
+    auto builtin = spelled_builtin(context, found);
+    if (!builtin || builtin->returns.base != BuiltinBase::Float)
+        return none_value;
+    return found;
 }
 
 /* [ext:clang_matrix_type]: the builtins on matrices, there only with
@@ -132,7 +154,8 @@ bool ExpressionRules::builtin_waits(Name name,
         return false;
     auto builtin = spelled_builtin(context, name);
     if (!builtin)
-        return !matrix_builtin_name(context, name).empty();
+        return !matrix_builtin_name(context, name).empty() ||
+               float16_builtin(context, name);
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
                        builtin->id == BuiltinId::DumpStruct ||
@@ -189,6 +212,18 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return FundamentalType::Float16;
     case BuiltinBase::Float128:
         return FundamentalType::Float128;
+    case BuiltinBase::SveBool:
+        return FundamentalType::SveBool;
+    case BuiltinBase::SveUint8:
+        return FundamentalType::SveUint8;
+    case BuiltinBase::SveUint8x2:
+        return FundamentalType::SveUint8x2;
+    case BuiltinBase::SveUint32:
+        return FundamentalType::SveUint32;
+    case BuiltinBase::SveUint64:
+        return FundamentalType::SveUint64;
+    case BuiltinBase::SveFloat64:
+        return FundamentalType::SveFloat64;
     case BuiltinBase::VaList:
         break;
     }
@@ -390,8 +425,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
         place, type, value, LiteralCategory::Floating));
 }
 
-/* the levels of __builtin_return_address and __builtin_frame_address and
-   the kind of __builtin_object_size are constants */
+/* `argument`, which shall be a constant integer */
 Analysed<ConstantValue>
 ExpressionRules::constant_integer(const BuiltinDescriptor &builtin,
                                   Location place, Expression &argument)
@@ -426,6 +460,56 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
             "range [0, {}]",
             context.shown_integer(*value, argument.type().representation()),
             most);
+    return done;
+}
+
+/* [impl.clang] what the builtin asks of its argument `at`, converted
+   (frontend/builtin-arguments.h) */
+Checked ExpressionRules::constant_operand(const BuiltinDescriptor &builtin,
+                                          Location place, uint32_t at,
+                                          Expression argument, bool written)
+{
+    const auto *asked = frontend::constant_argument(builtin.spelling, at);
+    if (!asked || argument.is_value_dependent() ||
+        written != (asked->kind == frontend::ConstantArgumentKind::Alignment))
+        return done;
+    if (asked->kind == frontend::ConstantArgumentKind::Range)
+        return constant_argument(builtin, place, argument, asked->limit);
+    if (asked->kind == frontend::ConstantArgumentKind::Alignment) {
+        auto value = constant_integer(builtin, place, argument);
+        if (!value)
+            return value.failure();
+        if (const char *fault = frontend::alignment_fault(
+                *asked, static_cast<common::UInt128>(value->bits())))
+            return context.ill_formed(place, "expr.call", fault);
+        return done;
+    }
+    auto value = ConstantExpressionRules(context).evaluate(
+        argument, ConstantExpressionRules::Report::Refusals);
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(place, "expr.const",
+                                  frontend::probability_not_constant);
+    auto probability =
+        std::bit_cast<double>(static_cast<uint64_t>((*value)->bits()));
+    if (!(probability >= 0 && probability <= 1))
+        return context.ill_formed(place, "expr.call",
+                                  frontend::probability_out_of_range);
+    return done;
+}
+
+Checked ExpressionRules::constant_operands(Location place, Expression call)
+{
+    auto builtin = call.called().builtin_descriptor();
+    if (!builtin)
+        return done;
+    for (uint32_t i = 0; i < call.argument_count(); i++)
+        for (bool written : {true, false})
+            if (Checked constant = constant_operand(*builtin, place, i,
+                                                    call.argument(i), written);
+                !constant)
+                return constant.failure();
     return done;
 }
 
@@ -557,6 +641,69 @@ Checked ExpressionRules::builtin_name(BuiltinId id, Location at,
     return done;
 }
 
+/* The call of a _Float16's function (__builtin_sinf16) is the float's
+   `wider`, whose result is rounded, as clang's */
+Analysed<Optional<Expression>>
+ExpressionRules::float16_call(SyntaxElement callee, Location place, Name wider,
+                              const ScratchFrame<Expression> &arguments,
+                              const ScratchFrame<SyntaxElement> &written,
+                              Location closing)
+{
+    const BuiltinDescriptor &builtin = *spelled_builtin(context, wider);
+    Type half = Type::fundamental(FundamentalType::Float16);
+    InitializationRules initialization(context);
+    ScratchFrame<Expression> widened(context.scratch);
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        Expression argument = arguments[i];
+        if (i < builtin.least && builtin.parameters[i].pointers == 0 &&
+            builtin.parameters[i].base == BuiltinBase::Float) {
+            auto value = initialization.copy_initialize(half, argument);
+            if (!value)
+                return value.failure();
+            argument = *value;
+        }
+        widened.append(argument);
+    }
+    auto called = builtin_call(callee, place, wider, widened, written, closing);
+    if (!called || !*called)
+        return called;
+    auto rounded = initialization.copy_initialize(half, **called);
+    if (!rounded)
+        return rounded.failure();
+    return Optional<Expression>(*rounded);
+}
+
+/* [ext:clang_builtin_functions]: __builtin_function_start(f), the address of
+   the function that f, &f or &C::f names: of a virtual one too, and never of a
+   thunk or a jump table's entry */
+Analysed<Expression> ExpressionRules::function_start(Location place,
+                                                     Expression named)
+{
+    if (named.kind() == ExpressionKind::OverloadSet) {
+        auto alone = OverloadedAddress(context).without_target(named);
+        if (!alone)
+            return alone.failure();
+        named = *alone;
+    }
+    while (named.kind() == ExpressionKind::Conversion ||
+           named.kind() == ExpressionKind::AddressOf ||
+           named.kind() == ExpressionKind::Indirection)
+        named = named.operand();
+    Optional<Function> function;
+    if (named.kind() == ExpressionKind::Name)
+        function = named.named().as_function();
+    else if (named.kind() == ExpressionKind::MemberAddress)
+        function = named.declaration()->as_function();
+    if (!function)
+        return context.ill_formed(place, "ext:clang_builtin_functions",
+                                  "argument must be a function");
+    Expression address = new (context)
+        AddressOf(place, new (context) FunctionName(named.where(), *function));
+    return new (context) ConversionExpression(
+        address, context.pointer_to(Type::fundamental(FundamentalType::Void)),
+        ConversionKind::PointerToVoid);
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -568,8 +715,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     if (!builtin && !context.matrix_enabled() &&
         !matrix_builtin_name(context, name).empty())
         return no_matrix_builtin(context, place, name, arguments);
-    if (!builtin)
+    if (!builtin) {
+        if (auto wider = float16_builtin(context, name))
+            return float16_call(callee, place, *wider, arguments, written,
+                                closing);
         return Optional<Expression>(none_value);
+    }
     if (!builtin->takes(arguments.size()))
         return wrong_argument_count(*builtin, arguments.size(), written,
                                     closing);
@@ -585,7 +736,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
     if (auto op = builtin_vector_operator(builtin->id)) {
-        auto made = lane_builtin(*builtin, place, *op, arguments);
+        auto made = lane_builtin(place, *op, arguments);
         if (!made)
             return made.failure();
         return Optional<Expression>(*made);
@@ -616,6 +767,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         /* (the built-in &, whatever the operand's class overloads) */
         auto address =
             built_in_address_or_indirection(place, false, arguments[0]);
+        if (!address)
+            return address.failure();
+        return Optional<Expression>(*address);
+    }
+    case BuiltinId::FunctionStart: {
+        auto address = function_start(place, arguments[0]);
         if (!address)
             return address.failure();
         return Optional<Expression>(*address);
@@ -714,23 +871,20 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return option.failure();
         break;
     }
+    /* [impl.clang]: an svpattern is a constant of 5 bits, the only int of
+       these */
+    case BuiltinId::ArmSve: {
+        if (builtin->parameters[0].base != BuiltinBase::Int)
+            break;
+        auto pattern = constant_argument(*builtin, place, arguments[0], 31);
+        if (!pattern)
+            return pattern.failure();
+        break;
+    }
     case BuiltinId::IsConstantEvaluated:
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
             TypeTraitKind::IsConstantEvaluated, {}));
-    case BuiltinId::ReturnAddress:
-    case BuiltinId::FrameAddress: {
-        auto level = constant_argument(*builtin, place, arguments[0], 0xffff);
-        if (!level)
-            return level.failure();
-        break;
-    }
-    case BuiltinId::ObjectSize: {
-        auto kind = constant_argument(*builtin, place, arguments[1], 3);
-        if (!kind)
-            return kind.failure();
-        break;
-    }
     /* the alignment and the direction are part of the operation */
     case BuiltinId::CoroutinePromise:
         for (uint32_t i : {1U, 2U})
@@ -762,7 +916,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         returns = x86_builtin_signature(*builtin, types);
     } else {
         for (uint32_t i = 0; i < builtin->least; i++)
-            types.append(builtin_type(context, builtin->parameters[i], place));
+            types.append(builtin_type(context, builtin->parameter(i), place));
         returns = builtin_type(context, builtin->returns, place);
     }
     Function function =
@@ -773,6 +927,11 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     for (Expression argument : arguments)
         if (!builtin->custom_checked || given.size() < types.size())
             given.append(argument);
+    for (uint32_t i = 0; i < given.size(); i++)
+        if (Checked constant =
+                constant_operand(*builtin, place, i, given[i], true);
+            !constant)
+            return constant.failure();
     OverloadResolution resolution(context, place, name, given);
     resolution.consider(function);
     OverloadResolution::Attempt attempt(resolution);
@@ -787,6 +946,11 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                  attempt.sequences, 0, &converted);
     if (!passed)
         return passed.failure();
+    for (uint32_t i = 0; i < converted.size(); i++)
+        if (Checked constant =
+                constant_operand(*builtin, place, i, converted[i], false);
+            !constant)
+            return constant.failure();
     /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
        information names its strings, each a constant one without a $) */
     if (builtin->id == BuiltinId::Trap) {
@@ -978,7 +1142,7 @@ void declare_builtin(Context &context, Name name, Location at)
         return;
     ScratchFrame<Type> types(context.scratch);
     for (uint32_t i = 0; i < builtin->least; i++)
-        types.append(builtin_type(context, builtin->parameters[i], at));
+        types.append(builtin_type(context, builtin->parameter(i), at));
     Function made = context.builtin_function(
         *builtin, at, name, builtin_type(context, builtin->returns, at),
         types.span());

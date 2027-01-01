@@ -55,7 +55,9 @@ bool has_filter(const vir::Function *g, uint32_t at)
     return false;
 }
 
-Shape shape_of(const vir::Function *g)
+/* `always`: g is always_inline.  Its frame is then the caller's, and so is the
+   return address, as clang's; of another function the program sees its own */
+Shape shape_of(const vir::Function *g, bool always)
 {
     Shape s;
     if (g->flags &
@@ -77,9 +79,12 @@ Shape shape_of(const vir::Function *g)
         case vir::Op::Stackrestore:
         case vir::Op::Setjmp:
         case vir::Op::Longjmp:
+            return s;
         case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
-            return s;
+            if (!always)
+                return s;
+            break;
         case vir::Op::Landingpad:
             s.filters = s.filters || has_filter(g, in.a);
             s.pads = true;
@@ -313,6 +318,16 @@ bool group_in_memory(const vir::Function *f, const vir::Insn &call,
                vir::VirGroupMem;
 }
 
+/* ... and has to be copied: the callee may write its parameter, which the
+   caller still has, but for an object it gave away */
+bool group_is_copied(const vir::Function *f, const vir::Insn &call,
+                     uint32_t group)
+{
+    return group_in_memory(f, call, group) &&
+           !(vir::group_flags(f->extra[call.b + 3 + 2 * group]) &
+             vir::GROUP_SCALABLE);
+}
+
 /* the end of the places f's slots propose (SPEC-vir.md 6.8) */
 int64_t slot_places_end(const vir::Function *f)
 {
@@ -387,7 +402,7 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param)
             continue;
-        if (!group_in_memory(f, call, in.a)) {
+        if (!group_is_copied(f, call, in.a)) {
             s.values[k] = argument_of(f, call, in.a, in.b);
             continue;
         }
@@ -593,7 +608,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         const vir::Insn &in = g->insns[k];
         if (in.op != vir::Op::Param)
             continue;
-        if (!group_in_memory(f, call, in.a)) {
+        if (!group_is_copied(f, call, in.a)) {
             /* (the constants made for the copy may have moved the call's own words, not its operands) */
             const vir::Type given =
                 f->insns[argument_of(f, call, in.a, in.b)].type;
@@ -987,7 +1002,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 continue;
             if (histories.has(in, f->insns[in.a].a))
                 continue;
-            Shape shape = shape_of(g);
+            Shape shape = shape_of(g, always);
             /* (a filter is the last clause of its pad: none of the pad
                around the copy could follow it) */
             if (!shape.usable ||
@@ -997,7 +1012,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                  outer_pad_of(f, invoke_pad(f, in)).goes_on == vir::BLOCK_NONE))
                 continue;
             if ((shape.tails || (in.flags & vir::VirInsnFlagCallMusttail)) &&
-                !(host.always && host.always(host.context, f->insns[in.a].a)))
+                !always)
                 continue;
             constexpr uint32_t environment = vir::VirFunctionFlagNofp |
                                              vir::VirFunctionFlagFenv |
@@ -1117,7 +1132,7 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
                 host.callee(host.context, f->insns[in.a].a, &site);
             if (!g)
                 continue;
-            const Shape shape = shape_of(g);
+            const Shape shape = shape_of(g, false);
             if (!shape.usable || !shape.pads || shape.resumes)
                 continue;
             asked[pad] = 1;

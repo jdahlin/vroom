@@ -26,6 +26,8 @@
 #include "frontend/cplusplus/keywords.h"
 #include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/syntax-kinds.h"
+#include "frontend/builtin-bodies.h"
+#include "frontend/lane-builtins.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
 #include <initializer_list>
@@ -64,6 +66,21 @@ class TokenStream
     /* the tokens ended but the source goes on (preprocessor::enter_main):
        the end-of-file token is taken back */
     void resume();
+    /* at the end of the tokens, `at`: the functions of the builtins they name whose
+       behaviour both languages have as text (frontend/builtin-bodies.h),
+       declared by the tokens that follow; false: none are missing */
+    bool enter_builtins(TokenIndex at);
+    /* ... whose tokens were read */
+    void leave_builtins();
+    bool has_builtins() const
+    {
+        return builtins_first < builtins_end;
+    }
+    /* the token is of the last such text */
+    bool of_builtins(TokenIndex i) const
+    {
+        return builtins_first <= i && i < builtins_end;
+    }
     explicit TokenStream(Preprocessor &pp);
     TokenStream(const TokenStream &) = delete;
     TokenStream &operator=(const TokenStream &) = delete;
@@ -201,6 +218,11 @@ class TokenStream
 
   private:
     StableArray<Token, TokenIndex> tokens;
+    TokenIndex builtins_first;
+    TokenIndex builtins_end;
+    std::array<bool,
+               frontend::body_bindings.size() + frontend::lane_builtins.size()>
+        builtins_given = {};
     /* the left parentheses and `register`s the C preprocessor read from a system header's
        macro, in token order */
     OwnedArray<TokenIndex> system_spelled;
@@ -270,7 +292,6 @@ class TokenStream
     std::array<PreprocessingToken, 4> rebuilt;
     uint32_t next_rebuilt = 0;
     PreprocessingToken rebuild(TokenIndex i, bool with_expansion = true);
-    bool rebuilds_as(const PreprocessingToken &first, const Token &t) const;
     /* the run expansion() found last: lookups go mostly in token order */
     size_t last_run = 0;
     bool complete = false;
@@ -1010,9 +1031,6 @@ class DeclaredNames
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
     NameKind lookup_elaborated(uint32_t name);
-    /* whether unqualified lookup of name finds a template parameter
-       ([temp.local]/6, /8) */
-    bool finds_template_parameter(uint32_t name);
     /* while on, lookups skip the names of no type */
     void types_only_lookups(bool on)
     {
@@ -1579,6 +1597,8 @@ class Parser
        (TokenStream::resume; not a module unit, unless there were none);
        their nodes */
     void prefix_declarations(OwnedArray<NodeIndex> *out);
+    /* declarations up to the end, and those of the builtins they name */
+    void declarations_to_end();
     /* the module- and import-declarations a unit is known to have, read
        before it for the units they import, and no part of it: it has them
        again */

@@ -116,6 +116,16 @@ Analysed<Expression> SourceLocationRules::used_at(Expression e, Location at)
     return rebound(e, at, in);
 }
 
+Analysed<Expression> SourceLocationRules::used_at_closing_brace(Expression e,
+                                                                Location open)
+{
+    /* OPTIMIZATION: the brace is looked for only if something names its place:
+       each omitted element of an array asks */
+    if (!names_place(e))
+        return e;
+    return used_at(e, context.closing_brace(open));
+}
+
 Analysed<Expression> SourceLocationRules::rebound(Expression e, Location at,
                                                   Optional<DeclarationIndex> in)
 {

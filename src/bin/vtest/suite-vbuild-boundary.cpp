@@ -70,7 +70,7 @@
 #include "check-internal.h"
 #include "collect.h"
 #include "collector.h"
-#include "driver/driver.h"
+#include "../v++/in-process.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include <algorithm>
@@ -235,14 +235,10 @@ void compile_alone(const Build &build, Unit &unit)
                              static_cast<const char *>(output), "-MF",
                              static_cast<const char *>(depfile)})
         argv.push_back(text_dup(word));
-    driver::Environment e = {.cwd = nullptr,
-                             .outfd = 1,
-                             .errfd = scratch_err,
-                             .direct_output = true};
     remove(output);
     remove(depfile);
-    unit.status =
-        driver::job_run(static_cast<int>(argv.size()), argv.data(), &e);
+    unit.status = vxx::words_run(static_cast<int>(argv.size()), argv.data(),
+                                 {.error = scratch_err, .is_alone = true});
     size_t length = 0;
     unit.diagnostics = bytes_of(scratch_err, &length);
     unit.object = file_text(output, &unit.object_length);
@@ -663,9 +659,9 @@ bool own_precompiled(Build *build, const char *source)
     for (const char *word : {"-x", "c++-header", "-c", source, "-o",
                              static_cast<const char *>(output)})
         argv.push_back(text_dup(word));
-    driver::Environment e = {.outfd = 1, .errfd = 2, .direct_output = true};
     build->own_pch = output;
-    return driver::job_run(static_cast<int>(argv.size()), argv.data(), &e) == 0;
+    return vxx::words_run(static_cast<int>(argv.size()), argv.data(),
+                          {.is_alone = true}) == 0;
 }
 
 /* the build of cases/NAME.txt: what the case is, then its files, each behind

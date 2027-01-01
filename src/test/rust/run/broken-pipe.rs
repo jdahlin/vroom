@@ -1,4 +1,4 @@
-/* rust-run-needs: newer */
+/* rust-run-needs: newer std */
 /* rust-run-flags: -Zon-broken-pipe=kill */
 /* what std's start makes of SIGPIPE is what the option says: without it, that it
    is ignored */

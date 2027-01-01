@@ -1,0 +1,3 @@
+assembly-pointers.rs:6:32: error: using pointers in asm `const` operand is experimental [E0658]
+    6 |         asm!("/* {} */", const &0);
+      |                                ^

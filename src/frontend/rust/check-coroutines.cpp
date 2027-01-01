@@ -28,7 +28,8 @@ Type *Checker::check_await(Expression *e)
         unit.error(e->at, "E0728",
                    "`await` is only allowed inside `async` functions and "
                    "blocks");
-    e->helpers[0] = nullptr;
+    if (e->more().helpers[0])
+        e->add_more(unit.pool).helpers[0] = nullptr;
     if (t->is(Type::Kind::Unknown)) {
         needs_annotation(*e->left);
         return types.unknown();
@@ -36,9 +37,9 @@ Type *Checker::check_await(Expression *e)
     const Trait *future = program.future_trait;
     if (program.into_future_trait && !program.satisfies(t, *future) &&
         program.satisfies(t, *program.into_future_trait)) {
-        e->helpers[0] =
+        e->add_more(unit.pool).helpers[0] =
             instance(program.method_of(*program.into_future_trait, 0, t));
-        t = settled(program.signature_of(e->helpers[0]).result);
+        t = settled(program.signature_of(e->more().helpers[0]).result);
     }
     if (!future || !program.satisfies(t, *future)) {
         Spelled spelled(types, t);

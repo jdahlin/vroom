@@ -448,12 +448,13 @@ bool CrateLowering::data_has(Type *t, uint64_t at, const cc::RawData &data,
    function it is in */
 Symbol CrateLowering::block_symbol(Expression &e)
 {
-    if (!e.is_evaluated || e.evaluated_for != instance) {
-        e.evaluated = evaluated(*e.left, e.type);
-        e.evaluated_for = instance;
-        e.is_evaluated = true;
+    ExpressionMore &made = e.add_more(program.unit.pool);
+    if (!made.is_evaluated || made.evaluated_for != instance) {
+        made.evaluated = evaluated(*e.left, e.type);
+        made.evaluated_for = instance;
+        made.is_evaluated = true;
     }
-    return e.evaluated;
+    return made.evaluated;
 }
 
 /* the data of the constant that e names or is; 0: it is none, or one that has
@@ -852,12 +853,21 @@ Symbol CrateLowering::associated_symbol(Type *own, Type *t)
     return own->value_symbol;
 }
 
+void CrateLowering::has_symbol(Constant &a_static, Symbol symbol)
+{
+    a_static.symbol = symbol;
+    while (statics.size() <= symbol)
+        statics.push_back(nullptr);
+    statics[symbol] = &a_static;
+}
+
 Symbol CrateLowering::static_symbol(Constant &c)
 {
     if (c.symbol)
         return c.symbol;
     if (c.implementable && c.implementable->implementation) {
-        c.symbol = static_symbol(*c.implementable->implementation->constant);
+        has_symbol(c,
+                   static_symbol(*c.implementable->implementation->constant));
         return c.symbol;
     }
     const Layout &layout = program.layout_of(program.constant_type(c));
@@ -878,12 +888,13 @@ Symbol CrateLowering::static_symbol(Constant &c)
              .image_relative = false});
         name.clear();
         mangle_static(program, c, name);
-        c.symbol = object.define_data(name, weak, layout.align, false, true);
+        has_symbol(c,
+                   object.define_data(name, weak, layout.align, false, true));
         return c.symbol;
     }
     const uint32_t align = std::max(layout.align, c.placement.align);
     if (c.is_external) {
-        c.symbol = object.declare_data(name, layout.size, align);
+        has_symbol(c, object.declare_data(name, layout.size, align));
         if (c.placement.is_thread)
             object.make_thread(c.symbol);
         return c.symbol;
@@ -897,7 +908,7 @@ Symbol CrateLowering::static_symbol(Constant &c)
     /* (a constant's data may be asked for: the program has its own) */
     const bool is_ours = c.module->is_compiled(program.unit.root);
     if (!is_constant && !is_ours && library.has(name)) {
-        c.symbol = object.declare_data(name, layout.size, align);
+        has_symbol(c, object.declare_data(name, layout.size, align));
         if (c.placement.is_thread)
             object.make_thread(c.symbol);
         return c.symbol;
@@ -911,8 +922,8 @@ Symbol CrateLowering::static_symbol(Constant &c)
         is_for_others(program.unit, *c.module) ||
         (c.visibility.is_public() && c.module->root() == program.unit.root);
     /* (its value may have its own address, but not read it) */
-    c.symbol = object.begin_data(name, data.bytes.size(), align, is_global,
-                                 is_constant);
+    has_symbol(c, object.begin_data(name, data.bytes.size(), align, is_global,
+                                    is_constant));
     place(c.symbol, c.placement);
     if (c.placement.is_thread)
         object.make_thread(c.symbol);

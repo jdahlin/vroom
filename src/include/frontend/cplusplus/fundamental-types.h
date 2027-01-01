@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "frontend/cplusplus/enum-array.h"
+#include "frontend/itanium/builtin-types.h"
 
 namespace cplusplus
 {
@@ -63,57 +64,60 @@ enum class FundamentalType : uint32_t {
     SveMfloat8,
     SveBool,
     SveCount,
+    SveUint8x2,
     Count
 };
 
 struct FundamentalTypeDescription {
     FundamentalType type;
     const char *spelling;
+    /* [abi:mangling-builtin]'s row of it */
+    itanium::Builtin abi = itanium::Builtin::None;
 };
 
 // clang-format off
 inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescription>({
     {.type = FundamentalType::None, .spelling = ""},
-    {.type = FundamentalType::Bool, .spelling = "bool"},
-    {.type = FundamentalType::Char, .spelling = "char"},
-    {.type = FundamentalType::Char8T, .spelling = "char8_t"},
-    {.type = FundamentalType::Char16T, .spelling = "char16_t"},
-    {.type = FundamentalType::Char32T, .spelling = "char32_t"},
-    {.type = FundamentalType::WcharT, .spelling = "wchar_t"},
-    {.type = FundamentalType::Int, .spelling = "int"},
-    {.type = FundamentalType::UnsignedInt, .spelling = "unsigned int"},
-    {.type = FundamentalType::LongInt, .spelling = "long"},
-    {.type = FundamentalType::UnsignedLongInt, .spelling = "unsigned long"},
-    {.type = FundamentalType::LongLongInt, .spelling = "long long"},
-    {.type = FundamentalType::UnsignedLongLongInt, .spelling = "unsigned long long"},
-    {.type = FundamentalType::Float, .spelling = "float"},
-    {.type = FundamentalType::Double, .spelling = "double"},
-    {.type = FundamentalType::LongDouble, .spelling = "long double"},
-    {.type = FundamentalType::StdNullptrT, .spelling = "decltype(nullptr)"},
+    {.type = FundamentalType::Bool, .spelling = "bool", .abi = itanium::Builtin::Bool},
+    {.type = FundamentalType::Char, .spelling = "char", .abi = itanium::Builtin::Char},
+    {.type = FundamentalType::Char8T, .spelling = "char8_t", .abi = itanium::Builtin::Char8T},
+    {.type = FundamentalType::Char16T, .spelling = "char16_t", .abi = itanium::Builtin::Char16T},
+    {.type = FundamentalType::Char32T, .spelling = "char32_t", .abi = itanium::Builtin::Char32T},
+    {.type = FundamentalType::WcharT, .spelling = "wchar_t", .abi = itanium::Builtin::WcharT},
+    {.type = FundamentalType::Int, .spelling = "int", .abi = itanium::Builtin::Int},
+    {.type = FundamentalType::UnsignedInt, .spelling = "unsigned int", .abi = itanium::Builtin::UnsignedInt},
+    {.type = FundamentalType::LongInt, .spelling = "long", .abi = itanium::Builtin::LongInt},
+    {.type = FundamentalType::UnsignedLongInt, .spelling = "unsigned long", .abi = itanium::Builtin::UnsignedLongInt},
+    {.type = FundamentalType::LongLongInt, .spelling = "long long", .abi = itanium::Builtin::LongLongInt},
+    {.type = FundamentalType::UnsignedLongLongInt, .spelling = "unsigned long long", .abi = itanium::Builtin::UnsignedLongLongInt},
+    {.type = FundamentalType::Float, .spelling = "float", .abi = itanium::Builtin::Float},
+    {.type = FundamentalType::Double, .spelling = "double", .abi = itanium::Builtin::Double},
+    {.type = FundamentalType::LongDouble, .spelling = "long double", .abi = itanium::Builtin::LongDouble},
+    {.type = FundamentalType::StdNullptrT, .spelling = "decltype(nullptr)", .abi = itanium::Builtin::StdNullptrT},
     /* an extended floating-point type ([basic.fundamental]/12): _Float16 */
-    {.type = FundamentalType::Float16, .spelling = "_Float16"},
+    {.type = FundamentalType::Float16, .spelling = "_Float16", .abi = itanium::Builtin::Float16},
     /* [ext:clang_float16] clang's __bf16, brain floating point: a type that
        no arithmetic is analysed for */
-    {.type = FundamentalType::Bfloat16, .spelling = "__bf16"},
+    {.type = FundamentalType::Bfloat16, .spelling = "__bf16", .abi = itanium::Builtin::Bfloat16},
     /* [ext:clang_float16] ACLE's __fp16: _Float16's format, which promotes to float */
-    {.type = FundamentalType::Fp16, .spelling = "__fp16"},
+    {.type = FundamentalType::Fp16, .spelling = "__fp16", .abi = itanium::Builtin::Fp16},
     /* an extended integer type ([basic.fundamental]/5): C23's _BitInt(N),
        clang's extension in C++; N is in the token */
     {.type = FundamentalType::BitPreciseInt, .spelling = "_BitInt"},
     {.type = FundamentalType::UnsignedBitPreciseInt, .spelling = "unsigned _BitInt"},
     /* the rest of [basic.fundamental], which no literal has */
-    {.type = FundamentalType::Void, .spelling = "void"},
-    {.type = FundamentalType::SignedChar, .spelling = "signed char"},
-    {.type = FundamentalType::UnsignedChar, .spelling = "unsigned char"},
-    {.type = FundamentalType::ShortInt, .spelling = "short"},
-    {.type = FundamentalType::UnsignedShortInt, .spelling = "unsigned short"},
+    {.type = FundamentalType::Void, .spelling = "void", .abi = itanium::Builtin::Void},
+    {.type = FundamentalType::SignedChar, .spelling = "signed char", .abi = itanium::Builtin::SignedChar},
+    {.type = FundamentalType::UnsignedChar, .spelling = "unsigned char", .abi = itanium::Builtin::UnsignedChar},
+    {.type = FundamentalType::ShortInt, .spelling = "short", .abi = itanium::Builtin::ShortInt},
+    {.type = FundamentalType::UnsignedShortInt, .spelling = "unsigned short", .abi = itanium::Builtin::UnsignedShortInt},
     /* an extended signed integer type and its unsigned one
        ([basic.fundamental]/2): GCC's __int128 */
-    {.type = FundamentalType::Int128, .spelling = "__int128"},
-    {.type = FundamentalType::UnsignedInt128, .spelling = "unsigned __int128"},
+    {.type = FundamentalType::Int128, .spelling = "__int128", .abi = itanium::Builtin::Int128},
+    {.type = FundamentalType::UnsignedInt128, .spelling = "unsigned __int128", .abi = itanium::Builtin::UnsignedInt128},
     /* [ext:gnu_float128] GCC's __float128: IEEE binary128, a type of its
        own that no arithmetic is analysed for */
-    {.type = FundamentalType::Float128, .spelling = "__float128"},
+    {.type = FundamentalType::Float128, .spelling = "__float128", .abi = itanium::Builtin::Float128},
     /* [impl.clang] the type of clang's predeclared typedef-name
        __builtin_va_list, <stdarg.h>'s va_list: on aarch64 Linux AAPCS64's
        struct std::__va_list (B.3: __stack, __gr_top, __vr_top, __gr_offs,
@@ -130,7 +134,7 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
     {.type = FundamentalType::Externref, .spelling = "__externref_t"},
     /* [impl.clang] the vectors and predicates of Arm's Scalable Vector
        Extension (ACLE, "Sizeless types"): glibc's <math.h> declares functions
-       of them.  They have no size; no value of one is analysed */
+       of them.  They have no size */
     {.type = FundamentalType::SveInt8, .spelling = "__SVInt8_t"},
     {.type = FundamentalType::SveInt16, .spelling = "__SVInt16_t"},
     {.type = FundamentalType::SveInt32, .spelling = "__SVInt32_t"},
@@ -146,11 +150,19 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
     {.type = FundamentalType::SveMfloat8, .spelling = "__SVMfloat8_t"},
     {.type = FundamentalType::SveBool, .spelling = "__SVBool_t"},
     {.type = FundamentalType::SveCount, .spelling = "__SVCount_t"},
+    /* (the one tuple of vectors that is implemented, <arm_sve.h>'s
+       svuint8x2_t) */
+    {.type = FundamentalType::SveUint8x2, .spelling = "__clang_svuint8x2_t"},
 });
 // clang-format on
 
 static_assert(rows_follow_enumerators(fundamental_types,
                                       &FundamentalTypeDescription::type),
               "fundamental_types has a row per FundamentalType, in its order");
+
+constexpr itanium::Builtin fundamental_type_abi(FundamentalType type)
+{
+    return fundamental_types[static_cast<uint32_t>(type)].abi;
+}
 
 } // namespace cplusplus

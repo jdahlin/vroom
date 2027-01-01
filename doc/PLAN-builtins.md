@@ -273,10 +273,10 @@ src/scripts/vcc-builtins.py --target aarch64-linux-gnu --header arm_neon.h --hea
 A builtin whose behaviour is ordinary C over other builtins needs no id, no
 front-end case and no arm in a code generator: it gets a C body, and every
 backend at every -O level lowers what the body is made of.  Adding one is a
-row in `builtin-body.cpp` (its text, its parameters, the spellings it is bound
+row in `builtin-bodies.h` (its text, its parameters, the spellings it is bound
 to) and the `body` flag on the spelling's row in the builtin table.
 
-- **Where bodies live.**  As text in `src/frontend/cplusplus/c/builtin-body.cpp`,
+- **Where bodies live.**  As text in `src/include/frontend/builtin-bodies.h`,
   compiled into vcc as string literals.  Nothing is parsed at start-up and a
   translation unit that calls no such builtin pays nothing (one flag test per
   builtin call, none per identifier).  A call lexes the body (`lex_tokenize`

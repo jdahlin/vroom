@@ -1,7 +1,7 @@
-stdc_rotate_types.c:2:63: error: rotation operand must have unsigned integer type
+stdc_rotate_types.c:2:63: error: 1st argument must be a scalar unsigned integer type (was 'int')
     2 | unsigned bad_value(int x) { return __builtin_stdc_rotate_left(x, 1); }
       |                                                               ^
-stdc_rotate_types.c:3:72: error: rotation count must have integer type
+stdc_rotate_types.c:3:72: error: 2nd argument must be a scalar integer type (was 'double')
     3 | unsigned bad_count(unsigned x) { return __builtin_stdc_rotate_right(x, 1.0); }
       |                                                                        ^
 2 errors generated.

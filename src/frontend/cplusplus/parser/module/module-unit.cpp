@@ -317,6 +317,8 @@ void Parser::declaration_seq_until(ModulePartEnd part_end)
             break;
         declaration();
     }
+    if (at_end())
+        declarations_to_end();
     if (position != first)
         finish_node(SyntaxKind::DeclarationSeq, mark, first);
 }

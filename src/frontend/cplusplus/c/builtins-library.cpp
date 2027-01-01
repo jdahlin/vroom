@@ -401,8 +401,13 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
         std::array<char, 32> builtin;
 
         snprintf(builtin.data(), sizeof builtin, "__builtin_%s", f.name);
-        return ast_builder_builtin_call(
-            c, builtin.data(), strlen(builtin.data()), result, args, n);
+        const Builtin *row = builtin_lookup(port::intern_cstr(builtin.data()));
+        IdList operands;
+
+        id_list_init(c, &operands);
+        for (uint32_t i = 0; i < n; i++)
+            id_list_append(&operands, args[i]);
+        return builtin_node_new(c, row->id, result, loc, &operands);
     }
     return 0;
 }

@@ -41,6 +41,23 @@
   overflow-x: auto;
 }
 
+/* on a phone it reaches the screen's edges, and a shadow shows where there is
+   more to see: the first two layers move with the drawing and cover the shadow
+   at its ends */
+@media (max-width: 44.984375em) {
+  .md-typeset .vd-figure {
+    width: auto;
+    max-width: none;
+    margin-inline: -0.8rem;
+    padding: 0 0.8rem;
+    background:
+      linear-gradient(to right, var(--md-default-bg-color) 40%, transparent) left / 2.5rem 100% no-repeat local,
+      linear-gradient(to left, var(--md-default-bg-color) 40%, transparent) right / 2.5rem 100% no-repeat local,
+      linear-gradient(to right, #0003, transparent) left / 0.6rem 100% no-repeat scroll,
+      linear-gradient(to left, #0003, transparent) right / 0.6rem 100% no-repeat scroll;
+  }
+}
+
 /* on a phone the drawing scrolls, so that its text stays readable */
 .vd {
   display: block;

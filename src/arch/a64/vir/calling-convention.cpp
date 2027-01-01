@@ -27,6 +27,14 @@ uint32_t a64_vir_group_word_count(uint32_t w0)
         return 1;
     return vir::group_piece_count(w0);
 }
+
+/* an SVE group's register file, by its size */
+A64VirScalable scalable_kind(uint32_t w1)
+{
+    if (vir::group_size(w1) == vir::SCALABLE_PREDICATE_BYTES)
+        return A64VirScalable::Predicate;
+    return A64VirScalable::Vector;
+}
 } // namespace
 
 namespace a64
@@ -136,6 +144,7 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                                   uint32_t *named_float)
 {
     uint32_t ng = vir::signature_group_count(w[0]), ngr = 0, nfr = 0, nw = 0;
+    uint32_t predicates = 0;
     int32_t s = 0;
     const bool darwin = target == vir::Target::A64Darwin;
     /* arm64 Windows, a variadic function (Microsoft's "ARM64 ABI
@@ -149,7 +158,14 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
         nw++;
     };
 
-    if (vir::group_kind(w[1]) == vir::VirGroupSret)
+    if (vir::group_kind(w[1]) == vir::VirGroupSret &&
+        (vir::group_flags(w[1]) & vir::GROUP_SCALABLE))
+        put(A64VirArgument{.reg = vir::VirRegisterNone,
+                           .size = 8,
+                           .stack_offset = 0,
+                           .scalable = scalable_kind(w[2]),
+                           .is_scalable_result = true});
+    else if (vir::group_kind(w[1]) == vir::VirGroupSret)
         put(A64VirArgument{
             .reg = vir::register_make(0, 8), .size = 8, .stack_offset = 0});
     for (uint32_t g = 0; g < ng; g++) {
@@ -161,6 +177,24 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
         if (vir::group_kind(w0) == vir::VirGroupReg &&
             !vir::group_piece_count(w0))
             continue; /* (an empty record: nothing) */
+        /* (AAPCS64 6.8.2, C.2 and C.7: z0-z7, which are v0-v7, and p0-p3; the
+           others by the address of their copy) */
+        if (vir::group_kind(w0) == vir::VirGroupMem &&
+            (vir::group_flags(w0) & vir::GROUP_SCALABLE) &&
+            !(vir::group_flags(w0) & vir::GROUP_UNNAMED)) {
+            const A64VirScalable kind = scalable_kind(w1);
+            const bool is_vector = kind == A64VirScalable::Vector;
+            uint32_t &used = is_vector ? nfr : predicates;
+            if (used < (is_vector ? 8u : 4u)) {
+                put(A64VirArgument{.reg = vir::VirRegisterNone,
+                                   .size = 8,
+                                   .stack_offset = 0,
+                                   .scalable = kind,
+                                   .scalable_number =
+                                       static_cast<uint8_t>(used++)});
+                continue;
+            }
+        }
         if (vir::group_kind(w0) == vir::VirGroupMem) {
             pc = vir::VirClassInt;
             size = 8;
@@ -611,7 +645,8 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Axadd), 1},
          {std::to_underlying(vir::Op::Acas), 1}});
 
-void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs)
+void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs,
+                                bool scalable)
 {
     *r = VCC_LITERAL(vir::TargetRegisters, 0);
     r->alloc[0] = A64_VIR_ALLOCATABLE_INTEGER;
@@ -623,6 +658,9 @@ void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs)
     } else {
         r->callee[1] = 0;
     }
+    /* (AAPCS64 6.1.3: z8-z23 are the caller's, whole) */
+    if (scalable)
+        r->alloc[1] &= ~0xffff00ull;
     r->fixed = a64_vir_fixed_registers_get;
     r->context = nullptr;
     r->operand_fixes = a64_vir_operand_fixes.data();

@@ -471,9 +471,8 @@ uint64_t CrateLowering::size_of_data(Symbol symbol)
     if (object.data(symbol, data))
         return data.size;
     /* (one of zeros has no data, only a size) */
-    for (const Constant *c : program.unit.constants)
-        if (c->is_static && symbol && c->symbol == symbol)
-            return program.layout_of(c->type).size;
+    if (symbol < statics.size() && statics[symbol])
+        return program.layout_of(statics[symbol]->type).size;
     return 0;
 }
 
@@ -870,7 +869,7 @@ bool is_number(const Type &t)
 
 Evaluation Program::evaluate_constant(Constant &c, Bits &bits)
 {
-    if (c.is_static || !c.value)
+    if (c.is_static || !read_value(unit, c))
         return Evaluation::NotConstant;
     Type *type = constant_type(c);
     if (c.is_evaluating) {

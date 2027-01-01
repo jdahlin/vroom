@@ -104,6 +104,16 @@ void check_refusals()
     check(parse({"a.rs", "--crate-type", "dylib"}).parsed.status ==
               Status::Failed,
           "a library that is linked is refused, not left out");
+    const rustc::Command both =
+        parse({"a.rs", "--crate-type", "cdylib", "--crate-type", "rlib"});
+    check(both.parsed.status == Status::Ok &&
+              both.outputs.library == "liba.rlib",
+          "... but not the rlib beside it");
+    const rustc::Command checked =
+        parse({"a.rs", "--crate-type", "cdylib", "--emit=metadata"});
+    check(checked.parsed.status == Status::Ok &&
+              checked.outputs.metadata == "liba.rmeta",
+          "... nor to check it");
 }
 
 void check_answers()
@@ -200,6 +210,25 @@ void check_crates()
     vroom::Diagnostics diagnostics;
     check(rustc::crates_find(program, files, diagnostics) == Status::Ok,
           "the crates of a program are found");
+    /* one of the two has no object: the other's is used all the same */
+    const auto partly = std::to_array<vroom::GivenFile>(
+        {{.path = "/o/libone-1.rlib", .content = bytes},
+         {.path = "/o/libtwo-2.rmeta", .content = text_of(two)},
+         {.path = "/o/libtwo-2.rlib", .content = text_of(two)},
+         {.path = "/work/m.rs", .content = "fn main() {}"}});
+    vroom::Files some({.directory = "/work", .given = partly, .disk = false});
+    rustc::Command mixed =
+        parse({"m.rs", "-Zno-library", "-Zlibrary-object=/o/library.o",
+               "--extern", "one=/o/libone-1.rlib", "--extern",
+               "two=/o/libtwo-2.rlib"});
+    const Status is_found = rustc::crates_find(mixed, some, diagnostics);
+    const auto &input =
+        std::get<vroom::SourceInput>(mixed.parsed.invocation()->inputs[0]);
+    const auto objects =
+        std::get<vroom::RustOptions>(input.language).crate_objects;
+    check(is_found == Status::Ok && objects.size() == 1 &&
+              objects[0] == "/o/libone-1.rlib",
+          "the objects that there are are used");
     rustc::Command missing = parse(
         {"m.rs", "-Zno-library", "--extern", "one=/o/libthree.rlib"});
     check(rustc::crates_find(missing, files, diagnostics) == Status::Failed,

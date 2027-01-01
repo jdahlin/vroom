@@ -97,7 +97,7 @@ It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It
 
 It runs more than once, and each place in the pipeline has a name of its own: `hoist-loop-loads-early`, `hoist-loop-loads`, and `hoist-loop-loads-rotated`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-To turn it off, use [`-fno-hoist-loop-loads`](../options/other-optimizations.md).
+To turn it off, use [`-fno-hoist-loop-loads`](../options/hoist-loop-loads.md).
 
 ## Source
 

@@ -161,147 +161,75 @@ def generate_integer(reader):
     return '\n'.join(lines) + '\n'
 
 
-# C23's <stdbit.h> functions in clang's custom-type-checked spellings
-# (CustomTypeChecking, prototype "void(...)" or "bool(...)": the operand type
-# decides).  The operation names are the C++ front end's builtin_stdc_op.
-# The C front end lowers the rotations as nodes and two counts as library
-# bodies; the others are known to analysis and constant evaluation only
-# (the C++ front end refuses a call outside a constant expression with the
-# reason).  Columns of the lowering: (kind, AST id, C flags, C signature).
-STDC_RECORDS = (
-    ('StdcLeadingZeros', 'leading_zeros', None),
-    ('StdcLeadingOnes', 'leading_ones', None),
-    ('StdcTrailingZeros', 'trailing_zeros', ('body', '', 1, 'u.')),
-    ('StdcTrailingOnes', 'trailing_ones', None),
-    ('StdcFirstLeadingZero', 'first_leading_zero', None),
-    ('StdcFirstLeadingOne', 'first_leading_one', None),
-    ('StdcFirstTrailingZero', 'first_trailing_zero', None),
-    ('StdcFirstTrailingOne', 'first_trailing_one', None),
-    ('StdcCountZeros', 'count_zeros', None),
-    ('StdcCountOnes', 'count_ones', ('body', '', 1, 'u.')),
-    ('StdcHasSingleBit', 'has_single_bit', None),
-    ('StdcBitWidth', 'bit_width', None),
-    ('StdcBitFloor', 'bit_floor', None),
-    ('StdcBitCeil', 'bit_ceil', None),
-    ('StdcRotateLeft', 'rotate_left', ('node', 'BuiltinId::StdcRotl', 0, 'u..')),
-    ('StdcRotateRight', 'rotate_right', ('node', 'BuiltinId::StdcRotr', 0, 'u..')),
-    ('Bitreverseg', 'bitreverse', None),
-)
+# The letters of clang's type strings (clang/AST/BuiltinTypes' encoding, which
+# frontend/cplusplus/c/library-function.cpp reads); a function with a type
+# that is not here is none of C's library functions.
+LIBRARY_TYPES = {
+    'void': 'v', 'char': 'c', 'unsigned char': 'Uc', 'int': 'i',
+    'unsigned int': 'Ui', 'long int': 'Li', 'unsigned long int': 'ULi',
+    'long long int': 'LLi', 'unsigned long long int': 'ULLi', 'size_t': 'z',
+    'wchar_t': 'w', 'float': 'f', 'double': 'd', 'long double': 'Ld', '_Complex float': 'Xf',
+    '_Complex double': 'Xd', '_Complex long double': 'XLd', 'FILE': 'P',
+    'int64_t': 'W', 'int32_t': 'Z', '...': '.',
+}
+LIBRARY_SUFFIXES = {'*': '*', 'const': 'C', 'volatile': 'D', 'restrict': 'R'}
+# (the reader gives a header's name as its record is spelled)
+LIBRARY_HEADERS = {'blocks.h': 'Blocks.h'}
 
 
-def generate_stdc(reader):
-    by_record = {}
+def library_type_string(row):
+    """clang's type string of a library function; '': one C does not read"""
+    prototype = re.sub(r'\bT\b', lambda _: row['type_substitution'],
+                       row['prototype_template'])
+    match = re.fullmatch(r'([^()]+)\(([^()]*)\)', prototype)
+    if not match:
+        return ''
+    codes = []
+    for ty in (match[1], *(ty for ty in match[2].split(',') if ty.strip())):
+        suffixes = []
+        while end := re.search(r'\s*(\*|\bconst|\bvolatile|\brestrict)\s*$', ty):
+            suffixes.insert(0, LIBRARY_SUFFIXES[end[1]])
+            ty = ty[:end.start()]
+        constant = 'I' if '_Constant ' in ty else ''
+        ty = ty.replace('_Constant ', '').strip()
+        if ty not in LIBRARY_TYPES:
+            return ''
+        codes.append(constant + LIBRARY_TYPES[ty] + ''.join(suffixes))
+    return ''.join(codes)
+
+
+def generate_library(reader):
+    """C's tables of the library's functions, searched by bisection"""
+    builtins = []
+    functions = []
     for row in read_table(reader, 'Builtins.td'):
-        by_record.setdefault(row['record'], []).append(row)
-    lines = table_header(
-        ['/* C23\'s stdc_* bit builtins and __builtin_bitreverseg: the spelling, the',
-         '   operation, and what the C front end has for it: a node (its id, flags',
-         '   and signature), a library body (BuiltinId::Body, flags and signature) or',
-         '   nothing.  Row i is operation i. */'],
-        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
-    lines += enum_class('StdcOperation',
-                        [camel(op) for _, op, _ in STDC_RECORDS])
-    lines += ['']
-    lines += enum_class('StdcLowering', [
-        ('None', 'known to analysis and constant evaluation only'),
-        ('Node', 'the C front end has a node'),
-        ('Body', 'the C front end binds a library body')])
-    lines += ['', 'struct StdcBuiltin {',
-              '    const char *name;',
-              '    StdcOperation operation;',
-              '    StdcLowering lowering;',
-              '    cc::BuiltinId id;',
-              '    uint8_t flags;',
-              '    const char *signature;',
-              '};', '',
-              'inline constexpr auto stdc_builtins = std::to_array<StdcBuiltin>({']
-    for record, op, lowering in STDC_RECORDS:
-        rows = by_record.get(record, [])
-        if len(rows) != 1:
-            raise ValueError(f'{record}: expected one record, got {len(rows)}')
-        row, = rows
-        name = row['spelling']
-        expected = '__builtin_bitreverseg' if op == 'bitreverse' else f'__builtin_stdc_{op}'
-        if name != expected:
-            raise ValueError(f'{record}: expected spelling {expected}, got {name}')
-        if (row['alias_of'] or row['features'] or row['header'] or row['languages'] or
-                set(row['attributes']) != {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'} or
-                not row['prototype_template'].endswith('(...)')):
-            raise ValueError(f'{name}: unexpected availability, attributes or prototype')
-        if lowering is None:
-            fields = ('None', 'BuiltinId::None', 0, 'nullptr')
-        elif lowering[0] == 'node':
-            fields = ('Node', lowering[1], lowering[2], f'"{lowering[3]}"')
-        else:
-            fields = ('Body', 'BuiltinId::Body', lowering[2], f'"{lowering[3]}"')
-        lines.append(f'    {{.name = "{name}", .operation = StdcOperation::{camel(op)}, '
-                     f'.lowering = StdcLowering::{fields[0]}, .id = cc::{fields[1]}, '
-                     f'.flags = {fields[2]}, .signature = {fields[3]}}},')
-    lines += ['});', f'static_assert(stdc_builtins.size() == {len(STDC_RECORDS)});',
-              '} // namespace frontend']
-    return '\n'.join(lines) + '\n'
-
-
-# Builtins whose type checking is custom (clang's CustomTypeChecking) and that
-# only the C++ front end has: the alignment builtins (prototype "T(void
-# const*, size_t)": the operand type decides), __builtin_get_vtable_pointer
-# and __builtin_invoke.  Columns: record, spelling, languages, attributes,
-# then the C++ front end's builtin_form, the form's own number, builtin_fold
-# and builtin_lowering.
-_CONST = {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'}
-CXX_RECORDS = (
-    ('AlignUp', '__builtin_align_up', '', _CONST, 'align', 0, 'align', 'align'),
-    ('AlignDown', '__builtin_align_down', '', _CONST, 'align', 1, 'align', 'align'),
-    ('IsAligned', '__builtin_is_aligned', '', _CONST, 'align', 2, 'align', 'align'),
-    ('GetVtablePointer', '__builtin_get_vtable_pointer', 'CXX_LANG',
-     {'NoThrow', 'Const', 'CustomTypeChecking'}, 'vtable_pointer', 0, 'none',
-     'vtable_pointer'),
-    ('IsWithinLifetime', '__builtin_is_within_lifetime', 'CXX_LANG',
-     {'NoThrow', 'CustomTypeChecking', 'Consteval'}, 'within_lifetime', 0, 'none',
-     'refuse'),
-    ('Invoke', '__builtin_invoke', '', {'CustomTypeChecking', 'Constexpr'},
-     'invoke', 0, 'none', 'node'),
-)
-
-
-def generate_cxx(reader):
-    by_record = {}
-    for row in read_table(reader, 'Builtins.td'):
-        by_record.setdefault(row['record'], []).append(row)
-    lines = table_header(
-        ['/* The custom-checked builtins only a C++ front end has: the spelling, its',
-         '   form and number within the form, how it folds and how it lowers. */'],
-        ['<array>', '<cstdint>'], 'frontend')
-    lines += enum_class('CxxBuiltinForm',
-                        unique(camel(row[4]) for row in CXX_RECORDS))
-    lines += ['']
-    lines += enum_class('CxxBuiltinFold',
-                        unique(camel(row[6]) for row in CXX_RECORDS))
-    lines += ['']
-    lines += enum_class('CxxBuiltinLowering',
-                        unique(camel(row[7]) for row in CXX_RECORDS))
-    lines += ['', 'struct CxxBuiltin {',
-              '    const char *name;',
-              '    CxxBuiltinForm form;',
-              '    uint8_t which;',
-              '    CxxBuiltinFold fold;',
-              '    CxxBuiltinLowering lowering;',
-              '};', '',
-              'inline constexpr auto cxx_builtins = std::to_array<CxxBuiltin>({']
-    for record, name, languages, attributes, form, which, fold, lowering in CXX_RECORDS:
-        rows = by_record.get(record, [])
-        if len(rows) != 1:
-            raise ValueError(f'{record}: expected one record, got {len(rows)}')
-        row, = rows
-        if row['spelling'] != name:
-            raise ValueError(f'{record}: expected spelling {name}, got {row["spelling"]}')
-        if (row['alias_of'] or row['features'] or row['header'] or
-                row['languages'] != languages or set(row['attributes']) != attributes):
-            raise ValueError(f'{name}: unexpected availability or attributes')
-        lines.append(f'    {{.name = "{name}", .form = CxxBuiltinForm::{camel(form)}, '
-                     f'.which = {which}, .fold = CxxBuiltinFold::{camel(fold)}, '
-                     f'.lowering = CxxBuiltinLowering::{camel(lowering)}}},')
-    lines += ['});', '} // namespace frontend']
+        name, sig = row['spelling'], library_type_string(row)
+        if not sig:
+            continue
+        if name.startswith('__builtin_'):
+            if row['alias_of'] or 'FunctionWithBuiltinPrefix' in row['attributes']:
+                library = row['alias_of'] or name.removeprefix('__builtin_')
+                builtins.append(f'    {{.name = "{name}", .lib = "{library}", '
+                                f'.sig = "{sig}"}},')
+        elif (row['header'] and 'IgnoreSignature' not in row['attributes'] and
+              row['languages'] in ('ALL_LANGUAGES', 'ALL_GNU_LANGUAGES')):
+            header = LIBRARY_HEADERS.get(row['header'], row['header'])
+            gnu = int(row['languages'] == 'ALL_GNU_LANGUAGES')
+            functions.append(f'    {{.name = "{name}", .hdr = "{header}", '
+                             f'.sig = "{sig}", .gnu = {gnu}}},')
+    lines = table_header([], ['<array>', '<cstdint>'], 'cc')
+    lines += ['/* __builtin_X, the library function it stands for and clang\'s type',
+              '   string; __has_builtin\'s answer for them too */',
+              'struct LibraryBuiltinEntry {', '    const char *name, *lib, *sig;', '};',
+              'inline constexpr auto library_builtins = '
+              'std::to_array<LibraryBuiltinEntry>({', *sorted(builtins), '});', '',
+              '/* the functions clang knows with their header, which the note on an',
+              '   undeclared one names; gnu: only under -std=gnu* */',
+              'struct LibraryFunctionEntry {', '    const char *name, *hdr, *sig;',
+              '    uint8_t gnu;', '};',
+              'inline constexpr auto library_functions = '
+              'std::to_array<LibraryFunctionEntry>({', *sorted(functions), '});',
+              '} // namespace cc']
     return '\n'.join(lines) + '\n'
 
 
@@ -314,6 +242,16 @@ SEMA_BUILTINS = (
      {'NoThrow', 'Const', 'Constexpr'}, None),
     ('AllocA', 'Alloca', '__builtin_alloca', 'void*(size_t)', {'NoThrow'},
      None),
+    ('AllocaUninitialized', 'AllocaUninitialized',
+     '__builtin_alloca_uninitialized', 'void*(size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
+    ('AllocaWithAlign', 'AllocaWithAlign', '__builtin_alloca_with_align',
+     'void*(size_t, _Constant size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
+    ('AllocaWithAlignUninitialized', 'AllocaWithAlignUninitialized',
+     '__builtin_alloca_with_align_uninitialized',
+     'void*(size_t, _Constant size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow'}, None),
     ('BuiltinAddressof', 'AddressOf', '__builtin_addressof', 'void*(void&)',
      {'NoThrow', 'Const', 'CustomTypeChecking', 'Constexpr'}, 1),
     ('BuiltinConstantP', 'ConstantP', '__builtin_constant_p', 'int(...)',
@@ -393,6 +331,9 @@ SEMA_BASES = {
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
     'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
+    '__SVUint8_t': 'SveUint8', '__clang_svuint8x2_t': 'SveUint8x2',
+    '__SVBool_t': 'SveBool', '__SVUint32_t': 'SveUint32',
+    '__SVUint64_t': 'SveUint64', '__SVFloat64_t': 'SveFloat64',
     '__builtin_va_list': 'VaList', '__float128': 'Float128',
     # (the library's FILE * is a void * to sema)
     'FILE': 'Void',
@@ -448,6 +389,7 @@ SEMA_FAMILIES = {
     'ClearPadding': ('ClearPadding', 1, 1),
     'BuiltinAssumeAligned': ('AssumeAligned', 2, 3),
     'BuiltinClassifyType': ('ClassifyType', 1, 1),
+    'BuiltinFunctionStart': ('FunctionStart', 1, 1),
     'GetVtablePointer': ('GetVtablePointer', 1, 1),
     'ObjectSize': ('ObjectSize',), 'DynamicObjectSize': ('ObjectSize',),
     'VaStart': ('VaStart', 1, 2), 'BuiltinVaStart': ('VaStart', 1, 2),
@@ -508,13 +450,68 @@ SEMA_VCC = (
      'unsigned int(unsigned int, unsigned int)', '', False),
     ('__builtin_arm_crc32cd', 'ArmCrc32',
      'unsigned int(unsigned int, unsigned long long int)', '', False),
+    # (<arm_sve.h>'s, those that are implemented: scalable-vectors.cpp)
+    ('__builtin_sve_svptrue_pat_b8', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptest_first', 'ArmSve',
+     'bool(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svwhilelt_b8_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svld1_u8', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, unsigned char const*)', '', False),
+    ('__builtin_sve_svdupq_n_u8', 'ArmSve',
+     '__SVUint8_t(' + ', '.join(['unsigned char'] * 16) + ')', '', False),
+    ('__builtin_sve_svlsr_n_u8_x', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, __SVUint8_t, unsigned char)', '', False),
+    ('__builtin_sve_svand_n_u8_x', 'ArmSve',
+     '__SVUint8_t(__SVBool_t, __SVUint8_t, unsigned char)', '', False),
+    ('__builtin_sve_svtbl_u8', 'ArmSve',
+     '__SVUint8_t(__SVUint8_t, __SVUint8_t)', '', False),
+    ('__builtin_sve_svcreate2_u8', 'ArmSve',
+     '__clang_svuint8x2_t(__SVUint8_t, __SVUint8_t)', '', False),
+    ('__builtin_sve_svst2_u8', 'ArmSve',
+     'void(__SVBool_t, unsigned char*, __clang_svuint8x2_t)', '', False),
+    ('__builtin_sve_svcntb_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svcntw_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svcntd_pat', 'ArmSve',
+     'uint64_t(int)', '', False),
+    ('__builtin_sve_svptrue_pat_b32', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptrue_pat_b64', 'ArmSve',
+     '__SVBool_t(int)', '', False),
+    ('__builtin_sve_svptest_any', 'ArmSve',
+     'bool(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svbrkb_b_z', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svcntp_b32', 'ArmSve',
+     'uint64_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svcntp_b64', 'ArmSve',
+     'uint64_t(__SVBool_t, __SVBool_t)', '', False),
+    ('__builtin_sve_svwhilelt_b32_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svwhilelt_b64_u64', 'ArmSve',
+     '__SVBool_t(uint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svld1_u32', 'ArmSve',
+     '__SVUint32_t(__SVBool_t, uint32_t const*)', '', False),
+    ('__builtin_sve_svld1_u64', 'ArmSve',
+     '__SVUint64_t(__SVBool_t, uint64_t const*)', '', False),
+    ('__builtin_sve_svld1_f64', 'ArmSve',
+     '__SVFloat64_t(__SVBool_t, double const*)', '', False),
+    ('__builtin_sve_svcmpeq_n_u32', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVUint32_t, uint32_t)', '', False),
+    ('__builtin_sve_svcmpeq_n_u64', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVUint64_t, uint64_t)', '', False),
+    ('__builtin_sve_svcmpeq_n_f64', 'ArmSve',
+     '__SVBool_t(__SVBool_t, __SVFloat64_t, double)', '', False),
     ('__builtin_arm_trap', 'ArmTrap', 'void(unsigned int)', '', False),
     ('__builtin_arm_rsr64', 'ArmRsr64', 'unsigned long long int(char const*)', '',
      False),
     # (32 or 64 of zero, unlike __builtin_clz)
-    ('__builtin_arm_clz', 'StdcLeadingZeros', 'unsigned int(unsigned int)', '',
+    ('__builtin_arm_clz', 'Clzg', 'unsigned int(unsigned int)', '',
      False),
-    ('__builtin_arm_clz64', 'StdcLeadingZeros',
+    ('__builtin_arm_clz64', 'Clzg',
      'unsigned int(unsigned long long int)', '', False),
     ('__builtin_arm_cls', 'Clrsb', 'unsigned int(unsigned int)', '', False),
     ('__builtin_arm_cls64', 'Clrsb', 'unsigned int(unsigned long long int)', '',
@@ -524,13 +521,6 @@ SEMA_VCC = (
     ('__builtin_arm_rbit64', 'Bitreverse',
      'unsigned long long int(unsigned long long int)', '', False),
 )
-SEMA_FAMILIES |= {
-    'Stdc' + name: ('Stdc' + name, 1, 1)
-    for name in ('BitCeil', 'BitFloor', 'BitWidth', 'CountOnes', 'CountZeros',
-                 'FirstLeadingOne', 'FirstLeadingZero', 'FirstTrailingOne',
-                 'FirstTrailingZero', 'HasSingleBit', 'LeadingOnes',
-                 'LeadingZeros', 'TrailingOnes', 'TrailingZeros')
-}
 SEMA_FAMILIES |= {'StdcRotateLeft': ('StdcRotateLeft', 2, 2),
                    'StdcRotateRight': ('StdcRotateRight', 2, 2)}
 # the atomics: their operations by record, and which argument is what
@@ -602,39 +592,7 @@ SEMA_FAMILIES |= {
 SEMA_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 1, 1)
                    for op in ('Abs', 'Bitreverse', 'Popcount', 'Sqrt')}
 SEMA_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 2, 2)
-                   for op in ('Max', 'Min', 'AddSat', 'SubSat', 'Maximum', 'Minimum')}
-SEMA_FAMILIES |= {'ElementwiseCanonicalize': ('ElementwiseCanonicalize', 1, 1)}
-# (the C math library's function of each lane)
-SEMA_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', n, n)
-                   for op, n in (
-                       ('Floor', 1),
-                       ('Ceil', 1),
-                       ('Trunc', 1),
-                       ('Rint', 1),
-                       ('NearbyInt', 1),
-                       ('Round', 1),
-                       ('RoundEven', 1),
-                       ('Sin', 1),
-                       ('Cos', 1),
-                       ('Tan', 1),
-                       ('ASin', 1),
-                       ('ACos', 1),
-                       ('ATan', 1),
-                       ('Sinh', 1),
-                       ('Cosh', 1),
-                       ('Tanh', 1),
-                       ('Exp', 1),
-                       ('Exp2', 1),
-                       ('Exp10', 1),
-                       ('Log', 1),
-                       ('Log2', 1),
-                       ('Log10', 1),
-                       ('Pow', 2),
-                       ('ATan2', 2),
-                       ('Fmod', 2),
-                       ('Copysign', 2),
-                       ('MaxNum', 2),
-                       ('MinNum', 2))}
+                   for op in ('Max', 'Min', 'AddSat', 'SubSat')}
 SEMA_FAMILIES |= {f'Reduce{op}': (f'Reduce{op}', 1, 1)
                    for op in ('Add', 'Mul', 'And', 'Or', 'Xor', 'Max', 'Min')}
 # (a sized form's record is the generic one's name and N; the size is in the
@@ -676,9 +634,13 @@ def sema_signature(prototype):
     if variadic:
         parameters.pop()
     types = [sema_type(p) for p in (result, *parameters)]
-    if None in types or len(parameters) > SEMA_MOST_PARAMETERS:
+    if None in types:
         return None
-    return types[0], types[1:], variadic
+    # (the last one listed stands for those after it, when they are alike)
+    listed = types[1:SEMA_MOST_PARAMETERS + 1]
+    if any(t != listed[-1] for t in types[SEMA_MOST_PARAMETERS + 1:]):
+        return None
+    return types[0], listed, len(parameters), variadic
 
 
 def sema_folded(reader):
@@ -700,12 +662,14 @@ def sema_row(row, id_, custom, library):
         signature = sema_signature(prototype)
         if not signature:
             return None
-        returns, types, variadic = signature
-        most = 255 if variadic else len(types)
+        returns, types, count, variadic = signature
+        most = 255 if variadic else count
+        if row['spelling'] == '__builtin_prefetch':
+            most = 3  # (its two optional constants)
         fields = [f'.returns = {returns}']
         if types:
             fields.append('.parameters = {{' + ', '.join(types) + '}}')
-        fields += [f'.least = {len(types)}', f'.most = {most}']
+        fields += [f'.least = {count}', f'.most = {most}']
     for attribute, field in (('NoThrow', 'nothrow'),
                              ('Constexpr', 'constexpr_'),
                              ('CustomTypeChecking', 'custom_checked'),
@@ -865,6 +829,11 @@ struct BuiltinDescriptor {{
     /* (of a custom-checked one the rule's) */
     BuiltinType returns = {{}};
     std::array<BuiltinType, {SEMA_MOST_PARAMETERS}> parameters = {{}};
+    /* (the last one stands for those after it) */
+    constexpr const BuiltinType &parameter(size_t i) const
+    {{
+        return parameters[i < parameters.size() ? i : parameters.size() - 1];
+    }}
     /* its arguments: more than `least` are passed to an ellipsis */
     static constexpr uint8_t Unlimited = 255;
     uint8_t least = 0;
@@ -919,16 +888,6 @@ SEMA_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
 SEMA_X86_OPERATIONS = {
     'pause': 'Pause', 'clflush': 'Clflush', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
     'addcarryx_u64': 'AddCarry', 'pblendvb128': 'BlendBytes',
-    'pshufd': 'ShuffleWords', 'pshuflw': 'ShuffleLowHalves',
-    'pshufhw': 'ShuffleHighHalves', 'shufps': 'ShuffleFloats',
-    'pslldqi128_byteshift': 'ShiftBytesLeft',
-    'psrldqi128_byteshift': 'ShiftBytesRight',
-    'cvttps2dq': 'ToIntegers', 'cvttpd2dq': 'ToIntegers',
-    'psllwi128': 'ShiftLeft16', 'pslldi128': 'ShiftLeft32',
-    'psllqi128': 'ShiftLeft64', 'psrlwi128': 'ShiftRight16',
-    'psrldi128': 'ShiftRight32', 'psrlqi128': 'ShiftRight64',
-    'psrawi128': 'ShiftSigned16', 'psradi128': 'ShiftSigned32',
-    'maxps': 'MaxFloats', 'minps': 'MinFloats', 'cmpnleps': 'NotLessEqual',
     'undef128': 'Undefined',
     **{f'crc32{size}': 'Crc32' for size in ('qi', 'hi', 'si', 'di')},
     # pcmp{i,e}str{i,m}128 and pcmp{i,e}stri{a,c,o,s,z}128, by their result
@@ -1045,9 +1004,6 @@ def generate_targets(reader):
         ('BuiltinsX86_64.td', '__builtin_ia32_', 'crc32', (
             ('crc32di', 'X86_CRC32'),
         )),
-        ('BuiltinsX86_64.td', '__builtin_ia32_', '', (
-            ('addcarryx_u64', 'X86_ADDCARRY'),
-        )),
         ('BuiltinsAArch64.td', '__builtin_arm_', '', (
             ('rbit', 'BITREVERSE32'), ('rbit64', 'BITREVERSE64'),
             ('clz', 'CLZ'), ('clz64', 'CLZLL'),
@@ -1074,9 +1030,7 @@ def generate_targets(reader):
             if len(variants) != 1:
                 raise ValueError(f'{filename}: expected one record for {name}')
             row, = variants
-            required = {'NoThrow'}
-            if id_ != 'X86_ADDCARRY':
-                required.add('Const')
+            required = {'NoThrow', 'Const'}
             if prefix == '__builtin_ia32_':
                 required.add('Constexpr')
             if (row['alias_of'] or row['header'] or row['languages'] or
@@ -1137,7 +1091,7 @@ X86_FORMS = (
     ('BinaryControl', 'op $k, b, a'),
     ('UnaryControl', 'op $k, a, a'),
     ('BinaryXmm0', 'op b, a with the third operand in xmm0'),
-    ('Shift', 'op count, a: the count in an xmm'),
+    ('Shift', 'op count, a: the count a constant or in an xmm'),
     ('Load', 'op (p), a'),
     ('ToGeneral', 'op a, r'),
     ('Compare', "the mask's lowest bit of cmp b, a"),
@@ -1193,10 +1147,12 @@ def x86_row(row):
         form = 'Unary'
     elif returns == 'V' and kinds == 'vvk':
         form = 'BinaryControl'
+    elif name.endswith('_byteshift'):
+        mnemonic, form = name.removesuffix('i128_byteshift'), 'Shift'
     elif returns == 'V' and kinds == 'vk':
         form = 'UnaryControl'
     elif returns == 'V' and kinds == 'vs':
-        # the count in a general register: the form with an xmm count
+        # (pslldi128 is pslld)
         mnemonic, form = re.sub(r'i$', '', mnemonic), 'Shift'
     elif returns == 'V' and kinds == 'vvv':
         form = 'BinaryXmm0'
@@ -1331,8 +1287,8 @@ def main():
     try:
         outputs = {
             args.output_root / 'frontend/integer-builtins.h': generate_integer(args.reader),
-            args.output_root / 'frontend/stdc-builtins.h': generate_stdc(args.reader),
-            args.output_root / 'frontend/cxx-builtins.h': generate_cxx(args.reader),
+            args.output_root / 'frontend/cplusplus/c/library-builtins.h':
+                generate_library(args.reader),
             args.output_root / 'frontend/sema-builtins.h': generate_sema(args.reader),
             args.output_root / 'frontend/sema-x86-builtins.h':
                 generate_sema_x86(args.reader),

@@ -81,7 +81,11 @@ extern "C++" {
 #include "port/file.h"
 #include "common/softfloat.h"
 #include "frontend/vector-layout.h"
+#include "frontend/atomic-builtins.h"
+#include "frontend/builtin-arguments.h"
+#include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
+#include "port/intern.h"
 #include "port/stack-guard.h"
 #include "arch/wasm/vector-operators.h"
 #include "frontend/lex/lex.h"
@@ -189,8 +193,6 @@ const char *preprocessing_op_or_punc_clang_name(PreprocessingOpOrPunc op);
 int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length);
 const char *keyword_clang_name(int keyword);
-/* the keyword table: its size, and an entry's spelling */
-int keyword_table_size();
 int keyword_of_spelling(const char *spelling);
 /* [lex.key]/2: and, or, ...: the operator they stand for */
 bool keyword_is_alternative_representation(int keyword,

@@ -366,11 +366,13 @@ inline void elf_type(obj::ElfObj *o, uint32_t s, int type)
 {
     obj::elf_symp(o, s)->type = static_cast<uint8_t>(type);
 }
+/* in st_other, beside the visibility: STO_AARCH64_VARIANT_PCS */
+inline constexpr uint8_t StoAarch64VariantPcs = 0x80;
 inline void elf_vis(obj::ElfObj *o, uint32_t s, int vis)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
-    y->vis = static_cast<uint8_t>((y->vis & 0x80) | vis);
-} /* 0x80: STO_AARCH64_VARIANT_PCS */
+    y->vis = static_cast<uint8_t>((y->vis & StoAarch64VariantPcs) | vis);
+}
 void elf_size_expr(obj::ElfObj *o, uint32_t sym,
                    obj::ElfVal v); /* .size sym, expr */
 /* sym = x op y (op: as.c's operator codes), x and y absolute once the layout is known */

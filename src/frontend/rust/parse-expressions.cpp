@@ -1026,12 +1026,15 @@ Expression *Parser::closure()
     if (at(TokenKind::For))
         gate(current.at, "closure_lifetime_binder",
              "`for<...>` binders for closures are experimental");
-    e->has_binder = at(TokenKind::For);
+    const bool has_binder = at(TokenKind::For);
     higher_ranked();
-    e->binder = last_binder;
+    if (has_binder) {
+        e->add_more(unit.pool).has_binder = true;
+        e->add_more(unit.pool).binder = last_binder;
+    }
     /* for<'a> async |x: &'a u8| */
     Expression *coroutine = nullptr;
-    if (e->has_binder && at(TokenKind::Async)) {
+    if (has_binder && at(TokenKind::Async)) {
         coroutine = make(Expression::Kind::Closure, current.at);
         coroutine->coroutine = coroutine_word();
     }
@@ -1066,7 +1069,8 @@ Expression *Parser::closure()
         else
             expect(TokenKind::Or);
     }
-    e->parameters = unit.pool.list(parameters);
+    if (!parameters.empty())
+        e->add_more(unit.pool).parameters = unit.pool.list(parameters);
     MovedIn moved{.outer = moved_in, .made = {}};
     moved_in = &moved;
     if (take(TokenKind::Arrow)) {
@@ -1513,7 +1517,7 @@ void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     if (at_item()) {
         if (!scope->number)
-            scope->number = unit.block_number(*scope);
+            scope->number = unit.block_number(*scope, body_place);
         Statement s;
         s.at = current.at;
         bool defines = at_word("macro_rules") && !given.is_left_out;

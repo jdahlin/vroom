@@ -36,9 +36,7 @@ int sum(void) {
 }
 ```
 
-Pointers to functions have the name `-Wincompatible-function-pointer-types`. It's an error as well. You often get it when a callback has the wrong parameters, and a cast to quiet it can crash the program when the callback runs.
-
-`-Wincompatible-pointer-types-discards-qualifiers` is a warning and not an error. It means that you pass a `const` pointer to something that may write through it. Add `const` to the parameter if the function only reads.
+If the pointers are to functions, the name is [`-Wincompatible-function-pointer-types`](incompatible-function-pointer-types.md). If only a `const` differs, it's [`-Wincompatible-pointer-types-discards-qualifiers`](incompatible-pointer-types-discards-qualifiers.md).
 
 In C++, all of these are errors that you can't turn off.
 

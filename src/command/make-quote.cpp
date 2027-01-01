@@ -1,5 +1,5 @@
 /* make-quote.cpp: quoting a name for make (make-quote.h), as clang does. */
-#include "make-quote.h"
+#include "command/make-quote.h"
 #include "text.h"
 
 namespace command

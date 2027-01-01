@@ -1,6 +1,6 @@
-# `_Atomic` and `enum` in the wrong place: `-Wignored-qualifiers`
+# `_Atomic` on a union without a name: `-Wignored-qualifiers`
 
-You've put `_Atomic` where it can't work, on a union without a name.
+You've put `_Atomic` on a union that has no name.
 
 ```cpp
 struct Cell {
@@ -23,14 +23,6 @@ struct Cell {
   _Atomic(int) number;
 };
 ```
-
-Three related mistakes with enumerations are errors:
-
-| Name | Reports |
-| --- | --- |
-| `-Wunderlying-atomic-qualifier-ignored` | `enum E : _Atomic(int)` in C++, because an enumeration is never atomic |
-| `-Welaborated-enum-class` | `enum class E e;`, where only `enum E e;` is right |
-| `-Welaborated-enum-base` | `enum E : int *p;` in C, which declares the enumeration and a variable at once |
 
 ## Turn it on or off
 

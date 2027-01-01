@@ -72,6 +72,27 @@ static void sequence_declaration(Context &context,
     context.declaration_analysed();
 }
 
+/* [impl.clang]: d declares a builtin's function (parser/builtin-definitions.cpp),
+   which stands behind the declarations that name it */
+static bool declares_builtin(Context &context, SyntaxElement d)
+{
+    return context.of_builtins(context.location(d));
+}
+
+/* ... so it is analysed before them.  (Its syntax goes with the unit's last) */
+static void builtin_ahead(Context &context, DeclarationRules &declarations,
+                          syntax::Declaration d)
+{
+    if (!declares_builtin(context, d))
+        return;
+    context.analysed_declaration = d;
+    const DeclarationIndex first = context.next_declaration();
+    context.declaration_begins = first;
+    declarations.declaration(d);
+    context.builtins_declared(first);
+    context.analysed_declaration = SyntaxElement();
+}
+
 void analyse_leading_declarations(Context &context,
                                   const OwnedArray<NodeIndex> &parsed)
 {
@@ -84,7 +105,11 @@ void analyse_leading_declarations(Context &context,
     predeclare_objective_c(context, first);
     DeclarationRules declarations(context);
     for (NodeIndex node : parsed)
-        sequence_declaration(context, declarations, syntax::Declaration(node));
+        builtin_ahead(context, declarations, syntax::Declaration(node));
+    for (NodeIndex node : parsed)
+        if (!declares_builtin(context, SyntaxElement(SyntaxRef(node))))
+            sequence_declaration(context, declarations,
+                                 syntax::Declaration(node));
 }
 
 bool analyse_units_ahead(Context &context, const OwnedArray<NodeIndex> &parsed)
@@ -118,6 +143,16 @@ void analyse_module_unit(Context &context, syntax::TranslationUnit written,
                          uint32_t leading)
 {
     DeclarationRules declarations(context);
+    PrivateModuleFragment last = written.private_module_fragment();
+    if (context.has_builtins()) {
+        uint32_t read = 0;
+        for (syntax::Declaration d : written.declaration_seq().declarations())
+            if (read++ >= leading)
+                builtin_ahead(context, declarations, d);
+        if (last)
+            for (syntax::Declaration d : last.declaration_seq().declarations())
+                builtin_ahead(context, declarations, d);
+    }
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */
     if (GlobalModuleFragment fragment = written.global_module_fragment()) {
@@ -136,12 +171,13 @@ void analyse_module_unit(Context &context, syntax::TranslationUnit written,
     /* (the leading ones are analysed: the sequence's first) */
     uint32_t met = 0;
     for (syntax::Declaration d : written.declaration_seq().declarations())
-        if (met++ >= leading)
+        if (met++ >= leading && !declares_builtin(context, d))
             sequence_declaration(context, declarations, d);
-    if (PrivateModuleFragment fragment = written.private_module_fragment()) {
-        ModuleRules(context).private_fragment(fragment);
-        for (syntax::Declaration d : fragment.declaration_seq().declarations())
-            sequence_declaration(context, declarations, d);
+    if (last) {
+        ModuleRules(context).private_fragment(last);
+        for (syntax::Declaration d : last.declaration_seq().declarations())
+            if (!declares_builtin(context, d))
+                sequence_declaration(context, declarations, d);
     }
 }
 

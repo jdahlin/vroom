@@ -95,14 +95,14 @@ class WideBits
     /* the zeros above the highest one, 128 of zero */
     Value leading(Words x)
     {
-        Value high = of_word(BuiltinId::StdcLeadingZeros, x.high);
-        Value low = of_word(BuiltinId::StdcLeadingZeros, x.low);
+        Value high = of_word(BuiltinId::Clzg, x.high);
+        Value low = of_word(BuiltinId::Clzg, x.low);
         return chosen(nonzero(x.high), high, op(Binary::Add, low, word(64)));
     }
     Value trailing(Words x)
     {
-        Value low = of_word(BuiltinId::StdcTrailingZeros, x.low);
-        Value high = of_word(BuiltinId::StdcTrailingZeros, x.high);
+        Value low = of_word(BuiltinId::Ctzg, x.low);
+        Value high = of_word(BuiltinId::Ctzg, x.high);
         return chosen(nonzero(x.low), low, op(Binary::Add, high, word(64)));
     }
     /* a count modulo `width`, below 128: a negative one turns the other
@@ -133,14 +133,6 @@ class WideBits
         return {.low = op(Binary::Or, op(Binary::Shr, x.low, word(n)),
                           op(Binary::Shl, x.high, word(64 - n))),
                 .high = op(Binary::Shr, x.high, word(n))};
-    }
-    /* the word with bit n of 128 set, n below 128 */
-    Words bit(Value n)
-    {
-        Value upper = test(Compare::Ge, n, word(64));
-        Value one = op(Binary::Shl, word(1), op(Binary::And, n, word(63)));
-        return {.low = chosen(upper, word(0), one),
-                .high = chosen(upper, one, word(0))};
     }
     Words add(Words x, Words y)
     {
@@ -206,21 +198,7 @@ bool Lowering::computes_in_two_words(Expression e)
                    id == BuiltinId::Bitreverseg || id == BuiltinId::AlignUp ||
                    id == BuiltinId::AlignDown || id == BuiltinId::IsAligned ||
                    id == BuiltinId::StdcRotateLeft ||
-                   id == BuiltinId::StdcRotateRight ||
-                   id == BuiltinId::StdcLeadingZeros ||
-                   id == BuiltinId::StdcLeadingOnes ||
-                   id == BuiltinId::StdcTrailingZeros ||
-                   id == BuiltinId::StdcTrailingOnes ||
-                   id == BuiltinId::StdcFirstLeadingZero ||
-                   id == BuiltinId::StdcFirstLeadingOne ||
-                   id == BuiltinId::StdcFirstTrailingZero ||
-                   id == BuiltinId::StdcFirstTrailingOne ||
-                   id == BuiltinId::StdcCountZeros ||
-                   id == BuiltinId::StdcCountOnes ||
-                   id == BuiltinId::StdcHasSingleBit ||
-                   id == BuiltinId::StdcBitWidth ||
-                   id == BuiltinId::StdcBitFloor ||
-                   id == BuiltinId::StdcBitCeil;
+                   id == BuiltinId::StdcRotateRight;
     return false;
 }
 
@@ -266,11 +244,7 @@ class TwoWordBuiltin
     Words within(Words of);
     Value leading(Words of);
     Value trailing(Words of);
-    /* n + 1 where `of` has a one, else 0 */
-    Value first(Words of, Value position);
     Value zeros();
-    Value bit_floor();
-    Value bit_ceil();
     Value aligned();
     Value rotated();
 
@@ -477,50 +451,17 @@ Value TwoWordBuiltin::trailing(Words of)
                        bits.trailing(of), bits.word(width));
 }
 
-Value TwoWordBuiltin::first(Words of, Value position)
-{
-    Value any = bits.nonzero(bits.op(Binary::Or, of.low, of.high));
-    return bits.chosen(any, bits.op(Binary::Add, position, bits.word(1)),
-                       bits.word(0));
-}
-
 Value TwoWordBuiltin::zeros()
 {
     Value counted = leading(x);
     if (id == BuiltinId::Ctzg)
         counted = trailing(x);
-    if (count == 2) {
+    if (count == 2 && !lowering.counts_zero_itself(e)) {
         Value zero = bits.test(Compare::Eq, bits.op(Binary::Or, x.low, x.high),
                                bits.word(0));
         counted = bits.chosen(zero, operands[1].low, counted);
     }
     return number(counted);
-}
-
-Value TwoWordBuiltin::bit_floor()
-{
-    Words highest =
-        bits.bit(bits.op(Binary::Sub, bits.word(127), bits.leading(x)));
-    Value any = bits.nonzero(bits.op(Binary::Or, x.low, x.high));
-    return made({.low = bits.chosen(any, highest.low, bits.word(0)),
-                 .high = bits.chosen(any, highest.high, bits.word(0))});
-}
-
-Value TwoWordBuiltin::bit_ceil()
-{
-    Words one = {.low = bits.word(1), .high = bits.word(0)};
-    Value small =
-        bits.op(Binary::Or, bits.below(x, one),
-                bits.below(x, {.low = bits.word(2), .high = bits.word(0)}));
-    /* the power above x - 1's highest bit; past the width, 0 */
-    Value above = bits.op(Binary::Sub, bits.word(128),
-                          bits.leading(bits.subtract(x, one)));
-    Words next = bits.bit(above);
-    Value past = bits.test(Compare::Ge, above, bits.word(width));
-    Value low = bits.chosen(past, bits.word(0), next.low);
-    Value high = bits.chosen(past, bits.word(0), next.high);
-    return made({.low = bits.chosen(small, bits.word(1), low),
-                 .high = bits.chosen(small, bits.word(0), high)});
 }
 
 Value TwoWordBuiltin::aligned()
@@ -594,41 +535,12 @@ Value TwoWordBuiltin::value()
     /* (of an unsigned one: the alignments keep a signed one's) */
     if (!lowering.context.is_signed(types[0].representation()))
         x = within(x);
-    Words flipped =
-        within({.low = bits.inverted(x.low), .high = bits.inverted(x.high)});
     switch (id) {
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
         return number(bits.ones(x));
-    case BuiltinId::StdcCountZeros:
-        return number(bits.ones(flipped));
-    case BuiltinId::StdcHasSingleBit:
-        return number(bits.test(Compare::Eq, bits.ones(x), bits.word(1)));
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
         return zeros();
-    case BuiltinId::StdcLeadingZeros:
-        return number(leading(x));
-    case BuiltinId::StdcLeadingOnes:
-        return number(leading(flipped));
-    case BuiltinId::StdcTrailingZeros:
-        return number(trailing(x));
-    case BuiltinId::StdcTrailingOnes:
-        return number(trailing(flipped));
-    case BuiltinId::StdcFirstLeadingOne:
-        return number(first(x, leading(x)));
-    case BuiltinId::StdcFirstLeadingZero:
-        return number(first(flipped, leading(flipped)));
-    case BuiltinId::StdcFirstTrailingOne:
-        return number(first(x, trailing(x)));
-    case BuiltinId::StdcFirstTrailingZero:
-        return number(first(flipped, trailing(flipped)));
-    case BuiltinId::StdcBitWidth:
-        return number(bits.op(Binary::Sub, bits.word(width), leading(x)));
-    case BuiltinId::StdcBitFloor:
-        return bit_floor();
-    case BuiltinId::StdcBitCeil:
-        return bit_ceil();
     /* (of the 128-bit holder, then down to the operand's own bits) */
     case BuiltinId::Bswapg:
         return made(bits.shifted_down({.low = bits.of_word_swapped(x.high),

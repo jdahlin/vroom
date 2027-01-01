@@ -89,8 +89,26 @@ class ModuleUnits
     bool several = false;
     /* ... and a lookup finds what the current one sees */
     bool filters = false;
+    /* [impl.clang]: the functions of builtins, which every unit sees
+       (parser/builtin-definitions.cpp); of a run of leading declarations and
+       of the unit each */
+    void builtins_declared(DeclarationIndex first, DeclarationIndex end)
+    {
+        builtins.append({.first = first, .end = end});
+    }
+    bool is_builtin(DeclarationIndex declaration) const
+    {
+        for (const Builtins &of : builtins)
+            if (!declaration.precedes(of.first) && declaration.precedes(of.end))
+                return true;
+        return false;
+    }
 
   private:
+    struct Builtins {
+        DeclarationIndex first, end;
+    };
+    OwnedArray<Builtins> builtins;
     struct Run {
         DeclarationIndex first;
         ModuleUnitNumber unit = own_module_unit;

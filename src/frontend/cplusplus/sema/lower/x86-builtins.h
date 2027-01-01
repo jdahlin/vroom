@@ -77,15 +77,7 @@ class X86Builtins
     bool blend_bytes(Expression e, Value to);
     /* the pcmpistr and pcmpestr functions */
     Value string_compare(const char *flag, Expression e, Optional<Value> into);
-    /* the operations of lanes the code generator knows as no x86 builtin */
     Value lanes(X86Operation operation, Expression e, Optional<Value> into);
-    bool shuffled(X86Operation operation, Expression e, const Vector &out,
-                  const VectorLowering::Operands &from, uint64_t control);
-    bool shifted(X86Operation operation, Expression e, const Vector &out,
-                 const Vector &x);
-    void to_integers(const Vector &out, const Vector &x);
-    void compared(X86Operation operation, const Vector &out, const Vector &x,
-                  const Vector &y);
 
     Lowering &lowering;
     codegen::gen::FunctionBuilder &b;

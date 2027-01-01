@@ -1294,14 +1294,6 @@ inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t);
 inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t);
-/* a C++ class returned and passed by address whatever its size */
-inline bool codegen_type_is_in_memory(codegen::TypeView c,
-                                             cc::AstQualifiedType t)
-{
-    return codegen_type_is_record(c, t) &&
-           (c->types.tags[ast_type(c, t)->aux].flags &
-            cc::AstRecordFlagCallsInMemory);
-}
 inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t);
 inline bool codegen_type_is_function(codegen::TypeView c,
@@ -1752,6 +1744,13 @@ void a64_function_finish(
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
 /* the linker said that symbol s is in the image it makes, where nothing takes its place */
 bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s);
+/* a function of the SVE procedure call standard, to be marked in its object */
+inline bool codegen_symbol_is_variant_pcs(cc::Unit *c, uint32_t s)
+{
+    return (codegen_symbol_attributes(c, s)->flags &
+            CcAttributeFlagVariantPcs) &&
+           !target_is_windows(c) && !target_is_darwin(c);
+}
 int codegen_symbol_visibility(
     cc::Unit *c, uint32_t s); /* STV_*: attribute, pragma, -fvisibility= */
 enum { Win64Imp = 1, Win64Refptr };

@@ -397,10 +397,11 @@ static constexpr OptionTable codegen_options(
                    switches>),
         Row::equals("link-arg", link_argument, "WORD", "A word for the linker"),
         Row::equals("link-args", link_arguments, "WORDS"),
-        /* without an effect: vroom links itself, has one unit and keeps nothing
-           from one command to the next */
+        Row::equals("incremental", text<&R::incremental>, "DIR",
+                    "Keep the crates that are used in DIR as they were read, "
+                    "for the next compilation"),
+        /* without an effect: vroom links itself and has one unit */
         Row::equals("codegen-units", nullptr),
-        Row::equals("incremental", nullptr),
         Row::equals_or_alone("embed-bitcode", nullptr),
         Row::equals_or_alone("lto", nullptr),
         Row::equals("linker", nullptr),

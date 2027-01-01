@@ -306,6 +306,14 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     codegen::gen::Extent extent = {.size = layout->size,
                                    .align = layout->alignment,
                                    .natural_align = layout->alignment};
+    /* (a pair, in two z registers, is no group VIR has) */
+    if (type.is_scalable_pair())
+        return false;
+    if (type.is_scalable()) {
+        out.passing = PassingRules::in_memory(extent, result);
+        out.passing.scalable = true;
+        return true;
+    }
     if (type.as_atomic())
         if (auto vector = type.atomic_value().as_vector())
             return vector_passed_as(*vector, true, result, out.passing);
@@ -405,15 +413,6 @@ bool Lowering::returns_object(Function f) const
     bool destructor = f.name().is_destructor();
     return (destructor || f.is_constructor()) &&
            structor_returns_object(destructor);
-}
-
-bool Lowering::itanium_alone(Location at, const char *subclause,
-                             const char *what)
-{
-    if (!context.microsoft_layout())
-        return false;
-    refuse(at, subclause, what);
-    return true;
 }
 
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
@@ -771,6 +770,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
             from = accessed_address(initializer.operand(), b);
         else
             from = address(initializer.operand(), b);
+        if (type.is_scalable()) {
+            copy_scalable(type, at, from, b);
+            return;
+        }
         /* (an empty one's byte may be another subobject's) */
         if (!c || !c->is_empty())
             b.copy(at, layout.alignment, from,

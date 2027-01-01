@@ -95,6 +95,167 @@ void builtin_atomic_shape(const Builtin *b, int *written, int *result)
     }
 }
 
+/* the object a call's first argument points to: clang's errors, false */
+static bool atomic_object_check(Context *c, frontend::AtomicOperation operation,
+                                uint32_t argument, uint32_t loc)
+{
+    using Family = frontend::AtomicFamily;
+    const AstQualifiedType pointer = node_at(c, argument)->ty;
+    const diag::Span range = node_range(c, argument);
+    const diag::Spans ranges = common::vspan(&range, 1);
+    const AstQualifiedType object = type_at(c, pointer)->base;
+    const AstQualifiedType value =
+        ast_type_unqualified(type_unatomic(c, object));
+    const bool atomic = value != ast_type_unqualified(object);
+    const bool is_const = (ast_type_qualifiers(object) & AstQualifierConst) &&
+                          operation.orders != frontend::AtomicOrders::Load;
+    const bool floating =
+        type_is_float(c, value) &&
+        constant_float_format(c, value) != common::FloatFormat::X87Extended;
+    const bool takes =
+        frontend::atomic_takes(operation, type_is_integer(c, value),
+                               type_is_pointer(c, value), floating);
+    const char *spelled = tyname(c, pointer);
+
+    if (operation.family == Family::Sync) {
+        if (!type_is_integer(c, value) && !type_is_pointer(c, value))
+            report(c, "error", loc, ranges, {},
+                   "address argument to atomic builtin must be a "
+                   "pointer to integer or pointer ('%s' invalid)",
+                   spelled);
+        else if (is_const)
+            report(c, "error", loc, ranges, {},
+                   "address argument to atomic builtin cannot be "
+                   "const-qualified ('%s' invalid)",
+                   spelled);
+        else
+            return true;
+        return false;
+    }
+    if (operation.family == Family::C11) {
+        if (!atomic || is_const)
+            report(c, "error", loc, ranges, {},
+                   "address argument to atomic operation must be a "
+                   "pointer to %s_Atomic type ('%s' invalid)",
+                   atomic ? "non-const " : "", spelled);
+        else if (!takes)
+            report(c, "error", loc, ranges, {},
+                   "address argument to atomic operation must be a "
+                   "pointer to atomic %s ('%s' invalid)",
+                   frontend::atomic_operand_kinds(operation), spelled);
+        else
+            return true;
+        return false;
+    }
+    if (operation.operands != frontend::AtomicOperands::Byte) {
+        if (type_is_bitint(c, value) ||
+            (type_kind_is_integer(type_kind(c, value)) &&
+             type_at(c, value)->n)) {
+            report_error(c, range.b,
+                         "argument to atomic builtin of type '_BitInt' is not "
+                         "supported");
+            return false;
+        }
+        if (!type_is_function(c, value) && !type_complete(c, value)) {
+            report_error(c, range.b,
+                         "incomplete type '%s' where a complete type is "
+                         "required",
+                         tyname(c, value));
+            report_forward_note(c, value);
+            return false;
+        }
+        /* (An _Atomic object is taken, which clang refuses: GCC's stdatomic.h
+           is written with these.  A complex number's is moved as bytes.) */
+        if (!operation.is_generic && !takes &&
+            !(type_is_complex(c, value) &&
+              operation.operands == frontend::AtomicOperands::Movable)) {
+            report(c, "error", loc, ranges, {},
+                   "address argument to atomic operation must be a "
+                   "pointer to %s ('%s' invalid)",
+                   frontend::atomic_operand_kinds(operation), spelled);
+            return false;
+        }
+    }
+    if (is_const)
+        report(c, "error", loc, ranges, {},
+               "address argument to atomic operation must be a pointer "
+               "to non-const type ('%s' invalid)",
+               spelled);
+    return !is_const;
+}
+
+/* The arguments of a parsed call, as those of a function whose parameters
+   the object's type decides, and its memory orders.  False: an error was
+   reported.  (The C++ front end has rules of its own for this, and calls
+   builtin_atomic_apply.) */
+static bool atomic_call_check(Context *c, const Builtin *b, IdList &args,
+                              uint32_t loc)
+{
+    const frontend::AtomicOperation operation =
+        frontend::atomic_operation(b->name);
+    int written = 0, result = 0;
+    builtin_atomic_shape(b, &written, &result);
+    if (args.empty() || static_cast<int>(args.size()) < written)
+        return true; /* builtin_atomic_apply says so, or it is a fence */
+    /* (__sync_*'s list of protected variables: not evaluated, as clang) */
+    if (operation.family == frontend::AtomicFamily::Sync && written > 0)
+        args.resize(static_cast<size_t>(written));
+    if (b->sig[1] == 'i' || b->sig[1] == 'u')
+        return true; /* of one type, which builtin_atomic_apply converts to */
+    for (auto &arg : args)
+        arg = conversion_decay(c, arg);
+    const AstQualifiedType pointer = node_at(c, args[0])->ty;
+    if (!type_is_pointer(c, pointer))
+        return true;
+    if (!atomic_object_check(c, operation, args[0], loc))
+        return false;
+    const AstQualifiedType value =
+        ast_type_unqualified(type_unatomic(c, type_at(c, pointer)->base));
+    const bool compares = operation.orders == frontend::AtomicOrders::Compare;
+    const bool sync = operation.family == frontend::AtomicFamily::Sync;
+    const bool counts =
+        operation.operands == frontend::AtomicOperands::Addable &&
+        type_is_pointer(c, value);
+    const uint32_t count = args.size();
+    uint32_t orders = count;
+    if (!sync && strcmp(b->name, "__c11_atomic_init") != 0)
+        orders -= compares ? 2 : 1;
+    for (uint32_t i = 1; i < count; i++) {
+        AstQualifiedType to = counts ? c->t_ptrdiff : value;
+        const bool loaded_to =
+            i == 1 && operation.orders == frontend::AtomicOrders::Load;
+        if (i >= orders) {
+            to = type_basic(AstTypeKind::Int);
+        } else if (compares && i == 3) {
+            to = type_basic(AstTypeKind::Bool);
+        } else if (compares && i == 1) {
+            to = type_pointer(c, value);
+        } else if (operation.is_generic) {
+            /* (only the last of an exchange's two is written) */
+            const bool written_to = loaded_to || (!compares && i == 2);
+            to =
+                type_pointer(c, written_to ? value : value | AstQualifierConst);
+        }
+        args[i] = conversion_apply_as(c, args[i], to,
+                                      ConversionContext::Argument, loc);
+        if (node_is_error(c, args[i]))
+            return false;
+        Value order{};
+        if (i < orders || !constant_eval(c, args[i], &order) ||
+            order.kind != ValueKind::Integer)
+            continue;
+        if (const char *fault = frontend::atomic_order_fault(
+                operation, i, count, static_cast<uint64_t>(order.i))) {
+            diag::Span r = node_range(c, args[i]);
+            diag::next_id = "warn_atomic_op_has_invalid_memory_order";
+            report_warning(c, "atomic-memory-ordering", true, {}, r.b,
+                           common::vspan(&r, 1), {}, "%s", fault);
+            diag::next_id = {};
+        }
+    }
+    return true;
+}
+
 uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
 {
     IdList args;
@@ -112,6 +273,8 @@ uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
             "the semantics of this intrinsic changed with GCC version 4.4 - "
             "the newer semantics are provided here");
     }
+    if (!atomic_call_check(c, b, args, loc))
+        return node_error_new(c, loc);
     return builtin_atomic_apply(c, b, &args, loc);
 }
 
@@ -159,7 +322,10 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
         args[3] = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     if (static_cast<int>(args.size()) != want) {
-        builtin_arity_check(c, loc, static_cast<unsigned>(want), &args);
+        int written = 0, result = 0;
+        builtin_atomic_shape(b, &written, &result);
+        builtin_arity_check(c, loc, static_cast<unsigned>(written), &args,
+                            b->sig[0] == 's' ? "at least " : "");
         return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     pt = node_at(c, args[0])->ty;
@@ -254,11 +420,6 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     case BuiltinId::SyncValCas:
     case cc::BuiltinId::
         SyncBoolCas: /* (p, old, new) -> previous *p, or whether it was old */
-        if (!type_is_integer(c, t) && !type_is_pointer(c, t))
-            report_error(c, loc,
-                         "address argument to atomic operation must be a "
-                         "pointer to integer or pointer ('%s' invalid)",
-                         tyname(c, pt));
         args[1] = conversion_apply(c, args[1], t);
         args[2] = conversion_apply(c, args[2], t);
         if (id == BuiltinId::SyncValCas) {
@@ -267,34 +428,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
             rt = type_basic(AstTypeKind::Bool);
         }
         break;
-    case BuiltinId::AtomicFetchMax:
-    case BuiltinId::AtomicFetchMin:
-    case BuiltinId::AtomicMaxFetch:
-    case BuiltinId::AtomicMinFetch:
-        if (!type_is_integer(c, t) ||
-            type_kind(c, t) ==
-                AstTypeKind::Bool) /* floating max/min: not supported yet */
-            report_error(c, loc,
-                         "address argument to atomic operation must be a "
-                         "pointer to integer");
-        args[1] = conversion_apply(c, args[1], t);
-        rt = t;
-        break;
-    case BuiltinId::AtomicFetchNand:
-    case BuiltinId::AtomicNandFetch:
-        if (!type_is_integer(c, t))
-            report_error(c, loc,
-                         "address argument to atomic operation must be a "
-                         "pointer to integer");
-        args[1] = conversion_apply(c, args[1], t);
-        rt = t;
-        break;
     default: /* fetch_op / op_fetch */
-        if (!type_is_integer(c, t) && !type_is_pointer(c, t))
-            report_error(c, loc,
-                         "address argument to atomic operation must be a "
-                         "pointer to integer or pointer ('%s' invalid)",
-                         tyname(c, pt));
         args[1] = conversion_apply(c, args[1],
                                    type_is_pointer(c, t) ? c->t_ptrdiff : t);
         if (type_is_pointer(c, t) && !strncmp(b->name, "__c11_atomic_", 13)) {
@@ -319,6 +453,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (((id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicMinFetch) ||
          id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas) &&
         (atomic_wide_type_is_wide(c, t) ||
+         (id >= BuiltinId::AtomicFetchAdd && type_is_float(c, t)) ||
          /* a record's value operands and results are objects: the generic
             forms with temporaries, as for a wide type */
          (id <= BuiltinId::AtomicCmpxchgN && type_is_record(c, t))))

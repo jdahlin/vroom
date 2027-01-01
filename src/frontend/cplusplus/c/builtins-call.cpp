@@ -217,18 +217,195 @@ uint32_t builtin_library_call_build(Context *c, const Builtin *b,
     return n;
 }
 
+/* the table's signature of the builtin is clang's: its arguments are
+   converted as a call's.  (An instruction's says only how wide a vector is,
+   and a va_list's type depends on the target.) */
+static bool builtin_is_prototyped(BuiltinId id)
+{
+    switch (id) {
+    case BuiltinId::AddOverflow:
+    case BuiltinId::SubOverflow:
+    case BuiltinId::MulOverflow:
+    case BuiltinId::ClassifyType:
+    case BuiltinId::Library:
+    case BuiltinId::Alloca:
+    case BuiltinId::AllocaUninitialized:
+    case BuiltinId::Strlen:
+    case BuiltinId::Nan:
+    case BuiltinId::Nanf:
+    case BuiltinId::Nans:
+    case BuiltinId::Clz:
+    case BuiltinId::Clzl:
+    case BuiltinId::Clzll:
+    case BuiltinId::Ctz:
+    case BuiltinId::Ctzl:
+    case BuiltinId::Ctzll:
+    case BuiltinId::Popcount:
+    case BuiltinId::Popcountl:
+    case BuiltinId::Popcountll:
+    case BuiltinId::Bswap16:
+    case BuiltinId::Bswap32:
+    case BuiltinId::Bswap64:
+    case BuiltinId::Expect:
+    case BuiltinId::ExpectProb:
+    case BuiltinId::ObjectSize:
+    case BuiltinId::DynamicObjectSize:
+    case BuiltinId::Prefetch:
+    case BuiltinId::AssumeAligned:
+    case BuiltinId::ReturnAddress:
+    case BuiltinId::FrameAddress:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* The argument (`written`: not converted yet, as an alignment is looked at)
+   shall be a constant, which the builtin takes
+   (frontend/builtin-arguments.h); false: an error was reported */
+bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
+                             uint32_t argument, bool written, uint32_t loc)
+{
+    using Kind = frontend::ConstantArgumentKind;
+    const auto *asked = frontend::constant_argument(b->name, at);
+    if (!asked || node_is_error(c, argument) ||
+        written != (asked->kind == Kind::Alignment))
+        return true;
+    const diag::Span range = node_range(c, argument);
+    const diag::Spans ranges = common::vspan(&range, 1);
+    Value value{};
+    const bool constant = constant_eval(c, argument, &value);
+    if (asked->kind == Kind::Probability) {
+        if (!constant || value.kind != ValueKind::Float)
+            report(c, "error", range.b, ranges, {}, "%s",
+                   frontend::probability_not_constant);
+        else if (const double p = value.f; !(p >= 0 && p <= 1))
+            report(c, "error", range.b, ranges, {}, "%s",
+                   frontend::probability_out_of_range);
+        else
+            return true;
+        return false;
+    }
+    if (!constant || value.kind != ValueKind::Integer) {
+        report(c, "error", loc, ranges, {},
+               "argument to '%s' must be a constant integer", b->name);
+        return false;
+    }
+    if (asked->kind == Kind::Alignment) {
+        const char *fault = frontend::alignment_fault(
+            *asked, static_cast<common::UInt128>(value.i));
+        if (fault)
+            report(c, "error", loc, ranges, {}, "%s", fault);
+        return !fault;
+    }
+    if (value.i >= 0 && value.i <= asked->limit)
+        return true;
+    report(c, "error", loc, ranges, {},
+           "argument value %lld is outside the valid range [0, %u]",
+           static_cast<long long>(value.i), asked->limit);
+    return false;
+}
+
+/* isnan and the like of one floating-point value, isgreater and the like of
+   two of which one is floating-point, an overflow builtin's three: clang's
+   errors, false */
+static bool arithmetic_arguments_check(Context *c, const Builtin *b,
+                                       const IdList &args, uint32_t loc)
+{
+    const char *classes =
+        "floating point classification requires argument of floating point "
+        "type (passed in '%s')";
+    switch (b->id) {
+    case BuiltinId::Isnan:
+    case BuiltinId::Isinf:
+    case BuiltinId::Isfinite:
+    case BuiltinId::Signbit:
+    case BuiltinId::Isnormal:
+    case BuiltinId::IsinfSign:
+    case BuiltinId::Issignaling: {
+        if (args.size() != 1) {
+            builtin_arity_check(c, loc, 1, &args);
+            return false;
+        }
+        const AstQualifiedType t = node_at(c, args[0])->ty;
+        if (!type_is_float(c, t))
+            report_error(c, node_range(c, args[0]).b, classes, tyname(c, t));
+        return type_is_float(c, t);
+    }
+    case BuiltinId::Isgreater:
+    case BuiltinId::Isgreaterequal:
+    case BuiltinId::Isless:
+    case BuiltinId::Islessequal:
+    case BuiltinId::Islessgreater:
+    case BuiltinId::Isunordered: {
+        if (args.size() != 2) {
+            builtin_arity_check(c, loc, 2, &args);
+            return false;
+        }
+        AstQualifiedType l = node_at(c, args[0])->ty;
+        AstQualifiedType r = node_at(c, args[1])->ty;
+        const bool arithmetic =
+            type_is_arithmetic(c, l) && type_is_arithmetic(c, r);
+        if (arithmetic && (type_is_float(c, l) || type_is_float(c, r)))
+            return true;
+        if (arithmetic)
+            l = r = type_arithmetic_conversion(c, l, r);
+        const diag::Span range = {.b = node_range(c, args[0]).b,
+                                  .e = node_range(c, args[1]).e};
+        report(c, "error", range.b, common::vspan(&range, 1), {},
+               "ordered compare requires two args of floating point type "
+               "('%s' and '%s')",
+               tyname(c, l), tyname(c, r));
+        return false;
+    }
+    case BuiltinId::AddOverflow:
+    case BuiltinId::SubOverflow:
+    case BuiltinId::MulOverflow: {
+        if (b->sig[1] != '.') /* (of given types: converted to them) */
+            return true;
+        if (args.size() != 3) {
+            builtin_arity_check(c, loc, 3, &args);
+            return false;
+        }
+        for (uint32_t i = 0; i < 2; i++) {
+            const AstQualifiedType t = node_at(c, args[i])->ty;
+            if (type_is_integer(c, t))
+                continue;
+            report_error(c, node_range(c, args[i]).b,
+                         "operand argument to overflow builtin must be an "
+                         "integer type ('%s' invalid)",
+                         tyname(c, t));
+            return false;
+        }
+        const AstQualifiedType t = node_at(c, args[2])->ty;
+        AstQualifiedType object = 0;
+        if (type_is_pointer(c, t))
+            object = type_at(c, t)->base;
+        if (object && type_is_integer(c, object) &&
+            !(ast_type_qualifiers(object) & AstQualifierConst))
+            return true;
+        report_error(c, node_range(c, args[2]).b,
+                     "result argument to overflow builtin must be a pointer to "
+                     "a non-const integer type ('%s' invalid)",
+                     tyname(c, t));
+        return false;
+    }
+    default:
+        return true;
+    }
+}
+
 uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
 {
     IdList args;
-    const char *signature = b->sig;
-    AstQualifiedType rt = builtin_signature_next(c, &signature);
+    AstQualifiedType rt = type_at(c, builtin_type(c, b))->base;
     bool handled = false;
     uint32_t math = builtin_math_call_build(c, b, loc, &handled);
     if (handled)
         return math;
 
     if (b->body) [[unlikely]] {
-        const struct BodyBinding *k = builtin_body_find(c, b);
+        const frontend::BodyBinding *k = builtin_body_find(c, b);
 
         if (k) {
             builtin_arguments_parse(c, &args);
@@ -245,9 +422,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return builtin_os_log_build(c, b->id, loc);
     case BuiltinId::AtomicLockFree:
         return builtin_atomic_lock_free_build(c, b, loc);
-    case BuiltinId::StdcRotl:
-    case BuiltinId::StdcRotr:
-        return builtin_rotate_build(c, b, loc);
     case BuiltinId::LaneGeneric: {
         IdList operands;
         builtin_arguments_parse(c, &operands);
@@ -352,6 +526,28 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             type_is_compatible(c, type_unqualified_array(c, a),
                                type_unqualified_array(c, t)),
             type_basic(AstTypeKind::Int), loc);
+    }
+    /* clang's number of lanes of a vector's type or of an expression's, which
+       is not evaluated */
+    case BuiltinId::VectorElements: {
+        AstQualifiedType of = 0;
+        token_expect(c, lex::LexTokenLeftParen, "'('");
+        if (token_is_type_start(c, tok(c))) {
+            of = type_name_parse(c);
+        } else {
+            c->unevaluated++;
+            of = node_at(c, expr(c))->ty;
+            c->unevaluated--;
+        }
+        token_expect_here(c, lex::LexTokenRightParen, "')'");
+        if (!type_is_vector(c, of)) {
+            report_error(c, loc,
+                         "argument to __builtin_vectorelements must be of "
+                         "vector type");
+            return node_error_new(c, loc);
+        }
+        return node_integer_new(c, vector_lanes(c, of),
+                                builtin_signature_type(c, b->sig[0]), loc);
     }
     case BuiltinId::Offsetof:
         return builtin_offsetof_build(c, loc);
@@ -462,6 +658,19 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             return complex_unary(c, lex::LexTokenTilde, a, loc);
         return node_rvalue(c, complex_part(c, a, b->id == BuiltinId::Cimag));
     }
+    case BuiltinId::AlignUp:
+    case BuiltinId::AlignDown:
+    case BuiltinId::IsAligned:
+        return builtin_align_build(c, b, loc);
+    case BuiltinId::Launder:
+    case BuiltinId::ClearPadding:
+    case BuiltinId::AddressOf:
+    case BuiltinId::FunctionStart:
+        return builtin_object_pointer_build(c, b, loc);
+    case BuiltinId::Masked:
+        return builtin_masked_build(c, b, loc);
+    case BuiltinId::DumpStruct:
+        return builtin_dump_struct_build(c, loc);
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
     case BuiltinId::Popcountg:
@@ -487,8 +696,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         break;
     }
     builtin_arguments_parse(c, &args);
-    if (b->id == BuiltinId::X86Addcarry)
-        return builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
     if (!strcmp(b->name, "__va_start") && !args.empty() &&
         c->nodes[args[0]].op == AstNodeKind::Address)
@@ -521,7 +728,18 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         for (uint32_t i = 0; i < args.size(); i++) {
             uint32_t a = conversion_decay(c, args[i]);
 
-            if (i < np)
+            if (!constant_argument_check(c, b, i, a, true, loc))
+                return node_error_new(c, loc);
+            if (i < np && builtin_is_prototyped(b->id)) {
+                /* as a call's */
+                c->cv_fn = 0;
+                c->cv_arg = i;
+                c->cv_callee = loc;
+                a = conversion_apply_as(c, a, c->types.params[f->aux + i],
+                                        ConversionContext::Argument, loc);
+                if (node_is_error(c, a))
+                    return node_error_new(c, loc);
+            } else if (i < np)
                 a = conversion_apply(c, a, c->types.params[f->aux + i]);
             else if (b->id == BuiltinId::Library) {
                 /* the variable part of __builtin_printf and the _chk
@@ -533,9 +751,39 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             }
             args[i] = a;
         }
-        if (args.size() < np ||
-            (args.size() > np && !(f->flags & AstTypeFlagVariadic)))
+        if (b->id == BuiltinId::ClassifyType && args.size() != 1)
+            builtin_arity_check(c, loc, 1, &args);
+        if (b->id == BuiltinId::Prefetch && args.empty())
+            builtin_arity_check(c, loc, 1, &args, "at least ");
+        else if (args.size() < np && f->flags & AstTypeFlagVariadic)
+            builtin_arity_check(c, loc, np, &args, "at least ");
+        else if (args.size() != np && !(f->flags & AstTypeFlagVariadic))
             builtin_arity_check(c, loc, np, &args);
+        if (b->id == BuiltinId::Prefetch && args.size() > 3)
+            builtin_arity_check(c, loc, 3, &args, "at most ");
+        for (uint32_t i = 0; i < args.size(); i++)
+            if (!constant_argument_check(c, b, i, args[i], false, loc))
+                return node_error_new(c, loc);
+        if ((b->id == BuiltinId::Alloca ||
+             b->id == BuiltinId::AllocaUninitialized) &&
+            np == 2 && args.size() == 2)
+            return builtin_alloca_aligned_build(c, b, args.data(), loc);
+        /* (__builtin_sadd_overflow and its like: int, int, int *) */
+        if ((b->id == BuiltinId::AddOverflow ||
+             b->id == BuiltinId::SubOverflow ||
+             b->id == BuiltinId::MulOverflow) &&
+            b->sig[1] != '.') {
+            if (args.size() != 3) {
+                builtin_arity_check(c, loc, 3, &args);
+                return node_error_new(c, loc);
+            }
+            args[2] = builtin_pointer_argument(
+                c, args[2], builtin_signature_type(c, b->sig[1]), 2, loc);
+            if (node_is_error(c, args[2]))
+                return node_error_new(c, loc);
+        }
+        if (!arithmetic_arguments_check(c, b, args, loc))
+            return node_error_new(c, loc);
         if (b->id == BuiltinId::ArmFp16Add || b->id == BuiltinId::ArmFp16Sub) {
             if (!pp::target_is_arm64(c->o->target)) {
                 report_error(c, loc, "builtin '%s' requires AArch64", b->name);
@@ -563,18 +811,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         if (b->id == BuiltinId::X86Simd)
             return builtin_x86_simd_build(c, b, &args, rt, loc);
         switch (b->id) {
-        case BuiltinId::AddOverflow:
-        case BuiltinId::SubOverflow:
-        case BuiltinId::MulOverflow:
-            if (args.size() != 3 ||
-                !type_is_pointer(c, node_at(c, args[2])->ty))
-                report_error(
-                    c, args.size() == 3 ? node_at(c, args[2])->loc : loc,
-                    "result argument to overflow builtin must be a pointer to "
-                    "a non-const integer type ('%s' invalid)",
-                    args.size() == 3 ? tyname(c, node_at(c, args[2])->ty)
-                                     : "void");
-            break;
         case BuiltinId::Longjmp: {
             I128 value = 0;
             if (args.size() == 2 &&
@@ -588,28 +824,6 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         case BuiltinId::Subc:
             if (args.size() == 4)
                 args[3] = builtin_pointer_argument(c, args[3], rt, 3, loc);
-            break;
-        case BuiltinId::Isnan:
-        case BuiltinId::Isinf:
-        case BuiltinId::Isfinite:
-        case BuiltinId::Signbit:
-        case BuiltinId::Isnormal:
-        case BuiltinId::IsinfSign:
-        case BuiltinId::Fpclassify:
-            break;
-        case BuiltinId::Issignaling:
-            if (args.size() != 1) {
-                builtin_arity_check(c, loc, 1, &args);
-                return node_error_new(c, loc);
-            }
-            if (!type_is_float(c, node_at(c, args[0])->ty)) {
-                report_error(
-                    c, c->previous.loc,
-                    "floating point classification requires argument of "
-                    "floating point type (passed in '%s')",
-                    tyname(c, node_at(c, args[0])->ty));
-                return node_error_new(c, loc);
-            }
             break;
         default:
             break;

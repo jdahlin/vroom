@@ -395,6 +395,32 @@ int directive_cfi(as::Context *a, as::Text w, const char *p, const char *e)
 #undef CFIS
 }
 
+/* frame descriptions by rank, those of one in the order they were described */
+struct FrameOrder {
+    const uint64_t *rank;
+    bool operator()(uint32_t a, uint32_t b) const
+    {
+        if (rank[a] != rank[b])
+            return rank[a] < rank[b];
+        return a < b;
+    }
+};
+
+/* a pointer in .eh_frame */
+struct FrameFixup {
+    size_t off;
+    uint32_t type;
+    as::Value v;
+};
+
+/* by their places, of which no two are the same */
+struct FixupOrder {
+    bool operator()(const FrameFixup &a, const FrameFixup &b) const
+    {
+        return a.off < b.off;
+    }
+};
+
 /* .eh_frame as MC's FrameEmitterImpl writes it: per FDE, its CIE first when
  * it is new; entries padded to 4 with DW_CFA_nop
    DWARF5 6.4.1 (CIE and FDE), 6.4.2 (instructions: 6.4.2.1 row creation, 6.4.2.2 CFA,
@@ -535,13 +561,9 @@ void eh_frame_emit(as::Context *a)
                        static_cast<uint32_t>(f->is_simple) << 29 |
                        f->return_address_register << 1 | f->uses_b_key;
         rank[i] = personality << 47 | encodings << 31 | key;
-        uint32_t k = i;
-        while (k > 0 && rank[ord[k - 1]] > rank[i]) {
-            ord[k] = ord[k - 1];
-            k--;
-        }
-        ord[k] = i;
+        ord[i] = i;
     }
+    std::sort(ord, ord + a->frame_descriptions.size(), FrameOrder{rank});
     for (uint32_t oi = 0; oi < a->frame_descriptions.size(); oi++) {
         uint32_t i = ord[oi];
         as::FrameDescription *f = &a->frame_descriptions[i];
@@ -890,14 +912,8 @@ void eh_frame_emit(as::Context *a)
 	   personality and LSDA pointers' */
     {
         uint32_t nfix = 2 * a->frame_descriptions.size() + nptrs, n = 0;
-        struct {
-            size_t off;
-            uint32_t type;
-            as::Value v;
-        } *fix = static_cast<decltype(fix)>(common::region_push(
-              &a->definitions, sizeof *fix * (nfix + 1), 8)),
-          t{};
-
+        auto *fix = static_cast<FrameFixup *>(
+            common::region_push(&a->definitions, sizeof(FrameFixup) * nfix, 8));
         for (uint32_t i = 0; i < a->frame_descriptions.size(); i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
@@ -913,15 +929,7 @@ void eh_frame_emit(as::Context *a)
             fix[n].off = ptr.off,
             fix[n].type = pointer_relocation(x86, ptr.size, ptr.relative),
             fix[n++].v = ptr.v;
-        for (uint32_t i = 1; i < n; i++) {
-            uint32_t k = i;
-            t = fix[i];
-            while (k > 0 && fix[k - 1].off > t.off) {
-                fix[k] = fix[k - 1];
-                k--;
-            }
-            fix[k] = t;
-        }
+        std::sort(fix, fix + n, FixupOrder{});
         for (const auto &entry : common::vspan(fix, n))
             obj::elf_fixup(o, fr, at + entry.off, q + entry.off, entry.type,
                            entry.v);

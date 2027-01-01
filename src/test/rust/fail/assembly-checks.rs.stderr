@@ -10,7 +10,7 @@ assembly-checks.rs:20:20: error: cannot use value of type `u8` for inline assemb
 assembly-checks.rs:21:20: error: cannot use value of type `bool` for inline assembly in this register
    21 |         asm!("{}", in(xmm_reg) true);
       |                    ^
-assembly-checks.rs:22:26: error: invalid type for `const` operand: `f64` is no integer
+assembly-checks.rs:22:26: error: invalid type for `const` operand: `f64` is no integer or thin pointer
    22 |         asm!("{}", const 1.5);
       |                          ^
 assembly-checks.rs:27:5: error: the `naked_asm!` macro can only be used in functions marked with `#[unsafe(naked)]`

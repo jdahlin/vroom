@@ -27,17 +27,18 @@ namespace rust
    again (Program::hidden_type) */
 Type *Checker::closure_type(Expression *e)
 {
-    for (Type *t = e->closure_types; t; t = t->closure->next)
+    for (Type *t = e->more().closure_types; t; t = t->closure->next)
         if (t->closure->in == checked)
             return t;
-    e->closure_types = types.closure({.expression = e,
-                                      .in = checked,
-                                      .constant = checked_constant,
-                                      .outer = closure,
-                                      .number = closures.size(),
-                                      .coroutine = e->coroutine,
-                                      .next = e->closure_types});
-    return e->closure_types;
+    ExpressionMore &more = e->add_more(unit.pool);
+    more.closure_types = types.closure({.expression = e,
+                                        .in = checked,
+                                        .constant = checked_constant,
+                                        .outer = closure,
+                                        .number = closures.size(),
+                                        .coroutine = e->coroutine,
+                                        .next = more.closure_types});
+    return more.closure_types;
 }
 
 /* what a bound of calls among `bounds`, written in `in`, says a closure that
@@ -219,16 +220,16 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     SignatureTypes wanted;
     if (!expected_call(expected, wanted))
         wanted = {};
-    if (wanted.parameters.count != e->parameters.count) {
+    if (wanted.parameters.count != e->more().parameters.count) {
         /* (what its parameters are is not known then) */
-        if (wanted.bound && !e->parameters.empty()) {
+        if (wanted.bound && !e->more().parameters.empty()) {
             Location at = called_at;
             if (!at.at)
                 at = e->at;
             unit.error(at, "E0593",
                        "closure is expected to take %u arguments, but it "
                        "takes %u",
-                       wanted.parameters.count, e->parameters.count);
+                       wanted.parameters.count, e->more().parameters.count);
             closures.pop_back();
             return types.unknown();
         }
@@ -263,8 +264,8 @@ Type *Checker::check_closure(Expression *e, Type *expected)
                    "cannot use `const` closures outside of const contexts");
     pattern_scope = outer_scope;
     OwnedArray<Type *> parameters;
-    for (uint32_t i = 0; i < e->parameters.count; i++) {
-        const Parameter &p = e->parameters[i];
+    for (uint32_t i = 0; i < e->more().parameters.count; i++) {
+        const Parameter &p = e->more().parameters[i];
         Type *t = nullptr;
         if (p.type)
             t = written_type(*p.type);
@@ -1355,7 +1356,7 @@ void Checker::finish_closure_use(Expression *e)
         }
     }
     if (e->kind != Expression::Kind::Call || e->variant || e->callee ||
-        e->async_call)
+        e->more().async_call)
         return;
     uint32_t count = 0;
     Type *f = peel(e->left->type, count);

@@ -100,3 +100,21 @@ int ranges(Several several) {
   for (const auto &c : several.held) ++count;
   return count;
 }
+struct Runs { Runs(); };
+struct MadeDefault { constexpr MadeDefault() {} };
+template <class T> struct Held { T value; constexpr Held() : value() {} };
+template <class T> struct Registers { Held<T> held; };
+struct Unset { MadeConstant made = 1; int unset; };
+struct Sets { MadeConstant made = 1; int set = 2; };
+template <class T> void registered() {
+  static Registers<T> of_instantiation;
+  Registers<T> automatic;
+}
+void implicit_constructors() {
+  static Registers<Runs> runs_code;
+  static Registers<MadeDefault> constant;
+  Unset leaves_unset;
+  Sets sets;
+  registered<Runs>();
+  registered<MadeDefault>();
+}

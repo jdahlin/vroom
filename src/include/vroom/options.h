@@ -219,10 +219,13 @@ struct RustOptions {
     /* a file that keeps the library as it was read, made if it is not there;
        empty: none */
     std::string_view library_image;
+    /* a file that keeps the library and the other crates as they were read, for
+       the next compilation of this one; empty: none */
+    std::string_view crates_image;
     /* the library compiled, which programs are linked with; empty: none */
     std::string_view library_object;
-    /* the other crates compiled, objects or archives of one; those of all that
-       `externals` has, or none */
+    /* the other crates compiled, objects or archives: those that `externals`
+       has and that there is something of */
     common::VspanRange<const std::string_view> crate_objects;
     RustPart part = RustPart::Program;
 };

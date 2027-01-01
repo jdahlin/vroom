@@ -210,6 +210,11 @@ struct ImplementationDefinedBehavior {
     bool wasm = false;
     /* WebAssembly's tail-call feature: without it clang::musttail is unknown */
     bool wasm_tail_calls = false;
+    /* [ext:gnu_float128] */
+    bool has_float128() const
+    {
+        return long_double_fraction_bits == 63 || wasm;
+    }
     /* its features by the command line (-maes, -march), none elsewhere */
     Optional<const X86Features &> x86_features = {};
     /* [basic.fundamental]/12: "The value representation of floating-point
@@ -545,8 +550,6 @@ class DiagnosticConsumer
 };
 
 const char *diagnostic_group(DiagnosticId id);
-/* whether -W<name> names a warning group (clang's __has_warning) */
-bool diagnostic_group_exists(const char *name);
 /* clang's format with the arguments substituted */
 void diagnostic_text(const DiagnosticMessage &message, common::Buffer *out);
 
@@ -817,11 +820,6 @@ class Lexer
     /* [lex.pptoken]/3.3: the same, but a header-name is formed where one
        can be (after #include or import, or in a has-include-expression) */
     PreprocessingToken next_allowing_header_name();
-    /* in a skipped group ([cpp.cond]/14), after a line's first token:
-       moves to the line's new-line when nothing on the rest of the line
-       can continue past it (a splice, a block comment, a raw string
-       literal, a trigraph), and says whether it did */
-    bool skip_rest_of_plain_line();
     /* lexing again from at, at the start of a line (a piece of scratch
        space, source_files::scratch_text) */
     void restart(uint32_t at);
@@ -1239,10 +1237,6 @@ class SourceFiles
     /* pp::prefix_section_at, pp::prefix_order */
     uint64_t prefix_section(SourceLocation location) const;
     uint64_t prefix_order(uint64_t section) const;
-    /* not a header's nor the predefines' */
-    bool in_main_file(SourceLocation location) const;
-    /* a line marker at location, its flags 3 or not */
-    void mark_system_header(SourceLocation location, bool system);
     Entry &operator[](size_t i)
     {
         return files[i];
@@ -1252,8 +1246,6 @@ class SourceFiles
         return base_count + files.size();
     }
     SourcePosition position(SourceLocation location) const;
-    /* where a token's first character is: after any splices before it */
-    SourceLocation first_character(const PreprocessingToken &token) const;
     size_t spelling(const PreprocessingToken &token, common::Buffer *out) const;
     /* phase 7 of tokens from any of the files ([lex.phases]/1.5-1.7) */
     Token convert(const PreprocessingToken &token);
@@ -1316,11 +1308,6 @@ class SourceFiles
     Entry conversion; /* an empty file: its lexer converts any file's tokens */
     RoundedLiterals rounded_literals{}; /* its floating-point literals' cache */
     SourceLocation next_base = 1;
-    struct SystemMarker {
-        SourceLocation from = 0;
-        bool system = false;
-    };
-    OwnedArray<SystemMarker> system_markers;
     void place(Entry &e);
 };
 

@@ -562,6 +562,12 @@ BackEnd::generic_stencil(const char *name,
                     function);
 }
 
+void BackEnd::variant_pcs(Symbol symbol)
+{
+    cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
+                                               CcAttributeFlagVariantPcs);
+}
+
 void BackEnd::keep(Symbol object)
 {
     cc::ast_builder_symbol_keep(&unit, object.reference());

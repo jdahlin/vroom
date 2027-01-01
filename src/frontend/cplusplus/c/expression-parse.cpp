@@ -103,7 +103,7 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
                              type_vla(c, type_basic(AstTypeKind::Char), bound));
 }
 
-static uint32_t alignof_expression_build(Context *c, uint32_t e)
+uint32_t type_object_alignment(Context *c, uint32_t e)
 {
     const Node *x = node_at(c, e);
     uint32_t a = type_alignment(c, x->ty);
@@ -392,8 +392,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
                 c, loc,
                 "invalid application of 'alignof' to sizeless type '%s'",
                 tyname(c, node_at(c, n)->ty));
-        return node_integer_new(c, alignof_expression_build(c, n), c->t_size,
-                                loc);
+        return node_integer_new(c, type_object_alignment(c, n), c->t_size, loc);
     }
     case KW___extension__:
         next(c);

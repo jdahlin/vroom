@@ -2,8 +2,8 @@
  * arch.cpp: core::arch, in Rust.  With the newer library it is the library's
  * own (stdarch's core_arch), whose functions are over LLVM's intrinsics:
  * lower-llvm.cpp has those that are one instruction here, `mod __llvm` below
- * the rest, and arch_module() what stands for whole files.  AVX-512 and later
- * sets are left out (parse-items.cpp).
+ * the rest, and arch_module() what stands for whole files.  Of
+ * AVX-512 only the foundation is read, and no later set (parse-items.cpp).
  *
  * With the older library, or none, it is the text here: the integer functions
  * that memchr and aho-corasick use and their like.  A function in extern "x86"

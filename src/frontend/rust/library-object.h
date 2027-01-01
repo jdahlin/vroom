@@ -21,9 +21,14 @@ namespace rust
 class LibraryObject
 {
   public:
+    /* the compiler, the library's files and the options that an object is of:
+       the same for all of a compilation */
+    using Identity = std::array<uint8_t, 16>;
+    static Identity identity_of(const Unit &unit,
+                                const CompileOptions &options);
     /* the symbol that says by what an object was made: the library's, or the
        crate's */
-    static void write_mark(const Unit &unit, const CompileOptions &options,
+    static void write_mark(const Unit &unit, const Identity &identity,
                            const Module *crate, OwnedArray<char> &out);
     /* the symbols of options.library_object.  false: it is none for this
        compilation, which is said */

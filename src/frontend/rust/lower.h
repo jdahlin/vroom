@@ -221,6 +221,7 @@ class CrateLowering final : public codegen::gen::LaneTables
 
   private:
     void assembly_constant(Expression &e, OwnedArray<char> &out);
+    void append_name(Symbol symbol, OwnedArray<char> &out);
     void assembly_symbol(const Expression &e, OwnedArray<char> &out);
     void write_assembly(const Type &definition);
     /* of the function with definition's own body */
@@ -314,6 +315,8 @@ class CrateLowering final : public codegen::gen::LaneTables
     OwnedArray<Type *> pending_drops;
     /* by a function's symbol: what a run has in its place, or null */
     OwnedArray<Type *> others_in_constant;
+    OwnedArray<Constant *> statics; /* by symbol */
+    void has_symbol(Constant &a_static, Symbol symbol);
     /* by symbol: of Function::has_other_in_constant */
     OwnedArray<Type *> own_in_constant;
     /* by symbol: the library's object has it, or null */

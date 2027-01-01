@@ -109,8 +109,21 @@ IntegerResult shift(IntegerOperation operation, IntegerType type,
             .trapped = false};
 }
 
-/* the stored fraction bits */
-int fraction_bits(FloatFormat format)
+int float_precision(FloatFormat format)
+{
+    if (format == FloatFormat::X87Extended)
+        return VSOFTFLOAT_X87_80;
+    return 112;
+}
+
+bool is_signaling(Unsigned v)
+{
+    return softfloat_is_nan(v) && !(v >> 111 & 1);
+}
+
+} // namespace
+
+int float_fraction_bits(FloatFormat format)
 {
     switch (format) {
     case FloatFormat::Binary16:
@@ -129,19 +142,32 @@ int fraction_bits(FloatFormat format)
     return 112;
 }
 
-int float_precision(FloatFormat format)
+uint32_t float_class(FloatFormat format, Unsigned v)
 {
-    if (format == FloatFormat::X87Extended)
-        return VSOFTFLOAT_X87_80;
-    return 112;
+    const uint32_t exponent = static_cast<uint32_t>(v >> 112) & 0x7fff;
+    /* the exponent, in binary128, of the format's smallest normal number */
+    uint32_t least = 1;
+    if (format == FloatFormat::Binary16)
+        least = 16383 - 14;
+    else if (format == FloatFormat::BFloat16 || format == FloatFormat::Binary32)
+        least = 16383 - 126;
+    else if (format == FloatFormat::Binary64)
+        least = 16383 - 1022;
+    if (is_signaling(v))
+        return FloatClassSignalingNan;
+    if (softfloat_is_nan(v))
+        return FloatClassQuietNan;
+    const bool negative = (v >> 127) != 0;
+    if (exponent == 0x7fff)
+        return negative ? FloatClassNegativeInfinity
+                        : FloatClassPositiveInfinity;
+    if (!softfloat_is_nonzero(v))
+        return negative ? FloatClassNegativeZero : FloatClassPositiveZero;
+    if (exponent < least)
+        return negative ? FloatClassNegativeSubnormal
+                        : FloatClassPositiveSubnormal;
+    return negative ? FloatClassNegativeNormal : FloatClassPositiveNormal;
 }
-
-bool is_signaling(Unsigned v)
-{
-    return softfloat_is_nan(v) && !(v >> 111 & 1);
-}
-
-} // namespace
 
 common::Int128 integer_extend(IntegerType type, Unsigned v)
 {
@@ -208,9 +234,9 @@ Unsigned float_round(FloatFormat format, Unsigned v)
     if (softfloat_is_nan(v)) {
         /* the payload bits the format has; a NaN left with none would be
            an infinity, so that one is quieted */
-        Unsigned cut =
-            v &
-            ~((static_cast<Unsigned>(1) << (112 - fraction_bits(format))) - 1);
+        Unsigned cut = v & ~((static_cast<Unsigned>(1)
+                              << (112 - float_fraction_bits(format))) -
+                             1);
         if (softfloat_is_infinity(cut))
             cut |= static_cast<Unsigned>(1) << 111;
         return cut;
@@ -230,6 +256,12 @@ Unsigned float_round(FloatFormat format, Unsigned v)
         break;
     }
     return v;
+}
+
+Unsigned float_of_integer(FloatFormat format, common::Int128 v, bool is_signed)
+{
+    return float_round(format, softfloat_of_integer_with_precision(
+                                   v, is_signed, float_fraction_bits(format)));
 }
 
 FloatResult float_operate(FloatOperation operation, FloatFormat format,

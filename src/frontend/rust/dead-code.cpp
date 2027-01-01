@@ -42,6 +42,12 @@ class DeadCode
     void run();
 
   private:
+    /* the library's, or another crate's: nothing is said of it, and it names
+       nothing of this one */
+    bool is_others(const Module &m) const
+    {
+        return !m.is_compiled(unit.root);
+    }
     bool may_be_dead(Location at) const
     {
         return unit.level_of(Lint::DeadCode, at) <= LintLevel::Expect;
@@ -118,7 +124,7 @@ class DeadCode
 
 void DeadCode::use(Function &f)
 {
-    if (f.is_live || f.module->in_core)
+    if (f.is_live || is_others(*f.module))
         return;
     f.is_live = true;
     functions.push_back(&f);
@@ -130,7 +136,7 @@ void DeadCode::use(Adt &a)
 {
     if (is_exposing && a.visibility.is_public())
         expose(a);
-    if (a.is_live || a.module->in_core)
+    if (a.is_live || is_others(*a.module))
         return;
     a.is_live = true;
     adts.push_back(&a);
@@ -138,7 +144,7 @@ void DeadCode::use(Adt &a)
 
 void DeadCode::use(Constant &c)
 {
-    if (c.is_live || c.module->in_core)
+    if (c.is_live || is_others(*c.module))
         return;
     c.is_live = true;
     constants.push_back(&c);
@@ -146,7 +152,7 @@ void DeadCode::use(Constant &c)
 
 void DeadCode::use(Trait &t)
 {
-    if (t.is_live || t.module->in_core)
+    if (t.is_live || is_others(*t.module))
         return;
     t.is_live = true;
     traits.push_back(&t);
@@ -154,7 +160,7 @@ void DeadCode::use(Trait &t)
 
 void DeadCode::use(Alias &a)
 {
-    if (a.is_live || !a.module || a.module->in_core)
+    if (a.is_live || !a.module || is_others(*a.module))
         return;
     a.is_live = true;
     aliases.push_back(&a);
@@ -220,7 +226,7 @@ void DeadCode::use_definitions(const Definitions &d, Namespace n)
 
 void DeadCode::expose(Adt &a)
 {
-    if (a.is_exposed || a.module->in_core)
+    if (a.is_exposed || is_others(*a.module))
         return;
     a.is_exposed = true;
     use(a);
@@ -256,7 +262,7 @@ void DeadCode::expose(const Definitions &d)
 
 void DeadCode::expose(Module &m)
 {
-    if (m.in_core)
+    if (is_others(m))
         return;
     for (const Module *before : exposed)
         if (before == &m)
@@ -280,15 +286,16 @@ void DeadCode::seed()
     if (main && main->function && !unit.is_library && !unit.main)
         use(*main->function);
     for (Function *f : unit.functions)
-        if (f->body || may_be_dead(f->at))
+        if (!is_others(*f->module) && (f->body || may_be_dead(f->at)))
             seed(*f);
     for (Constant *c : unit.constants)
-        if (c->is_block || !c->name || unit.is_named(c->name, "_") ||
-            (c->link_name && !c->is_external) || c->placement.is_kept ||
-            c->placement.section || c->implementable || may_be_dead(c->at))
+        if (!is_others(*c->module) &&
+            (c->is_block || !c->name || unit.is_named(c->name, "_") ||
+             (c->link_name && !c->is_external) || c->placement.is_kept ||
+             c->placement.section || c->implementable || may_be_dead(c->at)))
             use(*c);
     for (Adt *a : unit.adts) {
-        if (a->module->in_core)
+        if (is_others(*a->module))
             continue;
         if (may_be_dead(a->at)) {
             use(*a);
@@ -298,7 +305,7 @@ void DeadCode::seed()
             v.is_live = v.is_live || may_be_dead(v.at);
     }
     for (Trait *t : unit.traits) {
-        if (t->module->in_core)
+        if (is_others(*t->module))
             continue;
         if (may_be_dead(t->at))
             use(*t);
@@ -309,14 +316,14 @@ void DeadCode::seed()
                 use(*c);
     }
     for (Alias *a : unit.aliases)
-        if (a->module && !a->module->in_core && may_be_dead(a->at))
+        if (a->module && !is_others(*a->module) && may_be_dead(a->at))
             use(*a);
     for (Impl *i : unit.impls) {
-        if (i->module->in_core)
+        if (is_others(*i->module))
             continue;
         /* (that of a trait that may be dead uses its type) */
         if (i->trait_path &&
-            (may_be_dead(i->at) || (i->trait && !i->trait->module->in_core &&
+            (may_be_dead(i->at) || (i->trait && !is_others(*i->trait->module) &&
                                     may_be_dead(i->trait->at))))
             type(i->self_type);
         if (i->trait_path)
@@ -591,7 +598,7 @@ void DeadCode::expression(const Expression *e)
     if (e->variant)
         construct(*e->variant);
     use_callee(e->callee);
-    for (const Type *helper : e->helpers)
+    for (const Type *helper : e->more().helpers)
         use_callee(helper);
     for (const DereferenceStep &step : e->steps)
         use_callee(step.callee);
@@ -604,8 +611,8 @@ void DeadCode::expression(const Expression *e)
         segments(*e->path);
     if (e->kind == Expression::Kind::Field)
         field(*e);
-    if (e->offset)
-        type(e->offset->of);
+    if (e->more().offset)
+        type(e->more().offset->of);
     /* (another of a union's may be read instead) */
     if (e->kind == Expression::Kind::Struct && e->variant && e->variant->adt &&
         e->variant->adt->is_union && e->variant->fields.count > 1)
@@ -631,7 +638,7 @@ void DeadCode::parts(const Expression *e)
         expression(item);
     for (const FieldValue &f : e->fields)
         expression(f.value);
-    for (const Parameter &p : e->parameters) {
+    for (const Parameter &p : e->more().parameters) {
         pattern(p.pattern);
         type(p.type);
     }
@@ -653,7 +660,7 @@ bool DeadCode::is_dead_impl(const Impl &i) const
         unit.resolve(*t->path, t->path->segments.count, Namespace::Type, false);
     if (!r.found || r.next != t->path->segments.count || !r.found->adt)
         return false;
-    return !r.found->adt->is_live && !r.found->adt->module->in_core;
+    return !r.found->adt->is_live && !is_others(*r.found->adt->module);
 }
 
 /* an impl's function is as live as the trait's own */
@@ -661,11 +668,11 @@ void DeadCode::use_member(Impl &i, Function &f)
 {
     if (f.is_live)
         return;
-    bool is_live = i.trait && i.trait->module->in_core;
+    bool is_live = i.trait && is_others(*i.trait->module);
     if (i.trait)
         for (const Function *of : i.trait->functions)
             is_live = is_live || (of->name == f.name &&
-                                  (of->is_live || of->module->in_core));
+                                  (of->is_live || is_others(*of->module)));
     if (!is_live)
         return;
     f.is_live = true;
@@ -675,7 +682,7 @@ void DeadCode::use_member(Impl &i, Function &f)
 void DeadCode::walk_impls()
 {
     for (Impl *i : unit.impls) {
-        if (i->module->in_core || is_dead_impl(*i))
+        if (is_others(*i->module) || is_dead_impl(*i))
             continue;
         if (i->self_type && i->self_type->path)
             use_alias(*i->self_type->path);
@@ -926,19 +933,19 @@ void DeadCode::report_items()
 {
     OwnedArray<Dead> dead;
     for (const Adt *a : unit.adts)
-        if (!a->module->in_core && !a->is_external) {
+        if (!is_others(*a->module) && !a->is_external) {
             is_in_dead = is_in_dead_function(a->module);
             report_adt(*a);
         }
     for (const Function *f : unit.functions)
-        if (!f->module->in_core && !f->is_live && !f->is_alias &&
+        if (!is_others(*f->module) && !f->is_live && !f->is_alias &&
             !f->constant && !f->impl && !f->trait) {
             is_in_dead = is_in_dead_function(f->module);
             add(dead, f->name, f->at, "function");
             report(dead, "function", "used");
         }
     for (const Constant *c : unit.constants)
-        if (!c->module->in_core && !c->is_live && !c->function) {
+        if (!is_others(*c->module) && !c->is_live && !c->function) {
             const char *what = "constant";
             if (c->is_static)
                 what = "static";
@@ -947,13 +954,13 @@ void DeadCode::report_items()
             report(dead, what, "used");
         }
     for (const Alias *a : unit.aliases)
-        if (a->module && !a->module->in_core && !a->is_live) {
+        if (a->module && !is_others(*a->module) && !a->is_live) {
             is_in_dead = is_in_dead_function(a->module);
             add(dead, a->name, a->at, "type alias");
             report(dead, "type alias", "used");
         }
     for (const Trait *t : unit.traits) {
-        if (t->module->in_core)
+        if (is_others(*t->module))
             continue;
         is_in_dead = is_in_dead_function(t->module);
         if (!t->is_live) {
@@ -974,7 +981,7 @@ void DeadCode::report_items()
         report(dead, "associated item", "used");
     }
     for (const Impl *i : unit.impls) {
-        if (i->module->in_core || i->trait_path)
+        if (is_others(*i->module) || i->trait_path)
             continue;
         is_in_dead = is_in_dead_function(i->module);
         for (const Constant *c : i->constants)

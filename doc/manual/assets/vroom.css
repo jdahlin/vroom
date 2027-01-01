@@ -85,6 +85,204 @@
   }
 }
 
+/* ---- the first page ---- */
+
+.md-typeset h1:has(+ .vroom-home) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.md-typeset .vroom-edit:has(~ .vroom-home) {
+  display: none;
+}
+
+.md-typeset .vroom-home {
+  padding: 2rem 1rem 1.4rem;
+  text-align: center;
+  color: #fdf3df;
+  background-color: #211d1b;
+  border-bottom: 3px solid #ff3a00;
+  border-radius: 0.4rem;
+}
+
+.md-typeset .vroom-home p {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+}
+
+.md-typeset .vroom-home__logo {
+  width: 15rem;
+  max-width: 80%;
+}
+
+.md-typeset .vroom-button {
+  display: inline-block;
+  margin: 0.2rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #fdf3df;
+  border: 1px solid #7a6d64;
+  border-radius: 0.3rem;
+}
+
+.md-typeset .vroom-button--main {
+  color: #211d1b;
+  background-color: #ff8a5c;
+  border-color: #ff8a5c;
+}
+
+.md-typeset .vroom-button:is(:hover, :focus-visible) {
+  color: #211d1b;
+  background-color: #fde2b0;
+  border-color: #fde2b0;
+}
+
+[dir] .md-typeset .vroom-cards ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.6rem;
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+[dir] .md-typeset .vroom-cards ul li {
+  position: relative;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.4rem;
+}
+
+.md-typeset .vroom-cards li:is(:hover, :focus-within) {
+  border-color: var(--md-accent-fg-color);
+}
+
+.md-typeset .vroom-cards p {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.md-typeset .vroom-cards p:first-child {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* the whole card is the link */
+.md-typeset .vroom-cards a {
+  text-decoration: none;
+}
+
+.md-typeset .vroom-cards a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+/* ---- narrow screens ---- */
+
+/* where the menu is behind a button: the logo beside it */
+@media (max-width: 76.234375em) {
+  .md-header__button.md-logo {
+    display: block;
+  }
+
+  /* a label until the script has made it a button */
+  .md-header__inner > :is([for="__drawer"], [data-md-component="drawer"]) {
+    order: -1;
+  }
+
+  .md-header__button.md-logo img {
+    height: 1.5rem;
+  }
+
+  /* the page does not show through the menu */
+  .md-sidebar--primary {
+    background-color: var(--md-default-bg-color);
+  }
+}
+
+@media (max-width: 44.984375em) {
+  .md-typeset h1 {
+    margin-bottom: 1rem;
+    font-size: 1.4rem;
+    line-height: 1.25;
+  }
+
+  .md-typeset h2 {
+    margin-top: 1.8rem;
+  }
+
+  .md-main__inner {
+    margin-top: 0.4rem;
+  }
+
+  .md-main__inner:has(.vroom-home) {
+    margin-top: 0;
+  }
+
+  .md-content__inner:has(.vroom-home) {
+    padding-top: 0;
+  }
+
+  .md-content__inner:has(.vroom-home)::before {
+    display: none;
+  }
+
+  /* the pen alone, large enough for a finger */
+  .md-typeset .vroom-edit {
+    margin: -0.3rem -0.5rem 0 0.3rem;
+    padding: 0.6rem;
+  }
+
+  .md-typeset .vroom-edit span {
+    display: none;
+  }
+
+  .md-typeset .vroom-edit svg {
+    width: 1rem;
+  }
+
+  /* an option goes to the next line whole, not from its hyphen */
+  .md-typeset :not(pre) > code {
+    display: inline-block;
+    max-width: 100%;
+    line-height: 1.5;
+  }
+
+  .md-typeset table:not([class]) :is(th, td) {
+    padding: 0.45rem 0.6rem;
+    line-height: 1.45;
+  }
+
+  .md-typeset table:not([class]) th {
+    min-width: 0;
+  }
+
+  .md-typeset table:not([class]) th code {
+    white-space: nowrap;
+  }
+
+  .md-typeset .vroom-home {
+    margin: 0 -0.8rem 1.2rem;
+    border-radius: 0;
+  }
+
+  .md-typeset .vroom-button {
+    display: block;
+    margin: 0.5rem 0;
+    padding: 0.65rem 1rem;
+  }
+
+  [dir] .md-typeset .vroom-cards ul {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+}
+
 @media print {
   .md-typeset .vroom-edit {
     display: none;

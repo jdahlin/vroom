@@ -673,8 +673,9 @@ static const X64Instruction *x64_instruction_select(CodegenContext *e,
                                         static_cast<unsigned>(feature)))
         codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
                              in->name, in->feature);
-    if (in->form == X64Form::Shift)
-        codegen_fatal_report(e, x->loc, "'%s' is not supported", in->name);
+    if (in->form == X64Form::Shift) /* (a constant count is no asm) */
+        codegen_fatal_report(
+            e, x->loc, "argument to '%s' must be a constant integer", in->name);
     return in;
 }
 
@@ -1265,11 +1266,11 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                                         static_cast<unsigned>(feature)))
         return false; /* (the direct emitter reports it) */
     *code = row | X64X86Table;
+    /* (one of the lane-wise operators, which the passes know) */
+    x64_x86_operator_find(in->mnemonic, code);
     *operands = count;
     switch (in->form) {
     case X64Form::Binary:
-        /* (one of the lane-wise operators, which the passes know) */
-        x64_x86_operator_find(in->mnemonic, code);
         return true;
     case X64Form::Unary:
         *code |= X64X86Unary;
@@ -1297,8 +1298,26 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
         ToGeneral: /* (movmsk: the x86 operation with a scalar result) */
         *code |= X64X86Unary;
         return true;
+    case X64Form::Shift: {
+        cc::Value value{};
+        bool is_constant = false;
+        if (e)
+            is_constant = x64_x86_constant_argument(e, arg[1], &value);
+        else
+            is_constant = cc::eval(c, arg[1], &value) &&
+                          value.kind == cc::ValueKind::Integer;
+        if (!is_constant) /* (the whole register's takes no other) */
+            return strcmp(in->mnemonic, "pslldq") != 0 &&
+                   strcmp(in->mnemonic, "psrldq") != 0;
+        /* (past every lane's width, as 255 is) */
+        int64_t by = 255;
+        if (value.i >= 0 && value.i < 255)
+            by = static_cast<int64_t>(value.i);
+        *code |= X64X86Shift | static_cast<uint32_t>(by) << 16;
+        *operands = 1;
+        return true;
+    }
     case X64Form::BinaryXmm0:
-    case X64Form::Shift:
     case X64Form::Load:
     case X64Form::Compare:
     case X64Form::CompareSwapped:
@@ -1345,8 +1364,19 @@ static const struct X64HalvedBuiltin {
     {.name = "ia32_psadbw", .mnemonic = "psadbw", .count = false},
 };
 
-/* the code of the half's instruction of such a builtin, node n; the target
-   must have AVX2 */
+/* whether builtin x is a shift of the instruction table */
+static bool x64_is_table_shift(cc::Unit *c, const cc::Node *x)
+{
+    if (x->builtin_id() != cc::BuiltinId::X86Instruction || x->c != 3)
+        return false;
+    const auto row =
+        static_cast<size_t>(c->ipool[ast_node(c, c->lists[x->b + 2])->a]);
+    return frontend::x86_instructions[row].form == X64Form::Shift;
+}
+
+/* the code of the half's instruction of such a builtin, node n, or of a shift
+   of 16 bytes by a count that is not constant; the target must have AVX2 for
+   more than 16 bytes */
 static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
                             uint32_t *code, bool *count)
 {
@@ -1354,7 +1384,7 @@ static bool x64_halved_code(cc::Unit *c, uint32_t n, uint32_t fn,
     /* (of the instruction table, the front end's own lane operations) */
     if (x->builtin_id() == cc::BuiltinId::X86Instruction && x->c == 3) {
         unsigned operands = 0;
-        *count = false;
+        *count = x64_is_table_shift(c, x);
         return x64_table_code(c, nullptr, n, fn, code, &operands) &&
                operands == 2;
     }
@@ -2386,7 +2416,9 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
     if (codegen::x64_mask_memory_code(c, n, fn, &out))
         return out;
     bool count = false;
-    if (codegen_type_is_vector(c, x->ty) && codegen_type_size(c, x->ty) >= 32 &&
+    if (codegen_type_is_vector(c, x->ty) &&
+        (codegen_type_size(c, x->ty) >= 32 ||
+         codegen::x64_is_table_shift(c, x)) &&
         x64_halved_code(c, n, fn, &out.code, &count)) {
         out.kind = X86Operator::Kind::Halved;
         if (count)

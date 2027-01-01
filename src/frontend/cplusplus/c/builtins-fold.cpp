@@ -1,6 +1,7 @@
 /* vcc front end: constant folding of builtins (cc_builtin_classify_type, cc_builtin_fold); see builtin-table.c for where a builtin's other facts live */
 module;
 
+#include <array>
 #include <limits>
 #include <stdint.h>
 #include <string.h>
@@ -38,9 +39,9 @@ static int builtin_classify_type(Context *c, AstQualifiedType t)
     }
 }
 
-/* the operation of frontend/builtin-fold.h an integer builtin node is, or
-   vfold_none */
-static int builtin_integer_operation(BuiltinId id)
+/* the operation of frontend/builtin-fold.h a builtin node on numbers is, or
+   VfoldNone */
+static int builtin_number_operation(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::Clz:
@@ -86,6 +87,32 @@ static int builtin_integer_operation(BuiltinId id)
     case BuiltinId::Rotr32:
     case BuiltinId::Rotr64:
         return VfoldRotateRight;
+    case BuiltinId::Isnan:
+        return VfoldIsnan;
+    case BuiltinId::Isinf:
+        return VfoldIsinf;
+    case BuiltinId::IsinfSign:
+        return VfoldIsinfSign;
+    case BuiltinId::Isfinite:
+        return VfoldIsfinite;
+    case BuiltinId::Isnormal:
+        return VfoldIsnormal;
+    case BuiltinId::Signbit:
+        return VfoldSignbit;
+    case BuiltinId::Issignaling:
+        return VfoldIssignaling;
+    case BuiltinId::Isgreater:
+        return VfoldIsgreater;
+    case BuiltinId::Isgreaterequal:
+        return VfoldIsgreaterequal;
+    case BuiltinId::Isless:
+        return VfoldIsless;
+    case BuiltinId::Islessequal:
+        return VfoldIslessequal;
+    case BuiltinId::Islessgreater:
+        return VfoldIslessgreater;
+    case BuiltinId::Isunordered:
+        return VfoldIsunordered;
     default:
         return VfoldNone;
     }
@@ -100,7 +127,7 @@ static int builtin_integer_operation(BuiltinId id)
  */
 bool builtin_is_pure(BuiltinId id)
 {
-    if (builtin_integer_operation(id) != VfoldNone)
+    if (builtin_number_operation(id) != VfoldNone)
         return true;
     switch (id) {
     case BuiltinId::ClassifyType:
@@ -108,25 +135,70 @@ bool builtin_is_pure(BuiltinId id)
     case BuiltinId::EhReturnDataRegno:
     case BuiltinId::Expect:
     case BuiltinId::ExpectProb:
-    case BuiltinId::Isnan:
-    case BuiltinId::Isinf:
-    case BuiltinId::IsinfSign:
-    case BuiltinId::Isfinite:
-    case BuiltinId::Isnormal:
-    case BuiltinId::Signbit:
-    case BuiltinId::Issignaling:
-    case BuiltinId::Isgreater:
-    case BuiltinId::Isgreaterequal:
-    case BuiltinId::Isless:
-    case BuiltinId::Islessequal:
-    case BuiltinId::Islessgreater:
-    case BuiltinId::Isunordered:
     case BuiltinId::ObjectSize:
     case BuiltinId::DynamicObjectSize:
         return true;
     default:
         return false;
     }
+}
+
+/* the value of a number in binary128, an integer's rounded to format */
+static U128 value_float_bits(const Value &v, common::FloatFormat format,
+                             bool is_signed)
+{
+    if (v.kind == ValueKind::Integer)
+        return common::float_of_integer(format, v.i, is_signed);
+    if (v.ld)
+        return v.q;
+    return common::softfloat_of_double(v.f);
+}
+
+/* a classification or a comparison of floating-point numbers; of two types
+   it is the wider one's */
+static bool builtin_float_fold(Context *c, const Node *x, Value *v)
+{
+    const uint32_t *arg = &c->lists[x->b];
+    const int operation = builtin_number_operation(x->builtin_id());
+    const bool compares = operation >= VfoldIsgreater;
+    std::array<Value, 2> values{};
+    common::FloatFormat format{};
+    bool any = false;
+    int result = 0;
+
+    if (x->c != 1 + static_cast<uint32_t>(compares))
+        return false;
+    for (uint32_t i = 0; i < x->c; i++) {
+        const AstQualifiedType t = node_at(c, arg[i])->ty;
+
+        if (builtin_has_effects(c, arg[i], true) ||
+            !constant_eval(c, arg[i], &values[i]) ||
+            (values[i].kind != ValueKind::Float &&
+             (!compares || values[i].kind != ValueKind::Integer)))
+            return false;
+        if (!type_is_float(c, t))
+            continue;
+        const common::FloatFormat of = constant_float_format(c, t);
+        if (!any || common::float_fraction_bits(of) >
+                        common::float_fraction_bits(format))
+            format = of;
+        any = true;
+    }
+    if (!any)
+        return false;
+    const U128 a = value_float_bits(values[0], format,
+                                    type_is_signed(c, node_at(c, arg[0])->ty));
+    if (compares) {
+        const U128 b = value_float_bits(
+            values[1], format, type_is_signed(c, node_at(c, arg[1])->ty));
+        if (!frontend::fold_float_compare(operation, a, b, &result))
+            return false;
+    } else if (!frontend::fold_float_class(operation, format, a, &result)) {
+        return false;
+    }
+    v->i = result;
+    v->ice = false;
+    return true;
 }
 
 bool builtin_fold(Context *c, const Node *x, Value *v)
@@ -189,20 +261,11 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::ClassifyType:
         v->i = builtin_classify_type(c, node_at(c, arg[0])->ty);
         return true;
-    case BuiltinId::Strlen: {
-        uint32_t s = arg[0];
-
-        while (node_at(c, s)->op == AstNodeKind::Cast)
-            s = node_at(c, s)->a;
-        if (node_at(c, s)->op != AstNodeKind::String)
-            return false;
-        v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
-        v->ice =
-            true; /* clang: an integer constant expression (the kernel's __is_constexpr
-				   picks __builtin_strlen over __fortify_strlen in static initializers);
-				   the library strlen("...") only folds (const.c) */
-        return true;
-    }
+    case BuiltinId::Strlen:
+        /* clang: an integer constant expression (the kernel's __is_constexpr
+           picks __builtin_strlen over __fortify_strlen in static initializers);
+           the library strlen("...") only folds (const.c) */
+        return library_string_fold(c, VfoldStrlen, x, v);
     case BuiltinId::HugeVal:
     case BuiltinId::HugeValf:
     case BuiltinId::Inf:
@@ -242,150 +305,15 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::IsinfSign:
     case BuiltinId::Isfinite:
     case BuiltinId::Isnormal:
-    case BuiltinId::Signbit: {
-        if (builtin_has_effects(c, arg[0], true) ||
-            !constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
-            return false;
-        U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
-        unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
-        AstTypeKind kind = type_kind(c, node_at(c, arg[0])->ty);
-        unsigned minimum = 0;
-        if (kind == AstTypeKind::Float16) {
-            minimum = static_cast<unsigned int>(16383 - 14);
-        } else if (kind == AstTypeKind::Float ||
-                   kind == AstTypeKind::Bfloat16) {
-            minimum = static_cast<unsigned int>(16383 - 126);
-        } else if (kind == AstTypeKind::Double ||
-                   c->o->target == pp::PpDarwin ||
-                   (c->o->microsoft_abi && kind != AstTypeKind::Float128)) {
-            minimum = static_cast<unsigned int>(16383 - 1022);
-        } else {
-            minimum = 1;
-        }
-        switch (x->builtin_id()) {
-        case BuiltinId::Isnan:
-            v->i = common::softfloat_is_nan(q);
-            break;
-        case BuiltinId::Isinf:
-            v->i = common::softfloat_is_infinity(q);
-            break;
-        case BuiltinId::IsinfSign: {
-            if (common::softfloat_is_infinity(q)) {
-                if (q >> 127) {
-                    v->i = -1;
-                } else {
-                    v->i = 1;
-                }
-            } else {
-                v->i = 0;
-            }
-        } break;
-        case BuiltinId::Isfinite:
-            v->i = exponent != 0x7fff;
-            break;
-        case BuiltinId::Isnormal:
-            v->i = exponent >= minimum && exponent != 0x7fff;
-            break;
-        default:
-            v->i = q >> 127;
-            break;
-        }
-        v->ice = false;
-        return true;
-    }
+    case BuiltinId::Signbit:
+    case BuiltinId::Issignaling:
     case BuiltinId::Isgreater:
     case BuiltinId::Isgreaterequal:
     case BuiltinId::Isless:
     case BuiltinId::Islessequal:
     case BuiltinId::Islessgreater:
-    case BuiltinId::Isunordered: {
-        Value b{};
-        if (x->c != 2 || builtin_has_effects(c, arg[0], true) ||
-            builtin_has_effects(c, arg[1], true) ||
-            !constant_eval(c, arg[0], &a) || !constant_eval(c, arg[1], &b) ||
-            (a.kind != ValueKind::Float && a.kind != ValueKind::Integer) ||
-            (b.kind != ValueKind::Float && b.kind != ValueKind::Integer))
-            return false;
-        int p = 0;
-        for (unsigned i = 0; i < 2; i++)
-            if (type_is_float(c, node_at(c, arg[i])->ty)) {
-                AstTypeKind kind = type_kind(c, node_at(c, arg[i])->ty);
-                int bits = 0;
-                if (kind == AstTypeKind::Bfloat16) {
-                    bits = 7;
-                } else if (kind == AstTypeKind::Float16) {
-                    bits = 10;
-                } else if (kind == AstTypeKind::Float) {
-                    bits = 23;
-                } else if (kind == AstTypeKind::Double ||
-                           c->o->target == pp::PpDarwin ||
-                           (c->o->microsoft_abi &&
-                            kind != AstTypeKind::Float128)) {
-                    bits = 52;
-                } else {
-                    bits = float_precision_bits(c, node_at(c, arg[i])->ty);
-                }
-                common::keep_max(p, bits);
-            }
-        if (!p)
-            return false;
-        U128 l = 0;
-        if (a.kind == ValueKind::Float) {
-            if (a.ld) {
-                l = a.q;
-            } else {
-                l = common::softfloat_of_double(a.f);
-            }
-        } else {
-            l = common::softfloat_of_integer_with_precision(
-                a.i, type_is_signed(c, node_at(c, arg[0])->ty), p);
-        }
-        U128 r = 0;
-        if (b.kind == ValueKind::Float) {
-            if (b.ld) {
-                r = b.q;
-            } else {
-                r = common::softfloat_of_double(b.f);
-            }
-        } else {
-            r = common::softfloat_of_integer_with_precision(
-                b.i, type_is_signed(c, node_at(c, arg[1])->ty), p);
-        }
-        int order = common::softfloat_compare(l, r);
-        switch (x->builtin_id()) {
-        case BuiltinId::Isgreater:
-            v->i = order == 1;
-            break;
-        case BuiltinId::Isgreaterequal:
-            v->i = order == 1 || order == 0;
-            break;
-        case BuiltinId::Isless:
-            v->i = order == -1;
-            break;
-        case BuiltinId::Islessequal:
-            v->i = order == -1 || order == 0;
-            break;
-        case BuiltinId::Islessgreater:
-            v->i = order == -1 || order == 1;
-            break;
-        default:
-            v->i = order == 2;
-            break;
-        }
-        v->ice = false;
-        return true;
-    }
-    case BuiltinId::Issignaling:
-        if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
-            return false;
-        if (a.ld) {
-            v->i = static_cast<I128>(common::softfloat_is_nan(a.q) &&
-                                     !(a.q & (static_cast<U128>(1) << 111)));
-        } else {
-            v->i = 0;
-        }
-        v->ice = false;
-        return true;
+    case BuiltinId::Isunordered:
+        return builtin_float_fold(c, x, v);
     case BuiltinId::Clz:
     case BuiltinId::Clzl:
     case BuiltinId::Clzll:
@@ -421,7 +349,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case BuiltinId::Clrsbll: {
         unsigned bits = 0;
         U128 u = 0, r = 0;
-        int operation = builtin_integer_operation(x->builtin_id());
+        int operation = builtin_number_operation(x->builtin_id());
 
         if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Integer)
             return false;

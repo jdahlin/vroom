@@ -2452,6 +2452,11 @@ class Context : public Diagnostics
         storage.module_units.enter_text(
             first.index(), storage.module_units.current(), attached);
     }
+    /* what is declared since `first` is the functions of builtins */
+    void builtins_declared(DeclarationIndex first)
+    {
+        storage.module_units.builtins_declared(first, next_declaration());
+    }
     /* the unit analysed imports `unit` */
     void import_module_unit(ModuleUnitNumber unit, bool exported)
     {

@@ -28,7 +28,7 @@ int next_token();
 int parse() { return next_token(); }
 ```
 
-For an `inline` function, the name is `-Wundefined-inline`. Every file that uses such a function needs its body, so put the body in the header.
+For an `inline` function, the name is [`-Wundefined-inline`](undefined-inline.md).
 
 ## Turn it on or off
 

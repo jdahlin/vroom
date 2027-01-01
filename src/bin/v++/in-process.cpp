@@ -53,7 +53,8 @@ int words_run(int count, const char *const *arguments, const TestPlace &place)
     }
     return program_run(
         line, {.streams = {.output = place.output, .error = place.error},
-               .shared = place.is_alone ? nullptr : &shared->session});
+               .shared = place.is_alone ? nullptr : &shared->session,
+               .boundary = place.boundary});
 }
 
 } // namespace vxx
