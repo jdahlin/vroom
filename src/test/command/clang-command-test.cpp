@@ -1310,6 +1310,66 @@ void refusals()
 }
 
 /* what build systems read of a command that is not run as they think */
+void check_precompiled_header_beside()
+{
+    constexpr std::array given = {
+        vroom::GivenFile{.path = "/a.h.pch", .content = "VROOMPCH 1\n"},
+        vroom::GivenFile{.path = "/b.h.gch", .content = "VROOMPCH 1\n"},
+        vroom::GivenFile{.path = "/clang.h.pch", .content = "CPCH"}};
+    vroom::Files files({.directory = "/", .given = given, .disk = false});
+    vroom::Diagnostics none;
+
+    command::ParsedCommand first =
+        parse({"-c", "u.cc", "-imacros", "m.h", "-include", "/a.h", "-include",
+               "c.h"});
+    command::clang::precompiled_header_find(first, files, none);
+    const vroom::PreprocessorOptions &options = first.invocation()->preprocessor;
+    check(options.precompiled.path == "/a.h.pch" &&
+              options.actions.size() == 2 && options.actions[0].text == "m.h" &&
+              options.actions[1].text == "c.h",
+          "F.pch is in the place of the first -include F");
+
+    command::ParsedCommand gch = parse({"-c", "u.cc", "-include", "/b.h"});
+    command::clang::precompiled_header_find(gch, files, none);
+    check(gch.invocation()->preprocessor.precompiled.path == "/b.h.gch" &&
+              none.all().empty(),
+          "... or F.gch");
+
+    /* (CMake makes a.h.pch so, with an old one still there) */
+    command::ParsedCommand front_end = parse(
+        {"-c", "u.cc", "-Xclang", "-include", "-Xclang", "/a.h"});
+    command::clang::precompiled_header_find(front_end, files, none);
+    check(front_end.invocation()->preprocessor.precompiled.path.empty() &&
+              front_end.invocation()->preprocessor.actions.size() == 1,
+          "none for an -include behind -Xclang");
+
+    command::ParsedCommand foreign =
+        parse({"-c", "u.cc", "-include", "/clang.h"});
+    command::clang::precompiled_header_find(foreign, files, none);
+    check(foreign.invocation()->preprocessor.precompiled.path.empty() &&
+              foreign.invocation()->preprocessor.actions.size() == 1,
+          "another compiler's is left alone");
+
+    command::ParsedCommand named =
+        parse({"-c", "u.cc", "-include-pch", "p.pch", "-include", "/a.h"});
+    command::clang::precompiled_header_find(named, files, none);
+    check(named.invocation()->preprocessor.precompiled.path == "p.pch" &&
+              named.invocation()->preprocessor.actions.size() == 1 &&
+              none.all().empty(),
+          "-include-pch is before it");
+
+    command::ParsedCommand later =
+        parse({"-c", "u.cc", "-include", "c.h", "-include", "/a.h"});
+    command::clang::precompiled_header_find(later, files, none);
+    check(later.invocation()->preprocessor.precompiled.path.empty() &&
+              later.invocation()->preprocessor.actions.size() == 2 &&
+              none.all().size() == 1 &&
+              none.all()[0].message ==
+                  "precompiled header '/a.h.pch' was ignored because '-include "
+                  "/a.h' is not first '-include'",
+          "a later one is ignored, with clang's warning");
+}
+
 void answers()
 {
     const command::ParsedCommand named = parse({"-print-prog-name=ld"});
@@ -1566,6 +1626,7 @@ int main()
     output_names();
     emulations();
     presentation();
+    check_precompiled_header_beside();
     answers();
     more_questions();
     developer();

@@ -49,7 +49,8 @@ clang's `.pch` format is neither read nor written.
   something, `module` is an error, as with clang.  The preprocessor knows which tokens are the
   PCH's (`pp::location_is_precompiled`).
 - Implicit PCH: the first `-include F` with `F.pch`/`F.gch` beside it uses it
-  (an unusable file is skipped silently, as clang); a later `-include F` with
+  (one of another compiler is skipped silently, where clang refuses it, and so is one
+  beside the F of `-Xclang -include F`, as with clang); a later `-include F` with
   such a file warns `precompiled header '...' was ignored because '-include F' is
   not first '-include'`.  Chained: `-include-pch P` while building writes a
   `parent` block, so the new file includes P's header first.

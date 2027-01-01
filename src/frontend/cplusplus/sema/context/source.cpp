@@ -62,6 +62,13 @@ bool SourceReader::in_system_header(Location at) const
                                                severities->location_base);
 }
 
+Location SourceReader::behind_precompiled(TokenIndex from, TokenIndex to) const
+{
+    while (from != to && tokens.files.is_precompiled(tokens.location(from)))
+        from++;
+    return Location(from);
+}
+
 void SourceReader::prefix_declared_in_scope(TokenIndex at) const
 {
     if (severities && severities->files)

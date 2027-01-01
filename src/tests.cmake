@@ -229,6 +229,13 @@ vcc_add_test(NAME driver-pch-module-program COMMAND ${pch_module} -fmodule-file=
 vcc_add_test(NAME driver-pch-module-run COMMAND ${OUT}/pch-module)
 vcc_add_test(NAME driver-pch-module-late COMMAND ${pch_module_use} -fsyntax-only ${SRC}/test/driver/pch-module-late.cpp)
 vcc_add_test(NAME driver-include-module COMMAND ${pch_module} -include ${SRC}/test/driver/pch-module.hh -fsyntax-only ${SRC}/test/driver/pch-module-part.cppm)
+# ... also one that is found beside the -include's file; what such a unit lacks is said at its own `module`
+vcc_add_test(NAME driver-pch-module-beside COMMAND sh -c
+  [=[mkdir -p "$2" && cd "$2" && echo 'struct Beside { int value; };' > beside.h && printf 'module;\nexport module m;\nexport int f(Beside b) { return b.value; }\n' > m.cpp && printf 'module;\nint x;\n' > none.cpp || exit 1
+  "$1" -std=c++20 -x c++-header beside.h -o beside.h.pch && "$1" -std=c++20 -include beside.h -fsyntax-only m.cpp || exit 1
+  "$1" -std=c++20 -include beside.h -fsyntax-only none.cpp 2>&1 | grep -q "^none.cpp:1:1: error: missing 'module' declaration"]=]
+  sh ${OUT}/v++ ${OUT}/pch-module-beside)
+vcc_test_properties(driver-pch-module-beside PROPERTIES LABELS "x86;fast")
 vcc_test_properties(driver-pch-module-header PROPERTIES LABELS "x86;fast" FIXTURES_SETUP pch-module)
 vcc_test_properties(driver-pch-module-interface driver-pch-module-part PROPERTIES LABELS "x86;fast"
   FIXTURES_REQUIRED pch-module FIXTURES_SETUP pch-module-interfaces)
