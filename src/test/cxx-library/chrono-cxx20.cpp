@@ -6,6 +6,8 @@
 #include <sstream>
 #include <string>
 
+static_assert(__cpp_lib_chrono == 201907L); // ([version.syn])
+
 using namespace std::chrono;
 using namespace std::literals;
 

@@ -36,6 +36,9 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>`; of `<chrono>` the durations and clocks |
 | `__v/calendar.h`, `__v/time_zone.h`, `__v/time_text.h`, `__v/time_read.h`, `__v/time_formatter.h` | C++20's `<chrono>`: dates and times of day; the other clocks and time zones; how all of them are streamed, read and formatted |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
+| `__v/string_streams.h` | the members of `<sstream>`'s classes, held until a program names one; `libv++.a` has them for `char` and `wchar_t` |
+| `<syncstream>` | the header of its name: the text waits in a string, and one lock for each buffer in use orders who writes it |
+| `<execution>` | the policies, and the algorithms that take one: each runs in the thread that calls it |
 | `<format>` | the header of its name: an array of the arguments, and the check of the format string; one function of `libv++.a` formats all of the standard's types |
 | `<filesystem>` | the header of its name, for POSIX: a path is its characters alone, and only what takes a source of another type is a template |
 | `__v/locale.h`, `<locale>`, `__v/facets.h` | the locale; the facets that the streams use; those of numbers, times, money and messages, which the streams call only where a program has its own |

@@ -163,9 +163,9 @@ written is measured.
 | Boost | `<complex>`, `<any>`, `<typeindex>`, `<charconv>`, `<memory_resource>`, `<coroutine>`, `<ranges>` and others | each of 3,611 headers (`boost/*.hpp`, `boost/*/*.hpp`) alone: in C++17 and in C++20 none fails that does not fail with libc++ too.  Its own tests, with the library: #2333 |
 | Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
 | A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
-| libc++'s tests | `vtest libcxx`: 6284 of its tests of the standard are in the tree (`src/test/libcxx`), 11,357 cases in C++17 and C++20, of which 1,281 are `xfail`.  By area: atomics #2355, `codecvt` #2356, containers #2357, strings #2358, ranges #2359, utilities and threads #2360, numbers #2361, algorithms #2362, streams #2363, language support #2364.  Not written: `<format>` #2348, calendars #2350, `<execution>` #2351, `jthread` and its kin #2352, `<syncstream>` #2353, C++23 and later #2354 | #2335 |
+| libc++'s tests | `vtest libcxx`: 6667 of its tests of the standard are in the tree (`src/test/libcxx`), 11,964 cases in C++17 and C++20, of which about 1,020 are `xfail`.  By area: atomics #2355, `codecvt` #2356, containers #2357, strings #2358, ranges #2359, utilities and threads #2360, numbers #2361, algorithms #2362, streams #2363, language support #2364.  Not written: `<strstream>` #2353, C++23 and later #2354 | #2335 |
 | The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | a prototype was measured ("What an image saves") |
-| The rest | `<format>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, `<execution>`, calendars and time zones, the ranges of C++23, `import std`; our own C++ ABI run time | not begun |
+| The rest | written: `<format>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, calendars and time zones, `<syncstream>`, and `<execution>` in one thread.  Not: the ranges of C++23, `import std`; our own C++ ABI run time | begun |
 | The default | where nothing prebuilt is in the way | the owner decides |
 
 ### Where it stands

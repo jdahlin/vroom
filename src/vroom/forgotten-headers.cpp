@@ -91,6 +91,8 @@ static constexpr auto headers = std::to_array<HeaderNames>({
      .names = "exception exception_ptr current_exception rethrow_exception "
               "make_exception_ptr terminate uncaught_exceptions bad_exception "
               "nested_exception throw_with_nested rethrow_if_nested"},
+    {.header = "execution",
+     .names = "execution is_execution_policy is_execution_policy_v"},
     {.header = "filesystem", .names = "filesystem"},
     {.header = "format",
      .names = "format format_to format_to_n formatted_size vformat vformat_to "
@@ -218,6 +220,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "stoi stol stoul stoll stoull stof stod stold getline hash"},
     {.header = "string_view",
      .names = "string_view wstring_view basic_string_view char_traits"},
+    {.header = "syncstream",
+     .names = "osyncstream wosyncstream basic_osyncstream syncbuf wsyncbuf "
+              "basic_syncbuf"},
     {.header = "system_error",
      .names = "error_code error_condition error_category system_error errc "
               "generic_category system_category make_error_code"},
