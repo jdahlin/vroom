@@ -137,6 +137,7 @@ enum class Extension : uint8_t {
     MicrosoftNarrowing,
     MicrosoftInaccessibleDirectBase,
     VccRequires,
+    VccIteratorIncrement,
     Count
 };
 
@@ -264,6 +265,7 @@ inline constexpr auto extension_descriptions = std::to_array<ExtensionDescriptio
 
     /* vroom's own, for its library's headers */
     {.extension = Extension::VccRequires, .name = "vcc_requires", .vendor = ExtensionVendor::Vcc, .reference = "doc/manual/extensions.md: __requires, another spelling of requires, in every edition: a class template whose special member functions are trivial or deleted by its arguments needs no base classes for it before C++20"},
+    {.extension = Extension::VccIteratorIncrement, .name = "vcc_iterator_increment", .vendor = ExtensionVendor::Vcc, .reference = "doc/manual/options/cxx-library.md: ++ and -- of a pointer that a function of vroom's library returns, whose iterators are pointers: ++v.begin(), which other libraries' classes allow"},
 });
 // clang-format on
 

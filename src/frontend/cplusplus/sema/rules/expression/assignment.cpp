@@ -479,7 +479,7 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     return increment_values(context.location(op), how, *operand);
 }
 
-/* [ext:vroom_iterator_increment]: a pointer that a function of vroom's library
+/* [ext:vcc_iterator_increment]: a pointer that a function of vroom's library
    returns.  Its iterators are pointers, for which ++v.begin() is ill-formed,
    and programs write that: iterators of other libraries are classes */
 static bool is_iterator_of_ours(const Context &context, Expression e)
