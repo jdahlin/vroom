@@ -20,6 +20,7 @@
 #include "vir/edit.h"
 #include "vir/inline.h"
 #include "pass/integer-fold.h"
+#include "pass/kept-addresses.h"
 
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -129,29 +130,6 @@ Shape shape_of(const vir::Function *g, bool always)
 uint32_t signature_length(const uint32_t *extra, uint32_t at)
 {
     return 3 + 2 * vir::signature_group_count(extra[at]);
-}
-
-/* the value of a call's list that parameter (group, piece) of its callee
-   is */
-uint32_t argument_of(const vir::Function *f, const vir::Insn &call,
-                     uint32_t group, uint32_t piece)
-{
-    const uint32_t *sig = &f->extra[call.b];
-    const uint32_t *values = &f->extra[call.c + 1];
-    uint32_t at = 0;
-    if (vir::group_kind(sig[1]) == vir::VirGroupSret) {
-        if (group == vir::GROUP_RESULT)
-            return values[0];
-        at = 1;
-    }
-    for (uint32_t k = 0; k < group; k++) {
-        uint32_t w = sig[3 + 2 * k];
-        if (vir::group_kind(w) == vir::VirGroupMem)
-            at++;
-        else if (vir::group_kind(w) == vir::VirGroupReg)
-            at += vir::group_piece_count(w);
-    }
-    return values[at + piece];
 }
 
 /* the most pieces a result has (SPEC-vir.md 9.1) */
@@ -266,7 +244,7 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
     for (uint32_t k = 1; k < g->insn_count; k++) {
         const vir::Insn &in = g->insns[k];
         if (in.op == vir::Op::Param) {
-            uint32_t value = argument_of(f, call, in.a, in.b);
+            uint32_t value = call_argument(f, call, in.a, in.b);
             const uint32_t *sig = &f->extra[call.b];
             bool memory =
                 in.a == vir::GROUP_RESULT ||
@@ -407,11 +385,11 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
         if (in.op != vir::Op::Param)
             continue;
         if (!group_is_copied(f, call, in.a)) {
-            s.values[k] = argument_of(f, call, in.a, in.b);
+            s.values[k] = call_argument(f, call, in.a, in.b);
             continue;
         }
         uint32_t w1 = f->extra[call.b + 4 + 2 * in.a];
-        const vir::Insn &passed = f->insns[argument_of(f, call, in.a, 0)];
+        const vir::Insn &passed = f->insns[call_argument(f, call, in.a, 0)];
         uint32_t holds = 0;
         if (passed.op == vir::Op::Slotaddr)
             holds = f->slot[passed.a].flags &
@@ -615,7 +593,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         if (!group_is_copied(f, call, in.a)) {
             /* (the constants made for the copy may have moved the call's own words, not its operands) */
             const vir::Type given =
-                f->insns[argument_of(f, call, in.a, in.b)].type;
+                f->insns[call_argument(f, call, in.a, in.b)].type;
             s.values[k] = converted(s.values[k], given, in.type, s.insn);
             continue;
         }
@@ -624,7 +602,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                      .type = vir::Type::Void,
                      .flags = static_cast<uint16_t>(align << 4 | align << 8),
                      .a = s.values[k],
-                     .b = argument_of(f, call, in.a, 0),
+                     .b = call_argument(f, call, in.a, 0),
                      .c = s.values[g->insn_count + k]},
                     s.insn);
     }
@@ -1455,7 +1433,7 @@ uint32_t site_accesses(const vir::CallSite &site, const vir::Function *g)
         if (in.op == vir::Op::Param) {
             if (in.type == vir::Type::Ptr && addresses < ADDRESS_MAX &&
                 (group_in_memory(f, call, in.a) ||
-                 slot_address(f, argument_of(f, call, in.a, in.b))))
+                 slot_address(f, call_argument(f, call, in.a, in.b))))
                 of[i] = static_cast<uint8_t>(++addresses);
             continue;
         }
@@ -1558,7 +1536,7 @@ class SiteConstants
             if (in.op != vir::Op::Param || in.a == vir::GROUP_RESULT ||
                 group_in_memory(f, call, in.a))
                 continue;
-            uint32_t argument = argument_of(f, call, in.a, in.b);
+            uint32_t argument = call_argument(f, call, in.a, in.b);
             if (parked)
                 argument = parked_value(f, argument);
             if (!vir::alias::signed_constant(f, argument, &value))

@@ -1,0 +1,121 @@
+; PASSES: canon,slots-around-calls
+; CHANGES: yes
+; EQUIV: @f 1 ; @f 4 ; @f 9
+; a body as the front end made it, whose parameter is in a slot of its own, keeps no address either
+vir 1
+target x86_64-linux
+extern @kept
+extern @other
+extern @__gxx_personality_v0
+sig %p = (int) -> none
+sig %r = (int) -> int
+sig %s = (int) -> int
+func @grow %p {
+  slot $0 size 8 align 8
+b0:
+  v0:ptr = param 0.0
+  store.8 $0, v0
+  v1:ptr = load.8 $0
+  v2:ptr = ptradd v1, 4
+  v3:i32 = load.4u v2
+  store.4 v1, v3
+  ret
+}
+func @f %s {
+  slot $0 size 8 align 4
+b0:
+  v0:i64 = param 0.0
+  v9:i32 = trunc v0
+  store.4 $0, 1:i32
+  store.4 $0+4, 2:i32
+  br b1(0:i32)
+b1(v1:i32):
+  v2:i32 = load.4u $0
+  v3:i32 = load.4u $0+4
+  v4:i32 = add v2, v3
+  store.4 $0, v4
+  v5:i32 = add v3, v1
+  store.4 $0+4, v5
+  v6:i32 = icmp.eq v1, 5
+  brif v6, b2, b3 unlikely
+b2 cold:
+  call @grow %p ($0:ptr)
+  br b3
+b3:
+  v7:i32 = add v1, 1
+  v8:i32 = icmp.slt v7, v9
+  brif v8, b4, b5
+b4:
+  br b1(v7)
+b5:
+  v10:i32 = load.4u $0
+  v11:i32 = load.4u $0+4
+  v12:i32 = xor v10, v11
+  v13:i64 = ext.4u v12
+  ret v13
+}
+; ---
+vir 1
+target x86_64-linux
+extern @kept
+extern @other
+extern @__gxx_personality_v0
+sig %s0 = (int) -> none
+sig %s1 = (int) -> int
+
+func @grow %s0 {
+  slot $0 size 8 align 8
+b0:
+  v0:ptr = param 0.0
+  store.8 $0, v0
+  v1:ptr = load.8 $0
+  v2:ptr = ptradd v1, 4
+  v3:i32 = load.4u v2
+  store.4 v1, v3
+  ret
+}
+
+func @f %s1 {
+  slot $0 size 8 align 4
+  slot $1 size 8 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  store.4 $1, 1:i32
+  store.4 $1+4, 2:i32
+  br b1(0)
+b1(v2:i32):
+  v3:i32 = load.4u $1
+  v4:i32 = load.4u $1+4
+  v5:i32 = add v3, v4
+  store.4 $1, v5
+  v6:i32 = add v4, v2
+  store.4 $1+4, v6
+  v7:i32 = icmp.eq v2, 5
+  brif v7, b2, b3 unlikely
+b2 cold:
+  v8:i32 = load.4u $1
+  store.4 $0, v8
+  v9:i32 = load.4u $1+4
+  store.4 $0+4, v9
+  call @grow %s0 ($0:ptr)
+  v10:i32 = load.4u $0
+  store.4 $1, v10
+  v11:i32 = load.4u $0+4
+  store.4 $1+4, v11
+  br b3
+b3:
+  v12:i32 = add v2, 1
+  v13:i32 = icmp.slt v12, v1
+  brif v13, b4, b5
+b4:
+  br b1(v12)
+b5:
+  v14:i32 = load.4u $1
+  v15:i32 = load.4u $1+4
+  v16:i32 = xor v14, v15
+  v17:i64 = ext.4u v16
+  ret v17
+}
+; pass slots-around-calls @grow: unchanged
+; pass slots-around-calls @f: changed, 1 instructions
