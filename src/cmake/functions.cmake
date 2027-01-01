@@ -1,4 +1,12 @@
 # vcc_objects() and vcc_tool().  After flags.cmake.
+# The library headers most files include: precompiled with clang for each group of eight files or more, 18 % of the
+# instructions of a build from scratch.  Headers of vcc's own are in module files.  Not with v++, which takes no `module;`
+# after a precompiled header.  A file still includes what it uses: v++, GCC and cl compile it without these.
+set(standard_headers "<algorithm$<ANGLE-R>" "<array$<ANGLE-R>" "<atomic$<ANGLE-R>" "<optional$<ANGLE-R>"
+  "<string_view$<ANGLE-R>" "<stdio.h$<ANGLE-R>" "<stdlib.h$<ANGLE-R>" "<string.h$<ANGLE-R>")
+# What ccache has to be told to take a file with a precompiled header: vcc_precompile_header()
+set(ccache_sloppiness "CCACHE_SLOPPINESS=pch_defines,time_macros")
+
 # One group of objects with vcc's flags; FLAGS is the Makefile's XFLAGS
 function(vcc_objects name)
   cmake_parse_arguments(PARSE_ARGV 1 A "NO_FAST;UNITY" "" "SOURCES;FLAGS")
@@ -14,7 +22,29 @@ function(vcc_objects name)
   endif()
   target_compile_options(${name} PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect} ${flags} ${A_FLAGS}>)
+  # (for ccache, see vcc_precompile_header(); in every group, as CMake compiles a module again for an importer whose
+  # options are not the module's)
+  if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
+    target_compile_options(${name} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
+  endif()
   add_dependencies(${name} builtin-registrations)
+  list(LENGTH A_SOURCES count)
+  if(vcc_clang AND NOT vcc_self_hosted AND count GREATER_EQUAL 8)
+    foreach(header IN LISTS standard_headers)
+      vcc_precompile_header(${name} "${header}")
+    endforeach()
+  endif()
+endfunction()
+
+# HEADER is precompiled for the C++ files of the object group `group`.  ccache takes a compile with a precompiled header
+# only when told that what it cannot see in one, macros and __DATE__, does not matter (the header's own file is hashed);
+# clang's has the time of each file it read, unless -fno-pch-timestamp leaves it out: two builds then make the same one.
+function(vcc_precompile_header group header)
+  target_precompile_headers(${group} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${header}>")
+  if(vcc_clang AND CMAKE_CXX_COMPILER_LAUNCHER)
+    set_target_properties(${group} PROPERTIES CXX_COMPILER_LAUNCHER
+      "${CMAKE_COMMAND};-E;env;${ccache_sloppiness};${CMAKE_CXX_COMPILER_LAUNCHER}")
+  endif()
 endfunction()
 
 # GCC 15 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
@@ -71,7 +101,7 @@ function(vcc_cxx_module_users name)
       get_target_property(read ${user} VCC_MODULE_FILES)
       list(JOIN read ":" read)
       set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER
-        "${CMAKE_COMMAND};-E;env;CCACHE_EXTRAFILES=${read};${CMAKE_CXX_COMPILER_LAUNCHER}")
+        "${CMAKE_COMMAND};-E;env;${ccache_sloppiness};CCACHE_EXTRAFILES=${read};${CMAKE_CXX_COMPILER_LAUNCHER}")
     else()
       set_target_properties(${user} PROPERTIES CXX_COMPILER_LAUNCHER "")
     endif()
