@@ -14,7 +14,7 @@
  * true; kept = x; }`), and so are `first` flags and quotes in a scanner.  As LLVM's jump threading, which
  * copies less where less is enough.
  *
- * What a way round passes is seen through blocks that only hand their parameters on (Route), and such blocks
+ * What a way round passes may also be a few steps from the flag (`has = !has`).  It is seen through blocks that only hand their parameters on (Route), and such blocks
  * go: the ways meet again at the headers alone.
  *
  * Two numbers and no more: the loop of the one that it starts with has the other's inside, and with a third two
@@ -100,6 +100,8 @@ struct LoopStates {
     bool route_find(uint32_t t, Route *route) const;
     void exits_add();
     bool loop_find(uint32_t h);
+    bool chain_from_flag(uint32_t v, Chain *chain) const;
+    bool number_passed(uint32_t v, int64_t number, int64_t *passed) const;
     int branch_decided(const vir::Insn &brif, int64_t number) const;
     bool state_add(int64_t number);
     bool state_follow(uint32_t s);
@@ -212,25 +214,43 @@ bool LoopStates::loop_find(uint32_t h)
     return instructions <= STATE_INSNS_MAX;
 }
 
+/* the steps from the flag to v; false: v is no such value */
+bool LoopStates::chain_from_flag(uint32_t v, Chain *chain) const
+{
+    *chain = Chain{.parameter = flag};
+    while (v != flag) {
+        if (v < f->constant_count || chain->count == CHAIN_MAX)
+            return false;
+        chain->step[chain->count++] = v;
+        v = vir::chain_operand(f, f->insns[v]);
+        if (!v)
+            return false;
+    }
+    return true;
+}
+
 /* the way the branch goes when the flag is `number`: 0 or 1, the target's place; -1: not known */
 int LoopStates::branch_decided(const vir::Insn &brif, int64_t number) const
 {
-    Chain chain = {.parameter = flag};
-    uint32_t v = brif.a;
-
-    while (v != flag) {
-        if (v < f->constant_count || chain.count == CHAIN_MAX)
-            return -1;
-        const uint32_t operand = vir::chain_operand(f, f->insns[v]);
-        if (!operand)
-            return -1;
-        chain.step[chain.count++] = v;
-        v = operand;
-    }
+    Chain chain;
     bool taken = false;
-    if (!vir::chain_branches(f, chain, f->insns[brif.a].type, number, &taken))
+
+    if (!chain_from_flag(brif.a, &chain) ||
+        !vir::chain_branches(f, chain, f->insns[brif.a].type, number, &taken))
         return -1;
     return taken ? 0 : 1;
+}
+
+/* what v, passed for the flag, is when the flag is `number`; false: not known */
+bool LoopStates::number_passed(uint32_t v, int64_t number,
+                               int64_t *passed) const
+{
+    Chain chain;
+
+    if (vir::alias::signed_constant(f, v, passed))
+        return true;
+    *passed = number;
+    return chain_from_flag(v, &chain) && vir::chain_value(f, chain, passed);
 }
 
 /* false: a third number */
@@ -268,8 +288,8 @@ bool LoopStates::state_follow(uint32_t s)
             const uint32_t passed =
                 route.argument[flag - f->blocks[header].first];
             int64_t number = 0;
-            if (route.to == header && passed != flag &&
-                (!vir::alias::signed_constant(f, passed, &number) ||
+            if (route.to == header &&
+                (!number_passed(passed, copy.number, &number) ||
                  !state_add(number)))
                 return false;
         } else if (const int way = branch_decided(last, copy.number);
@@ -397,8 +417,8 @@ void LoopMaker::jump_make(uint32_t at) const
             arguments[count++] = of(route.argument[i]);
             continue;
         }
-        if (route.argument[i] != loop.flag &&
-            vir::alias::signed_constant(ed.f, route.argument[i], &passed))
+        if (loop.number_passed(route.argument[i], loop.copies[state].number,
+                               &passed))
             next = passed == loop.copies[0].number ? 0 : 1;
     }
     vir::Insn br = {.op = vir::Op::Br,

@@ -199,6 +199,7 @@ nav = [
         { "slot-forwarding" = "manual/passes/slot-forwarding.md" },
         { "unread-stores" = "manual/passes/unread-stores.md" },
         { "unused-allocations" = "manual/passes/unused-allocations.md" },
+        { "wide-logic" = "manual/passes/wide-logic.md" },
       ] },
       { "Arithmetic" = [
         { "byte-order" = "manual/passes/byte-order.md" },
@@ -252,6 +253,7 @@ nav = [
         { "loop-bases" = "manual/passes/loop-bases.md" },
         { "loop-carried-loads" = "manual/passes/loop-carried-loads.md" },
         { "loop-entry-fold" = "manual/passes/loop-entry-fold.md" },
+        { "loop-states" = "manual/passes/loop-states.md" },
         { "pointer-inductions" = "manual/passes/pointer-inductions.md" },
         { "rotate-loops" = "manual/passes/rotate-loops.md" },
         { "scaled-tests" = "manual/passes/scaled-tests.md" },

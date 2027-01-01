@@ -1,0 +1,219 @@
+; PASSES: canon,wide-logic
+; CHANGES: no
+; the key may be bytes of what is stored: the second of them is then read after the first is written
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+sig %g = (int) -> none
+extern @g
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v11:ptr = ptradd v1, 0:i64
+  v12:i32 = load.1u v11
+  v13:ptr = ptradd v0, 0:i64
+  v14:i32 = load.1u v13
+  v15:i32 = xor v12, v14
+  store.1 v11, v15
+  v16:ptr = ptradd v1, 1:i64
+  v17:i32 = load.1u v16
+  v18:ptr = ptradd v0, 1:i64
+  v19:i32 = load.1u v18
+  v20:i32 = xor v17, v19
+  store.1 v16, v20
+  v21:ptr = ptradd v1, 2:i64
+  v22:i32 = load.1u v21
+  v23:ptr = ptradd v0, 2:i64
+  v24:i32 = load.1u v23
+  v25:i32 = xor v22, v24
+  store.1 v21, v25
+  v26:ptr = ptradd v1, 3:i64
+  v27:i32 = load.1u v26
+  v28:ptr = ptradd v0, 3:i64
+  v29:i32 = load.1u v28
+  v30:i32 = xor v27, v29
+  store.1 v26, v30
+  v31:ptr = ptradd v1, 4:i64
+  v32:i32 = load.1u v31
+  v33:ptr = ptradd v0, 4:i64
+  v34:i32 = load.1u v33
+  v35:i32 = xor v32, v34
+  store.1 v31, v35
+  v36:ptr = ptradd v1, 5:i64
+  v37:i32 = load.1u v36
+  v38:ptr = ptradd v0, 5:i64
+  v39:i32 = load.1u v38
+  v40:i32 = xor v37, v39
+  store.1 v36, v40
+  v41:ptr = ptradd v1, 6:i64
+  v42:i32 = load.1u v41
+  v43:ptr = ptradd v0, 6:i64
+  v44:i32 = load.1u v43
+  v45:i32 = xor v42, v44
+  store.1 v41, v45
+  v46:ptr = ptradd v1, 7:i64
+  v47:i32 = load.1u v46
+  v48:ptr = ptradd v0, 7:i64
+  v49:i32 = load.1u v48
+  v50:i32 = xor v47, v49
+  store.1 v46, v50
+  v51:ptr = ptradd v1, 8:i64
+  v52:i32 = load.1u v51
+  v53:ptr = ptradd v0, 8:i64
+  v54:i32 = load.1u v53
+  v55:i32 = xor v52, v54
+  store.1 v51, v55
+  v56:ptr = ptradd v1, 9:i64
+  v57:i32 = load.1u v56
+  v58:ptr = ptradd v0, 9:i64
+  v59:i32 = load.1u v58
+  v60:i32 = xor v57, v59
+  store.1 v56, v60
+  v61:ptr = ptradd v1, 10:i64
+  v62:i32 = load.1u v61
+  v63:ptr = ptradd v0, 10:i64
+  v64:i32 = load.1u v63
+  v65:i32 = xor v62, v64
+  store.1 v61, v65
+  v66:ptr = ptradd v1, 11:i64
+  v67:i32 = load.1u v66
+  v68:ptr = ptradd v0, 11:i64
+  v69:i32 = load.1u v68
+  v70:i32 = xor v67, v69
+  store.1 v66, v70
+  v71:ptr = ptradd v1, 12:i64
+  v72:i32 = load.1u v71
+  v73:ptr = ptradd v0, 12:i64
+  v74:i32 = load.1u v73
+  v75:i32 = xor v72, v74
+  store.1 v71, v75
+  v76:ptr = ptradd v1, 13:i64
+  v77:i32 = load.1u v76
+  v78:ptr = ptradd v0, 13:i64
+  v79:i32 = load.1u v78
+  v80:i32 = xor v77, v79
+  store.1 v76, v80
+  v81:ptr = ptradd v1, 14:i64
+  v82:i32 = load.1u v81
+  v83:ptr = ptradd v0, 14:i64
+  v84:i32 = load.1u v83
+  v85:i32 = xor v82, v84
+  store.1 v81, v85
+  v86:ptr = ptradd v1, 15:i64
+  v87:i32 = load.1u v86
+  v88:ptr = ptradd v0, 15:i64
+  v89:i32 = load.1u v88
+  v90:i32 = xor v87, v89
+  store.1 v86, v90
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> none
+sig %s1 = (int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:ptr = ptradd v1, 0
+  v3:i32 = load.1u v2
+  v4:ptr = ptradd v0, 0
+  v5:i32 = load.1u v4
+  v6:i32 = xor v3, v5
+  store.1 v2, v6
+  v7:ptr = ptradd v1, 1
+  v8:i32 = load.1u v7
+  v9:ptr = ptradd v0, 1
+  v10:i32 = load.1u v9
+  v11:i32 = xor v8, v10
+  store.1 v7, v11
+  v12:ptr = ptradd v1, 2
+  v13:i32 = load.1u v12
+  v14:ptr = ptradd v0, 2
+  v15:i32 = load.1u v14
+  v16:i32 = xor v13, v15
+  store.1 v12, v16
+  v17:ptr = ptradd v1, 3
+  v18:i32 = load.1u v17
+  v19:ptr = ptradd v0, 3
+  v20:i32 = load.1u v19
+  v21:i32 = xor v18, v20
+  store.1 v17, v21
+  v22:ptr = ptradd v1, 4
+  v23:i32 = load.1u v22
+  v24:ptr = ptradd v0, 4
+  v25:i32 = load.1u v24
+  v26:i32 = xor v23, v25
+  store.1 v22, v26
+  v27:ptr = ptradd v1, 5
+  v28:i32 = load.1u v27
+  v29:ptr = ptradd v0, 5
+  v30:i32 = load.1u v29
+  v31:i32 = xor v28, v30
+  store.1 v27, v31
+  v32:ptr = ptradd v1, 6
+  v33:i32 = load.1u v32
+  v34:ptr = ptradd v0, 6
+  v35:i32 = load.1u v34
+  v36:i32 = xor v33, v35
+  store.1 v32, v36
+  v37:ptr = ptradd v1, 7
+  v38:i32 = load.1u v37
+  v39:ptr = ptradd v0, 7
+  v40:i32 = load.1u v39
+  v41:i32 = xor v38, v40
+  store.1 v37, v41
+  v42:ptr = ptradd v1, 8
+  v43:i32 = load.1u v42
+  v44:ptr = ptradd v0, 8
+  v45:i32 = load.1u v44
+  v46:i32 = xor v43, v45
+  store.1 v42, v46
+  v47:ptr = ptradd v1, 9
+  v48:i32 = load.1u v47
+  v49:ptr = ptradd v0, 9
+  v50:i32 = load.1u v49
+  v51:i32 = xor v48, v50
+  store.1 v47, v51
+  v52:ptr = ptradd v1, 10
+  v53:i32 = load.1u v52
+  v54:ptr = ptradd v0, 10
+  v55:i32 = load.1u v54
+  v56:i32 = xor v53, v55
+  store.1 v52, v56
+  v57:ptr = ptradd v1, 11
+  v58:i32 = load.1u v57
+  v59:ptr = ptradd v0, 11
+  v60:i32 = load.1u v59
+  v61:i32 = xor v58, v60
+  store.1 v57, v61
+  v62:ptr = ptradd v1, 12
+  v63:i32 = load.1u v62
+  v64:ptr = ptradd v0, 12
+  v65:i32 = load.1u v64
+  v66:i32 = xor v63, v65
+  store.1 v62, v66
+  v67:ptr = ptradd v1, 13
+  v68:i32 = load.1u v67
+  v69:ptr = ptradd v0, 13
+  v70:i32 = load.1u v69
+  v71:i32 = xor v68, v70
+  store.1 v67, v71
+  v72:ptr = ptradd v1, 14
+  v73:i32 = load.1u v72
+  v74:ptr = ptradd v0, 14
+  v75:i32 = load.1u v74
+  v76:i32 = xor v73, v75
+  store.1 v72, v76
+  v77:ptr = ptradd v1, 15
+  v78:i32 = load.1u v77
+  v79:ptr = ptradd v0, 15
+  v80:i32 = load.1u v79
+  v81:i32 = xor v78, v80
+  store.1 v77, v81
+  ret
+}

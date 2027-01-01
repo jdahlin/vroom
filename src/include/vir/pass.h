@@ -374,6 +374,8 @@ bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 /* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* bytes side by side joined with others by and, or or xor are done at once (wide-logic.cpp) */
+bool wide_logic_run(vir::Function *f, vir::PassContext *ctx);
 /* shifts and ors that reverse a value's bytes: bswap (byte-order.cpp) */
 bool byte_order_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */

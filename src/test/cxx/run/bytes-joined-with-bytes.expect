@@ -1,0 +1,14 @@
+vtest-expect exit=0
+rounds 9e 07 ff fd 5f 35 ff b7 fe e1 5b ff 7f 7f ed fd
+join 00 0b 16 21 2d 38 43 4e 5a 65 7b 6d a6 bf a5 eb fa e5 ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 5d 43 c4 dc c7 cd e9 fc ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 3e 21 e2 ac bc 4a 18 03 ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 00 00 00 00 00 00 00 00 ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 e2 e6 2f 26 22 62 61 5e ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 c4 c4 4d 47 7c 44 43 bd ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+join 00 0b 16 21 2d 38 43 4e 5a 65 a5 9a 6b 65 9f a6 ad 9b ca d5 e1 ec f7 02 0e 19 24 2f 3b 46 51 5c
+near 0d 17 3d 12 35 42 4f 5c 6a 1d 99 08 97 ac b9 c6 d4 e1 ee fb 09 16 23 30 3e 4b 58 65 73 80 8d 9a
+restrict 00 07 0c 10 35 42 4f 5c 6a 1d 99 08 97 ac b9 c6 d4 e1 ee fb 09 16 23 30 3e 4b 58 65 73 80 8d 9a
+constants 01 87 0c f0 ca bd b0 a3 6b 1f 9a 0c 97 ac b9 c6 d4 e1 ee fb 09 16 23 30 3e 4b 58 65 73 80 8d 9a
+words 00 12 70 06 00 80 f0 de
+200 between 01 87 0c e1 e8 8e f4 a3 6b 1f 9a 0c 97 ac b9 c6

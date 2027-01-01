@@ -72,6 +72,24 @@ __attribute__((noinline)) int pairs_run(int limit)
         }
     }
 }
+/* the same, the flag inverted each time */
+__attribute__((noinline)) int pairs_sum(const int *from)
+{
+    int sum = 0, kept = 0;
+    bool has = false;
+    for (;; from++) {
+        if (*from < 0)
+            continue;
+        if (has) {
+            sum += kept * *from;
+            if (sum > 1000)
+                return sum;
+        } else {
+            kept = *from;
+        }
+        has = !has;
+    }
+}
 /* words in a text, and the characters between quotes: both numbers of the flag have a way out */
 __attribute__((noinline)) int quoted(const char *text)
 {
@@ -157,6 +175,8 @@ int main()
     const long long longs[] = {0ll, -1ll, -2ll, 4ll, -4ll, 1ll << 40, -(1ll << 40), (1ll << 40) + 2, -9223372036854775807ll - 1};
     for (long long x : longs)
         printf("%d", multiples(x));
+    const int numbers[] = {3, -1, 4, -5, -6, 7, 8, 2, 9, -1, 30, 40};
+    printf("\n%d", pairs_sum(numbers));
     printf("\n%d %d %d %d", pairs_run(1), pairs_run(100), quoted("a \"bc\" d \"efg"), quoted(""));
     printf("\n%llu %u\n", static_cast<unsigned long long>(hanoi(12, 0, 1, 2)), steps(200));
 }

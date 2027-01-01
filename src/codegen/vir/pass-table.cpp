@@ -666,6 +666,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("byte-loads", 10)},
+    /* bytes side by side that are the and, or or xor of two others are done at once (vir/pass/wide-logic.cpp) */
+    {.name = "wide-logic",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("wide-logic", 10)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,
