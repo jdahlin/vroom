@@ -546,6 +546,12 @@ int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
     {
         const char *r = q;
 
+        if (pp::pragma_word_match(&r, e, "vroom") &&
+            pp::pragma_word_match(&r, e, "contains")) {
+            pp::contained_pragma_run(p, r, e);
+            return 0;
+        }
+        r = q;
         if (pp::pragma_word_match(&r, e, "GCC") &&
             pp::pragma_word_match(&r, e, "system_header")) {
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the

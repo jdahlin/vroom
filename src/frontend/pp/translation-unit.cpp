@@ -493,6 +493,8 @@ void pp_close(pp::Context *p)
 {
     /* (not the thread's last opened, under a shared prefix) */
     pp::translation_unit_regions = p->regions;
+    p->contained.qualified.release();
+    p->contained.looked.release();
     diag::pending_text_flush(
         &p->diagnostics); /* a record still waiting for its notes (no summary ran) */
     /* back to the thread: the stacks and tmp (reused all along the TU) as they are */

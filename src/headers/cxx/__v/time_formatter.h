@@ -220,7 +220,7 @@ struct formatter<_Tp, _Ch> {
     {
         constexpr chrono::__time_kind __k = chrono::__time_kind_of<_Tp>;
         if constexpr (__k == chrono::__time_kind::__zoned_time) {
-            const chrono::sys_info __i = __x.get_info();
+            const auto __i = __x.get_info();
             return __put(chrono::__time_value_of(__x, __i), __c);
         } else {
             chrono::__time_value __v = chrono::__time_value_of(__x);

@@ -10,11 +10,6 @@ inline namespace __v1
 namespace chrono
 {
 
-struct local_t {};
-template <class _Dur> using local_time = time_point<local_t, _Dur>;
-using local_seconds = local_time<seconds>;
-using local_days = local_time<days>;
-
 struct last_spec {
     explicit last_spec() = default;
 };

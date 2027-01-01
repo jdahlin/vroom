@@ -3,7 +3,9 @@
 // tzdata.zi is the source of zic in one file, with each word as short as it can be: rules (R), zones (Z and the lines
 // after one) and links (L).  A zone's rules are made into its periods when it is first asked for.
 #include <algorithm>
+#include <__v/time_zone.h>
 #include <chrono>
+#include <locale>
 #include <cstdio>
 #include <cstdlib>
 #include <limits.h>

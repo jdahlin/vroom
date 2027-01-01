@@ -873,6 +873,8 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     int oi = 0;
     pp::PpContext *c = nullptr;
 
+    if (p->contained.on && from && !pp::contained_enters(p, f, path, sdir))
+        return;
     sys = pp::include_system_kind(p, sdir);
     /* an -include behind the precompiled header */
     if (from && from->lex_file == p->builtin_file && !p->precompiled_end &&
@@ -919,7 +921,10 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     }
     if (p->output_text_mode && f != p->builtin_file) [[unlikely]]
         pp::output_file_change(p, from, 1);
-    if (f != p->builtin_file && from && pp::header_cache_region_is_allowed(p)) {
+    const bool names_contained =
+        p->contained.on && pp::contained_file_names(p, f, path, sdir, sys);
+    if (f != p->builtin_file && from && !names_contained &&
+        pp::header_cache_region_is_allowed(p)) {
         int d0 = p->context_depth;
         uint32_t b0 = p->next_location_base;
         unsigned c0 = p->counter_value;
@@ -1020,6 +1025,8 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     }
     if (k)
         pp::header_cache_region_begin(p, k);
+    if (names_contained) [[unlikely]]
+        pp::contained_enter(p);
 }
 
 void module_text_enter(pp::Context *p, const char *path, const char *text,

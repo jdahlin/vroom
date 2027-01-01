@@ -597,6 +597,10 @@ using sys_seconds = sys_time<seconds>;
 using sys_days = sys_time<days>;
 using file_clock = __file_clock;
 template <class _Dur> using file_time = time_point<file_clock, _Dur>;
+struct local_t {};
+template <class _Dur> using local_time = time_point<local_t, _Dur>;
+using local_seconds = local_time<seconds>;
+using local_days = local_time<days>;
 #endif
 
 // how long from now until t, in nanoseconds: 0 when it has passed

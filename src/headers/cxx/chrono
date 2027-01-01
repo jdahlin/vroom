@@ -2,8 +2,15 @@
 #include <__v/chrono.h>
 #if __cplusplus >= 202002L
 #include <__v/time_text.h>
+#pragma vroom contains chrono: day month year weekday weekday_indexed weekday_last month_day month_day_last month_weekday month_weekday_last year_month year_month_day year_month_day_last year_month_weekday year_month_weekday_last last last_spec January February March April May June July August September October November December Sunday Monday Tuesday Wednesday Thursday Friday Saturday hh_mm_ss is_am is_pm make12 make24 0d 0y
+#include <__v/calendar.h>
+#pragma vroom contains chrono: is_clock is_clock_v utc_clock utc_time utc_seconds tai_clock tai_time tai_seconds gps_clock gps_time gps_seconds to_utc from_utc leap_second leap_second_info get_leap_second_info clock_time_conversion clock_cast sys_info local_info nonexistent_local_time ambiguous_local_time choose time_zone time_zone_link tzdb tzdb_list get_tzdb get_tzdb_list reload_tzdb remote_version locate_zone current_zone zoned_traits zoned_time zoned_seconds
+#include <__v/time_zone.h>
+#pragma vroom contains chrono: from_stream parse
+#include <__v/time_read.h>
 #define _VXX_HAS_TIME
 #ifdef _VXX_HAS_FORMAT
+#pragma vroom contains std: format vformat format_to vformat_to format_to_n formatted_size formatter format_string wformat_string basic_format_string make_format_args make_wformat_args runtime_format print println vprint_unicode
 #include <__v/time_formatter.h>
 #endif
 #endif

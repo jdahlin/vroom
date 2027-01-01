@@ -33,7 +33,8 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
 | `__v/memory_order.h` | `memory_order`, for `<atomic>` and `<memory>` |
 | `<cxxabi.h>` | the C++ ABI's run-time functions, `abi::__cxa_demangle` among them |
-| `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
+| `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>`; of `<chrono>` the durations and clocks |
+| `__v/calendar.h`, `__v/time_zone.h`, `__v/time_text.h`, `__v/time_read.h`, `__v/time_formatter.h` | C++20's `<chrono>`: dates and times of day; the other clocks and time zones; how all of them are streamed, read and formatted |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
 | `<format>` | the header of its name: an array of the arguments, and the check of the format string; one function of `libv++.a` formats all of the standard's types |
 | `<filesystem>` | the header of its name, for POSIX: a path is its characters alone, and only what takes a source of another type is a template |
@@ -61,6 +62,18 @@ For each cost, in this order: do not do it at all; do less of it; do it faster. 
 extension that the header names, or the compiler itself, whichever gives most; usually it is a combination.  So a header is
 measured when it is written (front end and `-O0 -c`, against libc++ and libstdc++), and a declaration that is slower to read
 than it should be is a fault of the compiler to look into, not something to live with.
+
+What few programs use of a header, and is used by its name, is in a file of its own that waits until a program has one of
+the names:
+
+```
+#pragma vroom contains chrono: year month day 0y
+#include <__v/calendar.h>
+```
+
+A name is meant as `chrono::year`, or as `year` once a using-directive or an alias has opened the namespace; `*` is all of a
+namespace, and `0y` a literal that ends so (`frontend/pp/contained.cpp`).  What takes effect without its name, such as an
+operator on a type that is always there or a specialization, must not wait.  Our own headers include what they use.
 
 ## Rules
 

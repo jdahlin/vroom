@@ -1029,6 +1029,7 @@ _VXX_FORMAT(wchar_t, wformat_string, wformat_context)
 } // namespace std
 #define _VXX_HAS_FORMAT
 #ifdef _VXX_HAS_TIME
+#pragma vroom contains std: format vformat format_to vformat_to format_to_n formatted_size formatter format_string wformat_string basic_format_string make_format_args make_wformat_args runtime_format print println vprint_unicode
 #include <__v/time_formatter.h>
 #endif
 #endif
