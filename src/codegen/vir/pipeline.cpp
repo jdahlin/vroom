@@ -215,8 +215,7 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     /* (all is also what is done to a function before it is inlined, for vtest vir-equiv) */
     const bool dumps = !measures || (e->reduces_functions && w->dump_after_all);
     n = std::min(n, end_row);
-    if (e->unit->options->fp_environment ||
-        e->compile_context->floating_environment)
+    if (virbuild_reads_floating_environment(e))
         e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
     /* (here and not in a pass: a pass does not change what a call is) */
     if (e->unit->options->opt >= 1)

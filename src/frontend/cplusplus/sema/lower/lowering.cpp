@@ -514,7 +514,8 @@ FunctionBuilder Lowering::body_builder(vir::Function &built,
             (*building).reference(),
             signature,
             back_end.microsoft_convention(),
-            back_end.signed_wraps()};
+            back_end.signed_wraps(),
+            back_end.reads_floating_environment()};
 }
 
 void Lowering::place_local(Declaration v, Value at)

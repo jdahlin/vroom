@@ -3401,3 +3401,34 @@ Template:
 - **Class**: new: a fixed array indexed by a count the source gives.
 - **Structure**: `common/`'s arrays check their index; `std::array` with an index of the
   source's is what a source check could refuse.
+
+### 2027-01-01 Strict floating point: `<` is silent for a NaN, and a comparison is made that the source does not make
+- **Symptom**: with `-ffp-model=strict`, `-ftrapping-math` or the `FENV_ACCESS` pragma,
+  `x < NaN` does not raise "invalid" (#1998), on x86-64 and arm64, C and C++, every level; at
+  `-O2` `a < b && b < c` compares `b` and `c` also where `a < b` is false.
+- **Reduced**: `feclearexcept(FE_ALL_EXCEPT); r = x < nan; fetestexcept(FE_INVALID)` is 0.
+- **Root cause**: VIR had one floating comparison, the quiet one, and called it pure: its
+  exceptions were no effect, so if-conversion moved it as it moves an integer's.
+- **Why nothing caught it**: no test read the exceptions of a comparison; `vir-equiv`
+  compares values.
+- **Fix and test**: `fcmp` has the flag `SIGNALS` and the effect `F`;
+  `vcc/strict-comparisons.c`, `cxx/run/strict-floating-point.cpp`,
+  `asm-shape/{x64,a64}-strict-comparison.c`, all seen to fail without it.
+- **Class**: new: an effect of an instruction that its row in the table does not say.
+- **Structure**: the interpreter of `vir-equiv` would compare exceptions in a `fenv` function.
+
+### 2027-01-01 Conversions round or raise wrongly where the program reads the environment
+- **Symptom**: C's `_BitInt` of more than 128 bits became a `double` rounded to nearest
+  whatever `fesetround` said, without "inexact" (#2034); C++'s `long double` to
+  `unsigned long` raised "invalid" for values from 2**63 up (#2017).
+- **Reduced**: `fesetround(FE_UPWARD); (double)(((unsigned _BitInt(193))1 << 53) + 1)` is
+  2**53.
+- **Root cause**: the first rounds in integer arithmetic; the second converts both `x` and
+  `x - 2**63` and selects, and the one not wanted does not fit.
+- **Why nothing caught it**: the tests check values in the default environment.
+- **Fix and test**: `bitint_cast_round` (`c/bitint-float-cast.cpp`) lets the CPU round
+  where the environment is read, equal to GCC in 5,220 conversions;
+  `Lowering::float_to_scalar` subtracts 2**63 or 0 and converts once.  The tests of the
+  entry above, seen to fail without it.
+- **Class**: new: the floating-point environment as an input and output nobody names.
+- **Structure**: none known.

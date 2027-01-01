@@ -47,6 +47,7 @@ Unit *ast_builder_open(pp::Context *p, const Options *o);
 /* a pragma says that code may read or change the floating-point environment: no operation that
    reads it is merged with another or moved past a call */
 void ast_builder_floating_environment(Unit *unit);
+bool ast_builder_reads_floating_environment(const Unit &unit);
 /* the AST to read (the first member of cc) */
 Ast *ast_builder_ast(Unit *unit);
 /* the unit symbol table, built from the symbols the front end made, when it

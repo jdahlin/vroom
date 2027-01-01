@@ -170,7 +170,7 @@ enum {
     X64OpFxor,   /* r0 = r1 ^ r2 (xorps) */
     X64OpFequal, /* r0 = all ones where r1 == r2 (cond 1: !=, true of a NaN), else 0: cmpss, cmpsd */
     X64OpFsqrt,  /* scalar square root r0 = sqrt(r1) */
-    X64OpFcmp, /* flags: ucomis r1 ? r2, without r2 the pooled constant `label` */
+    X64OpFcmp, /* flags: ucomis (comis with a condition) r1 ? r2, without r2 the pooled constant `label` */
     X64OpFsetcc, /* r0 = (cond 0: ==, 1: !=) after X64_OP_FCMP/x87 compare, NaN-aware (r11 scratch) */
     X64OpCvti2f, /* xmm r0 = gpr r1: sz float size, sh int size (4, 8) */
     X64OpCvtf2i, /* gpr r0 = xmm r1 truncated: sz int size, sh float size */

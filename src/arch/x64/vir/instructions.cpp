@@ -3060,11 +3060,12 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             first = c;
             second = a;
         }
-        x64_record_emit_three_registers(
+        auto *tested = x64_record_emit_three_registers(
             e, X64OpFcmp,
             x64_vir_type_size(context->function->insns[i->a].type),
-            X64RegisterNone, first, second)
-            ->label = pool_entry;
+            X64RegisterNone, first, second);
+        tested->label = pool_entry;
+        tested->condition = (i->flags & vir::VirInsnFlagSignals) != 0;
         if (cc < 2 && !is_ordered) {
             context->fsetcc_value = v;
             context->fsetcc_block = b;

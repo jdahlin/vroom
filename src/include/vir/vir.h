@@ -367,7 +367,9 @@ enum {
     VirInsnFlagNz = 8,       /* clz ctz */
     VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
     VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
-    VirInsnFlagMs = 4,       /* load, ext: sign-extend */
+    VirInsnFlagSignals =
+        16,            /* fcmp: olt ole ogt oge raise "invalid" for any NaN */
+    VirInsnFlagMs = 4, /* load, ext: sign-extend */
     VirInsnFlagLowLane =
         4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),

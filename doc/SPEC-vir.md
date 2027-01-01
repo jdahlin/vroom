@@ -379,7 +379,7 @@ terminator.
 | `ptradd` | 4 `INB` | Reserved, must be 0 in 1.0 |
 | `load store` and atomics | 0-1 `W`: log2 of the width in bytes; 2 `S`: sign-extend (load); 4-7 log2 of the alignment; 8 `VOL` volatile |
 | `ext` | 0-1 log2 of the source width in bytes (1, 2, 4, 8); 2 `S` |
-| `icmp fcmp` | 0-3 condition code |
+| `icmp fcmp` | 0-3 condition code; `fcmp` with `olt ole ogt oge`: 4 `SIGNALS` raises "invalid" also for a quiet NaN (set only in a function that reads the floating-point environment) |
 | `memcpy memset` | 4-7 log2 alignment of `a`; 8-11 of `b`, 12 volatile (memcpy: it is performed once, with accesses of any width) |
 | `call` | 0 `NORETURN`, 1 `PURE`, 2 `CONST`, 3 `MUSTTAIL` |
 | `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
@@ -450,7 +450,7 @@ other than to equal values, must clear its UB flags (R2).
 | 31 | `ext` | i32 i64 | v:i32 or i64 | - | - | P | The low `W` bytes of `a`, sign- (`S`) or zero-extended to T; `W` must not exceed the operand's size |
 | 32 | `trunc` | i32 | v:i64 | - | - | P | Low 32 bits |
 | 33 | `icmp` | i32 | v:X | v:X | - | P | X is i32, i64 or ptr. Codes: 0 eq, 1 ne, 2 slt, 3 sle, 4 sgt, 5 sge, 6 ult, 7 ule, 8 ugt, 9 uge. On ptr the addresses are compared, signed codes not allowed |
-| 34 | `fcmp` | i32 | v:F | v:F | - | P | F is f32 or f64. Codes: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge, 6 uno, 7 one. Ordered codes are false with a NaN operand; `une` and `uno` true |
+| 34 | `fcmp` | i32 | v:F | v:F | - | P/F | F is f32 or f64. Codes: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge, 6 uno, 7 one. Ordered codes are false with a NaN operand; `une` and `uno` true |
 | 35 | `select` | any but void, multi | v cond | v:T | v:T | P | `b` if `a` is nonzero, else `c` |
 | 36-39 | `fadd fsub fmul fdiv` | f32 f64 | v:T | v:T | - | P/F | IEEE result, round to nearest even |
 | 40 | `fneg` | f32 f64 | v:T | - | - | P | Sign bit flipped |

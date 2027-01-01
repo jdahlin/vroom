@@ -226,6 +226,8 @@ class BackEnd final : public codegen::gen::LaneTables
     int strict_flexible_arrays() const;
     /* -fwrapv: signed arithmetic wraps round */
     bool signed_wraps() const;
+    /* the program reads the floating-point exceptions, or sets the rounding */
+    bool reads_floating_environment() const;
     /* -mstrict-align */
     bool aligns_accesses() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */

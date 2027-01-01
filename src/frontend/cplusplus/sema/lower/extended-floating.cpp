@@ -188,33 +188,29 @@ Value Lowering::float_to_scalar(Value from, WideKind kind, Scalar to,
         return b.x87(codegen::gen::scalar_type(to), from, scratch,
                      vir::x87_operand(vir::X87Op::ToFloat));
     if (to == Scalar::U64) {
-        /* (fistp is signed: from 2**63 up, convert x - 2**63 and add it
-           back) */
-        Value half = x87_power_of_two(63, b);
-        Value lower = b.x87(vir::Type::I64, from, scratch,
-                            vir::x87_operand(vir::X87Op::ToInt, 8));
-        Value shifted = b.slot(16, 16);
-        b.copy(shifted, 16, from, 16, 16);
-        b.x87(vir::Type::Void, shifted, half,
-              vir::x87_operand(vir::X87Op::Subtract));
-        Value upper = b.x87(vir::Type::I64, shifted, scratch,
-                            vir::x87_operand(vir::X87Op::ToInt, 8));
-        upper = b.binary(
-            Binary::Add, upper,
-            b.integer(vir::Type::I64, static_cast<int64_t>(uint64_t{1} << 63)),
-            false, false);
-        Value above =
-            b.x87(vir::Type::I32, from, half,
+        /* (fistp is signed: from 2**63 up, convert x - 2**63 and set the top
+           bit.  One conversion, of what fits: another would raise "invalid") */
+        Value above = b.convert(
+            b.x87(vir::Type::I32, from, x87_power_of_two(63, b),
                   vir::x87_operand(vir::X87Op::Compare,
-                                   static_cast<uint32_t>(Compare::Ge)));
-        Value mask =
-            b.binary(Binary::Sub, b.integer(vir::Type::I64, 0),
-                     b.convert(above, Scalar::U32, Scalar::U64), false, false);
-        Value kept = b.binary(Binary::Xor, mask, b.integer(vir::Type::I64, -1),
-                              false, false);
-        return b.binary(
-            Binary::Or, b.binary(Binary::And, upper, mask, false, false),
-            b.binary(Binary::And, lower, kept, false, false), false, false);
+                                   static_cast<uint32_t>(Compare::Ge))),
+            Scalar::U32, Scalar::U64);
+        Value excess_half = b.binary(
+            Binary::Shl, above, b.integer(vir::Type::I64, 62), false, false);
+        Value top = b.binary(Binary::Shl, above, b.integer(vir::Type::I64, 63),
+                             false, false);
+        Value excess = b.slot(16, 16);
+        b.x87(vir::Type::Void, excess, excess_half,
+              vir::x87_operand(vir::X87Op::FromInt));
+        b.x87(vir::Type::Void, excess, excess,
+              vir::x87_operand(vir::X87Op::Add));
+        Value rest = b.slot(16, 16);
+        b.copy(rest, 16, from, 16, 16);
+        b.x87(vir::Type::Void, rest, excess,
+              vir::x87_operand(vir::X87Op::Subtract));
+        Value converted = b.x87(vir::Type::I64, rest, scratch,
+                                vir::x87_operand(vir::X87Op::ToInt, 8));
+        return b.binary(Binary::Xor, converted, top, false, false);
     }
     /* (the widths fistp stores: SPEC-vir.md 7.6.3) */
     uint32_t width = 8;

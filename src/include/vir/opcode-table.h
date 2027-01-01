@@ -164,7 +164,7 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Icmp, "icmp", vir::VirFormCc, vir::VirTypeMaskI32,
                    X, X, None, 15, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Fcmp, "fcmp", vir::VirFormCc, vir::VirTypeMaskI32,
-                   Fp, Fp, None, 15, vir::VirEffectP),
+                   Fp, Fp, None, 31, vir::VirEffectP | vir::VirEffectF),
     VIR_OPCODE_ROW(vir::Op::Select, "select", vir::VirFormStd,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
                        vir::VirTypeMaskI16x8,
