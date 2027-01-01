@@ -297,6 +297,27 @@ The probe has no access to the stack left, but that was worth little: lookups of
 `co` -1.0% and `lst` -0.9%, `nb` +0.5%, the others within the error.  zlib gains more, from the join in `longest_match`: compression at `-6` takes 10% fewer
 instructions, 30% fewer taken branches and 2.0% fewer cycles, 0.9% behind clang (3.0% before).
 
+Then `cp`, where gcc still led: by function, 6 of the 7 M cycles between the two were the evaluation loop's, and by bytecode (the line table, with `-g`, once a unit compiled
+with `-ffunction-sections` said where its code is) what makes or tests a bool: `CALL_TYPE_1`, `IS_OP`, `POP_JUMP_IF_FALSE`.  Two things:
+
+- gcc goes to another file's variable directly in a program that can be loaded anywhere; v++, as clang, through the offset table, which the linker makes an address of its own but
+  not one with an offset.  `-fdirect-access-external-data` (clang's option) is there now, and the `cpython` port asks for it; a build with LTO knows its variables anyway.
+- `&_Py_TrueStruct | 1`, which marks a reference that is not counted, is one address, `_Py_TrueStruct+1`, as the variable is aligned (x86-64).  gcc computes the `or`.
+
+Against the build before, 24 layouts, three rounds (standard error in brackets):
+
+| | v++ | gcc | instructions, M: before, now, gcc |
+|---|---|---|---|
+| `nb` | 0.0% (0.4) | +3.1% (0.3) | 1825, 1801, 1809 |
+| `ob` | -0.3% (0.6) | +2.3% (0.5) | 2081, 2063, 2178 |
+| `cp` | -1.0% (0.4) | -0.6% (0.3) | 1622, 1607, 1628 |
+| `js` | +0.1% (0.6) | -0.3% (0.7) | 1454, 1446, 1403 |
+| `co` | -0.9% (0.4) | -0.6% (0.5) | 1390, 1373, 1429 |
+| `lst` | -0.4% (0.6) | -0.3% (0.6) | 2779, 2744, 2847 |
+| mean | -0.4% (0.2) | +0.6% (0.2) | |
+
+`.text` is 50 KB smaller (0.9% of the program).  Only `js` still runs more instructions than gcc's, 3%.
+
 Measure a change to the loop over several placements: one build of it is off by up to 8% either way.
 
 Tried and left out:

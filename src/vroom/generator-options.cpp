@@ -324,6 +324,9 @@ cc::Options generator_options(const CompileJob &job,
     options.interposition_respected =
         settings.interposition == Interposition::Respected;
     options.interposition_none = settings.interposition == Interposition::None;
+    options.external_data_direct =
+        settings.external_data == ExternalData::Direct ||
+        (settings.external_data == ExternalData::Usual && !options.pic);
     options.merge_constants = settings.constants_merged;
     options.cfi = codegen.unwind_tables && !target.is_windows();
 

@@ -299,14 +299,14 @@ template <class V>
 void fields_visit(V &visitor, const CodegenSettings &settings)
 {
     const auto &[level, visibility, small_offset_table, inline_members_hidden,
-                 interposition, code_model, thread_local_model, floating, debug,
-                 stack_guard, branches, patchable_entry, frame_size_limit,
-                 freestanding, builtins, builtins_disabled, function_alignment,
-                 function_sections, data_sections, at_link_time, jump_tables,
-                 constants_merged, pointers_wrap, functions_instrumented,
-                 variables_zeroed, strict_alignment, general_registers_only,
-                 red_zone, array_bounds_checked, failed_check_traps,
-                 wasm_exceptions] = settings;
+                 interposition, external_data, code_model, thread_local_model,
+                 floating, debug, stack_guard, branches, patchable_entry,
+                 frame_size_limit, freestanding, builtins, builtins_disabled,
+                 function_alignment, function_sections, data_sections,
+                 at_link_time, jump_tables, constants_merged, pointers_wrap,
+                 functions_instrumented, variables_zeroed, strict_alignment,
+                 general_registers_only, red_zone, array_bounds_checked,
+                 failed_check_traps, wasm_exceptions] = settings;
     /* Everything: what a predefined macro or a builtin tells a header of, as
        __OPTIMIZE__ and __STDC_HOSTED__ do */
     visitor(Effect::Everything, level);
@@ -314,6 +314,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::Everything, small_offset_table);
     visitor(Effect::Everything, inline_members_hidden);
     visitor(Effect::AfterHeaders, interposition);
+    visitor(Effect::AfterHeaders, external_data);
     visitor(Effect::Everything, code_model);
     visitor(Effect::AfterHeaders, thread_local_model);
     visitor(Effect::Everything, floating);

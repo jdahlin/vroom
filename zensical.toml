@@ -150,6 +150,7 @@ nav = [
         { "-fPIC: code for shared libraries" = "manual/options/position-independent-code.md" },
         { "-fvisibility: visible symbols" = "manual/options/visibility.md" },
         { "-fno-semantic-interposition: direct calls in a library" = "manual/options/semantic-interposition.md" },
+        { "-fdirect-access-external-data: other files' variables" = "manual/options/direct-access-external-data.md" },
         { "-ftls-model: thread-local variables" = "manual/options/tls-model.md" },
         { "-ffunction-sections: drop unused functions" = "manual/options/sections.md" },
         { "-falign-functions: where functions start" = "manual/options/align-functions.md" },

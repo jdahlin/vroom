@@ -159,6 +159,7 @@ Each of these turns off one step of the optimizer, which helps when you look for
 | [`-fPIC`](options/position-independent-code.md) | makes code that can go in a shared library |
 | [`-fvisibility=KIND`](options/visibility.md) | sets which symbols a shared library shows |
 | [`-fno-semantic-interposition`](options/semantic-interposition.md) | lets a shared library call its own functions directly |
+| [`-fdirect-access-external-data`](options/direct-access-external-data.md) | lets a program use other files' variables directly |
 | [`-ftls-model=MODEL`](options/tls-model.md) | sets how the program finds thread-local variables |
 | [`-ffunction-sections`](options/sections.md) | lets the linker drop unused functions |
 | [`-falign-functions=N`](options/align-functions.md) | sets where functions start |

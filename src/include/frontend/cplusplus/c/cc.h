@@ -814,6 +814,8 @@ struct Options : ParseOptions {
     /* ELF, pic 2: -fsemantic-interposition, a definition may be replaced by one of another meaning, and
        -fno-semantic-interposition, none is replaced */
     bool interposition_respected, interposition_none;
+    /* ELF, not pic 2: a variable defined elsewhere is reached directly, not through the GOT */
+    bool external_data_direct;
     int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8

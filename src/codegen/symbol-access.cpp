@@ -2,8 +2,8 @@
  * symbol-access.c: codegen_symbol_needs_got: whether code must reach a symbol through the GOT.
  *
  * The answer follows clang's rules per target: on Darwin every symbol that may live in a dylib; on
- * Linux with -fPIC every preemptible symbol, with -fPIE the ones not defined here, hidden and
- * protected ones never; weak undefined symbols everywhere.  A wrong answer is a wrong relocation, so
+ * Linux with -fPIC every preemptible symbol, with -fPIE the ones not defined here (variables among them
+ * unless -fdirect-access-external-data), hidden and protected ones never; weak undefined symbols everywhere.  A wrong answer is a wrong relocation, so
  * change it against clang's output.  Called by the arm64 and x86-64 lowerings (x86-64's VIR path included).
  * On Windows the answer is sym_win64_indirect's: there is no GOT, but a pointer read first.
  */
@@ -110,7 +110,8 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
             (!codegen::symbol_defined_here(y) ||
              (y.flags & cc::AstSymbolFlagWeak)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
-        if (!target_is_darwin(c) && c->o->pic && y.name_id &&
+        if (!target_is_darwin(c) &&
+            (c->o->pic || !c->o->external_data_direct) && y.name_id &&
             y.storage != cc::AstStorageClass::Static &&
             (y.kind == cc::AstSymbolKind::Function ||
              y.kind == cc::AstSymbolKind::Variable)) {
@@ -129,7 +130,9 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
             if (a && a->alias)
                 return false; /* an alias or ifunc is defined here */
             if (!codegen::symbol_defined_here(y))
-                return true;
+                return y.kind == cc::AstSymbolKind::Function ||
+                       !c->o->external_data_direct ||
+                       (y.flags & cc::AstSymbolFlagWeak);
         }
         return (y.flags & cc::AstSymbolFlagWeak) &&
                !(y.flags & cc::AstSymbolFlagDefined);

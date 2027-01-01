@@ -452,6 +452,13 @@ enum class Interposition : uint8_t {
     None,      /* there is none: the library calls its own directly */
 };
 
+/* How a program reaches a variable that another file defines (ELF; a shared library always asks the offset table) */
+enum class ExternalData : uint8_t {
+    Usual, /* directly where the program has a fixed address, else by the offset table */
+    Direct, /* ... directly: one that a shared library has is copied into the program when it starts */
+    Table,
+};
+
 /* The choices of code generation whose default is the same everywhere */
 struct CodegenSettings {
     OptimizationLevel level = OptimizationLevel::O0;
@@ -461,6 +468,7 @@ struct CodegenSettings {
     bool small_offset_table = false;
     bool inline_members_hidden = false; /* C++ member functions */
     Interposition interposition = Interposition::Assumed;
+    ExternalData external_data = ExternalData::Usual;
     CodeModel code_model = CodeModel::Small;
     /* the most general model a thread-local variable's access has */
     ThreadLocalModel thread_local_model = ThreadLocalModel::GlobalDynamic;

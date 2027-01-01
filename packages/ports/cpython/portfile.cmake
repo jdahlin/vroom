@@ -30,6 +30,10 @@ if("shared" IN_LIST FEATURES)
     list(APPEND options --enable-shared "CFLAGS_NODIST=-fno-semantic-interposition -ftls-model=initial-exec"
         "LDFLAGS_NODIST=-fno-semantic-interposition -Wl,-Bsymbolic-functions"
         "LDFLAGS=-L${CURRENT_INSTALLED_DIR}/lib ${VCPKG_LINKER_FLAGS} -Wl,-rpath,'$$ORIGIN/../lib'")
+elseif(VCPKG_TARGET_IS_LINUX AND TARGET_TRIPLET MATCHES "-(vcc|clang)$")
+    # The interpreter in one piece has every variable itself: its files reach each other's directly, as with GCC, whose
+    # default that is.  (The extension modules are -fPIC, where the option changes nothing)
+    list(APPEND options "CFLAGS_NODIST=-fdirect-access-external-data")
 endif()
 
 set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
