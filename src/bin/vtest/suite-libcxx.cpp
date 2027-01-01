@@ -227,30 +227,6 @@ bool is_for(const char *text, int edition)
     return true;
 }
 
-#ifndef _WIN32
-bool is_root()
-{
-    return geteuid() == 0;
-}
-
-/* whether the one who runs the programs has PATH now */
-bool is_handed_over(const char *path)
-{
-    constexpr uid_t nobody = 65534;
-    return !is_root() || chown(path, nobody, nobody) == 0;
-}
-#else
-bool is_root()
-{
-    return false;
-}
-
-bool is_handed_over(const char *)
-{
-    return true;
-}
-#endif
-
 /* builds and runs it: null, or what went wrong */
 char *failure_of(const LibcxxTest &test, char *directory)
 {
@@ -300,24 +276,19 @@ char *failure_of(const LibcxxTest &test, char *directory)
                 text_format("%s/%.*s", test.directory,
                             static_cast<int>(part.size()), part.data());
             char *to = text_format("%s/%s", directory, strrchr(from, '/') + 1);
-            if (!port::file_copy(from, to) || !is_handed_over(to))
+            if (!port::file_copy(from, to) ||
+                !port::process_give_unprivileged(to))
                 return text_format("run: it has no %s", from);
         }
     char *log = text_format("%s/log", directory);
     const int fd = port::file_create(log);
-    if (!is_handed_over(directory))
+    if (!port::process_give_unprivileged(directory))
         return text_format("run: cannot give %s to nobody", directory);
-    common::vector<char *> command;
-    if (is_root())
-        for (const char *word : {"/usr/bin/setpriv", "--reuid=65534",
-                                 "--regid=65534", "--clear-groups"})
-            command.push_back(text_dup(word));
-    command.push_back(image);
-    command.push_back(nullptr);
+    std::array<char *, 2> command = {image, nullptr};
     port::ChildProcess child;
     port::ChildExit end;
-    const bool started = port::process_start(command[0], command.data(), &child,
-                                             directory, -1, fd, fd);
+    const bool started = port::process_start_unprivileged(
+        image, command.data(), &child, directory, -1, fd, fd);
     port::file_close(fd);
     if (!started)
         return text_dup("run: it did not start");

@@ -11,6 +11,10 @@
  *   ChildProcess, process_start(path, argv, &child, directory, in_fd, out_fd,
  *   err_fd)                         start it without waiting; a descriptor -1
  *                                   is ours, a directory null is ours
+ *   process_start_unprivileged(...) the same, but what root starts runs as
+ *                                   `nobody` (Linux)
+ *   process_give_unprivileged(path) make a file or directory that user's; true
+ *                                   when there is nothing to do
  *   process_wait(&child, ms, &exit) wait up to ms (-1: for ever); false while
  *                                   it runs, else `exit` says how it ended
  *   process_kill(&child)            end it (and process_wait it)

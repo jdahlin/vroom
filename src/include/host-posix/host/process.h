@@ -83,6 +83,41 @@ inline bool process_start(const char *path, char *const *argv,
     return !failed;
 }
 
+/* the user `nobody`, whom a limit and a file's mode hold for, as they do not for root */
+inline constexpr uid_t UnprivilegedUser = 65534;
+
+inline bool process_give_unprivileged(const char *path)
+{
+    return geteuid() != 0 ||
+           chown(path, UnprivilegedUser, UnprivilegedUser) == 0;
+}
+
+inline bool process_start_unprivileged(const char *path, char *const *argv,
+                                       ChildProcess *child,
+                                       const char *directory = nullptr,
+                                       int in_fd = -1, int out_fd = -1,
+                                       int err_fd = -1)
+{
+    if (geteuid() != 0)
+        return process_start(path, argv, child, directory, in_fd, out_fd,
+                             err_fd);
+    /* (posix_spawn has no attribute for the user: util-linux's setpriv becomes it, and then the program) */
+    std::array<char, 32> user{}, group{};
+    snprintf(user.data(), user.size(), "--reuid=%u", UnprivilegedUser);
+    snprintf(group.data(), group.size(), "--regid=%u", UnprivilegedUser);
+    std::array<char *, 64> command{
+        const_cast<char *>("setpriv"), user.data(), group.data(),
+        const_cast<char *>("--clear-groups"), const_cast<char *>(path)};
+    size_t n = 5;
+    for (char *const *argument = argv + 1; *argument; argument++) {
+        if (n + 1 == command.size())
+            return false;
+        command[n++] = *argument;
+    }
+    return process_start(command[0], command.data(), child, directory, in_fd,
+                         out_fd, err_fd);
+}
+
 /*
  * process_start_connected(path, directory, child, &connection): start a program that talks with this one: what it
  * writes is read from the connection, and what is sent there is what it reads.  connection_send and
