@@ -5,6 +5,7 @@
  * clang's code).
  *
  * TARGET: aarch64-linux-gnu
+ * FLAGS: -ffreestanding
  * LEVEL: -O1 -O2 -O3
  * MATCH: table: and v[0-9]+\.16b(.|\n)*ushr v[0-9]+\.16b(.|\n)*tbl v[0-9]+\.16b(.|\n)*eor v0\.16b
  * NO-MATCH: table: mov
