@@ -4,7 +4,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 # It compiles by v++'s own program (bin/v++/program.cpp), in processes of itself.
 add_executable(vbuild bin/vbuild/main.cpp bin/vbuild/manifest.cpp
-  bin/vbuild/build.cpp bin/vbuild/server.cpp bin/vbuild/boundary-server.cpp bin/vbuild/unit-watch.cpp bin/vbuild/choose-prefix.cpp
+  bin/vbuild/build.cpp bin/vbuild/server.cpp bin/vbuild/boundary-server.cpp bin/vbuild/choose-prefix.cpp
   bin/vbuild/share-imports.cpp
   bin/vbuild/link.cpp)
 foreach(lib vxx_in_process vxx_program driver ${VROOM_OBJ})

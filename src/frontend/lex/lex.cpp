@@ -2046,13 +2046,22 @@ static void region_trim(void *p, size_t used)
    (a body, a parameter list): nothing expands one after the parse.  The
    chunks are the process's, since a diagnostic may be printed, and what was
    given back asked for again, on another thread than the one that lexed (a
-   code generation worker).  `owner`: the region of the thread that fills
-   it; `stale`: how much of it was given back. */
+   code generation worker).  `owner`: the number of the thread that fills
+   it (no address of the thread's: the chunks may be another process's later,
+   port/image-zone.h); `stale`: how much of it was given back. */
 struct ReleasableChunk {
     uint8_t *base;
     size_t size, stale;
-    const common::Region *owner;
+    uint32_t owner;
 };
+static std::atomic<uint32_t> lexing_threads;
+static thread_local uint32_t lexing_thread;
+static uint32_t lexing_thread_number()
+{
+    if (!lexing_thread)
+        lexing_thread = ++lexing_threads;
+    return lexing_thread;
+}
 struct ReleasableMemory {
     std::array<ReleasableChunk, 1024> chunks;
     size_t count;
@@ -2073,7 +2082,7 @@ struct ReleasableMemory {
                     chunks[count++] = {.base = static_cast<uint8_t *>(p),
                                        .size = size,
                                        .stale = 0,
-                                       .owner = filled};
+                                       .owner = lexing_thread_number()};
             }
             common::region_init(filled, p, size, "the lexer's memory is full");
         }
@@ -2086,11 +2095,12 @@ struct ReleasableMemory {
        when asked for. */
     void release(const common::Region *mine)
     {
+        const uint32_t here = lexing_thread_number();
         VLOCK(lock);
         for (size_t i = 0; i < count; i++) {
             ReleasableChunk &chunk = chunks[i];
             size_t used = chunk.size;
-            if (chunk.owner == mine && chunk.base == mine->base)
+            if (chunk.owner == here && chunk.base == mine->base)
                 used = mine->used;
             /* whole pages: the last one, partly used, stays (and whatever
                comes next goes on in it) */
@@ -2101,7 +2111,7 @@ struct ReleasableMemory {
             /* a reader that nothing restores for is a report in the
                sanitizer build, not zeroes (this thread's: another's may
                be in a read(2) into its own) */
-            if (chunk.owner == mine)
+            if (chunk.owner == here)
                 common::asan_poison(chunk.base + chunk.stale,
                                     used - chunk.stale);
             chunk.stale = used;
@@ -2315,7 +2325,7 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
         } else {
             lex::scratch_bytes = need * 2;
         }
-        lex::scratch = port::memory_map(lex::scratch_bytes);
+        lex::scratch = port::vaddress_reserve(lex::scratch_bytes);
         if (lex::scratch == nullptr)
             common::out_of_memory();
     }

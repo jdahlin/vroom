@@ -61,7 +61,8 @@ CompileResult Session::compile_as(const CompileJob &job, const StopFlag *stop,
                           .threads = options.job_threads,
                           .replays_headers = options.replays_headers,
                           .is_last = is_last,
-                          .boundary = options.boundary},
+                          .boundary = options.boundary,
+                          .image = options.image},
                          is_whole);
     if (!is_whole)
         shared_is_whole = false;

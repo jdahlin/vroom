@@ -158,17 +158,17 @@ class time_base
 };
 // (the conversions of a format, or with no end the one that is there)
 template <class _Ch>
-void __read_time(basic_streambuf<_Ch> &, const locale &, __iostate &, tm *,
+void __read_time(basic_streambuf<_Ch> &, const locale &, __iostate &, ::tm *,
                  const _Ch *, const _Ch *);
 template <class _Ch>
-void __write_time(basic_streambuf<_Ch> &, const tm *, char __format,
+void __write_time(basic_streambuf<_Ch> &, const ::tm *, char __format,
                   char __modifier);
 
 template <class _Ch, class _It = istreambuf_iterator<_Ch>>
 class time_get : public locale::facet, public time_base
 {
-    static _It __read(_It __b, _It __e, ios_base &__i, __iostate &__s, tm *__t,
-                      const char *__f)
+    static _It __read(_It __b, _It __e, ios_base &__i, __iostate &__s,
+                      ::tm *__t, const char *__f)
     {
         _Ch __w[8];
         size_t __n = 0;
@@ -192,8 +192,8 @@ class time_get : public locale::facet, public time_base
         return do_date_order();
     }
 #define _VXX_GET(__name)                                                       \
-    _It get_##__name(_It __b, _It __e, ios_base &__i, __iostate &__s, tm *__t) \
-        const                                                                  \
+    _It get_##__name(_It __b, _It __e, ios_base &__i, __iostate &__s,          \
+                     ::tm *__t) const                                          \
     {                                                                          \
         return do_get_##__name(__b, __e, __i, __s, __t);                       \
     }
@@ -203,12 +203,12 @@ class time_get : public locale::facet, public time_base
     _VXX_GET(monthname)
     _VXX_GET(year)
 #undef _VXX_GET
-    _It get(_It __b, _It __e, ios_base &__i, __iostate &__s, tm *__t,
+    _It get(_It __b, _It __e, ios_base &__i, __iostate &__s, ::tm *__t,
             char __format, char __modifier = 0) const
     {
         return do_get(__b, __e, __i, __s, __t, __format, __modifier);
     }
-    _It get(_It __b, _It __e, ios_base &__i, __iostate &__s, tm *__t,
+    _It get(_It __b, _It __e, ios_base &__i, __iostate &__s, ::tm *__t,
             const _Ch *__f, const _Ch *__fe) const
     {
         __s = ios_base::goodbit;
@@ -242,7 +242,7 @@ class time_get : public locale::facet, public time_base
     }
 #define _VXX_GET(__name, __format)                                             \
     virtual _It do_get_##__name(_It __b, _It __e, ios_base &__i,               \
-                                __iostate &__s, tm *__t) const                 \
+                                __iostate &__s, ::tm *__t) const               \
     {                                                                          \
         return __read(__b, __e, __i, __s, __t, __format);                      \
     }
@@ -252,8 +252,8 @@ class time_get : public locale::facet, public time_base
     _VXX_GET(monthname, "%b")
     _VXX_GET(year, "%Y")
 #undef _VXX_GET
-    virtual _It do_get(_It __b, _It __e, ios_base &__i, __iostate &__s, tm *__t,
-                       char __format, char) const
+    virtual _It do_get(_It __b, _It __e, ios_base &__i, __iostate &__s,
+                       ::tm *__t, char __format, char) const
     {
         const char __f[] = {'%', __format, 0};
         __s = ios_base::goodbit;
@@ -273,7 +273,7 @@ class time_put : public locale::facet
     explicit time_put(size_t __n = 0) : facet(__n)
     {
     }
-    _It put(_It __o, ios_base &__i, _Ch __fill, const tm *__t, const _Ch *__f,
+    _It put(_It __o, ios_base &__i, _Ch __fill, const ::tm *__t, const _Ch *__f,
             const _Ch *__fe) const
     {
         for (; __f != __fe; ++__f) {
@@ -291,7 +291,7 @@ class time_put : public locale::facet
         }
         return __o;
     }
-    _It put(_It __o, ios_base &__i, _Ch __fill, const tm *__t, char __format,
+    _It put(_It __o, ios_base &__i, _Ch __fill, const ::tm *__t, char __format,
             char __modifier = 0) const
     {
         return do_put(__o, __i, __fill, __t, __format, __modifier);
@@ -299,7 +299,7 @@ class time_put : public locale::facet
 
   protected:
     ~time_put() override = default;
-    virtual _It do_put(_It __o, ios_base &, _Ch, const tm *__t, char __format,
+    virtual _It do_put(_It __o, ios_base &, _Ch, const ::tm *__t, char __format,
                        char __modifier) const
     {
         __writes_to<_Ch, _It> __w(__o);

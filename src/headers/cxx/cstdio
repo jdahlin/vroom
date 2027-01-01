@@ -1,13 +1,14 @@
 // -*- C++ -*-
 // <cstdio>: <stdio.h> in namespace std.
 #pragma once
+#include <__v/size.h> // (one declaration of std::size_t, whichever header is first)
 #include <stdio.h>
 
 namespace std
 {
 inline namespace __v1
 {
-using ::FILE, ::fpos_t, ::size_t, ::remove, ::rename, ::tmpfile, ::tmpnam,
+using ::FILE, ::fpos_t, ::remove, ::rename, ::tmpfile, ::tmpnam,
     ::fclose, ::fflush, ::fopen, ::freopen, ::setbuf, ::setvbuf, ::fprintf,
     ::fscanf, ::printf, ::scanf, ::snprintf, ::sprintf, ::sscanf, ::vfprintf,
     ::vfscanf, ::vprintf, ::vscanf, ::vsnprintf, ::vsprintf, ::vsscanf,

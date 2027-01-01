@@ -6,17 +6,16 @@ namespace std
 {
 inline namespace __v1
 {
-template <class, size_t> class span;
-template <class, class> class basic_string_view;
-
 namespace ranges
 {
-template <class _Tp> inline constexpr bool enable_borrowed_range = false;
+// (span and basic_string_view say it of themselves: declared here, a unit with
+// one of them would depend on this header)
+template <class _Tp>
+concept __borrowed_view =
+    requires { requires __is_same(typename _Tp::__borrowed_view_type, _Tp); };
+template <class _Tp>
+inline constexpr bool enable_borrowed_range = __borrowed_view<_Tp>;
 template <class _Tp> inline constexpr bool disable_sized_range = false;
-template <class _Tp, size_t __n>
-inline constexpr bool enable_borrowed_range<span<_Tp, __n>> = true;
-template <class _Ch, class _Tr>
-inline constexpr bool enable_borrowed_range<basic_string_view<_Ch, _Tr>> = true;
 } // namespace ranges
 
 template <class _Tp>
@@ -241,11 +240,8 @@ concept __has_interface =
     requires(_Tp &__t) { []<class _Up>(const view_interface<_Up> &) {}(__t); };
 template <class _Tp>
 inline constexpr bool enable_view =
-    __is_base_of(view_base, _Tp) || __has_interface<_Tp>;
-template <class _Tp, size_t __n>
-inline constexpr bool enable_view<span<_Tp, __n>> = true;
-template <class _Ch, class _Tr>
-inline constexpr bool enable_view<basic_string_view<_Ch, _Tr>> = true;
+    __is_base_of(view_base, _Tp) || __has_interface<_Tp> ||
+    __borrowed_view<_Tp>;
 template <class _Tp>
 concept view = range<_Tp> && movable<_Tp> && enable_view<_Tp>;
 

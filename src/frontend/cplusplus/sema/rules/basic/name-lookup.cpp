@@ -223,6 +223,85 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
     return found;
 }
 
+/* whether the grammar goes by what `d` is ([temp.names], [dcl.type.simple],
+   [namespace.def]).  `is_named_before_less`: a < is behind the name */
+static bool is_grammatical(Declaration d, bool is_named_before_less)
+{
+    if (auto t = d.as_template())
+        return is_named_before_less ||
+               t->templated() != DeclarationKind::Function;
+    return d.as_namespace() || d.as_class() || d.as_enumeration() ||
+           d.as_type_alias();
+}
+
+void NameLookup::tell_parsed(SyntaxElement written)
+{
+    if (!context.watch() || written.is_token())
+        return;
+    /* (not watched, what a lookup does not find is not told: a local
+       variable's name is among them) */
+    const SyntaxRef body(written);
+    const uint32_t end = body.end_token().index();
+    Optional<Scope> region; /* of the name before the :: */
+    bool is_qualified = false;
+    bool is_behind_name = false; /* or behind a name's template arguments */
+    for (uint32_t t = body.first_token().index(); t < end; t++) {
+        const auto e = SyntaxElement::from_token(TokenIndex(t));
+        if (!e.is_identifier()) {
+            const bool was_qualifier = e.is(PreprocessingOpOrPunc::ColonColon);
+            /* (::name) */
+            if (was_qualifier && !is_behind_name)
+                region = context.global_scope();
+            is_behind_name = e.is(PreprocessingOpOrPunc::Greater) ||
+                             e.is(PreprocessingOpOrPunc::GreaterGreater) ||
+                             e.is(PreprocessingOpOrPunc::RightParenthesis);
+            is_qualified = was_qualifier;
+            if (!was_qualifier)
+                region = none_value;
+            /* (a member's name, behind a . or ->, is looked up in its class) */
+            if (e.is(PreprocessingOpOrPunc::Dot) ||
+                e.is(PreprocessingOpOrPunc::Arrow))
+                t++;
+            continue;
+        }
+        is_behind_name = true;
+        const auto next = SyntaxElement::from_token(TokenIndex(t + 1));
+        const bool is_less = next.is(PreprocessingOpOrPunc::Less);
+        const bool is_qualifier = next.is(PreprocessingOpOrPunc::ColonColon);
+        const Optional<Scope> in = region;
+        region = none_value;
+        if (is_qualified && !in) {
+            /* (in a class, or in what a template's argument decides) */
+            is_qualified = false;
+            continue;
+        }
+        const Name name = context.name(e);
+        const Location at = context.location(e);
+        Optional<Declaration> found;
+        {
+            const Diagnostics::Trap trap(context);
+            const Optional<PrefixWatch &> watch = context.watch();
+            context.watched_by(none_value);
+            auto all = is_qualified ? in_namespace(*in, name, at)
+                                    : unqualified(name, at);
+            context.watched_by(watch);
+            if (all)
+                found = all->first();
+        }
+        const bool is_sure =
+            is_qualified || is_less || is_qualifier || next.is_identifier();
+        is_qualified = false;
+        if (!found || !is_grammatical(*found, is_less))
+            continue;
+        /* (a name alone may be a variable's that the body declares: for the
+           unit's own text that is taken to be the type) */
+        if (is_sure || context.early_end)
+            context.uses(*found);
+        if (auto n = found->as_namespace(); n && is_qualifier)
+            region = n->members();
+    }
+}
+
 /* P2169R4 (C++26, clang's extension before it): a variable with automatic
    storage duration, structured binding, init-capture or non-static data
    member of the name _ may be declared again; no use may then name it */

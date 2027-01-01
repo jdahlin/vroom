@@ -4,7 +4,7 @@
 
 #include "frontend/cplusplus/prefix-fact.h"
 
-namespace vbuild
+namespace vroom
 {
 
 // For the one compile of this process.  `missed` is called when its result is
@@ -13,4 +13,4 @@ namespace vbuild
 cplusplus::PrefixWatch *unit_watch(void (*missed)(const char *why,
                                                   const char *what));
 
-} // namespace vbuild
+} // namespace vroom

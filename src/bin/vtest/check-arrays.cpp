@@ -20,6 +20,9 @@ namespace
 {
 
 constexpr std::array exceptions = {
+    Exception{.path = "src/bin/v++/zone-malloc.cpp",
+              .places = 1,
+              .why = "the definition of v++'s own realloc()"},
     Exception{.path = "src/frontend/lex/lex.cpp",
               .places = 1,
               .why = "a queue: grows into a ring in its order"},
