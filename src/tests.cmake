@@ -255,15 +255,14 @@ vcc_add_test(NAME driver-cxx-fifo COMMAND sh -c
   sh ${OUT}/v++ ${OUT}/cxx-fifo)
 vcc_test_properties(driver-cxx-fifo PROPERTIES LABELS "x86;fast" TIMEOUT 30)
 endif()
-# an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets; not
-# where it does not run
+# an allocation the checker refuses ends the compile with an internal error (status 70, no object), on both targets
 foreach(target x86_64 aarch64)
   if(MSVC) # (the command is sh's)
     break()
   endif()
   set(object ${OUT}/allocation-check-${target}.o)
   vcc_add_test(NAME allocation-check-failure-${target} COMMAND sh -c
-    [=[rm -f "$3"; export VCC_TEST_ALLOCATION_CHECK=1; "$1" --target=$4 -fvir-check -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err" && "$1" --target=$4 -fno-vir-check -c "$2" -o "$3"]=]
+    [=[rm -f "$3"; "$1" --target=$4 -fvir-check-fails -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
     sh ${OUT}/vcc ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
@@ -579,7 +578,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
+  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes environment cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()

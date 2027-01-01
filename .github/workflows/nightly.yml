@@ -77,13 +77,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
       # Configuring lists the packages tests when it finds a vcpkg program; those jobs fetch vcpkg itself.
-      # arm64's default is the processor it is built on, which a release cannot ask for.  The release does not check
-      # each register allocation, which is the default here.
+      # arm64's default is the processor it is built on, which a release cannot ask for.
       - run: |
           mkdir -p work/vcpkg
           printf '#!/bin/sh\nexit 1\n' > work/vcpkg/vcpkg
           chmod +x work/vcpkg/vcpkg
-          cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=OFF ${{ matrix.flags }} && cmake --build --preset vcc
+          cd src && cmake --preset vcc ${{ matrix.flags }} && cmake --build --preset vcc
           ../build/linux/src/vtest --tests --preset packages -N
       # (the headers v++ reads from a build tree are links to the checkout and to the image's clang, which the jobs
       # that take these files have at the same places; an artifact would hold copies)
@@ -185,7 +184,7 @@ jobs:
       # before configuring: the tests that read them are dropped without them
       - run: sh src/scripts/fetch-testsuites.sh llvm gcc
       # (built here and not taken from `build`, which configured without the suites; its objects are not the release's)
-      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc
       # (on its own and after the build: vtest writes the tests from the standard's examples; then the list has them)
       - run: sh src/scripts/fetch-testsuites.sh spec && cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: every program at every level and code model, and every suite
@@ -219,7 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-macos.sh
-      - run: cd src && cmake --workflow --preset nightly
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset nightly
       - name: macOS's own tests, vcc built by itself among them
         if: ${{ !cancelled() }}
         run: cd src && cmake --build --preset tests-macos
@@ -313,7 +312,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
-      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+      - run: cd src && cmake --preset vcc-${{ matrix.preset }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
         env:
           CI_FULL: '1'
       - uses: actions/upload-artifact@v7

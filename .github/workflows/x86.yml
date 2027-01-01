@@ -64,7 +64,7 @@ jobs:
           path: ~/.cache/ccache
           key: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc
       - uses: actions/upload-artifact@v7
         with:
           name: debian13-clang23-build
@@ -216,7 +216,8 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+      # (a workflow preset takes no -D; the cache keeps it)
+      - run: cd src && cmake --preset ${{ contains(fromJSON('["asan", "tsan", "gcc"]'), matrix.preset) && format('vcc-{0}', matrix.preset) || 'vcc' }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7

@@ -75,7 +75,7 @@ working on vroom are written there, once; here is only what every task needs.
   `region.h`, `hash.h`, `bytes.h`, `leb128.h`.  Write no second one: what it lacks is added
   to it, and `vtest --check all` refuses the rest (`doc/STYLE.md`, "Library").
 - Readable, modern C++ wins over the style of the code around it.  `.clang-tidy` decides the forms.
-- **No new environment variables.**  A switch is a command-line option (vtest: `Options` in
+- **No new environment variables** (`vtest --check environment`).  A switch is a command-line option (vtest: `Options` in
   `src/bin/vtest/suite.h`) or a CMake cache option.
 - **No new harness in Python, shell or PowerShell**, and none that is there grows.  A test is a
   case of a `vtest` suite or a self-checking program with a `vcc_test()` line in

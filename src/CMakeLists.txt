@@ -81,13 +81,9 @@ set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-in
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
 set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own v++)")
 set(VCCRT_AR "" CACHE STRING "vccrt: the archiver (runtime/build.sh's AR; default vcc's own var)")
-# The register allocator's result checked in every compile, as -fvir-check does.  On on GitHub's runners, whose tests
-# are what finds a wrong one; -fvir-check and -fno-vir-check overrule it
-set(vcc_check_allocation_default OFF)
-if(DEFINED ENV{GITHUB_ACTIONS})
-  set(vcc_check_allocation_default ON)
-endif()
-option(VCC_CHECK_ALLOCATION "v++ checks each register allocation unless told otherwise" ${vcc_check_allocation_default})
+# The register allocator's result checked in every compile, as -fvir-check does.  CI's jobs configure with
+# -DVCC_CHECK_ALLOCATION=ON: their tests are what finds a wrong one; -fvir-check and -fno-vir-check overrule it
+option(VCC_CHECK_ALLOCATION "v++ checks each register allocation unless told otherwise" OFF)
 if(VCC_CHECK_ALLOCATION)
   set_source_files_properties(vroom/generator-options.cpp PROPERTIES COMPILE_DEFINITIONS VCC_CHECK_ALLOCATION=1)
 endif()

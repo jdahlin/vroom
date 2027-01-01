@@ -394,7 +394,8 @@ by v++ and vcc alike.  They work at every level.
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-roundtrip` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
-| `-f[no-]vir-check` | the allocation checker on every function, at every level. Without the option it runs in a compiler built with `VCC_CHECK_ALLOCATION`, as CI's are; a failure is an internal error (status 70) naming the function |
+| `-f[no-]vir-check` | the allocation checker on every function, at every level. Without the option it runs in a compiler built with `VCC_CHECK_ALLOCATION`, as CI's jobs do; a failure is an internal error (status 70) naming the function |
+| `-fvir-check-fails` | the allocation checker runs and fails, to test what a failure does |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed |
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.cpp` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |

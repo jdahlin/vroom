@@ -88,8 +88,10 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
             .reread = asked.reread,
             .dump = asked.dumped,
             .report = asked.functions_reported,
-            .check_allocation = asked.allocation_checked.value_or(
-                allocation_checked_by_default),
+            .check_allocation =
+                asked.allocation_refused || asked.allocation_checked.value_or(
+                                                allocation_checked_by_default),
+            .refuse_allocation = asked.allocation_refused,
             .stats = asked.statistics,
             .vectorize_report = asked.loops_reported,
             .ccmp = compares,

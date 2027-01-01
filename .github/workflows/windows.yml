@@ -36,10 +36,11 @@ jobs:
       # Most of what fails here is code cl does not take; without optimization it says so sooner.
       - name: The tree compiles
         if: ${{ !inputs.full }}
-        run: cd src && cmake --preset vcc -DMSVC_OPT=/Od && cmake --build --preset windows
+        run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON -DMSVC_OPT=/Od && cmake --build --preset windows
         env:
           CCACHE_DIR: ${{ runner.temp }}\ccache
-      - run: cd src && cmake --workflow --preset windows
+      # (a workflow preset takes no -D; the cache keeps it)
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset windows
         if: ${{ inputs.full }}
         env:
           CCACHE_DIR: ${{ runner.temp }}\ccache

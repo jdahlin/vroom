@@ -49,8 +49,9 @@ struct VirInspection {
     bool reread = false; /* code is made from the unit's bytes, read back */
     /* empty: as the build decides (VCC_CHECK_ALLOCATION) */
     std::optional<bool> allocation_checked;
-    bool dumped = false;           /* before and after the passes */
-    std::string_view dumped_after; /* PASS[@FUNCTION] */
+    bool allocation_refused = false; /* the check fails, for a test */
+    bool dumped = false;             /* before and after the passes */
+    std::string_view dumped_after;   /* PASS[@FUNCTION] */
     bool stops_after_dump = false;
     bool functions_reported = false;
     bool loops_reported = false; /* what the vectorizer made of them */

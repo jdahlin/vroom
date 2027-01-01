@@ -1056,9 +1056,9 @@ bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
     common::Buffer message = {.p = nullptr};
     uint32_t failures = vir::alloc_check(f, registers, &context->allocation,
                                          &message, returns_twice);
-    if (!failures && getenv("VCC_TEST_ALLOCATION_CHECK") != nullptr) {
-        /* (vtest: what a failure does) */
-        common::buffer_format_append(&message, "VCC_TEST_ALLOCATION_CHECK\n");
+    if (!failures && e->unit->options->vir_aid.refuse_allocation) {
+        /* (what a failure does, for a test) */
+        common::buffer_format_append(&message, "-fvir-check-fails\n");
         failures = 1;
     }
     if (failures) {
