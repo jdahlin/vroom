@@ -103,16 +103,35 @@ template <class _Tp, class _Dp = default_delete<_Tp>> class unique_ptr
     constexpr unique_ptr(nullptr_t) noexcept : __p(), __d()
     {
     }
-    template <class _Up = pointer, class _Dq = _Dp,
-              enable_if_t<__takes<_Up> &&__is_convertible(_Up, pointer) &&
+    // (the conversion to `pointer` is the caller's, who may have access to a
+    // base that the library has not; only an array's pointer is deduced)
+    template <
+        class _Dq = _Dp,
+        enable_if_t<!__several && __is_constructible(_Dq) && !__is_pointer(_Dq),
+                    int> = 0>
+    _VXX_CONSTEXPR20 explicit unique_ptr(pointer __q) noexcept : __p(__q), __d()
+    {
+    }
+    template <class _Up, class _Dq = _Dp,
+              enable_if_t<__several &&
+                              __takes<_Up> &&__is_convertible(_Up, pointer) &&
                               !__is_same(_Up, nullptr_t) &&
                               __is_constructible(_Dq) && !__is_pointer(_Dq),
                           int> = 0>
     _VXX_CONSTEXPR20 explicit unique_ptr(_Up __q) noexcept : __p(__q), __d()
     {
     }
-    template <class _Up = pointer, class _Dq = _Dp,
-              enable_if_t<__takes<_Up> &&__is_convertible(_Up, pointer) &&
+    template <class _Dq = _Dp,
+              enable_if_t<!__several && __is_constructible(_Dq, const _Dq &),
+                          int> = 0>
+    _VXX_CONSTEXPR20 unique_ptr(pointer __q,
+                                const __type_identity_t<_Dq> &__e) noexcept
+        : __p(__q), __d(__e)
+    {
+    }
+    template <class _Up, class _Dq = _Dp,
+              enable_if_t<__several &&
+                              __takes<_Up> &&__is_convertible(_Up, pointer) &&
                               __is_constructible(_Dq, const _Dq &),
                           int> = 0>
     _VXX_CONSTEXPR20 unique_ptr(_Up __q,
@@ -120,11 +139,19 @@ template <class _Tp, class _Dp = default_delete<_Tp>> class unique_ptr
         : __p(__q), __d(__e)
     {
     }
-    template <
-        class _Up = pointer, class _Dq = _Dp,
-        enable_if_t<__takes<_Up> &&__is_convertible(_Up, pointer) &&
-                        !__is_reference(_Dq) && __is_constructible(_Dq, _Dq &&),
-                    int> = 0>
+    template <class _Dq = _Dp, enable_if_t<!__several && !__is_reference(_Dq) &&
+                                               __is_constructible(_Dq, _Dq &&),
+                                           int> = 0>
+    _VXX_CONSTEXPR20 unique_ptr(pointer __q,
+                                __type_identity_t<_Dq> &&__e) noexcept
+        : __p(__q), __d(static_cast<_Dq &&>(__e))
+    {
+    }
+    template <class _Up, class _Dq = _Dp,
+              enable_if_t<
+                  __several && __takes<_Up> &&__is_convertible(_Up, pointer) &&
+                      !__is_reference(_Dq) && __is_constructible(_Dq, _Dq &&),
+                  int> = 0>
     _VXX_CONSTEXPR20 unique_ptr(_Up __q, __type_identity_t<_Dq> &&__e) noexcept
         : __p(__q), __d(static_cast<_Dq &&>(__e))
     {

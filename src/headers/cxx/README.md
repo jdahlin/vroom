@@ -31,6 +31,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/queue.h` | `<queue>` and `<stack>` |
 | `__v/ordered.h`, `<algorithm>`, `<numeric>` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
+| `<cxxabi.h>` | the C++ ABI's run-time functions, `abi::__cxa_demangle` among them |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
 | `<filesystem>` | the header of its name, for POSIX: a path is its characters alone, and only what takes a source of another type is a template |
