@@ -11,9 +11,6 @@
  *
  * NAME.compile.pass.cpp is only compiled, and NAME.compile.fail.cpp is not to compile.  A test that fails has a
  * directive of ours in its first line, `//% xfail bug=#123`, with `when=std:20` when it fails in that edition only.
- *
- * The programs are for an ordinary user: no limit on threads and no file's mode holds for root, which a container's
- * jobs are, so root runs them as `nobody`.
  */
 #include "check.h"
 #include "collector.h"
@@ -276,19 +273,16 @@ char *failure_of(const LibcxxTest &test, char *directory)
                 text_format("%s/%.*s", test.directory,
                             static_cast<int>(part.size()), part.data());
             char *to = text_format("%s/%s", directory, strrchr(from, '/') + 1);
-            if (!port::file_copy(from, to) ||
-                !port::process_give_unprivileged(to))
+            if (!port::file_copy(from, to))
                 return text_format("run: it has no %s", from);
         }
     char *log = text_format("%s/log", directory);
     const int fd = port::file_create(log);
-    if (!port::process_give_unprivileged(directory))
-        return text_format("run: cannot give %s to nobody", directory);
     std::array<char *, 2> command = {image, nullptr};
     port::ChildProcess child;
     port::ChildExit end;
-    const bool started = port::process_start_unprivileged(
-        image, command.data(), &child, directory, -1, fd, fd);
+    const bool started = port::process_start(image, command.data(), &child,
+                                             directory, -1, fd, fd);
     port::file_close(fd);
     if (!started)
         return text_dup("run: it did not start");

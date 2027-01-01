@@ -126,20 +126,6 @@ inline bool process_start(const char *path, char *const *argv,
     return true;
 }
 
-/* (no root here) */
-inline bool process_give_unprivileged(const char *)
-{
-    return true;
-}
-inline bool process_start_unprivileged(const char *path, char *const *argv,
-                                       ChildProcess *child,
-                                       const char *directory = nullptr,
-                                       int in_fd = -1, int out_fd = -1,
-                                       int err_fd = -1)
-{
-    return process_start(path, argv, child, directory, in_fd, out_fd, err_fd);
-}
-
 // TODO: #2144 not on this host yet, so Rust has no procedural macros here
 inline bool process_start_connected(const char *, const char *, ChildProcess *,
                                     int *)
