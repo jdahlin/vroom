@@ -586,12 +586,11 @@ Analysed<Expression> ExpressionRules::destructor_values(Location at,
         object = new (context) BaseSubobject(object, *of);
     }
     auto destructor = of->destructor();
-    if (destructor && destructor->is_deleted()) {
+    /* [class.dtor]/7: implicitly deleted too, for a subobject's */
+    if (destruction(*of).subobject_deleted) {
         Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
                                            "attempt to use a deleted function");
-        context.note(destructor->where(),
-                     "'{}' has been explicitly marked deleted here",
-                     Declaration(*destructor));
+        SpecialMemberRules(context).deleted_destructor_because(*of);
         return failed;
     }
     if (destructor)
