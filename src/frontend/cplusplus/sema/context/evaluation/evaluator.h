@@ -634,6 +634,8 @@ class Evaluator
                                    uint64_t y, uint64_t z) const;
     Evaluated elementwise_wide(Expression at, Type type, ConstantValue left,
                                ConstantValue right);
+    Evaluated elementwise_floating(Expression at, Type element, uint64_t x,
+                                   uint64_t y, uint64_t z);
     Evaluated elementwise(Expression at, Type element, uint64_t x, uint64_t y,
                           uint64_t z);
     Evaluated assign_vector(Expression e);
@@ -669,7 +671,7 @@ class Evaluator
                              CopiedTypes pointed, Optional<uint64_t> bytes);
     Evaluated copied_bytes(Expression call, bool overlapping, bool counted);
     Optional<Evaluated> library_builtin(Expression call);
-    Evaluated extremum(Expression call, bool maximum, bool numbers);
+    Evaluated extremum(Expression call, VfoldOp op);
     Evaluated nan_of(Expression call);
     /* (builtin-pointers.cpp) */
     Optional<uint64_t> base_alignment(ConstantAddress at);

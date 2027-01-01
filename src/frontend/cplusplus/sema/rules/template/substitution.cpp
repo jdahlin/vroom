@@ -451,6 +451,11 @@ Substitution::of_operands(Expression pattern,
                 *made_type->as_class(), at);
             !used)
             return used.failure();
+    if (made.kind() == ExpressionKind::Call)
+        if (Checked constants =
+                ExpressionRules(context).constant_operands(at, made);
+            !constants)
+            return constants.failure();
     /* [expr.const]/13: an immediate invocation no longer value-dependent */
     if (made.kind() == ExpressionKind::Call ||
         made.kind() == ExpressionKind::MemberCall ||

@@ -180,11 +180,6 @@ const char *keyword_clang_name(int keyword)
     return description_of(keyword).clang_name;
 }
 
-int keyword_table_size()
-{
-    return keyword_count;
-}
-
 bool keyword_is_alternative_representation(int keyword,
                                            PreprocessingOpOrPunc *op)
 {

@@ -85,33 +85,6 @@ Analysed<Type> BuiltinSignatures::converted_integer(uint32_t i,
     return type;
 }
 
-Analysed<Type> BuiltinSignatures::floating(uint32_t i)
-{
-    Type type = passed(i);
-    if (!type.is_floating_point())
-        return wrong(i, "of floating-point type");
-    return type;
-}
-
-Analysed<uint64_t> BuiltinSignatures::constant(uint32_t i)
-{
-    ConstantExpressionRules rules(context);
-    Expression value = arguments[i];
-    if (!value.is_prvalue())
-        value = new (context) LvalueToRvalue{value};
-    auto folded =
-        rules.evaluate(value, ConstantExpressionRules::Report::Refusals);
-    if (!folded)
-        return folded.failure();
-    if (!*folded)
-        return wrong(i, "a constant integer");
-    common::Int128 number =
-        context.integer_of(**folded, value.type().representation());
-    if (number > UINT64_MAX || number < INT64_MIN)
-        return wrong(i, "an integer of at most 64 bits");
-    return static_cast<uint64_t>(number);
-}
-
 /* GCC's "Integer Overflow Builtins": the operands two integers of any
    types, the result through a pointer to an integer, neither const nor
    bool */
@@ -156,26 +129,40 @@ Analysed<Type> BuiltinSignatures::bit_count()
     return count;
 }
 
-/* C23's <stdbit.h> functions of one unsigned integer (C23 7.18), of which
-   the rotations take a count too, and __builtin_bswapg and
-   __builtin_bitreverseg of any integer */
-Analysed<Type> BuiltinSignatures::bit_function()
+Checked BuiltinSignatures::unsigned_bits(Analysed<Type> of)
 {
-    bool any =
-        builtin.id == BuiltinId::Bswapg || builtin.id == BuiltinId::Bitreverseg;
-    bool rotates = builtin.id == BuiltinId::StdcRotateLeft ||
-                   builtin.id == BuiltinId::StdcRotateRight;
-    Analysed<Type> of = Type::placeholder();
-    if (rotates)
-        of = converted_integer(0, true);
-    else
-        of = integer(0, !any);
     if (!of)
         return of.failure();
-    /* (bswapg and bitreverseg take a bool or an unscoped enumeration as
-       it is) */
-    if (!any && (is_bool(*of) || of->is_enumeration()))
+    if (is_bool(*of) || of->is_enumeration())
         return wrong(0, "neither a boolean nor an enumeration");
+    return done;
+}
+
+Checked BuiltinSignatures::unsigned_operand()
+{
+    return unsigned_bits(integer(0, true));
+}
+
+/* C23's rotations (C23 7.18.15) of an unsigned integer by a count, and
+   __builtin_bswapg and __builtin_bitreverseg of any integer */
+Analysed<Type> BuiltinSignatures::bit_function()
+{
+    if (builtin.id == BuiltinId::StdcRotateLeft ||
+        builtin.id == BuiltinId::StdcRotateRight) {
+        auto turned = converted_integer(0, true);
+        if (Checked checked = unsigned_bits(turned); !checked)
+            return checked.failure();
+        auto count = converted_integer(1, false);
+        if (!count)
+            return count.failure();
+        parameters.append(*turned);
+        parameters.append(*count);
+        return *turned;
+    }
+    /* (a bool or an unscoped enumeration as it is) */
+    auto of = integer(0, false);
+    if (!of)
+        return of.failure();
     /* [ext:clang_bit_int]: bytes are swapped in pairs, so a _BitInt has a
        multiple of 16 bits (or one byte, or one bit).  Clang sees only a type
        written so, not through an alias: a slip of its own, not followed */
@@ -195,25 +182,7 @@ Analysed<Type> BuiltinSignatures::bit_function()
                 *of, width);
     }
     parameters.append(*of);
-    switch (builtin.id) {
-    case BuiltinId::StdcRotateLeft:
-    case BuiltinId::StdcRotateRight: {
-        auto count = converted_integer(1, false);
-        if (!count)
-            return count.failure();
-        parameters.append(*count);
-        return *of;
-    }
-    case BuiltinId::Bswapg:
-    case BuiltinId::Bitreverseg:
-    case BuiltinId::StdcBitCeil:
-    case BuiltinId::StdcBitFloor:
-        return *of;
-    case BuiltinId::StdcHasSingleBit:
-        return Type::fundamental(FundamentalType::Bool);
-    default:
-        return Type::fundamental(FundamentalType::UnsignedInt);
-    }
+    return *of;
 }
 
 /* __builtin_isnan and the others of one floating-point value, unpromoted;
@@ -230,19 +199,15 @@ Analysed<Type> BuiltinSignatures::classification()
                 return wrong(value, "an integer");
             parameters.append(answer);
         }
-    auto of = floating(value);
-    if (!of)
-        return of.failure();
-    parameters.append(*of);
+    Type of = passed(value);
+    if (!of.is_floating_point())
+        return context.ill_formed(place, "expr.call",
+                                  "floating point classification requires "
+                                  "argument of floating point type (passed in "
+                                  "'{}')",
+                                  arguments[value].type());
+    parameters.append(of);
     if (builtin.id == BuiltinId::IsFpClass) {
-        /* (a value-dependent one is looked at at instantiation) */
-        if (!arguments[1].is_value_dependent()) {
-            auto classes = constant(1);
-            if (!classes)
-                return classes.failure();
-            if (*classes > 0x3ff)
-                return wrong(1, "a value from 0 to 1023");
-        }
         parameters.append(answer);
     }
     return answer;
@@ -333,15 +298,6 @@ Analysed<Type> BuiltinSignatures::assume_aligned()
         return object.failure();
     if (object->as_function_type())
         return wrong(0, wanted);
-    /* (a value-dependent one is looked at at instantiation) */
-    if (!arguments[1].is_value_dependent()) {
-        auto alignment = constant(1);
-        if (!alignment)
-            return alignment.failure();
-        if (!std::has_single_bit(*alignment))
-            return context.ill_formed(
-                place, "expr.call", "requested alignment is not a power of 2");
-    }
     Type any = Type::fundamental(FundamentalType::Void)
                    .qualified({.const_ = true, .volatile_ = true});
     parameters.append(context.pointer_to(any));
@@ -589,20 +545,6 @@ Analysed<Type> BuiltinSignatures::signature()
         return argument_list();
     case BuiltinId::Bswapg:
     case BuiltinId::Bitreverseg:
-    case BuiltinId::StdcBitCeil:
-    case BuiltinId::StdcBitFloor:
-    case BuiltinId::StdcBitWidth:
-    case BuiltinId::StdcCountOnes:
-    case BuiltinId::StdcCountZeros:
-    case BuiltinId::StdcFirstLeadingOne:
-    case BuiltinId::StdcFirstLeadingZero:
-    case BuiltinId::StdcFirstTrailingOne:
-    case BuiltinId::StdcFirstTrailingZero:
-    case BuiltinId::StdcHasSingleBit:
-    case BuiltinId::StdcLeadingOnes:
-    case BuiltinId::StdcLeadingZeros:
-    case BuiltinId::StdcTrailingOnes:
-    case BuiltinId::StdcTrailingZeros:
     case BuiltinId::StdcRotateLeft:
     case BuiltinId::StdcRotateRight:
         return bit_function();

@@ -6,7 +6,9 @@
 module;
 
 #include <array>
+#include <math.h>
 #include <stdint.h>
+#include "common/softfloat.h"
 
 module cplusplus;
 
@@ -326,6 +328,38 @@ Optional<uint64_t> Evaluator::elementwise(VectorOperator op, Type element,
     }
 }
 
+/* [ext:clang_builtin_functions]: __builtin_elementwise_abs of a
+   floating-point value, and _fma of floats and of doubles */
+Evaluated Evaluator::elementwise_floating(Expression at, Type element,
+                                          uint64_t x, uint64_t y, uint64_t z)
+{
+    const FundamentalType which = element.representation();
+    const bool fused =
+        at.vector_operator() == VectorOperator::MultiplyAdd &&
+        (which == FundamentalType::Float || which == FundamentalType::Double);
+    if (at.vector_operator() != VectorOperator::Absolute && !fused)
+        return unsupported(at, "this elementwise builtin");
+    std::array<common::UInt128, 3> given{};
+    uint32_t count = 0;
+    for (uint64_t operand : {x, y, z})
+        given[count++] =
+            context.binary128_of(ConstantValue::of(operand), which);
+    if (!fused)
+        return valued(context.floating_value(
+            given[0] & ~(common::UInt128{1} << 127), which));
+    double made = 0;
+    if (which == FundamentalType::Float)
+        made = fmaf(common::softfloat_to_float(given[0]),
+                    common::softfloat_to_float(given[1]),
+                    common::softfloat_to_float(given[2]));
+    else
+        made = fma(common::softfloat_to_double(given[0]),
+                   common::softfloat_to_double(given[1]),
+                   common::softfloat_to_double(given[2]));
+    return valued(
+        context.floating_value(common::softfloat_of_double(made), which));
+}
+
 /* the value of a lane operation of type `element`: `at` has none when it is
    not computed here */
 Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
@@ -343,6 +377,9 @@ Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
                                              ConstantValue::of(y), which),
                         ConstantValue::of(y));
     }
+    if (element.is_floating_point() &&
+        !is_held_in_object(element.representation()))
+        return elementwise_floating(at, element, x, y, z);
     if (!element.is_integral() || is_held_in_object(element.representation()))
         return unsupported(at, "this elementwise builtin");
     if (auto made = elementwise(op, element, x, y, z))

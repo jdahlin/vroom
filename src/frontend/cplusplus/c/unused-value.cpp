@@ -194,6 +194,11 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
         if (x->cast_kind() == AstCastKind::Void ||
             (x->flags & AstNodeFlagFromMacro))
             return false;
+        /* (__atomic_test_and_set's own conversion, not a written one) */
+        if (x->cast_kind() == AstCastKind::Bool &&
+            node_at(c, x->a)->op == AstNodeKind::Builtin &&
+            node_at(c, x->a)->loc == x->loc)
+            return false;
         w->loc = c->span[e].b, w->r[0] = node_range_bare(c, x->a), w->nr = 1;
         return true;
     default:

@@ -22,6 +22,8 @@ class BuiltinSignatures
     /* the result's type; each argument's parameter type is appended to
        `parameters` */
     Analysed<Type> signature();
+    /* the first argument is an unsigned integer, no bool or enumeration */
+    Checked unsigned_operand();
     /* the va_list parameters of the first `lists` arguments, no more */
     Checked argument_lists(uint32_t lists);
 
@@ -38,13 +40,11 @@ class BuiltinSignatures
     Analysed<Type> integer(uint32_t i, bool is_unsigned);
     /* ... which an object of class type converts to ([conv]/5) */
     Analysed<Type> converted_integer(uint32_t i, bool is_unsigned);
-    Analysed<Type> floating(uint32_t i);
-    /* the value of argument `i`, which shall be a constant expression */
-    Analysed<uint64_t> constant(uint32_t i);
 
     Analysed<Type> overflow();
     Analysed<Type> bit_count();
     Analysed<Type> bit_function();
+    Checked unsigned_bits(Analysed<Type> of);
     Analysed<Type> classification();
     Analysed<Type> comparison();
     Analysed<Type> alignment();
@@ -60,7 +60,7 @@ class BuiltinSignatures
     Analysed<Type> atomic_pointee();
     Analysed<Type> atomic_object();
     Analysed<Type> c11_object();
-    Checked atomic_operand_type(Type value, bool c11, Type object);
+    Checked atomic_operand_type(Type value, Type object);
     Checked complete_element(Type element);
     bool atomic_floating(Type type) const;
     Checked pass_order(uint32_t i);
@@ -70,6 +70,8 @@ class BuiltinSignatures
     Location place;
     const ScratchFrame<Expression> &arguments;
     ScratchFrame<Type> &parameters;
+    /* (an atomic builtin's: set by atomic()) */
+    frontend::AtomicOperation operation = {};
 };
 
 } // namespace cplusplus::sema

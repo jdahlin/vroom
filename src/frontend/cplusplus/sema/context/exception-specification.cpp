@@ -99,6 +99,13 @@ OperandEffects Effects::call_effects(Function f)
     }
     if (f.symbol_attributes().nothrow)
         return found;
+    /* (an instance has its template's; an explicit specialization its own) */
+    Optional<Declaration> pattern = f.instantiated_from();
+    if (auto special = f.specialization();
+        special && f.explicitly() != Explicitly::Specialized)
+        pattern = special->of().pattern();
+    if (pattern && pattern->symbol_attributes().nothrow)
+        return found;
     auto c = f.object_class();
     if (auto from = f.inherited_from()) {
         found = call_effects(*from);

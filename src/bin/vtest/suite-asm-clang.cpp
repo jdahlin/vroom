@@ -411,6 +411,13 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 else
                     test.probe_argument("--target=x86_64-linux-gnu");
                 test.probe_argument("-nostdinc");
+                /* the compiler's own headers, which cc1 finds as well */
+                for (const char *headers :
+                     {text_format("%s/freestanding", h.headers),
+                      text_dup(h.headers)}) {
+                    test.probe_argument("-isystem");
+                    test.probe_argument(headers);
+                }
                 test.probe_argument("-x");
                 test.probe_argument(choose_text(cxx, "c++", "c"));
                 /* (the expectations are of every error of a C++ file) */

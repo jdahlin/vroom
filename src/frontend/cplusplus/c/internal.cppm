@@ -53,6 +53,9 @@ extern "C++" {
 #include "common/int128.h"
 #include "common/format.h"
 #include "common/bigint.h"
+#include "frontend/atomic-builtins.h"
+#include "frontend/builtin-arguments.h"
+#include "frontend/builtin-bodies.h"
 #include "frontend/builtin-fold.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
@@ -60,7 +63,8 @@ extern "C++" {
 #include "frontend/cplusplus/c/builtin-stubs.h"
 #include "frontend/cplusplus/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
-#include "frontend/stdc-builtins.h"
+#include "frontend/itanium/builtin-types.h"
+#include "frontend/lane-builtins.h"
 #include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"
@@ -558,9 +562,9 @@ using IdList =
 struct Builtin {
     const char *name;
     BuiltinId id;
-    uint8_t flags; /* bit 0: constexpr; upper bits: library_flags */
-    const char
-        *sig;     /* return type then parameters; '.' variadic (see sigtype) */
+    uint8_t flags;   /* bit 0: constexpr; upper bits: library_flags */
+    const char *sig; /* return type then parameters; '.' variadic (see sigtype);
+                     none: the generated library table has it */
     uint8_t body; /* 1: a C body is bound to the spelling (builtin-body.cpp) */
 };
 
@@ -585,15 +589,15 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                               IdList *argument_list, uint32_t loc);
 bool builtin_is_atomic(const Builtin *b);
 void builtin_atomic_shape(const Builtin *b, int *written, int *result);
-uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc);
 uint32_t builtin_bit_count_generic(Context *c, BuiltinId id, uint32_t loc);
 uint32_t builtin_bit_count_lower(Context *c, BuiltinId id, uint32_t x,
                                  uint32_t fb, uint32_t loc);
 bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
                                        unsigned depth, unsigned mode);
 uint32_t builtin_os_log_build(Context *c, BuiltinId id, uint32_t loc);
+/* (`bound`: "at least " or "at most ", of a builtin that takes a range) */
 void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
-                         const IdList *args);
+                         const IdList *args, const char *bound = "");
 AstQualifiedType builtin_signature_type(Context *c, char ch);
 AstQualifiedType builtin_signature_next(Context *c, const char **s);
 uint32_t builtin_stencil_row(const Builtin *b);
@@ -604,8 +608,6 @@ uint32_t vector_wasm_operator(Context *c, const char *name,
                               AstQualifiedType vt, uint32_t loc);
 uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
                          uint32_t loc);
-bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
-                            AstQualifiedType rt, uint32_t loc, uint32_t *out);
 uint32_t vector_convert_node(Context *c, AstQualifiedType rt, uint32_t a,
                              uint32_t loc);
 uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
@@ -619,8 +621,6 @@ uint32_t lane_generic_build(Context *c, const char *name,
 uint32_t builtin_elementwise_abs_build(Context *c, const Builtin *b,
                                        uint32_t loc);
 bool builtin_has_effects(Context *c, uint32_t n, bool load);
-uint32_t builtin_x86_addcarry_build(Context *c, const Builtin *b,
-                                    const IdList *args, uint32_t loc);
 uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
                                uint32_t loc);
 uint32_t builtin_x86_pcmpstr_build(Context *c, const Builtin *b, IdList *args,
@@ -1007,6 +1007,11 @@ int count_leading_zeros_128(U128 x, unsigned bits);
 bool constant_eval(Context *c, uint32_t n, Value *v);
 /* the format of the floating type t */
 common::FloatFormat constant_float_format(Context *c, AstQualifiedType t);
+/* a number in binary128 */
+U128 constant_float128_get(const Value *v, bool sgn);
+bool library_string_fold(Context *c, int op, const Node *x, Value *v);
+bool constant_number_convert(Context *c, Value *v, AstQualifiedType from,
+                             AstQualifiedType to);
 uint32_t bit_cast_build(Context *c, uint32_t loc);
 bool bit_cast_value(Context *c, uint32_t n, Value *v);
 bool bit_cast_is_constant(Context *c, uint32_t n);
@@ -1098,13 +1103,44 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc);
 /* builtin.c */
 void builtin_table_init();
 const Builtin *builtin_lookup(uint32_t id);
+int builtin_is_known(const char *n);
 bool builtin_stub_known(Context *c, uint32_t id);
+bool builtin_stub_named(std::string_view whole, unsigned target);
 bool builtin_fold(Context *c, const Node *x, Value *v);
 bool builtin_is_pure(BuiltinId id);
 uint32_t builtin_arguments_parse(Context *c, IdList *args);
 /* builtin-body.cpp: builtins written as C over other builtins */
-struct BodyBinding;
-const struct BodyBinding *builtin_body_find(const Context *c, const Builtin *b);
+const frontend::BodyBinding *builtin_body_find(const Context *c,
+                                               const Builtin *b);
+/* `text`, one expression over the arguments' names; a constant stays one
+   unless the text needs an object of it (an asm's operand) */
+struct BodyArgument {
+    const char *name;
+    uint32_t value;
+    bool is_operand;
+    bool again = false; /* evaluated wherever the text names it */
+};
+uint32_t body_call_build(Context *c, const char *text,
+                         common::VspanRange<const BodyArgument> args,
+                         AstQualifiedType result, uint32_t loc);
+bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
+                             uint32_t argument, bool written, uint32_t loc);
+/* builtins-float.cpp */
+AstQualifiedType library_float128_type(Context *c, uint32_t id);
+uint32_t builtin_sized_float_build(Context *c, uint32_t id, uint32_t loc);
+/* builtins-masked.cpp */
+/* the lanes of a vector type */
+uint32_t vector_lanes(Context *c, AstQualifiedType t);
+uint32_t builtin_masked_build(Context *c, const Builtin *b, uint32_t loc);
+/* builtins-dump.cpp */
+uint32_t builtin_dump_struct_build(Context *c, uint32_t loc);
+/* builtins-pointer.cpp */
+uint32_t builtin_align_build(Context *c, const Builtin *b, uint32_t loc);
+uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,
+                                      uint32_t loc);
+uint32_t builtin_alloca_aligned_build(Context *c, const Builtin *b,
+                                      const uint32_t *args, uint32_t loc);
+uint32_t type_object_alignment(Context *c, uint32_t e);
 uint32_t builtin_abs_build(Context *c, const char *name, size_t length,
                            uint32_t arg, uint32_t loc);
 /* a call of the library function the builtin `name` names, with its
@@ -1123,9 +1159,9 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
 uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
                                 const uint32_t *args, AstQualifiedType result,
                                 uint32_t loc);
-uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
-                          uint32_t n, unsigned lanes, unsigned bytes,
-                          bool integer, AstQualifiedType result, uint32_t loc);
+uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
+                          common::VspanRange<const uint32_t> args,
+                          AstQualifiedType result, uint32_t loc);
 uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
                             uint32_t loc);
 uint32_t flt_rounds_body_build(Context *c, AstQualifiedType result,
@@ -1139,13 +1175,12 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
 uint32_t builtin_library_call_build(Context *c, const Builtin *b,
                                     AstQualifiedType ft, AstQualifiedType rt,
                                     IdList *args, uint32_t loc);
-int x86_header_body_params(const char *name, size_t length);
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc);
-uint32_t builtin_body_apply(Context *c, const struct BodyBinding *k,
+uint32_t builtin_body_apply(Context *c, const frontend::BodyBinding *k,
                             const Builtin *b, const uint32_t *args, uint32_t n,
                             uint32_t loc);
-unsigned builtin_body_arity(const struct BodyBinding *k);
+unsigned builtin_body_arity(const frontend::BodyBinding *k);
 uint32_t builtin_pointer_argument(Context *c, uint32_t a,
                                   AstQualifiedType pointee, uint32_t index,
                                   uint32_t loc);
@@ -1321,9 +1356,11 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a);
 uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc);
 bool library_builtin_is_known(const char *n);
 const char *library_builtin_signature(const char *n);
+AstQualifiedType library_builtin_type(Context *c, const char *name);
 const char *library_builtin_symbol(const char *n, size_t length);
 /* mangle.c */
 void mangle_overload_name_set(Context *c, uint32_t s);
+itanium::Builtin mangle_builtin(AstTypeKind k);
 /* decl.c */
 uint32_t symbol_file_scope_find(Context *c, uint32_t name);
 void pragma_weak_parse(Context *c, const char *s, const char *e,

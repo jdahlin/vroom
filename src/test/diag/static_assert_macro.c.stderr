@@ -1,0 +1,20 @@
+static_assert_macro.c:3:13: error: static assertion failed: expected one
+    3 | EXPECT(2 + 3);
+      |             ^ expression evaluates to '5 == 1'
+static_assert_macro.c:3:13: note: expression evaluates to '5 == 1'
+static_assert_macro.c:5:16: error: static assertion failed: small
+    5 | _Static_assert(SMALL, "small");
+      |                ^~~~~ expression evaluates to '4 == 2'
+static_assert_macro.c:5:16: note: expression evaluates to '4 == 2'
+static_assert_macro.c:7:21: error: static assertion failed due to requirement 'sizeof(int) == 2': whole in the argument
+    7 | _Static_assert(SAME(sizeof(int) == 2), "whole in the argument");
+      |                     ^~~~~~~~~~~~~~~~ expression evaluates to '4 == 2'
+static_assert_macro.c:7:33: note: expression evaluates to '4 == 2'
+static_assert_macro.c:8:16: error: static assertion failed: part
+    8 | _Static_assert(sizeof(int) == SAME(2), "part");
+      |                ^~~~~~~~~~~~~~~~~~~~~ expression evaluates to '4 == 2'
+static_assert_macro.c:8:28: note: expression evaluates to '4 == 2'
+static_assert_macro.c:9:16: error: static assertion failed: a "quoted" name\
+    9 | _Static_assert(__has_builtin(__builtin_nope), "a \"quoted\" name\\");
+      |                ^~~~~~~~~~~~~
+5 errors generated.

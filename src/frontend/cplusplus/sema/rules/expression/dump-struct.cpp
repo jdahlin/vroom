@@ -6,6 +6,7 @@ module;
 
 #include <stdint.h>
 #include <string.h>
+#include "frontend/dump-formats.h"
 
 module cplusplus;
 
@@ -21,103 +22,32 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
-/* [impl.clang]: the conversion specification printf takes a value of `type`
-   with, a lane of a vector's when `lane`; "" when there is none */
-static const char *arithmetic_format(FundamentalType type, bool lane)
-{
-    switch (type) {
-    case FundamentalType::Bool:
-        if (lane)
-            return "";
-        return "d";
-    case FundamentalType::Char:
-    case FundamentalType::SignedChar:
-        return "hhd";
-    case FundamentalType::UnsignedChar:
-        return "hhu";
-    case FundamentalType::ShortInt:
-        return "hd";
-    case FundamentalType::UnsignedShortInt:
-        return "hu";
-    case FundamentalType::Int:
-        if (lane)
-            return "hld";
-        return "d";
-    case FundamentalType::UnsignedInt:
-        if (lane)
-            return "hlu";
-        return "u";
-    case FundamentalType::LongInt:
-        return "ld";
-    case FundamentalType::UnsignedLongInt:
-        return "lu";
-    case FundamentalType::LongLongInt:
-        return "lld";
-    case FundamentalType::UnsignedLongLongInt:
-        return "llu";
-    case FundamentalType::Float:
-        if (lane)
-            return "hlf";
-        return "f";
-    case FundamentalType::Double:
-        if (lane)
-            return "lf";
-        return "f";
-    case FundamentalType::LongDouble:
-        return "Lf";
-    default:
-        return "";
-    }
-}
-
-/* ... of a value of an enumeration: a character of one of characters */
-static const char *enumeration_format(FundamentalType underlying)
-{
-    switch (underlying) {
-    case FundamentalType::Bool:
-        return "";
-    case FundamentalType::Char:
-    case FundamentalType::SignedChar:
-    case FundamentalType::UnsignedChar:
-        return "c";
-    default:
-        return arithmetic_format(underlying, false);
-    }
-}
-
-/* how a pointer to `pointee` is printed: a string's first characters, or
-   the address */
-static const char *pointer_format(Type pointee)
-{
-    switch (pointee.fundamental_type()) {
-    case FundamentalType::Char:
-    case FundamentalType::SignedChar:
-    case FundamentalType::UnsignedChar:
-    case FundamentalType::Char8T:
-        return "\"%.32s\"";
-    case FundamentalType::WcharT:
-        return "\"%.32ls\"";
-    default:
-        return "%p";
-    }
-}
+using frontend::dump_format;
+using frontend::DumpedAs;
 
 /* appends how a value of `type` is printed; false: nothing prints it, its
    address is */
 static bool append_format(DiagnosticText &out, Type type)
 {
     if (auto pointer = type.as_pointer()) {
-        out.append(pointer_format(pointer->pointee()));
+        out.append(dump_format(
+            fundamental_type_abi(pointer->pointee().fundamental_type()),
+            DumpedAs::PointedTo));
         return true;
     }
-    const char *format = "";
+    DumpedAs as = DumpedAs::Value;
+    Type of = type;
     auto vector = type.as_vector();
-    if (vector)
-        format = arithmetic_format(vector->element().fundamental_type(), true);
-    else if (auto enumeration = type.as_enumeration())
-        format = enumeration_format(enumeration->underlying_type());
-    else
-        format = arithmetic_format(type.fundamental_type(), false);
+    if (vector) {
+        as = DumpedAs::Lane;
+        of = vector->element();
+    }
+    FundamentalType printed = of.fundamental_type();
+    if (auto enumeration = type.as_enumeration()) {
+        as = DumpedAs::Enumerator;
+        printed = enumeration->underlying_type();
+    }
+    const char *format = dump_format(fundamental_type_abi(printed), as);
     if (!*format)
         return false;
     out.append("%");

@@ -378,7 +378,8 @@ char *instruction_program(const Builtin &b)
     common::vector<int> controls;
     controls.push_back(-1);
     if (b.form == frontend::X86InstructionForm::BinaryControl ||
-        b.form == frontend::X86InstructionForm::UnaryControl) {
+        b.form == frontend::X86InstructionForm::UnaryControl ||
+        strstr(b.name, "_byteshift")) {
         controls.clear();
         for (int i = 0; i < 4; i++)
             controls.push_back(i);

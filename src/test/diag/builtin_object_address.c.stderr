@@ -1,0 +1,71 @@
+builtin_object_address.c:15:27: error: operand of type 'float' where arithmetic or pointer type is required
+   15 |         (void)__builtin_align_up(f, 8);
+      |                                  ^
+builtin_object_address.c:16:27: error: operand of type 'enum E' where arithmetic or pointer type is required
+   16 |         (void)__builtin_align_up(en, 8);
+      |                                  ^
+builtin_object_address.c:17:27: error: operand of type '_Bool' where arithmetic or pointer type is required
+   17 |         (void)__builtin_align_up(bo, 8);
+      |                                  ^
+builtin_object_address.c:18:29: error: operand of type 'void (void)' where arithmetic or pointer type is required
+   18 |         (void)__builtin_align_down(fn, 8);
+      |                                    ^
+builtin_object_address.c:19:30: error: used type 'float' where integer is required
+   19 |         (void)__builtin_align_up(p, f);
+      |                                     ^
+builtin_object_address.c:20:30: error: requested alignment is not a power of 2
+   20 |         (void)__builtin_align_up(p, 3);
+      |                                     ^
+builtin_object_address.c:21:30: error: requested alignment must be 1 or greater
+   21 |         (void)__builtin_align_up(p, 0);
+      |                                     ^
+builtin_object_address.c:22:30: error: requested alignment must be 1 or greater
+   22 |         (void)__builtin_align_up(p, -8);
+      |                                     ^~
+builtin_object_address.c:23:45: error: requested alignment must be 128 or smaller
+   23 |         (void)__builtin_align_up((unsigned char)u, 256);
+      |                                                    ^~~
+builtin_object_address.c:24:30: warning: aligning a value to 1 byte is a no-op [-Wtautological-compare]
+   24 |         (void)__builtin_align_up(p, 1);
+      |                                     ^
+builtin_object_address.c:25:32: warning: the result of checking whether a value is aligned to 1 byte is always true [-Wtautological-compare]
+   25 |         (void)__builtin_is_aligned(p, 1);
+      |                                       ^
+builtin_object_address.c:26:28: error: too few arguments to function call, expected 2, have 1
+   26 |         (void)__builtin_align_up(p);
+      |               ~~~~~~~~~~~~~~~~~~  ^
+builtin_object_address.c:32:8: error: non-pointer argument to '__builtin_launder' is not allowed
+   32 |         (void)__builtin_launder(i);
+      |               ^
+builtin_object_address.c:33:8: error: void pointer argument to '__builtin_launder' is not allowed
+   33 |         (void)__builtin_launder(vp);
+      |               ^
+builtin_object_address.c:34:8: error: function pointer argument to '__builtin_launder' is not allowed
+   34 |         (void)__builtin_launder(fn);
+      |               ^
+builtin_object_address.c:35:8: error: incomplete type 'struct I' where a complete type is required
+   35 |         (void)__builtin_launder(inc);
+      |               ^
+builtin_object_address.c:2:8: note: forward declaration of 'struct I'
+    2 | struct I *inc;
+      |        ^
+builtin_object_address.c:37:26: error: passing 'int' to parameter of incompatible type pointer: type mismatch at 1st parameter ('int' vs pointer)
+   37 |         __builtin_clear_padding(i);
+      |                                 ^
+builtin_object_address.c:38:26: error: variable has incomplete type 'void'
+   38 |         __builtin_clear_padding(vp);
+      |                                 ^
+builtin_object_address.c:39:26: error: variable has incomplete type 'struct I'
+   39 |         __builtin_clear_padding(inc);
+      |                                 ^
+builtin_object_address.c:2:8: note: forward declaration of 'struct I'
+    2 | struct I *inc;
+      |        ^
+builtin_object_address.c:40:26: error: 'struct F' has flexible array member, which is unsupported by __builtin_clear_padding
+   40 |         __builtin_clear_padding(flex);
+      |                                 ^
+builtin_object_address.c:41:26: error: read-only variable is not assignable
+   41 |         __builtin_clear_padding(&ci);
+      |                                 ^
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+2 warnings and 20 errors generated.

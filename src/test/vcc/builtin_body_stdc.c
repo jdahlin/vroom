@@ -12,6 +12,7 @@ _Static_assert(__builtin_stdc_trailing_zeros(0ull) == 64u, "");
 _Static_assert(__builtin_stdc_trailing_zeros((unsigned __int128)0) == 128u, "");
 _Static_assert(_Generic(__builtin_stdc_count_ones(3u), unsigned int: 1, default: 0), "type");
 _Static_assert(_Generic(__builtin_stdc_trailing_zeros(3ull), unsigned int: 1, default: 0), "type");
+_Static_assert(_Generic(__builtin_stdc_has_single_bit(3ull), _Bool: 1, default: 0), "type");
 
 static int calls;
 static unsigned once(unsigned v)

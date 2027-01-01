@@ -548,15 +548,47 @@ bool zeros_joined(Operators &operators, uint32_t q)
     return kept && replace(operators, q, kept);
 }
 
-/* a shift of a vector's lanes by an immediate of 0: what it shifts */
-bool shift_by_zero(Operators &operators, uint32_t q)
+/* a shift of a vector's lanes by an immediate of 0, or lanes picked in their
+   own order: what it shifts.  A shift that leaves no bit: x ^ x */
+bool immediate_decides(Operators &operators, uint32_t q)
 {
-    const vir::Insn &in = operators.f->insns[q];
+    struct LogicalShift {
+        const char *mnemonic;
+        uint32_t limit; /* the count that leaves nothing */
+    };
+    static constexpr auto shifts = std::to_array<LogicalShift>({
+        {.mnemonic = "psllw", .limit = 16},
+        {.mnemonic = "pslld", .limit = 32},
+        {.mnemonic = "psllq", .limit = 64},
+        {.mnemonic = "psrlw", .limit = 16},
+        {.mnemonic = "psrld", .limit = 32},
+        {.mnemonic = "psrlq", .limit = 64},
+        {.mnemonic = "pslldq", .limit = 16},
+        {.mnemonic = "psrldq", .limit = 16},
+    });
+    vir::Insn &in = operators.f->insns[q];
+    const uint32_t name = in.c & 0xfffU;
+    const uint32_t immediate = in.c >> 16 & 0xff;
 
-    if (!(in.c & X64X86Shift) || in.c >> 16 & 0xff ||
-        operators.f->insns[in.a].type != in.type)
+    if (in.c & X64X86Table || operators.f->insns[in.a].type != in.type)
         return false;
-    return replace(operators, q, in.a);
+    if (!(in.c & X64X86Shift)) {
+        const bool picks = x64_x86_operator_is(name, "pshufd") ||
+                           x64_x86_operator_is(name, "pshuflw") ||
+                           x64_x86_operator_is(name, "pshufhw");
+        return picks && in.c & X64X86Immediate && immediate == 0xe4 &&
+               replace(operators, q, in.a);
+    }
+    if (!immediate)
+        return replace(operators, q, in.a);
+    for (const LogicalShift &shift : shifts)
+        if (immediate >= shift.limit &&
+            x64_x86_operator_is(name, shift.mnemonic)) {
+            in.c = x64_x86_operator_code("pxor");
+            in.b = in.a;
+            return true;
+        }
+    return false;
 }
 
 /* a shift by a constant in a vector: by an immediate */
@@ -591,7 +623,7 @@ bool shift_immediate(Operators &operators, uint32_t q)
     use_moved(operators, in.b, in.a);
     f->insns[q].b = in.a;
     f->insns[q].c = code;
-    shift_by_zero(operators, q);
+    immediate_decides(operators, q);
     return true;
 }
 
@@ -1532,7 +1564,7 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
                    (add_reassociate(operators, q) ||
                     all_ones_and(operators, q) || zeros_joined(operators, q) ||
                     shift_immediate(operators, q) || half_shift(operators, q) ||
-                    shift_by_zero(operators, q) ||
+                    immediate_decides(operators, q) ||
                     low_lane_reenter(operators, q) ||
                     lanes_again(operators, q) || float_broadcast(operators, q)))
             changed++;

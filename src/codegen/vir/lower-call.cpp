@@ -506,8 +506,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
                 piece_class = WalkArgumentSse;
             return;
         }
-        /* (a C++ class non-trivial for calls: by address whatever its size) */
-        if (size > 16 || codegen_type_is_in_memory(c, t)) {
+        if (size > 16) {
             a->is_in_memory = true;
             a->size = size;
             return;

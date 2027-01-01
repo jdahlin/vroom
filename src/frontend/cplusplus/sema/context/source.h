@@ -360,6 +360,16 @@ class SourceReader
     bool is_reserved(Name name) const;
     /* [impl.clang]: whether clang has a builtin of this name */
     bool is_builtin_of_clang(Name name) const;
+    /* ... whether the translation unit was given functions of some
+       (parser/builtin-definitions.cpp), and whether `at` is in one */
+    bool has_builtins() const
+    {
+        return tokens.has_builtins();
+    }
+    bool of_builtins(Location at) const
+    {
+        return tokens.of_builtins(TokenIndex(number(at)));
+    }
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);

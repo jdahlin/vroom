@@ -32,11 +32,9 @@ static Optional<VfoldOp> integer_operation_of(BuiltinId id)
     case BuiltinId::Ctzg:
         return VfoldCtz;
     case BuiltinId::Ffs:
-    case BuiltinId::StdcFirstTrailingOne:
         return VfoldFfs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
         return VfoldPopcount;
     case BuiltinId::Parity:
         return VfoldParity;
@@ -48,41 +46,6 @@ static Optional<VfoldOp> integer_operation_of(BuiltinId id)
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
         return VfoldBitreverse;
-    default:
-        return none_value;
-    }
-}
-
-/* ... of its vfold_stdc ([stdbit.h.syn]) */
-static Optional<VfoldStdcKind> stdc_operation_of(BuiltinId id)
-{
-    switch (id) {
-    case BuiltinId::StdcLeadingZeros:
-        return VfoldStdcLeadingZeros;
-    case BuiltinId::StdcLeadingOnes:
-        return VfoldStdcLeadingOnes;
-    case BuiltinId::StdcTrailingOnes:
-        return VfoldStdcTrailingOnes;
-    case BuiltinId::StdcFirstLeadingZero:
-        return VfoldStdcFirstLeadingZero;
-    case BuiltinId::StdcFirstLeadingOne:
-        return VfoldStdcFirstLeadingOne;
-    case BuiltinId::StdcFirstTrailingZero:
-        return VfoldStdcFirstTrailingZero;
-    case BuiltinId::StdcCountZeros:
-        return VfoldStdcCountZeros;
-    case BuiltinId::StdcBitWidth:
-        return VfoldStdcBitWidth;
-    case BuiltinId::StdcHasSingleBit:
-        return VfoldStdcHasSingleBit;
-    case BuiltinId::StdcBitCeil:
-        return VfoldStdcBitCeil;
-    case BuiltinId::StdcBitFloor:
-        return VfoldStdcBitFloor;
-    case BuiltinId::StdcRotateLeft:
-        return VfoldStdcRotateLeftBy;
-    case BuiltinId::StdcRotateRight:
-        return VfoldStdcRotateRightBy;
     default:
         return none_value;
     }
@@ -102,137 +65,56 @@ static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
             return none_value;
         return made;
     }
-    if (auto kind = stdc_operation_of(id)) {
-        if (!vfold_stdc(*kind, x, width, count, count_negative, &made))
-            return none_value;
-        return made;
-    }
     switch (id) {
-    case BuiltinId::StdcTrailingZeros:
-        return common::UInt128{vfold_trailing_zeros_of(x, width)};
     case BuiltinId::RotateLeft:
         return vfold_rotate(x, width, count, 0);
     case BuiltinId::RotateRight:
         return vfold_rotate(x, width, count, 1);
+    case BuiltinId::StdcRotateLeft:
+        return vfold_rotate_by(x, width, count, count_negative, false);
+    case BuiltinId::StdcRotateRight:
+        return vfold_rotate_by(x, width, count, count_negative, true);
     default:
         return none_value;
     }
 }
 
-/* [impl.clang]: the classes of a number as __builtin_isfpclass's mask has them;
-   `bits`: its value in binary128's form, `least`: the exponent of its format's
-   smallest normal number there */
-static uint32_t floating_class(common::UInt128 bits, uint32_t least)
+/* [impl.clang]: ... of its fold_float_class or fold_float_compare */
+static Optional<VfoldOp> float_operation_of(BuiltinId id)
 {
-    auto exponent = static_cast<uint32_t>(bits >> 112) & 0x7fff;
-    common::UInt128 fraction = bits & ((common::UInt128{1} << 112) - 1);
-    if (exponent == 0x7fff && fraction != 0) {
-        if (bits >> 111 & 1)
-            return 0x2;
-        return 0x1;
-    }
-    uint32_t negative = 0x8;
-    uint32_t positive = 0x100;
-    if (exponent == 0 && fraction == 0) {
-        negative = 0x20;
-        positive = 0x40;
-    } else if (exponent == 0x7fff) {
-        negative = 0x4;
-        positive = 0x200;
-    } else if (exponent < least) {
-        negative = 0x10;
-        positive = 0x80;
-    }
-    if (bits >> 127 & 1)
-        return negative;
-    return positive;
-}
-
-static Optional<common::UInt128> widened(Optional<uint64_t> value)
-{
-    if (!value)
-        return none_value;
-    return common::UInt128{*value};
-}
-
-/* [impl.clang] */
-static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
-                                     uint32_t least)
-{
-    uint32_t of = floating_class(bits, least);
-    uint32_t wanted = 0;
     switch (id) {
     case BuiltinId::IsNan:
-        wanted = 0x3;
-        break;
+        return VfoldIsnan;
     case BuiltinId::IsInf:
-        wanted = 0x204;
-        break;
-    case BuiltinId::IsFinite:
-        wanted = 0x1f8;
-        break;
-    case BuiltinId::IsNormal:
-        wanted = 0x108;
-        break;
-    case BuiltinId::IsSubnormal:
-        wanted = 0x90;
-        break;
-    case BuiltinId::IsZero:
-        wanted = 0x60;
-        break;
-    case BuiltinId::IsSignaling:
-        wanted = 0x1;
-        break;
-    case BuiltinId::Signbit:
-        return static_cast<uint64_t>(bits >> 127 & 1);
+        return VfoldIsinf;
     case BuiltinId::IsInfSign:
-        if (of == 0x4)
-            return ~uint64_t{0};
-        wanted = 0x200;
-        break;
-    default:
-        return none_value;
-    }
-    return static_cast<uint64_t>((of & wanted) != 0);
-}
-
-/* [impl.clang] */
-static Optional<uint64_t> compared(BuiltinId id, common::UInt128 x,
-                                   common::UInt128 y)
-{
-    /* (-1, 0, 1; 2 unordered) */
-    int order = common::softfloat_compare(x, y);
-    switch (id) {
+        return VfoldIsinfSign;
+    case BuiltinId::IsFinite:
+        return VfoldIsfinite;
+    case BuiltinId::IsNormal:
+        return VfoldIsnormal;
+    case BuiltinId::IsSubnormal:
+        return VfoldIssubnormal;
+    case BuiltinId::IsZero:
+        return VfoldIszero;
+    case BuiltinId::IsSignaling:
+        return VfoldIssignaling;
+    case BuiltinId::Signbit:
+        return VfoldSignbit;
     case BuiltinId::IsGreater:
-        return static_cast<uint64_t>(order == 1);
+        return VfoldIsgreater;
     case BuiltinId::IsGreaterEqual:
-        return static_cast<uint64_t>(order == 1 || order == 0);
+        return VfoldIsgreaterequal;
     case BuiltinId::IsLess:
-        return static_cast<uint64_t>(order == -1);
+        return VfoldIsless;
     case BuiltinId::IsLessEqual:
-        return static_cast<uint64_t>(order == -1 || order == 0);
+        return VfoldIslessequal;
     case BuiltinId::IsLessGreater:
-        return static_cast<uint64_t>(order == -1 || order == 1);
+        return VfoldIslessgreater;
     case BuiltinId::IsUnordered:
-        return static_cast<uint64_t>(order == 2);
+        return VfoldIsunordered;
     default:
         return none_value;
-    }
-}
-
-/* the exponent in binary128 of the smallest normal number of a format */
-static uint32_t least_exponent(const Context &context, FundamentalType type)
-{
-    switch (context.float_format(type)) {
-    case common::FloatFormat::Binary16:
-        return 16383 - 14;
-    case common::FloatFormat::Binary32:
-    case common::FloatFormat::BFloat16:
-        return 16383 - 126;
-    case common::FloatFormat::Binary64:
-        return 16383 - 1022;
-    default:
-        return 1;
     }
 }
 
@@ -246,35 +128,41 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
 {
     Type first = (*call.arguments().begin()).type();
     if (first.is_floating_point()) {
-        uint32_t least = least_exponent(context, first.representation());
-        if (operands.size() == 1)
-            return widened(classified(id, floats[0], least));
+        common::FloatFormat format =
+            context.float_format(first.representation());
         if (id == BuiltinId::IsFpClass)
             return common::UInt128{
-                (floating_class(floats[0], least) & operands[1]) != 0};
-        return widened(compared(id, floats[0], floats[1]));
+                (common::float_class(format, floats[0]) & operands[1]) != 0};
+        auto operation = float_operation_of(id);
+        int result = 0;
+        if (!operation)
+            return none_value;
+        if (operands.size() == 1) {
+            if (!frontend::fold_float_class(*operation, format, floats[0],
+                                            &result))
+                return none_value;
+        } else if (!frontend::fold_float_compare(*operation, floats[0],
+                                                 floats[1], &result)) {
+            return none_value;
+        }
+        /* (__builtin_isinf_sign's -1 in the 64 bits a value is kept in) */
+        return common::UInt128{static_cast<uint64_t>(int64_t{result})};
     }
     if (id == BuiltinId::FpClassify) {
         Type of = first;
         for (Expression argument : call.arguments())
             of = argument.type();
-        switch (floating_class(floats[5],
-                               least_exponent(context, of.representation()))) {
-        case 0x1:
-        case 0x2:
+        uint32_t is = common::float_class(
+            context.float_format(of.representation()), floats[5]);
+        if (is & common::FloatClassNan)
             return operands[0];
-        case 0x4:
-        case 0x200:
+        if (is & common::FloatClassInfinity)
             return operands[1];
-        case 0x8:
-        case 0x100:
+        if (is & common::FloatClassNormal)
             return operands[2];
-        case 0x10:
-        case 0x80:
+        if (is & common::FloatClassSubnormal)
             return operands[3];
-        default:
-            return operands[4];
-        }
+        return operands[4];
     }
     if (!first.is_integral() && !first.is_enumeration())
         return none_value;
@@ -376,75 +264,19 @@ static BigInteger number(uint64_t value)
 static bool big_bit_value(BuiltinId id, const BigInteger &x, uint32_t width,
                           BigInteger &made)
 {
-    BigInteger inverse = x.complement().wrapped(width, false);
-    uint32_t leading = width - static_cast<uint32_t>(x.bits());
-    uint32_t leading_ones = width - static_cast<uint32_t>(inverse.bits());
     switch (id) {
     case BuiltinId::Popcountg:
-    case BuiltinId::StdcCountOnes:
         made = number(set_bits(x));
-        return true;
-    case BuiltinId::StdcCountZeros:
-        made = number(width - set_bits(x));
         return true;
     case BuiltinId::Clzg:
         if (x.is_zero())
             return false;
-        made = number(leading);
-        return true;
-    case BuiltinId::StdcLeadingZeros:
-        made = number(leading);
-        return true;
-    case BuiltinId::StdcLeadingOnes:
-        made = number(leading_ones);
+        made = number(width - x.bits());
         return true;
     case BuiltinId::Ctzg:
         if (x.is_zero())
             return false;
         made = number(trailing_zeros(x, width));
-        return true;
-    case BuiltinId::StdcTrailingZeros:
-        made = number(trailing_zeros(x, width));
-        return true;
-    case BuiltinId::StdcTrailingOnes:
-        made = number(trailing_zeros(inverse, width));
-        return true;
-    /* ([stdbit.h.syn]: 0 where there is none, else counted from 1) */
-    case BuiltinId::StdcFirstLeadingZero:
-        made = number(0);
-        if (!inverse.is_zero())
-            made = number(leading_ones + 1);
-        return true;
-    case BuiltinId::StdcFirstLeadingOne:
-        made = number(0);
-        if (!x.is_zero())
-            made = number(leading + 1);
-        return true;
-    case BuiltinId::StdcFirstTrailingZero:
-        made = number(0);
-        if (!inverse.is_zero())
-            made = number(trailing_zeros(inverse, width) + 1);
-        return true;
-    case BuiltinId::StdcFirstTrailingOne:
-        made = number(0);
-        if (!x.is_zero())
-            made = number(trailing_zeros(x, width) + 1);
-        return true;
-    case BuiltinId::StdcBitWidth:
-        made = number(x.bits());
-        return true;
-    case BuiltinId::StdcHasSingleBit:
-        made = number(static_cast<uint64_t>(set_bits(x) == 1));
-        return true;
-    case BuiltinId::StdcBitFloor:
-        made = number(0);
-        if (!x.is_zero())
-            made = BigInteger::power_of_two(x.bits() - 1);
-        return true;
-    case BuiltinId::StdcBitCeil:
-        made = number(1);
-        if (x.bits() > 1)
-            made = BigInteger::power_of_two(x.minus(number(1)).bits());
         return true;
     case BuiltinId::Bswapg:
         made = reversed(x, width, 8);

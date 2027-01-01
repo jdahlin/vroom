@@ -158,8 +158,6 @@ class BigIntegerLowering
     /* the zeros above the highest one or below the lowest; 64 * count */
     Value leading_zeros(Value x, uint32_t count);
     Value trailing_zeros(Value x, uint32_t count);
-    /* the word of one bit `n`, below 64 * count, where `present` is 1 */
-    void one_bit(Value out, Value n, Value present, uint32_t count);
     void reversed(Value out, Value x, uint32_t count, uint32_t width,
                   bool bits);
     void rotated(Value out, Words x, uint32_t width, Words by, bool left);

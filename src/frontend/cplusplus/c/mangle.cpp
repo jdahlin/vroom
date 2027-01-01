@@ -57,7 +57,7 @@ static void mangle_substitution_add(Mangler *m, AstQualifiedType t)
 }
 
 /* [abi:mangling-builtin]'s row of a basic type; none for another */
-static itanium::Builtin mangle_builtin(AstTypeKind k)
+itanium::Builtin mangle_builtin(AstTypeKind k)
 {
     switch (k) {
     case AstTypeKind::Void:

@@ -287,8 +287,8 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
             /* ([impl.clang]: in an unevaluated operand too) */
             TemplateRules(context).use_default(*initializer);
             /* (clang: the closing brace's) */
-            return SourceLocationRules(context).used_at(
-                *initializer, context.closing_brace(at));
+            return SourceLocationRules(context).used_at_closing_brace(
+                *initializer, at);
         }
         if (type.as_reference()) {
             Failed failed = context.ill_formed(
@@ -309,8 +309,7 @@ Analysed<Expression> InitializationRules::omitted_value(Type type, Location at)
     auto value = empty_list_initialize(type, at);
     if (!value)
         return value;
-    return SourceLocationRules(context).used_at(*value,
-                                                context.closing_brace(at));
+    return SourceLocationRules(context).used_at_closing_brace(*value, at);
 }
 
 Analysed<Expression> InitializationRules::empty_list_initialize(Type type,

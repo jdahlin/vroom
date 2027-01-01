@@ -322,7 +322,16 @@ struct Generic {
     const char *constant;
 };
 
-const std::array<Generic, 53> generics = {{
+const std::array<Generic, 55> generics = {{
+    /* (an alignment is of 8 bits or more, a probability at most 1) */
+    {.pattern = "__builtin_alloca_with_align(_uninitialized)?$",
+     .params = "{T} size",
+     .call = "{N}(size, 64)",
+     .constant = nullptr},
+    {.pattern = "__builtin_expect_with_probability$",
+     .params = "long a, long b",
+     .call = "{N}(a, b, 0.5)",
+     .constant = "{N}(1, 1, 0.5)"},
     {.pattern = "__builtin_(add|sub|mul)_overflow$",
      .params = "int a, int b, int *r",
      .call = "{N}(a, b, r)",

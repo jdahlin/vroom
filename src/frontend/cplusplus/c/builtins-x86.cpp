@@ -6,6 +6,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
 
 module cc;
 
@@ -15,61 +16,6 @@ extern "C++" {
 
 namespace cc
 {
-
-uint32_t builtin_x86_addcarry_build(Context *c, const Builtin *b,
-                                    const IdList *args, uint32_t loc)
-{
-    std::array<uint32_t, 4> saved;
-    uint32_t pre = 0;
-    uint32_t assign = 0;
-
-    if (!target_is_x86_64(c)) {
-        report_error(c, loc, "builtin '%s' requires an x86-64 target", b->name);
-        return node_error_new(c, loc);
-    }
-    if (args->size() != 4) {
-        builtin_arity_check(c, loc, 4, args);
-        return node_error_new(c, loc);
-    }
-    for (unsigned i = 0; i < 4; ++i) {
-        c->cv_arg = i;
-        c->cv_callee = loc;
-        uint32_t arg =
-            conversion_apply_as(c, conversion_decay(c, (*args)[i]),
-                                builtin_signature_type(c, b->sig[i + 1]),
-                                ConversionContext::Argument, loc);
-        if (node_is_error(c, arg))
-            return node_error_new(c, loc);
-        saved[i] = lowering_save(c, arg, &assign);
-        pre = lowering_sequence(c, pre, assign);
-    }
-
-    /* Add the two words and then the normalized carry byte. Either
-       addition can overflow. Compute the carry before storing the result
-       through a pointer that can alias an input. */
-    uint32_t carry_in =
-        conversion_apply(c, saved[0], type_basic(AstTypeKind::Bool));
-    uint32_t first =
-        binary_build(c, lex::LexTokenPlus, saved[1], saved[2], loc);
-    first = lowering_save(c, first, &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t sum = binary_build(c, lex::LexTokenPlus, first, carry_in, loc);
-    sum = lowering_save(c, sum, &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t carry_first =
-        binary_build(c, lex::LexTokenLess, first, saved[1], loc);
-    uint32_t carry_second = binary_build(c, lex::LexTokenLess, sum, first, loc);
-    uint32_t carry =
-        binary_build(c, lex::LexTokenPipe, carry_first, carry_second, loc);
-    carry = lowering_save(
-        c, conversion_apply(c, carry, type_basic(AstTypeKind::UnsignedChar)),
-        &assign);
-    pre = lowering_sequence(c, pre, assign);
-    uint32_t store = assignment_build(c, 0, dereference_build(c, saved[3], loc),
-                                      node_rvalue(c, sum), loc);
-    return lowering_sequence(
-        c, pre, lowering_sequence(c, store, node_rvalue(c, carry)));
-}
 
 /* a builtin of frontend/x86-instructions.h: the node keeps its arguments and
    its row; code generation checks the feature and emits the instruction */
@@ -277,6 +223,51 @@ uint32_t builtin_x86_stencil_build(Context *c, const Builtin *b, IdList *args,
     return builtin_node_new(c, BuiltinId::X86Stencil, rt, loc, args);
 }
 
+/* the arguments of a lane builtin are of the types it takes */
+static bool lane_arguments_check(Context *c, const frontend::LaneBuiltin &row,
+                                 const IdList &args)
+{
+    const bool reduces = row.form != frontend::LaneForm::Each;
+    const std::string_view name = row.name;
+    const AstQualifiedType first = node_at(c, args[0])->ty;
+    for (uint32_t i = 0; i < args.size(); i++) {
+        const AstQualifiedType t = node_at(c, args[i])->ty;
+        AstQualifiedType element = t;
+        if (type_is_vector(c, t))
+            element = type_at(c, t)->base;
+        const bool ldexp = i == 1 && name == frontend::lane_scale;
+        const bool integer =
+            ldexp || row.operand == frontend::LaneOperand::Integer;
+        const bool shaped = !reduces || i || type_is_vector(c, t);
+        if ((!i || ldexp) &&
+            (!shaped || (integer ? !type_is_integer(c, element)
+                                 : !type_is_float(c, element)))) {
+            report_error(c, node_range(c, args[i]).b,
+                         "%s argument must be a %s of %s types (was '%s')",
+                         i ? "2nd" : "1st",
+                         reduces ? "vector" : "scalar or vector",
+                         integer ? "integer" : "floating-point", tyname(c, t));
+            return false;
+        }
+        if (ldexp && (type_is_vector(c, first) != type_is_vector(c, t) ||
+                      (type_is_vector(c, t) &&
+                       vector_lanes(c, first) != vector_lanes(c, t)))) {
+            report_error(c, node_range(c, args[0]).b,
+                         "vector operands do not have the same number of "
+                         "elements ('%s' and '%s')",
+                         tyname(c, first), tyname(c, t));
+            return false;
+        }
+        if (i && !ldexp && !reduces && !type_is_compatible(c, first, t)) {
+            report_error(c, node_range(c, args[0]).b,
+                         "arguments are of different types ('%s' vs '%s')",
+                         tyname(c, first), tyname(c, t));
+            return false;
+        }
+    }
+    return true;
+}
+
 /* clang's type-generic vector builtins: on x86-64 a stencil
    (tools/gen-x86stencils.py, GENERIC), whose row is that of the first
    operand's shape, else a scalar operation per lane; the result is of the
@@ -286,13 +277,21 @@ uint32_t lane_generic_build(Context *c, const char *name,
 {
     IdList args;
     id_list_init(c, &args);
-    if (!n) {
-        builtin_arity_check(c, loc, 1, &args);
+    const auto *row = frontend::lane_builtin(name);
+    if (!n || (row && (n < row->least || n > row->most))) {
+        for (auto value : common::vspan(values, n))
+            id_list_append(&args, value);
+        uint32_t wanted = 1;
+        if (row)
+            wanted = n < row->least ? row->least : row->most;
+        builtin_arity_check(c, loc, wanted, &args);
         return node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
     for (auto value : common::vspan(values, n)) {
         uint32_t a = conversion_decay(c, value);
+        if (node_is_error(c, a))
+            return a;
         id_list_append(
             &args,
             conversion_apply(c, a, ast_type_unqualified(node_at(c, a)->ty)));
@@ -315,17 +314,9 @@ uint32_t lane_generic_build(Context *c, const char *name,
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(type_size(c, element)), n);
 
-    bool integer = kind == 'i';
-    if (!integer && !type_is_float(c, element)) {
-        const char *wanted = "a scalar or vector of integer types";
-        if (strstr(name, "reduce"))
-            wanted = "a vector of integer types";
-        else if (strstr(name, "sqrt") || strstr(name, "fma"))
-            wanted = "a scalar or vector of floating-point types";
-        report_error(c, loc, "1st argument must be %s (was '%s')", wanted,
-                     tyname(c, t));
+    if (row && !lane_arguments_check(c, *row, args))
         return node_error_new(c, loc);
-    }
+    bool integer = kind == 'i';
     auto bytes = static_cast<unsigned>(type_size(c, element));
     const Builtin *found = {};
     if (target_is_x86_64(c))
@@ -349,9 +340,9 @@ uint32_t lane_generic_build(Context *c, const char *name,
         AstQualifiedType lanes_result = t;
         if (strstr(name, "reduce"))
             lanes_result = element;
-        uint32_t body =
-            lanes_body_build(c, name + 10, args.data(), args.size(),
-                             width / bytes, bytes, integer, lanes_result, loc);
+        uint32_t body = 0;
+        if (row)
+            body = lanes_body_build(c, *row, args, lanes_result, loc);
         if (body)
             return body;
     }
@@ -415,117 +406,6 @@ uint32_t builtin_x86_pcmpstr_build(Context *c, const Builtin *b, IdList *args,
     return x86_pcmpstr_body_build(
         c, kind, static_cast<unsigned>(static_cast<uint8_t>(imm)), args->data(),
         rt, loc);
-}
-
-uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
-                                AstQualifiedType rt, uint32_t loc)
-{
-    const char *name = b->name + sizeof("__builtin_ia32_") - 1;
-    {
-        uint32_t done = 0;
-        if (builtin_x86_sse2_build(c, name, args, rt, loc, &done))
-            return done;
-    }
-    if (!strcmp(name, "shufps")) {
-        I128 imm = 0;
-        if (args->size() != 3 || !constant_integer(c, (*args)[2], &imm) ||
-            imm < 0 || imm > 255) {
-            report_error(
-                c, loc,
-                "argument to '%s' must be a constant integer in range [0, 255]",
-                b->name);
-            return node_error_new(c, loc);
-        }
-        IdList lanes;
-        id_list_init(c, &lanes);
-        id_list_append(&lanes, (*args)[0]);
-        id_list_append(&lanes, (*args)[1]);
-        for (unsigned i = 0; i < 4; i++)
-            id_list_append(
-                &lanes,
-                node_integer_new(c,
-                                 (static_cast<unsigned>(imm) >> (2 * i) & 3) +
-                                     (i >= 2 ? 4 : 0),
-                                 type_basic(AstTypeKind::Int), loc));
-        return builtin_node_new(c, BuiltinId::Shufflevector, rt, loc, &lanes);
-    }
-    if (args->size() != 2)
-        return node_error_new(c, loc);
-    bool shift = name[0] == 'p', cmp = name[0] == 'c';
-    AstQualifiedType et = shift ? type_basic(AstTypeKind::UnsignedShort)
-                          : cmp ? type_basic(AstTypeKind::Int)
-                                : type_basic(AstTypeKind::Float);
-    AstQualifiedType vt = type_vector(c, et, 16);
-    std::array<uint32_t, 2> saved;
-    std::array<uint32_t, 2> pre;
-    for (unsigned i = 0; i < 2; i++) {
-        AstQualifiedType t = node_at(c, (*args)[i])->ty;
-        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
-        c->syms[sym].sc = AstStorageClass::Auto;
-        saved[i] = node_new(c, AstNodeKind::Variable, t, loc);
-        node_at(c, saved[i])->a = sym;
-        node_at(c, saved[i])->flags = AstNodeFlagLvalue;
-        pre[i] = node_new_operands(c, AstNodeKind::Assign, t, loc, saved[i],
-                                   (*args)[i]);
-    }
-    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
-    c->syms[sym].sc = AstStorageClass::Auto;
-    uint32_t out = node_new(c, AstNodeKind::Variable, vt, loc);
-    node_at(c, out)->a = sym;
-    node_at(c, out)->flags = AstNodeFlagLvalue;
-    uint32_t result = cast_insert(c, node_rvalue(c, out), rt, AstCastKind::Nop);
-    for (unsigned i = 16 / type_size(c, et); i--;) {
-        uint32_t a = node_rvalue(
-            c, builtin_vector_lane(c, saved[0],
-                                   shift ? et : type_basic(AstTypeKind::Float),
-                                   i, loc));
-        uint32_t value = 0;
-        if (shift) {
-            uint32_t count =
-                conversion_apply(c, node_rvalue(c, saved[1]),
-                                 type_basic(AstTypeKind::UnsignedInt));
-            uint32_t valid = node_binary_new(
-                c, lex::LexTokenLess, type_basic(AstTypeKind::Int), count,
-                node_integer_new(c, 16, type_basic(AstTypeKind::UnsignedInt),
-                                 loc),
-                loc);
-            value = node_binary_new(
-                c,
-                name[2] == 'l' ? lex::LexTokenLessLess
-                               : lex::LexTokenGreaterGreater,
-                type_basic(AstTypeKind::UnsignedInt),
-                conversion_apply(c, a, type_basic(AstTypeKind::UnsignedInt)),
-                count, loc);
-            value = conditional_build(
-                c, valid, value,
-                node_integer_new(c, 0, type_basic(AstTypeKind::UnsignedInt),
-                                 loc),
-                loc);
-            value = conversion_apply(c, value, et);
-        } else {
-            uint32_t rhs = node_rvalue(
-                c, builtin_vector_lane(c, saved[1],
-                                       type_basic(AstTypeKind::Float), i, loc));
-            uint32_t cond =
-                node_binary_new(c,
-                                cmp ? lex::LexTokenLessEqual
-                                : !strcmp(name, "maxps") ? lex::LexTokenGreater
-                                                         : lex::LexTokenLess,
-                                type_basic(AstTypeKind::Int), a, rhs, loc);
-            if (cmp) {
-                value =
-                    conditional_build(c, cond, node_integer_new(c, 0, et, loc),
-                                      node_integer_new(c, -1, et, loc), loc);
-            } else {
-                value = conditional_build(c, cond, a, rhs, loc);
-            }
-        }
-        uint32_t dst = builtin_vector_lane(c, out, et, i, loc);
-        result = lowering_sequence(
-            c, node_new_operands(c, AstNodeKind::Assign, et, loc, dst, value),
-            result);
-    }
-    return lowering_sequence(c, pre[0], lowering_sequence(c, pre[1], result));
 }
 
 } // namespace cc

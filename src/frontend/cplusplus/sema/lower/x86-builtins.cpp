@@ -856,251 +856,38 @@ X86Builtins::Value X86Builtins::string_compare(const char *flag, Expression e,
     return to;
 }
 
-/* pshufd, pshuflw, pshufhw, shufps and the shifts of the whole register by
-   bytes: lanes of the operands, or of zero */
-bool X86Builtins::shuffled(X86Operation operation, Expression e,
-                           const Vector &out,
-                           const VectorLowering::Operands &from,
-                           uint64_t control)
-{
-    OwnedArray<int64_t> lanes;
-    auto picked = [control](uint32_t i) {
-        return static_cast<int64_t>(control >> (2 * i) & 3);
-    };
-    if (operation == X86Operation::ShuffleWords) {
-        for (uint32_t i = 0; i < 4; i++)
-            lanes.append(picked(i));
-    } else if (operation == X86Operation::ShuffleLowHalves) {
-        for (uint32_t i = 0; i < 4; i++)
-            lanes.append(picked(i));
-        for (int64_t i = 4; i < 8; i++)
-            lanes.append(i);
-    } else if (operation == X86Operation::ShuffleHighHalves) {
-        for (int64_t i = 0; i < 4; i++)
-            lanes.append(i);
-        for (uint32_t i = 0; i < 4; i++)
-            lanes.append(4 + picked(i));
-    } else if (operation == X86Operation::ShuffleFloats) {
-        for (uint32_t i = 0; i < 4; i++) {
-            int64_t side = 0;
-            if (i >= 2)
-                side = 4;
-            lanes.append(side + picked(i));
-        }
-    } else {
-        bool left = operation == X86Operation::ShiftBytesLeft;
-        if (!left && operation != X86Operation::ShiftBytesRight)
-            return false;
-        VectorLowering::Operands with_zero = from;
-        with_zero[1].at = b.slot(16, 16);
-        b.fill(with_zero[1].at, 16, 0, 16);
-        auto by = static_cast<int64_t>(std::min<uint64_t>(control & 0xff, 16));
-        for (int64_t i = 0; i < 16; i++) {
-            int64_t lane = i + by;
-            if (left)
-                lane = i - by;
-            /* (any zero byte will do: this one makes the result 16 bytes in a row of the two) */
-            if (lane < 0 || lane > 15)
-                lane = 16 + (lane & 15);
-            lanes.append(lane);
-        }
-        return vectors.shuffle(e, out, with_zero, lanes);
-    }
-    return vectors.shuffle(e, out, from, lanes);
-}
-
-/* psllwi128 and the like: every lane shifted by one count */
-bool X86Builtins::shifted(X86Operation operation, Expression e,
-                          const Vector &out, const Vector &x)
-{
-    struct Shift {
-        X86Operation operation;
-        const char *mnemonic;
-        bool left = false;
-        /* the lanes' type, whose sign fills a right shift */
-        Scalar lane = Scalar::U16;
-    };
-    static constexpr std::array<Shift, 8> shifts = {{
-        {.operation = X86Operation::ShiftLeft16,
-         .mnemonic = "psllw",
-         .left = true},
-        {.operation = X86Operation::ShiftLeft32,
-         .mnemonic = "pslld",
-         .left = true,
-         .lane = Scalar::U32},
-        {.operation = X86Operation::ShiftLeft64,
-         .mnemonic = "psllq",
-         .left = true,
-         .lane = Scalar::U64},
-        {.operation = X86Operation::ShiftRight16, .mnemonic = "psrlw"},
-        {.operation = X86Operation::ShiftRight32,
-         .mnemonic = "psrld",
-         .lane = Scalar::U32},
-        {.operation = X86Operation::ShiftRight64,
-         .mnemonic = "psrlq",
-         .lane = Scalar::U64},
-        {.operation = X86Operation::ShiftSigned16,
-         .mnemonic = "psraw",
-         .lane = Scalar::I16},
-        {.operation = X86Operation::ShiftSigned32,
-         .mnemonic = "psrad",
-         .lane = Scalar::I32},
-    }};
-    Optional<Shift> found;
-    for (Shift known : shifts)
-        if (operation == known.operation)
-            found = known;
-    if (!found)
-        return false;
-    Expression count = *std::next(e.arguments().begin());
-    /* (a count past the lane's width is one for the instruction too) */
-    int constant_count = -1;
-    if (auto known = lowering.constant(count)) {
-        constant_count = 255;
-        if (*known >= 0 && *known < 255)
-            constant_count = static_cast<int>(*known);
-    }
-    uint32_t code = 0;
-    if (vectors.integer_register(16) != vir::Type::Void &&
-        ::codegen::x64_operator_named(found->mnemonic, constant_count, &code)) {
-        Value v = b.load_vector(x.at, vir::Type::I64x2, x.align);
-        Value second = v;
-        if (constant_count < 0)
-            second = b.low_lane(lowering.expression(count, b));
-        b.store_vector(out.at, b.x86(vir::Type::I64x2, v, second, code),
-                       out.align);
-        return true;
-    }
-    return vectors.refuse(e, "lowering this shift of a vector");
-}
-
-/* cvttps2dq, cvttpd2dq: toward zero; a value out of range or a NaN is the
-   integer indefinite value; the lanes past x's are zero */
-void X86Builtins::to_integers(const Vector &out, const Vector &x)
-{
-    vir::Type from = scalar_type(x.lane);
-    double below = -2147483904.0;
-    if (x.lane == Scalar::F64)
-        below = -2147483649.0;
-    for (uint32_t i = 0; i < out.lanes; i++) {
-        if (i >= x.lanes) {
-            vectors.store(out, i, b.integer(vir::Type::I32, 0));
-            continue;
-        }
-        Value v = vectors.load(x, i);
-        Value above = b.compare(Compare::Gt, v, b.floating(from, below), true);
-        Value under =
-            b.compare(Compare::Lt, v, b.floating(from, 2147483648.0), true);
-        Value in = b.binary(Binary::And, above, under, false, false);
-        vectors.store(
-            out, i,
-            vectors.choose(in, b.convert(v, x.lane, Scalar::I32),
-                           b.integer(vir::Type::I32,
-                                     std::numeric_limits<int32_t>::min())));
-    }
-}
-
-/* maxps and minps, the second operand's lane where the comparison is false
-   (or with a NaN); cmpnleps, a mask */
-void X86Builtins::compared(X86Operation operation, const Vector &out,
-                           const Vector &x, const Vector &y)
-{
-    Compare c = Compare::Gt;
-    if (operation == X86Operation::MinFloats)
-        c = Compare::Lt;
-    else if (operation == X86Operation::NotLessEqual)
-        c = Compare::Le;
-    Vector to = out;
-    to.lane = Scalar::I32;
-    for (uint32_t i = 0; i < out.lanes; i++) {
-        Value p = vectors.load(x, i);
-        Value q = vectors.load(y, i);
-        Value truth = b.compare(c, p, q, true);
-        if (operation == X86Operation::NotLessEqual)
-            vectors.store(
-                to, i,
-                b.binary(Binary::Xor, vectors.mask(truth, Scalar::I32),
-                         b.integer(vir::Type::I32, -1), false, false));
-        else
-            vectors.store(to, i,
-                          vectors.choose(truth, b.bitcast(p, vir::Type::I32),
-                                         b.bitcast(q, vir::Type::I32)));
-    }
-}
-
+/* the builtins that are no instruction: a lane read or written, and a vector
+   of any value */
 X86Builtins::Value X86Builtins::lanes(X86Operation operation, Expression e,
                                       Optional<Value> into)
 {
-    bool extract = operation == X86Operation::ExtractLane;
-    bool insert = operation == X86Operation::InsertLane;
-    bool converts = operation == X86Operation::ToIntegers;
-    bool compares = false;
-    bool shuffles = false;
-    switch (operation) {
-    case X86Operation::ShuffleWords:
-    case X86Operation::ShuffleLowHalves:
-    case X86Operation::ShuffleHighHalves:
-    case X86Operation::ShuffleFloats:
-    case X86Operation::ShiftBytesLeft:
-    case X86Operation::ShiftBytesRight:
-        shuffles = true;
-        break;
-    case X86Operation::MaxFloats:
-    case X86Operation::MinFloats:
-    case X86Operation::NotLessEqual:
-        compares = true;
-        break;
-    default:
-        break;
-    }
-    VectorLowering::Operands from;
-    uint32_t count = 0;
-    Optional<Expression> last;
-    Optional<Value> inserted;
-    for (Expression argument : e.arguments()) {
-        if (argument.type().as_vector()) {
-            auto held = vectors.operand(argument);
-            if (!held)
-                return refuse(e, "lowering an operator on this vector");
-            from[count++] = *held;
-            continue;
-        }
-        if (insert && !inserted)
-            inserted = lowering.expression(argument, b);
-        last = argument;
-    }
-    if (count == 1)
-        from[1] = from[0];
-    uint64_t control = 0;
-    if (extract || insert || shuffles) {
-        auto known = lowering.constant(*last);
-        if (!known)
-            return refuse(e, "a lane builtin whose lane is not a constant");
-        control = static_cast<uint64_t>(*known);
-    }
-    if (extract)
-        return vectors.load(from[0], control & (from[0].lanes - 1));
-    Value to = destination(e, into);
     if (operation == X86Operation::Undefined) {
+        Value to = destination(e, into);
         b.fill(to, 16, 0, 16);
         return to;
     }
-    auto made = vectors.vector(e.type(), to);
-    if (!made)
+    auto argument = e.arguments().begin();
+    auto from = vectors.operand(*argument);
+    if (!from)
         return refuse(e, "lowering an operator on this vector");
-    const Vector &out = *made;
-    if (insert) {
-        vectors.copy(out.at, out.align, from[0].at, from[0].align, out.size);
-        vectors.store(out, control & (out.lanes - 1), *inserted);
-        return to;
+    ++argument;
+    Value inserted;
+    if (operation == X86Operation::InsertLane) {
+        inserted = lowering.expression(*argument, b);
+        ++argument;
     }
-    if (converts)
-        to_integers(out, from[0]);
-    else if (compares)
-        compared(operation, out, from[0], from[1]);
-    else if (!shuffled(operation, e, out, from, control) &&
-             !shifted(operation, e, out, from[0]))
-        return refuse(e, "lowering this builtin");
+    auto lane = lowering.constant(*argument);
+    if (!lane)
+        return refuse(e, "a lane builtin whose lane is not a constant");
+    const uint64_t at = static_cast<uint64_t>(*lane) & (from->lanes - 1);
+    if (operation == X86Operation::ExtractLane)
+        return vectors.load(*from, at);
+    Value to = destination(e, into);
+    auto out = vectors.vector(e.type(), to);
+    if (!out)
+        return refuse(e, "lowering an operator on this vector");
+    vectors.copy(out->at, out->align, from->at, from->align, out->size);
+    vectors.store(*out, at, inserted);
     return to;
 }
 

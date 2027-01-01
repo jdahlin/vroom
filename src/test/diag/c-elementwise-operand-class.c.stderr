@@ -1,7 +1,7 @@
-c-elementwise-operand-class.c:9:5: error: 1st argument must be a scalar or vector of integer types (was 'struct Empty')
+c-elementwise-operand-class.c:9:36: error: 1st argument must be a scalar or vector of integer types (was 'struct Empty')
     9 |     __builtin_elementwise_popcount(empty);
-      |     ^
-c-elementwise-operand-class.c:10:5: error: 1st argument must be a scalar or vector of integer types (was 'struct Pair')
+      |                                    ^
+c-elementwise-operand-class.c:10:38: error: 1st argument must be a scalar or vector of integer types (was 'struct Pair')
    10 |     __builtin_elementwise_bitreverse(pair);
-      |     ^
+      |                                      ^
 2 errors generated.

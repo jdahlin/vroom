@@ -1,0 +1,73 @@
+atomic_builtins.c:17:22: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   17 |         __atomic_load_n(&i, 3);
+      |                             ^
+atomic_builtins.c:18:22: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   18 |         __atomic_load_n(&i, -1);
+      |                             ^~
+atomic_builtins.c:19:26: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   19 |         __atomic_store_n(&i, 1, 2);
+      |                                 ^
+atomic_builtins.c:20:28: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   20 |         __atomic_fetch_add(&i, 1, 6);
+      |                                   ^
+atomic_builtins.c:21:21: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   21 |         __atomic_clear(&i, 2);
+      |                            ^
+atomic_builtins.c:23:43: warning: success memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   23 |         __atomic_compare_exchange_n(&i, p, 1, 0, 7, 8);
+      |                                                  ^
+atomic_builtins.c:23:46: warning: failure memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   23 |         __atomic_compare_exchange_n(&i, p, 1, 0, 7, 8);
+      |                                                     ^
+atomic_builtins.c:24:53: warning: failure memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+   24 |         __c11_atomic_compare_exchange_strong(&ai, p, 1, 5, 3);
+      |                                                            ^
+atomic_builtins.c:30:2: error: address argument to atomic operation must be a pointer to non-const type ('const int *' invalid)
+   30 |         __atomic_store_n(&ci, 1, 5);
+      |         ^                ~~~
+atomic_builtins.c:31:2: error: address argument to atomic operation must be a pointer to non-const type ('const int *' invalid)
+   31 |         __atomic_test_and_set(&ci, 5);
+      |         ^                     ~~~
+atomic_builtins.c:34:2: error: address argument to atomic operation must be a pointer to integer ('float *' invalid)
+   34 |         __atomic_fetch_and(&f, 1, 5);
+      |         ^                  ~~
+atomic_builtins.c:35:2: error: address argument to atomic operation must be a pointer to integer ('int **' invalid)
+   35 |         __atomic_fetch_and(&p, 1, 5);
+      |         ^                  ~~
+atomic_builtins.c:36:2: error: address argument to atomic operation must be a pointer to integer or supported floating point type ('int **' invalid)
+   36 |         __atomic_fetch_max(&p, p, 5);
+      |         ^                  ~~
+atomic_builtins.c:37:21: error: argument to atomic builtin of type '_BitInt' is not supported
+   37 |         __atomic_fetch_add(&bits, 1, 5);
+      |                            ^
+atomic_builtins.c:38:2: error: address argument to atomic operation must be a pointer to integer, pointer or supported floating point type ('struct S *' invalid)
+   38 |         __atomic_load_n(&s, 5);
+      |         ^               ~~
+atomic_builtins.c:39:18: error: incomplete type 'struct Incomplete' where a complete type is required
+   39 |         __atomic_load_n(incomplete, 5);
+      |                         ^
+atomic_builtins.c:3:8: note: forward declaration of 'struct Incomplete'
+    3 | struct Incomplete;
+      |        ^
+atomic_builtins.c:40:20: error: incompatible pointer types passing 'int *' to parameter of type 'struct S *' [-Wincompatible-pointer-types]
+   40 |         __atomic_load(&s, &i, 5);
+      |                           ^~
+atomic_builtins.c:42:2: error: address argument to atomic operation must be a pointer to _Atomic type ('int *' invalid)
+   42 |         __c11_atomic_load(&i, 5);
+      |         ^                 ~~
+atomic_builtins.c:43:2: error: address argument to atomic operation must be a pointer to non-const _Atomic type ('const _Atomic(int) *' invalid)
+   43 |         __c11_atomic_store(&cai, 1, 5);
+      |         ^                  ~~~~
+atomic_builtins.c:44:2: error: address argument to atomic operation must be a pointer to atomic integer ('_Atomic(float) *' invalid)
+   44 |         __c11_atomic_fetch_and(&af, 1, 5);
+      |         ^                      ~~~
+atomic_builtins.c:45:2: error: address argument to atomic builtin must be a pointer to integer or pointer ('float *' invalid)
+   45 |         __sync_fetch_and_add(&f, 1);
+      |         ^                    ~~
+atomic_builtins.c:46:2: error: address argument to atomic builtin cannot be const-qualified ('const int *' invalid)
+   46 |         __sync_fetch_and_add(&ci, 1);
+      |         ^                    ~~~
+atomic_builtins.c:47:2: error: address argument to atomic builtin must be a pointer to integer or pointer ('float *' invalid)
+   47 |         __sync_lock_release(&f);
+      |         ^                   ~~
+8 warnings and 15 errors generated.

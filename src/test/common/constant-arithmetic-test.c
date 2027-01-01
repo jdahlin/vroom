@@ -132,10 +132,40 @@ static void floats(void)
 	for (FloatFormat format : {FloatFormat::Binary16, FloatFormat::BFloat16, FloatFormat::Binary32,
 				   FloatFormat::Binary64, FloatFormat::X87Extended, FloatFormat::Binary128})
 		CHECK(common::softfloat_is_nan(common::float_round(format, low)));
+	/* the part of a payload that fits is kept */
+	CHECK(common::float_round(FloatFormat::Binary16, q(__builtin_nan("0x123456789abcd"))) ==
+	      ((common::UInt128)0x7fff92 << 104));
+	/* an integer is rounded once, and one beyond the range is an infinity */
+	CHECK(common::float_of_integer(FloatFormat::Binary32, (1LL << 53) + (1LL << 29) + 1, true) ==
+	      q(0x1.000002p53));
+	CHECK(common::float_of_integer(FloatFormat::Binary16, 65519, true) == q(65504));
+	CHECK(common::softfloat_is_infinity(common::float_of_integer(FloatFormat::Binary16, 65520, true)));
+	CHECK(common::float_of_integer(FloatFormat::Binary64, -1, false) == q(0x1p128));
 	CHECK(!common::float_operate(FloatOperation::Add, FloatFormat::Binary64, FloatRounding::Dynamic, q(1), q(1)).folded);
 	CHECK(common::float_compare(common::Comparison::NotEqual, common::softfloat_quiet_nan(), q(1)));
 	CHECK(!common::float_compare(common::Comparison::GreaterEqual, common::softfloat_quiet_nan(), q(1)));
 	CHECK(common::float_compare(common::Comparison::Equal, q(0.0), q(-0.0)));
+}
+
+static void classes(void)
+{
+	using common::FloatFormat;
+	common::UInt128 sign = (common::UInt128)1 << 127, nan = common::softfloat_quiet_nan();
+	common::UInt128 signaling = (common::UInt128)0x7fff << 112 | 1;
+
+	CHECK(common::float_class(FloatFormat::Binary64, nan) == common::FloatClassQuietNan);
+	CHECK(common::float_class(FloatFormat::Binary64, signaling | sign) == common::FloatClassSignalingNan);
+	CHECK(common::float_class(FloatFormat::Binary64, q(-__builtin_inf())) == common::FloatClassNegativeInfinity);
+	CHECK(common::float_class(FloatFormat::Binary64, q(-0.0)) == common::FloatClassNegativeZero);
+	/* the smallest normal number of each format, and half of it */
+	CHECK(common::float_class(FloatFormat::Binary16, q(0x1p-14)) == common::FloatClassPositiveNormal);
+	CHECK(common::float_class(FloatFormat::Binary16, q(0x1p-15)) == common::FloatClassPositiveSubnormal);
+	CHECK(common::float_class(FloatFormat::BFloat16, q(-0x1p-126)) == common::FloatClassNegativeNormal);
+	CHECK(common::float_class(FloatFormat::Binary32, q(-0x1p-127)) == common::FloatClassNegativeSubnormal);
+	CHECK(common::float_class(FloatFormat::Binary64, q(0x1p-1022)) == common::FloatClassPositiveNormal);
+	CHECK(common::float_class(FloatFormat::Binary64, q(0x1p-1023)) == common::FloatClassPositiveSubnormal);
+	CHECK(common::float_class(FloatFormat::X87Extended, q(0x1p-1023)) == common::FloatClassPositiveNormal);
+	CHECK(common::float_class(FloatFormat::Binary128, 1) == common::FloatClassPositiveSubnormal);
 }
 
 /* decimal parsing at the ends of binary128's range, where the powers of ten
@@ -167,6 +197,7 @@ int main(void)
 	parsing();
 	integers();
 	floats();
+	classes();
 	host_arithmetic();
 	return check_failures;
 }

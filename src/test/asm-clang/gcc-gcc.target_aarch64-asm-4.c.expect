@@ -1,4 +1,3 @@
 gcc: accept
-vcc: reject
-verdict: we-reject
-error: builtin '__builtin_extend_pointer' is not implemented
+vcc: accept
+verdict: agree

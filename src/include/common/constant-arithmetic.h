@@ -100,8 +100,37 @@ struct FloatResult {
     bool overflowed;      /* an infinity from finite operands */
 };
 
+/* the classes of a floating-point value, a bit each: a mask of them is
+   __builtin_isfpclass's second argument ([impl.clang]) */
+inline constexpr uint32_t FloatClassSignalingNan = 0x1;
+inline constexpr uint32_t FloatClassQuietNan = 0x2;
+inline constexpr uint32_t FloatClassNegativeInfinity = 0x4;
+inline constexpr uint32_t FloatClassNegativeNormal = 0x8;
+inline constexpr uint32_t FloatClassNegativeSubnormal = 0x10;
+inline constexpr uint32_t FloatClassNegativeZero = 0x20;
+inline constexpr uint32_t FloatClassPositiveZero = 0x40;
+inline constexpr uint32_t FloatClassPositiveSubnormal = 0x80;
+inline constexpr uint32_t FloatClassPositiveNormal = 0x100;
+inline constexpr uint32_t FloatClassPositiveInfinity = 0x200;
+inline constexpr uint32_t FloatClassNan = 0x3;
+inline constexpr uint32_t FloatClassInfinity = 0x204;
+inline constexpr uint32_t FloatClassNormal = 0x108;
+inline constexpr uint32_t FloatClassSubnormal = 0x90;
+inline constexpr uint32_t FloatClassZero = 0x60;
+inline constexpr uint32_t FloatClassFinite = 0x1f8;
+
+/* the one class of v, a value of format */
+uint32_t float_class(FloatFormat format, common::UInt128 v);
+
+/* the fraction bits a format stores (x87's are more than a double's) */
+int float_fraction_bits(FloatFormat format);
+
 /* v rounded to format, to nearest, ties to even */
 common::UInt128 float_round(FloatFormat format, common::UInt128 v);
+
+/* an integer in format, rounded once; one beyond its range is an infinity */
+common::UInt128 float_of_integer(FloatFormat format, common::Int128 v,
+                                 bool is_signed);
 
 /* a operation b, each already a value of format, rounded once to format.
    A NaN operand's payload is kept (the left one's first), quieted, and an

@@ -1,0 +1,63 @@
+/* vcc-requires: cpu=x86_64 */
+/* flags: -std=gnu23 */
+/* the unwinder's builtins, and those that are a constant or their argument */
+void *function(void) { return function; }
+static void *const start = __builtin_function_start(function);
+
+__attribute__((noinline)) static int frame(void)
+{
+	void **cfa = __builtin_dwarf_cfa();
+	/* the return address is right below it */
+	return cfa[-1] != __builtin_return_address(0);
+}
+
+__attribute__((noinline)) static int rounding(double a, double b, int mode)
+{
+	volatile double x = a, y = b;
+	volatile float f = 1, third = 3;
+	volatile long double l = 1, m = 3;
+	__builtin_set_flt_rounds(mode);
+	volatile double q = x / y;
+	volatile float g = f / third;
+	volatile long double e = l / m;
+	int now = __builtin_flt_rounds();
+	__builtin_set_flt_rounds(1);
+	static double at[4];
+	static long double wide[4];
+	at[mode] = q;
+	wide[mode] = e;
+	if (mode < 3)
+		return now != mode;
+	/* toward zero and down agree for 1/3, up is above both */
+	return now != mode || at[0] != at[3] || !(at[2] > at[3]) ||
+	       wide[0] != wide[3] || !(wide[2] > wide[3]) || !(g < 0.33333334f);
+}
+
+__attribute__((noinline)) static int kept(int a, int b, int c, int d, int e)
+{
+	__builtin_unwind_init();
+	__asm__ volatile("" : : : "rbx", "r12");
+	return a + b + c + d + e;
+}
+
+int main(void)
+{
+	unsigned char sizes[18];
+	int x = 3, *p = __builtin_addressof(x), array[2];
+	int(*whole)[2] = __builtin_addressof(array);
+	__builtin_memset(sizes, 1, 18);
+	__builtin_init_dwarf_reg_size_table(sizes);
+	int bad = sizes[0] != 8 || sizes[16] != 8 || sizes[17] != 1;
+	bad += p != &x || whole != &array || start != (void *)function;
+	bad += __builtin_dwarf_sp_column() != 7;
+	bad += __builtin_extend_pointer(p) != (unsigned long long)p;
+	bad += __builtin_frob_return_addr(p) != p;
+	bad += __builtin_allow_runtime_check("name") != 1;
+	bad += __builtin_annotation(x++, "note") != 3 || x != 4;
+	(void)__builtin_readsteadycounter();
+	bad += frame();
+	bad += rounding(1, 3, 0) + rounding(1, 3, 1) + rounding(1, 3, 2) +
+	       rounding(1, 3, 3);
+	bad += kept(1, 2, 3, 4, 5) != 15;
+	return bad;
+}

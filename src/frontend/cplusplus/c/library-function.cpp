@@ -10,8 +10,7 @@ module;
 #include <string_view>
 #include "common/literal.h"
 #include "frontend/lex/keywords.h"
-#include "libbuiltins.h"
-#include "libfuncs.h"
+#include "frontend/cplusplus/c/library-builtins.h"
 #include "libnames.h"
 
 module cc;
@@ -23,7 +22,7 @@ extern "C++" {
 namespace cc
 {
 
-/* ---------------- library builtins (frontend/cplusplus/c/libbuiltins.h, from clang) ---------------- */
+/* ---------------- library builtins (frontend/cplusplus/c/library-builtins.h, generated from clang's) ---------------- */
 
 /* the tables are searched by bisection: each is in strcmp order of its names, none twice */
 template <typename Table>
@@ -220,7 +219,7 @@ static const struct LibraryBuiltinEntry *library_builtin_find(const char *n,
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
 static_assert(std::size(library_builtins) <= CcDisabledBuiltinWords * 64,
-              "increase the disabled-builtin bitset for libbuiltins.h");
+              "increase the disabled-builtin bitset for library-builtins.h");
 
 static const struct LibraryBuiltinEntry *library_disabled_find(const char *name,
                                                                size_t len)
@@ -279,6 +278,17 @@ const char *library_builtin_signature(const char *n)
     return {};
 }
 
+/* the function type of a builtin of the generated table */
+AstQualifiedType library_builtin_type(Context *c, const char *name)
+{
+    AstQualifiedType type = 0, result = 0;
+    const char *signature = library_builtin_signature(name);
+
+    if (signature)
+        library_signature_function_type(c, signature, &type, &result);
+    return type;
+}
+
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
    generated table has none of that name */
 const char *library_builtin_symbol(const char *n, size_t length)
@@ -300,13 +310,25 @@ uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
     const struct LibraryBuiltinEntry *b = library_builtin_find(
         identifier_string(id), static_cast<size_t>(identifier_length(id)));
 
-    if (!b)
-        return 0;
-    {
-        AstQualifiedType fty = 0, ret = 0;
-
-        if (!library_signature_function_type(c, b->sig, &fty, &ret))
+    LibraryBuiltinEntry quad = {};
+    AstQualifiedType fty = 0, ret = 0;
+    if (!b) {
+        fty = library_float128_type(c, id);
+        if (!fty)
             return 0;
+        ret = type_at(c, fty)->base;
+        /* (an identifier's spelling is not terminated) */
+        const std::string_view name = identifier_text(id);
+        char *spelled = static_cast<char *>(heap_allocate(c, name.size() + 1));
+        memcpy(spelled, name.data(), name.size());
+        spelled[name.size()] = 0;
+        quad.name = spelled;
+        quad.lib = spelled + strlen("__builtin_");
+        b = &quad;
+    } else if (!library_signature_function_type(c, b->sig, &fty, &ret)) {
+        return 0;
+    }
+    {
         {
             DeclarationSpecifiers ds = {
                 .ty = ret, .sc = AstStorageClass::Extern, .loc = loc};
@@ -347,10 +369,8 @@ AstQualifiedType library_implicit_type(Context *c, uint32_t id)
 {
     std::array<char, 128> nm;
     const char *p = {};
-    AstQualifiedType ret = 0;
-    std::array<AstQualifiedType, 16> par;
-    uint32_t np = 0;
-    int fl = 0, enc = 0;
+    AstQualifiedType type = 0, ret = 0;
+    int enc = 0;
 
     if (c->o->no_builtin ||
         library_builtin_is_disabled(
@@ -365,18 +385,9 @@ AstQualifiedType library_implicit_type(Context *c, uint32_t id)
         return 0;
     if (!enc)
         return builtin_signature_function_type(c, p);
-    if (!library_signature_type(c, &p, &ret))
+    if (!library_signature_function_type(c, p, &type, &ret))
         return 0;
-    while (*p) {
-        if (*p == '.') {
-            fl |= AstTypeFlagVariadic;
-            break;
-        }
-        if (np == 16 || !library_signature_type(c, &p, &par[np]))
-            return 0;
-        np++;
-    }
-    return type_function(c, ret, par.data(), np, fl);
+    return type;
 }
 
 uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,
@@ -406,7 +417,7 @@ uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
 
-/* clang's library functions with their header (frontend/cplusplus/c/libfuncs.h) and the
+/* clang's library functions with their header (frontend/cplusplus/c/library-builtins.h) and the
    other names standard headers declare (frontend/cplusplus/c/libnames.h, by hand) */
 
 template <typename Table>
