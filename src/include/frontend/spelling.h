@@ -49,8 +49,9 @@ class SpellingSearch
     /* the correction; empty: none */
     std::string_view correction() const
     {
-        bool far = best > 0 && static_cast<int>(written.size()) / best < 3;
-        return tied || far ? std::string_view() : found;
+        /* (`far` is a macro of <windows.h>) */
+        bool distant = best > 0 && static_cast<int>(written.size()) / best < 3;
+        return tied || distant ? std::string_view() : found;
     }
 
   private:

@@ -11,7 +11,7 @@ struct __attribute__((gcc_struct)) D { int a : 4; char b : 4; };
 union E { int a : 3; char : 0; };
 #pragma ms_struct reset
 struct F { char c; int : 0; char d; };
-template <class T> struct __attribute__((ms_struct)) G { T a : 4; char b : 4; };
+template <class T> struct __attribute__((ms_struct)) G { T a : 4; signed char b : 4; };
 struct __attribute__((ms_struct, packed)) H { char c; int a : 20; short b : 3; };
 #pragma pack(2)
 struct __attribute__((ms_struct)) I { char c; int a : 20; long long b : 40; };

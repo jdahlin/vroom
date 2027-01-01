@@ -26,6 +26,14 @@
 #error the evaluated builtins
 #endif
 
+/* an instruction of arm's is no other target's, also one that the front end
+   has in a table of its own */
+#if defined(__aarch64__) != __has_builtin(__builtin_arm_dmb) ||                \
+    defined(__aarch64__) != __has_builtin(__builtin_arm_yield) ||              \
+    defined(__aarch64__) != __has_builtin(__builtin_arm_rbit)
+#error "arm's instructions"
+#endif
+
 int main()
 {
 }

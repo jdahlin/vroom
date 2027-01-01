@@ -245,6 +245,15 @@ static const auto x86_library_builtins = std::to_array<const char *const>({
     "__builtin_cpu_is",
 });
 
+/* arm's instructions: the front end has the few of its own table */
+static bool is_arm_instruction(std::string_view name)
+{
+    return name.starts_with("__builtin_arm_") ||
+           name.starts_with("__builtin_neon_") ||
+           name.starts_with("__builtin_sve_") ||
+           name.starts_with("__builtin_sme_");
+}
+
 /* whether the name is another target's builtin (C's table has each target's),
    or one that needs a feature the command line does not give, as clang
    answers */
@@ -265,17 +274,10 @@ static bool builtin_not_of_target(const ImplementationDefinedBehavior &b,
         is_among({x86_library_builtins.data(), x86_library_builtins.size()},
                  name, length))
         return true;
+    if (is_arm_instruction({name, length}) && !pp::target_is_arm64(b.target))
+        return true;
     return pp::reference_builtin({name, length}, b.target, b.gnu_extensions) ==
            pp::BuiltinAnswer::NotHad;
-}
-
-/* arm's instructions: the front end has the few of its own table */
-static bool is_arm_instruction(std::string_view name)
-{
-    return name.starts_with("__builtin_arm_") ||
-           name.starts_with("__builtin_neon_") ||
-           name.starts_with("__builtin_sve_") ||
-           name.starts_with("__builtin_sme_");
 }
 
 int64_t has_builtin(const ImplementationDefinedBehavior &b, const char *name,
