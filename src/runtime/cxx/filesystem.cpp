@@ -657,25 +657,24 @@ file_time_type last_write_time(const path &p, error_code &e) noexcept
     struct stat s;
     if (!report(::stat(p.c_str(), &s), e))
         return file_time_type::min();
-    const __int128 since =
+    return file_time_type(file_time_type::duration(
         static_cast<__int128>(s.st_mtim.tv_sec) * 1000000000 +
-        s.st_mtim.tv_nsec;
-    const long n = static_cast<long>(since);
-    if (n != since) {
-        e = code(errc::value_too_large);
-        return file_time_type::min();
-    }
-    return file_time_type(chrono::nanoseconds(n));
+        s.st_mtim.tv_nsec));
 }
 void last_write_time(const path &p, file_time_type t, error_code &e) noexcept
 {
-    const auto since = t.time_since_epoch();
-    const auto seconds = chrono::floor<chrono::seconds>(since);
+    const __int128 since = t.time_since_epoch().count();
+    const long rest = static_cast<long>(since % 1000000000);
+    const __int128 seconds = since / 1000000000 - (rest < 0);
     timespec times[2];
     times[0].tv_sec = 0;
     times[0].tv_nsec = UTIME_OMIT;
-    times[1].tv_sec = seconds.count();
-    times[1].tv_nsec = ((since.count() % 1000000000) + 1000000000) % 1000000000;
+    times[1].tv_sec = static_cast<time_t>(seconds);
+    times[1].tv_nsec = rest < 0 ? rest + 1000000000 : rest;
+    if (times[1].tv_sec != seconds) {
+        e = code(errc::value_too_large);
+        return;
+    }
     report(::utimensat(AT_FDCWD, p.c_str(), times, 0), e);
 }
 void permissions(const path &p, perms m, perm_options options, error_code &e)
@@ -1112,7 +1111,9 @@ void __walker::__next(bool deep, bool out, error_code *to)
         w.leave();
     else if (deep && __pending)
         w.enter_entry(e);
-    __pending = true;
+    // (pop() is no increment [fs.rec.dir.itr.members])
+    if (!out)
+        __pending = true;
     if (!e && w.advance(e)) {
         if (to)
             to->clear();

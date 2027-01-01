@@ -564,10 +564,11 @@ struct steady_clock {
     static time_point now() noexcept;
 };
 using high_resolution_clock = steady_clock;
-// [time.clock.file]: the clock of <filesystem>'s times, which begins where the system's does
+// [time.clock.file]: the clock of <filesystem>'s times, which begins where the system's does.  (64 bits of
+// nanoseconds end in 2262, and a file's time need not)
 struct __file_clock {
-    using duration = nanoseconds;
-    using rep = long;
+    using rep = __int128;
+    using duration = chrono::duration<rep, nano>;
     using period = nano;
     using time_point = chrono::time_point<__file_clock>;
     static constexpr bool is_steady = false;
