@@ -522,7 +522,9 @@ static Expression name_like(Context &context, Location at, Expression pattern,
 
 /* [basic.def.odr]/4: `name`, in a lambda-expression's body, of a variable
    around it that is usable in constant expressions: an odr-use of it, known
-   once the body is made, captures it */
+   once the body is made, captures it.  One written in front of the
+   lambda-expression is a template argument's of an alias declared there, which
+   the body names: no name in the body */
 Expression Substitution::constant_named(Expression name)
 {
     auto lambda = context.active_lambda();
@@ -533,7 +535,9 @@ Expression Substitution::constant_named(Expression name)
     if (lambda && context.within.unevaluated == 0 &&
         variable.storage_duration() == StorageDuration::Automatic &&
         !Declaration(lambda->closure).index().precedes(name.named().index()) &&
-        name.named().scope().is_block())
+        name.named().scope().is_block() &&
+        !(variable.is_constexpr() &&
+          context.precedes(name.where(), lambda->introducer)))
         context.constant_names.append({.name = name});
     return name;
 }
