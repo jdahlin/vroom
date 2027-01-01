@@ -477,11 +477,12 @@ static constexpr auto file_token_kinds = [] {
     for (size_t k = lex::LexTokenLeftSquare; k < lex::LexTokenKindCount; k++)
         made[k] = FileTokenKind::Always;
     made[lex::LexTokenNumber] = FileTokenKind::Always;
-    for (size_t k : {lex::LexTokenHash, lex::LexTokenHashHash}) /* directives */
-        made[k] = FileTokenKind::Never;
-    for (size_t k : {lex::LexTokenLeftSquare, lex::LexTokenPeriod,
-                     lex::LexTokenArrow, lex::LexTokenLessEqual})
-        made[k] = FileTokenKind::Asked;
+    for (const int k :
+         {lex::LexTokenHash, lex::LexTokenHashHash}) /* directives */
+        made[static_cast<size_t>(k)] = FileTokenKind::Never;
+    for (const int k : {lex::LexTokenLeftSquare, lex::LexTokenPeriod,
+                        lex::LexTokenArrow, lex::LexTokenLessEqual})
+        made[static_cast<size_t>(k)] = FileTokenKind::Asked;
     return made;
 }();
 

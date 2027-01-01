@@ -6,7 +6,7 @@ All tests are run by one program, `vtest`, which is built together with vroom. R
 build/linux/src/vtest --tests -L fast -j 8
 ```
 
-This is the fast set, with 8 jobs. A change to one part needs only the tests of that part.
+This is the fast set, on 8 cores. Without `-j`, the tests use all cores. A change to one part needs only the tests of that part.
 
 ## Choose a suite
 

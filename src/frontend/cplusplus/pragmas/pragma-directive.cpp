@@ -545,6 +545,37 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
     }
 }
 
+/* [cpp.pragma] "STDC FP_CONTRACT ON|OFF|DEFAULT"; [impl.clang] "clang fp
+   contract(on|off|fast)" and Microsoft's "fp_contract(on|off)" */
+void Preprocessor::contraction_pragma_directive(const PreprocessingToken *t,
+                                                size_t count)
+{
+    using Contraction = SourceFiles::Contraction;
+    Optional<PreprocessingToken> value;
+    if (count > 2 && (spelled_as(files, t[0], "fp_contract") ||
+                      (spelled_as(files, t[0], "STDC") &&
+                       spelled_as(files, t[1], "FP_CONTRACT"))))
+        value = t[2];
+    else if (count > 4 && spelled_as(files, t[0], "clang") &&
+             spelled_as(files, t[1], "fp"))
+        for (size_t i = 2; i + 2 < count; i++)
+            if (spelled_as(files, t[i], "contract"))
+                value = t[i + 2];
+    if (!value)
+        return;
+    if (spelled_as(files, *value, "OFF") || spelled_as(files, *value, "off"))
+        files.contraction_pragma = Contraction::Off;
+    else if (spelled_as(files, *value, "ON") ||
+             spelled_as(files, *value, "on") ||
+             spelled_as(files, *value, "fast"))
+        files.contraction_pragma = Contraction::On;
+    else if (spelled_as(files, *value, "DEFAULT"))
+        files.contraction_pragma = Contraction::Default;
+    else
+        return;
+    files.contraction_pragmas++;
+}
+
 /* [impl.clang]: "float_control(push)" saves the state and
    "float_control(pop)" restores it; "float_control(precise, on, push)" saves
    it before the change; any other changes the environment */
@@ -727,8 +758,8 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
     if (gnu_pragma(t, count))
         return;
     /* what changes the floating-point environment a constant is evaluated
-       in; contract, reassociate and reciprocal (#pragma clang fp, STDC
-       FP_CONTRACT) change none of it */
+       in; reassociate and reciprocal (#pragma clang fp) change none of it, and
+       contraction has a state of its own */
     bool environment = spelled_as(files, t[0], "float_control") ||
                        spelled_as(files, t[0], "fenv_access") ||
                        (count > 1 && spelled_as(files, t[0], "STDC") &&
@@ -743,6 +774,7 @@ void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                           spelled_as(files, t[i], "eval_method");
     if (environment)
         floating_point_pragma_directive(t, count);
+    contraction_pragma_directive(t, count);
     layout_pragma_directive(t, count);
     if (count > 1 && spelled_as(files, t[0], "clang") &&
         spelled_as(files, t[1], "attribute") &&

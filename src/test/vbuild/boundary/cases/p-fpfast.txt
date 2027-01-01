@@ -20,7 +20,7 @@ struct VV {
 };
 inline int VV::v() { return 1; }
 //--- u.cpp
-// shared
+// missed
 #pragma clang fp reassociate(on) contract(fast)
 #include "a.h"
 int f() {

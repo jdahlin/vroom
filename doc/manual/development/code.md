@@ -30,6 +30,8 @@ An environment variable is invisible. When a build goes wrong, nobody sees that 
 v++ -fsyntax-only -fcxx-dump=help main.cpp
 ```
 
+`vtest --check environment` refuses a variable that the code or the build didn't read before.
+
 ## Numbers for anything about speed
 
 Measure before and after, and put both numbers in the pull request. A change that should be faster often isn't.

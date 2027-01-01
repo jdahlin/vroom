@@ -266,7 +266,7 @@ foreach(target x86_64 aarch64)
   endif()
   set(object ${OUT}/allocation-check-${target}.o)
   vcc_add_test(NAME allocation-check-failure-${target} COMMAND sh -c
-    [=[rm -f "$3"; VCC_TEST_ALLOCATION_CHECK=1 "$1" --target=$4 -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
+    [=[rm -f "$3"; "$1" --target=$4 -fvir-check-fails -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
     sh ${OUT}/vcc ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
@@ -359,6 +359,16 @@ if(NOT MSVC) # (the list's commands are sh, true, false and sleep)
       grep -q "^2 passed, 1 failed" log && grep -q "^left behind: ./sub/left-behind" log && test -d build/out && test ! -e build/out/tmp]=]
     sh ${OUT} ${OUT}/vtest-tests-leftovers ${SRC}/test/test-list/leftovers.list)
   vcc_test_properties(vtest-tests-leftovers PROPERTIES LABELS "x86;fast" TIMEOUT 60)
+  # a run's tests and suites share its cores: with two, a suite told -j 4 runs two cases at once and two tests overlap, and a
+  # test of eight PROCESSORS has both to itself; with one, neither pair meets
+  if(vtest_suite_files)
+    vcc_add_test(NAME vtest-tests-cores COMMAND sh -c
+      [=[rm -rf "$2" && mkdir -p "$2/build" && cd "$2" && PATH="$1:$PATH" && vtest --tests --list "$3" --out build/out -j 2;
+        rm -f build/one build/other; vtest --tests --list "$3" --out build/out -j 1]=]
+      sh ${OUT} ${OUT}/vtest-tests-cores ${SRC}/test/test-list/cores.list)
+    vcc_test_properties(vtest-tests-cores PROPERTIES LABELS "x86;fast" TIMEOUT 60 PASS_REGULAR_EXPRESSION
+      "\n4 passed, 0 failed.*the other held case never arrived.*\n2 passed, 2 failed")
+  endif()
 endif()
 set(BENCH "${SRC}/scripts")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
@@ -534,11 +544,17 @@ function(vtest_suite name labels)
   if(suite IN_LIST vtest_unavailable)
     return() # (not built into this host's vtest)
   endif()
-  vcc_add_test(NAME ${name} COMMAND ${OUT}/vtest ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
+  # (@cores@: the suite takes a core of the run's for each case, bin/vtest/cores.h)
+  vcc_add_test(NAME ${name} COMMAND ${OUT}/vtest ${ARGN} -j ${JOBS} --cores @cores@ --junit ${OUT}/vtest-out/${name}.junit.xml
            --record ${OUT}/test-results/${name}
            WORKING_DIRECTORY "${SRC}/..")
-  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 PROCESSORS ${JOBS})
-  if(suite STREQUAL "cxx-run" OR suite STREQUAL "stress" OR suite STREQUAL "libcxx")
+  vcc_test_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 COST 10)
+  if(suite MATCHES "^vir-equiv") # (gigabytes each: several at once took all of a CI machine's memory)
+    vcc_test_properties(${name} PROPERTIES RESOURCE_LOCK vir-equiv-memory)
+  endif()
+  if(suite STREQUAL "stress" OR suite STREQUAL "s1-acceptance") # (few cases, and long ones: first, or they are what is left at the end)
+    vcc_test_properties(${name} PROPERTIES COST 200)
+  elseif(suite STREQUAL "cxx-run" OR suite STREQUAL "libcxx")
     vcc_test_properties(${name} PROPERTIES COST 100)
   elseif(suite STREQUAL "x86-objects" OR suite STREQUAL "x86-intrinsics" OR suite STREQUAL "vcc" OR suite STREQUAL "cfi" OR suite STREQUAL "vir-run-check")
     vcc_test_properties(${name} PROPERTIES COST 50)
@@ -582,7 +598,7 @@ if(vtest_dep)
     endif()
   endforeach()
   # the source checks (vtest check): one process each, no Python
-  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
+  foreach(check std-headers type-names arenas arrays buffers bytes hash-tables hashes environment cxx-nullptr cxx-record-writers layering cxx-spec-anchors host-portability tsv-files)
     vcc_add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     vcc_test_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
@@ -614,7 +630,7 @@ if(vtest_dep)
   vcc_add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
   vcc_test_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
-  # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)
+  # CI's checks job: VIR's verifier after every pass, and the allocation check
   # the C suites, natively, no clang
   foreach(suite vcc gcc tcc inline alias) # (not on Windows: the C suites are not ported to its target yet)
     if(MSVC)
@@ -637,14 +653,14 @@ if(vtest_dep)
       break()
     endif()
     foreach(level 0 1 2 3)
-      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
+      vtest_suite(${suite}-verify-O${level} "checks;vtest" ${suite} -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
                   -d ${OUT}/vtest-out/${suite}-verify-O${level})
     endforeach()
   endforeach()
   # the Rust programs (their executables are ELF's), and what the front end refuses
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     foreach(level 0 1 2 3)
-      vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-passes=verify"
+      vtest_suite(rust-run-O${level} "checks;vtest;fast" rust-run -O ${level} --vflags "-fvir-verify -fvir-check -fvir-passes=verify"
                   -d ${OUT}/vtest-out/rust-run-O${level})
     endforeach()
     # ... with core's own sources (src/scripts/fetch-testsuites.sh rust-src): registered where they exist

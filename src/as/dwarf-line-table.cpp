@@ -440,10 +440,8 @@ void dwarf_line_program_finish(as::Context *a)
             return;
         }
     /* (COFF: MC's "dr" sections, 1-aligned) */
-    enum {
-        CoffDebug = obj::CoffScnInitData | obj::CoffScnRead |
-        obj::CoffScnDiscardable
-    };
+    constexpr int CoffDebug =
+        obj::CoffScnInitData | obj::CoffScnRead | obj::CoffScnDiscardable;
     int declared = coff && obj::elf_find_section(o, ".debug_line", 11, 0);
     uint32_t sec = 0;
     if (coff) {

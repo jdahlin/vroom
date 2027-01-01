@@ -146,6 +146,10 @@ class BackEnd final : public codegen::gen::LaneTables
     VectorRegisters vector_registers(Symbol function);
     uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     bool has_x86_feature(Symbol function, const char *name);
+    /* -ffp-contract is not off; the function's target has a fused
+       multiply-add */
+    bool contracts_products() const;
+    bool fuses_products(Symbol function);
     /* what the translation unit lacks to call this builtin; none: nothing */
     Optional<const char *>
     wasm_feature_missing(const frontend::WasmBuiltin &row) const;

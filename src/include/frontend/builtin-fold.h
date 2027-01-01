@@ -37,86 +37,86 @@
 #include <stdint.h>
 #include <string.h>
 
-enum VfoldOp {
-    VfoldNone,
+enum class VfoldOp : uint8_t {
+    None,
     /* the integer operations (vfold_integer, vfold_rotate) */
-    VfoldClz,
-    VfoldCtz,
-    VfoldFfs,
-    VfoldPopcount,
-    VfoldParity,
-    VfoldClrsb,
-    VfoldBswap,
-    VfoldBitreverse,
-    VfoldRotateLeft,
-    VfoldRotateRight,
-    VfoldAbsolute,
-    VfoldExpect,
+    Clz,
+    Ctz,
+    Ffs,
+    Popcount,
+    Parity,
+    Clrsb,
+    Bswap,
+    Bitreverse,
+    RotateLeft,
+    RotateRight,
+    Absolute,
+    Expect,
     /* the type-generic counts: clzg, ctzg, popcountg and C23's stdc_* */
-    VfoldClzGeneric,
-    VfoldCtzGeneric,
-    VfoldPopcountGeneric,
-    VfoldStdcRotateLeft,
-    VfoldStdcRotateRight,
-    VfoldStdcCountOnes,
-    VfoldStdcTrailingZeros,
+    ClzGeneric,
+    CtzGeneric,
+    PopcountGeneric,
+    StdcRotateLeft,
+    StdcRotateRight,
+    StdcCountOnes,
+    StdcTrailingZeros,
     /* the rest of C23's stdc_* and bitreverseg (C++ front end) */
-    VfoldStdcBits,
+    StdcBits,
     /* the byte swap of any integer width */
-    VfoldBswapGeneric,
+    BswapGeneric,
     /* clang's __builtin_align_up, _down and is_aligned (C++ front end) */
-    VfoldAlign,
+    Align,
     /* the queries about the argument or its type */
-    VfoldConstantP,
-    VfoldLockFree,
-    VfoldClassifyType,
-    VfoldObjectSize,
-    VfoldIdentity,
+    ConstantP,
+    LockFree,
+    ClassifyType,
+    ObjectSize,
+    Identity,
     /* the floating operations */
-    VfoldFabs,
-    VfoldCopysign,
-    VfoldFmin,
-    VfoldFmax,
-    VfoldFminimumNum,
-    VfoldFmaximumNum,
-    VfoldIsnan,
-    VfoldIsinf,
-    VfoldIsinfSign,
-    VfoldIsfinite,
-    VfoldIsnormal,
-    VfoldSignbit,
-    VfoldFpclassify,
-    VfoldIsfpclass,
-    VfoldIszero,
-    VfoldIssubnormal,
-    VfoldIssignaling,
-    VfoldIsgreater,
-    VfoldIsgreaterequal,
-    VfoldIsless,
-    VfoldIslessequal,
-    VfoldIslessgreater,
-    VfoldIsunordered,
-    VfoldHugeVal,
-    VfoldNan,
-    VfoldFp16Arithmetic,
+    Fabs,
+    Copysign,
+    Fmin,
+    Fmax,
+    FminimumNum,
+    FmaximumNum,
+    Isnan,
+    Isinf,
+    IsinfSign,
+    Isfinite,
+    Isnormal,
+    Signbit,
+    Fpclassify,
+    Isfpclass,
+    Iszero,
+    Issubnormal,
+    Issignaling,
+    Isgreater,
+    Isgreaterequal,
+    Isless,
+    Islessequal,
+    Islessgreater,
+    Isunordered,
+    HugeVal,
+    Nan,
+    Fp16Arithmetic,
     /* the string and memory functions on constant arrays */
-    VfoldStrlen,
-    VfoldStrcmp,
-    VfoldStrncmp,
-    VfoldMemcmp,
-    VfoldMemchr,
-    VfoldWcslen,
-    VfoldWmemcmp,
-    VfoldWmemchr,
-    VfoldWcscmp,
-    VfoldWcsncmp,
-    VfoldStrchr,
-    VfoldWcschr,
+    Strlen,
+    Strcmp,
+    Strncmp,
+    Memcmp,
+    Memchr,
+    Wcslen,
+    Wmemcmp,
+    Wmemchr,
+    Wcscmp,
+    Wcsncmp,
+    Strchr,
+    Wcschr,
     /* the overflow checks and the add-with-carry */
-    VfoldOverflow,
-    VfoldAddCarry,
+    Overflow,
+    AddCarry,
     /* clang's __builtin_assume: no value, the argument not evaluated */
-    VfoldAssume,
+    Assume,
 };
 
 /* the languages that evaluate a row (VFOLD_NEITHER: a builtin that is
@@ -129,7 +129,7 @@ enum VfoldOp {
 
 struct VfoldRow {
     const char *name;
-    uint8_t op;
+    VfoldOp op;
     uint8_t languages;
 };
 
@@ -144,331 +144,407 @@ struct VfoldRow {
  */
 inline constexpr auto vfold_spelling_rows = std::to_array<VfoldRow>({
     /* the integer operations on more spellings than integer-builtins.h has */
-    {.name = "__builtin_ffs", .op = VfoldFfs, .languages = VFOLD_BOTH},
-    {.name = "__builtin_ffsl", .op = VfoldFfs, .languages = VFOLD_BOTH},
-    {.name = "__builtin_ffsll", .op = VfoldFfs, .languages = VFOLD_BOTH},
-    {.name = "__builtin_abs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
-    {.name = "__builtin_labs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
-    {.name = "__builtin_llabs", .op = VfoldAbsolute, .languages = VFOLD_BOTH},
-    {.name = "__builtin_eh_return_data_regno",
-     .op = VfoldExpect,
+    {.name = "__builtin_ffs", .op = VfoldOp::Ffs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_ffsl", .op = VfoldOp::Ffs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_ffsll", .op = VfoldOp::Ffs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_abs", .op = VfoldOp::Absolute, .languages = VFOLD_BOTH},
+    {.name = "__builtin_labs",
+     .op = VfoldOp::Absolute,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_expect", .op = VfoldExpect, .languages = VFOLD_BOTH},
+    {.name = "__builtin_llabs",
+     .op = VfoldOp::Absolute,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_eh_return_data_regno",
+     .op = VfoldOp::Expect,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_expect",
+     .op = VfoldOp::Expect,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_expect_with_probability",
-     .op = VfoldExpect,
+     .op = VfoldOp::Expect,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_bswapg",
-     .op = VfoldBswapGeneric,
+     .op = VfoldOp::BswapGeneric,
      .languages = VFOLD_CXX},
-    {.name = "__builtin_launder", .op = VfoldIdentity, .languages = VFOLD_CXX},
-    {.name = "__builtin_align_up", .op = VfoldAlign, .languages = VFOLD_CXX},
-    {.name = "__builtin_align_down", .op = VfoldAlign, .languages = VFOLD_CXX},
-    {.name = "__builtin_is_aligned", .op = VfoldAlign, .languages = VFOLD_CXX},
+    {.name = "__builtin_launder",
+     .op = VfoldOp::Identity,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_align_up",
+     .op = VfoldOp::Align,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_align_down",
+     .op = VfoldOp::Align,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_is_aligned",
+     .op = VfoldOp::Align,
+     .languages = VFOLD_CXX},
 
     /* no value: the C front end has no constant expression it could be part of,
        which clang's __has_constexpr_builtin does not tell apart */
-    {.name = "__builtin_assume", .op = VfoldAssume, .languages = VFOLD_CXX},
+    {.name = "__builtin_assume", .op = VfoldOp::Assume, .languages = VFOLD_CXX},
 
     /* the type-generic counts */
-    {.name = "__builtin_clzg", .op = VfoldClzGeneric, .languages = VFOLD_BOTH},
-    {.name = "__builtin_ctzg", .op = VfoldCtzGeneric, .languages = VFOLD_BOTH},
+    {.name = "__builtin_clzg",
+     .op = VfoldOp::ClzGeneric,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_ctzg",
+     .op = VfoldOp::CtzGeneric,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_popcountg",
-     .op = VfoldPopcountGeneric,
+     .op = VfoldOp::PopcountGeneric,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_stdc_count_ones",
-     .op = VfoldStdcCountOnes,
+     .op = VfoldOp::StdcCountOnes,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_stdc_trailing_zeros",
-     .op = VfoldStdcTrailingZeros,
+     .op = VfoldOp::StdcTrailingZeros,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_stdc_rotate_left",
-     .op = VfoldStdcRotateLeft,
+     .op = VfoldOp::StdcRotateLeft,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_stdc_rotate_right",
-     .op = VfoldStdcRotateRight,
+     .op = VfoldOp::StdcRotateRight,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_stdc_leading_zeros",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_leading_ones",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_trailing_ones",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_first_leading_zero",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_first_leading_one",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_first_trailing_zero",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_first_trailing_one",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_count_zeros",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_bit_width",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_has_single_bit",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_bit_ceil",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_stdc_bit_floor",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
     {.name = "__builtin_bitreverseg",
-     .op = VfoldStdcBits,
+     .op = VfoldOp::StdcBits,
      .languages = VFOLD_CXX},
 
     /* AArch64's spellings of integer operations (target-builtins.h maps them
        to the C front end's nodes of the same operation) */
-    {.name = "__builtin_arm_clz", .op = VfoldClz, .languages = VFOLD_BOTH},
-    {.name = "__builtin_arm_clz64", .op = VfoldClz, .languages = VFOLD_BOTH},
-    {.name = "__builtin_arm_cls", .op = VfoldClrsb, .languages = VFOLD_BOTH},
-    {.name = "__builtin_arm_cls64", .op = VfoldClrsb, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_clz", .op = VfoldOp::Clz, .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_clz64",
+     .op = VfoldOp::Clz,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_cls",
+     .op = VfoldOp::Clrsb,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_arm_cls64",
+     .op = VfoldOp::Clrsb,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_arm_rbit",
-     .op = VfoldBitreverse,
+     .op = VfoldOp::Bitreverse,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_arm_rbit64",
-     .op = VfoldBitreverse,
+     .op = VfoldOp::Bitreverse,
      .languages = VFOLD_BOTH},
 
     /* queries */
     {.name = "__builtin_constant_p",
-     .op = VfoldConstantP,
+     .op = VfoldOp::ConstantP,
      .languages = VFOLD_BOTH},
     {.name = "__atomic_always_lock_free",
-     .op = VfoldLockFree,
+     .op = VfoldOp::LockFree,
      .languages = VFOLD_BOTH},
     {.name = "__atomic_is_lock_free",
-     .op = VfoldLockFree,
+     .op = VfoldOp::LockFree,
      .languages = VFOLD_BOTH},
     {.name = "__c11_atomic_is_lock_free",
-     .op = VfoldLockFree,
+     .op = VfoldOp::LockFree,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_classify_type",
-     .op = VfoldClassifyType,
+     .op = VfoldOp::ClassifyType,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_object_size",
-     .op = VfoldObjectSize,
+     .op = VfoldOp::ObjectSize,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_dynamic_object_size",
-     .op = VfoldObjectSize,
+     .op = VfoldOp::ObjectSize,
      .languages = VFOLD_BOTH},
 
     /* floating values: the sign operations, the constants, the classes and
        the comparisons of <math.h>; infl and nanl fold as an operand. */
-    {.name = "__builtin_fabs", .op = VfoldFabs, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fabsf", .op = VfoldFabs, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fabsl", .op = VfoldFabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fabs", .op = VfoldOp::Fabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fabsf", .op = VfoldOp::Fabs, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fabsl", .op = VfoldOp::Fabs, .languages = VFOLD_BOTH},
     {.name = "__builtin_copysign",
-     .op = VfoldCopysign,
+     .op = VfoldOp::Copysign,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_copysignf",
-     .op = VfoldCopysign,
+     .op = VfoldOp::Copysign,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_copysignl",
-     .op = VfoldCopysign,
+     .op = VfoldOp::Copysign,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmin", .op = VfoldFmin, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fminf", .op = VfoldFmin, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fminl", .op = VfoldFmin, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmax", .op = VfoldFmax, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmaxf", .op = VfoldFmax, .languages = VFOLD_BOTH},
-    {.name = "__builtin_fmaxl", .op = VfoldFmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmin", .op = VfoldOp::Fmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminf", .op = VfoldOp::Fmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fminl", .op = VfoldOp::Fmin, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmax", .op = VfoldOp::Fmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxf", .op = VfoldOp::Fmax, .languages = VFOLD_BOTH},
+    {.name = "__builtin_fmaxl", .op = VfoldOp::Fmax, .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_num",
-     .op = VfoldFminimumNum,
+     .op = VfoldOp::FminimumNum,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numf",
-     .op = VfoldFminimumNum,
+     .op = VfoldOp::FminimumNum,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_fminimum_numl",
-     .op = VfoldFminimumNum,
+     .op = VfoldOp::FminimumNum,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_num",
-     .op = VfoldFmaximumNum,
+     .op = VfoldOp::FmaximumNum,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numf",
-     .op = VfoldFmaximumNum,
+     .op = VfoldOp::FmaximumNum,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_fmaximum_numl",
-     .op = VfoldFmaximumNum,
+     .op = VfoldOp::FmaximumNum,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_huge_val", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_huge_val",
+     .op = VfoldOp::HugeVal,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_valf",
-     .op = VfoldHugeVal,
+     .op = VfoldOp::HugeVal,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_huge_vall",
-     .op = VfoldHugeVal,
+     .op = VfoldOp::HugeVal,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_inf", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
-    {.name = "__builtin_inff", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
-    {.name = "__builtin_infl", .op = VfoldHugeVal, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nan", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nanf", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nanl", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nans", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nansf", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_nansl", .op = VfoldNan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_isnan", .op = VfoldIsnan, .languages = VFOLD_BOTH},
-    {.name = "__builtin_isinf", .op = VfoldIsinf, .languages = VFOLD_BOTH},
+    {.name = "__builtin_inf", .op = VfoldOp::HugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_inff", .op = VfoldOp::HugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_infl", .op = VfoldOp::HugeVal, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nan", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nanf", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nanl", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nans", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nansf", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_nansl", .op = VfoldOp::Nan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isnan", .op = VfoldOp::Isnan, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isinf", .op = VfoldOp::Isinf, .languages = VFOLD_BOTH},
     {.name = "__builtin_isinf_sign",
-     .op = VfoldIsinfSign,
+     .op = VfoldOp::IsinfSign,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isfinite",
-     .op = VfoldIsfinite,
+     .op = VfoldOp::Isfinite,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isnormal",
-     .op = VfoldIsnormal,
+     .op = VfoldOp::Isnormal,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_signbit", .op = VfoldSignbit, .languages = VFOLD_BOTH},
-    {.name = "__builtin_signbitf", .op = VfoldSignbit, .languages = VFOLD_BOTH},
-    {.name = "__builtin_signbitl", .op = VfoldSignbit, .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbit",
+     .op = VfoldOp::Signbit,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbitf",
+     .op = VfoldOp::Signbit,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_signbitl",
+     .op = VfoldOp::Signbit,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_fpclassify",
-     .op = VfoldFpclassify,
+     .op = VfoldOp::Fpclassify,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isfpclass",
-     .op = VfoldIsfpclass,
+     .op = VfoldOp::Isfpclass,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_iszero", .op = VfoldIszero, .languages = VFOLD_BOTH},
+    {.name = "__builtin_iszero",
+     .op = VfoldOp::Iszero,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_issubnormal",
-     .op = VfoldIssubnormal,
+     .op = VfoldOp::Issubnormal,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_issignaling",
-     .op = VfoldIssignaling,
+     .op = VfoldOp::Issignaling,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isgreater",
-     .op = VfoldIsgreater,
+     .op = VfoldOp::Isgreater,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isgreaterequal",
-     .op = VfoldIsgreaterequal,
+     .op = VfoldOp::Isgreaterequal,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_isless", .op = VfoldIsless, .languages = VFOLD_BOTH},
+    {.name = "__builtin_isless",
+     .op = VfoldOp::Isless,
+     .languages = VFOLD_BOTH},
     {.name = "__builtin_islessequal",
-     .op = VfoldIslessequal,
+     .op = VfoldOp::Islessequal,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_islessgreater",
-     .op = VfoldIslessgreater,
+     .op = VfoldOp::Islessgreater,
      .languages = VFOLD_BOTH},
     {.name = "__builtin_isunordered",
-     .op = VfoldIsunordered,
+     .op = VfoldOp::Isunordered,
      .languages = VFOLD_BOTH},
     /* AArch64's scalar half-precision add and subtract fold as the + and - they
        lower to; the C++ front end does not yet (a _Float16 operation) */
     {.name = "__builtin_neon_vaddh_f16",
-     .op = VfoldFp16Arithmetic,
+     .op = VfoldOp::Fp16Arithmetic,
      .languages = VFOLD_C},
     {.name = "__builtin_neon_vsubh_f16",
-     .op = VfoldFp16Arithmetic,
+     .op = VfoldOp::Fp16Arithmetic,
      .languages = VFOLD_C},
 
     /* the string and memory functions on arrays of constants */
-    {.name = "__builtin_strlen", .op = VfoldStrlen, .languages = VFOLD_BOTH},
-    {.name = "__builtin_strcmp", .op = VfoldStrcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_strncmp", .op = VfoldStrncmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_memcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_memchr", .op = VfoldMemchr, .languages = VFOLD_BOTH},
-    {.name = "__builtin_char_memchr",
-     .op = VfoldMemchr,
+    {.name = "__builtin_strlen",
+     .op = VfoldOp::Strlen,
      .languages = VFOLD_BOTH},
-    {.name = "__builtin_wcslen", .op = VfoldWcslen, .languages = VFOLD_BOTH},
-    {.name = "__builtin_wmemcmp", .op = VfoldWmemcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_wmemchr", .op = VfoldWmemchr, .languages = VFOLD_BOTH},
-    {.name = "__builtin_bcmp", .op = VfoldMemcmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_wcscmp", .op = VfoldWcscmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_wcsncmp", .op = VfoldWcsncmp, .languages = VFOLD_BOTH},
-    {.name = "__builtin_strchr", .op = VfoldStrchr, .languages = VFOLD_BOTH},
-    {.name = "__builtin_wcschr", .op = VfoldWcschr, .languages = VFOLD_BOTH},
+    {.name = "__builtin_strcmp",
+     .op = VfoldOp::Strcmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_strncmp",
+     .op = VfoldOp::Strncmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_memcmp",
+     .op = VfoldOp::Memcmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_memchr",
+     .op = VfoldOp::Memchr,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_char_memchr",
+     .op = VfoldOp::Memchr,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcslen",
+     .op = VfoldOp::Wcslen,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemcmp",
+     .op = VfoldOp::Wmemcmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wmemchr",
+     .op = VfoldOp::Wmemchr,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_bcmp", .op = VfoldOp::Memcmp, .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcscmp",
+     .op = VfoldOp::Wcscmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcsncmp",
+     .op = VfoldOp::Wcsncmp,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_strchr",
+     .op = VfoldOp::Strchr,
+     .languages = VFOLD_BOTH},
+    {.name = "__builtin_wcschr",
+     .op = VfoldOp::Wcschr,
+     .languages = VFOLD_BOTH},
 
     /* the overflow checks (they write the object the third argument points to) */
     {.name = "__builtin_add_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_sub_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_mul_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_sadd_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_saddl_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_saddll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_uadd_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_uaddl_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_uaddll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_ssub_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_ssubl_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_ssubll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_usub_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_usubl_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_usubll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_smul_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_smull_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_smulll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_umul_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_umull_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
     {.name = "__builtin_umulll_overflow",
-     .op = VfoldOverflow,
+     .op = VfoldOp::Overflow,
      .languages = VFOLD_CXX},
 
     /* clang's add and subtract with carry (they write the object the last
        argument points to) */
-    {.name = "__builtin_addcb", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_addcs", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_addc", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_addcl", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_addcll", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_subcb", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_subcs", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_subc", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_subcl", .op = VfoldAddCarry, .languages = VFOLD_CXX},
-    {.name = "__builtin_subcll", .op = VfoldAddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addcb",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_addcs",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_addc", .op = VfoldOp::AddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_addcl",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_addcll",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_subcb",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_subcs",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_subc", .op = VfoldOp::AddCarry, .languages = VFOLD_CXX},
+    {.name = "__builtin_subcl",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
+    {.name = "__builtin_subcll",
+     .op = VfoldOp::AddCarry,
+     .languages = VFOLD_CXX},
 
     /* x86's add with carry writes through its last argument: no front end
        evaluates it (clang says it does) */
     {.name = "__builtin_ia32_addcarryx_u64",
-     .op = VfoldAddCarry,
+     .op = VfoldOp::AddCarry,
      .languages = VFOLD_NEITHER},
 });
 
@@ -479,25 +555,25 @@ constexpr VfoldOp integer_fold_operation(IntegerFold fold)
 {
     switch (fold) {
     case IntegerFold::Clz:
-        return VfoldClz;
+        return VfoldOp::Clz;
     case IntegerFold::Ctz:
-        return VfoldCtz;
+        return VfoldOp::Ctz;
     case IntegerFold::Popcount:
-        return VfoldPopcount;
+        return VfoldOp::Popcount;
     case IntegerFold::Parity:
-        return VfoldParity;
+        return VfoldOp::Parity;
     case IntegerFold::Clrsb:
-        return VfoldClrsb;
+        return VfoldOp::Clrsb;
     case IntegerFold::Bswap:
-        return VfoldBswap;
+        return VfoldOp::Bswap;
     case IntegerFold::Bitreverse:
-        return VfoldBitreverse;
+        return VfoldOp::Bitreverse;
     case IntegerFold::RotateLeft:
-        return VfoldRotateLeft;
+        return VfoldOp::RotateLeft;
     case IntegerFold::RotateRight:
-        return VfoldRotateRight;
+        return VfoldOp::RotateRight;
     }
-    return VfoldNone;
+    return VfoldOp::None;
 }
 
 constexpr std::array<VfoldRow, integer_builtins.size()> integer_fold_rows()
@@ -506,8 +582,7 @@ constexpr std::array<VfoldRow, integer_builtins.size()> integer_fold_rows()
 
     for (size_t i = 0; i < rows.size(); i++)
         rows[i] = {.name = integer_builtins[i].name,
-                   .op = static_cast<uint8_t>(
-                       integer_fold_operation(integer_builtins[i].fold)),
+                   .op = integer_fold_operation(integer_builtins[i].fold),
                    .languages = VFOLD_BOTH};
     return rows;
 }
@@ -604,39 +679,39 @@ namespace frontend
 /*
  * The classification op of value, a value of format.  False when op is none.
  */
-inline bool fold_float_class(int op, common::FloatFormat format,
+inline bool fold_float_class(VfoldOp op, common::FloatFormat format,
                              common::UInt128 value, int *result)
 {
     const uint32_t is = common::float_class(format, value);
     uint32_t wanted = 0;
 
     switch (op) {
-    case VfoldIsnan:
+    case VfoldOp::Isnan:
         wanted = common::FloatClassNan;
         break;
-    case VfoldIsinf:
+    case VfoldOp::Isinf:
         wanted = common::FloatClassInfinity;
         break;
-    case VfoldIsinfSign:
+    case VfoldOp::IsinfSign:
         *result = (is == common::FloatClassPositiveInfinity) -
                   (is == common::FloatClassNegativeInfinity);
         return true;
-    case VfoldIsfinite:
+    case VfoldOp::Isfinite:
         wanted = common::FloatClassFinite;
         break;
-    case VfoldIsnormal:
+    case VfoldOp::Isnormal:
         wanted = common::FloatClassNormal;
         break;
-    case VfoldIssubnormal:
+    case VfoldOp::Issubnormal:
         wanted = common::FloatClassSubnormal;
         break;
-    case VfoldIszero:
+    case VfoldOp::Iszero:
         wanted = common::FloatClassZero;
         break;
-    case VfoldIssignaling:
+    case VfoldOp::Issignaling:
         wanted = common::FloatClassSignalingNan;
         break;
-    case VfoldSignbit: /* (a NaN's too, which its class does not say) */
+    case VfoldOp::Signbit: /* (a NaN's too, which its class does not say) */
         *result = static_cast<int>(value >> 127);
         return true;
     default:
@@ -647,29 +722,29 @@ inline bool fold_float_class(int op, common::FloatFormat format,
 }
 
 /* the comparison op of two values of one format; false when op is none */
-inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
+inline bool fold_float_compare(VfoldOp op, common::UInt128 a, common::UInt128 b,
                                int *result)
 {
     /* (-1, 0, 1; 2 unordered) */
     const int order = common::softfloat_compare(a, b);
 
     switch (op) {
-    case VfoldIsgreater:
+    case VfoldOp::Isgreater:
         *result = order == 1;
         return true;
-    case VfoldIsgreaterequal:
+    case VfoldOp::Isgreaterequal:
         *result = order == 1 || order == 0;
         return true;
-    case VfoldIsless:
+    case VfoldOp::Isless:
         *result = order == -1;
         return true;
-    case VfoldIslessequal:
+    case VfoldOp::Islessequal:
         *result = order == -1 || order == 0;
         return true;
-    case VfoldIslessgreater:
+    case VfoldOp::Islessgreater:
         *result = order == -1 || order == 1;
         return true;
-    case VfoldIsunordered:
+    case VfoldOp::Isunordered:
         *result = order == 2;
         return true;
     default:
@@ -680,13 +755,14 @@ inline bool fold_float_compare(int op, common::UInt128 a, common::UInt128 b,
 /* fmin, fmax and the *_num forms, as llvm's minnum, maxnum, minimumnum and
    maximumnum: the *_num ones ignore a signaling NaN as any other, the others
    give it quieted; -0 is below +0 */
-inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
+inline common::UInt128 fold_float_extremum(VfoldOp op, common::UInt128 a,
                                            common::UInt128 b)
 {
     const common::UInt128 sign = common::UInt128{1} << 127;
     const common::UInt128 quiet = common::UInt128{1} << 111;
-    const bool maximum = op == VfoldFmax || op == VfoldFmaximumNum;
-    const bool numbers = op == VfoldFminimumNum || op == VfoldFmaximumNum;
+    const bool maximum = op == VfoldOp::Fmax || op == VfoldOp::FmaximumNum;
+    const bool numbers =
+        op == VfoldOp::FminimumNum || op == VfoldOp::FmaximumNum;
     const bool a_nan = common::softfloat_is_nan(a);
     const bool b_nan = common::softfloat_is_nan(b);
 
@@ -712,33 +788,33 @@ inline common::UInt128 fold_float_extremum(int op, common::UInt128 a,
  * call's type; for absolute it is the magnitude of the width-bit value read
  * as signed.
  */
-inline int vfold_integer(int op, common::UInt128 value, unsigned width,
+inline int vfold_integer(VfoldOp op, common::UInt128 value, unsigned width,
                          common::UInt128 *result)
 {
     common::UInt128 bits = vfold_mask(value, width), r = 0;
 
     switch (op) {
-    case VfoldClz:
+    case VfoldOp::Clz:
         if (!bits)
             return 0;
         r = vfold_leading_zeros(bits, width);
         break;
-    case VfoldCtz:
+    case VfoldOp::Ctz:
         if (!bits)
             return 0;
         r = vfold_trailing_zeros(bits);
         break;
-    case VfoldFfs:
+    case VfoldOp::Ffs:
         if (bits)
             r = vfold_trailing_zeros(bits) + 1;
         break;
-    case VfoldPopcount:
+    case VfoldOp::Popcount:
         r = vfold_count_ones(bits);
         break;
-    case VfoldParity:
+    case VfoldOp::Parity:
         r = vfold_count_ones(bits) & 1;
         break;
-    case VfoldClrsb: {
+    case VfoldOp::Clrsb: {
         /* the redundant sign bits: the leading bits equal to the sign bit,
            less that bit */
         common::UInt128 s = bits;
@@ -748,15 +824,15 @@ inline int vfold_integer(int op, common::UInt128 value, unsigned width,
         r = vfold_leading_zeros(s, width) - 1;
         break;
     }
-    case VfoldBswap:
+    case VfoldOp::Bswap:
         for (unsigned i = 0; i < width / 8; i++)
             r = (r << 8) | ((bits >> (8 * i)) & 0xff);
         break;
-    case VfoldBitreverse:
+    case VfoldOp::Bitreverse:
         for (unsigned i = 0; i < width; i++)
             r = (r << 1) | ((bits >> i) & 1);
         break;
-    case VfoldAbsolute: {
+    case VfoldOp::Absolute: {
         auto s = static_cast<common::Int128>(bits);
 
         if ((bits >> (width - 1)) & 1 && width < 128)
@@ -805,11 +881,8 @@ inline common::UInt128 vfold_rotate_by(common::UInt128 bits, unsigned width,
 
 /* ---- clang's __builtin_align_up, _down and is_aligned (vfold_align) ---- */
 
-enum VfoldAlignKind {
-    VfoldAlignUp,
-    VfoldAlignDown,
-    VfoldAlignIsAligned,
-};
+inline constexpr int VfoldAlignUp = 0, VfoldAlignDown = 1,
+                     VfoldAlignIsAligned = 2;
 
 /*
  * The align operation kind of an integer: modulo its width-bit type,

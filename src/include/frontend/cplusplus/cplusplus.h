@@ -229,6 +229,11 @@ struct ImplementationDefinedBehavior {
     /* [basic.fundamental]/8: wchar_t's width and signedness */
     uint8_t wchar_t_width = 32;
     bool wchar_t_is_signed = false;
+    /* -frounding-math, -ffp-exception-behavior: the program sets the rounding
+       mode or reads the exceptions, so what rounds is computed when it runs */
+    bool floating_environment_read = false;
+    /* -fstrict-flex-arrays=N: which last arrays may have more elements */
+    uint8_t strict_flexible_arrays = 0;
     /* [ext:gnu_vector_size] a vector is aligned to its whole size (x86-64,
        WebAssembly); else to at most 16 bytes (arm64) */
     bool vector_alignment_uncapped = false;
@@ -1153,6 +1158,11 @@ class SourceFiles
     FloatingRoundingMode floating_point_pragma = FloatingRoundingMode::Default;
     /* one ran: it may be off again, after float_control(pop) */
     bool floating_point_pragma_seen = false;
+    /* whether a * b + c may round once: #pragma STDC FP_CONTRACT, clang fp
+       contract, and how many ran (one in a block ends with it) */
+    enum class Contraction : uint8_t { Default, Off, On };
+    Contraction contraction_pragma = Contraction::Default;
+    uint32_t contraction_pragmas = 0;
     /* what float_control(push) saved */
     OwnedArray<FloatingRoundingMode> floating_point_pragma_stack;
     /* the pragmas in effect here that change the layout of classes.  The
@@ -1375,6 +1385,8 @@ struct Preprocessor {
 
     /* ---- [cpp.pragma] */
     bool string_contents(const PreprocessingToken &token, OwnedBuffer &out);
+    void contraction_pragma_directive(const PreprocessingToken *tokens,
+                                      size_t count);
     void floating_point_pragma_directive(const PreprocessingToken *tokens,
                                          size_t count);
     void layout_pragma_directive(const PreprocessingToken *tokens,

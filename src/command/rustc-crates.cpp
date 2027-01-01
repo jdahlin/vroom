@@ -162,7 +162,7 @@ void Finder::object_add(std::string_view path)
     const std::optional<std::string_view> file =
         files.read(path, reading, unsaid);
     if (file && common::archive_format_detect(file->data(), file->size()) ==
-                    common::VarchiveFormatRegular)
+                    common::ArchiveFormat::Regular)
         objects.push_back(storage.text_copy(path));
 }
 

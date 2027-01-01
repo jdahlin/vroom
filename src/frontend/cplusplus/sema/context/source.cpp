@@ -212,9 +212,21 @@ SourceLocation SourceReader::invocation_end(Location at) const
 
 SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 {
-    if (!tokens.files.floating_point_pragma_seen)
-        return SourceFiles::FloatingRoundingMode::Default;
-    return tokens.floating_pragma_at(at.token);
+    using Mode = SourceFiles::FloatingRoundingMode;
+    Mode mode = Mode::Default;
+    if (tokens.files.floating_point_pragma_seen)
+        mode = tokens.floating_pragma_at(at.token);
+    if (mode == Mode::Default &&
+        tokens.files.behavior.floating_environment_read)
+        return Mode::Unknown;
+    return mode;
+}
+
+SourceFiles::Contraction SourceReader::contraction_at(Location at) const
+{
+    if (!tokens.files.contraction_pragmas)
+        return SourceFiles::Contraction::Default;
+    return tokens.contraction_at(at.token);
 }
 
 SourcePosition SourceReader::position(Location at) const
@@ -1311,6 +1323,11 @@ bool SourceReader::has_narrow_pointers() const
 bool SourceReader::microsoft_layout() const
 {
     return tokens.files.behavior.microsoft_abi;
+}
+
+uint8_t SourceReader::strict_flexible_arrays() const
+{
+    return tokens.files.behavior.strict_flexible_arrays;
 }
 
 bool SourceReader::microsoft_bit_fields() const

@@ -20,7 +20,7 @@ struct VV {
 };
 inline int VV::v() { return 1; }
 //--- u.cpp
-// shared
+// missed
 #pragma STDC FP_CONTRACT OFF
 #include "a.h"
 int f() {

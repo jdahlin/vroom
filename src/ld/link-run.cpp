@@ -568,6 +568,8 @@ static int passes_run(ld::Context *ctx)
     ld::build_id_write(ctx);
     ld::phase_time_report(ctx, "build id");
     int rc = ld::output_file_write(ctx);
+    if (!rc && ctx->options.map && *ctx->options.map)
+        rc = ld::link_map_write(ctx);
     ld::phase_time_report(ctx, "write");
     if (ctx->timing.enabled)
         fprintf(ctx->diagnostics.error_stream,

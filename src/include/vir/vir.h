@@ -360,7 +360,7 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 }
 
 /* ---- 7.2: instruction flags ---- */
-enum {
+inline constexpr int
     VirInsnFlagNsw = 1,
     VirInsnFlagNuw = 2,      /* add sub mul shl neg */
     VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
@@ -379,8 +379,7 @@ enum {
         2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
     /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:
        b where a bit is set, else a */
-    VirInsnFlagDotMaskBlendPs = 4,
-    VirInsnFlagDotMaskBlendD = 8,
+    VirInsnFlagDotMaskBlendPs = 4, VirInsnFlagDotMaskBlendD = 8,
     VirInsnFlagDotPermi2pd = 16,
     VirInsnFlagDotPermi2d = 32, /* ... of dwords, a the indices */
     VirInsnFlagDotBlendPd = 64, /* vblendvpd: _BLEND of qwords */
@@ -389,46 +388,38 @@ enum {
     VirInsnFlagDotTernary = 128,
     /* x86dot of DotMaskBlendD, DotPermi2d, DotCompress or DotExpand: the lanes
        are of 1, 2 or 8 bytes, not 4 */
-    VirInsnFlagDotBytes = 1 << 8,
-    VirInsnFlagDotWords = 2 << 8,
-    VirInsnFlagDotQwords = 3 << 8,
-    VirInsnFlagDotLanes = 3 << 8,
+    VirInsnFlagDotBytes = 1 << 8, VirInsnFlagDotWords = 2 << 8,
+    VirInsnFlagDotQwords = 3 << 8, VirInsnFlagDotLanes = 3 << 8,
     /* x86dot: a with b's lanes that the mask c names side by side at its foot
        (vpcompress), or with b's first lanes where c names them (vpexpand) */
-    VirInsnFlagDotCompress = 1 << 10,
-    VirInsnFlagDotExpand = 1 << 11,
+    VirInsnFlagDotCompress = 1 << 10, VirInsnFlagDotExpand = 1 << 11,
     /* ... with _FMA, whose lanes bits 8-9 say (doubles: _QWORDS): the product, the addend negated */
     VirInsnFlagDotFmaNegativeProduct = 1 << 10,
     VirInsnFlagDotFmaNegativeAddend = 1 << 11,
     /* x86gather, x86gathermask: the scale's log2 in the low two bits; lanes of 8 bytes, not 4; the instruction
        of floats */
-    VirInsnFlagGatherScale = 3,
-    VirInsnFlagGatherQwords = 4,
+    VirInsnFlagGatherScale = 3, VirInsnFlagGatherQwords = 4,
     VirInsnFlagGatherFloats = 8,
     /* param: the caller extended a scalar of 1 or 2 bytes to 32 bits, with its sign under Ms;
        ret: the caller reads no more than the low 1 or 2 bytes of the one value */
-    VirInsnFlagNarrowByte = 1,
-    VirInsnFlagNarrowHalf = 2,
+    VirInsnFlagNarrowByte = 1, VirInsnFlagNarrowHalf = 2,
     /* param: a pointer that is not null (a reference); bits 4-7: the log2 of its alignment */
     VirInsnFlagNonnull = 0x100,
     /* i2p: based on the exposed set, also when the integer is a pointer's address (SPEC-vir 6.7) */
     VirInsnFlagExposed = 1,
     /* aload, astore: atomic, and no order between it and other accesses is asked for; astore: what
        was written before it is seen by who reads it, and no more (neither: sequentially consistent) */
-    VirInsnFlagRelaxed = 4,
-    VirInsnFlagRelease = 8,
+    VirInsnFlagRelaxed = 4, VirInsnFlagRelease = 8,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCopyVolatile =
         0x1000, /* memcpy: both sides volatile, whose bit 8 is an alignment's */
-    VirInsnFlagCallNoreturn = 1,
-    VirInsnFlagCallPure = 2,
+    VirInsnFlagCallNoreturn = 1, VirInsnFlagCallPure = 2,
     VirInsnFlagCallConst = 4,
     VirInsnFlagCallMusttail = 8, /* lowered as a jump out of the function */
     /* a new-expression's allocation, whose result is not null, or (with no result) a
        delete-expression's deallocation: with nothing else between them that needs the memory
        both may be left out (C++ [expr.new]/13) */
-    VirInsnFlagCallAllocation = 16,
-    VirInsnFlagLikely = 1,
+    VirInsnFlagCallAllocation = 16, VirInsnFlagLikely = 1,
     VirInsnFlagUnlikely = 2, /* brif */
     /* br: the back edge of a source loop whose condition is not constant, in a language that
        lets such a loop be taken to end if it has no effect (C11 6.8.5p6, C++ [intro.progress]) */
@@ -438,8 +429,7 @@ enum {
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
     /* fma: of a product and a sum of the source, which may be computed apart again */
-    VirInsnFlagContracted = 4
-};
+    VirInsnFlagContracted = 4;
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
 /* a load's operand c (SPEC-vir 7.2): how many low bits of the value are 0, and
    how many low bits it is of, those above being 0 (0: not said) */
@@ -486,18 +476,16 @@ inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
                                                      "nop"};
 
 /* ---- 3.2, 3.3, 3.4: flags of blocks, slots, functions ---- */
-enum {
+inline constexpr int
     VirBlockFlagLoop = 1,
-    VirBlockFlagAddr = 2,
-    VirBlockFlagCold = 4,
+    VirBlockFlagAddr = 2, VirBlockFlagCold = 4,
     VirBlockFlagLpad =
         8, /* a landing pad: reached by unwind edges only (8.8) */
     VirBlockFlagShort =
         16, /* a loop's header: few rounds, the rest of a loop that takes several at a time */
     VirBlockFlagWideRest =
-        32 /* such a loop left by vectors wider than 128 bits: up to a wide vector of rounds or more */
-};
-enum {
+        32; /* such a loop left by vectors wider than 128 bits: up to a wide vector of rounds or more */
+inline constexpr int
     VirSlotFlagParam = 1,
     VirSlotFlagExposed = 2,
     /* a debugger's or __builtin_setjmp's local: it stays memory, written and read as the
@@ -508,9 +496,7 @@ enum {
     VirSlotFlagEarly = 8,
     /* what the object's type holds, for the stack protector (SPEC-vir.md 6.4c): an array of eight
        characters or more; any array */
-    VirSlotFlagBuffer = 16,
-    VirSlotFlagArray = 32
-};
+    VirSlotFlagBuffer = 16, VirSlotFlagArray = 32;
 /* ... of an array of that many bytes; characters: of one byte each */
 constexpr uint32_t slot_holds_array(uint64_t bytes, bool characters)
 {
@@ -519,19 +505,16 @@ constexpr uint32_t slot_holds_array(uint64_t bytes, bool characters)
                ? VirSlotFlagArray | VirSlotFlagBuffer
                : VirSlotFlagArray;
 }
-enum {
+inline constexpr int
     VirFunctionFlagNofp = 1,
-    VirFunctionFlagFenv = 2,
-    VirFunctionFlagNullinvalid = 4,
-    VirFunctionFlagVariadic = 8,
-    VirFunctionFlagNoreturn = 16,
+    VirFunctionFlagFenv = 2, VirFunctionFlagNullinvalid = 4,
+    VirFunctionFlagVariadic = 8, VirFunctionFlagNoreturn = 16,
     VirFunctionFlagLocal =
         32, /* the symbol is local to the unit (text form: `local`) */
     VirFunctionFlagExposure =
         64, /* VIR_SLOT_FLAG_EXPOSED of every slot is valid (computed by `mem`, checked by M1) */
     VirFunctionFlagEh =
-        128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
-};
+        128; /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 enum class Target : uint32_t {
     None,
     X8664linux,
@@ -555,7 +538,7 @@ inline constexpr uint32_t BLOCK_NONE = 0xffffffffu;
 /* The analyses a function has computed and that nothing has invalidated since.  vir_cfg_build and
  * vir_dominators_build are the getters: they return at once when their bit is set and compute otherwise.
  * Whatever changes blocks or edges calls vir_analyses_invalidate (construction does). */
-enum { VirValidCfg = 1, VirValidDom = 2 };
+inline constexpr int VirValidCfg = 1, VirValidDom = 2;
 
 /* icmp's condition codes, the low four bits of its flags (SPEC-vir.md 6) */
 enum class IntCondition : uint32_t {
@@ -881,19 +864,15 @@ inline int32_t switch_table_case(const vir::Function *f, const vir::Insn *in,
 }
 
 /* ---- 9: signatures ---- */
-enum { VirGroupNone, VirGroupReg, VirGroupMem, VirGroupSret };
-enum {
-    VirClassNone,
-    VirClassInt,
-    VirClassF32,
-    VirClassF64,
+inline constexpr int VirGroupNone = 0, VirGroupReg = 1, VirGroupMem = 2,
+                     VirGroupSret = 3;
+inline constexpr int
+    VirClassNone = 0,
+    VirClassInt = 1, VirClassF32 = 2, VirClassF64 = 3,
     /* a vector of 16, 32 or 64 bytes in one vector register (SysV's
        __m128, __m256, __m512) */
-    VirClassV128,
-    VirClassV256,
-    VirClassV512,
-    VirClassExternref
-}; /* piece classes; 0 is an unused slot */
+    VirClassV128 = 4, VirClassV256 = 5, VirClassV512 = 6,
+    VirClassExternref = 7; /* piece classes; 0 is an unused slot */
 constexpr uint8_t group_kind(uint32_t word0)
 {
     return word0 & 15;
@@ -979,7 +958,7 @@ inline constexpr uint32_t MAX_BPARAM = 65535;
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
 /* the values are constexpr calls: every enumerator is initialised */
-enum { // NOLINT(readability-enum-initial-value)
+inline constexpr int // NOLINT(readability-enum-initial-value)
     VirTypeMaskV = vir::type_bit(vir::Type::Void),
     VirTypeMaskI32 = vir::type_bit(vir::Type::I32),
     VirTypeMaskI64 = vir::type_bit(vir::Type::I64),
@@ -989,8 +968,8 @@ enum { // NOLINT(readability-enum-initial-value)
     VirTypeMaskMulti = vir::type_bit(vir::Type::Multi),
     VirTypeMaskI = vir::VirTypeMaskI32 | vir::VirTypeMaskI64,
     VirTypeMaskF = vir::VirTypeMaskF32 | vir::VirTypeMaskF64,
-    VirTypeMaskAny = vir::VirTypeMaskI | vir::VirTypeMaskF |
-        vir::VirTypeMaskPtr,
+    VirTypeMaskAny =
+        vir::VirTypeMaskI | vir::VirTypeMaskF | vir::VirTypeMaskPtr,
     VirTypeMaskF32x4 = vir::type_bit(vir::Type::F32x4),
     VirTypeMaskI32x4 = vir::type_bit(vir::Type::I32x4),
     VirTypeMaskF64x2 = vir::type_bit(vir::Type::F64x2),
@@ -1002,80 +981,61 @@ enum { // NOLINT(readability-enum-initial-value)
     VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
     VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
     VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,
-    VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf
-};
-enum {                     /* operand kinds (a, b, c) */
-       VirOperandKindNone, /* must be 0 */
-       VirOperandKindT,    /* a value of the result's type */
-       VirOperandKindI,    /* a value, i32 or i64 */
-       VirOperandKindI32,
-       VirOperandKindI64,
-       VirOperandKindPtr,
-       VirOperandKindF32,
-       VirOperandKindF64,
-       VirOperandKindF,   /* a value, f32 or f64 */
-       VirOperandKindAny, /* a value of any type but void and multi */
-       VirOperandKindX,   /* icmp: i32, i64 or ptr, both the same */
-       VirOperandKindFp,  /* fcmp: f32 or f64, both the same */
-       VirOperandKindVi, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
-       VirOperandKindI16x8, /* the vector of eight i16 (vnarrow) */
-       VirOperandKindVf, /* the float vector with the result's lane width (vfcmp) */
-       VirOperandKindElem, /* a value of the result's lane type (vsplat) */
-       VirOperandKindVred, /* the integer vector whose lanes have the result's type (vreduce) */
-       VirOperandKindVlanes, /* vector whose element type is the scalar result */
-       VirOperandKindVnarrow, /* a vector of half the result's bytes (vjoin) */
-       VirOperandKindVwide,   /* a vector of twice the result's bytes (vhalf) */
-       VirOperandKindMulti,   /* a value of type multi (proj) */
-       VirOperandKindBitc, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
-       VirOperandKindImm, /* an immediate */
-       VirOperandKindBlk, /* a block id */
-       VirOperandKindExt, /* an extra offset */
-       VirOperandKindSig, /* an extra offset of a signature (call) */
-       VirOperandKindGrp, /* an extra offset of one argument group (va_arg) */
-       VirOperandKindTpl, /* an asm template id */
-       VirOperandKindSymref, /* a unit symbol (tlsaddr) */
-       VirOperandKindConstv /* a value that must be an iconst (memcpy, memset size) */
-};
-enum { /* effects, 7.3 */
-       VirEffectP = 1,
-       VirEffectR = 2,
-       VirEffectW = 4,
-       VirEffectU = 8,
-       VirEffectC = 16,
-       VirEffectT = 32,
-       VirEffectA = 64,
-       VirEffectF = 128,
-       VirEffectUf = 256 /* U only when a UB flag is set (U*) */
-};
-enum { /* text forms, 11.4 */
-       VirFormStd,
-       VirFormNone,
-       VirFormCc,
-       VirFormExt,
-       VirFormLoad,
-       VirFormStore,
-       VirFormAtom,
-       VirFormMemcpy,
-       VirFormParam,
-       VirFormCall,
-       VirFormVaarg,
-       VirFormAsm,
-       VirFormAsmgoto,
-       VirFormBr,
-       VirFormSwitch,
-       VirFormIbr,
-       VirFormRet,
-       VirFormConst,
-       VirFormBparam,
-       VirFormTls,
-       VirFormVshuffle,   /* `vshuffle v1, v2, n0, n1, ...` */
-       VirFormVconst,     /* `vconst w0, w1, ...` */
-       VirFormData,       /* `data w0, w1, ...` */
-       VirFormInvoke,     /* call's, then `-> bN unwind bM` */
-       VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
-       VirFormSymbol,     /* `ehtypeid @T` */
-       VirFormSuspend     /* `suspend bN` */
-};
+    VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf;
+inline constexpr int        /* operand kinds (a, b, c) */
+    VirOperandKindNone = 0, /* must be 0 */
+    VirOperandKindT = 1,    /* a value of the result's type */
+    VirOperandKindI = 2,    /* a value, i32 or i64 */
+    VirOperandKindI32 = 3, VirOperandKindI64 = 4, VirOperandKindPtr = 5,
+    VirOperandKindF32 = 6, VirOperandKindF64 = 7,
+    VirOperandKindF = 8,   /* a value, f32 or f64 */
+    VirOperandKindAny = 9, /* a value of any type but void and multi */
+    VirOperandKindX = 10,  /* icmp: i32, i64 or ptr, both the same */
+    VirOperandKindFp = 11, /* fcmp: f32 or f64, both the same */
+    VirOperandKindVi =
+        12, /* the integer vector with the result's lane width (a mask; vs2f's operand) */
+    VirOperandKindI16x8 = 13, /* the vector of eight i16 (vnarrow) */
+    VirOperandKindVf =
+        14, /* the float vector with the result's lane width (vfcmp) */
+    VirOperandKindElem = 15, /* a value of the result's lane type (vsplat) */
+    VirOperandKindVred =
+        16, /* the integer vector whose lanes have the result's type (vreduce) */
+    VirOperandKindVlanes =
+        17, /* vector whose element type is the scalar result */
+    VirOperandKindVnarrow =
+        18,                   /* a vector of half the result's bytes (vjoin) */
+    VirOperandKindVwide = 19, /* a vector of twice the result's bytes (vhalf) */
+    VirOperandKindMulti = 20, /* a value of type multi (proj) */
+    VirOperandKindBitc =
+        21, /* bitcast: i32 for f32, f32 for i32, i64 for f64, f64 for i64 */
+    VirOperandKindImm = 22, /* an immediate */
+    VirOperandKindBlk = 23, /* a block id */
+    VirOperandKindExt = 24, /* an extra offset */
+    VirOperandKindSig = 25, /* an extra offset of a signature (call) */
+    VirOperandKindGrp = 26, /* an extra offset of one argument group (va_arg) */
+    VirOperandKindTpl = 27, /* an asm template id */
+    VirOperandKindSymref = 28, /* a unit symbol (tlsaddr) */
+    VirOperandKindConstv =
+        29;          /* a value that must be an iconst (memcpy, memset size) */
+inline constexpr int /* effects, 7.3 */
+    VirEffectP = 1,
+    VirEffectR = 2, VirEffectW = 4, VirEffectU = 8, VirEffectC = 16,
+    VirEffectT = 32, VirEffectA = 64, VirEffectF = 128,
+    VirEffectUf = 256; /* U only when a UB flag is set (U*) */
+inline constexpr int   /* text forms, 11.4 */
+    VirFormStd = 0,
+    VirFormNone = 1, VirFormCc = 2, VirFormExt = 3, VirFormLoad = 4,
+    VirFormStore = 5, VirFormAtom = 6, VirFormMemcpy = 7, VirFormParam = 8,
+    VirFormCall = 9, VirFormVaarg = 10, VirFormAsm = 11, VirFormAsmgoto = 12,
+    VirFormBr = 13, VirFormSwitch = 14, VirFormIbr = 15, VirFormRet = 16,
+    VirFormConst = 17, VirFormBparam = 18, VirFormTls = 19,
+    VirFormVshuffle = 20,   /* `vshuffle v1, v2, n0, n1, ...` */
+    VirFormVconst = 21,     /* `vconst w0, w1, ...` */
+    VirFormData = 22,       /* `data w0, w1, ...` */
+    VirFormInvoke = 23,     /* call's, then `-> bN unwind bM` */
+    VirFormLandingpad = 24, /* `landingpad [cleanup] [catch @T | catch 0]...` */
+    VirFormSymbol = 25,     /* `ehtypeid @T` */
+    VirFormSuspend = 26;    /* `suspend bN` */
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
     vir::Op op;

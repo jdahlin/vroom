@@ -25,84 +25,49 @@
 namespace lex
 {
 
-enum TokenKind {
-    LexTokenEof,
-    LexTokenIdentifier,
-    LexTokenNumber,
-    LexTokenCharacter,
-    LexTokenWideCharacter,
-    LexTokenUtf8Character,
-    LexTokenUtf16Character,
-    LexTokenUtf32Character,
-    LexTokenString,
-    LexTokenWideString,
-    LexTokenUtf8String,
-    LexTokenUtf16String,
-    LexTokenUtf32String,
-    LexTokenUnknown,
-    /* punctuators */
-    LexTokenLeftSquare,
-    LexTokenRightSquare,
-    LexTokenLeftParen,
-    LexTokenRightParen,
-    LexTokenLeftBrace,
-    LexTokenRightBrace,
-    LexTokenPeriod,
-    LexTokenEllipsis,
-    LexTokenAmpersand,
-    LexTokenAmpersandAmpersand,
-    LexTokenAmpersandEqual,
-    LexTokenStar,
-    LexTokenStarEqual,
-    LexTokenPlus,
-    LexTokenPlusPlus,
-    LexTokenPlusEqual,
-    LexTokenMinus,
-    LexTokenArrow,
-    LexTokenMinusMinus,
-    LexTokenMinusEqual,
-    LexTokenTilde,
-    LexTokenExclamation,
-    LexTokenExclamationEqual,
-    LexTokenSlash,
-    LexTokenSlashEqual,
-    LexTokenPercent,
-    LexTokenPercentEqual,
-    LexTokenLess,
-    LexTokenLessLess,
-    LexTokenLessEqual,
-    LexTokenLessLessEqual,
-    LexTokenGreater,
-    LexTokenGreaterGreater,
-    LexTokenGreaterEqual,
-    LexTokenGreaterGreaterEqual,
-    LexTokenCaret,
-    LexTokenCaretEqual,
-    LexTokenPipe,
-    LexTokenPipePipe,
-    LexTokenPipeEqual,
-    LexTokenQuestion,
-    LexTokenColon,
-    LexTokenColonColon,
-    LexTokenSemicolon,
-    LexTokenEqual,
-    LexTokenEqualEqual,
-    LexTokenComma,
-    LexTokenHash,
-    LexTokenHashHash,
-    LexTokenKindCount
-};
+inline constexpr int LexTokenEof = 0, LexTokenIdentifier = 1,
+                     LexTokenNumber = 2, LexTokenCharacter = 3,
+                     LexTokenWideCharacter = 4, LexTokenUtf8Character = 5,
+                     LexTokenUtf16Character = 6, LexTokenUtf32Character = 7,
+                     LexTokenString = 8, LexTokenWideString = 9,
+                     LexTokenUtf8String = 10, LexTokenUtf16String = 11,
+                     LexTokenUtf32String = 12, LexTokenUnknown = 13,
+                     /* punctuators */
+    LexTokenLeftSquare = 14, LexTokenRightSquare = 15, LexTokenLeftParen = 16,
+                     LexTokenRightParen = 17, LexTokenLeftBrace = 18,
+                     LexTokenRightBrace = 19, LexTokenPeriod = 20,
+                     LexTokenEllipsis = 21, LexTokenAmpersand = 22,
+                     LexTokenAmpersandAmpersand = 23,
+                     LexTokenAmpersandEqual = 24, LexTokenStar = 25,
+                     LexTokenStarEqual = 26, LexTokenPlus = 27,
+                     LexTokenPlusPlus = 28, LexTokenPlusEqual = 29,
+                     LexTokenMinus = 30, LexTokenArrow = 31,
+                     LexTokenMinusMinus = 32, LexTokenMinusEqual = 33,
+                     LexTokenTilde = 34, LexTokenExclamation = 35,
+                     LexTokenExclamationEqual = 36, LexTokenSlash = 37,
+                     LexTokenSlashEqual = 38, LexTokenPercent = 39,
+                     LexTokenPercentEqual = 40, LexTokenLess = 41,
+                     LexTokenLessLess = 42, LexTokenLessEqual = 43,
+                     LexTokenLessLessEqual = 44, LexTokenGreater = 45,
+                     LexTokenGreaterGreater = 46, LexTokenGreaterEqual = 47,
+                     LexTokenGreaterGreaterEqual = 48, LexTokenCaret = 49,
+                     LexTokenCaretEqual = 50, LexTokenPipe = 51,
+                     LexTokenPipePipe = 52, LexTokenPipeEqual = 53,
+                     LexTokenQuestion = 54, LexTokenColon = 55,
+                     LexTokenColonColon = 56, LexTokenSemicolon = 57,
+                     LexTokenEqual = 58, LexTokenEqualEqual = 59,
+                     LexTokenComma = 60, LexTokenHash = 61,
+                     LexTokenHashHash = 62, LexTokenKindCount = 63;
 
-enum {
-    LexTokenFlagLineStart = 1, /* first token on a (physical, unspliced) line */
+inline constexpr int LexTokenFlagLineStart =
+                         1, /* first token on a (physical, unspliced) line */
     LexTokenFlagSpaceBefore = 2, /* preceded by whitespace or a comment */
     LexTokenFlagSpliced = 4, /* contains a line splice: use lex_token_spell() */
     LexTokenFlagRawString = 8, /* raw string literal */
     /* never a macro's name: the lexer sets it on none, the preprocessor on
        the tokens of text that is preprocessed already (module_text_enter);
        PpTokenFlagNoExpand's bit */
-    LexTokenFlagNoExpand = 16,
-};
+    LexTokenFlagNoExpand = 16;
 
 /* <, <=, >, >=, == or != */
 inline bool token_is_comparison(int op)

@@ -106,6 +106,30 @@ SourceFiles::FloatingRoundingMode TokenStream::floating_pragma_at(TokenIndex i)
     return in_effect;
 }
 
+SourceFiles::Contraction TokenStream::contraction_at(TokenIndex i)
+{
+    make_through(i);
+    for (uint32_t k = contraction_changes.size(); k-- > 0;) {
+        ContractionChange &change = contraction_changes[k];
+        if (change.at > i)
+            continue;
+        /* (to the '}' of the block it is in, looked for once) */
+        while (!change.ended && change.read <= i) {
+            const PreprocessingOpOrPunc what = tokens[change.read].op_or_punc;
+            if (what == PreprocessingOpOrPunc::LeftBrace)
+                change.open++;
+            else if (what == PreprocessingOpOrPunc::RightBrace &&
+                     !change.open--)
+                change.ended = true;
+            if (!change.ended)
+                change.read = TokenIndex{change.read.index() + 1};
+        }
+        if (!change.ended || i < change.read)
+            return change.to;
+    }
+    return SourceFiles::Contraction::Default;
+}
+
 void TokenStream::resume()
 {
     make_through(TokenIndex{UINT32_MAX - 1});
@@ -252,6 +276,12 @@ void TokenStream::note_pragma_changes()
         floating_pragma_before = files.floating_point_pragma;
         floating_change_at.append(TokenIndex{tokens.size()});
         floating_change_to.append(floating_pragma_before);
+    }
+    if (files.contraction_pragmas != contraction_pragmas_before) {
+        contraction_pragmas_before = files.contraction_pragmas;
+        TokenIndex next{tokens.size()};
+        contraction_changes.append(
+            {.at = next, .to = files.contraction_pragma, .read = next});
     }
     if (files.target_pragma != target_pragma_before) {
         target_pragma_before = files.target_pragma;
@@ -822,6 +852,8 @@ void TokenStream::share_from(const TokenStream &base)
     floating_change_at.clone_from(base.floating_change_at);
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;
+    contraction_changes.clone_from(base.contraction_changes);
+    contraction_pragmas_before = base.contraction_pragmas_before;
     system_spelled.clone_from(base.system_spelled);
     argument_tokens.clone_from(base.argument_tokens);
     c_spellings.clone_from(base.c_spellings);

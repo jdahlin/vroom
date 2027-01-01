@@ -564,6 +564,40 @@ void groups_and_promotion()
           "-Werror and -Wno-error counts");
 }
 
+/* -fcf-protection: __CET__, and what the object's note says it is ready for */
+void branch_protection()
+{
+    struct Row {
+        const char *command;
+        std::string_view macro, note; /* empty: none */
+    };
+    static constexpr std::array rows = {
+        Row{"clang -S -o - -fcf-protection=branch a.c", "cet_1",
+            "3221225474\n\t.long\t4\n\t.long\t1\n"},
+        Row{"clang -S -o - -fcf-protection=return a.c", "cet_2",
+            "3221225474\n\t.long\t4\n\t.long\t2\n"},
+        Row{"clang++ -S -o - -fcf-protection=full a.c", "cet_3",
+            "3221225474\n\t.long\t4\n\t.long\t3\n"},
+        Row{"clang -S -o - -fcf-protection=none a.c", "", ""}};
+    vroom::Session session(no_machine());
+    for (const Row &row : rows) {
+        const vroom::CompileResult made =
+            given_compile(session, row.command, "a.c",
+                          "#define NAME_(N) cet_##N\n"
+                          "#define NAME(N) NAME_(N)\n"
+                          "#ifdef __CET__\n"
+                          "int NAME(__CET__) = 1;\n"
+                          "#endif\n");
+        const std::string_view text = text_of(made.output);
+        if (row.macro.empty())
+            check(!text.contains("3221225474") && !text.contains("cet_"),
+                  "-fcf-protection=none", text);
+        else
+            check(text.contains(row.note) && text.contains(row.macro),
+                  "-fcf-protection's note and macro", text);
+    }
+}
+
 /* the paths in debug information, as clang shows them */
 void debug_paths()
 {
@@ -915,6 +949,7 @@ int main(int count, char **arguments)
     expected_messages();
     groups_and_promotion();
     debug_paths();
+    branch_protection();
     given_sources();
     precompiled_headers();
     surroundings();

@@ -290,6 +290,8 @@ void SourceFiles::share_from(const SourceFiles &base)
     file_options = base.file_options;
     floating_point_pragma = base.floating_point_pragma;
     floating_point_pragma_seen = base.floating_point_pragma_seen;
+    contraction_pragma = base.contraction_pragma;
+    contraction_pragmas = base.contraction_pragmas;
     floating_point_pragma_stack.clone_from(base.floating_point_pragma_stack);
     layout_pragma = base.layout_pragma;
     pack_pragma = base.pack_pragma;
@@ -556,8 +558,9 @@ uint64_t SourceFiles::pragmas_hash() const
                uint64_t{layout_pragma.initializer_segment} << 17 |
                uint64_t{layout_pragma.ms_struct} << 18 |
                uint64_t{pack_pragma} << 24 | uint64_t{target_pragma} << 32);
-    hash = common::hash_combine(hash,
-                                static_cast<uint64_t>(floating_point_pragma));
+    hash = common::hash_combine(
+        hash, static_cast<uint64_t>(floating_point_pragma) |
+                  static_cast<uint64_t>(contraction_pragma) << 8);
     /* (each with its length: one's end is not another's beginning) */
     hash = common::hash_combine(hash, pack_stack.size());
     for (uint32_t i = 0; i < pack_stack.size(); i++)
@@ -597,7 +600,8 @@ bool SourceFiles::pragmas_in_effect() const
     return !(layout_pragma == LayoutPragmas()) || target_pragma ||
            visibility_pragma.push ||
            /* (seen: the lowering of the whole unit goes by it) */
-           floating_point_pragma_seen || !pack_stack.empty() ||
+           floating_point_pragma_seen ||
+           contraction_pragma != Contraction::Default || !pack_stack.empty() ||
            !displacement_stack.empty() || !target_stack.empty() ||
            !visibility_stack.empty() || !floating_point_pragma_stack.empty();
 }

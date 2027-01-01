@@ -361,6 +361,22 @@ Evaluated Evaluator::object_size(Expression call)
     return bytes_left(call, pointer, kind.value);
 }
 
+/* [impl.clang], -fstrict-flex-arrays: whether a last array member of `bound`
+   elements may have more */
+bool Evaluator::may_have_more(uint64_t bound) const
+{
+    switch (context.strict_flexible_arrays()) {
+    case 0:
+        return true;
+    case 1:
+        return bound <= 1;
+    case 2:
+        return !bound;
+    default:
+        return false;
+    }
+}
+
 Evaluated Evaluator::bytes_left(Expression call, Expression pointer,
                                 uint64_t kind)
 {
@@ -387,9 +403,10 @@ Evaluated Evaluator::bytes_left(Expression call, Expression pointer,
         /* [impl.clang]: a flexible array member has no minimum */
         if (found->flexible && minimum)
             return value(0);
-        /* a last array member may be one of more elements than declared,
-           where the object's own size is not known */
-        if (!found->whole && found->last && !minimum)
+        /* a last array member may be one of more elements than declared
+           (-fstrict-flex-arrays), where the object's own size is not known */
+        if (!found->whole && found->last && !minimum &&
+            may_have_more(found->bound))
             return unknown_size(call, pointer, kind);
         auto layout = context.layout(found->type);
         if (!layout)

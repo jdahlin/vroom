@@ -84,7 +84,7 @@ const char *workspace_up(FixtureFrame &, Context &c)
     c.host = suite_host;
     c.root = text_dup(suite_host.source_root);
     mkdir(text_format("%s/build", c.root), 0777);
-    c.work = text_format("%s/build/vtest-vlink-dyn", c.root);
+    c.work = suite_work_directory();
     mkdir(c.work, 0777);
     return nullptr;
 }

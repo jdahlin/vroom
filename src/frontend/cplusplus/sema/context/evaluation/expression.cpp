@@ -571,13 +571,20 @@ bool Evaluator::rounding_kept(Expression e)
     if (kind != ExpressionKind::Binary && kind != ExpressionKind::Conversion &&
         kind != ExpressionKind::VectorOperation)
         return true;
-    if (!is_floating_values(e.type()))
+    /* (a conversion to an integer is toward zero in every mode, and raises
+       an exception of what it drops) */
+    bool to_integer = kind == ExpressionKind::Conversion &&
+                      !is_floating_values(e.type()) &&
+                      is_floating_values(e.operand().type());
+    if (!is_floating_values(e.type()) && !to_integer)
         return true;
     using Mode = SourceFiles::FloatingRoundingMode;
     Mode mode = context.rounding_at(e.where());
     if (mode == Mode::Default || mode == Mode::Tonearest)
         return true;
     if (mode != Mode::Unknown) {
+        if (to_integer)
+            return true;
         (void)unsupported(e, "an operation in a directed rounding mode");
         return false;
     }

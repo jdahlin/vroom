@@ -38,6 +38,15 @@ There is no CTest: configuring writes the tests of `src/tests.cmake` to
 | `cmake --workflow --preset x86` (or `arm64`, ...), in `src/` | exactly what one CI job runs |
 | `vtest SUITE ...` | iterating on one suite, case selection, `--bless` |
 
+**The tests of a run share its cores** (`-j N`, by default all of them), for every preset.
+The costliest test starts first (`COST`), and the next one as soon as a core is free.  A suite
+takes a core for each of its cases and gives it back after it (`--cores`,
+`src/bin/vtest/cores.h`), so it is as wide as the cores that are free, and one long case at its
+end does not hold up the others.  A test that is as wide as the machine in another way (a
+build) says `PROCESSORS`; it starts when that many cores are free at once.  So two tests run
+at the same time unless they share a `RESOURCE_LOCK`: a test writes only to directories of its
+own.  A suite's longest case is the least the run can take: split one of many seconds.
+
 **A test leaves nothing behind.**  `vtest --tests` gives each test a temporary directory of
 its own as `TMPDIR` (`TMP`, `TEMP`), below `vtest-tests-out/tmp`, and removes it when the
 test ends, also when it is killed for its timeout; so a test uses `TMPDIR`, never `/tmp`.
@@ -347,6 +356,7 @@ build/linux/src/vtest --check buffers   # no byte or text buffer written by hand
 build/linux/src/vtest --check bytes   # no value stored a byte at a time in a loop, rounded up to a multiple or written as LEB128 by hand: common/bytes.h and common/leb128.h; exceptions in src/bin/vtest/check-bytes.cpp (<1 s)
 build/linux/src/vtest --check hash-tables   # no hash table written by hand (a probe's step, a slot or bucket chosen by a hash): common/hash-table.h has the only ones; the exceptions, each with how many and why, are in src/bin/vtest/check-hash-tables.cpp (<1 s)
 build/linux/src/vtest --check hashes   # no hash function written by hand (the multipliers and seeds of the known ones): common/hash.h; exceptions in src/bin/vtest/check-hashes.cpp (<1 s)
+build/linux/src/vtest --check environment   # no environment variable that is not in the lists of src/bin/vtest/check-environment.cpp, in C++ and CMake; a name that nothing reads any more leaves its list (<1 s)
 build/linux/src/vtest --check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 vtest --check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest --gen syntax-views --check: syntax-views.h, syntax-view-declarations.h and dump/syntax-conformance-tables.h current); --suites adds clang's C++ tests (<2 s, ~10 s)
 src/scripts/itanium-abi.py [--check]      # work/spec/itanium-abi-index.md from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/

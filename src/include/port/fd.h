@@ -8,6 +8,8 @@
  *   file_open(path, flags, mode)        the host's own open (the OPEN_* flags; callers
  *   file_open_at(dir, path, flags, ..)  use the intent-named functions below),
  *                                     OPEN_NONBLOCK, OPEN_CLOEXEC; -1 with errno set
+ *   file_lock_try, file_unlock          an exclusive lock on an open file, which ends with the last
+ *                                     descriptor of it (true: it is held)
  *   file_read_bytes, file_pread_bytes, file_write_bytes       like read(2), pread(2), write(2)
  *   file_close, file_seek, file_truncate, file_dup, file_dup_to, file_is_terminal
  *   file_stat, path_stat, path_stat_at  fill a FileStat (the names of struct stat:
@@ -84,6 +86,10 @@ inline bool path_is_special_at(Dir dir, const char *path)
 {
     FileStat st{};
     return !path_stat_at(dir, path, &st) && !mode_is_regular(st.st_mode);
+}
+inline int file_create_readwrite(const char *path, int mode = 0666)
+{
+    return file_open(path, OPEN_RDWR | OPEN_CREATE | OPEN_CLOEXEC, mode);
 }
 inline int file_create_exclusive(const char *path, int mode = 0666)
 {

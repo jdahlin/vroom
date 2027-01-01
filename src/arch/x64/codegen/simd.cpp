@@ -239,7 +239,7 @@ const char *x64_prefetch_name(int kind)
 /* ---- shuffles: a __builtin_shufflevector of two 16-byte vectors, as the 16
  * source bytes it takes (0-15 the first operand, 16-31 the second, -1 any) */
 
-enum X64ShuffleKind {
+enum class X64ShuffleKind : uint8_t {
     X64ShuffleNone,
     X64ShuffleUnpack, /* punpckl/h of lanes `width` wide */
     X64ShuffleDwords, /* pshufd */
@@ -249,6 +249,7 @@ enum X64ShuffleKind {
     X64ShuffleRotate, /* 16 consecutive bytes of the two */
     X64ShuffleEven    /* the even lanes `width` wide of both */
 };
+using enum X64ShuffleKind;
 
 struct X64ShufflePlan {
     X64ShuffleKind kind;

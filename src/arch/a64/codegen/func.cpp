@@ -57,7 +57,7 @@ static inline int64_t a64_frame_save_offset(int32_t csave, int k)
 /* [ext:gnu_attributes] preserve_all saves q8-q31 as twelve pairs, a
    thread_local variable's wrapper q0-q31 as sixteen: stp or ldp q(n+2p),
    q(n+1+2p), [x29, #-csave+32p] */
-enum { A64PreservedVectorPairs = 16 };
+static constexpr int A64PreservedVectorPairs = 16;
 static inline uint32_t a64_preserved_pair_word(bool load, int p, int32_t csave)
 {
     uint32_t word = 0xad000000u;
@@ -327,7 +327,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
  */
 static void a64_test_branch_relax(CodegenContext *e)
 {
-    enum { Near = 6000 }; /* words, of the 8191 tbz reaches */
+    constexpr int Near = 6000; /* words, of the 8191 tbz reaches */
     uint32_t m = 0, n = e->record_count, *at = nullptr, total = 0;
 
     for (const auto &entry : common::vspan(e->records, n))
@@ -392,7 +392,8 @@ static void a64_test_branch_relax(CodegenContext *e)
 }
 
 /* A64_OP_NOP.cond in a sibling call's epilogue with unwind tables: the printer's .cfi rows */
-enum { A64NopCfiRemember = 0xc1, A64NopCfiEpilogue, A64NopCfiRestore };
+static constexpr int A64NopCfiRemember = 0xc1, A64NopCfiEpilogue = 194,
+                     A64NopCfiRestore = 195;
 
 /* VIR's sibling calls in the body (A64_OP_TAIL cond 2, 3): the epilogue, then the branch; with
  * unwind tables between .cfi_remember_state and .cfi_restore_state (as clang) */

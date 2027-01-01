@@ -475,6 +475,20 @@ static cc::AstQualifiedType object_type(cc::Unit &unit,
     return cc::ast_builder_type_basic(basic);
 }
 
+bool BackEnd::contracts_products() const
+{
+    return !cc::ast_builder_options(&unit)->no_fp_contract;
+}
+
+bool BackEnd::fuses_products(Symbol function)
+{
+    if (target() == vir::Target::X8664linux)
+        return has_x86_feature(function, "fma");
+    return target() == vir::Target::A64Linux ||
+           target() == vir::Target::A64Darwin ||
+           target() == vir::Target::A64Windows;
+}
+
 bool BackEnd::has_x86_feature(Symbol function, const char *name)
 {
     return cc::ast_builder_symbol_has_x86_feature(&unit, function.reference(),

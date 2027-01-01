@@ -56,12 +56,11 @@ int task_jobs_from_environment(int fallback);
 using TaskItemFn = void(void *arg, size_t index);
 using TaskFn = void(void *arg);
 
-enum {
+inline constexpr int
     /* most items are tiny: the caller runs items alone for 30 us, then wakes
 	   only as many helpers as the measured cost of the rest keeps busy for
 	   60 us each (a link of four small objects never wakes one) */
-    VtaskSmallItems = 1,
-};
+    VtaskSmallItems = 1;
 
 /* fn(arg, i) exactly once for each i in [0, n), on the caller and at most
    width - 1 helpers (width <= 0: the budget); returns when every call has.

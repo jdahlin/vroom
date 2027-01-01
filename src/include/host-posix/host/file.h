@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -134,6 +135,14 @@ inline int64_t file_seek(int fd, int64_t off, int whence)
 inline int file_truncate(int fd, int64_t size)
 {
     return ftruncate(fd, size);
+}
+inline bool file_lock_try(int fd)
+{
+    return !flock(fd, LOCK_EX | LOCK_NB);
+}
+inline void file_unlock(int fd)
+{
+    flock(fd, LOCK_UN);
 }
 inline int file_dup(int fd)
 {

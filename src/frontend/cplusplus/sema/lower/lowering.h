@@ -836,6 +836,8 @@ class Lowering
                                Optional<codegen::gen::Value> known_left,
                                codegen::gen::FunctionBuilder &b);
     bool continues_chain(Expression e);
+    bool may_contract(Expression e);
+    static bool may_be_product(Expression e);
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,

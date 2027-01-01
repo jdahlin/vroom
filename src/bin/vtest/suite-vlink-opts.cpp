@@ -350,7 +350,39 @@ char *kept_relocations_text(const char *path)
     return text;
 }
 
-/* argument: "msg", "rgrp", "add", "dyn", "rela" or "" */
+/* the words of each .note.gnu.property in a linked image */
+char *property_notes_text(const char *path)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    char *text = text_dup("");
+    if (!file || length < sizeof header)
+        return text;
+    memcpy(&header, file, sizeof header);
+    common::vector<Elf64_Shdr> sections;
+    sections.resize(header.e_shnum);
+    const size_t bytes = size_t{header.e_shnum} * sizeof(Elf64_Shdr);
+    if (header.e_shoff > length || length - header.e_shoff < bytes)
+        return text_dup("sections past the end of the file\n");
+    memcpy(static_cast<void *>(sections.data()), file + header.e_shoff, bytes);
+    const char *names = file + sections[header.e_shstrndx].sh_offset;
+    for (const Elf64_Shdr &s : sections) {
+        if (strcmp(names + s.sh_name, ".note.gnu.property"))
+            continue;
+        text = text_format("%snote", text);
+        for (size_t at = 0; at + 4 <= s.sh_size; at += 4) {
+            uint32_t word = 0;
+            memcpy(&word, file + s.sh_offset + at, sizeof word);
+            text = text_format("%s %x", text, word);
+        }
+        text = text_format("%s\n", text);
+    }
+    free(file);
+    return text_format("status 0\n%s", text);
+}
+
+/* argument: "msg", "rgrp", "add", "dyn", "rela", "note" or "" */
 char *link_render(const char *base, const char *argument)
 {
     const bool rgrp = !strcmp(argument, "rgrp");
@@ -371,6 +403,11 @@ char *link_render(const char *base, const char *argument)
     }
     if (!strcmp(argument, "rela") && file_exists(linked)) {
         text = kept_relocations_text(linked);
+        unlink(linked);
+        return text;
+    }
+    if (!strcmp(argument, "note") && file_exists(linked)) {
+        text = property_notes_text(linked);
         unlink(linked);
         return text;
     }
@@ -481,9 +518,9 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
                                          arguments),
                              false, "@OBJECT@");
                     rendered_add(test, "dyn", expect);
-                } else if (!strcmp(kind, "rela")) {
+                } else if (!strcmp(kind, "rela") || !strcmp(kind, "note")) {
                     link_add(test, arguments, false, "@OBJECT@");
-                    rendered_add(test, "rela", expect);
+                    rendered_add(test, kind, expect);
                 } else if (!strcmp(kind, "out")) {
                     link_add(test, arguments, true, "@OBJECT@",
                              ProbeFormat::Stdout, expect);

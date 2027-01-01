@@ -51,7 +51,7 @@ int main(int argc, char **argv)
     archive_cursor_init(&cursor, library.p, library.n);
     while (archive_member_next(&cursor, &member)) {
         archive_cursor_advance(&cursor, &member);
-        if (member.kind != common::VarchiveMemberFile || !member.data_fits || !member.name)
+        if (member.kind != common::ArchiveMemberKind::File || !member.data_fits || !member.name)
             continue;
         const std::string_view name(member.name, member.name_length);
         if (!name.ends_with(".c.obj") || !section_size(member.data, member.size, ".text"))

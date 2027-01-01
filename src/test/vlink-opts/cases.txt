@@ -151,3 +151,8 @@ range-x64-pc|err|range/values-x64.o range/x64-pc.o
 range-x64-tls|err|range/values-x64.o range/x64-tls.o
 range-x64-dtp|err|range/values-x64.o range/x64-dtp.o
 range-a64|err|range/values-a64.o range/a64.o
+map|out|-Map=- -Llib a.o -lx
+map-common|out|-Map=- ./cm.o ./cm1.o
+property|note|property3.o
+property-merged|note|property3.o property1.o
+property-of-some|note|property3.o property0.o

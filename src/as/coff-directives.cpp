@@ -66,18 +66,9 @@ static int coff_identifier(as::Context *a, const char **pp, const char *e,
 static int coff_section_flags(as::Context *a, const char *s, const char *e,
                               uint32_t *out)
 {
-    enum {
-        Alloc = 1,
-        Code = 2,
-        Load = 4,
-        Init = 8,
-        Shared = 16,
-        Noload = 32,
-        Noread = 64,
-        Nowrite = 128,
-        Discard = 256,
-        Info = 512
-    };
+    constexpr int Alloc = 1, Code = 2, Load = 4, Init = 8, Shared = 16,
+                  Noload = 32, Noread = 64, Nowrite = 128, Discard = 256,
+                  Info = 512;
     unsigned f = 0;
     int ro_removed = 0;
     for (; s < e; s++) {

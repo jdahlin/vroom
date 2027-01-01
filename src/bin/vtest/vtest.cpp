@@ -51,6 +51,7 @@
 #endif
 #include "source-check.h"
 #include "suite.h"
+#include "cores.h"
 #include "cli.h"
 #include "option.h"
 #include "vroom/link-time.h"
@@ -1306,6 +1307,15 @@ char *file_read(const char *path)
     return text;
 }
 
+/* the next test a thread builds: the core first, then the test */
+std::atomic<size_t> next_build;
+
+void next_test_build(void *context, size_t)
+{
+    const vtest_suite::CaseCore core;
+    test_build(context, next_build.fetch_add(1, std::memory_order_relaxed));
+}
+
 int build_main(const char *manifest, int nthr)
 {
     if (const char *kb = getenv("VTEST_KEEP_KB"))
@@ -1346,8 +1356,8 @@ int build_main(const char *manifest, int nthr)
 #endif
     shared_objects_precompile();
     port::task_budget_set(nthr);
-    port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
-                            nullptr, 0);
+    port::task_parallel_for(static_cast<size_t>(test_count), nthr,
+                            next_test_build, nullptr, 0);
     if (shared_devnull >= 0) {
         close(shared_devnull);
         shared_devnull = -1;
@@ -1972,6 +1982,8 @@ int main(int argc, char **argv)
             out_directory = argv[++i];
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             nthr = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--cores") && i + 1 < argc)
+            vtest_suite::cores_use(argv[++i]);
         else if (
             !strcmp(
                 argv[i],
@@ -2053,5 +2065,11 @@ int main(int argc, char **argv)
     }
     if (build)
         return build_main(manifest, nthr);
+    /* a shard runs its tests one after another, on one core (Windows: the worker on its supervisor's) */
+    vtest_suite::Core core;
+#ifdef _WIN32
+    if (!worker_mode)
+#endif
+        vtest_suite::core_take(&core);
     return run_main(only, only_count, resume);
 }

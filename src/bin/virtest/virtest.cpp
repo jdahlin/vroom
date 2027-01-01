@@ -738,18 +738,9 @@ static void report_after(common::Buffer *dst, const char *pass,
     }
 }
 
-enum {
-    OptNoVerify = 1,
-    OptBless,
-    OptSelftest,
-    OptPasses,
-    OptEquiv,
-    OptEquivDump,
-    OptRules,
-    OptLoops,
-    OptDump,
-    OptRun
-};
+static constexpr int OptNoVerify = 1, OptBless = 2, OptSelftest = 3,
+                     OptPasses = 4, OptEquiv = 5, OptEquivDump = 6,
+                     OptRules = 7, OptLoops = 8, OptDump = 9, OptRun = 10;
 static constexpr common::CmdlibOption virtest_options[] = {
     {.id = OptNoVerify,
      .spelling = "--no-verify",

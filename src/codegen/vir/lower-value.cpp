@@ -3856,61 +3856,20 @@ static bool virbuild_target_fuses(CodegenContext *e)
                            X86_FEATURE_FMA);
 }
 
-/* v is known without running the program, as clang folds it: a constant, or a conversion or arithmetic
-   of constants, depth deep */
-static bool virbuild_float_is_constant(const vir::Function &f, uint32_t v,
-                                       uint32_t depth)
-{
-    const vir::Insn &in = f.insns[v];
-
-    switch (in.op) {
-    case vir::Op::Fconst:
-    case vir::Op::Iconst:
-        return true;
-    case vir::Op::Fneg:
-    case vir::Op::Fext:
-    case vir::Op::Ftrunc:
-    case vir::Op::S2f:
-    case vir::Op::U2f:
-    case vir::Op::Ext:
-    case vir::Op::Trunc:
-        return depth && virbuild_float_is_constant(f, in.a, depth - 1);
-    case vir::Op::Fadd:
-    case vir::Op::Fsub:
-    case vir::Op::Fmul:
-    case vir::Op::Fdiv:
-        return depth && virbuild_float_is_constant(f, in.a, depth - 1) &&
-               virbuild_float_is_constant(f, in.b, depth - 1);
-    default:
-        return false;
-    }
-}
-
-/* a is the product an expression just made (in its name still), or that negated: the fmul, else 0.
- * *fl: VIR_INSN_FLAG_NEGP when negated. */
-static uint32_t virbuild_float_product(CodegenContext *e, const CodegenValue *a,
-                                       uint32_t x, vir::Type ty, uint32_t *fl)
+/* the product that a, of value x, is: one an expression just made (in its name still), or that negated */
+static codegen::gen::Product
+virbuild_float_product(CodegenContext *e, const CodegenValue *a, uint32_t x)
 {
     VirbuildContext *context = e->vir_builder;
-    uint32_t m = x;
 
-    *fl = 0;
     if (!virbuild_contraction_is_allowed(e) || !virbuild_target_fuses(e) ||
         a->kind != CodegenValueRegister ||
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST ||
         context->float_products[a->register_number -
                                 VIRBUILD_FLOAT_REGISTER_FIRST] != x ||
         !x)
-        return 0;
-    if (context->f.insns[m].op == vir::Op::Fneg)
-        *fl |= vir::VirInsnFlagNegp, m = context->f.insns[m].a;
-    if (context->f.insns[m].op != vir::Op::Fmul ||
-        context->f.insns[m].type != ty)
-        return 0;
-    /* (a constant product is rounded on its own) */
-    if (virbuild_float_is_constant(context->f, m, 8))
-        return 0;
-    return m;
+        return {};
+    return codegen::gen::product_of(context->f, x);
 }
 
 /* value is that of ({ ...; a * b; }), a temporary's in clang: a sum outside is not fused with it */
@@ -3941,36 +3900,22 @@ CodegenValue virbuild_fbin(CodegenContext *e, int op, cc::AstQualifiedType t,
     } else {
         vop = vir::Op::Fdiv;
     }
-    uint32_t v = 0, m = 0, fl = 0;
+    uint32_t v = 0;
     bool left = true;
+    codegen::gen::Product product;
 
-    if (vop <= vir::Op::Fsub &&
-        !(m = virbuild_float_product(e, &a, x, ty, &fl)))
-        left = false, m = virbuild_float_product(e, &b, y, ty, &fl);
-    if (m) {
+    if (vop <= vir::Op::Fsub) {
+        product = virbuild_float_product(e, &a, x);
+        if (!product.insn)
+            left = false, product = virbuild_float_product(e, &b, y);
+    }
+    if (product.insn) {
         /* a product this expression made, added or subtracted: one fused operation, as clang's
 		 * -ffp-contract=on (the left operand first; the product itself goes when nothing else reads it) */
-        const vir::Insn *insn = e->vir_builder->f.insns;
-        uint32_t pa = insn[m].a, pb = insn[m].b, c = x;
-        if (left)
-            c = y;
-
-        if (vop == vir::Op::Fsub) {
-            if (left) {
-                fl ^= vir::VirInsnFlagNegc;
-            } else {
-                fl ^= vir::VirInsnFlagNegp;
-            }
-        }
-        /* a negated factor or addend is a flag (exact) */
-        if (insn[pa].op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegp, pa = insn[pa].a;
-        if (insn[pb].op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegp, pb = insn[pb].a;
-        if (insn[c].op == vir::Op::Fneg)
-            fl ^= vir::VirInsnFlagNegc, c = insn[c].a;
-        fl |= vir::VirInsnFlagContracted;
-        v = virbuild_insn_append(e, vir::Op::Fma, ty, fl, pa, pb, c);
+        const vir::Insn sum = codegen::gen::fused_sum(
+            e->vir_builder->f, vop == vir::Op::Fsub, product, left, x, y);
+        v = virbuild_insn_append(e, sum.op, sum.type, sum.flags, sum.a, sum.b,
+                                 sum.c);
     } else {
         v = virbuild_insn_append(e, vop, ty, 0, x, y, 0);
     }

@@ -30,4 +30,4 @@ For one type in your own code, use `enum Color : char` or `__attribute__((packed
 
 `-mms-bitfields` lays bit-fields out as Microsoft's compiler does: two share memory only if their types have the same size. It's the default when you compile for MinGW. `__attribute__((ms_struct))` and `__attribute__((gcc_struct))` choose for one type.
 
-`-fshort-wchar` makes `wchar_t` 16 bits wide. It works in C but not in C++ yet: there the macros change but the type stays at 32 bits, so avoid it.
+`-fshort-wchar` makes `wchar_t` an unsigned type of 16 bits, as on Windows. The C and C++ libraries of Linux expect 32 bits, so don't give them such strings.

@@ -47,9 +47,11 @@ enum class CompareMerging : uint8_t { Select, All, None };
 struct VirInspection {
     bool verified = false;
     bool reread = false; /* code is made from the unit's bytes, read back */
-    bool allocation_checked = true;
-    bool dumped = false;           /* before and after the passes */
-    std::string_view dumped_after; /* PASS[@FUNCTION] */
+    /* empty: as the build decides (VCC_CHECK_ALLOCATION) */
+    std::optional<bool> allocation_checked;
+    bool allocation_refused = false; /* the check fails, for a test */
+    bool dumped = false;             /* before and after the passes */
+    std::string_view dumped_after;   /* PASS[@FUNCTION] */
     bool stops_after_dump = false;
     bool functions_reported = false;
     bool loops_reported = false; /* what the vectorizer made of them */

@@ -184,7 +184,7 @@ jobs:
       # before configuring: the tests that read them are dropped without them
       - run: sh src/scripts/fetch-testsuites.sh llvm gcc
       # (built here and not taken from `build`, which configured without the suites; its objects are not the release's)
-      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc
       # (on its own and after the build: vtest writes the tests from the standard's examples; then the list has them)
       - run: sh src/scripts/fetch-testsuites.sh spec && cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: every program at every level and code model, and every suite
@@ -218,7 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-macos.sh
-      - run: cd src && cmake --workflow --preset nightly
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset nightly
       - name: macOS's own tests, vcc built by itself among them
         if: ${{ !cancelled() }}
         run: cd src && cmake --build --preset tests-macos
@@ -312,7 +312,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
-      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+      - run: cd src && cmake --preset vcc-${{ matrix.preset }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
         env:
           CI_FULL: '1'
       - uses: actions/upload-artifact@v7
@@ -369,7 +369,7 @@ jobs:
             for ((done = 0; done < PROGRAMS; done += 2000)); do
               batch=$((PROGRAMS - done < 2000 ? PROGRAMS - done : 2000))
               VTEST_SEED=$((first + done)) VTEST_PROGRAMS=$batch build/linux/src/vtest asm-random -O $level -j "$(nproc)" \
-                --vflags "-fvir-verify -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
+                --vflags "-fvir-verify -fvir-check -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
             done
             grep -v ' 0 failed' build/linux/ci-logs/O$level.log | head -n 20 || true
             tail -n 1 build/linux/ci-logs/O$level.log

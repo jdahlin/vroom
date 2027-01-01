@@ -14,7 +14,7 @@
 #   gcc   vcc built by GCC 15, and its C, C++ and diagnostics suites
 # Cache keys carry runner.arch, so they never mix with arm64.yml's.
 # A pull request runs generic, format-lint and gcc, and x86 and passes when it touches code
-# generation (premerge.yml); the rest runs once it has landed (postmerge.yml: input `full`).
+# generation, or x86 alone when it touches the C++ library (premerge.yml); the rest runs once it has landed (postmerge.yml: input `full`).
 # src/ci-tests.cmake holds the commands: cd src && cmake --workflow --preset JOB.
 name: x86
 on:
@@ -30,6 +30,10 @@ on:
         default: false
       codegen:
         description: the change touches code generation, which adds the x86 and vir-passes jobs
+        type: boolean
+        default: false
+      library:
+        description: the change touches the C++ library, which adds the x86 job
         type: boolean
         default: false
   workflow_dispatch:
@@ -64,7 +68,7 @@ jobs:
           path: ~/.cache/ccache
           key: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc
       - uses: actions/upload-artifact@v7
         with:
           name: debian13-clang23-build
@@ -89,10 +93,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # (x86's two longest tests, each as wide as the machine, are jobs of their own: select)
         # (wasm: v++'s objects linked against emscripten's sysroot and run by node, both in its image, doc/PLAN-wasm.md)
         include: >-
-          ${{ fromJSON(inputs.full && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-checks", "preset": "checks"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}, {"name": "debian13-clang23-wasm", "preset": "wasm", "image": "amd64-wasm"}]'
-            || inputs.codegen && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}]'
+          ${{ fromJSON(inputs.full && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}, {"name": "debian13-clang23-vir-checks", "preset": "checks"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}, {"name": "debian13-clang23-wasm", "preset": "wasm", "image": "amd64-wasm"}]'
+            || inputs.codegen && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}]'
+            || inputs.library && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}]'
             || '[{"name": "debian13-clang23-generic", "preset": "generic"}]') }}
     steps:
       - uses: actions/checkout@v7
@@ -115,7 +121,7 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }}
+      - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }} ${{ matrix.select }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7
@@ -216,7 +222,8 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+      # (a workflow preset takes no -D; the cache keeps it)
+      - run: cd src && cmake --preset ${{ contains(fromJSON('["asan", "tsan", "gcc"]'), matrix.preset) && format('vcc-{0}', matrix.preset) || 'vcc' }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7

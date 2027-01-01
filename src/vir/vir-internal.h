@@ -85,7 +85,8 @@ const char *analyses_stale(vir::Function *f, uint32_t which);
 /* 6.4: how operand pos of instruction ins (x) uses a pointer: an access or
  * comparison (SAFE), an exposure (SINK) or a value derived from it (FLOW:
  * *out, the derived value or the branch's block parameter) */
-enum { VirVerifyExposureSafe, VirVerifyExposureSink, VirVerifyExposureFlow };
+inline constexpr int VirVerifyExposureSafe = 0, VirVerifyExposureSink = 1,
+                     VirVerifyExposureFlow = 2;
 int verify_exposure_use(vir::Function *f, const vir::Insn *x, uint32_t ins,
                         uint32_t pos, uint32_t *out);
 /* the first debug value at or after instruction q (D5a: sorted by before) */

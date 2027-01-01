@@ -1332,6 +1332,94 @@ Value FunctionBuilder::fused_multiply_add(Value a, Value b, Value c)
     return emit<vir::Op::Fma>(a.type, 0, a, b, c);
 }
 
+/* v is known without running the program, as clang folds it: a constant, or a conversion or arithmetic
+   of constants, depth deep */
+static bool float_is_constant(const vir::Function &f, uint32_t v,
+                              uint32_t depth)
+{
+    const vir::Insn &in = f.insns[v];
+
+    switch (in.op) {
+    case vir::Op::Fconst:
+    case vir::Op::Iconst:
+        return true;
+    case vir::Op::Fneg:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+    case vir::Op::S2f:
+    case vir::Op::U2f:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+        return depth && float_is_constant(f, in.a, depth - 1);
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+        return depth && float_is_constant(f, in.a, depth - 1) &&
+               float_is_constant(f, in.b, depth - 1);
+    default:
+        return false;
+    }
+}
+
+Product product_of(const vir::Function &f, uint32_t v)
+{
+    Product product = {.insn = v};
+
+    if (f.insns[v].op == vir::Op::Fneg)
+        product = {.insn = f.insns[v].a, .flags = vir::VirInsnFlagNegp};
+    if (f.insns[product.insn].op != vir::Op::Fmul ||
+        float_is_constant(f, product.insn, 8))
+        return {};
+    return product;
+}
+
+vir::Insn fused_sum(const vir::Function &f, bool subtracts, Product product,
+                    bool product_is_left, uint32_t left, uint32_t right)
+{
+    const vir::Insn &multiply = f.insns[product.insn];
+    uint32_t a = multiply.a, b = multiply.b, c = left;
+    uint32_t flags = product.flags | vir::VirInsnFlagContracted;
+
+    if (product_is_left)
+        c = right;
+    if (subtracts && product_is_left)
+        flags ^= vir::VirInsnFlagNegc;
+    else if (subtracts)
+        flags ^= vir::VirInsnFlagNegp;
+    /* (exact) */
+    if (f.insns[a].op == vir::Op::Fneg)
+        flags ^= vir::VirInsnFlagNegp, a = f.insns[a].a;
+    if (f.insns[b].op == vir::Op::Fneg)
+        flags ^= vir::VirInsnFlagNegp, b = f.insns[b].a;
+    if (f.insns[c].op == vir::Op::Fneg)
+        flags ^= vir::VirInsnFlagNegc, c = f.insns[c].a;
+    return {.op = vir::Op::Fma,
+            .type = multiply.type,
+            .flags = static_cast<uint16_t>(flags),
+            .a = a,
+            .b = b,
+            .c = c};
+}
+
+std::optional<Value>
+FunctionBuilder::fused_with_product(bool subtracts, Value left, bool left_may,
+                                    Value right, bool right_may)
+{
+    Product product;
+    if (left_may)
+        product = product_of(*f, left.id);
+    const bool is_left = product.insn != 0;
+    if (!is_left && right_may)
+        product = product_of(*f, right.id);
+    if (!product.insn)
+        return std::nullopt;
+    const vir::Insn sum =
+        fused_sum(*f, subtracts, product, is_left, left.id, right.id);
+    return emit<vir::Op::Fma>(sum.type, sum.flags, Value{sum.a, sum.type},
+                              Value{sum.b, sum.type}, Value{sum.c, sum.type});
+}
+
 Value FunctionBuilder::square_root(Value a)
 {
     return emit<vir::Op::Fsqrt>(a.type, 0, a);

@@ -83,6 +83,7 @@ struct Plan {
     uint32_t run_count = 0;
     uint64_t filled = 0; /* the values that are a case's */
     std::array<Argument, ARGUMENTS_MAX> arguments = {};
+    bool tables = true; /* (not with -fno-jump-tables, as LLVM) */
 };
 
 Destination destination_of(const vir::Function *f, uint32_t b)
@@ -224,7 +225,7 @@ uint64_t run_bits(const Run &run)
 bool table_form(const Plan &plan, int64_t least, int64_t most,
                 Argument *argument)
 {
-    if (plan.span >= ELEMENTS_MAX ||
+    if (!plan.tables || plan.span >= ELEMENTS_MAX ||
         plan.filled * 10 < (plan.span + 1) * FILLED_OF_TEN)
         return false;
     *argument = {.form = Form::Table, .width = 3};
@@ -551,6 +552,7 @@ bool switch_values_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < count; b++) {
         const uint32_t t = terminator(f, b);
         Plan plan;
+        plan.tables = !ctx->no_jump_tables;
 
         if (t && f->insns[t].op == vir::Op::Switch &&
             plan_make(f, f->insns[t], &plan))

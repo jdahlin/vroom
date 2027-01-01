@@ -157,6 +157,12 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
         }
         b.seh_try = true;
     }
+    if (co->short_wchar) {
+        b.wchar_t_width = 16;
+        b.wchar_t_is_signed = false;
+    }
+    b.floating_environment_read = co->fp_environment != 0;
+    b.strict_flexible_arrays = static_cast<uint8_t>(co->strict_flex_arrays);
     b.inline_under_explicit_declaration = co->opt > 0;
     if (b.x86_64 && co->x86_features_set)
         b.x86_features = co->x86_features;

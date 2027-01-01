@@ -159,7 +159,7 @@ const char *workspace_up(FixtureFrame &, Context &c)
 {
     c.host = suite_host;
     c.root = text_dup(suite_host.source_root);
-    c.work = text_format("%s/build/vtest-interrupt", suite_host.source_root);
+    c.work = suite_work_directory();
     mkdir(text_format("%s/build", suite_host.source_root), 0777);
     mkdir(c.work, 0777);
     return nullptr;
