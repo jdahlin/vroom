@@ -724,7 +724,7 @@ int run_suite(const Host &h, const Options &o)
     context.root = text_dup(h.source_root);
     context.options = &o;
     mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-vir-run-check", h.source_root);
+    context.work = suite_work_directory();
     mkdir(context.work, 0777);
     Collector collector;
     const std::array<const char *, 4> suites = {"vcc", "gcc-torture",

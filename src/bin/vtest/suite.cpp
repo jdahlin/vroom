@@ -7,6 +7,7 @@
  * the expectation files).  No other compiler is run.
  */
 #include "collect.h"
+#include "cores.h"
 #include "option.h"
 #include "run-record.h"
 #include "collector.h"
@@ -269,6 +270,10 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
             args.push_back(text_dup("--wasm-pthread-layout"));
             args.push_back(text_dup(run_host->wasm_pthread_layout));
         }
+    }
+    if (cores_directory()) {
+        args.push_back(text_dup("--cores"));
+        args.push_back(text_dup(cores_directory()));
     }
     if (resume)
         args.push_back(text_dup("--resume"));
@@ -605,6 +610,9 @@ int all_main(int argc, char **argv)
         } else
             passed_on.push_back(argv[i]);
     }
+    bool shares_cores = false;
+    for (const char *argument : passed_on)
+        shares_cores = shares_cores || !strcmp(argument, "--cores");
     slots = std::max(slots, 1);
     make_directories("build/vtest-all");
     common::vector<AllSuite> suites;
@@ -753,7 +761,10 @@ int all_main(int argc, char **argv)
             args.push_back(text_dup("suite"));
             args.push_back(const_cast<char *>(a.name));
             args.push_back(text_dup("-j"));
-            args.push_back(text_format("%d", suite_jobs));
+            if (shares_cores) /* (as wide as the cores that are free) */
+                args.push_back(text_format("%d", slots));
+            else
+                args.push_back(text_format("%d", suite_jobs));
             args.push_back(text_dup("--progress-file"));
             args.push_back(a.dots_file);
             for (int i = 0; i < std::ssize(passed_on); i++)
@@ -934,6 +945,16 @@ int all_main(int argc, char **argv)
     return failed != 0;
 }
 
+namespace
+{
+const char *running_suite_work = "build/work";
+} // namespace
+
+char *suite_work_directory()
+{
+    return text_dup(running_suite_work);
+}
+
 int suite_main(int argc, char **argv)
 {
     run_record_command(argc,
@@ -979,6 +1000,9 @@ int suite_main(int argc, char **argv)
             break;
         case Opt::Jobs:
             o.jobs = atoi(value);
+            break;
+        case Opt::Cores:
+            cores_use(value);
             break;
         case Opt::Node: {
             /* SUITE::ID names one suite's case: another suite's is not this one's, and an id is matched whole */
@@ -1203,9 +1227,23 @@ int suite_main(int argc, char **argv)
             text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
         if (o.target) /* (another target's files beside this host's) */
             o.out_directory = text_format("%s-%s", o.out_directory, o.target);
+        /* (two tests of one run may be this suite at this level) */
+        if (cores_directory()) {
+            make_directories(text_format("%s/vtest-out", base));
+            lock_until_exit(text_format("%s.lock", o.out_directory));
+        }
     }
     /* the suites that run themselves mkdir only the last component: its parents must exist */
     make_directories(o.out_directory);
+    {
+        std::array<char, 4096> here = {};
+        if (o.out_directory[0] != '/' && !strchr(o.out_directory, ':') &&
+            getcwd(here.data(), here.size()))
+            running_suite_work =
+                text_format("%s/%s/work", here.data(), o.out_directory);
+        else
+            running_suite_work = text_format("%s/work", o.out_directory);
+    }
     if (suite->run) {
         o.list = collect_only;
         o.why = o.why && collect_only;
@@ -1350,6 +1388,10 @@ int suite_main(int argc, char **argv)
     build_args.push_back(out_dir);
     build_args.push_back(text_dup("-j"));
     build_args.push_back(jobs);
+    if (cores_directory()) {
+        build_args.push_back(text_dup("--cores"));
+        build_args.push_back(text_dup(cores_directory()));
+    }
     if (suite->native_c && host.wasm_bits) {
         /* wasm objects linked as wasm-ld would (wasm-target.cpp), every module run by node */
         build_args.push_back(text_dup("--wasm"));

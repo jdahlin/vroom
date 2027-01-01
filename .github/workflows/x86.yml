@@ -93,11 +93,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # (x86's two longest tests, each as wide as the machine, are jobs of their own: select)
         # (wasm: v++'s objects linked against emscripten's sysroot and run by node, both in its image, doc/PLAN-wasm.md)
         include: >-
-          ${{ fromJSON(inputs.full && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-checks", "preset": "checks"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}, {"name": "debian13-clang23-wasm", "preset": "wasm", "image": "amd64-wasm"}]'
-            || inputs.codegen && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}]'
-            || inputs.library && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86"}]'
+          ${{ fromJSON(inputs.full && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}, {"name": "debian13-clang23-vir-checks", "preset": "checks"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}, {"name": "debian13-clang23-wasm", "preset": "wasm", "image": "amd64-wasm"}]'
+            || inputs.codegen && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}, {"name": "debian13-clang23-vir-passes", "preset": "passes"}]'
+            || inputs.library && '[{"name": "debian13-clang23-generic", "preset": "generic"}, {"name": "debian13-clang23-x86", "preset": "x86", "select": "-E ^libcxx$ -E ^x86.self-host$"}, {"name": "debian13-clang23-libcxx", "preset": "x86", "select": "-R ^libcxx$"}, {"name": "debian13-clang23-self-host", "preset": "x86", "select": "-R ^x86.self-host$"}]'
             || '[{"name": "debian13-clang23-generic", "preset": "generic"}]') }}
     steps:
       - uses: actions/checkout@v7
@@ -120,7 +121,7 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.name }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }}
+      - run: build/linux/src/vtest --tests --preset ${{ matrix.preset }} ${{ matrix.select }}
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v7

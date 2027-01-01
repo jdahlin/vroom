@@ -238,7 +238,7 @@ const char *workspace_up(FixtureFrame &, Context &c)
     c.host = suite_host;
     c.root = text_dup(suite_host.source_root);
     mkdir(text_format("%s/build", c.root), 0777);
-    c.work = text_format("%s/build/vtest-x86target", c.root);
+    c.work = suite_work_directory();
     mkdir(c.work, 0777);
     parse_probes(&c);
     variadic_names(suite_host, &c.variadic);

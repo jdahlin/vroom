@@ -1,5 +1,6 @@
 #include "check.h"
 #include "check-internal.h"
+#include "cores.h"
 #include "run-record.h"
 #include <atomic>
 #include "port/fault.h"
@@ -117,10 +118,12 @@ void record_verdict(Pool *pool, RunRecord *record, int i)
     port::fault_die(signal);
 }
 
-void judge_item(void *arg, size_t i)
+void judge_item(void *arg, size_t)
 {
     auto *pool = static_cast<Pool *>(arg);
-    int slot = static_cast<int>(i);
+    /* (the core first, then the case: one that waits for a core holds up no case) */
+    const CaseCore core;
+    const int slot = pool->next.fetch_add(1, std::memory_order_relaxed);
     if (pool->stop.load(
             std::memory_order_relaxed)) /* -x: a case failed already */
         return;

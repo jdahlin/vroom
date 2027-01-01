@@ -158,21 +158,12 @@ char *judge_matrix_suite(Context *c, const char *suite)
     return nullptr;
 }
 
-char *judge_matrix(Context *c)
-{
-    static constexpr std::array<const char *, 10> suites = {
-        "probe-outcomes", "vir",          "diag",       "vir-shape",
-        "explain",        "contracts",    "onboarding", "x86target",
-        "x86-leaf-frame", "vir-roundtrip"};
-    for (const char *name : suites) {
-        if (!strcmp(name, "x86-leaf-frame") && strcmp(c->host->cpu, "x86_64"))
-            continue; /* (it runs x86-64 programs) */
-        char *why = judge_matrix_suite(c, name);
-        if (why)
-            return text_format("%s: %s", name, why);
-    }
-    return nullptr;
-}
+/* each is a case, matrix-equal/SUITE: one after another they are the longest of this suite by far */
+constexpr std::array<const char *, 10> matrix_suites = {
+    "probe-outcomes", "vir",          "diag",       "vir-shape",
+    "explain",        "contracts",    "onboarding", "x86target",
+    "x86-leaf-frame", "vir-roundtrip"};
+constexpr const char *matrix_prefix = "matrix-equal/";
 
 /* a compiled program that faults in the in-process loader: the incident keeps the machine state (pc, sp, flags,
    registers, the x87 state and the bytes at sp), and `show --case` prints it */
@@ -965,13 +956,12 @@ struct NamedJudge {
     const char *name;
     char *(*judge)(Context *);
 };
-constexpr std::array<NamedJudge, 18> judges = {{
+constexpr std::array<NamedJudge, 17> judges = {{
     {.name = "fail-fast", .judge = judge_fail_fast},
     {.name = "barrier-crash", .judge = judge_barrier},
     {.name = "state-leak", .judge = judge_leak},
     {.name = "in-process-crash", .judge = judge_in_process},
     {.name = "build-crash", .judge = judge_build_crash},
-    {.name = "matrix-equal", .judge = judge_matrix},
     {.name = "machine-state", .judge = judge_machine_state},
     {.name = "program-modes", .judge = judge_program_modes},
     {.name = "named-runs", .judge = judge_named_runs},
@@ -993,6 +983,8 @@ char *judge(void *, const Instance &instance)
     for (const NamedJudge &named : judges)
         if (!strcmp(named.name, instance.test))
             return named.judge(c);
+    if (!strncmp(instance.test, matrix_prefix, strlen(matrix_prefix)))
+        return judge_matrix_suite(c, instance.test + strlen(matrix_prefix));
     int index = instance.index;
     char *self = own_executable();
     if (!self)
@@ -1082,7 +1074,11 @@ int run_suite(const Host &h, const Options &o)
     collector.test("state-leak").uses({workspace});
     collector.test("in-process-crash").uses({workspace});
     collector.test("build-crash").uses({workspace});
-    collector.test("matrix-equal").uses({workspace});
+    for (const char *name : matrix_suites)
+        /* (x86-leaf-frame runs x86-64 programs) */
+        if (strcmp(name, "x86-leaf-frame") || !strcmp(h.cpu, "x86_64"))
+            collector.test(text_format("%s%s", matrix_prefix, name))
+                .uses({workspace});
     /* the machine state and --program are the in-process ELF loader's (vtest.cpp's image_load:
        x86-64 Linux only; TODO: #2182) */
     const bool has_elf_loader = strcmp(h.os, "darwin") != 0;

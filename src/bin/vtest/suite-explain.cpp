@@ -33,7 +33,7 @@ const char *workspace_up(FixtureFrame &, Context &context)
 {
     const Host &h = suite_host;
     context.root = text_dup(h.source_root);
-    context.work = text_format("%s/build/vtest-explain", h.source_root);
+    context.work = suite_work_directory();
     mkdir(text_format("%s/build", h.source_root), 0777);
     mkdir(context.work, 0777);
     context.ids =

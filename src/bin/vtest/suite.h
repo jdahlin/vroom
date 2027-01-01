@@ -30,6 +30,7 @@ namespace vtest_suite
 enum class Opt {
     ProgressFile = 1,
     Jobs,
+    Cores,
     Node,
     Markers,
     Keyword,
@@ -408,6 +409,9 @@ inline const char *choose_text(bool condition, const char *when_true,
 }
 
 VFORMAT(1, 2) char *text_format(const char *format, ...);
+/* DIR/work of the running suite's output directory (-d DIR), absolute: for its files.  Two runs of a suite at once have
+   a directory each. */
+char *suite_work_directory();
 /* the word in single quotes for a shell */
 char *shell_quote(const char *w);
 /* this program's file (malloc'ed), or null */

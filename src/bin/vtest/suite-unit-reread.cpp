@@ -190,7 +190,7 @@ int run_suite(const Host &h, const Options &o)
     c.root = text_dup(h.source_root);
     c.intrinsics = h.intrinsics_include;
     mkdir(text_format("%s/build", c.root), 0777);
-    c.work = text_format("%s/build/vtest-unit-reread", c.root);
+    c.work = suite_work_directory();
     mkdir(c.work, 0777);
     char **names = nullptr;
     const int count = directory_names(

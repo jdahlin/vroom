@@ -9,6 +9,7 @@
 #include <atomic>
 #include <sys/mman.h>
 #include "check-internal.h"
+#include "cores.h"
 #include <host/posix.h>
 #include <stdio.h>
 #include <string.h>
@@ -102,13 +103,19 @@ void child_finish(Pool *pool, const Child &child, int status)
 void run_isolated(Pool *pool, int width)
 {
     common::vector<Child> running;
+    /* the cores of the children, as many as run */
+    common::vector<Core> cores;
     int next = 0, live = 0;
     bool stopped =
         false; /* -x: after the first failure nothing more is started, what runs is drained */
     while ((next < std::ssize(pool->picked) && !stopped) || live) {
         while (next < std::ssize(pool->picked) && live < width && !stopped) {
+            Core core;
+            if (!core_try_take(&core))
+                break;
             Child child = {};
             if (!child_start(pool->cases, pool, next, &child)) {
+                core_release(&core);
                 pool->verdicts[next].why = text_dup("fork failed");
                 pool->verdicts[next].outcome = "ERROR";
                 pool->verdicts[next].judged = true;
@@ -118,15 +125,16 @@ void run_isolated(Pool *pool, int width)
                 continue;
             }
             running.push_back(child);
+            cores.push_back(core);
             live++;
             next++;
         }
         int status = 0;
         pid_t done = waitpid(-1, &status, WNOHANG);
-        if (done < 0)
+        if (done < 0 && live)
             break;
-        if (done == 0) {
-            /* nothing has ended: kill what ran past its deadline, then wait a little */
+        if (done <= 0) {
+            /* nothing has ended, or nothing runs for want of a core: kill what ran past its deadline, then wait a little */
             int64_t now = monotonic_ns();
             for (Child &child : running) {
                 int limit = pool->deadline_milliseconds(child.slot);
@@ -148,6 +156,8 @@ void run_isolated(Pool *pool, int width)
                     stopped = true;
                 running[i] = running.back();
                 running.pop_back();
+                core_release(&cores.back());
+                cores.pop_back();
                 live--;
                 break;
             }
@@ -271,6 +281,7 @@ char *fault_evidence(const SharedState *shared, int worker_id)
     for (;;) {
         if (shared->stop.load(std::memory_order_relaxed))
             break;
+        const CaseCore core;
         int slot = shared->next.fetch_add(1, std::memory_order_relaxed);
         if (slot >= total)
             break;

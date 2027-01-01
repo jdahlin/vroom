@@ -38,6 +38,15 @@ There is no CTest: configuring writes the tests of `src/tests.cmake` to
 | `cmake --workflow --preset x86` (or `arm64`, ...), in `src/` | exactly what one CI job runs |
 | `vtest SUITE ...` | iterating on one suite, case selection, `--bless` |
 
+**The tests of a run share its cores** (`-j N`, by default all of them), for every preset.
+The costliest test starts first (`COST`), and the next one as soon as a core is free.  A suite
+takes a core for each of its cases and gives it back after it (`--cores`,
+`src/bin/vtest/cores.h`), so it is as wide as the cores that are free, and one long case at its
+end does not hold up the others.  A test that is as wide as the machine in another way (a
+build) says `PROCESSORS`; it starts when that many cores are free at once.  So two tests run
+at the same time unless they share a `RESOURCE_LOCK`: a test writes only to directories of its
+own.  A suite's longest case is the least the run can take: split one of many seconds.
+
 **A test leaves nothing behind.**  `vtest --tests` gives each test a temporary directory of
 its own as `TMPDIR` (`TMP`, `TEMP`), below `vtest-tests-out/tmp`, and removes it when the
 test ends, also when it is killed for its timeout; so a test uses `TMPDIR`, never `/tmp`.

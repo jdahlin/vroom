@@ -1,10 +1,12 @@
 /* vtest --tests: the test list's runner (test-list.h), in place of ctest. */
 #include "test-list.h"
+#include "cores.h"
 #include "regex.h"
 #include "suite.h"
 #include "port/clock.h"
 #include "port/fd.h"
 #include "port/process.h"
+#include "port/task.h"
 #include "port/tree.h"
 #include "common/hash-table.h"
 #include <host/posix.h>
@@ -45,56 +47,45 @@ struct Test {
     port::ChildProcess child;
     double started = 0, seconds = 0;
     char *log = nullptr;
-    int slots = 1; /* processors, at most -j */
+    common::vector<Core> cores; /* those it holds while it runs */
 };
 
-/* a preset: a selection by labels and how many tests at a time (the CTest presets these replaced: most inherited
-   vcc's exclusions and its four jobs) */
+/* stands for the directory of the run's cores in a command: a test that names it is a suite, which takes a core for
+   each of its cases (cores.h), and not one for itself */
+constexpr const char *cores_word = "@cores@";
+
+/* a preset: a selection by labels (the CTest presets these replaced: most inherited vcc's exclusions) */
 struct Preset {
     const char *name;
     const char *include; /* null: every label */
     const char *exclude; /* null: none */
-    int jobs;
 };
 constexpr const char *vcc_exclude = "^(arm64|generic|asan|tsan|musl|macos|msvc|"
                                     "gcc|packages|nightly|"
                                     "nightly-wasm)$";
 constexpr std::array<Preset, 20> presets = {{
-    {.name = "vcc", .include = nullptr, .exclude = vcc_exclude, .jobs = 4},
+    {.name = "vcc", .include = nullptr, .exclude = vcc_exclude},
     {.name = "windows",
      .include = nullptr,
-     .exclude = "^(asan|tsan|musl|macos|msvc|nightly|nightly-wasm)$",
-     .jobs = 4},
-    {.name = "x86", .include = "x86", .exclude = vcc_exclude, .jobs = 4},
-    {.name = "vtest", .include = "vtest", .exclude = vcc_exclude, .jobs = 4},
-    {.name = "vir", .include = "vir", .exclude = vcc_exclude, .jobs = 4},
-    {.name = "fast", .include = "fast", .exclude = vcc_exclude, .jobs = 4},
-    {.name = "checks",
-     .include = "^checks$",
-     .exclude = vcc_exclude,
-     .jobs = 4},
-    {.name = "passes",
-     .include = "^passes$",
-     .exclude = vcc_exclude,
-     .jobs = 4},
-    {.name = "wasm", .include = "^wasm$", .exclude = nullptr, .jobs = 4},
-    {.name = "arm64", .include = "^arm64$", .exclude = nullptr, .jobs = 4},
-    {.name = "generic", .include = "^generic$", .exclude = nullptr, .jobs = 4},
-    {.name = "musl", .include = "^musl$", .exclude = nullptr, .jobs = 4},
-    {.name = "msvc", .include = "^msvc$", .exclude = nullptr, .jobs = 4},
-    {.name = "macos", .include = "^macos$", .exclude = nullptr, .jobs = 4},
-    {.name = "asan", .include = "^asan$", .exclude = nullptr, .jobs = 4},
-    {.name = "tsan", .include = "^tsan$", .exclude = nullptr, .jobs = 4},
-    {.name = "packages",
-     .include = "^packages$",
-     .exclude = nullptr,
-     .jobs = 4},
-    {.name = "gcc", .include = "^gcc$", .exclude = nullptr, .jobs = 1},
-    {.name = "nightly", .include = "^nightly$", .exclude = nullptr, .jobs = 1},
-    {.name = "nightly-wasm",
-     .include = "^nightly-wasm$",
-     .exclude = nullptr,
-     .jobs = 1},
+     .exclude = "^(asan|tsan|musl|macos|msvc|nightly|nightly-wasm)$"},
+    {.name = "x86", .include = "x86", .exclude = vcc_exclude},
+    {.name = "vtest", .include = "vtest", .exclude = vcc_exclude},
+    {.name = "vir", .include = "vir", .exclude = vcc_exclude},
+    {.name = "fast", .include = "fast", .exclude = vcc_exclude},
+    {.name = "checks", .include = "^checks$", .exclude = vcc_exclude},
+    {.name = "passes", .include = "^passes$", .exclude = vcc_exclude},
+    {.name = "wasm", .include = "^wasm$", .exclude = nullptr},
+    {.name = "arm64", .include = "^arm64$", .exclude = nullptr},
+    {.name = "generic", .include = "^generic$", .exclude = nullptr},
+    {.name = "musl", .include = "^musl$", .exclude = nullptr},
+    {.name = "msvc", .include = "^msvc$", .exclude = nullptr},
+    {.name = "macos", .include = "^macos$", .exclude = nullptr},
+    {.name = "asan", .include = "^asan$", .exclude = nullptr},
+    {.name = "tsan", .include = "^tsan$", .exclude = nullptr},
+    {.name = "packages", .include = "^packages$", .exclude = nullptr},
+    {.name = "gcc", .include = "^gcc$", .exclude = nullptr},
+    {.name = "nightly", .include = "^nightly$", .exclude = nullptr},
+    {.name = "nightly-wasm", .include = "^nightly-wasm$", .exclude = nullptr},
 }};
 
 struct Filters {
@@ -362,6 +353,65 @@ const Test *lock_holder(common::vector<Test> &tests, const Test &t)
     return nullptr;
 }
 
+bool is_suite(const Test &t)
+{
+    for (const char *argument : t.command)
+        if (strstr(argument, cores_word))
+            return true;
+    return false;
+}
+
+int suites_running(const common::vector<Test> &tests)
+{
+    int count = 0;
+    for (const Test &t : tests)
+        if (t.state == State::Running && is_suite(t))
+            count++;
+    return count;
+}
+
+/* an argument with the cores' directory in the place of cores_word */
+char *argument_with_cores(const char *argument, const char *cores)
+{
+    char *text = text_dup(argument);
+    while (char *at = strstr(text, cores_word)) {
+        char *next = text_format("%.*s%s%s", static_cast<int>(at - text), text,
+                                 cores, at + strlen(cores_word));
+        free(text);
+        text = next;
+    }
+    return text;
+}
+
+void cores_give_back(Test *t)
+{
+    for (Core &core : t->cores)
+        core_release(&core);
+    t->cores.clear();
+}
+
+/* the cores the test needs to start, which it then holds: as many as it has PROCESSORS.  A suite holds none, but one
+   has to be free, or it would only wait. */
+bool cores_take(Test *t, int jobs)
+{
+    if (is_suite(*t)) {
+        Core core;
+        const bool is_free = core_try_take(&core);
+        core_release(&core);
+        return is_free;
+    }
+    const int wanted = std::clamp(t->processors, 1, jobs);
+    while (std::ssize(t->cores) < wanted) {
+        Core core;
+        if (!core_try_take(&core)) {
+            cores_give_back(t);
+            return false;
+        }
+        t->cores.push_back(core);
+    }
+    return true;
+}
+
 const char *null_device()
 {
 #ifdef _WIN32
@@ -510,8 +560,8 @@ bool start(Test &t, const char *log_dir, const char *temporary_dir)
        starts itself again (process-test, vtest's workers) uses it */
     const char *program = program_path(t.command[0]);
     common::vector<char *> argv;
-    for (char *a : t.command)
-        argv.push_back(a);
+    for (const char *a : t.command)
+        argv.push_back(argument_with_cores(a, cores_directory()));
     argv[0] = const_cast<char *>(program);
     argv.push_back(nullptr);
     bool ok = false;
@@ -630,9 +680,8 @@ int usage(FILE *out, int code)
           "--preset vcc by default\n"
           "  -L/-LE: a label matches / none does; -R/-E: the name matches / "
           "does not; each may repeat\n"
-          "  -j N: tests at a time (default the preset's; a test's PROCESSORS "
-          "count "
-          "toward it)\n"
+          "  -j N: the cores the tests and the suites' cases share (default: "
+          "all)\n"
           "  -N: list the selection; -V: every test's output (a failure's "
           "always); --out: where the logs go\n"
           "  presets:",
@@ -651,7 +700,7 @@ int test_list_main(int argc, char **argv)
     const char *list = nullptr;
     const char *out_dir =
         nullptr;  /* the tests' logs; null: vtest-tests-out beside the list */
-    int jobs = 0; /* 0: the preset's */
+    int jobs = 0; /* 0: every core */
     bool list_only = false, verbose = false;
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
@@ -692,7 +741,7 @@ int test_list_main(int argc, char **argv)
             i++;
     }
     if (jobs < 1)
-        jobs = preset_named(f.preset).jobs;
+        jobs = port::task_cpus_probe().granted;
     std::array<char, 4096> self = {};
     if (!list) {
         if (port::process_executable(self.data(), self.size()) <= 0) {
@@ -755,12 +804,24 @@ int test_list_main(int argc, char **argv)
     for (const char *directory : directories)
         source_files_read(directory, &before);
 
-    int done = 0, used = 0, running = 0;
+    const char *cores = text_format("%s/cores", log_dir);
+    if (!cores_make(cores, jobs)) {
+        fprintf(stderr, "vtest: cannot make %s\n", cores);
+        return 4;
+    }
+    cores_use(cores);
+    /* a suite reads its cases before it takes cores for them: the next one starts when cores are still free after that */
+    constexpr double suite_start_seconds = 0.2;
+    double suite_started = 0;
+    /* more of them at once would only take cores from the costlier ones, which started first */
+    const int most_suites = 2 * jobs;
+
+    int done = 0, running = 0;
     while (done < total) {
-        /* start what is ready, costliest first, while processors are free */
+        /* start what is ready, costliest first, while cores are free */
         for (bool started = true; started;) {
             started = false;
-            Test *best = nullptr;
+            common::vector<Test *> ready;
             for (Test &t : tests) {
                 if (!t.selected || t.state != State::Waiting)
                     continue;
@@ -778,27 +839,38 @@ int test_list_main(int argc, char **argv)
                     report(t, ++done, total, verbose);
                     continue;
                 }
-                t.slots = std::clamp(t.processors, 1, jobs);
-                if (r != Readiness::Ready || lock_holder(tests, t) ||
-                    (running && used + t.slots > jobs))
+                if (r == Readiness::Ready && !lock_holder(tests, t))
+                    ready.push_back(&t);
+            }
+            std::sort(ready.begin(), ready.end(),
+                      [](const Test *a, const Test *b) {
+                          if (a->cost != b->cost)
+                              return a->cost > b->cost;
+                          return a < b; /* (the list's order) */
+                      });
+            for (Test *t : ready) {
+                const bool is_wide = is_suite(*t);
+                if (is_wide && (suites_running(tests) >= most_suites ||
+                                port::wall_seconds() - suite_started <
+                                    suite_start_seconds))
                     continue;
-                if (!best || t.cost > best->cost)
-                    best = &t;
-            }
-            if (!best)
-                break;
-            if (!start(*best, log_dir, temporary_dir)) {
-                temporary_remove(*best);
-                best->state = State::Done;
-                best->outcome = Outcome::NotRun;
-                report(*best, ++done, total, verbose);
+                if (!cores_take(t, jobs))
+                    continue;
                 started = true;
-                continue;
+                if (!start(*t, log_dir, temporary_dir)) {
+                    temporary_remove(*t);
+                    cores_give_back(t);
+                    t->state = State::Done;
+                    t->outcome = Outcome::NotRun;
+                    report(*t, ++done, total, verbose);
+                    break;
+                }
+                if (is_wide)
+                    suite_started = port::wall_seconds();
+                t->state = State::Running;
+                running++;
+                break;
             }
-            best->state = State::Running;
-            used += best->slots;
-            running++;
-            started = true;
         }
         if (!running) {
             if (done < total) /* (a DEPENDS cycle) */
@@ -829,7 +901,7 @@ int test_list_main(int argc, char **argv)
             }
             judge(t, how, timed_out);
             temporary_remove(t);
-            used -= t.slots;
+            cores_give_back(&t);
             running--;
             ended = true;
             report(t, ++done, total, verbose);
@@ -839,7 +911,7 @@ int test_list_main(int argc, char **argv)
             if (port::process_wait(&first->child, 5, &how)) {
                 judge(*first, how, false);
                 temporary_remove(*first);
-                used -= first->slots;
+                cores_give_back(first);
                 running--;
                 report(*first, ++done, total, verbose);
             }
