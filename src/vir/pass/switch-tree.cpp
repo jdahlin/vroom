@@ -211,6 +211,10 @@ bool switch_tree_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t table_cases_min = TABLE_CASES_MIN;
     if (ctx->table_cases_min)
         table_cases_min = ctx->table_cases_min;
+    /* (then no part is a table, and none is left that the lowerings make one:
+       they want more cases than are compared in a row) */
+    if (ctx->no_jump_tables)
+        table_cases_min = UINT32_MAX;
     vir::Editor ed(f);
     for (uint32_t b = 0; b < count; b++) {
         const uint32_t t = vir::block_terminator(f, b);
@@ -228,7 +232,8 @@ bool switch_tree_run(vir::Function *f, vir::PassContext *ctx)
         tree.cases_read();
         tree.parts_find();
         const uint32_t kept = tree.cases.size();
-        const bool wraps = vir::switch_is_dense(f, &in, nullptr, nullptr);
+        const bool wraps = !ctx->no_jump_tables &&
+                           vir::switch_is_dense(f, &in, nullptr, nullptr);
         /* (a table across zero is one, and a few cases stay as they are) */
         if (kept && !wraps &&
             (tree.parts.size() > 1 || kept < vir::switch_count(f, &in)) &&

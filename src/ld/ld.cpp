@@ -77,6 +77,7 @@
 #include "script-address-assignment.cpp"
 #include "output-section-adjust.cpp"
 #include "program-headers.cpp"
+#include "link-map.cpp"
 #include "symbol-table-write.cpp"
 #include "output-headers.cpp"
 #include "dynamic-sections.cpp"

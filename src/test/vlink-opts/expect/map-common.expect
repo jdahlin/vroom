@@ -1,0 +1,22 @@
+             VMA              LMA     Size Align Out     In      Symbol
+        40080000         40080000       14     4 .text
+        40080000         40080000       14     4         ./cm.o:(.text)
+        40080000         40080000        0     1                 $x
+        40080000         40080000        0     1                 _start
+        40080014         40080014        0     4         ./cm1.o:(.text)
+        40080014         40080014        0     1 .init_array
+        40080014         40080014        0     1 .fini_array
+        40080014         40080014        0     1 .tdata
+        40080018         40080018       16     8 .bss
+        40080018         40080018       10     8         ./cm1.o:(COMMON)
+        40080018         40080018       10     1                 cv
+        40080028         40080028        4     4         ./cm.o:(COMMON)
+        40080028         40080028        4     1                 cw
+        4008002c         4008002c        2     2         ./cm1.o:(COMMON)
+        4008002c         4008002c        2     1                 cz
+               0                0      138     8 .symtab
+               0                0      138     8         <internal>:(.symtab)
+               0                0       45     1 .shstrtab
+               0                0       45     1         <internal>:(.shstrtab)
+               0                0       84     1 .strtab
+               0                0       84     1         <internal>:(.strtab)

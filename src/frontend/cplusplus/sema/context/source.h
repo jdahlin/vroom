@@ -96,6 +96,8 @@ class SourceReader
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
+    /* #pragma STDC FP_CONTRACT and its like in effect there */
+    SourceFiles::Contraction contraction_at(Location at) const;
     /* [impl.clang]: a -Wthread-safety option */
     bool reads_lock_attributes() const
     {
@@ -505,6 +507,8 @@ class SourceReader
     /* ImplementationDefinedBehavior::apple_layout */
     bool apple_layout() const;
     bool microsoft_bit_fields() const;
+    /* -fstrict-flex-arrays=N */
+    uint8_t strict_flexible_arrays() const;
     /* [ext:microsoft_declspec]: -fms-extensions */
     bool microsoft_extensions() const;
     /* [impl.clang]: AAPCS64's unnamed and zero-width bit-fields align the

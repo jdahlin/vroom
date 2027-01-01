@@ -221,7 +221,8 @@ static void protection_set(const CodegenOptions &codegen,
     options.pfe_n = static_cast<int>(settings.patchable_entry.count);
     options.xcf =
         (branches.targets_marked ? 1 : 0) | (branches.return_thunks ? 2 : 0) |
-        (branches.call_thunks ? 4 : 0) | (branches.thunk_calls_padded ? 8 : 0);
+        (branches.call_thunks ? 4 : 0) | (branches.thunk_calls_padded ? 8 : 0) |
+        (branches.shadow_stack ? 16 : 0);
 }
 
 /* a path as the debug information has it */

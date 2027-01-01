@@ -217,6 +217,7 @@ struct PassContext {
     bool bisect_print;
     const char *bisect_function; /* limit this function alone; NULL all */
     const char *function_name; /* the function being built, when bisect is on */
+    bool no_jump_tables;       /* -fno-jump-tables: a switch is compares */
     uint32_t
         table_cases_min; /* a jump table has so many cases (the target's lowering); 0: 6 */
     uint8_t

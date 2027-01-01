@@ -689,6 +689,7 @@ class Evaluator
     Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
+    bool may_have_more(uint64_t bound) const;
     Evaluated bytes_left(Expression call, Expression pointer, uint64_t kind);
     /* __atomic_always_lock_free, __atomic_is_lock_free,
        __c11_atomic_is_lock_free */

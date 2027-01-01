@@ -1362,6 +1362,8 @@ void global_table_init(ld::Context *ctx);
 void global_table_free(ld::Context *ctx);
 /* output-file-write.c */
 int output_file_write(ld::Context *ctx);
+/* link-map.cpp: -Map=FILE, once every address is known; 0, or 1 with the error told */
+int link_map_write(ld::Context *ctx);
 uint8_t *output_image_map(ld::Context *ctx, uint64_t size);
 void output_image_discard(ld::Context *ctx);
 void build_id_chunk_hash(void *arg, size_t i);
