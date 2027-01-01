@@ -1,6 +1,6 @@
 // put_time and get_time.
-#include "utf-8.h"
 #include <iomanip>
+#include <locale>
 #include <time.h>
 #include <wchar.h>
 
@@ -21,6 +21,17 @@ static size_t write_time(wchar_t *to, size_t n, const wchar_t *format,
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &operator<<(basic_ostream<Ch, Tr> &o, __time_out<Ch> x)
 {
+    const locale l = o.getloc();
+    if (l.__find(time_put<Ch>::id)) {
+        const typename basic_ostream<Ch, Tr>::sentry ok(o);
+        const Ch *const end = x.__f + char_traits<Ch>::length(x.__f);
+        if (ok &&
+            use_facet<time_put<Ch>>(l)
+                .put(ostreambuf_iterator<Ch>(o), o, o.fill(), x.__t, x.__f, end)
+                .failed())
+            o.setstate(ios_base::badbit);
+        return o;
+    }
     // (one more, since nothing at all and no room are both 0)
     basic_string<Ch> format(x.__f);
     format += Ch(' ');
@@ -30,33 +41,23 @@ basic_ostream<Ch, Tr> &operator<<(basic_ostream<Ch, Tr> &o, __time_out<Ch> x)
         text.resize(2 * text.size());
     return o.__put_text(text.data(), n - 1);
 }
-// as strptime reads it, of the text up to the first character that it does not want
 template <class Ch, class Tr>
 basic_istream<Ch, Tr> &operator>>(basic_istream<Ch, Tr> &i, __time_in<Ch> x)
 {
     const typename basic_istream<Ch, Tr>::sentry ok(i, false);
     if (!ok)
         return i;
-    string format, text;
-    for (const Ch *p = x.__f; *p; ++p)
-        format += static_cast<char>(*p);
-    const typename Tr::pos_type start = i.tellg();
-    for (;;) {
-        const typename Tr::int_type c = i.rdbuf()->sgetc();
-        if (Tr::eq_int_type(c, Tr::eof()) || text.size() == 256)
-            break;
-        text += static_cast<char>(Tr::to_char_type(c));
-        i.rdbuf()->sbumpc();
-    }
-    const char *const end = strptime(text.c_str(), format.c_str(), x.__t);
-    if (!end) {
-        i.setstate(ios_base::failbit);
-        return i;
-    }
-    if (*end)
-        i.rdbuf()->pubseekpos(start + (end - text.c_str()), __mode_in);
+    const Ch *const end = x.__f + char_traits<Ch>::length(x.__f);
+    __iostate state = ios_base::goodbit;
+    const locale l = i.getloc();
+    if (l.__find(time_get<Ch>::id))
+        use_facet<time_get<Ch>>(l).get(istreambuf_iterator<Ch>(i),
+                                       istreambuf_iterator<Ch>(), i, state,
+                                       x.__t, x.__f, end);
     else
-        i.setstate(ios_base::eofbit);
+        __read_time<Ch>(*i.rdbuf(), l, state, x.__t, x.__f, end);
+    if (state)
+        i.setstate(state);
     return i;
 }
 template ostream &operator<<(ostream &, __time_out<char>);

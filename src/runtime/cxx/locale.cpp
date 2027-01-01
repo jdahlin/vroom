@@ -228,6 +228,38 @@ locale::locale(const locale &o, const locale &p, category c) : __b(nullptr)
     for (size_t i = 0; i != sizeof of_facet / sizeof of_facet[0]; ++i)
         if (c & of_facet[i])
             b->facets[i] = p.__b->facets[i];
+    // those that a program put in: with none in p it is the standard's again
+    const struct {
+        const id &which;
+        category of;
+    } others[] = {
+        {num_put<char>::id, numeric},
+        {num_put<wchar_t>::id, numeric},
+        {num_get<char>::id, numeric},
+        {num_get<wchar_t>::id, numeric},
+        {time_put<char>::id, time},
+        {time_put<wchar_t>::id, time},
+        {time_get<char>::id, time},
+        {time_get<wchar_t>::id, time},
+        {money_put<char>::id, monetary},
+        {money_put<wchar_t>::id, monetary},
+        {money_get<char>::id, monetary},
+        {money_get<wchar_t>::id, monetary},
+        {moneypunct<char>::id, monetary},
+        {moneypunct<wchar_t>::id, monetary},
+        {moneypunct<char, true>::id, monetary},
+        {moneypunct<wchar_t, true>::id, monetary},
+        {__v1::messages<char>::id, messages},
+        {__v1::messages<wchar_t>::id, messages},
+    };
+    for (const auto &x : others) {
+        const size_t i = __atomic_load_n(&x.which.__i, __ATOMIC_ACQUIRE);
+        if (!(c & x.of) || !i)
+            continue;
+        if (b->facets.size() < i)
+            b->facets.resize(i);
+        b->facets[i - 1] = const_cast<facet *>(p.__find(x.which));
+    }
     for (facet *x : b->facets)
         if (x)
             add(x->__refs, 1);

@@ -863,6 +863,14 @@ constexpr size_t erase(vector<_Tp, _Al> &__c, const _Up &__v)
 }
 #endif
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Tp>
+using vector = __v1::vector<_Tp, polymorphic_allocator<_Tp>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std
 

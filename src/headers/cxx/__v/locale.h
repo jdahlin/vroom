@@ -7,6 +7,10 @@ namespace std
 inline namespace __v1
 {
 
+class locale;
+template <class _Facet> bool has_facet(const locale &) noexcept;
+template <class _Facet> const _Facet &use_facet(const locale &);
+
 class locale
 {
   public:
@@ -59,10 +63,10 @@ class locale
     const locale &operator=(const locale &) noexcept;
     template <class _Facet> locale combine(const locale &__o) const
     {
-        const facet *__f = __o.__find(_Facet::id);
-        if (!__f)
+        if (!__v1::has_facet<_Facet>(__o))
             __v1::__throw_runtime_error("locale::combine: no such facet");
-        return locale(*this, const_cast<facet *>(__f), &_Facet::id);
+        const facet &__f = __v1::use_facet<_Facet>(__o);
+        return locale(*this, const_cast<facet *>(&__f), &_Facet::id);
     }
     string name() const;
     bool operator==(const locale &) const;
@@ -89,16 +93,37 @@ class locale
     }
     locale(const locale &, facet *, const id *);
 };
+// (one that no locale has unless a program puts it there, <__v/facets.h>)
+template <class _Facet, class = void>
+inline constexpr bool __is_standard_facet = false;
+template <class _Facet>
+inline constexpr bool
+    __is_standard_facet<_Facet, void_t<typename _Facet::__standard>> =
+        __is_same(typename _Facet::__standard, _Facet);
+template <class _Facet> const _Facet &__standard_facet()
+{
+    struct _One : _Facet {
+        _One() : _Facet(1)
+        {
+        }
+    };
+    static const _Facet *const __f = new _One;
+    return *__f;
+}
 template <class _Facet> bool has_facet(const locale &__l) noexcept
 {
-    return __l.__find(_Facet::id);
+    return __is_standard_facet<_Facet> || __l.__find(_Facet::id);
 }
 [[noreturn]] void __throw_bad_cast();
 template <class _Facet> const _Facet &use_facet(const locale &__l)
 {
     const locale::facet *__f = __l.__find(_Facet::id);
-    if (!__f)
-        __v1::__throw_bad_cast();
+    if (!__f) {
+        if constexpr (__is_standard_facet<_Facet>)
+            return __v1::__standard_facet<_Facet>();
+        else
+            __v1::__throw_bad_cast();
+    }
     return static_cast<const _Facet &>(*__f);
 }
 

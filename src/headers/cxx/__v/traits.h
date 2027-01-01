@@ -1,5 +1,6 @@
 // <type_traits> [meta.type.synop], and the types of <cstddef> that everything needs.
 #pragma once
+#include <version>
 
 namespace std
 {
@@ -256,6 +257,117 @@ template <class... _Tp>
 struct common_type
     : __builtin_common_type<common_type_t, __type_is, __no_type, _Tp...> {};
 
+#if __cplusplus >= 202002L
+// [meta.trans.other]/3: common_reference.  The names are its paragraphs'
+template <class _From, class _To> struct __cv_as {
+    using type = _To;
+};
+template <class _From, class _To> struct __cv_as<const _From, _To> {
+    using type = const _To;
+};
+template <class _From, class _To> struct __cv_as<volatile _From, _To> {
+    using type = volatile _To;
+};
+template <class _From, class _To> struct __cv_as<const volatile _From, _To> {
+    using type = const volatile _To;
+};
+template <class _Xp, class _Yp>
+using __cond_res =
+    decltype(false ? declval<_Xp (&)()>()() : declval<_Yp (&)()>()());
+template <class, class> struct __common_ref {};
+template <class _Ap, class _Bp>
+using __common_ref_t = typename __common_ref<_Ap, _Bp>::type;
+template <class _Xp, class _Yp>
+    requires __is_reference
+(__cond_res<typename __cv_as<_Xp, _Yp>::type &,
+            typename __cv_as<_Yp, _Xp>::type &>) struct __common_ref<_Xp &,
+                                                                     _Yp &> {
+    using type = __cond_res<typename __cv_as<_Xp, _Yp>::type &,
+                            typename __cv_as<_Yp, _Xp>::type &>;
+};
+template <class _Xp, class _Yp>
+    requires __is_convertible
+(_Xp &&, __remove_reference_t(__common_ref_t<_Xp &, _Yp &>) &&) &&
+    __is_convertible(_Yp &&, __remove_reference_t(__common_ref_t<_Xp &, _Yp &>)
+                                 &&) struct __common_ref<_Xp &&, _Yp &&> {
+    using type = __remove_reference_t(__common_ref_t<_Xp &, _Yp &>) &&;
+};
+template <class _Xp, class _Yp>
+    requires __is_convertible
+(_Xp &&,
+ __common_ref_t<const _Xp &, _Yp &>) struct __common_ref<_Xp &&, _Yp &> {
+    using type = __common_ref_t<const _Xp &, _Yp &>;
+};
+template <class _Xp, class _Yp>
+struct __common_ref<_Xp &, _Yp &&> : __common_ref<_Yp &&, _Xp &> {};
+
+template <class _Tp>
+struct __ref_as { // the qualifiers and the reference of _Tp
+    template <class _Up> using __on = typename __cv_as<_Tp, _Up>::type;
+};
+template <class _Tp> struct __ref_as<_Tp &> {
+    template <class _Up> using __on = typename __cv_as<_Tp, _Up>::type &;
+};
+template <class _Tp> struct __ref_as<_Tp &&> {
+    template <class _Up> using __on = typename __cv_as<_Tp, _Up>::type &&;
+};
+template <class _Tp, class _Up, template <class> class, template <class> class>
+struct basic_common_reference {};
+
+template <class...> struct common_reference {};
+template <class... _Tp>
+using common_reference_t = typename common_reference<_Tp...>::type;
+template <class _Tp> struct common_reference<_Tp> {
+    using type = _Tp;
+};
+template <class _Tp, class _Up>
+using __basic_common_ref =
+    typename basic_common_reference<__remove_cvref(_Tp), __remove_cvref(_Up),
+                                    __ref_as<_Tp>::template __on,
+                                    __ref_as<_Up>::template __on>::type;
+template <class _Tp, class _Up> struct __common_ref2 {};
+template <class _Tp, class _Up>
+    requires requires { typename common_type_t<_Tp, _Up>; }
+struct __common_ref2<_Tp, _Up> {
+    using type = common_type_t<_Tp, _Up>;
+};
+template <class _Tp, class _Up>
+struct common_reference<_Tp, _Up> : __common_ref2<_Tp, _Up> {};
+template <class _Tp, class _Up>
+    requires(__is_same(_Tp, _Up) &&
+             (__is_reference(_Tp) || __is_same(_Tp, __remove_cv(_Tp))))
+struct common_reference<_Tp, _Up> {
+    using type = _Tp;
+};
+template <class _Tp, class _Up>
+    requires(!__is_same(_Tp, _Up) && __is_reference(_Tp) &&
+             __is_reference(_Up) &&
+             requires { typename __common_ref_t<_Tp, _Up>; })
+struct common_reference<_Tp, _Up> : __common_ref<_Tp, _Up> {};
+template <class _Tp, class _Up>
+    requires(!__is_same(_Tp, _Up) &&
+             !(__is_reference(_Tp) && __is_reference(_Up) &&
+               requires { typename __common_ref_t<_Tp, _Up>; }) &&
+             requires { typename __basic_common_ref<_Tp, _Up>; })
+struct common_reference<_Tp, _Up> {
+    using type = __basic_common_ref<_Tp, _Up>;
+};
+template <class _Tp, class _Up>
+    requires(
+        !__is_same(_Tp, _Up) &&
+        !(__is_reference(_Tp) && __is_reference(_Up) &&
+          requires { typename __common_ref_t<_Tp, _Up>; }) &&
+        !requires { typename __basic_common_ref<_Tp, _Up>; } &&
+        requires { typename __cond_res<_Tp, _Up>; })
+struct common_reference<_Tp, _Up> {
+    using type = __cond_res<_Tp, _Up>;
+};
+template <class _Tp, class _Up, class _Vp, class... _Wp>
+    requires requires { typename common_reference_t<_Tp, _Up>; }
+struct common_reference<_Tp, _Up, _Vp, _Wp...>
+    : common_reference<common_reference_t<_Tp, _Up>, _Vp, _Wp...> {};
+#endif
+
 // [meta.trans.other]: aligned_storage, aligned_union (deprecated in C++23)
 template <size_t __n, size_t __align = __BIGGEST_ALIGNMENT__>
 struct aligned_storage {
@@ -265,6 +377,20 @@ struct aligned_storage {
 };
 template <size_t __n, size_t __align = __BIGGEST_ALIGNMENT__>
 using aligned_storage_t = typename aligned_storage<__n, __align>::type;
+template <size_t... __n> constexpr size_t __largest_of()
+{
+    size_t __m = 0;
+    ((__m = __n > __m ? __n : __m), ...);
+    return __m;
+}
+template <size_t __n, class... _Tp> struct aligned_union {
+    static constexpr size_t alignment_value =
+        __v1::__largest_of<alignof(_Tp)...>();
+    using type = aligned_storage_t<__v1::__largest_of<__n, sizeof(_Tp)...>(),
+                                   alignment_value>;
+};
+template <size_t __n, class... _Tp>
+using aligned_union_t = typename aligned_union<__n, _Tp...>::type;
 
 // [meta.logical]: the first that decides is the base, those behind it are not looked into
 template <class...> struct conjunction : true_type {};
@@ -315,6 +441,12 @@ template <class _Fn, class... _Args>
 struct invoke_result : __invoke_answer<void, _Fn, _Args...> {};
 template <class _Fn, class... _Args>
 using invoke_result_t = typename __invoke_answer<void, _Fn, _Args...>::type;
+#if __cplusplus < 202002L
+template <class> struct result_of;
+template <class _Fn, class... _Args>
+struct result_of<_Fn(_Args...)> : invoke_result<_Fn, _Args...> {};
+template <class _Tp> using result_of_t = typename result_of<_Tp>::type;
+#endif
 template <class _Fn, class... _Args>
 inline constexpr bool is_invocable_v =
     __invoke_answer<void, _Fn, _Args...>::__valid;

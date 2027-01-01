@@ -1,0 +1,51 @@
+// -*- C++ -*-
+// <source_location> [source.location.syn].
+#pragma once
+#if __cplusplus >= 202002L // (and empty before)
+
+namespace std
+{
+inline namespace __v1
+{
+
+struct source_location {
+    // (the compiler makes objects of it, and looks for these names)
+    struct __impl {
+        const char *_M_file_name;
+        const char *_M_function_name;
+        unsigned _M_line;
+        unsigned _M_column;
+    };
+    static consteval source_location
+    current(decltype(__builtin_source_location()) __p =
+                __builtin_source_location()) noexcept
+    {
+        source_location __s;
+        __s.__p = __p;
+        return __s;
+    }
+    constexpr source_location() noexcept = default;
+    constexpr unsigned line() const noexcept
+    {
+        return __p ? __p->_M_line : 0;
+    }
+    constexpr unsigned column() const noexcept
+    {
+        return __p ? __p->_M_column : 0;
+    }
+    constexpr const char *file_name() const noexcept
+    {
+        return __p ? __p->_M_file_name : "";
+    }
+    constexpr const char *function_name() const noexcept
+    {
+        return __p ? __p->_M_function_name : "";
+    }
+
+  private:
+    const __impl *__p = nullptr;
+};
+
+} // namespace __v1
+} // namespace std
+#endif

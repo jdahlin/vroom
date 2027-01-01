@@ -9,7 +9,14 @@ inline namespace __v1
 {
 
 // (for a map's element: the key, and the arguments of what it maps to)
-struct __key_then {};
+struct __key_then {
+    explicit __key_then() = default; // ({} of a program is no tag)
+};
+
+// (the members are what two functions return, made in place)
+struct __from_calls {
+    explicit __from_calls() = default;
+};
 
 template <class _T1, class _T2> struct pair {
     using first_type = _T1;
@@ -82,6 +89,11 @@ template <class _T1, class _T2> struct pair {
     constexpr pair(__key_then, _Key &&__k, _Args &&...__args)
         : first(static_cast<_Key &&>(__k)),
           second(static_cast<_Args &&>(__args)...)
+    {
+    }
+    template <class _F1, class _F2>
+    constexpr pair(__from_calls, const _F1 &__f1, const _F2 &__f2)
+        : first(__f1()), second(__f2())
     {
     }
     // (defined in <tuple>: a program that calls it has tuples)

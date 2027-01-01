@@ -1,7 +1,7 @@
 // -*- C++ -*-
 // <locale> [locale.syn].
 //
-// Not here yet: num_get, num_put, time, money and messages, whose work the streams do themselves; wstring_convert.
+// Not here yet: wstring_convert and wbuffer_convert, which C++17 deprecated.
 #pragma once
 #include <__v/locale.h>
 
@@ -342,3 +342,5 @@ class codecvt : public locale::facet, public codecvt_base
 
 } // namespace __v1
 } // namespace std
+
+#include <__v/facets.h>

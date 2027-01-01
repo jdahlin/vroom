@@ -154,6 +154,31 @@ static void put_number(basic_ostream<Ch, Tr> &o, const char *s, size_t n,
     put_field(o, w.data(), n, at);
 }
 
+// by the locale's own num_put, if a program gave it one
+template <class Ch, class Tr, class T>
+static bool put_by_facet(basic_ostream<Ch, Tr> &o, T v)
+{
+    if (o.flags() & __fmt_direct)
+        return false;
+    const locale l = o.getloc();
+    if (l.__is_classic() || !l.__find(num_put<Ch>::id))
+        return false;
+    const typename basic_ostream<Ch, Tr>::sentry ok(o);
+    if (!ok)
+        return true;
+    bool failed = false;
+    try {
+        failed = use_facet<num_put<Ch>>(l)
+                     .put(ostreambuf_iterator<Ch>(o), o, o.fill(), v)
+                     .failed();
+    } catch (...) {
+        o.__failed();
+    }
+    if (failed)
+        o.setstate(ios_base::badbit);
+    return true;
+}
+
 static constexpr char pairs[] =
     "00010203040506070809101112131415161718192021222324252627282930313233343536"
     "37383940414243444546474849505152535455565758596061626364656667686970717273"
@@ -209,12 +234,15 @@ static void put_integer(basic_ostream<Ch, Tr> &o, unsigned long v, bool minus,
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(unsigned long v)
 {
-    put_integer(*this, v, false, false);
+    if (!put_by_facet(*this, v))
+        put_integer(*this, v, false, false);
     return *this;
 }
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(long v)
 {
+    if (put_by_facet(*this, v))
+        return *this;
     const __fmtflags base = this->flags() & ios_base::basefield;
     const bool minus = v < 0 && base != __fmt_hex && base != __fmt_oct;
     const unsigned long u = static_cast<unsigned long>(v);
@@ -224,6 +252,8 @@ basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(long v)
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(bool v)
 {
+    if (put_by_facet(*this, v))
+        return *this;
     if (!(this->flags() & __fmt_boolalpha))
         return *this << static_cast<long>(v);
     const locale l = this->getloc();
@@ -281,18 +311,22 @@ static void put_floating(basic_ostream<Ch, Tr> &o, T v)
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(double v)
 {
-    put_floating(*this, v);
+    if (!put_by_facet(*this, v))
+        put_floating(*this, v);
     return *this;
 }
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(long double v)
 {
-    put_floating(*this, v);
+    if (!put_by_facet(*this, v))
+        put_floating(*this, v);
     return *this;
 }
 template <class Ch, class Tr>
 basic_ostream<Ch, Tr> &basic_ostream<Ch, Tr>::operator<<(const void *p)
 {
+    if (put_by_facet(*this, p))
+        return *this;
     const __fmtflags old = this->flags();
     this->flags((old & ~(ios_base::basefield | __fmt_uppercase)) | __fmt_hex |
                 __fmt_showbase);

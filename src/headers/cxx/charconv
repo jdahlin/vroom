@@ -1,0 +1,142 @@
+// -*- C++ -*-
+// <charconv> [charconv.syn].
+//
+// The conversions are in libv++.a: one of an integer for all of its types, and one of each floating-point type.
+//
+// Not here yet: constexpr (C++23), and the extended floating-point types.
+#pragma once
+#include <__v/errc.h>
+#include <__v/traits.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+enum class chars_format { scientific = 1, fixed = 2, hex = 4, general = 3 };
+constexpr chars_format operator&(chars_format __x, chars_format __y) noexcept
+{
+    return static_cast<chars_format>(static_cast<int>(__x) &
+                                     static_cast<int>(__y));
+}
+constexpr chars_format operator|(chars_format __x, chars_format __y) noexcept
+{
+    return static_cast<chars_format>(static_cast<int>(__x) |
+                                     static_cast<int>(__y));
+}
+constexpr chars_format operator^(chars_format __x, chars_format __y) noexcept
+{
+    return static_cast<chars_format>(static_cast<int>(__x) ^
+                                     static_cast<int>(__y));
+}
+constexpr chars_format operator~(chars_format __x) noexcept
+{
+    return static_cast<chars_format>(~static_cast<int>(__x) & 7);
+}
+constexpr chars_format &operator&=(chars_format &__x, chars_format __y) noexcept
+{
+    return __x = __x & __y;
+}
+constexpr chars_format &operator|=(chars_format &__x, chars_format __y) noexcept
+{
+    return __x = __x | __y;
+}
+constexpr chars_format &operator^=(chars_format &__x, chars_format __y) noexcept
+{
+    return __x = __x ^ __y;
+}
+
+#if __cplusplus >= 202002L
+#define _VXX_RESULT(__name)                                                    \
+    friend bool operator==(const __name &, const __name &) = default;
+#else
+#define _VXX_RESULT(__name)
+#endif
+struct to_chars_result {
+    char *ptr;
+    errc ec;
+    _VXX_RESULT(to_chars_result)
+#if __cplusplus > 202302L
+    constexpr explicit operator bool() const noexcept
+    {
+        return ec == errc();
+    }
+#endif
+};
+struct from_chars_result {
+    const char *ptr;
+    errc ec;
+    _VXX_RESULT(from_chars_result)
+#if __cplusplus > 202302L
+    constexpr explicit operator bool() const noexcept
+    {
+        return ec == errc();
+    }
+#endif
+};
+#undef _VXX_RESULT
+
+to_chars_result __to_chars(char *, char *, unsigned long long, bool __negative,
+                           int __base) noexcept;
+to_chars_result __to_chars(char *, char *, unsigned __int128, bool __negative,
+                           int __base) noexcept;
+// The magnitude that is there, which is at most `most`, or one more where a sign - is read, and that is at most `less`
+from_chars_result __from_chars(const char *, const char *, unsigned long long &,
+                               unsigned long long __most,
+                               unsigned long long __less, int __base) noexcept;
+from_chars_result __from_chars(const char *, const char *, unsigned __int128 &,
+                               unsigned __int128 __most,
+                               unsigned __int128 __less, int __base) noexcept;
+
+template <class _Tp>
+using __if_digits = enable_if_t<
+    __is_integral(_Tp) && !__is_same(_Tp, bool) && !__is_same(_Tp, wchar_t) &&
+        !__is_same(_Tp, char16_t) && !__is_same(_Tp, char32_t)
+#if __cplusplus >= 202002L
+        && !__is_same(_Tp, char8_t)
+#endif
+        ,
+    int>;
+template <class _Tp>
+using __magnitude =
+    conditional_t<(sizeof(_Tp) > 8), unsigned __int128, unsigned long long>;
+
+template <class _Tp, __if_digits<_Tp> = 0>
+to_chars_result to_chars(char *__first, char *__last, _Tp __v, int __base = 10)
+{
+    const bool __negative = __v < 0;
+    const auto __u = static_cast<__magnitude<_Tp>>(__v);
+    return __v1::__to_chars(__first, __last, __negative ? -__u : __u,
+                            __negative, __base);
+}
+to_chars_result to_chars(char *, char *, bool, int = 10) = delete;
+template <class _Tp, __if_digits<_Tp> = 0>
+from_chars_result from_chars(const char *__first, const char *__last, _Tp &__v,
+                             int __base = 10)
+{
+    using _Word = __magnitude<_Tp>;
+    constexpr _Word __most =
+        static_cast<_Word>(-1) >>
+        (sizeof(_Word) * 8 - sizeof(_Tp) * 8 + (__is_signed(_Tp) ? 1 : 0));
+    _Word __u;
+    const from_chars_result __r = __v1::__from_chars(
+        __first, __last, __u, __most, __is_signed(_Tp) ? __most + 1 : 0,
+        __base);
+    if (__r.ec == errc())
+        __v = static_cast<_Tp>(__u);
+    return __r;
+}
+
+#define _VXX_FLOATING(_Tp)                                                     \
+    to_chars_result to_chars(char *, char *, _Tp);                             \
+    to_chars_result to_chars(char *, char *, _Tp, chars_format);               \
+    to_chars_result to_chars(char *, char *, _Tp, chars_format, int);          \
+    from_chars_result from_chars(const char *, const char *, _Tp &,            \
+                                 chars_format = chars_format::general);
+_VXX_FLOATING(float)
+_VXX_FLOATING(double)
+_VXX_FLOATING(long double)
+#undef _VXX_FLOATING
+
+} // namespace __v1
+} // namespace std

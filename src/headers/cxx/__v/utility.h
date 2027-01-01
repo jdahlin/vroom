@@ -53,6 +53,21 @@ struct uses_allocator : bool_constant<__uses_allocator<_Tp, _Al>> {};
 template <class _Tp, class _Al>
 inline constexpr bool uses_allocator_v = uses_allocator<_Tp, _Al>::value;
 
+// [allocator.uses.construction]: an object that gets the allocator, if it takes one.  <__v/uses_allocator.h> has those of
+// pairs
+template <class _Tp, class _Al, class... _Args>
+constexpr _Tp __with_allocator(const _Al &__a, _Args &&...__args)
+{
+    if constexpr (__is_reference(_Tp) ||
+                  !uses_allocator_v<__remove_cv(_Tp), _Al>)
+        return _Tp(static_cast<_Args &&>(__args)...);
+    else if constexpr (__is_constructible(_Tp, allocator_arg_t, const _Al &,
+                                          _Args...))
+        return _Tp(allocator_arg, __a, static_cast<_Args &&>(__args)...);
+    else
+        return _Tp(static_cast<_Args &&>(__args)..., __a);
+}
+
 template <class _Ep>
 constexpr const _Ep *begin(initializer_list<_Ep> __list) noexcept
 {
@@ -218,6 +233,9 @@ template <class _Tp> struct in_place_type_t {
     explicit in_place_type_t() = default;
 };
 template <class _Tp> inline constexpr in_place_type_t<_Tp> in_place_type{};
+template <class _Tp> inline constexpr bool __is_in_place = false;
+template <class _Tp>
+inline constexpr bool __is_in_place<in_place_type_t<_Tp>> = true;
 template <size_t __i> struct in_place_index_t {
     explicit in_place_index_t() = default;
 };

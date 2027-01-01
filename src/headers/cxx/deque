@@ -693,5 +693,13 @@ size_t erase(deque<_Tp, _Al> &__d, const _Up &__v)
 }
 #endif
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Tp>
+using deque = __v1::deque<_Tp, polymorphic_allocator<_Tp>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std

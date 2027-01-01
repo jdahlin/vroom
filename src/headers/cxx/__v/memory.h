@@ -71,16 +71,8 @@ template <class _Tp> struct pointer_traits<_Tp *> {
     }
 };
 
-// [pointer.conversion]
-template <class _Tp> constexpr _Tp *__to_address(_Tp *__p) noexcept
-{
-    return __p;
-}
-template <class _Ptr> constexpr auto __to_address(const _Ptr &__p) noexcept
-{
-    return __v1::__to_address(__p.operator->());
-}
 #if __cplusplus >= 202002L
+// [pointer.conversion]
 template <class _Tp> constexpr _Tp *to_address(_Tp *__p) noexcept
 {
     static_assert(!__is_function(_Tp));
@@ -94,6 +86,16 @@ template <class _Ptr> constexpr auto to_address(const _Ptr &__p) noexcept
         return __v1::to_address(__p.operator->());
 }
 #endif
+
+// [ptr.align]
+inline void *align(size_t __to, size_t __size, void *&__p, size_t &__left)
+{
+    const size_t __skip = -reinterpret_cast<size_t>(__p) & (__to - 1);
+    if (__left < __size || __skip > __left - __size)
+        return nullptr;
+    __left -= __skip;
+    return __p = static_cast<char *>(__p) + __skip;
+}
 
 // [default.allocator]
 template <class _Tp> class allocator
@@ -227,12 +229,15 @@ _VXX_MEMBER(propagate_on_container_move_assignment)
 _VXX_MEMBER(propagate_on_container_swap)
 _VXX_MEMBER(is_always_equal)
 #undef _VXX_MEMBER
-template <class _Al, class _Up, class = void> struct __rebind_alloc {};
+template <class _Al, class _Up> struct __rebind_first {};
 template <template <class, class...> class _Sp, class _Tp, class... _Args,
           class _Up>
-struct __rebind_alloc<_Sp<_Tp, _Args...>, _Up, void> {
+struct __rebind_first<_Sp<_Tp, _Args...>, _Up> {
     using type = _Sp<_Up, _Args...>;
 };
+// (an allocator's own rebind goes first)
+template <class _Al, class _Up, class = void>
+struct __rebind_alloc : __rebind_first<_Al, _Up> {};
 template <class _Al, class _Up>
 struct __rebind_alloc<_Al, _Up,
                       void_t<typename _Al::template rebind<_Up>::other>> {

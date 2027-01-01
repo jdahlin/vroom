@@ -1167,5 +1167,14 @@ size_t erase(forward_list<_Tp, _Al> &__l, const _Up &__v)
 }
 #endif
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Tp> using list = __v1::list<_Tp, polymorphic_allocator<_Tp>>;
+template <class _Tp>
+using forward_list = __v1::forward_list<_Tp, polymorphic_allocator<_Tp>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std

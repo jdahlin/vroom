@@ -1,6 +1,7 @@
 // <type_traits>, <utility>, <tuple> and <compare> of headers/cxx.  Each line of main is a check; the exit status is the
 // number of the first that fails.
 #include <compare>
+#include <string>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -140,5 +141,8 @@ int main()
     CHECK(std::exchange(a, 20) == 10 && a == 20);
     std::tuple<std::tuple<int>> nested(std::tuple<int>(3));
     CHECK(std::get<0>(std::get<0>(nested)) == 3);
+    // {} is a value, not one of the library's own tags
+    const std::pair<std::string, int *> made = {{}, &a};
+    CHECK(made.first.empty() && made.second == &a);
     return 0;
 }

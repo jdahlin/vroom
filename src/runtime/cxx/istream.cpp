@@ -289,6 +289,41 @@ int base_of(const ios_base &i)
 }
 } // namespace
 
+// by the locale's own num_get, if a program gave it one; a short and an int by way of a long
+template <class T>
+using Via = conditional_t<__is_same(T, short) || __is_same(T, int), long, T>;
+template <class Ch, class Tr, class T>
+static bool get_by_facet(basic_istream<Ch, Tr> &i, T &v)
+{
+    if (i.flags() & __fmt_direct)
+        return false;
+    const locale l = i.getloc();
+    if (l.__is_classic() || !l.__find(num_get<Ch>::id))
+        return false;
+    const typename basic_istream<Ch, Tr>::sentry ok(i);
+    if (!ok)
+        return true;
+    __iostate state = ios_base::goodbit;
+    try {
+        Via<T> x{};
+        use_facet<num_get<Ch>>(l).get(istreambuf_iterator<Ch>(i),
+                                      istreambuf_iterator<Ch>(), i, state, x);
+        if constexpr (!__is_same(Via<T>, T)) {
+            using Limits = numeric_limits<T>;
+            if (x < Limits::min() || x > Limits::max()) {
+                state |= ios_base::failbit;
+                x = x < 0 ? Limits::min() : Limits::max();
+            }
+        }
+        v = static_cast<T>(x);
+    } catch (...) {
+        i.__failed();
+    }
+    if (state)
+        i.setstate(state);
+    return true;
+}
+
 // reads a number with f, which says what state it leaves
 #define READ(...)                                                              \
     const sentry ok(*this);                                                    \
@@ -336,6 +371,8 @@ static __iostate read_to(Reader<Ch, Tr> &r, Punctuation<Ch> &p,
     template <class Ch, class Tr>                                              \
     basic_istream<Ch, Tr> &basic_istream<Ch, Tr>::operator>>(Type &v)          \
     {                                                                          \
+        if (get_by_facet(*this, v))                                            \
+            return *this;                                                      \
         READ(state = read_to(r, p, *this, v))                                  \
     }
 INTEGER(short)
@@ -382,6 +419,8 @@ template <class T> static __iostate convert_all(const string &s, T &v)
     template <class Ch, class Tr>                                              \
     basic_istream<Ch, Tr> &basic_istream<Ch, Tr>::operator>>(Type &v)          \
     {                                                                          \
+        if (get_by_facet(*this, v))                                            \
+            return *this;                                                      \
         READ(state = convert_all(read_floating(r, p), v))                      \
     }
 FLOATING(float)
@@ -391,6 +430,8 @@ FLOATING(long double)
 template <class Ch, class Tr>
 basic_istream<Ch, Tr> &basic_istream<Ch, Tr>::operator>>(void *&v)
 {
+    if (get_by_facet(*this, v))
+        return *this;
     READ(const Integer x = read_integer(r, 16, p);
          v = x.good ? reinterpret_cast<void *>(x.value) : nullptr;
          if (!x.good) state = ios_base::failbit)
@@ -398,6 +439,8 @@ basic_istream<Ch, Tr> &basic_istream<Ch, Tr>::operator>>(void *&v)
 template <class Ch, class Tr>
 basic_istream<Ch, Tr> &basic_istream<Ch, Tr>::operator>>(bool &v)
 {
+    if (get_by_facet(*this, v))
+        return *this;
     if (!(this->flags() & __fmt_boolalpha)) {
         READ(const Integer x = read_integer(r, base_of(*this), p);
              v = x.good && (x.value || x.too_large);

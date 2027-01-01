@@ -1288,5 +1288,13 @@ regex_replace(const _Ch *__s, const basic_regex<_Ch, _Tr> &__e, const _Ch *__f,
     return __r;
 }
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _It>
+using match_results = __v1::match_results<_It, polymorphic_allocator<sub_match<_It>>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std

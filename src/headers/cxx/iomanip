@@ -1,7 +1,5 @@
 // -*- C++ -*-
 // <iomanip> [iomanip.syn].
-//
-// Not here yet: get_money and put_money.
 #pragma once
 #include <istream>
 
@@ -96,6 +94,50 @@ basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &,
                                     __time_out<_Ch>);
 template <class _Ch, class _Tr>
 basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &, __time_in<_Ch>);
+
+template <class _Money> struct __money_out {
+    const _Money &__v;
+    bool __intl;
+};
+template <class _Money> struct __money_in {
+    _Money &__v;
+    bool __intl;
+};
+template <class _Money>
+__money_out<_Money> put_money(const _Money &__v, bool __intl = false)
+{
+    return {__v, __intl};
+}
+template <class _Money>
+__money_in<_Money> get_money(_Money &__v, bool __intl = false)
+{
+    return {__v, __intl};
+}
+template <class _Ch>
+void __put_money(basic_ostream<_Ch> &, long double, bool __intl);
+template <class _Ch>
+void __put_money(basic_ostream<_Ch> &, const basic_string<_Ch> &,
+                 bool __intl);
+template <class _Ch>
+void __get_money(basic_istream<_Ch> &, long double &, bool __intl);
+template <class _Ch>
+void __get_money(basic_istream<_Ch> &, basic_string<_Ch> &, bool __intl);
+template <class _Ch, class _Money>
+basic_ostream<_Ch> &operator<<(basic_ostream<_Ch> &__o,
+                               __money_out<_Money> __m)
+{
+    if constexpr (__is_array(_Money))
+        __v1::__put_money<_Ch>(__o, basic_string<_Ch>(__m.__v), __m.__intl);
+    else
+        __v1::__put_money<_Ch>(__o, __m.__v, __m.__intl);
+    return __o;
+}
+template <class _Ch, class _Money>
+basic_istream<_Ch> &operator>>(basic_istream<_Ch> &__i, __money_in<_Money> __m)
+{
+    __v1::__get_money<_Ch>(__i, __m.__v, __m.__intl);
+    return __i;
+}
 
 // [quoted.manip]
 template <class _Ch, class _Tr> struct __quoted_out {

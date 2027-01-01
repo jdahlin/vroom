@@ -1038,5 +1038,21 @@ size_t erase_if(__tree<_Key, _Mapped, _Cmp, _Al, __multi> &__t, _Pred __pred)
 }
 #endif
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Key, class _Tp, class _Less = less<_Key>>
+using map =
+    __v1::map<_Key, _Tp, _Less, polymorphic_allocator<pair<const _Key, _Tp>>>;
+template <class _Key, class _Tp, class _Less = less<_Key>>
+using multimap = __v1::multimap<_Key, _Tp, _Less,
+                                polymorphic_allocator<pair<const _Key, _Tp>>>;
+template <class _Key, class _Less = less<_Key>>
+using set = __v1::set<_Key, _Less, polymorphic_allocator<_Key>>;
+template <class _Key, class _Less = less<_Key>>
+using multiset = __v1::multiset<_Key, _Less, polymorphic_allocator<_Key>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std

@@ -22,13 +22,13 @@ What it has so far:
 
 | About | Headers |
 | --- | --- |
-| Language support | `<compare>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<typeinfo>` |
+| Language support | `<compare>`, `<concepts>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<source_location>`, `<typeindex>`, `<typeinfo>`, `<version>` |
 | Errors | `<stdexcept>`, `<system_error>` |
-| Utilities | `<bitset>`, `<functional>`, `<memory>`, `<optional>`, `<ratio>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
-| Strings | `<string>`, `<string_view>` |
+| Utilities | `<any>`, `<bit>`, `<bitset>`, `<functional>`, `<memory>`, `<memory_resource>`, `<optional>`, `<ratio>`, `<scoped_allocator>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
+| Strings | `<charconv>`, `<string>`, `<string_view>` |
 | Input and output | `<fstream>`, `<iomanip>`, `<ios>`, `<iosfwd>`, `<iostream>`, `<istream>`, `<locale>`, `<ostream>`, `<sstream>`, `<streambuf>` |
-| Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
-| Algorithms | `<algorithm>`, `<iterator>`, `<numeric>`, `<random>`, `<regex>` |
+| Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<span>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
+| Algorithms and numbers | `<algorithm>`, `<complex>`, `<iterator>`, `<numbers>`, `<numeric>`, `<random>`, `<regex>`, `<valarray>` |
 | Time and threads | `<atomic>`, `<chrono>`, `<condition_variable>`, `<future>`, `<mutex>`, `<shared_mutex>`, `<thread>` |
 | From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 

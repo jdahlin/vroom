@@ -15,6 +15,9 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/iterator.h`, `<iterator>` | what the containers need of it; that and the iterators of the streams.  Not C++20's concepts |
 | `<limits>`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
 | `__v/memory.h` | allocators, and objects in raw storage |
+| `__v/uses_allocator.h`, `<scoped_allocator>`, `<memory_resource>` | construction with an allocator; the headers of their names |
+| `__v/concepts.h` | `<concepts>` |
+| `__v/errc.h` | `errc`, which `<system_error>` and `<charconv>` share |
 | `__v/unique_ptr.h`, `__v/shared_ptr.h` | the rest of `<memory>` |
 | `<functional>`, `<optional>`, `<variant>` | the headers of their names |
 | `<array>`, `<vector>`, `<deque>`, `__v/list.h` | the headers of their names; `list.h` has `<forward_list>` too |
@@ -26,10 +29,11 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
-| `__v/locale.h`, `<locale>` | the locale and the facets that the streams use; the rest of `<locale>` |
+| `__v/locale.h`, `<locale>`, `__v/facets.h` | the locale; the facets that the streams use; those of numbers, times, money and messages, which the streams call only where a program has its own |
+| `<version>` | what the library has, as macros; every header has them by way of `__v/traits.h` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
 | `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
-| `<future>`, `<random>`, `<regex>` | the headers of their names; what does not depend on a type is in `libv++.a` |
+| `<any>`, `<bit>`, `<charconv>`, `<complex>`, `<future>`, `<numbers>`, `<random>`, `<regex>`, `<source_location>`, `<span>`, `<typeindex>`, `<valarray>` | the headers of their names; what does not depend on a type is in `libv++.a` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 

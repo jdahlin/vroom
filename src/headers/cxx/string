@@ -54,6 +54,17 @@ class basic_string
     using reverse_iterator = __v1::reverse_iterator<_Ch *>;
     using const_reverse_iterator = __v1::reverse_iterator<const _Ch *>;
     static constexpr size_t npos = static_cast<size_t>(-1);
+    // (an iterator as an argument: a 0 is an index, and no null pointer)
+    struct __place {
+        const _Ch *__p;
+        template <class _Tp> constexpr __place(_Tp *__x) : __p(__x)
+        {
+        }
+        constexpr operator const _Ch *() const
+        {
+            return __p;
+        }
+    };
 
     // [string.cons]
     _VXX_CONSTEXPR20 basic_string() noexcept(noexcept(_Al())) : __n(0), __a()
@@ -553,24 +564,24 @@ class basic_string
     {
         return insert(__i, _View(__t).substr(__j, __k));
     }
-    _VXX_CONSTEXPR20 _Ch *insert(const _Ch *__at, _Ch __c)
+    _VXX_CONSTEXPR20 _Ch *insert(__place __at, _Ch __c)
     {
         return insert(__at, size_t(1), __c);
     }
-    _VXX_CONSTEXPR20 _Ch *insert(const _Ch *__at, size_t __k, _Ch __c)
+    _VXX_CONSTEXPR20 _Ch *insert(__place __at, size_t __k, _Ch __c)
     {
         _Ch *const __hole = __open(static_cast<size_t>(__at - __p), 0, __k);
         _Tr::assign(__hole, __k, __c);
         return __hole;
     }
     template <class _It, __if_iterator<_It> = 0>
-    _VXX_CONSTEXPR20 _Ch *insert(const _Ch *__at, _It __f, _It __l)
+    _VXX_CONSTEXPR20 _Ch *insert(__place __at, _It __f, _It __l)
     {
         const size_t __i = static_cast<size_t>(__at - __p);
         replace(__at, __at, __f, __l);
         return __p + __i;
     }
-    _VXX_CONSTEXPR20 _Ch *insert(const _Ch *__at, initializer_list<_Ch> __l)
+    _VXX_CONSTEXPR20 _Ch *insert(__place __at, initializer_list<_Ch> __l)
     {
         return insert(__at, __l.begin(), __l.end());
     }
@@ -581,11 +592,11 @@ class basic_string
         __close(__i, __n - __i < __k ? __n - __i : __k);
         return *this;
     }
-    _VXX_CONSTEXPR20 _Ch *erase(const _Ch *__at)
+    _VXX_CONSTEXPR20 _Ch *erase(__place __at)
     {
         return erase(__at, __at + 1);
     }
-    _VXX_CONSTEXPR20 _Ch *erase(const _Ch *__f, const _Ch *__l)
+    _VXX_CONSTEXPR20 _Ch *erase(__place __f, const _Ch *__l)
     {
         const size_t __i = static_cast<size_t>(__f - __p);
         __close(__i, static_cast<size_t>(__l - __f));
@@ -636,42 +647,42 @@ class basic_string
     {
         return replace(__i, __d, _View(__t).substr(__j, __k));
     }
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            const _Ch *__s, size_t __k)
     {
         return __put(static_cast<size_t>(__f - __p),
                      static_cast<size_t>(__l - __f), __s, __k);
     }
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            const _Ch *__s)
     {
         return replace(__f, __l, __s, _Tr::length(__s));
     }
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            const basic_string &__s)
     {
         return replace(__f, __l, __s.__p, __s.__n);
     }
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            size_t __k, _Ch __c)
     {
         return replace(static_cast<size_t>(__f - __p),
                        static_cast<size_t>(__l - __f), __k, __c);
     }
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            initializer_list<_Ch> __s)
     {
         return replace(__f, __l, __s.begin(), __s.size());
     }
     template <class _Tp, __if_view<_Tp> = 0>
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            const _Tp &__t)
     {
         const _View __v = __t;
         return replace(__f, __l, __v.data(), __v.size());
     }
     template <class _It, __if_iterator<_It> = 0>
-    _VXX_CONSTEXPR20 basic_string &replace(const _Ch *__f, const _Ch *__l,
+    _VXX_CONSTEXPR20 basic_string &replace(__place __f, const _Ch *__l,
                                            _It __g, _It __m)
     {
         if constexpr (__is_same(_It, _Ch *) || __is_same(_It, const _Ch *)) {
@@ -1310,6 +1321,21 @@ _VXX_CONSTEXPR20 inline u8string operator""s(const char8_t *__s, size_t __n)
 #pragma clang diagnostic pop
 } // namespace string_literals
 } // namespace literals
+
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Ch, class _Tr = char_traits<_Ch>>
+using basic_string = __v1::basic_string<_Ch, _Tr, polymorphic_allocator<_Ch>>;
+using string = basic_string<char>;
+using wstring = basic_string<wchar_t>;
+using u16string = basic_string<char16_t>;
+using u32string = basic_string<char32_t>;
+#if __cplusplus >= 202002L
+using u8string = basic_string<char8_t>;
+#endif
+} // namespace pmr
 
 } // namespace __v1
 } // namespace std

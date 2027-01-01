@@ -1,0 +1,269 @@
+// -*- C++ -*-
+// <any> [any.synop].
+//
+// One table for each type that a program puts in one: how to destroy, copy and move it.  Its address is also which type
+// it is, where there is no run-time type information.
+#pragma once
+#include <__v/utility.h>
+#include <initializer_list>
+#include <typeinfo>
+
+namespace std
+{
+inline namespace __v1
+{
+
+class bad_any_cast : public bad_cast
+{
+  public:
+    ~bad_any_cast() noexcept override;
+    const char *what() const noexcept override;
+};
+[[noreturn]] void __throw_bad_any_cast();
+
+class any;
+struct __any_type {
+    void (*__destroy)(void *) noexcept;
+    void (*__copy)(any &, const void *);
+    void *(*__move)(void *, void *) noexcept; // to the place; null: the pointer moves
+#if __cpp_rtti
+    const type_info *__info;
+#endif
+};
+
+class any
+{
+    static constexpr size_t __room = 3 * sizeof(void *);
+    // (an object that could throw when it moves is in memory of its own)
+    template <class _Tp>
+    static constexpr bool __fits =
+        sizeof(_Tp) <= __room && alignof(_Tp) <= alignof(void *) &&
+        __is_nothrow_constructible(_Tp, _Tp &&);
+
+    const __any_type *__t = nullptr;
+    void *__p = nullptr; // the object, here or elsewhere
+    alignas(void *) unsigned char __here[__room];
+
+    template <class _Tp> struct __of {
+        static void __destroy(void *__x) noexcept
+        {
+            if constexpr (__fits<_Tp>)
+                static_cast<_Tp *>(__x)->~_Tp();
+            else
+                delete static_cast<_Tp *>(__x);
+        }
+        static void __copy(any &__to, const void *__x)
+        {
+            __to.__make<_Tp>(*static_cast<const _Tp *>(__x));
+        }
+        static void *__move(void *__to, void *__x) noexcept
+        {
+            _Tp *const __old = static_cast<_Tp *>(__x);
+            _Tp *const __new =
+                ::new (__to) _Tp(static_cast<_Tp &&>(*__old));
+            __old->~_Tp();
+            return __new;
+        }
+        static constexpr auto __moves() noexcept
+        {
+            if constexpr (__fits<_Tp>)
+                return &__move;
+            else
+                return nullptr;
+        }
+        static constexpr __any_type __type = {&__destroy, &__copy, __moves(),
+#if __cpp_rtti
+                                              &typeid(_Tp)
+#endif
+        };
+    };
+
+    template <class _Tp, class... _Args> _Tp &__make(_Args &&...__args)
+    {
+        _Tp *__x;
+        if constexpr (__fits<_Tp>)
+            __x = ::new (static_cast<void *>(__here))
+                _Tp(static_cast<_Args &&>(__args)...);
+        else
+            __x = new _Tp(static_cast<_Args &&>(__args)...);
+        __p = const_cast<void *>(
+            static_cast<const volatile void *>(__builtin_addressof(*__x)));
+        __t = &__of<_Tp>::__type;
+        return *__x;
+    }
+    // (*this is empty)
+    void __take(any &__x) noexcept
+    {
+        if (!__x.__t)
+            return;
+        __p = __x.__t->__move ? __x.__t->__move(__here, __x.__p) : __x.__p;
+        __t = __x.__t;
+        __x.__t = nullptr;
+    }
+
+  public:
+    constexpr any() noexcept
+    {
+    }
+    any(const any &__x)
+    {
+        if (__x.__t)
+            __x.__t->__copy(*this, __x.__p);
+    }
+    any(any &&__x) noexcept
+    {
+        __take(__x);
+    }
+    template <class _Tp, class _Vt = __decay(_Tp),
+              enable_if_t<!__is_same(_Vt, any) && !__is_in_place<_Vt> &&
+                              is_copy_constructible_v<_Vt>,
+                          int> = 0>
+    any(_Tp &&__v)
+    {
+        __make<_Vt>(static_cast<_Tp &&>(__v));
+    }
+    template <class _Tp, class... _Args, class _Vt = __decay(_Tp),
+              enable_if_t<__is_constructible(_Vt, _Args...) &&
+                              is_copy_constructible_v<_Vt>,
+                          int> = 0>
+    explicit any(in_place_type_t<_Tp>, _Args &&...__args)
+    {
+        __make<_Vt>(static_cast<_Args &&>(__args)...);
+    }
+    template <class _Tp, class _Up, class... _Args, class _Vt = __decay(_Tp),
+              enable_if_t<__is_constructible(_Vt, initializer_list<_Up> &,
+                                             _Args...) &&
+                              is_copy_constructible_v<_Vt>,
+                          int> = 0>
+    explicit any(in_place_type_t<_Tp>, initializer_list<_Up> __l,
+                 _Args &&...__args)
+    {
+        __make<_Vt>(__l, static_cast<_Args &&>(__args)...);
+    }
+    ~any()
+    {
+        reset();
+    }
+    any &operator=(const any &__x)
+    {
+        any(__x).swap(*this);
+        return *this;
+    }
+    any &operator=(any &&__x) noexcept
+    {
+        if (this != &__x) {
+            reset();
+            __take(__x);
+        }
+        return *this;
+    }
+    template <class _Tp, class _Vt = __decay(_Tp),
+              enable_if_t<!__is_same(_Vt, any) && is_copy_constructible_v<_Vt>,
+                          int> = 0>
+    any &operator=(_Tp &&__v)
+    {
+        any(static_cast<_Tp &&>(__v)).swap(*this);
+        return *this;
+    }
+    template <class _Tp, class... _Args>
+    __decay(_Tp) &emplace(_Args &&...__args)
+    {
+        reset();
+        return __make<__decay(_Tp)>(static_cast<_Args &&>(__args)...);
+    }
+    template <class _Tp, class _Up, class... _Args>
+    __decay(_Tp) &emplace(initializer_list<_Up> __l, _Args &&...__args)
+    {
+        reset();
+        return __make<__decay(_Tp)>(__l, static_cast<_Args &&>(__args)...);
+    }
+    void reset() noexcept
+    {
+        if (__t)
+            __t->__destroy(__p);
+        __t = nullptr;
+    }
+    void swap(any &__x) noexcept
+    {
+        any __y(static_cast<any &&>(__x));
+        __x.__take(*this);
+        __take(__y);
+    }
+    bool has_value() const noexcept
+    {
+        return __t;
+    }
+#if __cpp_rtti
+    const type_info &type() const noexcept
+    {
+        return __t ? *__t->__info : typeid(void);
+    }
+#endif
+    template <class _Tp> void *__find() const noexcept
+    {
+        // (a library of its own may have another table of the type)
+        if (!__t || (__t != &__of<_Tp>::__type
+#if __cpp_rtti
+                     && *__t->__info != typeid(_Tp)
+#endif
+                         ))
+            return nullptr;
+        return __p;
+    }
+};
+inline void swap(any &__x, any &__y) noexcept
+{
+    __x.swap(__y);
+}
+template <class _Tp, class... _Args> any make_any(_Args &&...__args)
+{
+    return any(in_place_type<_Tp>, static_cast<_Args &&>(__args)...);
+}
+template <class _Tp, class _Up, class... _Args>
+any make_any(initializer_list<_Up> __l, _Args &&...__args)
+{
+    return any(in_place_type<_Tp>, __l, static_cast<_Args &&>(__args)...);
+}
+
+// [any.nonmembers]
+template <class _Tp> const _Tp *any_cast(const any *__a) noexcept
+{
+    static_assert(!__is_void(_Tp));
+    // (no any has a type that decays to another)
+    if constexpr (__is_same(__decay(_Tp), __remove_cv(_Tp)) &&
+                  is_copy_constructible_v<__remove_cv(_Tp)>)
+        return __a ? static_cast<const _Tp *>(
+                         __a->template __find<__remove_cv(_Tp)>())
+                   : nullptr;
+    else
+        return nullptr;
+}
+template <class _Tp> _Tp *any_cast(any *__a) noexcept
+{
+    return const_cast<_Tp *>(
+        __v1::any_cast<_Tp>(static_cast<const any *>(__a)));
+}
+template <class _Tp> _Tp any_cast(const any &__a)
+{
+    const auto *const __x = __v1::any_cast<__remove_cvref(_Tp)>(&__a);
+    if (!__x)
+        __v1::__throw_bad_any_cast();
+    return static_cast<_Tp>(*__x);
+}
+template <class _Tp> _Tp any_cast(any &__a)
+{
+    auto *const __x = __v1::any_cast<__remove_cvref(_Tp)>(&__a);
+    if (!__x)
+        __v1::__throw_bad_any_cast();
+    return static_cast<_Tp>(*__x);
+}
+template <class _Tp> _Tp any_cast(any &&__a)
+{
+    auto *const __x = __v1::any_cast<__remove_cvref(_Tp)>(&__a);
+    if (!__x)
+        __v1::__throw_bad_any_cast();
+    return static_cast<_Tp>(static_cast<__remove_cvref(_Tp) &&>(*__x));
+}
+
+} // namespace __v1
+} // namespace std

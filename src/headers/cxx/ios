@@ -36,7 +36,8 @@ enum __fmtflags : unsigned {
     __fmt_showpos = 2048,
     __fmt_skipws = 4096,
     __fmt_unitbuf = 8192,
-    __fmt_uppercase = 16384
+    __fmt_uppercase = 16384,
+    __fmt_direct = 1 << 20 // (no facet is asked: one of them has the stream)
 };
 enum __iostate : unsigned {
     __state_good = 0,

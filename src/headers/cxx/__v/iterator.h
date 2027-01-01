@@ -18,6 +18,17 @@ struct random_access_iterator_tag : bidirectional_iterator_tag {};
 struct contiguous_iterator_tag : random_access_iterator_tag {};
 #endif
 
+// [iterator.basic] of C++14, deprecated since and still in use
+template <class _Category, class _Tp, class _Distance = ptrdiff_t,
+          class _Pointer = _Tp *, class _Reference = _Tp &>
+struct [[deprecated("write the five types out")]] iterator {
+    using iterator_category = _Category;
+    using value_type = _Tp;
+    using difference_type = _Distance;
+    using pointer = _Pointer;
+    using reference = _Reference;
+};
+
 // [iterator.traits]
 template <class _It, class = void> struct __iterator_types {};
 template <class _It>
@@ -540,11 +551,13 @@ template <class _Tp, size_t __n> constexpr _Tp *end(_Tp (&__a)[__n]) noexcept
 }
 template <class _Cp>
 constexpr auto cbegin(const _Cp &__c) noexcept(noexcept(__v1::begin(__c)))
+    -> decltype(__v1::begin(__c))
 {
     return __v1::begin(__c);
 }
 template <class _Cp>
 constexpr auto cend(const _Cp &__c) noexcept(noexcept(__v1::end(__c)))
+    -> decltype(__v1::end(__c))
 {
     return __v1::end(__c);
 }
@@ -648,6 +661,16 @@ template <class _Ep>
 constexpr const _Ep *data(initializer_list<_Ep> __l) noexcept
 {
     return __l.begin();
+}
+
+// [pointer.conversion]: the address, in every edition
+template <class _Tp> constexpr _Tp *__to_address(_Tp *__p) noexcept
+{
+    return __p;
+}
+template <class _Ptr> constexpr auto __to_address(const _Ptr &__p) noexcept
+{
+    return __v1::__to_address(__p.operator->());
 }
 
 } // namespace __v1

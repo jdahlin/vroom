@@ -40,6 +40,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "is_heap "
          "is_heap_until min max minmax min_element max_element minmax_element "
          "clamp lexicographical_compare next_permutation prev_permutation"},
+    {.header = "any", .names = "any any_cast make_any bad_any_cast"},
     {.header = "array", .names = "array to_array"},
     {.header = "atomic",
      .names =
@@ -47,12 +48,36 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "atomic_size_t atomic_uint64_t atomic_thread_fence memory_order "
          "memory_order_relaxed memory_order_acquire memory_order_release "
          "memory_order_acq_rel memory_order_seq_cst"},
+    {.header = "bit",
+     .names = "bit_cast endian popcount countl_zero countr_zero countl_one "
+              "countr_one bit_ceil bit_floor bit_width has_single_bit rotl "
+              "rotr byteswap"},
     {.header = "bitset", .names = "bitset"},
+    {.header = "cfloat",
+     .names = "FLT_MAX FLT_MIN FLT_EPSILON DBL_MAX DBL_MIN DBL_EPSILON DBL_DIG "
+              "LDBL_MAX"},
+    {.header = "charconv",
+     .names =
+         "to_chars from_chars chars_format to_chars_result from_chars_result"},
     {.header = "chrono", .names = "chrono"},
+    {.header = "climits",
+     .names = "CHAR_BIT CHAR_MAX SCHAR_MAX UCHAR_MAX SHRT_MAX USHRT_MAX "
+              "INT_MAX INT_MIN UINT_MAX LONG_MAX LONG_MIN ULONG_MAX LLONG_MAX "
+              "LLONG_MIN ULLONG_MAX"},
     {.header = "cmath", .names = "lerp"},
+    {.header = "complex", .names = "complex polar"},
+    {.header = "concepts",
+     .names =
+         "same_as derived_from convertible_to integral signed_integral "
+         "unsigned_integral floating_point equality_comparable totally_ordered "
+         "movable copyable semiregular regular invocable predicate"},
     {.header = "condition_variable",
      .names = "condition_variable condition_variable_any cv_status"},
     {.header = "cstddef", .names = "byte to_integer max_align_t"},
+    {.header = "cstdint",
+     .names = "PTRDIFF_MAX SIZE_MAX INT8_MAX INT16_MAX INT32_MAX INT64_MAX "
+              "UINT8_MAX UINT16_MAX UINT32_MAX UINT64_MAX INT32_MIN INT64_MIN "
+              "INTPTR_MAX UINTPTR_MAX INTMAX_MAX UINTMAX_MAX"},
     {.header = "ctime", .names = "tm"},
     {.header = "deque", .names = "deque"},
     {.header = "exception",
@@ -60,9 +85,6 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "make_exception_ptr terminate uncaught_exceptions bad_exception "
               "nested_exception throw_with_nested rethrow_if_nested"},
     {.header = "forward_list", .names = "forward_list"},
-    {.header = "future",
-     .names = "future shared_future promise packaged_task async launch "
-              "future_status future_error future_errc future_category"},
     {.header = "fstream",
      .names = "ifstream ofstream fstream filebuf basic_ifstream "
               "basic_ofstream basic_fstream basic_filebuf wifstream "
@@ -73,6 +95,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "multiplies divides modulus negate equal_to not_equal_to greater less "
          "greater_equal less_equal logical_and logical_or logical_not bit_and "
          "bit_or bit_xor invoke placeholders bad_function_call identity"},
+    {.header = "future",
+     .names = "future shared_future promise packaged_task async launch "
+              "future_status future_error future_errc future_category"},
     {.header = "initializer_list", .names = "initializer_list"},
     {.header = "iomanip",
      .names =
@@ -100,7 +125,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
     {.header = "limits", .names = "numeric_limits"},
     {.header = "list", .names = "list"},
     {.header = "locale",
-     .names = "locale ctype use_facet has_facet numpunct codecvt"},
+     .names = "locale ctype use_facet has_facet numpunct codecvt num_put "
+              "num_get time_put time_get money_put money_get moneypunct "
+              "messages messages_base time_base money_base numpunct_byname"},
     {.header = "map", .names = "map multimap"},
     {.header = "memory",
      .names =
@@ -110,12 +137,14 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "dynamic_pointer_cast "
          "const_pointer_cast uninitialized_copy uninitialized_fill destroy_at "
          "align"},
+    {.header = "memory_resource", .names = "pmr"},
     {.header = "mutex",
      .names =
          "mutex recursive_mutex timed_mutex lock_guard unique_lock scoped_lock "
          "once_flag call_once defer_lock try_to_lock adopt_lock try_lock"},
     {.header = "new",
      .names = "bad_alloc nothrow launder align_val_t set_new_handler"},
+    {.header = "numbers", .names = "numbers"},
     {.header = "numeric",
      .names = "accumulate reduce inner_product transform_reduce partial_sum "
               "adjacent_difference iota gcd lcm midpoint inclusive_scan "
@@ -142,9 +171,13 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "sregex_iterator cregex_iterator regex_iterator "
               "sregex_token_iterator regex_token_iterator regex_error "
               "regex_constants"},
+    {.header = "scoped_allocator", .names = "scoped_allocator_adaptor"},
     {.header = "set", .names = "set multiset"},
     {.header = "shared_mutex",
      .names = "shared_mutex shared_timed_mutex shared_lock"},
+    {.header = "source_location", .names = "source_location"},
+    {.header = "span",
+     .names = "span as_bytes as_writable_bytes dynamic_extent"},
     {.header = "sstream",
      .names = "stringstream istringstream ostringstream stringbuf "
               "basic_stringstream "
@@ -177,6 +210,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "false_type "
          "integral_constant bool_constant void_t underlying_type_t "
          "is_trivially_copyable_v is_enum_v invoke_result_t is_arithmetic_v"},
+    {.header = "typeindex", .names = "type_index"},
     {.header = "typeinfo", .names = "type_info bad_cast bad_typeid"},
     {.header = "unordered_map", .names = "unordered_map unordered_multimap"},
     {.header = "unordered_set", .names = "unordered_set unordered_multiset"},
@@ -185,6 +219,9 @@ static constexpr auto headers = std::to_array<HeaderNames>({
          "pair make_pair move forward swap exchange declval as_const in_place "
          "in_place_t piecewise_construct integer_sequence index_sequence "
          "make_index_sequence move_if_noexcept tuple_size tuple_element get"},
+    {.header = "valarray",
+     .names = "valarray slice gslice slice_array gslice_array mask_array "
+              "indirect_array"},
     {.header = "variant",
      .names =
          "variant visit monostate holds_alternative get_if bad_variant_access "

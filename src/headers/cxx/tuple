@@ -4,7 +4,7 @@
 // Flat: a tuple derives from one leaf for each element, which the number and the type name, so an element is found by
 // one conversion to a base class.
 //
-// Not here yet: the constructors with an allocator, and what C++23 adds (tuple-like, assignment to a const tuple).
+// Not here yet: what C++23 adds (tuple-like, assignment to a const tuple).
 #pragma once
 #include <__v/utility.h>
 
@@ -13,9 +13,12 @@ namespace std
 inline namespace __v1
 {
 
-struct __each {}; // each element gets a value of its own
+struct __each { // each element gets a value of its own
+    explicit __each() = default;
+};
 template <class... _Ref>
 struct __as {
+    explicit __as() = default;
 }; // each gets another tuple's element, as a _Ref: const U &, or U &&
 
 template <size_t __i, class _Tp> struct __leaf {
@@ -25,6 +28,12 @@ template <size_t __i, class _Tp> struct __leaf {
     }
     template <class _Up>
     constexpr __leaf(__each, _Up &&__u) : __value(static_cast<_Up &&>(__u))
+    {
+    }
+    template <class _Al, class... _Up>
+    constexpr __leaf(allocator_arg_t, const _Al &__a, _Up &&...__u)
+        : __value(
+              __v1::__with_allocator<_Tp>(__a, static_cast<_Up &&>(__u)...))
     {
     }
 };
@@ -41,6 +50,24 @@ struct __leaves<index_sequence<__i...>, _Tp...> : __leaf<__i, _Tp>... {
     template <class... _Ref, class _From>
     constexpr __leaves(__as<_Ref...>, _From &__from)
         : __leaf<__i, _Tp>(__each{},
+                           static_cast<_Ref>(__from.template __at<__i>()))...
+    {
+    }
+    template <class _Al>
+    constexpr __leaves(allocator_arg_t __u, const _Al &__a)
+        : __leaf<__i, _Tp>(__u, __a)...
+    {
+    }
+    template <class _Al, class... _Up>
+    constexpr __leaves(allocator_arg_t __t, const _Al &__a, __each,
+                       _Up &&...__u)
+        : __leaf<__i, _Tp>(__t, __a, static_cast<_Up &&>(__u))...
+    {
+    }
+    template <class _Al, class... _Ref, class _From>
+    constexpr __leaves(allocator_arg_t __t, const _Al &__a, __as<_Ref...>,
+                       _From &__from)
+        : __leaf<__i, _Tp>(__t, __a,
                            static_cast<_Ref>(__from.template __at<__i>()))...
     {
     }
@@ -183,6 +210,53 @@ class tuple : __leaves<index_sequence_for<_Tp...>, _Tp...>
         tuple(pair<_U1, _U2> &&__p)
         : _Base(__each{}, static_cast<_U1 &&>(__p.first),
                 static_cast<_U2 &&>(__p.second))
+    {
+    }
+
+    // ... with an allocator for the elements that take one
+    template <class _Al, size_t __n = __size,
+              enable_if_t<__n == __size && (__is_constructible(_Tp) && ...),
+                          int> = 0>
+    constexpr explicit(!(__implicit_default<_Tp> && ...))
+        tuple(allocator_arg_t __t, const _Al &__a)
+        : _Base(__t, __a)
+    {
+    }
+    template <class _Al, class... _Up,
+              enable_if_t<sizeof...(_Up) == __size && __size != 0, int> = 0,
+              enable_if_t<__is_constructible(tuple, _Up &&...), int> = 0,
+              enable_if_t<(__is_constructible(_Tp, _Up &&) && ...), int> = 0>
+    constexpr explicit(!(__is_convertible(_Up &&, _Tp) && ...))
+        tuple(allocator_arg_t __t, const _Al &__a, _Up &&...__u)
+        : _Base(__t, __a, __each{}, static_cast<_Up &&>(__u)...)
+    {
+    }
+    template <class _Al>
+    constexpr tuple(allocator_arg_t __t, const _Al &__a, const tuple &__other)
+        : _Base(__t, __a, __as<const _Tp &...>{}, __other)
+    {
+    }
+    template <class _Al>
+    constexpr tuple(allocator_arg_t __t, const _Al &__a, tuple &&__other)
+        : _Base(__t, __a, __as<_Tp &&...>{}, __other)
+    {
+    }
+    template <
+        class _Al, class... _Up,
+        enable_if_t<sizeof...(_Up) == __size && __size != 0, int> = 0,
+        enable_if_t<__is_constructible(tuple, const tuple<_Up...> &), int> = 0>
+    constexpr explicit(!(__is_convertible(const _Up &, _Tp) && ...))
+        tuple(allocator_arg_t __t, const _Al &__a,
+              const tuple<_Up...> &__other)
+        : _Base(__t, __a, __as<const _Up &...>{}, __other)
+    {
+    }
+    template <class _Al, class... _Up,
+              enable_if_t<sizeof...(_Up) == __size && __size != 0, int> = 0,
+              enable_if_t<__is_constructible(tuple, tuple<_Up...> &&), int> = 0>
+    constexpr explicit(!(__is_convertible(_Up &&, _Tp) && ...))
+        tuple(allocator_arg_t __t, const _Al &__a, tuple<_Up...> &&__other)
+        : _Base(__t, __a, __as<_Up &&...>{}, __other)
     {
     }
 

@@ -793,6 +793,29 @@ inline constexpr bool __sorted_in_library<_Tp *> =
 #undef _VXX_PASS
 #undef _VXX_LT
 
+#if __cplusplus >= 202002L
+// [alg.three.way]
+template <class _It, class _It2, class _Cmp>
+[[nodiscard]] constexpr auto
+lexicographical_compare_three_way(_It __f, _It __l, _It2 __f2, _It2 __l2,
+                                  _Cmp __cmp) -> decltype(__cmp(*__f, *__f2))
+{
+    for (; __f != __l && __f2 != __l2; ++__f, ++__f2)
+        if (const auto __c = __cmp(*__f, *__f2); __c != 0)
+            return __c;
+    return __f != __l     ? strong_ordering::greater
+           : __f2 != __l2 ? strong_ordering::less
+                          : strong_ordering::equal;
+}
+template <class _It, class _It2>
+[[nodiscard]] constexpr auto
+lexicographical_compare_three_way(_It __f, _It __l, _It2 __f2, _It2 __l2)
+{
+    return __v1::lexicographical_compare_three_way(__f, __l, __f2, __l2,
+                                                   compare_three_way());
+}
+#endif
+
 template <class _It, class _Rng> void shuffle(_It __f, _It __l, _Rng &&__g)
 {
     // a number below n, each as likely: the high half of a product, where the low half is not too small (Lemire's method)

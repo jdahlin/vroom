@@ -1041,5 +1041,27 @@ size_t erase_if(__hash_table<_Key, _Mapped, _Hash, _Eq, _Al, __multi> &__t,
 }
 #endif
 
+// (<memory_resource> has the allocator)
+namespace pmr
+{
+template <class> class polymorphic_allocator;
+template <class _Key, class _Tp, class _Hash = hash<_Key>,
+          class _Eq = equal_to<_Key>>
+using unordered_map =
+    __v1::unordered_map<_Key, _Tp, _Hash, _Eq,
+                        polymorphic_allocator<pair<const _Key, _Tp>>>;
+template <class _Key, class _Tp, class _Hash = hash<_Key>,
+          class _Eq = equal_to<_Key>>
+using unordered_multimap =
+    __v1::unordered_multimap<_Key, _Tp, _Hash, _Eq,
+                             polymorphic_allocator<pair<const _Key, _Tp>>>;
+template <class _Key, class _Hash = hash<_Key>, class _Eq = equal_to<_Key>>
+using unordered_set =
+    __v1::unordered_set<_Key, _Hash, _Eq, polymorphic_allocator<_Key>>;
+template <class _Key, class _Hash = hash<_Key>, class _Eq = equal_to<_Key>>
+using unordered_multiset =
+    __v1::unordered_multiset<_Key, _Hash, _Eq, polymorphic_allocator<_Key>>;
+} // namespace pmr
+
 } // namespace __v1
 } // namespace std
