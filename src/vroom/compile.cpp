@@ -610,7 +610,7 @@ static void compile_code(Compile &compile)
         saved_unit_compile(compile, options);
     } else if (compile.is_rust()) {
         compile.messages.source_blame();
-        const auto &asked = std::get<RustOptions>(job.source.language);
+        const auto &asked = *std::get_if<RustOptions>(&job.source.language);
         if (asked.part != RustPart::Program)
             options.sections |= 3; /* a link drops what a program has not */
         rust::CompileOptions rust =

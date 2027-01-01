@@ -20,7 +20,7 @@ Status rust_conditions_print(const RustOptions &options,
         return status;
     const LanguageOptions resolved =
         language_options_resolve(options, codegen, target);
-    const auto &rust = std::get<RustOptions>(resolved);
+    const auto &rust = *std::get_if<RustOptions>(&resolved);
     rust::conditions_print(
         {.target = found.preprocessor_target,
          .is_msvc = found.is_microsoft(),

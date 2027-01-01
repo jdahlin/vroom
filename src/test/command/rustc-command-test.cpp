@@ -223,9 +223,9 @@ void check_crates()
                "two=/o/libtwo-2.rlib"});
     const Status is_found = rustc::crates_find(mixed, some, diagnostics);
     const auto &input =
-        std::get<vroom::SourceInput>(mixed.parsed.invocation()->inputs[0]);
+        *std::get_if<vroom::SourceInput>(&mixed.parsed.invocation()->inputs[0]);
     const auto objects =
-        std::get<vroom::RustOptions>(input.language).crate_objects;
+        std::get_if<vroom::RustOptions>(&input.language)->crate_objects;
     check(is_found == Status::Ok && objects.size() == 1 &&
               objects[0] == "/o/libone-1.rlib",
           "the objects that there are are used");
