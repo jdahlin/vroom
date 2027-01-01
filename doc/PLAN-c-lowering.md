@@ -3,7 +3,7 @@
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
 to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
-L0 and L1 are done: L1 holds its limits (section 4).**
+L0, L1 and L2 are done: L1 holds its limits (section 4).**
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
 C's walker (`codegen/walk/`) and what only it uses are gone.  Nothing gets slower: not
