@@ -27,17 +27,39 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
+/* OPTIMIZATION: the members of a class template's specialization that wait
+   for a lookup, declared by the rules */
+class DeclaredWhenNamed final : public PendingMembers
+{
+  public:
+    explicit DeclaredWhenNamed(Context &context) : context(context)
+    {
+    }
+    void declare(ScopeIndex members, Name name) override
+    {
+        auto of = context.scope_at(members).owner();
+        if (of && (*of).as_class())
+            TemplateRules(context).declare_waiting(*(*of).as_class(), name);
+    }
+
+  private:
+    Context &context;
+};
+
 struct Analysis::State {
     State(const Parser &parser, DiagnosticSink &sink, Options options)
         : parser(parser), options(options), context(parser.tokens, sink),
-          names(context)
+          names(context), waiting(context)
     {
         context.shown = names;
+        context.declares_waiting(waiting);
+        context.describes_types = options.describes_types;
     }
     const Parser &parser;
     Options options;
     Context context;
     DefaultsLeftOut names;
+    DeclaredWhenNamed waiting;
     /* the translation unit's first declarations, analysed before the rest
        was parsed (leading_declarations) */
     uint32_t leading = 0;

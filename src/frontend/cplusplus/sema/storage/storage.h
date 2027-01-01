@@ -327,7 +327,22 @@ struct UsingDirectiveRecord {
     ModuleUnitNumber unit = own_module_unit;
 };
 
+/* OPTIMIZATION: of a class template's specialization, the members whose
+   declaration waits for a lookup of their name ([temp.inst]/3 has them
+   instantiated with the class: no program sees the difference while nothing
+   names them).  Storage only knows that a name may have such members; what
+   declares them is the rules', which sema.cpp sets */
+class PendingMembers
+{
+  public:
+    virtual void declare(ScopeIndex members, Name name) = 0;
+
+  protected:
+    ~PendingMembers() = default;
+};
+
 struct Storage {
+    Optional<PendingMembers &> pending_members;
     /* [impl.sema] prefix-fact.h: told of the analysis, when it goes on
        from files the unit may not include */
     Optional<PrefixWatch &> watch;
@@ -861,6 +876,7 @@ struct Storage {
         /* [temp.mem.func]/1: the template-heads of a member's definition
            outside its class, whose names stand for the class template's */
         bool renames_parameters = false;
+        bool pending_known = false;
         /* [temp.mem]: the template-heads around what it declares */
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
@@ -885,6 +901,11 @@ struct Storage {
            (names_first): most lookups in a scope find nothing, and are
            answered without a probe of the unit's table */
         uint64_t names_present = 0;
+        /* OPTIMIZATION: ... and for each name whose members may still wait
+           (PendingMembers), of a class's scope.  Of a pattern's, once an
+           instantiation asked (`pending_known`): those of each
+           specialization (TemplateRules::names_waiting) */
+        uint64_t names_pending = 0;
     };
     /* [stmt.label]: a label of a function, or of a block that declares it
        with __label__ */
@@ -1491,8 +1512,17 @@ struct Storage {
     /* the first declaration of `name` in the scope, if any */
     Optional<DeclarationIndex> names_first(ScopeIndex in, Name name) const
     {
-        if (!(scopes[in].names_present & name.bit()))
+        const ScopeRecord &here = scopes[in];
+        const uint64_t bit = name.bit();
+        if (!((here.names_present | here.names_pending) & bit))
             return none_value;
+        bool waits = here.names_pending & bit;
+        auto found = kept_in(names, {in, name});
+        if (found || !waits || !pending_members)
+            return found;
+        /* (all those of a name are declared together: one that has a
+           declaration waits for none) */
+        (*pending_members).declare(in, name);
         return kept_in(names, {in, name});
     }
     /* ... which names_first then finds */

@@ -30,6 +30,31 @@ bool Context::member_was_refused(Class c)
     return get_record(c).member_refused;
 }
 
+Optional<uint64_t> Context::names_waiting(Class pattern)
+{
+    const Storage::ScopeRecord &of = storage.scopes[pattern.members().index()];
+    if (!of.pending_known)
+        return none_value;
+    return of.names_pending;
+}
+
+void Context::names_wait(Class pattern, uint64_t names)
+{
+    Storage::ScopeRecord &of = storage.scopes[pattern.members().index()];
+    of.names_pending = names;
+    of.pending_known = true;
+}
+
+void Context::members_wait(Class made, uint64_t names)
+{
+    storage.scopes[made.members().index()].names_pending = names;
+}
+
+uint64_t Context::waiting_members(Class made) const
+{
+    return storage.scopes[made.members().index()].names_pending;
+}
+
 void Context::member_refused(Class c)
 {
     get_record(c).member_refused = true;
