@@ -20,12 +20,12 @@ static constexpr char archive_magic[] = "!<arch>\n",
 common::ArchiveFormat archive_format_detect(const void *bytes, size_t size)
 {
     if (size < common::VarchiveMagicSize)
-        return common::VarchiveFormatNone;
+        return common::ArchiveFormat::None;
     if (!memcmp(bytes, common::archive_magic, common::VarchiveMagicSize))
-        return common::VarchiveFormatRegular;
+        return common::ArchiveFormat::Regular;
     if (!memcmp(bytes, common::archive_thin_magic, common::VarchiveMagicSize))
-        return common::VarchiveFormatThin;
-    return common::VarchiveFormatNone;
+        return common::ArchiveFormat::Thin;
+    return common::ArchiveFormat::None;
 }
 
 void archive_cursor_init(common::ArchiveCursor *cursor, const void *bytes,
@@ -35,7 +35,7 @@ void archive_cursor_init(common::ArchiveCursor *cursor, const void *bytes,
                           .bytes = static_cast<const uint8_t *>(bytes),
                           .size = size, .offset = common::VarchiveMagicSize,
                           .thin = common::archive_format_detect(bytes, size) ==
-                                  common::VarchiveFormatThin, );
+                                  common::ArchiveFormat::Thin, );
 }
 
 /* a decimal field of the header: at most n bytes, as strtoull reads it */
@@ -92,36 +92,36 @@ bool archive_member_next(common::ArchiveCursor *cursor,
 
     *member = VCC_LITERAL(
         common::ArchiveMember, .header = h, .header_offset = cursor->offset,
-        .kind = common::VarchiveMemberFile,
-        .name_kind = common::VarchiveNameShort,
+        .kind = common::ArchiveMemberKind::File,
+        .name_kind = common::ArchiveNameKind::Short,
         .header_valid = h[58] == '`' && h[59] == '\n',
         .stored_size = common::archive_field_number(h + 48, 10), );
     if (h[0] == '/' && h[1] == '/' && h[2] == ' ')
-        member->kind = common::VarchiveMemberLongNames;
+        member->kind = common::ArchiveMemberKind::LongNames;
     else if (h[0] == '/' && (h[1] == ' ' || !memcmp(h, "/SYM64/", 7)))
-        member->kind = common::VarchiveMemberSymbolTable;
+        member->kind = common::ArchiveMemberKind::SymbolTable;
     else if (h[0] == '/' && h[1] >= '0' && h[1] <= '9')
-        member->name_kind = common::VarchiveNameLong;
+        member->name_kind = common::ArchiveNameKind::Long;
     else if (!memcmp(h, "#1/", 3)) {
-        member->name_kind = common::VarchiveNameBsd;
+        member->name_kind = common::ArchiveNameKind::Bsd;
         cursor->bsd = true;
     }
     member->has_data =
-        !cursor->thin || member->kind != common::VarchiveMemberFile;
+        !cursor->thin || member->kind != common::ArchiveMemberKind::File;
     member->data_fits = member->has_data && member->stored_size <= after;
     member->size = member->stored_size;
     if (member->data_fits)
         member->data =
             reinterpret_cast<const uint8_t *>(h) + common::VarchiveHeaderSize;
 
-    if (member->kind == common::VarchiveMemberLongNames) {
+    if (member->kind == common::ArchiveMemberKind::LongNames) {
         if (member->data_fits) {
             cursor->long_names = reinterpret_cast<const char *>(member->data);
             cursor->long_names_size = member->size;
         }
-    } else if (member->kind == common::VarchiveMemberFile) {
+    } else if (member->kind == common::ArchiveMemberKind::File) {
         switch (member->name_kind) {
-        case common::VarchiveNameShort: {
+        case common::ArchiveNameKind::Short: {
             size_t n = 0;
 
             while (n < 16 && h[n] != '/')
@@ -133,10 +133,10 @@ bool archive_member_next(common::ArchiveCursor *cursor,
             member->name_length = n;
             break;
         }
-        case common::VarchiveNameLong:
+        case common::ArchiveNameKind::Long:
             common::archive_long_name_find(cursor, member);
             break;
-        case common::VarchiveNameBsd: {
+        case common::ArchiveNameKind::Bsd: {
             uint64_t length = common::archive_field_number(h + 3, 13);
 
             if (length > member->stored_size) {
@@ -151,7 +151,7 @@ bool archive_member_next(common::ArchiveCursor *cursor,
             member->size -= length;
             if (common::archive_name_is_bsd_symbol_table(member->name,
                                                          member->name_length))
-                member->kind = common::VarchiveMemberSymbolTable;
+                member->kind = common::ArchiveMemberKind::SymbolTable;
             break;
         }
         }

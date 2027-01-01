@@ -1144,7 +1144,7 @@ static bool pe_archive_read(ld::PeArchive *a, common::ArchiveCursor *cursor,
                  a->path, member->header_offset);
         return false;
     }
-    if (member->kind == common::VarchiveMemberFile && !member->name) {
+    if (member->kind == common::ArchiveMemberKind::File && !member->name) {
         pe_error("%s: invalid long member name", a->path);
         return false;
     }
@@ -1210,7 +1210,7 @@ static bool pe_archive_index(ld::PeArchive *a)
     while (valid && pe_archive_has_member(cursor)) {
         common::ArchiveMember member{};
         valid = pe_archive_read(a, &cursor, &member);
-        if (valid && member.kind == common::VarchiveMemberFile)
+        if (valid && member.kind == common::ArchiveMemberKind::File)
             pe_archive_object_index(member, &found);
         if (valid)
             common::archive_cursor_advance(&cursor, &member);
@@ -1254,7 +1254,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
                 second = member.data;
                 second_size = member.size;
             }
-        } else if (member.kind != common::VarchiveMemberLongNames)
+        } else if (member.kind != common::ArchiveMemberKind::LongNames)
             break;
         common::archive_cursor_advance(&next, &member);
         a->cursor = next;

@@ -89,7 +89,7 @@ static std::string_view record_member(std::string_view file)
         const std::string_view text(
             static_cast<const char *>(static_cast<const void *>(member.data)),
             member.size);
-        if (member.kind == common::VarchiveMemberFile &&
+        if (member.kind == common::ArchiveMemberKind::File &&
             text.starts_with(beginning))
             return text;
         common::archive_cursor_advance(&cursor, &member);
@@ -102,7 +102,7 @@ bool crate_record_read(std::string_view file, vroom::Storage &storage,
 {
     std::string_view text = file;
     if (common::archive_format_detect(file.data(), file.size()) ==
-        common::VarchiveFormatRegular)
+        common::ArchiveFormat::Regular)
         text = record_member(file);
     if (!text.starts_with(beginning))
         return false;

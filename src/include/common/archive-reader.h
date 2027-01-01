@@ -26,25 +26,22 @@ namespace common
 inline constexpr int VarchiveMagicSize = 8, VarchiveHeaderSize = 60;
 
 enum class ArchiveFormat : uint8_t {
-    VarchiveFormatNone,    /* not an archive (or shorter than its magic) */
-    VarchiveFormatRegular, /* "!<arch>\n" */
-    VarchiveFormatThin,    /* "!<thin>\n" */
+    None,    /* not an archive (or shorter than its magic) */
+    Regular, /* "!<arch>\n" */
+    Thin,    /* "!<thin>\n" */
 };
-using enum ArchiveFormat;
 
 enum class ArchiveMemberKind : uint8_t {
-    VarchiveMemberSymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
-    VarchiveMemberLongNames,   /* "//" */
-    VarchiveMemberFile,        /* a member file */
+    SymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
+    LongNames,   /* "//" */
+    File,        /* a member file */
 };
-using enum ArchiveMemberKind;
 
 enum class ArchiveNameKind : uint8_t {
-    VarchiveNameShort, /* in the header: up to the first '/', else without trailing spaces */
-    VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" or a zero byte */
-    VarchiveNameBsd,  /* "#1/LENGTH": the first LENGTH bytes of the data */
+    Short, /* in the header: up to the first '/', else without trailing spaces */
+    Long,  /* "/OFFSET" into "//", up to "/\n" or a zero byte */
+    Bsd,   /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
-using enum ArchiveNameKind;
 
 struct ArchiveMember {
     const char *header;   /* its 60 bytes */

@@ -1819,7 +1819,7 @@ static void nm_inputs_collect(port::Dir dirfd, const char *path,
     if (fd < 0 || fd.stat(&st) < 0 || st.st_size < 8 ||
         port::file_pread_bytes(fd, magic.data(), 8, 0) != 8 ||
         common::archive_format_detect(magic.data(), 8) ==
-            common::VarchiveFormatNone) {
+            common::ArchiveFormat::None) {
         v->push_back({.label = strdup(path), .path = strdup(path)});
         return;
     }
@@ -1842,7 +1842,7 @@ static void nm_inputs_collect(port::Dir dirfd, const char *path,
             objcopy_error_report("'%s': truncated or malformed archive", path);
             break;
         }
-        if (member.kind != common::VarchiveMemberFile)
+        if (member.kind != common::ArchiveMemberKind::File)
             continue;
         /* a long name not in "//" is empty */
         int selected = 0;
