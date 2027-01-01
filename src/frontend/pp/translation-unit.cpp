@@ -1511,7 +1511,7 @@ void prefix_macro_defined(pp::Context *p, uint32_t id, const pp::Macro *now)
 }
 
 /* the hash of the group of d, `#ifndef id`, when it is only typedefs of
-   names and one `#define id` outside any inner #if; 0: another group */
+   names and one `#define id`, or `#define id 1`, outside any inner #if; 0: another group */
 static uint64_t prefix_declaring_group(const pp::PpContext *c,
                                        const pp::DirectiveSpan *d, uint32_t id)
 {
@@ -1541,8 +1541,15 @@ static uint64_t prefix_declaring_group(const pp::PpContext *c,
                 depth--;
                 break;
             case pp::PpDirectiveDefine:
-                if (depth || line->end_token != k + 3 || t[2].id != id)
+                if (depth || line->end_token > k + 4 || t[2].id != id)
                     return 0;
+                /* (glibc's __have_pthread_attr_t is 1: a digit, no more) */
+                if (line->end_token == k + 4) {
+                    if (t[3].kind != lex::LexTokenNumber || t[3].len != 1)
+                        return 0;
+                    hash = common::hash_combine(
+                        hash, static_cast<uint8_t>(c->source[t[3].off]));
+                }
                 defines++;
                 break;
             default:
@@ -1550,7 +1557,8 @@ static uint64_t prefix_declaring_group(const pp::PpContext *c,
             }
             for (; k < line->end_token; k++) {
                 const lex::Token *word = &c->lexed_tokens[k];
-                if (word->kind == lex::LexTokenNumber)
+                if (word->kind == lex::LexTokenNumber &&
+                    line->kind != pp::PpDirectiveDefine)
                     return 0;
                 hash = common::hash_combine(hash, word->kind ^
                                                       uint64_t{word->id} << 8);

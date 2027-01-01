@@ -74,19 +74,19 @@ basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
 
 // [ext.manip]
 template <class _Ch> struct __time_out {
-    const tm *__t;
+    const ::tm *__t;
     const _Ch *__f;
 };
 template <class _Ch> struct __time_in {
-    tm *__t;
+    ::tm *__t;
     const _Ch *__f;
 };
 template <class _Ch>
-__time_out<_Ch> put_time(const tm *__t, const _Ch *__f)
+__time_out<_Ch> put_time(const ::tm *__t, const _Ch *__f)
 {
     return {__t, __f};
 }
-template <class _Ch> __time_in<_Ch> get_time(tm *__t, const _Ch *__f)
+template <class _Ch> __time_in<_Ch> get_time(::tm *__t, const _Ch *__f)
 {
     return {__t, __f};
 }

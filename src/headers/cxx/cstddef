@@ -36,7 +36,8 @@ _VXX_SHIFT(>>)
     }                                                                          \
     constexpr byte &operator __op##=(byte &__x, byte __y) noexcept             \
     {                                                                          \
-        return __x = __x __op __y;                                             \
+        return __x = static_cast<byte>(static_cast<unsigned>(__x)              \
+                                           __op static_cast<unsigned>(__y));   \
     }
 _VXX_BITS(|)
 _VXX_BITS(&)

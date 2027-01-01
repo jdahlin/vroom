@@ -12,6 +12,9 @@ namespace std
 {
 inline namespace __v1
 {
+template <class, size_t> class span;
+template <class, class> class basic_string_view;
+
 namespace ranges
 {
 
