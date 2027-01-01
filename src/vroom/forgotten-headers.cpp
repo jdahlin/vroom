@@ -43,11 +43,12 @@ static constexpr auto headers = std::to_array<HeaderNames>({
     {.header = "any", .names = "any any_cast make_any bad_any_cast"},
     {.header = "array", .names = "array to_array"},
     {.header = "atomic",
-     .names =
-         "atomic atomic_flag atomic_bool atomic_int atomic_uint atomic_long "
-         "atomic_size_t atomic_uint64_t atomic_thread_fence memory_order "
-         "memory_order_relaxed memory_order_acquire memory_order_release "
-         "memory_order_acq_rel memory_order_seq_cst"},
+     .names = "atomic atomic_ref atomic_flag atomic_bool atomic_int "
+              "atomic_uint atomic_long "
+              "atomic_size_t atomic_uint64_t atomic_thread_fence memory_order "
+              "memory_order_relaxed memory_order_acquire memory_order_release "
+              "memory_order_acq_rel memory_order_seq_cst"},
+    {.header = "barrier", .names = "barrier"},
     {.header = "bit",
      .names = "bit_cast endian popcount countl_zero countr_zero countl_one "
               "countr_one bit_ceil bit_floor bit_width has_single_bit rotl "
@@ -91,6 +92,11 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "make_exception_ptr terminate uncaught_exceptions bad_exception "
               "nested_exception throw_with_nested rethrow_if_nested"},
     {.header = "filesystem", .names = "filesystem"},
+    {.header = "format",
+     .names = "format format_to format_to_n formatted_size vformat vformat_to "
+              "formatter format_error format_string wformat_string "
+              "format_context format_parse_context make_format_args "
+              "format_args"},
     {.header = "forward_list", .names = "forward_list"},
     {.header = "fstream",
      .names = "ifstream ofstream fstream filebuf basic_ifstream "
@@ -135,6 +141,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "ostream_iterator istreambuf_iterator ostreambuf_iterator "
               "input_iterator_tag output_iterator_tag forward_iterator_tag "
               "bidirectional_iterator_tag random_access_iterator_tag"},
+    {.header = "latch", .names = "latch"},
     {.header = "limits", .names = "numeric_limits"},
     {.header = "list", .names = "list"},
     {.header = "locale",
@@ -185,6 +192,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
               "sregex_token_iterator regex_token_iterator regex_error "
               "regex_constants"},
     {.header = "scoped_allocator", .names = "scoped_allocator_adaptor"},
+    {.header = "semaphore", .names = "counting_semaphore binary_semaphore"},
     {.header = "set", .names = "set multiset"},
     {.header = "shared_mutex",
      .names = "shared_mutex shared_timed_mutex shared_lock"},
@@ -201,6 +209,8 @@ static constexpr auto headers = std::to_array<HeaderNames>({
      .names =
          "logic_error domain_error invalid_argument length_error out_of_range "
          "runtime_error range_error overflow_error underflow_error"},
+    {.header = "stop_token",
+     .names = "stop_token stop_source stop_callback nostopstate"},
     {.header = "streambuf", .names = "streambuf basic_streambuf"},
     {.header = "string",
      .names =
@@ -211,7 +221,7 @@ static constexpr auto headers = std::to_array<HeaderNames>({
     {.header = "system_error",
      .names = "error_code error_condition error_category system_error errc "
               "generic_category system_category make_error_code"},
-    {.header = "thread", .names = "thread this_thread"},
+    {.header = "thread", .names = "thread jthread this_thread"},
     {.header = "tuple",
      .names = "tuple make_tuple tie forward_as_tuple tuple_cat apply "
               "make_from_tuple ignore"},

@@ -35,6 +35,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `<cxxabi.h>` | the C++ ABI's run-time functions, `abi::__cxa_demangle` among them |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
 | `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
+| `<format>` | the header of its name: an array of the arguments, and the check of the format string; one function of `libv++.a` formats all of the standard's types |
 | `<filesystem>` | the header of its name, for POSIX: a path is its characters alone, and only what takes a source of another type is a template |
 | `__v/locale.h`, `<locale>`, `__v/facets.h` | the locale; the facets that the streams use; those of numbers, times, money and messages, which the streams call only where a program has its own |
 | `<version>` | what the library has, as macros; every header has them by way of `__v/traits.h` |

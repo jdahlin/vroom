@@ -1,5 +1,5 @@
 // C++20's threads: <stop_token>, jthread, <semaphore>, <latch>, <barrier>, atomic_ref
-#if __cplusplus >= 202002L
+// since 20
 #include <assert.h>
 #include <atomic>
 #include <barrier>
@@ -103,9 +103,3 @@ int main()
     }
     return 0;
 }
-#else
-int main()
-{
-    return 0;
-}
-#endif

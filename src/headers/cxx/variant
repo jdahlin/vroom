@@ -4,6 +4,7 @@
 // The alternatives are a union of the first and a union of the others, as far as constant expressions ask for it.  A visit
 // is a switch of 16 cases at a time, in one function, where a table would have a function for each alternative.
 #pragma once
+#include <__v/monostate.h>
 #include <__v/exception.h>
 #include <__v/memory.h>
 #include <__v/hash.h>
@@ -14,7 +15,6 @@ inline namespace __v1
 {
 
 inline constexpr size_t variant_npos = static_cast<size_t>(-1);
-struct monostate {};
 constexpr bool operator==(monostate, monostate) noexcept
 {
     return true;

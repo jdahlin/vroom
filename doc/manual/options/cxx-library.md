@@ -25,14 +25,14 @@ What it has so far:
 | Language support | `<compare>`, `<concepts>`, `<coroutine>`, `<exception>`, `<initializer_list>`, `<limits>`, `<new>`, `<source_location>`, `<typeindex>`, `<typeinfo>`, `<version>` |
 | Errors | `<stdexcept>`, `<system_error>` |
 | Utilities | `<any>`, `<bit>`, `<bitset>`, `<functional>`, `<memory>`, `<memory_resource>`, `<optional>`, `<ratio>`, `<scoped_allocator>`, `<tuple>`, `<type_traits>`, `<utility>`, `<variant>` |
-| Strings | `<charconv>`, `<string>`, `<string_view>` |
+| Strings | `<charconv>`, `<format>`, `<string>`, `<string_view>` |
 | Input and output | `<filesystem>`, `<fstream>`, `<iomanip>`, `<ios>`, `<iosfwd>`, `<iostream>`, `<istream>`, `<locale>`, `<ostream>`, `<sstream>`, `<streambuf>` |
 | Containers | `<array>`, `<deque>`, `<forward_list>`, `<list>`, `<map>`, `<queue>`, `<set>`, `<span>`, `<stack>`, `<unordered_map>`, `<unordered_set>`, `<vector>` |
 | Algorithms and numbers | `<algorithm>`, `<complex>`, `<iterator>`, `<numbers>`, `<numeric>`, `<random>`, `<ranges>`, `<regex>`, `<valarray>` |
 | Time and threads | `<atomic>`, `<barrier>`, `<chrono>`, `<condition_variable>`, `<future>`, `<latch>`, `<mutex>`, `<semaphore>`, `<shared_mutex>`, `<stop_token>`, `<thread>` |
 | From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 
-C++20's calendars and `std::format` aren't there yet, and neither are the ranges that C++23 added. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
+C++20's calendars aren't there yet, and neither are the ranges that C++23 added. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
 
 The iterators of `vector`, `string`, `span`, and `array` are pointers. In other libraries they're classes of `std`, and many programs count on that, so with this library `v++` accepts two things that the standard doesn't:
 
