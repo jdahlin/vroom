@@ -256,6 +256,15 @@ static void macro(Reading &reading, const Argument &argument)
     reading.macros.push_back({.kind = Kind, .text = argument.value});
 }
 
+static void first_header(Reading &reading, const Argument &argument)
+{
+    macro<MacroActionKind::Include>(reading, argument);
+    for (const std::string_view word : reading.front_end_words)
+        if (word.data() == argument.word.data())
+            return;
+    reading.command.first_headers.push_back(argument.value);
+}
+
 template <IncludeKind Kind>
 static void include_directory(Reading &reading, const Argument &argument)
 {
@@ -649,8 +658,8 @@ static constexpr OptionTable options(
                                 "NAME[=VALUE]", "Define a macro"),
         Row::joined_or_separate("U", macro<MacroActionKind::Undefine>, "NAME",
                                 "Undefine a macro"),
-        Row::joined_or_separate("include", macro<MacroActionKind::Include>,
-                                "FILE", "Read FILE first")
+        Row::joined_or_separate("include", first_header, "FILE",
+                                "Read FILE first")
             .either_dash(),
         Row::joined_or_separate("imacros",
                                 macro<MacroActionKind::IncludeMacros>)

@@ -157,9 +157,12 @@ void analyse_module_unit(Context &context, syntax::TranslationUnit written,
        module; the module-declaration it needs is after it (clang's words) */
     if (GlobalModuleFragment fragment = written.global_module_fragment()) {
         if (!written.module_declaration())
-            context.ill_formed(fragment, "module.global.frag",
-                               "missing 'module' declaration at end of global "
-                               "module fragment introduced here");
+            context.ill_formed(
+                context.behind_precompiled(fragment.first_token(),
+                                           fragment.end_token()),
+                "module.global.frag",
+                "missing 'module' declaration at end of global "
+                "module fragment introduced here");
         for (syntax::Declaration d : fragment.declaration_seq().declarations())
             sequence_declaration(context, declarations, d);
     }

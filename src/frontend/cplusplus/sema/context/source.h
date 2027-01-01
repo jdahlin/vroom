@@ -79,6 +79,8 @@ class SourceReader
         return severities->severity_at_token(d, 0);
     }
     bool in_system_header(Location at) const;
+    /* the first token of [from, to) that is not of a precompiled header */
+    Location behind_precompiled(TokenIndex from, TokenIndex to) const;
     /* SourceFiles::prefix_file of `at` */
     Optional<const char *> prefix_file(TokenIndex at) const;
     void prefix_declared_in_scope(TokenIndex at) const;

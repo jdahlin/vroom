@@ -67,6 +67,13 @@ void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,
                                          vroom::Files &files,
                                          vroom::Diagnostics &diagnostics);
 
+/* clang starts with the precompiled header beside the file of the first -include
+   (F.pch, else F.gch) in its place, and warns of one beside a later -include.
+   One of another compiler, which clang refuses, is left alone: the header says
+   the same.  Changes the invocation */
+void precompiled_header_find(ParsedCommand &command, vroom::Files &files,
+                             vroom::Diagnostics &diagnostics);
+
 /* what -v says of a link, as the command of ld that it stands for: CMake reads
    the library directories, the libraries and the startup files from it.  There
    is no such process; of the options it has those that say what is linked */

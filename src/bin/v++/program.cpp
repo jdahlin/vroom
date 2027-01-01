@@ -262,6 +262,9 @@ Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
     console.say(absent);
     if (inputs != Status::Ok)
         return inputs;
+    vroom::Diagnostics ignored;
+    command::clang::precompiled_header_find(parsed, files, ignored);
+    console.say(ignored);
     driver::standard_input_give(invocation, streams.input);
     vxx::DebugBundle bundle; /* (the plan points to its names) */
     vroom::Result<vroom::PreparedCommand> prepared =
