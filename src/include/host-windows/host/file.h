@@ -171,6 +171,18 @@ inline int file_truncate(int fd, int64_t size)
 {
     return _chsize_s(fd, size) ? -1 : 0;
 }
+inline bool file_lock_try(int fd)
+{
+    OVERLAPPED start = {};
+    return LockFileEx(reinterpret_cast<HANDLE>(_get_osfhandle(fd)),
+                      LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1,
+                      0, &start);
+}
+inline void file_unlock(int fd)
+{
+    OVERLAPPED start = {};
+    UnlockFileEx(reinterpret_cast<HANDLE>(_get_osfhandle(fd)), 0, 1, 0, &start);
+}
 inline int file_dup(int fd)
 {
     return _dup(fd);

@@ -35,6 +35,7 @@ struct Pool {
     std::atomic_flag live_lock = ATOMIC_FLAG_INIT;
     std::array<std::atomic<int>, 128> active = {};
     std::atomic<int> threads{0};
+    std::atomic<int> next{0}; /* the slot the next free thread judges */
     int *started_by =
         nullptr; /* shared memory, one int per slot: the worker that took it, -1 before */
     int deadline_override = -1;

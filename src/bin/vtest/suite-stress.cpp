@@ -44,6 +44,7 @@ struct StressCase {
     bool closed_stdout;
     long address_space; /* bytes, or every_address_space */
     const char *main_file;
+    int part; /* of every_limit_parts, of a case under every limit */
 };
 
 /* the case runs under many limits, from the least v++ starts under to 64 MB:
@@ -51,13 +52,15 @@ struct StressCase {
 constexpr long every_address_space = -1;
 constexpr long megabyte = 1L << 20;
 constexpr long fine_step = 16L << 10;
+/* ... a case for each eighth of the limits: one after another they take longer than the rest of the suite */
+constexpr int every_limit_parts = 8;
 
 constexpr int internal_error_status = 70;
 /* a sanitizer build (src-asan, src-tsan) is 2-20x slower */
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 55> table = {{
+constexpr std::array<StressCase, 62> table = {{
     {.name = "pragma-words-1m",
      .expect = Expect::Ok,
      .args = "-w -fsyntax-only",
@@ -466,14 +469,78 @@ constexpr std::array<StressCase, 55> table = {{
      .closed_stdout = false,
      .address_space = 64L << 20,
      .main_file = "a.c"},
-    {.name = "cxx-address-space-every",
+    {.name = "cxx-address-space-every-0",
      .expect = Expect::Error,
      .args = "-x c++",
      .pattern = "out of (memory|address space)|Cannot allocate memory",
      .budget_seconds = 0,
      .closed_stdout = false,
      .address_space = every_address_space,
-     .main_file = "a.cpp"},
+     .main_file = "a.cpp",
+     .part = 0},
+    {.name = "cxx-address-space-every-1",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 1},
+    {.name = "cxx-address-space-every-2",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 2},
+    {.name = "cxx-address-space-every-3",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 3},
+    {.name = "cxx-address-space-every-4",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 4},
+    {.name = "cxx-address-space-every-5",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 5},
+    {.name = "cxx-address-space-every-6",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 6},
+    {.name = "cxx-address-space-every-7",
+     .expect = Expect::Error,
+     .args = "-x c++",
+     .pattern = "out of (memory|address space)|Cannot allocate memory",
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = every_address_space,
+     .main_file = "a.cpp",
+     .part = 7},
     {.name = "cxx-asm-clobber-x99-only",
      .expect = Expect::Error,
      .args = "-x c++ -O2",
@@ -827,39 +894,46 @@ double now()
            static_cast<double>(ts.tv_nsec) * 1e-9;
 }
 
-/* run argv in cwd with the extra environment, standard error and output captured; limits for the case */
-RunResult process_run(char **argv, const char *cwd,
-                      const char *environment_name,
-                      const char *environment_value, bool closed_stdout,
+/* run argv in cwd, standard error and output captured; limits for the case.  It is spawned, not forked: a fork would copy
+   the page tables of this process, which has the other cases' gigabytes.  What the process gets before it starts is a
+   shell's to do, which then is the process. */
+RunResult process_run(char **argv, const char *cwd, bool closed_stdout,
                       long address_space)
 {
     RunResult result;
     std::array<int, 2> pipe_fds = {};
     if (pipe(pipe_fds.data()))
         return result;
+    /* (or a process another case starts meanwhile keeps the pipe open) */
+    for (int fd : pipe_fds)
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
     double started = now();
-    pid_t pid = fork();
-    if (pid == 0) {
-        if (chdir(cwd))
-            _exit(126);
-        dup2(pipe_fds[1], 2);
-        if (closed_stdout) {
-            close(1);
-        } else {
-            dup2(pipe_fds[1], 1);
-        }
+    common::vector<char *> command;
+    if (address_space || closed_stdout) {
+        const char *limit = "";
+        if (address_space)
+            limit = text_format("ulimit -v %ld && ", address_space / 1024);
+        const char *close_stdout = "";
+        if (closed_stdout)
+            close_stdout = " >&-";
+        command.push_back(text_dup("/bin/sh"));
+        command.push_back(text_dup("-c"));
+        command.push_back(text_format("%sexec \"$@\"%s", limit, close_stdout));
+        command.push_back(text_dup("sh"));
+    }
+    for (char **argument = argv; *argument; argument++)
+        command.push_back(*argument);
+    command.push_back(nullptr);
+    port::ChildProcess child = {};
+    if (!port::process_start(command[0], command.data(), &child, cwd, -1,
+                             pipe_fds[1], pipe_fds[1])) {
         close(pipe_fds[0]);
         close(pipe_fds[1]);
-        if (environment_name)
-            setenv(environment_name, environment_value, 1);
-        if (address_space) {
-            rlimit limit = {.rlim_cur = static_cast<rlim_t>(address_space),
-                            .rlim_max = static_cast<rlim_t>(address_space)};
-            setrlimit(RLIMIT_AS, &limit);
-        }
-        execv(argv[0], argv);
-        _exit(127);
+        result.status = 127;
+        result.output = text_dup("it did not start");
+        return result;
     }
+    const pid_t pid = child.pid;
     close(pipe_fds[1]);
     common::Buffer text = {};
     bool timed_out = false;
@@ -910,8 +984,7 @@ long starting_space(char *program, const char *dir, long from, long step)
     long limit = from;
     for (int status = -1; status != 0 && limit < 64 * megabyte;) {
         limit += step;
-        RunResult r =
-            process_run(argv.data(), dir, nullptr, nullptr, false, limit);
+        RunResult r = process_run(argv.data(), dir, false, limit);
         status = r.status;
         free(r.output);
     }
@@ -1028,7 +1101,7 @@ char *outcome_problem(const StressCase &c, int status, const char *err)
     return problem;
 }
 
-/* the case under each limit of every_address_space: a run compiles, or fails as
+/* the case under its part of the limits of every_address_space: a run compiles, or fails as
    the case expects; and some do fail */
 char *every_limit_problem(const StressCase &c, char *program, char **argv,
                           const char *dir)
@@ -1039,9 +1112,13 @@ char *every_limit_problem(const StressCase &c, char *program, char **argv,
     long fine_until = limit + 6 * megabyte;
     int failures = 0;
     char *problem = nullptr;
-    while (limit <= 64 * megabyte && !problem) {
-        RunResult r =
-            process_run(argv, dir, nullptr, nullptr, c.closed_stdout, limit);
+    for (int step = 0; limit <= 64 * megabyte && !problem; step++) {
+        const long next = limit + (limit < fine_until ? fine_step : megabyte);
+        if (step % every_limit_parts != c.part) {
+            limit = next;
+            continue;
+        }
+        RunResult r = process_run(argv, dir, c.closed_stdout, limit);
         if (r.status != 0) {
             failures++;
             problem = outcome_problem(c, r.status, r.output);
@@ -1049,10 +1126,7 @@ char *every_limit_problem(const StressCase &c, char *program, char **argv,
         if (problem)
             fprintf(stderr, "stress: under a limit of %ld KB\n", limit / 1024);
         free(r.output);
-        if (limit < fine_until)
-            limit += fine_step;
-        else
-            limit += megabyte;
+        limit = next;
     }
     if (!problem && !failures)
         problem = text_dup("no limit was too small");
@@ -1122,7 +1196,7 @@ char *judge_stress(void *, const Instance &instance)
                                       const_cast<char *>("-j"),
                                       const_cast<char *>("4"),
                                       nullptr};
-        RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false, 0);
+        RunResult r = process_run(argv.data(), dir, false, 0);
         status = r.status;
         err = r.output;
         seconds = r.cpu_seconds;
@@ -1139,8 +1213,8 @@ char *judge_stress(void *, const Instance &instance)
             if (c.address_space == every_address_space) {
                 problem = every_limit_problem(c, vxx, argv.data(), dir);
             } else {
-                RunResult r = process_run(argv.data(), dir, nullptr, nullptr,
-                                          c.closed_stdout, c.address_space);
+                RunResult r = process_run(argv.data(), dir, c.closed_stdout,
+                                          c.address_space);
                 status = r.status;
                 err = r.output;
                 seconds = r.cpu_seconds;

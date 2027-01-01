@@ -38,7 +38,7 @@ constexpr std::array<Retired, 13> retired = {{
     {.word = "run", .now = "vtest --run NAME"},
 }};
 
-constexpr std::array<common::CmdlibOption, 44> option_rows = {
+constexpr std::array<common::CmdlibOption, 45> option_rows = {
     {{.id = static_cast<int>(Opt::Keyword),
       .spelling = "-k",
       .metavar = "EXPRESSION",
@@ -71,6 +71,12 @@ constexpr std::array<common::CmdlibOption, 44> option_rows = {
       .spelling = "-j",
       .metavar = "N",
       .description = "jobs",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Cores),
+      .spelling = "--cores",
+      .metavar = "DIR",
+      .description = "share the cores of a `vtest --tests` run (it passes "
+                     "this; cores.h)",
       .attached = false},
      {.id = static_cast<int>(Opt::Jobs),
       .spelling = "-n",

@@ -64,7 +64,7 @@ const char *workspace_up(FixtureFrame &, Context &context)
     context.host = suite_host;
     context.root = text_dup(suite_host.source_root);
     mkdir(text_format("%s/build", context.root), 0777);
-    context.work = text_format("%s/build/vtest-host-dispatch", context.root);
+    context.work = suite_work_directory();
     mkdir(context.work, 0777);
     return nullptr;
 }
