@@ -39,8 +39,8 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/locale.h`, `<locale>`, `__v/facets.h` | the locale; the facets that the streams use; those of numbers, times, money and messages, which the streams call only where a program has its own |
 | `<version>` | what the library has, as macros; every header has them by way of `__v/traits.h` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
-| `__v/thread.h` | `<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>` |
-| `<any>`, `<bit>`, `<charconv>`, `<complex>`, `<coroutine>`, `<future>`, `<numbers>`, `<random>`, `<regex>`, `<source_location>`, `<span>`, `<typeindex>`, `<valarray>` | the headers of their names; what does not depend on a type is in `libv++.a` |
+| `__v/mutex.h`, `__v/condition.h`, `__v/stop_token.h`, `__v/thread.h` | `<mutex>` and `<shared_mutex>`; `<condition_variable>`; `<stop_token>`; `<thread>` |
+| `<any>`, `<barrier>`, `<bit>`, `<charconv>`, `<complex>`, `<coroutine>`, `<future>`, `<latch>`, `<numbers>`, `<random>`, `<regex>`, `<semaphore>`, `<source_location>`, `<span>`, `<typeindex>`, `<valarray>` | the headers of their names; what does not depend on a type is in `libv++.a` |
 
 What they declare and do not define is in `src/runtime/cxx/` (`libv++.a`).
 

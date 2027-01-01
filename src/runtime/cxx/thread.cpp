@@ -4,6 +4,12 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/syscall.h>
+#include <barrier>
+#include <condition_variable>
+#include <latch>
+#include <mutex>
+#include <semaphore>
+#include <shared_mutex>
 #include <thread>
 #include <time.h>
 #include <unistd.h>
@@ -256,8 +262,10 @@ static void *run_thread(
 void thread::__start(__thread_start *start)
 {
     pthread_t t;
-    if (const int e = pthread_create(&t, nullptr, run_thread, start))
+    if (const int e = pthread_create(&t, nullptr, run_thread, start)) {
+        start->__end(start);
         __throw_system_error(e, "thread");
+    }
     __t = id(t);
 }
 void thread::join()
@@ -291,6 +299,179 @@ void this_thread::__sleep(long ns) noexcept
     timespec t{ns / 1000000000, ns % 1000000000};
     while (nanosleep(&t, &t) == -1 && errno == EINTR) {
     }
+}
+
+// ---- stop_token ----
+
+struct __stop_state {
+    unsigned users = 1; // tokens, sources and callbacks
+    unsigned sources = 1;
+    bool requested = false;
+    unsigned long runs_in = 0; // the thread that calls them
+    mutex lock;                // of the list
+    __stop_call *first = nullptr;
+};
+__stop_shared::__stop_shared(const __stop_shared &x) noexcept : __s(x.__s)
+{
+    if (__s)
+        __atomic_fetch_add(&__s->users, 1, __ATOMIC_RELAXED);
+}
+void __stop_shared::__drop() noexcept
+{
+    if (__atomic_sub_fetch(&__s->users, 1, __ATOMIC_ACQ_REL) == 0)
+        delete __s;
+}
+bool __stop_shared::__requested() const noexcept
+{
+    return __s && __atomic_load_n(&__s->requested, __ATOMIC_ACQUIRE);
+}
+bool __stop_shared::__possible() const noexcept
+{
+    // (the sources first: the last may ask and end in between)
+    return __s && (__atomic_load_n(&__s->sources, __ATOMIC_ACQUIRE) != 0 ||
+                   __requested());
+}
+bool __stop_shared::__add(__stop_call *c) const noexcept
+{
+    if (!__possible())
+        return false;
+    const lock_guard<mutex> guard(__s->lock);
+    if (__s->requested)
+        return false;
+    c->__when = 0;
+    c->__before = nullptr;
+    c->__next = __s->first;
+    if (c->__next)
+        c->__next->__before = c;
+    __s->first = c;
+    return true;
+}
+static void take_out(__stop_state *s, __stop_call *c)
+{
+    (c->__before ? c->__before->__next : s->first) = c->__next;
+    if (c->__next)
+        c->__next->__before = c->__before;
+}
+void __stop_shared::__remove(__stop_call *c) const noexcept
+{
+    {
+        const lock_guard<mutex> guard(__s->lock);
+        if (c->__when == 0) {
+            take_out(__s, c);
+            return;
+        }
+        if (c->__when == 1 && __s->runs_in == __this_thread()) {
+            *c->__ended = true;
+            return;
+        }
+    }
+    while (__atomic_load_n(&c->__when, __ATOMIC_ACQUIRE) == 1)
+        __wait_word(&c->__when, 1, -1);
+}
+
+stop_source::stop_source() : __p(new __stop_state)
+{
+}
+void __stop_shared::__source(int by) const noexcept
+{
+    if (__s)
+        __atomic_fetch_add(&__s->sources, static_cast<unsigned>(by),
+                           __ATOMIC_ACQ_REL);
+}
+bool __stop_shared::__request() const noexcept
+{
+    __stop_state *const s = __s;
+    if (!s)
+        return false;
+    // (a callback may end this source)
+    const __stop_shared keeps(*this);
+    unique_lock<mutex> guard(s->lock);
+    if (s->requested)
+        return false;
+    s->runs_in = __this_thread();
+    __atomic_store_n(&s->requested, true, __ATOMIC_RELEASE);
+    while (__stop_call *c = s->first) {
+        take_out(s, c);
+        bool ended = false;
+        c->__ended = &ended;
+        c->__when = 1;
+        guard.unlock();
+        c->__run(c);
+        if (!ended) {
+            // (its object may be gone at once: only the address is used then)
+            __atomic_store_n(&c->__when, 2, __ATOMIC_RELEASE);
+            __wake_word(&c->__when, true);
+        }
+        guard.lock();
+    }
+    return true;
+}
+
+// ---- semaphores, latches and barriers ----
+
+// An object may be gone once its last word is written, by who waited for that:
+// what comes after is a call to the kernel with its address alone.
+
+static unsigned *low_word(unsigned long *p)
+{
+    return reinterpret_cast<unsigned *>(p) +
+           (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__);
+}
+bool __semaphore::__wait_for(long ns) noexcept
+{
+    unsigned long w = __atomic_load_n(&__w, __ATOMIC_RELAXED);
+    if (w > 1)
+        return try_acquire();
+    if (w == 1 || __atomic_compare_exchange_n(
+                      &__w, &w, 1, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+        __wait_word(low_word(&__w), 1, ns);
+    return try_acquire();
+}
+void __semaphore::__wait() noexcept
+{
+    for (int i = 0; i < 100; ++i) {
+        if (try_acquire())
+            return;
+        pause();
+    }
+    while (!__wait_for(-1)) {
+    }
+}
+// (all are woken: who finds nothing says again that it waits)
+void __semaphore::release(ptrdiff_t n)
+{
+    if (!n)
+        return;
+    const unsigned long more = static_cast<unsigned long>(n) * 2;
+    unsigned long w = __atomic_load_n(&__w, __ATOMIC_RELAXED);
+    while (!__atomic_compare_exchange_n(&__w, &w, (w & ~1ul) + more, true,
+                                        __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+    }
+    if (w & 1)
+        __wake_word(low_word(&__w), true);
+}
+
+void latch::__open() noexcept
+{
+    __wake_word(&__n, true);
+}
+void latch::__wait() const noexcept
+{
+    while (const unsigned n = __atomic_load_n(&__n, __ATOMIC_ACQUIRE))
+        __wait_word(const_cast<unsigned *>(&__n), n, -1);
+}
+
+void __barrier::__next() noexcept
+{
+    __atomic_store_n(&__left, __atomic_load_n(&__all, __ATOMIC_RELAXED),
+                     __ATOMIC_RELAXED);
+    __atomic_fetch_add(&__phase, 1, __ATOMIC_RELEASE);
+    __wake_word(&__phase, true);
+}
+void __barrier::__wait(unsigned phase) const noexcept
+{
+    while (__atomic_load_n(&__phase, __ATOMIC_ACQUIRE) == phase)
+        __wait_word(const_cast<unsigned *>(&__phase), phase, -1);
 }
 
 } // namespace __v1

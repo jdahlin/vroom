@@ -4,7 +4,7 @@
 // One template has every form: __requires says which T has which operation.  The members are volatile, which an object
 // that is not volatile can call too.
 //
-// Not here yet: atomic_ref, atomic<shared_ptr>.
+// Not here yet: atomic<shared_ptr>.
 #pragma once
 #include <__v/memory_order.h>
 #include <__v/base.h>
@@ -48,12 +48,31 @@ constexpr size_t __atomic_alignment(size_t __size, size_t __align) noexcept
                : __align;
 }
 
-template <class _Tp> struct atomic {
+template <class> class atomic_ref;
+// (only what one can add to has a difference)
+template <class _Tp>
+constexpr bool __has_difference =
+#if __cplusplus >= 202002L
+    __is_floating_point(_Tp) ||
+#endif
+    (__is_integral(_Tp) && !__is_same(_Tp, bool)) || __is_pointer(_Tp);
+template <class _Tp, bool> struct __atomic_step {
+};
+template <class _Tp> struct __atomic_step<_Tp, true> {
+    using difference_type = _Tp;
+};
+template <class _Tp> struct __atomic_step<_Tp *, true> {
+    using difference_type = ptrdiff_t;
+};
+template <class _Tp>
+struct atomic
+    : __atomic_step<_Tp, __has_difference<_Tp>> {
     static_assert(__is_trivially_copyable(_Tp),
                   "an atomic is of a trivially copyable type "
                   "[atomics.types.generic]/1");
 
   private:
+    template <class> friend class atomic_ref;
     alignas(__v1::__atomic_alignment(sizeof(_Tp), alignof(_Tp))) _Tp __v;
     static constexpr bool __number =
         __is_integral(_Tp) && !__is_same(_Tp, bool);
@@ -79,12 +98,13 @@ template <class _Tp> struct atomic {
 
   public:
     using value_type = _Tp;
-    using difference_type = _Diff;
     static constexpr bool is_always_lock_free =
         __atomic_always_lock_free(sizeof(_Tp), nullptr);
 
 #if __cplusplus >= 202002L
-    constexpr atomic() noexcept(__is_nothrow_constructible(_Tp)) : __v()
+    constexpr atomic() noexcept(__is_nothrow_constructible(_Tp))
+        requires(__is_constructible(_Tp))
+        : __v()
     {
     }
 #else
@@ -258,6 +278,124 @@ template <class _Tp> struct atomic {
 };
 template <class _Tp> atomic(_Tp) -> atomic<_Tp>;
 
+#if __cplusplus >= 202002L
+// [atomics.ref.generic]: the object seen as an atomic one, which has the same bytes
+template <class _Tp> class atomic_ref
+    : public __atomic_step<_Tp, __has_difference<_Tp>>
+{
+    using _At = atomic<_Tp>;
+    using _Diff = typename _At::_Diff;
+    _Tp *__p;
+    volatile _At &__a() const noexcept
+    {
+        return *reinterpret_cast<volatile _At *>(__p);
+    }
+
+  public:
+    using value_type = _Tp;
+    static constexpr size_t required_alignment = alignof(_At);
+    static constexpr bool is_always_lock_free = _At::is_always_lock_free;
+
+    explicit atomic_ref(_Tp &__x) noexcept : __p(__builtin_addressof(__x))
+    {
+    }
+    explicit atomic_ref(_Tp &&) = delete; // (LWG 4472: a const object would take a temporary)
+    atomic_ref(const atomic_ref &) noexcept = default;
+    atomic_ref &operator=(const atomic_ref &) = delete;
+    bool is_lock_free() const noexcept
+    {
+        return __a().is_lock_free();
+    }
+    void store(_Tp __x, memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        __a().store(__x, __m);
+    }
+    _Tp operator=(_Tp __x) const noexcept
+    {
+        store(__x);
+        return __x;
+    }
+    _Tp load(memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        return __a().load(__m);
+    }
+    operator _Tp() const noexcept
+    {
+        return load();
+    }
+    _Tp exchange(_Tp __x,
+                 memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        return __a().exchange(__x, __m);
+    }
+    bool compare_exchange_weak(_Tp &__old, _Tp __x, memory_order __m,
+                               memory_order __f) const noexcept
+    {
+        return __a().compare_exchange_weak(__old, __x, __m, __f);
+    }
+    bool compare_exchange_strong(_Tp &__old, _Tp __x, memory_order __m,
+                                 memory_order __f) const noexcept
+    {
+        return __a().compare_exchange_strong(__old, __x, __m, __f);
+    }
+    bool compare_exchange_weak(
+        _Tp &__old, _Tp __x,
+        memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        return __a().compare_exchange_weak(__old, __x, __m);
+    }
+    bool compare_exchange_strong(
+        _Tp &__old, _Tp __x,
+        memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        return __a().compare_exchange_strong(__old, __x, __m);
+    }
+    void wait(_Tp __old,
+              memory_order __m = memory_order_seq_cst) const noexcept
+    {
+        __a().wait(__old, __m);
+    }
+    void notify_one() const noexcept
+    {
+        __a().notify_one();
+    }
+    void notify_all() const noexcept
+    {
+        __a().notify_all();
+    }
+#define _VXX_FETCH(__name, __op, _Arg, ...)                                    \
+    _Tp fetch_##__name(_Arg __x, memory_order __m = memory_order_seq_cst)      \
+        const noexcept __requires(__VA_ARGS__)                                 \
+    {                                                                          \
+        return __a().fetch_##__name(__x, __m);                                 \
+    }                                                                          \
+    _Tp operator __op(_Arg __x) const noexcept __requires(__VA_ARGS__)         \
+    {                                                                          \
+        return __a() __op __x;                                                 \
+    }
+    _VXX_FETCH(add, +=, _Diff, _At::__adds)
+    _VXX_FETCH(sub, -=, _Diff, _At::__adds)
+    _VXX_FETCH(and, &=, _Tp, _At::__number)
+    _VXX_FETCH(or, |=, _Tp, _At::__number)
+    _VXX_FETCH(xor, ^=, _Tp, _At::__number)
+#undef _VXX_FETCH
+#define _VXX_STEP(__op)                                                        \
+    _Tp operator __op() const noexcept                                         \
+        __requires(_At::__number || _At::__object_pointer)                     \
+    {                                                                          \
+        return __op __a();                                                     \
+    }                                                                          \
+    _Tp operator __op(int) const noexcept                                      \
+        __requires(_At::__number || _At::__object_pointer)                     \
+    {                                                                          \
+        return __a() __op;                                                     \
+    }
+    _VXX_STEP(++)
+    _VXX_STEP(--)
+#undef _VXX_STEP
+};
+#endif
+
 // [atomics.nonmembers]
 #define _VXX_FREE(_Result, __name, __call, ...)                                \
     template <class _Tp>                                                       \
@@ -362,11 +500,11 @@ struct atomic_flag {
     {
         __atomic_store_n(__builtin_addressof(__v), false, static_cast<int>(__m));
     }
-#if __cplusplus >= 202002L
     bool test(memory_order __m = memory_order_seq_cst) const volatile noexcept
     {
         return __atomic_load_n(__builtin_addressof(__v), static_cast<int>(__m));
     }
+#if __cplusplus >= 202002L
     void wait(bool __old, memory_order __m = memory_order_seq_cst) const
         volatile noexcept
     {
@@ -401,7 +539,6 @@ inline void atomic_flag_clear_explicit(volatile atomic_flag *__p,
 {
     __p->clear(__m);
 }
-#if __cplusplus >= 202002L
 inline bool atomic_flag_test(const volatile atomic_flag *__p) noexcept
 {
     return __p->test();
@@ -411,7 +548,6 @@ inline bool atomic_flag_test_explicit(const volatile atomic_flag *__p,
 {
     return __p->test(__m);
 }
-#endif
 
 // [atomics.alias]
 #define _VXX_ALIAS(__name, ...) using atomic_##__name = atomic<__VA_ARGS__>;
@@ -451,10 +587,17 @@ _VXX_ALIAS(int_least64_t, __INT_LEAST64_TYPE__)
 _VXX_ALIAS(uint_least64_t, __UINT_LEAST64_TYPE__)
 _VXX_ALIAS(int_fast8_t, __INT_FAST8_TYPE__)
 _VXX_ALIAS(uint_fast8_t, __UINT_FAST8_TYPE__)
+#if defined __linux__ // (glibc's, which are not those of the compiler)
+_VXX_ALIAS(int_fast16_t, long)
+_VXX_ALIAS(uint_fast16_t, unsigned long)
+_VXX_ALIAS(int_fast32_t, long)
+_VXX_ALIAS(uint_fast32_t, unsigned long)
+#else
 _VXX_ALIAS(int_fast16_t, __INT_FAST16_TYPE__)
 _VXX_ALIAS(uint_fast16_t, __UINT_FAST16_TYPE__)
 _VXX_ALIAS(int_fast32_t, __INT_FAST32_TYPE__)
 _VXX_ALIAS(uint_fast32_t, __UINT_FAST32_TYPE__)
+#endif
 _VXX_ALIAS(int_fast64_t, __INT_FAST64_TYPE__)
 _VXX_ALIAS(uint_fast64_t, __UINT_FAST64_TYPE__)
 _VXX_ALIAS(intptr_t, __INTPTR_TYPE__)

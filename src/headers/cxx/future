@@ -4,7 +4,10 @@
 // A promise and its futures share a __future_state.  All of it that does not depend on the type of the value is in
 // libv++.a; a header adds the place of the value, and for a task its function.
 #pragma once
+#include <__v/condition.h>
 #include <__v/thread.h>
+#include <__v/unique_ptr.h>
+#include <functional>
 #include <system_error>
 
 namespace std
