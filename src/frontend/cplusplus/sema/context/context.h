@@ -1112,9 +1112,19 @@ class Context : public Diagnostics
     }
     void tell_use(Declaration used) const;
     /* prefix-fact.h: a search of the namespace `region` for the name; for its
-       using-directives */
+       using-directives, of a namespace that has the name */
     void searches(Scope region, Name name) const;
-    void searches_directives(Scope region) const;
+    void searches_directives(Scope region, Name name)
+    {
+        if (storage.watch) [[unlikely]]
+            tell_directives(region, name);
+    }
+    void tell_directives(Scope region, Name name);
+    /* the namespace nominated at the token has the name, itself or through
+       what it has or nominates */
+    bool nominates(uint32_t token, Name name) const;
+    bool has_through(Scope region, Name name,
+                     IndexSet<ScopeIndex> &known) const;
     /* ... for the operator of an expression or a call: the number of its
        operands and the first two's types, as EarlyLookup::operands; or of a
        template's arguments, for its partial specializations */
@@ -1134,6 +1144,8 @@ class Context : public Diagnostics
         /* where the lookup ended with a function that may be viable: any
            other of the name, in a scope before, hides it */
         Optional<ScopeIndex> ends;
+        /* instead of all that: the name that a directive is searched for */
+        Optional<Name> name;
         bool operator==(const SearchedWith &) const = default;
         uint32_t hashed() const
         {
@@ -1144,6 +1156,9 @@ class Context : public Diagnostics
             for (const Optional<StoredType> &type : operands)
                 number = common::hash_u64(common::pair_key(
                     number, type ? type->hashed() : UINT32_MAX));
+            if (name)
+                number =
+                    common::hash_u64(common::pair_key(number, name->hashed()));
             return number;
         }
     };

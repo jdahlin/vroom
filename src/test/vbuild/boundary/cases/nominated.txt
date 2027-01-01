@@ -1,0 +1,46 @@
+a using-directive of the unit before a header whose templates look names up
+//--- all.h
+#include "suffixes.h"
+#include "templates.h"
+//--- suffixes.h
+#pragma once
+namespace lib {
+namespace suffixes {
+struct Text {};
+inline Text made() { return {}; }
+namespace deep {
+inline int found(long) { return 2; }
+}
+}
+}
+//--- templates.h
+#pragma once
+inline int found(int) { return 1; }
+template <class T> __attribute__((noinline)) int asks(T x) { return found(x) + found(1L); }
+inline int now() { return found(1L); }
+//--- apart.cpp
+// shared: the namespace has nothing of the names that templates.h looks up
+#include "suffixes.h"
+using namespace lib::suffixes;
+#include "templates.h"
+int apart() { made(); return asks(1) + now(); }
+//--- has.cpp
+// missed
+#include "suffixes.h"
+using namespace lib::suffixes::deep;
+#include "templates.h"
+int has() { return asks(1) + now(); }
+//--- through.cpp
+// missed: through a directive in the one nominated
+#include "suffixes.h"
+namespace mine { using namespace lib::suffixes::deep; }
+using namespace mine;
+#include "templates.h"
+int through() { return asks(1) + now(); }
+//--- later.cpp
+// missed: the namespace gets it behind the directive
+namespace mine {}
+using namespace mine;
+namespace mine { inline int found(long) { return 3; } }
+#include "templates.h"
+int later() { return asks(1) + now(); }

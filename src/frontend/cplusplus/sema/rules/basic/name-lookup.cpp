@@ -143,7 +143,7 @@ void NameLookup::nominations(Scope directive, Scope region,
         if (!follows(region, written) || named == directive ||
             !nominated.known.insert(named.index()))
             continue;
-        context.searches_directives(named);
+        context.searches_directives(named, nominated.name);
         nominated.list.append({.region = named,
                                .appears_in = common_namespace(directive, named),
                                .token = context.written_at(written),
@@ -158,7 +158,7 @@ void NameLookup::nominations(Scope directive, Scope region,
     /* [namespace.def]/7: its inline namespaces' directives as its own */
     for (auto inner = region.first_inline_namespace(); inner;
          inner = inner->next_inline()) {
-        context.searches_directives(inner->members());
+        context.searches_directives(inner->members(), nominated.name);
         nominations(directive, inner->members(), nominated, through);
     }
 }
@@ -373,7 +373,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             }
             start = region.enclosing();
         }
-    Nominations nominated(context.scratch);
+    Nominations nominated(context.scratch, name);
     bool renamed = false;
     for (Optional<Scope> region = start; region; region = region->enclosing()) {
         /* (each of these asks something of a block that lacks the name) */
@@ -397,7 +397,7 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
         }
         if (members_ignored && region->kind() == ScopeKind::Class)
             continue;
-        context.searches_directives(*region);
+        context.searches_directives(*region, name);
         if (region->first_directive() || region->has_inline_namespaces())
             nominations(namespace_around(*region), *region, nominated);
         if (region->kind() != ScopeKind::Namespace || nominated.list.empty()) {
@@ -580,7 +580,7 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                     (*context.watch()).uses_text(*searched[*by].token);
             continue;
         }
-        context.searches_directives(in);
+        context.searches_directives(in, name);
         for (auto inner = in.first_inline_namespace(); inner;
              inner = inner->next_inline())
             if (known.insert(inner->members().index()))

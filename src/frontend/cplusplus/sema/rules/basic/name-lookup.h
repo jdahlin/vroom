@@ -172,9 +172,10 @@ class NameLookup
         Optional<uint32_t> through;
     };
     struct Nominations {
-        explicit Nominations(Scratch &scratch) : list(scratch)
+        Nominations(Scratch &scratch, Name name) : name(name), list(scratch)
         {
         }
+        Name name; /* looked up */
         ScratchFrame<Nominated> list;
         IndexSet<ScopeIndex> known;
     };

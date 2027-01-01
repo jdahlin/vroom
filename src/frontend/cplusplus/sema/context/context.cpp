@@ -326,7 +326,15 @@ uint64_t Context::WatchedText::reached(uint64_t section) const
 
 bool Context::WatchedText::may_count(uint32_t with, PrefixEntity one) const
 {
-    if (!with || one.number == UINT64_MAX)
+    if (!with)
+        return true;
+    if (auto name = context.searches_with[with - 1].name) {
+        context.aside(true);
+        const bool has = context.nominates(one.token, *name);
+        context.aside(false);
+        return has;
+    }
+    if (one.number == UINT64_MAX)
         return true;
     const Declaration declared = context.declaration(
         context.storage.declarations.told(static_cast<uint32_t>(one.number)));
@@ -408,7 +416,9 @@ void Context::lacks(PrefixSearched searched) const
         from = waiting_body->token;
     if (!storage.watch || (early_definitions && from == UINT32_MAX))
         return;
-    searched.with = as.with;
+    /* (a directive's: tell_directives) */
+    if (searched.kind != PrefixSearched::Kind::Directives)
+        searched.with = as.with;
     (*storage.watch).lacks(searched, from);
 }
 
@@ -420,11 +430,39 @@ void Context::searches(Scope region, Name name) const
                .name = name.hashed()});
 }
 
-void Context::searches_directives(Scope region) const
+void Context::tell_directives(Scope region, Name name)
 {
     if (region.kind() == ScopeKind::Namespace)
         lacks({.kind = PrefixSearched::Kind::Directives,
-               .of = region.index().hashed()});
+               .of = region.index().hashed(),
+               .with = searched_with({.name = name})});
+}
+
+bool Context::has_through(Scope region, Name name,
+                          IndexSet<ScopeIndex> &known) const
+{
+    if (!known.insert(region.index()))
+        return false;
+    if (!declared_in(region, name).empty())
+        return true;
+    for (auto cursor = region.first_directive(); cursor;)
+        if (has_through(next_directive(cursor).members(), name, known))
+            return true;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        if (has_through(inner->members(), name, known))
+            return true;
+    return false;
+}
+
+bool Context::nominates(uint32_t token, Name name) const
+{
+    IndexSet<ScopeIndex> known;
+    for (const UsingDirectiveRecord &d : storage.using_directives)
+        if (d.token == token &&
+            has_through(Namespace(storage, d.nominated).members(), name, known))
+            return true;
+    return false;
 }
 
 void Context::tell_use(Declaration used) const
