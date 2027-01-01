@@ -361,6 +361,15 @@ bool is_suite(const Test &t)
     return false;
 }
 
+int suites_running(const common::vector<Test> &tests)
+{
+    int count = 0;
+    for (const Test &t : tests)
+        if (t.state == State::Running && is_suite(t))
+            count++;
+    return count;
+}
+
 /* an argument with the cores' directory in the place of cores_word */
 char *argument_with_cores(const char *argument, const char *cores)
 {
@@ -804,6 +813,8 @@ int test_list_main(int argc, char **argv)
     /* a suite reads its cases before it takes cores for them: the next one starts when cores are still free after that */
     constexpr double suite_start_seconds = 0.2;
     double suite_started = 0;
+    /* more of them at once would only take cores from the costlier ones, which started first */
+    const int most_suites = 2 * jobs;
 
     int done = 0, running = 0;
     while (done < total) {
@@ -839,8 +850,9 @@ int test_list_main(int argc, char **argv)
                       });
             for (Test *t : ready) {
                 const bool is_wide = is_suite(*t);
-                if (is_wide &&
-                    port::wall_seconds() - suite_started < suite_start_seconds)
+                if (is_wide && (suites_running(tests) >= most_suites ||
+                                port::wall_seconds() - suite_started <
+                                    suite_start_seconds))
                     continue;
                 if (!cores_take(t, jobs))
                     continue;
