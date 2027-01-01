@@ -21,6 +21,9 @@ inline constexpr bool is_error_condition_enum_v =
 // [syserr.errcat]
 class error_code;
 class error_condition;
+// (before the classes, which then find these and not what a program calls so)
+error_code make_error_code(errc) noexcept;
+error_condition make_error_condition(errc) noexcept;
 class error_category
 {
   public:

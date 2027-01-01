@@ -2,10 +2,9 @@
  * forgotten-headers.h: the headers of names that a program uses and does not include.
  *
  * Purpose: libstdc++'s headers include many others, and programs came to rely on it: index.cpp uses ostringstream
- * and never includes <sstream>.  vroom's own headers include little, and such a program is to build with them.
- * After a compile failed, this says what to compile the unit again with.
- * Boundary: a search of text, which may find a name that is none (in a comment's example, say): one header too many
- * is read then.  A program that includes what it uses never comes here.
+ * and never includes <sstream>.  vroom's own headers include little, and what such a program is told is the header
+ * that it lacks, and not only that a name is not declared.
+ * Boundary: names and text alone; which errors are about a name that was not found is compile.cpp's.
  */
 #ifndef VCC_VROOM_FORGOTTEN_HEADERS_H
 #define VCC_VROOM_FORGOTTEN_HEADERS_H
