@@ -73,6 +73,18 @@ Template:
 
 ## Entries
 
+### 2027-01-01 C++: two calls share the lambda of a default template argument
+- **Symptom**: with `template <class T, class Tag = decltype([] {})>` every call with the same argument types used one
+  specialization, so its static variables and its types were shared.  Every level and target; one day on main.
+- **Reduced**: `test/cxx/run/deduction-kept-between-calls.cpp`; found by the review of the change that made it.
+- **Root cause**: what deduction gave for a call's arguments is kept for the next call, assuming that a template's
+  specialization for some arguments is one.  A lambda-expression in a default argument has another type each time
+  ([expr.prim.lambda.closure]/1).
+- **Why nothing caught it**: no test called such a template twice with the same types.
+- **Fix and test**: a result is not kept when a closure type was made on the way.  The test fails without it.
+- **Class**: a cache whose key leaves out what the answer depends on.
+- **Structure**: none known.
+
 ### 2026-12-31 Rust: a constant named as an argument has the value of another one
 - **Symptom**: with `const A: usize = 3; const B: usize = 5;` a `Size<B>` is a `Size<3>`, at every level: a wrong number, or
   valid code refused with "expected `Me<4>`, found `Me<N>`".

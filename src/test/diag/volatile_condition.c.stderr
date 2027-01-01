@@ -1,0 +1,25 @@
+volatile_condition.c:4:33: warning: non-void function does not return a value [-Wreturn-type]
+    4 | int a(void) { while (!stop) { } }
+      |                                 ^
+      = help: 'a' returns 'int': end it with a return statement
+volatile_condition.c:5:33: warning: non-void function does not return a value in all control paths [-Wreturn-type]
+    5 | int b(void) { if (go) return 1; }
+      |                   ~~            ^ (2) 'b' ends here without a return
+      |                   |
+      |                   (1) 'go' is false
+      = help: 'b' returns 'int': end it with a return statement
+volatile_condition.c:6:41: warning: function declared 'noreturn' should not return [-Winvalid-noreturn]
+    6 | _Noreturn void c(void) { while (go) { } }
+      |                                         ^
+volatile_condition.c:7:26: warning: variable 'x' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+    7 | int d(void) { int x; if (go) x = 1; return x; }
+      |                      ----^~--              - uninitialized use occurs here
+      |                      |
+      |                      remove the 'if' if its condition is always true
+volatile_condition.c:7:44: note: uninitialized use occurs here
+volatile_condition.c:7:22: note: remove the 'if' if its condition is always true
+volatile_condition.c:7:20: note: initialize the variable 'x' to silence this warning
+    7 | int d(void) { int x; if (go) x = 1; return x; }
+      |                    ^
+      |                     = 0
+4 warnings generated.
