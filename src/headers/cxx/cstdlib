@@ -1,13 +1,14 @@
 // -*- C++ -*-
 // <cstdlib>: <stdlib.h> in namespace std.
 #pragma once
+#include <__v/size.h> // (one declaration of std::size_t, whichever header is first)
 #include <stdlib.h>
 
 namespace std
 {
 inline namespace __v1
 {
-using ::size_t, ::div_t, ::ldiv_t, ::lldiv_t, ::abort, ::atexit,
+using ::div_t, ::ldiv_t, ::lldiv_t, ::abort, ::atexit,
     ::at_quick_exit, ::exit, ::_Exit, ::quick_exit, ::getenv, ::system,
     ::calloc, ::free, ::malloc, ::realloc, ::atof, ::atoi, ::atol, ::atoll,
     ::strtod, ::strtof, ::strtold, ::strtol, ::strtoll, ::strtoul, ::strtoull,
