@@ -20,7 +20,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
 endif()
 vcc_tool(vrustc HOST_LIBS OBJECTS vrustc_main driver ${VROOM_OBJ} LINK_FLAGS ${vrustc_ld})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/binary-test.cpp bin/virtest/gen-test.cpp
-  bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
+  bin/virtest/prediction-test.cpp bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))

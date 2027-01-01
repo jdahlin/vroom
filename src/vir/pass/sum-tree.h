@@ -24,18 +24,6 @@ struct SumTrees {
     /* f->scratch: reads per value; SUM_CLAIMED: an addition inside a tree */
     uint32_t *uses = nullptr;
 
-    void uses_count() const
-    {
-        for (uint32_t v = 0; v < f->insn_count; v++)
-            uses[v] = 0;
-        for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-            vir::OperandIterator it =
-                vir::operand_iterator(f, &f->insns[v], false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                uses[*o]++;
-        }
-    }
-
     /* v is the root of a tree, if its block is looked at from the end */
     bool is_root(uint32_t v) const
     {

@@ -951,6 +951,9 @@ struct CodegenContext {
     bool
         callee_found; /* a load of read-only data was a function's address: a call of it may be
                           inlined now (the inline-found row) */
+    uint32_t
+        indirect_calls; /* ... or an address in a parameter's slot: the calls of a callee not known by
+                           name when the function's calls had been inlined */
     uint32_t vir_local_variable_max; /* the locals and promoted fields the VIR
                                         builder makes variables (0: its limit,
                                         VIRBUILD_LOCAL_VARIABLE_MAX) */
@@ -959,6 +962,8 @@ struct CodegenContext {
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
+    bool preserves_none; /* ... or clang's preserve_none, on x86-64 and arm64 */
+    bool function_is_preserve_none; /* arm64: the function being lowered is */
     common::vector<uint32_t>
         function_data; /* function-data.cpp: the constant words behind the function */
     uint32_t function_data_symbol;
@@ -1650,6 +1655,12 @@ void codegen_assembler_name_append(common::Buffer *b, const char *name,
 bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s);
 void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r);
+/* ".Lname$local" */
+void codegen_local_name_append(cc::Unit *c, common::Buffer *b, uint32_t s);
+/* as codegen_reference_offset_append, for a reference in code: by the local name where there is one.  (An address in
+   data is the shown symbol's, as clang's) */
+void codegen_code_reference_append(cc::Unit *c, common::Buffer *b, uint32_t r,
+                                   int64_t offset = 0);
 void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b,
                                            uint32_t r, int64_t off);
 /* darwin.c */
@@ -1669,6 +1680,9 @@ int a64_function_commit(CodegenCommitContext *context,
 int codegen_commit_fail(CodegenCommitContext *context, const char *msg);
 uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
                                           uint32_t ref);
+/* ... of a reference in code */
+uint32_t codegen_commit_code_symbol_find(CodegenCommitContext *context,
+                                         uint32_t ref);
 bool x64_record_object_prepare(CodegenContext *e, const Record *i,
                                      Record *out);
 int x64_function_commit(CodegenCommitContext *context, const char *p,
@@ -1742,6 +1756,12 @@ void a64_function_finish(
     uint32_t
         s); /* arch/a64/codegen/func.cpp: optimise, lay out and print the records */
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
+/* -fPIC -fno-semantic-interposition: s, a definition that a shared library shows, has a second, local label
+   (codegen_local_name_append), which this unit's code uses: the linker binds it here */
+bool codegen_symbol_has_local_name(cc::Unit *c, uint32_t s);
+/* the linker or the dynamic linker may take another definition of y, with another meaning: SymbolInfo::replaceable, and
+   under -fPIC -fsemantic-interposition each one that is shown */
+bool codegen_symbol_is_replaceable(cc::Unit *c, const SymbolInfo &y);
 /* the linker said that symbol s is in the image it makes, where nothing takes its place */
 bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s);
 /* a function of the SVE procedure call standard, to be marked in its object */

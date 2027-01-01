@@ -158,7 +158,7 @@ static void x64_asm_memory_append(cc::Unit *c, common::Buffer *b,
                                   const CodegenLvalue *l, bool mark)
 {
     if (l->kind == CodegenLvalueSymbol) {
-        codegen_reference_offset_append(c, b, l->reference, l->offset);
+        codegen_code_reference_append(c, b, l->reference, l->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
@@ -214,6 +214,9 @@ void x64_callee_save_use(CodegenContext *e, int r)
 {
     X64LoweringContext *context = e->x64_context;
 
+    /* (the function's own to write, and where a jump out of it passes arguments) */
+    if (context->preserves_none && (X64_PRESERVE_NONE_WRITTEN >> r & 1))
+        return;
     context->csmask |= UINT64_C(1) << r;
     if (r == R12 && e->walk_state->frame_alignment > 16)
         codegen_fatal_report(e, e->current_location,
@@ -414,8 +417,8 @@ void x64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                     if (mod == 'H')
                         place.offset += 8;
                     if (mod == 'P' && place.kind == CodegenLvalueSymbol)
-                        codegen_reference_offset_append(c, rb, place.reference,
-                                                        place.offset);
+                        codegen_code_reference_append(c, rb, place.reference,
+                                                      place.offset);
                     else
                         x64_asm_memory_append(c, rb, &place, true);
                     break;

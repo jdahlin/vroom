@@ -1,0 +1,13 @@
+preserve-none.c:5:8: error: incompatible function pointer types initializing 'long (*)(long)' with an expression of type 'long (long) __attribute__((preserve_none))' [-Wincompatible-function-pointer-types]
+    5 | long (*wrong)(long) = none;
+      |        ^              ~~~~
+preserve-none.c:7:44: error: cannot perform a tail call to function 'none' because it uses an incompatible calling convention
+    7 | long f(long a) { __attribute__((musttail)) return none(a); }
+      |                                 -          ^
+      |                                 |
+      |                                 tail call required by 'musttail' attribute here
+preserve-none.c:7:33: note: tail call required by 'musttail' attribute here
+preserve-none.c:9:1: warning: 'preserve_none' only applies to function types; type here is 'int' [-Wignored-attributes]
+    9 | NONE int not_a_function;
+      | ^
+1 warning and 2 errors generated.

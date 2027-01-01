@@ -317,6 +317,7 @@ void x64_begin(CodegenContext *e, uint32_t s)
         (target_is_win64(e->compile_context) || context->msfn) &&
         !codegen_function_is_naked(e->compile_context, s);
     context->csmask = 0;
+    context->preserves_none = false;
     context->allocated_callee_saved = 0;
     context->wsave = 0;
     context->stack_pointer_frame = false;

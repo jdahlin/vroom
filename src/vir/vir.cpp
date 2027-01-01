@@ -805,6 +805,17 @@ bool dominators_build(vir::Function *f)
     return true;
 }
 
+void uses_count(const vir::Function *f, uint32_t *count)
+{
+    memset(count, 0, f->insn_count * sizeof *count);
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::OperandIterator it = vir::operand_iterator(
+            const_cast<vir::Function *>(f), &f->insns[v], false);
+        while (const uint32_t *o = vir::operand_iterator_next(&it))
+            count[*o]++;
+    }
+}
+
 void uses_count(const vir::Function *f, uint8_t *cnt)
 {
     memset(cnt, 0, f->insn_count);

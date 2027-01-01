@@ -155,7 +155,6 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
             b.microsoft_compatibility = true;
             b.long_double_fraction_bits = 52;
         }
-        b.claims_preserve_most = false;
         b.seh_try = true;
     }
     b.inline_under_explicit_declaration = co->opt > 0;

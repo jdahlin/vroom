@@ -103,6 +103,27 @@ uint32_t codegen_commit_symbol_find(CodegenCommitContext *context, uint32_t ref)
     return y;
 }
 
+static uint32_t commit_local_name_find(CodegenCommitContext *context,
+                                       uint32_t s)
+{
+    common::Buffer *name = &context->name_buffer;
+    name->n = 0;
+    codegen_local_name_append(context->compile_context, name, s);
+    const bool quoted = name->p[0] == '"';
+    return as::symbol_by_name(context->assembler, name->p + quoted,
+                              name->n - 2 * quoted);
+}
+
+uint32_t codegen_commit_code_symbol_find(CodegenCommitContext *context,
+                                         uint32_t ref)
+{
+    if (reference_kind(ref) == CodegenReferenceSymbol &&
+        codegen_symbol_has_local_name(context->compile_context,
+                                      reference_index(ref)))
+        return commit_local_name_find(context, reference_index(ref));
+    return codegen_commit_symbol_find(context, ref);
+}
+
 static void codegen_commit_zero_append(obj::ElfObj *o, uint32_t frag,
                                        uint64_t n)
 {
@@ -240,6 +261,10 @@ static int codegen_commit_symbol_header(CodegenCommitContext *context,
     }
     obj::elf_type(o, y, type);
     if (as::label_define_symbol(context->assembler, y))
+        return -1;
+    if (codegen_symbol_has_local_name(context->compile_context, h->symbol) &&
+        as::label_define_symbol(context->assembler,
+                                commit_local_name_find(context, h->symbol)))
         return -1;
     if (!h->is_function || !context->compile_context->o->debug)
         return 0;

@@ -2,8 +2,8 @@
  * symbol-access.c: codegen_symbol_needs_got: whether code must reach a symbol through the GOT.
  *
  * The answer follows clang's rules per target: on Darwin every symbol that may live in a dylib; on
- * Linux with -fPIC every preemptible symbol, with -fPIE the ones not defined here, hidden and
- * protected ones never; weak undefined symbols everywhere.  A wrong answer is a wrong relocation, so
+ * Linux with -fPIC every preemptible symbol, with -fPIE the ones not defined here (variables among them
+ * unless -fdirect-access-external-data), hidden and protected ones never; weak undefined symbols everywhere.  A wrong answer is a wrong relocation, so
  * change it against clang's output.  Called by the arm64 and x86-64 lowerings (x86-64's VIR path included).
  * On Windows the answer is sym_win64_indirect's: there is no GOT, but a pointer read first.
  */
@@ -57,6 +57,39 @@ bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s)
     return s < c->in_image.size() && c->in_image[s];
 }
 
+/* s could be another library's at run time: a shared library shows it */
+static bool symbol_is_shown(cc::Unit *c, const SymbolInfo &y)
+{
+    return c->o->pic == 2 && !target_is_darwin(c) && !target_is_windows(c) &&
+           !target_is_wasm(c) && y.name_id && !y.local &&
+           y.storage != cc::AstStorageClass::Static &&
+           (y.kind == cc::AstSymbolKind::Function ||
+            y.kind == cc::AstSymbolKind::Variable) &&
+           codegen_symbol_visibility(c, y.index) == obj::StvDefault;
+}
+
+bool codegen_symbol_has_local_name(cc::Unit *c, uint32_t s)
+{
+    if (!c->o->interposition_none)
+        return false;
+    s = codegen_symbol_canonical(c, s);
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    /* (one of several definitions is chosen by its shown name.  A variable keeps its name, as with clang and
+       GCC: a program that reaches it directly has the one copy that there is) */
+    return y.kind == cc::AstSymbolKind::Function && symbol_is_shown(c, y) &&
+           codegen::symbol_defined_here(y) &&
+           !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce |
+                        cc::AstSymbolFlagComdat | cc::AstSymbolFlagThread)) &&
+           !y.attributes->alias && !y.attributes->ifunc;
+}
+
+bool codegen_symbol_is_replaceable(cc::Unit *c, const SymbolInfo &y)
+{
+    return y.replaceable() ||
+           (c->o->interposition_respected &&
+            !(y.flags & cc::AstSymbolFlagWeak) && symbol_is_shown(c, y));
+}
+
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
 {
     if (reference_kind(ref) == CodegenReferenceName)
@@ -79,7 +112,8 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
             (!codegen::symbol_defined_here(y) ||
              (y.flags & cc::AstSymbolFlagWeak)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
-        if (!target_is_darwin(c) && c->o->pic && y.name_id &&
+        if (!target_is_darwin(c) &&
+            (c->o->pic || !c->o->external_data_direct) && y.name_id &&
             y.storage != cc::AstStorageClass::Static &&
             (y.kind == cc::AstSymbolKind::Function ||
              y.kind == cc::AstSymbolKind::Variable)) {
@@ -94,11 +128,13 @@ bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref)
                 return target_is_wasm(c) && (y.flags & cc::AstSymbolFlagWeak) &&
                        !(y.flags & cc::AstSymbolFlagDefined);
             if (c->o->pic == 2)
-                return true;
+                return !codegen_symbol_has_local_name(c, s);
             if (a && a->alias)
                 return false; /* an alias or ifunc is defined here */
             if (!codegen::symbol_defined_here(y))
-                return true;
+                return y.kind == cc::AstSymbolKind::Function ||
+                       !c->o->external_data_direct ||
+                       (y.flags & cc::AstSymbolFlagWeak);
         }
         return (y.flags & cc::AstSymbolFlagWeak) &&
                !(y.flags & cc::AstSymbolFlagDefined);

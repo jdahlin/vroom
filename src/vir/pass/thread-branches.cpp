@@ -358,11 +358,7 @@ void copy_make(BlockCopy *copy, const Thread &way)
     const uint32_t last = m.first + m.insn_count - 1;
 
     copy->ed->block_add(m.flags);
-    for (uint32_t v = m.first; v < last; v++) {
-        copy->debug_values_make(v);
-        copy->value[v - m.first] = copy->ed->insert(copy->renamed(v), v);
-    }
-    copy->debug_values_make(last);
+    copy->body_make(m.first);
     copy->ed->insert(
         vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = way.side},
         last);

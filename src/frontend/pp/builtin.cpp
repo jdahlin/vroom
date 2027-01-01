@@ -231,26 +231,6 @@ static int constexpr_builtin_answer(pp::Context *p, const char *name)
     return -1;
 }
 
-/* clang's calling conventions vcc does not have, where clang's tables say
-   it does: preserve_none anywhere, preserve_most and preserve_all on Windows
-   and WebAssembly (the attribute is an error there) */
-static bool convention_not_had(const pp::Context *p, const char *name)
-{
-    if (!strncmp(name, "clang::", 7))
-        name += 7;
-    if (!strncmp(name, "__", 2))
-        name += 2;
-    if (strncmp(name, "preserve_", 9))
-        return false;
-    name += 9;
-    if (!strncmp(name, "none", 4))
-        return true;
-    if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
-        return false;
-    return pp::target_is_windows(p->options->target) ||
-           pp::target_is_wasm(p->options->target);
-}
-
 /* [ext:clang_feature_checks] __has_warning: whether `operand`, the string
    literals as spelled, is "-W" and one of clang's warning groups */
 static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
@@ -354,8 +334,6 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
             p->options->cxx_feature(p->options, q[b], name));
     if (b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
         b == pp::PpBuiltinHasCppAttribute) {
-        if (pp::convention_not_had(p, name))
-            return 0;
         auto query = frontend::AttributeQuery::C;
         if (b == pp::PpBuiltinHasAttribute)
             query = frontend::AttributeQuery::Gnu;

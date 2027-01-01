@@ -451,6 +451,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.signature.result(out.result.scalar);
     if (shape.variadic)
         out.signature.variadic();
+    if (shape.convention == CallingConvention::PreserveNone)
+        out.signature.preserve_none();
     const Passed pointer{.scalar = Scalar::Ptr};
     if (shape.member)
         out.add(pointer, false);

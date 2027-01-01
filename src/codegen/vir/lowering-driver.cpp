@@ -8,6 +8,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include <utility>
+#include "common/keep-extremum.h"
 
 module codegen;
 
@@ -340,18 +341,29 @@ static bool virbuild_block_only_returns(const vir::Function *f,
            f->insns[k.first + k.insn_count - 1].op == vir::Op::Ret;
 }
 
-uint32_t virbuild_save_point_order(const VirbuildLowering *d, uint32_t save)
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save)
 {
     vir::Function *f = d->f;
-    uint32_t n = f->block_count, before = 0, behind = 0;
+    uint32_t n = f->block_count, before = 0, behind = 0, usual = n;
 
     if (save == vir::BLOCK_NONE)
         return save;
-    for (auto b : common::vspan(d->order, n))
+    for (uint32_t p = 0; p < n; p++) {
+        const uint32_t b = d->order[p];
+        if (p == d->usual)
+            usual = behind;
         if (vir::block_dominates(f, save, b))
             d->path[behind++] = b;
         else
             d->order[before++] = b;
+    }
+    /* (a run that the layout moved may stand behind what its first block leads to) */
+    uint32_t *first = std::find(d->path, d->path + behind, save);
+    if (first - d->path >= usual)
+        usual++;
+    std::rotate(d->path, first, first + 1);
+    /* (the usual blocks that have the frame: those in front of it return without one) */
+    d->usual = before + std::min(usual, behind);
     memcpy(&d->order[before], d->path,
            static_cast<size_t>(behind) * sizeof *d->path);
     for (uint32_t p = 0; p < n; p++)
@@ -373,26 +385,27 @@ uint32_t virbuild_save_point_order(const VirbuildLowering *d, uint32_t save)
     return save;
 }
 
-void virbuild_lower_body(const VirbuildLowering *d)
+void virbuild_lower_body(VirbuildLowering *d)
 {
     const VirbuildLoweringTarget *t = d->target;
     vir::Function *f = d->f;
 
     vir::layout_chases_compute(f, d->o, d->chase, d->path);
-    vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize, d->order,
-                      d->position, d->rotation);
+    d->usual = vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize,
+                                 d->reorder && d->optimize, d->order,
+                                 d->position, d->rotation);
     virbuild_labels_place(d);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
     if (t->body_begin)
         t->body_begin(d->ctx);
     bool cold = false;
-    for (auto entry : common::vspan(d->order, f->block_count)) {
-        uint32_t b = entry;
+    for (uint32_t p = 0; p < f->block_count; p++) {
+        const uint32_t b = d->order[p];
 
         if (b && d->chase[b] != b)
             continue; /* (a block every branch goes past: not emitted) */
-        if (!cold && b && (f->blocks[b].flags & vir::VirBlockFlagCold))
+        if (!cold && b && p >= d->usual)
             cold = !t->before_cold || t->before_cold(d->ctx, b);
         if (t->before_label)
             t->before_label(d->ctx, b);
@@ -405,6 +418,24 @@ void virbuild_lower_body(const VirbuildLowering *d)
     }
     if (t->after_blocks)
         t->after_blocks(d->ctx);
+}
+
+PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
+                                           bool (*fits)(const vir::Function *,
+                                                        uint32_t))
+{
+    PreserveNoneUse use;
+
+    use.is_function = vir::signature_preserves_none(f->extra[f->signature]);
+    use.is_used = use.is_function;
+    use.fits = !use.is_function || fits(f, f->signature);
+    for (const auto &in : common::vspan(f->insns, f->insn_count))
+        if (vir::op_is_call(in.op) &&
+            vir::signature_preserves_none(f->extra[in.b])) {
+            use.is_used = true;
+            use.fits = use.fits && fits(f, in.b);
+        }
+    return use;
 }
 
 /*
@@ -667,6 +698,10 @@ bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
 
     if (f->insns[i].op ==
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
+        return false;
+    /* (a preserve_none callee keeps none of what this function's caller expects) */
+    if (vir::signature_preserves_none(f->extra[f->insns[i].b]) &&
+        !vir::signature_preserves_none(f->extra[f->signature]))
         return false;
     if (!tail ||
         (t->op == vir::Op::Symaddr &&

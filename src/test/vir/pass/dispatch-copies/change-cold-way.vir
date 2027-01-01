@@ -1,0 +1,66 @@
+; PASSES: canon,dispatch-copies
+; CHANGES: yes
+; EQUIV: @f 0 7 ; @f 1 7 ; @f 0 8 ; @f 1 8
+; the cold way keeps the shared block, the other has its own copy
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  brif v2, b1, b2
+b1:
+  br b3(v1)
+b2 cold:
+  v3:i64 = add v1, 1
+  br b3(v3)
+b3(v4:i64):
+  v5:i32 = trunc v4
+  v6:i32 = and v5, 1
+  v7:ptr = select v6, &b6, &b5
+  br b4(v7, v4)
+b4(v8:ptr, v9:i64):
+  ibr v8 [b5, b6]
+b5 addr:
+  ret v9
+b6 addr:
+  v10:i64 = mul v9, 10
+  ret v10
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  brif v2, b1, b2
+b1:
+  v3:i32 = trunc v1
+  v4:i32 = and v3, 1
+  v5:ptr = select v4, &b6, &b5
+  br b4(v5, v1)
+b2 cold:
+  v6:i64 = add v1, 1
+  br b3(v6)
+b3(v7:i64):
+  v8:i32 = trunc v7
+  v9:i32 = and v8, 1
+  v10:ptr = select v9, &b6, &b5
+  br b4(v10, v7)
+b4(v11:ptr, v12:i64):
+  ibr v11 [b5, b6]
+b5 addr:
+  ret v12
+b6 addr:
+  v13:i64 = mul v12, 10
+  ret v13
+}
+; pass dispatch-copies @f: changed, 4 instructions

@@ -268,13 +268,7 @@ bool copied_fields_run(vir::Function *f, vir::PassContext *ctx)
     common::AutoFree splits = static_cast<uint8_t *>(calloc(blocks, 1));
     if (!splits)
         common::out_of_memory();
-    for (uint32_t v = 0; v < f->insn_count; v++)
-        f->scratch[v] = 0;
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        while (const uint32_t *o = vir::operand_iterator_next(&it))
-            f->scratch[*o]++;
-    }
+    vir::uses_count(f, f->scratch);
     bool any = false;
     for (uint32_t l = 0; l < loops.count; l++) {
         const vir::Loop &loop = loops.loops[l];

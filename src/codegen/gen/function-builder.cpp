@@ -195,6 +195,8 @@ const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
     built.push_back(vir::signature_header(groups, is_variadic));
     if (is_microsoft)
         built[0] |= vir::SIGNATURE_MS;
+    if (preserves_none)
+        built[0] |= vir::SIGNATURE_PRESERVE_NONE;
     if (has_result) {
         built.push_back(result_words[0]);
         built.push_back(result_words[1]);
@@ -2426,6 +2428,7 @@ template <class Stream> void PrebuiltFunctions::records(Stream &stream)
     stream.elements(by_symbol);
     stream.elements(inline_costs);
     stream.elements(optimized_costs);
+    stream.elements(optimized_times);
     stream.elements(returns_twice);
     stream.elements(labels);
     stream.elements(events);
@@ -2524,11 +2527,13 @@ void PrebuiltFunctions::prune(const common::vector<uint8_t> &kept)
             continue;
         inline_costs[to] = inline_costs[i];
         optimized_costs[to] = optimized_costs[i];
+        optimized_times[to] = optimized_times[i];
         returns_twice[to] = returns_twice[i];
         places[i] = ++to;
     }
     inline_costs.resize(to);
     optimized_costs.resize(to);
+    optimized_times.resize(to);
     returns_twice.resize(to);
     for (uint32_t &function : by_symbol)
         if (function)
@@ -2590,6 +2595,7 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);
     optimized_costs.push_back(UINT32_MAX);
+    optimized_times.push_back(UINT32_MAX);
     inline_costs.push_back(vir::inline_cost(&unit.functions.back()));
 }
 

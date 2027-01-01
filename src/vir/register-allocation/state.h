@@ -96,8 +96,10 @@ struct AllocArrays {
         eff; /* per block: the depth of the innermost loop it runs on each round of */
     uint8_t *
         inp; /* per block, with a save point: 1 in front of it (not dominated by it) */
-    uint32_t *maxp, *lendpos, *lhead, *tend, *tendb, *tbeg, *apre, *tendi,
-        *tendib;
+    /* per loop and class: the most values live at once in it, and in those of its blocks that run on many
+       of the rounds */
+    uint32_t *maxp, *often_live;
+    uint32_t *lendpos, *lhead, *tend, *tendb, *tbeg, *apre, *tendi, *tendib;
     /* sweep 6 */
     uint32_t *ent_off, *ent_n, *end_off, *end_n, *pv;
     uint8_t *pr,
@@ -221,6 +223,7 @@ void alloc_webs_loops_trim(vir::Allocator *a);
 void alloc_loop_depths(vir::Allocator *a);
 bool alloc_loop_leaves_register(const vir::Allocator *a, uint32_t l, uint32_t v,
                                 uint32_t r);
+bool alloc_runs_often(const vir::Allocator *a, uint32_t b, uint32_t l);
 bool alloc_liveness_sweep(vir::Allocator *a);
 
 /* registers.cpp */

@@ -829,7 +829,8 @@ next call is built with
 9.1 A **signature** describes how a function type is passed on the target. It
 is produced by the target (`LO(classify)`) when the function or call is built
 and is opaque to passes. Layout at its extra offset:
-`ngroups | fl<<16` (`fl`: bit 0 variadic), the result group, then `ngroups`
+`ngroups | fl<<16` (`fl`: bit 0 variadic, bit 1 Microsoft's x64 convention, bit 2 clang's
+`preserve_none`), the result group, then `ngroups`
 argument groups. A group is two words:
 
 - word 0: `kind` (bits 0-3), `n` pieces (4-7), four piece classes of 4 bits

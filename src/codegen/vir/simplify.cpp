@@ -289,7 +289,8 @@ static bool virbuild_host_function_replaceable(const void *host,
         return true;
     SymbolInfo y =
         SymbolInfo::of(e->compile_context, reference_index(reference), false);
-    return y.attributes->alias || y.replaceable();
+    return y.attributes->alias ||
+           codegen_symbol_is_replaceable(e->compile_context, y);
 }
 
 static bool virbuild_host_constant_integers(const void *host,
@@ -342,7 +343,8 @@ bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
     SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
     return y.kind == cc::AstSymbolKind::Variable && y.raw &&
            !y.attributes->alias && !y.attributes->section &&
-           !(y.flags & cc::AstSymbolFlagThread) && !y.replaceable() &&
+           !(y.flags & cc::AstSymbolFlagThread) &&
+           !codegen_symbol_is_replaceable(const_cast<cc::Unit *>(c), y) &&
            codegen_type_is_all_const(c, y.type);
 }
 

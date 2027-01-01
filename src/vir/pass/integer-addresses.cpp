@@ -106,12 +106,7 @@ bool integer_addresses_run(vir::Function *f, vir::PassContext *ctx)
     IntegerAddress address;
     bool found = false;
 
-    memset(uses, 0, f->insn_count * sizeof *uses);
-    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
-        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
-        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-            uses[*o]++;
-    }
+    vir::uses_count(f, uses);
     for (uint32_t v = f->constant_count; v < f->insn_count && !found; v++) {
         address = {};
         found = f->insns[v].op == vir::Op::I2p &&

@@ -1,0 +1,7 @@
+preserve-none-refused-code.c:8:6: error: cannot compile function 'h': VIR: preserve_none with variadic arguments, more arguments than registers, or in a function with an over-aligned local
+    8 | long h(long a) { return eleven(a, a, a, a, a, a, a, a, a, a, a); }
+      |      ^
+preserve-none-refused-code.c:9:6: error: cannot compile function 'i': VIR: preserve_none with variadic arguments, more arguments than registers, or in a function with an over-aligned local
+    9 | long i(long a) { return variadic(a, a); }
+      |      ^
+2 errors generated.

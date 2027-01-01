@@ -802,6 +802,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         returns = entry.function->return_type();
         shape.returns = returns;
         shape.variadic = entry.function->parameters().variadic();
+        shape.convention = entry.function->parameters().declared().convention;
         shape.declare(entry.function->parameters());
         if (shape.variadic && !body.microsoft && entry.function->body() &&
             !entry.function->is_coroutine() &&

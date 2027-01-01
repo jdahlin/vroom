@@ -11,10 +11,12 @@ void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
                            uint32_t *chase, uint32_t *path);
 /* rotation[b] is the loop ID if header b moves below its body, vir::BLOCK_NONE
  * otherwise. Emitters must duplicate the test on entry edges when requested
- * by vir_layout_duplicate, in addition to following order/position. */
-void layout_order(const vir::Function *f, const vir::Loops *lp,
-                  const uint32_t *chase, bool rotate, uint32_t *order,
-                  uint32_t *position, uint32_t *rotation);
+ * by vir_layout_duplicate, in addition to following order/position.  `reorder`: what a branch
+ * seldom goes to stands behind the other blocks, as vir/branch-prediction.h guesses it.  Returns the place in the order
+ * of the first block that is seldom reached or cold. */
+uint32_t layout_order(vir::Function *f, const vir::Loops *lp,
+                      const uint32_t *chase, bool rotate, bool reorder,
+                      uint32_t *order, uint32_t *position, uint32_t *rotation);
 bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
                       const uint32_t *rotation, uint32_t from, uint32_t to,
                       uint32_t vir_parse_token_next, unsigned depth,

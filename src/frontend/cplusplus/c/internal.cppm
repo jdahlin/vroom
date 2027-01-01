@@ -823,6 +823,8 @@ AstQualifiedType type_qualify(Context *c, AstQualifiedType t, int q);
 AstQualifiedType type_function(Context *c, AstQualifiedType ret,
                                const AstQualifiedType *par, uint32_t n,
                                int flags); /* flags: TF_*, | FunctionAbi << 8 */
+/* the attribute that asks for calling convention conv */
+const char *function_abi_name(FunctionAbi conv);
 AstQualifiedType function_abi_type(Context *c, AstQualifiedType t,
                                    FunctionAbi conv);
 /* WebAssembly's __externref_t */

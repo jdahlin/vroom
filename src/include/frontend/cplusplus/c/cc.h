@@ -136,13 +136,14 @@ struct Ctype {
 };
 
 /*
- * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
- * on Linux, Microsoft x64 on Windows) or the other one, written as ms_abi or sysv_abi; it is part of
- * the type (clang: incompatible function pointer types).  func_abi (unit.h) gives the effective
- * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
- * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
+ * Calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
+ * on Linux, Microsoft x64 on Windows) or another one, written as ms_abi or sysv_abi (x86-64) or
+ * preserve_none (x86-64 and arm64); it is part of the type (clang: incompatible function pointer
+ * types).  func_abi (unit.h) gives the effective one.  The va_list kinds: __builtin_va_list
+ * (System V: struct __va_list_tag[1]; Windows: char *) and __builtin_ms_va_list (char *, every
+ * x86-64 OS); cc_valist_is_ms tells them apart.
  */
-enum class FunctionAbi : uint8_t { Default, Ms, Sysv };
+enum class FunctionAbi : uint8_t { Default, Ms, Sysv, PreserveNone };
 /* dllimport / dllexport on a declaration (attrs.dll) */
 inline constexpr int CcDllimport = 1;
 inline constexpr int CcDllexport = 2;
@@ -612,6 +613,8 @@ struct Optimizations {
     bool inline_functions;
     /* the lowering puts a loop's test at its end */
     bool rotate_loops;
+    /* what a branch seldom goes to stands behind the other blocks */
+    bool reorder_blocks;
     /* the prologue moves to the paths that need a frame */
     bool shrink_wrap;
     /* the loop vectorizer (vir/pass/vectorize.cpp) */
@@ -772,6 +775,7 @@ struct Options : ParseOptions {
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
     int minimum_size; /* -Oz: no instruction that only saves time */
+    bool for_size;    /* -Os, -Oz: no copy of code that only saves time */
     Optimizations
         optimize; /* what the level and the -f options turn on (cc::Optimizations) */
     VirAids vir_aid; /* -fvir-*: the developer's aids */
@@ -804,6 +808,11 @@ struct Options : ParseOptions {
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
     int default_visibility, inlines_hidden;
+    /* ELF, pic 2: -fsemantic-interposition, a definition may be replaced by one of another meaning, and
+       -fno-semantic-interposition, none is replaced */
+    bool interposition_respected, interposition_none;
+    /* ELF, not pic 2: a variable defined elsewhere is reached directly, not through the GOT */
+    bool external_data_direct;
     int merge_constants; /* C++: -fmerge-all-constants */
     /* x86-64 hardening, as clang (the kernel): xcf bits 1 -fcf-protection=branch (endbr64, IBT
 	   note), 2 -mfunction-return=thunk-extern, 4 -mretpoline-external-thunk, 8

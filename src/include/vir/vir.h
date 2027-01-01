@@ -941,6 +941,13 @@ inline constexpr bool signature_is_ms(uint32_t w)
 {
     return ((w >> 17) & 1) != 0;
 }
+/* bit 18: clang's preserve_none: other argument registers, and the callee keeps
+   the frame pointer only */
+inline constexpr uint32_t SIGNATURE_PRESERVE_NONE = 1u << 18;
+inline constexpr bool signature_preserves_none(uint32_t w)
+{
+    return ((w >> 18) & 1) != 0;
+}
 /* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
    that of pieces 4 to 7), flags */
 constexpr uint32_t group_word0(uint32_t kind, uint32_t pieces, uint32_t c0,
@@ -1253,17 +1260,16 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
    specified (false where the size is not known: `int` without one in the text form) */
 bool argument_is_word(const vir::Function *f, const vir::Insn &call,
                       uint32_t k);
-uint32_t value_possible_bits(
-    const vir::Function *f, uint32_t v,
-    unsigned depth); /* possible one bits; UINT32_MAX when unknown */
-unsigned value_leading_zero_bits(
-    const vir::Function *f, uint32_t v,
-    unsigned depth); /* i64 v: high bits known to be zero; 0 when unknown */
+/* the bits of v that may be 1, of an i32 the low 32; all of them where nothing is known */
+uint64_t value_possible_bits(const vir::Function *f, uint32_t v,
+                             unsigned depth);
 /* icmp's condition cc of two constants of type ty */
 bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b);
 /* v is shl.nsw.i32 followed by its signed widening; widening may precede scaling. */
 bool sign_extend_shift_match(const vir::Function *f, uint32_t v,
                              unsigned *count);
+/* how many operands read each value, in `count`, f->insn_count long */
+void uses_count(const vir::Function *f, uint32_t *count);
 void uses_count(
     const vir::Function *f,
     uint8_t

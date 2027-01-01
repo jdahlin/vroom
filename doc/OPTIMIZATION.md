@@ -79,6 +79,9 @@ Most passes start here ("The passes" below).  Besides them:
 - **Variables that do not change**: a `static` scalar that nothing in the unit writes, and a `const`
   one defined with an initializer, are their initial value (`codegen/unwritten-statics.cpp`).
 - **Inlining**, see `-O2`.
+- **Returns** (x86-64, `-O2`, not for size): a return on the usual way takes the frame back itself where that is `pop`s
+  alone; the seldom ones, a realigned frame and one with `rbp` or a stack guard jump to one epilogue
+  (`asm-shape/x64-returns-in-place.c`).
 - **Calls**: sibling calls as tail calls (`-fno-optimize-sibling-calls` turns
   them off; never at `-O0`).  On x86-64 a function whose only calls are tail
   calls without stack arguments aligns no frame for them, and has no epilogue
@@ -105,6 +108,9 @@ Most passes start here ("The passes" below).  Besides them:
   needed, branch relaxation.
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
+- **x86-64**: a function that reads `__builtin_frame_address(0)` only to compare it, or to make a
+  number of 32 bits of it, needs no frame pointer: the address is computed from `%rsp`.  One that
+  stores it, returns it or passes it on keeps `%rbp`, which may be followed to the caller.
 
 ### Inlining
 
@@ -116,7 +122,8 @@ Most passes start here ("The passes" below).  Besides them:
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
   (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
-  in a loop of a loop), 65 for one written `inline` (not
+  in a loop of a loop or where the call takes 15% of the time that caller and callee take together, estimated by
+  `vir::expected_time`: a wrapper's call, as gcc's `inline-min-speedup`), 65 for one written `inline` (not
   for a member function defined in its class, a `constexpr` one or a template's
   instance that are not), 9 where the call is cold: in a block marked so, or
   one that runs on fewer than every fiftieth call of the caller by
@@ -174,7 +181,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `overwritten-stores-early` | `-O1` | a store to a slot that the next one overwrites goes, on the joined blocks |
 | `merge-slot-stores` | `-O1` | a private slot filled in pieces and read whole is filled at once; `promote-again` divides the copies of what fills it |
 | `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
-| `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
+| `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table, one passed to an inlined function) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
@@ -254,6 +261,8 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one |
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `early-returns` | `-O1` | a jump to a block that only returns the value passed to it is a return: a way that is done at once then needs no frame, which is made where the work begins |
+| `dispatch-copies` | `-O2`, not for size | a short block that several ways reach and that ends in a computed `goto` is copied for each that jumps to it: the processor guesses where a `goto` leads from the jumps in front of it, and one that stands for both outcomes of a test was wrong twice as often in half of the code's possible positions |
+| `place-blocks` | `-O1` | a block that an edit put behind all others goes to where it runs: the allocator goes through the blocks in order and takes an edge back for a loop's |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp` and
@@ -352,6 +361,7 @@ up.  An option overrides the level whatever their order.
 | Option | From | What it does |
 |---|---|---|
 | `-frotate-loops` | `-O1` | a loop's test at its bottom: in VIR when the test is short or a load can then leave the loop (`rotate-loops`), else in the lowering's block order |
+| `-freorder-blocks` | `-O1` | what a branch seldom goes to stands behind the other blocks, and the function's return in front of it: a way for a null pointer or a negative number, one for two equal numbers or pointers (not a test for a named object, `p == &type`), one that returns an error, one that calls or returns where the other goes on (`vir/branch-prediction.cpp`; GCC's chances), where fewer jumps are taken then |
 | `-fshrink-wrap` | `-O1` | the prologue moves to the paths that need a frame (arm64: not with unwind tables; x86-64: a frame without rbp) |
 | `-finline`, `-finline-functions` | `-O1` | calls of functions of the unit are inlined (`-fno-inline`, `-fno-inline-functions`: only `always_inline` ones; `__NO_INLINE__` is then defined).  As clang, `-f[no-]inline` decides where both are given, whatever their order |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |

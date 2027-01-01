@@ -32,7 +32,7 @@ namespace
 {
 
 constexpr uint32_t MAGIC = 0x4c55524fU; /* "ORUL" */
-constexpr uint32_t FORMAT = 5;
+constexpr uint32_t FORMAT = 6;
 
 struct Header {
     uint32_t magic, format;

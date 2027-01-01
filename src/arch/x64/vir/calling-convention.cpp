@@ -25,13 +25,41 @@ X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms)
                      vir::VirGroupSret)
 {
     at.word = result_address;
-    at.general = result_address;
+    at.general = 0;
 }
 
 X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms,
                            uint32_t group, const X64ArgumentPosition &at)
     : signature(&f->extra[signature]), ms(ms), group(group), at(at)
 {
+}
+
+uint32_t X64Arguments::general_registers() const
+{
+    if (vir::signature_preserves_none(signature[0]))
+        return X64_PRESERVE_NONE_ARGUMENTS.size();
+    return 6;
+}
+
+uint8_t X64Arguments::general_register(bool is_small)
+{
+    if (!vir::signature_preserves_none(signature[0]))
+        return static_cast<uint8_t>(
+            x64_argument_register(static_cast<int>(at.general++)));
+    uint32_t i = is_small ? 4 : 0;
+    while (at.taken >> i & 1)
+        i++;
+    at.taken |= 1u << i;
+    at.general++;
+    return X64_PRESERVE_NONE_ARGUMENTS[i];
+}
+
+/* a group of one integer of 8 or 16 bits */
+static bool group_is_small(uint32_t w0, uint32_t w1)
+{
+    return vir::group_kind(w0) == vir::VirGroupReg &&
+           vir::group_piece_count(w0) == 1 && vir::group_size(w1) &&
+           vir::group_size(w1) <= 2;
 }
 
 /* SysV: the group that begins goes on the stack, in memory or because its
@@ -42,8 +70,11 @@ bool X64Arguments::group_is_stacked()
     uint32_t pieces = vir::group_piece_count(w0), general = 0;
     for (uint32_t j = 0; j < pieces; j++)
         general += vir::group_class(w0, j) == vir::VirClassInt;
-    if (vir::group_kind(w0) != vir::VirGroupMem && at.general + general <= 6 &&
-        at.vector + pieces - general <= 8)
+    if (vir::group_kind(w0) != vir::VirGroupMem &&
+        at.general + general <= general_registers() &&
+        at.vector + pieces - general <= 8 &&
+        !(vir::signature_preserves_none(signature[0]) && general &&
+          group_is_small(w0, w1) && at.taken >> 4 == 0x3f))
         return false;
     int align = 1 << vir::group_align_log2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
@@ -70,7 +101,7 @@ X64Argument X64Arguments::next()
         result_address = false;
         if (ms)
             return {.reg = Rcx};
-        return {.reg = Rdi};
+        return {.reg = general_register(false)};
     }
     if (!skip_empty_groups())
         VBUG("an argument word past its signature's last");
@@ -97,8 +128,7 @@ X64Argument X64Arguments::next()
             if (memory)
                 out.object_size = vir::group_size(w1);
         } else if (general) {
-            out.reg = static_cast<uint8_t>(
-                x64_argument_register(static_cast<int>(at.general++)));
+            out.reg = general_register(group_is_small(w0, w1));
         } else {
             out.reg = vir::register_make(1, at.vector++);
         }
@@ -111,6 +141,20 @@ X64Argument X64Arguments::next()
         piece = 0;
     }
     return out;
+}
+
+bool x64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig)
+{
+    if (vir::signature_is_variadic(f->extra[sig]))
+        return false;
+    X64Arguments arguments(f, sig, false);
+    while (arguments.more()) {
+        const X64Argument word = arguments.next();
+        /* (a record in memory is on the stack in any convention) */
+        if (word.reg == vir::VirRegisterNone && !word.object_size)
+            return false;
+    }
+    return true;
 }
 
 void x64_vir_parameters_place(VirbuildContext *builder, X64VirContext *context)
@@ -417,6 +461,8 @@ void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[0] &= ~((1u << Rsi) | (1u << Rdi));
             x->clobbered[1] = ((1u << 6) - 1) | X64_VIR_HIGH_VECTORS;
         }
+        if (vir::signature_preserves_none(f->extra[i->b]))
+            x->clobbered[0] |= X64_PRESERVE_NONE_WRITTEN;
         if (i->op ==
             vir::Op::Invoke) /* (its pad reads what the unwinder kept) */
             unwound_registers_clobber(x, windows);

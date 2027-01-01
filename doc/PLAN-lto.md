@@ -89,27 +89,98 @@ function reached only through a taken one has to be smaller at each step.  A `st
 name of its own (`NAME.vroom.N.HASH`).  Units compiled with different options (but for `-I`, `-D`, `-W` and the like)
 take nothing from each other, nor does a unit take a function with `asm`, a label's address or variable arguments.
 
-#### CPython 2026-12-30
+#### CPython 2026-12-31
 
 3.14.11 through its port on x86-64, `-O3` as its configure chooses, no profile (`--enable-optimizations` is off), LTO by
 `--with-lto` (clang's is ThinLTO).  Speed: the time of 37 programs of pyperformance that need no other package, the best of 9
 values of 3 processes each on one idle core, as the geometric mean of the ratios to clang without LTO: smaller is faster.
-One program moves by up to 15% with where its code lies; two runs of the mean were within 0.2%.  Build: wall time of the
-port's install without its tests, configure among it, at `-j 6`, measured once.  gcc's rows are from a run earlier that
-day, against the same clang build.
+One program moves by up to 15% with where its code lies (a few by more), and the mean by 1 to 2% with the build: on 2026-12-30, against
+another build of clang's, v++ had 1.043 and 1.002, clang's `-flto` 0.988 and gcc 0.950.  Build: wall time of the port's install
+without its tests, configure among it, at `-j 6`, measured once on 2026-12-30, as was gcc's `-flto` row (against that day's clang).
 
 | | time of the programs | `.text` and read-only data | build |
 |---|---|---|---|
-| v++ | 1.043 | 5.23 MB | 24 s |
-| v++ `-flto` | 1.002 | 6.48 MB | 30 s |
+| v++ | 1.041 | 5.22 MB | 24 s |
+| v++ `-flto` | 1.015 | 6.34 MB | 30 s |
 | clang 23 | 1.000 | 4.87 MB | 39 s |
-| clang `-flto=thin` | 0.988 | 5.44 MB | 91 s |
-| gcc 15 | 0.950 | 5.56 MB | 42 s |
+| clang `-flto=thin` | 1.002 | 5.44 MB | 91 s |
+| gcc 15 | 0.964 | 5.56 MB | 42 s |
 | gcc `-flto` | 1.005 | 5.91 MB | 82 s |
 
-`make test` passes in the port's install (49,011 tests).  Link-time optimization gives v++ 4%, more than clang's 1.2%, for 24% more
-text to clang's 12%.  Furthest behind clang without it: `scimark_sparse_mat_mult` (1.22), `scimark_fft` (1.18),
-`xml_etree_generate` and `xml_etree_process` (1.14); ahead: `regex_effbot` (0.78), `generators` (0.92), `nbody` (0.93).
+`make test` passes in the port's install (49,011 tests, 2026-12-30).  Link-time optimization gives v++ 2.5% for 21% more text; clang
+nothing that is above the noise for 12%.  Furthest behind clang without it: `telco` (1.27), `unpack_sequence` (1.22),
+`scimark_sparse_mat_mult` (1.16), `scimark_fft` (1.15); ahead: `regex_effbot` (0.78), `nbody` (0.89), `xml_etree_generate` (0.91).
+
+The interpreter by itself, six small programs without `-flto`, `-O3`, against main of 2026-12-31 and gcc 15.  Instructions and taken
+branches are exact to 0.1% (`js`: 0.5%); cycles are not given, since one build is off by up to 8% with where its code lies.
+
+| | `nb` | `ob` | `cp` | `js` | `co` | `lst` |
+|---|---|---|---|---|---|---|
+| main, M instructions | 1956 | 2243 | 1732 | 1549 | 1501 | 2965 |
+| v++ | 1810 | 2106 | 1627 | 1464 | 1405 | 2752 |
+| gcc 15 | 1809 | 2178 | 1627 | 1404 | 1429 | 2847 |
+| main, M taken branches | 237 | 257 | 204 | 216 | 139 | 353 |
+| v++ | 187 | 211 | 164 | 175 | 118 | 294 |
+| gcc 15 | 197 | 221 | 164 | 170 | 127 | 306 |
+
+What each piece is worth, by leaving it out (instructions of the six; SQLite's speedtest1, zlib's compression at `-6` and decompression):
+
+| | CPython | SQLite | zlib |
+|---|---|---|---|
+| `place-blocks` | 0.7 to 11% | 9% | 0 |
+| a join has its values where its usual way in has them | | | 22% at `-6` |
+| a loop keeps in registers what its usual rounds read | 0 | 0 | 7% |
+| a constant is made where it is written over | 0.1 to 0.4% | 0 | 5% decompressing |
+| a call that is a jump needs no frame | 0.3 to 2% | 0.2% | 0 |
+| a function passed to an inlined one is inlined | 0 to 2% | 0 | 0 |
+| a frame's address that is only compared needs no `rbp` | 0.4 to 1.5% | 0 | 0 |
+| the last jump to a dispatch gives its register up (`vir_is_jump_target`) | 0.2 to 2% | 0 | 0 |
+| `-O3` inlines where the call is much of the time | 0 to 1%, and 0.75% of the cycles (Stockfish 0.7%) | not at `-O2` | not at `-O2` |
+
+And in taken branches: seldom code last 4 to 11% (SQLite 5%, zlib 28%), moves of one way in front of the branch 1 to 4%, the usual return's own
+epilogue 1 to 4% (SQLite 1.6%) for 2% more text, `dispatch-copies` 3% in three of the six.
+
+On 2027-01-01 what was worth less than it cost in code went again, in two rounds.  Nothing in SQLite or zlib, and in CPython:
+
+- nothing: `field-masks`, `split-conditions`, two constants chosen by a bit in `if-conversion`, stores to the same base in `overwritten-stores`,
+  the field behind an indexed address in `address-offsets`, a shifted index in `increment-sink`, loops told from edges that only go back in the array,
+  a tail call in front of what lets a local's address out, a guess for two small fields and for a constant returned;
+- 0.1 to 0.5%: calls in cold blocks that save registers themselves (the largest: a second kind of frame, the unwind rows, debug values and the
+  allocator's checker knew of it), `unlikely-arms`, a pointer known not to be null where one way accessed it, a symbol's address with a bit set,
+  moves behind a branch, early returns behind the code with the frame.
+
+- up to 1.3%, 0.5% in the mean: loop ranges that overlap nest and are not merged to one (`vir/loops.cpp`).  A function with many cleanups has
+  hundreds of them, each in the one before, and compiled in quadratic time (`sema-growth`, `member-cleanups`).
+
+Together they cost 1.6% more instructions in the six programs.  The end of a loop's round copied to both arms went too: it had mended `unpack_sequence`, which was
+12% slower than with main, and the other cuts took most of that back: 3 to 10% more cycles than main in a loop of unpacking alone, 2% fewer instructions.
+
+37 programs of pyperformance, four rounds of random function orders, before all of these went: v++ 8.6% (standard error 0.6%) faster than main of
+2026-12-31, gcc 9.4% (0.5%).
+
+How to measure cycles: 24 links, each with every function in another random place (`-ffunction-sections`, lld's `--shuffle-sections`), the least of 3 runs, each of
+a fresh copy of the binary: the physical pages that the file cache has for a file are worth up to 40% for as long as they stay.  An order of the
+functions leaves the evaluation loop as it is, which is luck of its own.
+
+Where the cycles go, by hardware counters (Zen 5): `js` and `cp` wait for code (41 to 50% of the dispatch slots, as with gcc), the other four for data and units.
+
+The interpreter whose instructions are functions that jump to each other (`cpython[tail-calls]`, which needs `preserve_none` and `musttail`) takes 3.8%
+more cycles with v++ than the ordinary loop, so the port does not use it unless asked.
+
+Tried and left out: aligning only the heads of true loops (`ob` +3%); moving the seldom blocks behind a return as well (`ob` +3%); joining blocks that
+only pass a value on between the rounds of `thread-branches` (no fewer jumps, 0.3% more instructions in `ob`).
+
+CPython in a shared library (`cpython[shared]`), one layout, the least user cycles of 3 runs (`nb`, `ob`, `cp`, `js`, `co`, `lst`) and
+the instructions of `nb`.  All that `--enable-shared` costs is between the files of libpython and in finding the thread's state:
+
+| | M cycles | `nb`, M instructions |
+|---|---|---|
+| `--enable-shared -fno-semantic-interposition` | 526, 455, 511, 403, 347, 637 | 2159 (2160 without the option) |
+| ... `-Wl,-Bsymbolic-functions` (41,804 calls through stubs, then 4,756) | 512, 444, 489, 401, 360, 619 | 2141 |
+| ... `-ftls-model=initial-exec` (no `__tls_get_addr`) | 426, 381, 416, 364, 305, 519 | 1854 |
+| the interpreter in one piece | 416, 379, 423, 365, 295, 529 | 1853 |
+
+`-fno-semantic-interposition` alone gives 0.1 to 0.3%: as clang, v++ inlines a library's functions without it.
 
 #### Stockfish 2026-12-29
 
@@ -172,9 +243,15 @@ and linked through its vcpkg port with each compiler too.
 | gcc `-flto` | 44 KB | 481 KB | 1.76, 1.22 | 1.75, 1.16 | 0.95, 0.21 | 10.2 |
 
 No compiler makes zlib faster at link time; all three drop what the program does not call (v++'s text was 74 KB before L6).
+
+2026-12-31: `slide_hash` is vectorized where it is inlined, too.  `minigzip` at `-O2` on a file of 24 MB, G instructions and the least G
+cycles of 5 runs: `-1` 1.55, 0.75 (before 1.98, 0.82; clang 1.36, 0.72; gcc 1.76, 0.78), `-6` 5.26, 2.56 (before 5.68, 2.60; clang
+3.78, 2.49; gcc 4.19, 2.55).  The instructions left are `longest_match`'s: its walk along a hash chain reloads three values from the
+stack that clang has in registers, for 1% of its cycles.
+
 What is left:
 
 - **Size of the objects** ([#1844](https://github.com/jdahlin/vroom/issues/1844)): 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
   that nothing kept names.
 
-Deflate takes 50% more instructions than clang's in 3% more cycles, with and without `-flto`.
+Deflate took 50% more instructions than clang's in 3% more cycles in the table's program, 39% more now in `minigzip -6`.

@@ -241,7 +241,23 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
                     ax.slot[v] != vir::BLOCK_NONE))
             continue; /* an immediate, or memory */
         {
-            int r = vir::alloc_register_get(a, v, c,
+            /* (a constant that the instruction writes its result over is made where the
+               result is best, and made again for a later use: a copy to keep it costs as much) */
+            uint32_t wanted = v;
+            if (!j && (fx.flags & vir::VirConstraintFlagTied) &&
+                fx.result == vir::VirRegisterNone &&
+                vir::alloc_value_is_constant(f, v) &&
+                in->type != vir::Type::Void && in->type != vir::Type::Multi &&
+                vir::alloc_value_class(f, i) == c) {
+                bool is_read_again = false;
+                for (uint32_t other = 1; other < n; other++)
+                    is_read_again |= ops[other] == v;
+                if (!is_read_again) {
+                    wanted = i;
+                    ax.dmark[v] = i;
+                }
+            }
+            int r = vir::alloc_register_get(a, wanted, c,
                                             lock[c] | fixm[c] | held[c], i);
 
             if (r < 0)

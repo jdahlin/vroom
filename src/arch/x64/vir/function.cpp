@@ -112,16 +112,13 @@ static void vx_target_loop_align(void *ctx)
                         codegen::x64_loop_alignment);
 }
 
-/* The epilogue in front of the cold blocks, so that the last block that returns falls into it: only
+/* The epilogue in front of the seldom reached and the cold blocks, so that the last block that returns falls into it: only
    where something returned before them.  (Windows' unwinder and an interrupt handler's want it at the end.) */
-static bool vx_target_before_cold(void *ctx, uint32_t b)
+static bool x64_vir_return_place(X64VirContext *l, uint32_t next)
 {
-    auto *l = static_cast<X64VirContext *>(ctx);
     X64LoweringContext *x = l->context->x64_context;
     bool returns = false;
 
-    if (x64_vir_is_before_save_point(l, b))
-        return false;
     if (x->winframe || x->interrupt || x64_tail_ref(l->context))
         return true;
     for (uint32_t k = 0; k < x->record_count; k++)
@@ -129,11 +126,11 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
                               x->records[k].label == l->ret);
     if (!returns)
         return true;
-    /* (the last block may end in a branch whose other way is b, the next one in the order) */
-    if (x->record_count &&
+    /* (the last block may end in a branch whose other way is the next one in the order) */
+    if (next != vir::BLOCK_NONE && x->record_count &&
         x64_flow_table()[x->records[x->record_count - 1].opcode] !=
             RecordFlowStop)
-        x64_jump(l->context, x64_vir_block_label(l, b));
+        x64_jump(l->context, x64_vir_block_label(l, next));
     x64_label(l->context, l->ret);
     l->return_record = x->record_count;
     /* (where the hidden result pointer goes to rax: known when all is lowered) */
@@ -141,6 +138,13 @@ static bool vx_target_before_cold(void *ctx, uint32_t b)
     x64_record_emit(l->context, X64OpReturn);
     x->returns_in_body = true;
     return true;
+}
+
+static bool vx_target_before_cold(void *ctx, uint32_t b)
+{
+    auto *l = static_cast<X64VirContext *>(ctx);
+
+    return !x64_vir_is_before_save_point(l, b) && x64_vir_return_place(l, b);
 }
 
 /* the edge blocks asked for: a label, the edge's moves, a jump.  A block copied
@@ -280,6 +284,71 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
     return true;
 }
 
+/* whether the function's last calls may be jumps, and what virbuild_call_is_sibling asks of its result */
+static void x64_vir_tail_calls_note(X64VirContext *context, uint32_t sym)
+{
+    CodegenContext *e = context->context;
+    const vir::Function *f = context->function;
+    const cc::Ctype *ft =
+        ast_type(e->compile_context,
+                 SymbolInfo::of(e->compile_context, sym, false).type);
+    auto *frame_address = static_cast<uint8_t *>(
+        calloc(static_cast<size_t>(f->insn_count) + 1, 1));
+
+    if (!frame_address)
+        codegen_fatal_report(e, e->current_location, "out of memory");
+    /* a parameter in memory is an address in the incoming arguments */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Param &&
+            x64_vir_parameter(context, &f->insns[i]).object_size)
+            frame_address[i] = 1;
+    context->ret32 =
+        ast_type_kind(e->compile_context, ft->base) != cc::AstTypeKind::Void &&
+        codegen_type_is_integer(e->compile_context, ft->base) &&
+        codegen_type_size(e->compile_context, ft->base) <= 4;
+    /* (a result in memory: the return still loads its address) */
+    context->tail =
+        !context->ms &&
+        vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret &&
+        em_tail_caller_ok(e, sym) &&
+        !virbuild_tail_call_reason(e, f, frame_address);
+    free(frame_address);
+}
+
+/* jumps[i]: call i will be a jump, which needs no frame (the lowering's own test, before the registers are
+   known).  Whether there is any */
+static bool x64_vir_jumps_find(const X64VirContext *context,
+                               common::vector<uint8_t> &jumps)
+{
+    const vir::Function *f = context->function;
+    bool any = false;
+
+    jumps.assign(size_t{f->insn_count} + 1, 0);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+
+        for (uint32_t i = k.first; i < k.first + k.insn_count; i++) {
+            const vir::Insn &in = f->insns[i];
+
+            if (in.op != vir::Op::Call || vir::signature_is_ms(f->extra[in.b]))
+                continue;
+            const vir::Insn &callee = f->insns[in.a];
+            const bool jump =
+                (in.flags & vir::VirInsnFlagCallMusttail) ||
+                (!vir::signature_is_variadic(f->extra[in.b]) &&
+                 !(callee.op == vir::Op::Symaddr &&
+                   reference_kind(callee.a) == CodegenReferenceTlsGd) &&
+                 virbuild_call_is_sibling(context->context, f, context->ret32,
+                                          context->tail, b, i));
+            if (!jump || x64::vir_call_has_stack_arguments(f, in))
+                continue;
+            jumps[i] = 1;
+            any = true;
+        }
+    }
+    return any;
+}
+
 /* register byte r holds v: false when r is zmm16-zmm31 and v is not 512 bits */
 static bool x64_vir_high_vector_fits(const vir::Function *f, uint32_t r,
                                      uint32_t v)
@@ -401,6 +470,68 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
 }
 } // namespace
 
+/* a frame's address is only compared, or a number is made of it that is: nobody can follow it to the
+   caller's frame, so rbp need not point there and is a register like the others.  (Clang and GCC keep
+   the frame pointer; CPython compares the address with the stack's limit in its interpreter loop) */
+static bool frame_may_be_walked(vir::Function *f)
+{
+    common::Owned<common::vector<uint8_t>> derived;
+    /* a parameter of a block in front of the jump to it is derived too, which takes another round */
+    constexpr uint32_t ROUNDS_MAX = 8;
+    bool again = true;
+
+    derived.resize(f->insn_count);
+    for (uint32_t round = 0; again; round++) {
+        if (round == ROUNDS_MAX)
+            return true;
+        again = false;
+        for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+            vir::Insn &in = f->insns[v];
+            bool reads = false;
+
+            if (in.op == vir::Op::Frameaddr) {
+                if (in.a)
+                    return true;
+                derived[v] = 1;
+                continue;
+            }
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                reads = reads || derived[*o];
+            if (!reads)
+                continue;
+            switch (in.op) {
+            case vir::Op::Icmp:
+            case vir::Op::Trunc: /* (32 bits lead nowhere) */
+            case vir::Op::Ext:
+                break;
+            case vir::Op::P2i:
+            case vir::Op::Add:
+            case vir::Op::Sub:
+            case vir::Op::Ptradd:
+            case vir::Op::And:
+            case vir::Op::Lshr:
+            case vir::Op::Ashr:
+                derived[v] = 1;
+                break;
+            case vir::Op::Br: {
+                const vir::Block &to = f->blocks[in.a];
+                for (uint32_t i = 0; i < to.parameter_count; i++) {
+                    if (!derived[f->extra[in.c + i]] || derived[to.first + i])
+                        continue;
+                    derived[to.first + i] = 1;
+                    again = again || to.first < v;
+                }
+                break;
+            }
+            default:
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
 {
     VirbuildContext *context = e->vir_builder;
@@ -422,7 +553,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     const bool naked = codegen_function_is_naked(e->compile_context, sym);
     /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
        restored (setjmp's resume): the frame is rbp's */
-    bool moves_stack = false, builtin_setjmp = false;
+    bool moves_stack = false, builtin_setjmp = false, reads_frame = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++)
         switch (f->insns[i].op) {
         case vir::Op::Setjmp:
@@ -432,13 +563,17 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         case vir::Op::Alloca:
         case vir::Op::Stacksave:
         case vir::Op::Stackrestore:
-        case vir::Op::Frameaddr:
         case vir::Op::Retaddr:
             moves_stack = true;
+            break;
+        case vir::Op::Frameaddr:
+            reads_frame = true;
             break;
         default:
             break;
         }
+    if (reads_frame && frame_may_be_walked(f))
+        moves_stack = true;
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
     bool variadic = !naked && (f->flags & vir::VirFunctionFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
@@ -482,6 +617,17 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         spframe = false;
         cs &= ~(UINT64_C(1) << R12);
     }
+    /* preserve_none: the callee keeps rbp alone.  A caller of one, of another convention, saves
+       what its own caller expects back. */
+    const PreserveNoneUse preserve_none =
+        virbuild_preserve_none_use(f, x64_vir_preserve_none_fits);
+    const bool none = preserve_none.is_function;
+    /* (r12 is the base of a realigned frame, and an argument) */
+    if (!preserve_none.fits || (none && ms) ||
+        (realigned && preserve_none.is_used)) {
+        *why = virbuild_failure(VirbuildFailurePreserveNone);
+        return false;
+    }
     if (spframe)
         cs |= 1u << Rbp;
     if (ms)
@@ -509,6 +655,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         .context = &x64_vir_context};
     if (naked)
         regs.callee[0] = regs.callee[1] = 0;
+    if (none)
+        regs.callee[0] &= 1u << Rbp;
     x64_vir_context.vector_size = 16;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         x64_vir_context.vector_size =
@@ -625,7 +773,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
        variable's: a callee-saved register costs its save and restore beside the two moves
        (ackermann's M - 1 across the inner Ack) */
     if (e->unit->options->opt == 0 && !x64_vir_context.has_returns_twice &&
-        !ms && x64_vir_function_has_no_asm(f))
+        !ms && !preserve_none.is_used && x64_vir_function_has_no_asm(f))
         regs.alloc[0] &= ~cs;
     vir::AllocOptions options = {.private_spills =
                                      x64_vir_context.has_returns_twice,
@@ -637,6 +785,10 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         !x64_vir_context.has_returns_twice &&
         vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret;
     options.shrink_spills = options.shrink;
+    x64_vir_tail_calls_note(&x64_vir_context, sym);
+    if (options.shrink &&
+        x64_vir_jumps_find(&x64_vir_context, context->lowering_jumps))
+        options.no_frame = context->lowering_jumps.data();
     const vir::AllocOptions *dopt = nullptr;
     if (options.shrink || x64_vir_context.map ||
         x64_vir_context.has_returns_twice) {
@@ -743,6 +895,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.label = context->lowering_labels.data();
     e->is_reachable = true;
     x64_begin(e, sym);
+    e->x64_context->preserves_none = none;
     e->x64_context->stack_pointer_frame = spframe;
     e->x64_context->interrupt = 0;
     if (interrupt)
@@ -812,9 +965,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         vir::group_kind(f->extra[f->signature + 1]) == vir::VirGroupSret;
     const uint32_t result_pointer_record = e->x64_context->record_count;
     int result_pointer = Rdi;
-    if (ms)
-        result_pointer = Rcx;
     if (result_in_memory) {
+        result_pointer = X64Arguments(f, f->signature, ms).next().reg;
         const CodegenLvalue at = {.kind = CodegenLvalueFrame};
         x64_record_emit_memory(e, X64OpSt, 8, result_pointer, &at, false);
     }
@@ -853,31 +1005,6 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.rotations = layout + 2 * f->block_count;
     x64_vir_context.chase = layout + 3 * f->block_count;
     x64_vir_context.loops = &context->loops;
-    {
-        const cc::Ctype *ft =
-            ast_type(e->compile_context,
-                     SymbolInfo::of(e->compile_context, sym, false).type);
-        auto *frame_address = static_cast<uint8_t *>(
-            calloc(static_cast<size_t>(f->insn_count) + 1, 1));
-
-        if (!frame_address)
-            codegen_fatal_report(e, e->current_location, "out of memory");
-        /* a parameter in memory is an address in the incoming arguments */
-        for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == vir::Op::Param &&
-                x64_vir_parameter(&x64_vir_context, &f->insns[i]).object_size)
-                frame_address[i] = 1;
-        x64_vir_context.ret32 =
-            ast_type_kind(e->compile_context, ft->base) !=
-                cc::AstTypeKind::Void &&
-            codegen_type_is_integer(e->compile_context, ft->base) &&
-            codegen_type_size(e->compile_context, ft->base) <= 4;
-        /* (a result in memory: the return still loads its address) */
-        x64_vir_context.tail = !ms && !result_in_memory &&
-                               em_tail_caller_ok(e, sym) &&
-                               !virbuild_tail_call_reason(e, f, frame_address);
-        free(frame_address);
-    }
     x64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vx_lowering_target,
         .ctx = &x64_vir_context, .f = f, .o = &context->allocation,
@@ -888,13 +1015,16 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         .block_label = x64_vir_context.label,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
+        .reorder = e->unit->options->optimize.reorder_blocks,
         .skip_at = &x64_vir_context.skip,
         .row = e->unit->options->debug ? x64_dbgrow : NULL, .row_e = e);
     codegen::debug_points_lower(e, &x64_vir_context.drv, x64_vir_debug_mark,
                                 &e->x64_context->record_count);
 
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
-    if (builtin_setjmp) {
+    if (preserve_none.is_used && !none)
+        context->allocation.callee[0] |= X64_PRESERVE_NONE_WRITTEN;
+    if (builtin_setjmp && !none) {
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);
         /* (xmm6 to xmm15, also those this function does not allocate) */
         if (ms)

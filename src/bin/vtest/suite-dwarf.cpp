@@ -2,7 +2,7 @@
  * The dwarf suite: -g line tables, the old src/scripts/vcc-dwarf.py.  Every C file of
  * src/test/vcc and src/test/gcc-torture/execute that compiles alone is compiled with -g for
  * aarch64 and x86-64 Linux, and
- *   - the DWARF is well formed (object-check.cpp, in this process);
+ *   - the DWARF is well formed (object-check.cpp, in this process), also with -ffunction-sections;
  *   - -g does not change the code: .text is the same as without it;
  *   - v++ -g -c is the object of assembling v++ -g -S's text (the line table from the text) with our
  *     assembler, in this process (the old harness had clang assemble it: vas-obj shows the two
@@ -63,6 +63,9 @@ bool files_equal(const char *a, const char *b)
     free(second);
     return same;
 }
+
+/* behind a test's name: each function in a section of its own */
+constexpr const char *sections_suffix = " -ffunction-sections";
 
 /* programs whose code a line-table row between two instructions once changed */
 constexpr auto wasm_corpus = std::to_array<const char *>({
@@ -199,26 +202,31 @@ void collect_directory(const Host &h, const Options &o, Collector &collector,
         if (*level)
             level_option = level + 1;
         const char *triple = text_format("--target=%s", target);
+        const char *sections = "-fno-function-sections";
+        if (strstr(level, sections_suffix)) {
+            level_option = "-O0";
+            sections = sections_suffix + 1;
+        }
         /* the four compiles; @OBJECT@ without -g, @ALT_OBJECT@ with it, @ASSEMBLY@ its -S text, @THIRD_OBJECT@ that assembled */
         test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
-                      include, "-c", names[i], "-o", "@OBJECT@"},
+            {.argv = {"v++", "-w", "-ffreestanding", level_option, sections,
+                      triple, "-I", include, "-c", names[i], "-o", "@OBJECT@"},
              .expectation = "",
              .skip_if_fails = true});
-        test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
-                      include, "-g", "-c", names[i], "-o", "@ALT_OBJECT@"},
-             .expectation = ""});
-        test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
-                      include, "-g", "-S", names[i], "-o", "@ASSEMBLY@"},
-             .expectation = ""});
-        test.probe(
-            {.argv = {"v++", "-w", "-ffreestanding", level_option, triple, "-I",
-                      include, "-c", "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
-             .expectation = "",
-             .render_argument = key,
-             .verify = verify});
+        test.probe({.argv = {"v++", "-w", "-ffreestanding", level_option,
+                             sections, triple, "-I", include, "-g", "-c",
+                             names[i], "-o", "@ALT_OBJECT@"},
+                    .expectation = ""});
+        test.probe({.argv = {"v++", "-w", "-ffreestanding", level_option,
+                             sections, triple, "-I", include, "-g", "-S",
+                             names[i], "-o", "@ASSEMBLY@"},
+                    .expectation = ""});
+        test.probe({.argv = {"v++", "-w", "-ffreestanding", level_option,
+                             sections, triple, "-I", include, "-c",
+                             "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
+                    .expectation = "",
+                    .render_argument = key,
+                    .verify = verify});
     }
 }
 
@@ -229,6 +237,9 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
         collect_directory(h, o, collector, target, "vcc",
                           text_format("%s/src/test/vcc", h.source_root), ".c",
                           "");
+        collect_directory(h, o, collector, target, "vcc",
+                          text_format("%s/src/test/vcc", h.source_root), ".c",
+                          sections_suffix);
         collect_directory(
             h, o, collector, target, "gcc-torture",
             text_format("%s/src/test/gcc-torture/execute", h.source_root), ".c",

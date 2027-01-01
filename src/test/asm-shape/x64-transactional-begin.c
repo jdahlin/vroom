@@ -16,7 +16,7 @@ int shared;
 int begun(void) { return _xbegin(); }
 int transaction(int value)
 {
-    if (_xbegin() == _XBEGIN_STARTED) {
+    if (__builtin_expect(_xbegin() == _XBEGIN_STARTED, 1)) {
         shared = value;
         _xend();
         return 1;

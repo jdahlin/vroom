@@ -104,6 +104,7 @@ Each of these turns off one step of the optimizer, which helps when you look for
 | Option | Effect |
 | --- | --- |
 | [`-fno-rotate-loops`](options/rotate-loops.md) | a loop's test stays at the top |
+| [`-fno-reorder-blocks`](options/reorder-blocks.md) | code stays in the order in which you wrote it |
 | [`-fno-shrink-wrap`](options/shrink-wrap.md) | registers are saved at the start of a function |
 | [`-fno-hoist-loop-constants`](options/hoist-loop-constants.md) | constants are loaded inside a loop |
 | [`-fno-hoist-loop-values`](options/hoist-loop-values.md) | a loop computes the same value in every round |
@@ -157,6 +158,8 @@ Each of these turns off one step of the optimizer, which helps when you look for
 | --- | --- |
 | [`-fPIC`](options/position-independent-code.md) | makes code that can go in a shared library |
 | [`-fvisibility=KIND`](options/visibility.md) | sets which symbols a shared library shows |
+| [`-fno-semantic-interposition`](options/semantic-interposition.md) | lets a shared library call its own functions directly |
+| [`-fdirect-access-external-data`](options/direct-access-external-data.md) | lets a program use other files' variables directly |
 | [`-ftls-model=MODEL`](options/tls-model.md) | sets how the program finds thread-local variables |
 | [`-ffunction-sections`](options/sections.md) | lets the linker drop unused functions |
 | [`-falign-functions=N`](options/align-functions.md) | sets where functions start |

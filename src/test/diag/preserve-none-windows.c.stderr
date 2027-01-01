@@ -1,0 +1,4 @@
+preserve-none-windows.c:4:1: error: 'preserve_none' is not supported for this target
+    4 | NONE long one(long);
+      | ^
+1 error generated.

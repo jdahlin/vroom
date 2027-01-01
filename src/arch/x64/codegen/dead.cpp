@@ -112,7 +112,8 @@ void x64_dead_budget(CodegenContext *e, uint32_t budget)
 		 */
         if (i->opcode >= X64OpCount || i->opcode == X64OpRaw ||
             i->opcode == X64OpNamed || i->opcode == X64OpEhmark ||
-            i->opcode == X64OpJmpr || i->opcode == X64OpLeal)
+            i->opcode == X64OpJmpr || i->opcode == X64OpJmpm ||
+            i->opcode == X64OpLeal)
             return;
         if (k &&
             (i->opcode == X64OpLabel || x->records[k - 1].opcode == X64OpJmp ||

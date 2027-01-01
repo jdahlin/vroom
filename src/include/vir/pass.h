@@ -205,6 +205,7 @@ struct PassContext {
     uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
     bool minimum_size; /* -Oz: the shorter code, not the faster */
+    bool for_size;     /* -Os, -Oz: no copy of code that only saves time */
     bool
         pointers_wrap; /* -fwrapv-pointer: a pointer plus a constant may be anywhere */
     const vir::SimplifyHost
@@ -313,6 +314,10 @@ bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* a jump to a block that only returns is a return (vir/pass/early-returns.cpp) */
 bool early_returns_run(vir::Function *f, vir::PassContext *ctx);
+/* each way into a short block that ends in a computed goto has the goto to itself (vir/pass/dispatch-copies.cpp) */
+bool dispatch_copies_run(vir::Function *f, vir::PassContext *ctx);
+/* the blocks in an order in which only a loop's edges go back (vir/pass/place-blocks.cpp) */
+bool place_blocks_run(vir::Function *f, vir::PassContext *ctx);
 /* a block from which every path traps is marked cold, which puts it behind the others
    (vir/pass/cold-blocks.cpp) */
 bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx);

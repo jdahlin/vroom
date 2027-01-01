@@ -393,6 +393,32 @@ void codegen_reference_name_append(cc::Unit *c, common::Buffer *b, uint32_t r)
     }
 }
 
+void codegen_local_name_append(cc::Unit *c, common::Buffer *b, uint32_t s)
+{
+    codegen_symbol_name_append(c, b, s, ".L");
+    const bool quoted = b->p[b->n - 1] == '"';
+    if (quoted)
+        b->n--;
+    common::vtext_string_append(b, "$local");
+    if (quoted)
+        common::vtext_char_append(b, '"');
+}
+
+void codegen_code_reference_append(cc::Unit *c, common::Buffer *b, uint32_t r,
+                                   int64_t offset)
+{
+    if (reference_kind(r) != CodegenReferenceSymbol ||
+        !codegen_symbol_has_local_name(c, reference_index(r))) {
+        codegen_reference_offset_append(c, b, r, offset);
+        return;
+    }
+    codegen_local_name_append(c, b, reference_index(r));
+    if (offset > 0)
+        common::vtext_char_append(b, '+');
+    if (offset)
+        common::vtext_signed_append(b, offset);
+}
+
 void codegen_reference_offset_append(cc::Unit *c, common::Buffer *b, uint32_t r,
                                      int64_t off)
 {

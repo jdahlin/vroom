@@ -87,7 +87,8 @@ Value Lowering::cookie_count(Value elements, uint64_t cookie,
 Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
                           FunctionBuilder &b)
 {
-    CallShape shape{.returns = f.return_type()};
+    CallShape shape{.returns = f.return_type(),
+                    .convention = f.parameters().declared().convention};
     shape.declare(f.parameters());
     AbiSignature abi;
     abi_signature(shape, abi);

@@ -71,6 +71,8 @@ static constexpr auto optimization_defaults = std::to_array<
     {.optimization = Optimization::InlineFunctions,
      .level = OptimizationLevel::O1},
     {.optimization = Optimization::RotateLoops, .level = OptimizationLevel::O1},
+    {.optimization = Optimization::ReorderBlocks,
+     .level = OptimizationLevel::O1},
     {.optimization = Optimization::ShrinkWrap, .level = OptimizationLevel::O1},
     {.optimization = Optimization::Vectorize, .level = OptimizationLevel::O2},
     {.optimization = Optimization::SlpVectorize,

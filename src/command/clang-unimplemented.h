@@ -173,7 +173,6 @@ inline constexpr auto gcc_optimizations =
                                      "peel-loops",
                                      "prefetch-loop-arrays",
                                      "rename-registers",
-                                     "reorder-blocks",
                                      "schedule-insns",
                                      "schedule-insns2",
                                      "single-precision-constant",

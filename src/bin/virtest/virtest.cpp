@@ -61,6 +61,7 @@
 #include "binary-test.h"
 #include "edit-test.h"
 #include "gen-test.h"
+#include "prediction-test.h"
 #include "program-test.h"
 #include "rule-units.h"
 
@@ -296,10 +297,12 @@ static int virtest_selftest()
         vir::Loop loop = {
             .head = 1, .end = 2, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
-        vir::layout_order(&f, &lp, chase, false, order, position, rotation);
+        vir::layout_order(&f, &lp, chase, false, false, order, position,
+                          rotation);
         VIRTEST_CHECK(order[0] == 0 && order[1] == 1 && order[2] == 2 &&
                       order[3] == 3);
-        vir::layout_order(&f, &lp, chase, true, order, position, rotation);
+        vir::layout_order(&f, &lp, chase, true, false, order, position,
+                          rotation);
         VIRTEST_CHECK(order[0] == 0 && order[1] == 2 && order[2] == 1 &&
                       order[3] == 3 && position[1] == 2);
         VIRTEST_CHECK(
@@ -314,7 +317,8 @@ static int virtest_selftest()
         VIRTEST_CHECK(
             vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0, true));
         f.blocks[1].flags |= vir::VirBlockFlagAddr;
-        vir::layout_order(&f, &lp, chase, true, order, position, rotation);
+        vir::layout_order(&f, &lp, chase, true, false, order, position,
+                          rotation);
         VIRTEST_CHECK(order[1] == 1 && rotation[1] == vir::BLOCK_NONE);
         f.blocks[1].flags &= ~vir::VirBlockFlagAddr;
         uint32_t soff[5] = {0, 1, 3, 4, 4},
@@ -361,18 +365,61 @@ static int virtest_selftest()
         vir::Loop loop = {
             .head = 1, .end = 3, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
-        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
-                          position.data(), rotation.data());
+        vir::layout_order(&skipping, &lp, chase.data(), true, false,
+                          order.data(), position.data(), rotation.data());
         VIRTEST_CHECK(order[0] == 0 && order[1] == 3 && order[2] == 1 &&
                       order[3] == 2 && order[4] == 4 && position[3] == 1);
         ins[1].flags = vir::VirInsnFlagUnlikely;
-        vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
-                          position.data(), rotation.data());
+        vir::layout_order(&skipping, &lp, chase.data(), true, false,
+                          order.data(), position.data(), rotation.data());
         VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
         ins[1].flags = 0;
-        vir::layout_order(&skipping, &lp, chase.data(), false, order.data(),
-                          position.data(), rotation.data());
+        vir::layout_order(&skipping, &lp, chase.data(), false, false,
+                          order.data(), position.data(), rotation.data());
         VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+    }
+    /* A null pointer's way out stands behind the usual one (b1 and the return it shares, b2), but not
+     * without `reorder`, nor where the source says that it is the usual one. */
+    {
+        std::array<vir::Insn, 7> ins = {
+            {{.op = vir::Op::Iconst, .type = vir::Type::Ptr},
+             {.op = vir::Op::Param, .type = vir::Type::Ptr},
+             {.op = vir::Op::Icmp,
+              .type = vir::Type::I32,
+              .flags = std::to_underlying(vir::IntCondition::Eq),
+              .a = 1,
+              .b = 0},
+             {.op = vir::Op::Brif, .a = 2, .b = 1, .c = 3},
+             {.op = vir::Op::Br, .a = 2},
+             {.op = vir::Op::Ret},
+             {.op = vir::Op::Ret}}};
+        std::array<vir::Block, 4> blk = {{{.first = 1, .insn_count = 3},
+                                          {.first = 4, .insn_count = 1},
+                                          {.first = 5, .insn_count = 1},
+                                          {.first = 6, .insn_count = 1}}};
+        std::array<uint32_t, 64> extra = {};
+        vir::Function guarded = {
+            .insns = ins.data(), .blocks = blk.data(), .extra = extra.data()};
+        guarded.insn_count = 7;
+        guarded.constant_count = 1;
+        guarded.extra_count = 1;
+        guarded.block_count = 4;
+        std::array<uint32_t, 4> chase = {0, 1, 2, 3}, order = {}, position = {},
+                                rotation = {};
+        vir::Loops lp = {.loops = nullptr};
+        VIRTEST_CHECK(vir::layout_order(&guarded, &lp, chase.data(), true, true,
+                                        order.data(), position.data(),
+                                        rotation.data()) == 2);
+        VIRTEST_CHECK(order[1] == 3 && order[2] == 1 && order[3] == 2 &&
+                      position[3] == 1);
+        VIRTEST_CHECK(vir::layout_order(&guarded, &lp, chase.data(), true,
+                                        false, order.data(), position.data(),
+                                        rotation.data()) == 4);
+        VIRTEST_CHECK(order[1] == 1 && order[2] == 2 && order[3] == 3);
+        ins[3].flags = vir::VirInsnFlagLikely;
+        VIRTEST_CHECK(vir::layout_order(&guarded, &lp, chase.data(), true, true,
+                                        order.data(), position.data(),
+                                        rotation.data()) == 4);
     }
     /* ARM's dispatch-latch rule is shared too: one plain operation and br. */
     {
@@ -580,6 +627,7 @@ static int virtest_selftest()
     vir_alloc_check_failure_add += virtest::binary_selftest();
     vir_alloc_check_failure_add += virtest::edit_selftest();
     vir_alloc_check_failure_add += virtest::gen_selftest();
+    vir_alloc_check_failure_add += virtest::prediction_selftest();
     vir_alloc_check_failure_add += virtest::program_selftest();
     if (!vir_alloc_check_failure_add)
         fprintf(virtest_out, "selftest: ok\n");

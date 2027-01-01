@@ -525,6 +525,7 @@ bool info_verify(const DwarfSections &d, char **detail)
         uint64_t unit_start = unit, depth = 0;
         uint64_t low_pc = 0;
         bool have_low = false;
+        bool covers_nothing = false; /* the unit itself: a range of no bytes */
         while (u.p < u.end) {
             auto die = static_cast<uint64_t>(u.p - d.info);
             uint64_t code = u.uleb();
@@ -601,6 +602,17 @@ bool info_verify(const DwarfSections &d, char **detail)
                 if (at.name == AtLowPc && form == FormAddr) {
                     low_pc = value;
                     have_low = true;
+                }
+                if (at.name == AtHighPc && form != FormAddr) {
+                    if (die_offsets.size() == 1)
+                        covers_nothing = !value;
+                    else if (covers_nothing && value) {
+                        *detail = text_format(
+                            "DIE at %#llx: it has code, and its unit's range "
+                            "has none (a debugger finds no line of it)",
+                            static_cast<unsigned long long>(die));
+                        return false;
+                    }
                 }
                 if (at.name == AtHighPc && form != FormAddr && have_low &&
                     d.text_size && low_pc + value > d.text_size) {

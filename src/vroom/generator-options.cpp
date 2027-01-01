@@ -44,6 +44,7 @@ static cc::Optimizations optimizations_of(OptimizationSet set,
     return {.inlining = set.has(Inlining),
             .inline_functions = set.has(InlineFunctions),
             .rotate_loops = set.has(RotateLoops),
+            .reorder_blocks = set.has(ReorderBlocks),
             .shrink_wrap = set.has(ShrinkWrap),
             .vectorize = set.has(Vectorize) && has_vectors(target),
             .slp_vectorize = set.has(SlpVectorize),
@@ -264,6 +265,8 @@ cc::Options generator_options(const CompileJob &job,
     options.emit = emit;
     options.opt = level_number(settings.level);
     options.minimum_size = settings.level == OptimizationLevel::MinimumSize;
+    options.for_size = settings.level == OptimizationLevel::Size ||
+                       settings.level == OptimizationLevel::MinimumSize;
     options.optimize = optimizations_of(codegen.optimizations, target);
     options.sibling_calls =
         codegen.optimizations.has(Optimization::SiblingCalls) ? 1 : -1;
@@ -296,6 +299,12 @@ cc::Options generator_options(const CompileJob &job,
     options.tlsmodel = thread_local_model_of(settings.thread_local_model);
     options.default_visibility = visibility_of(settings.visibility, target);
     options.inlines_hidden = settings.inline_members_hidden;
+    options.interposition_respected =
+        settings.interposition == Interposition::Respected;
+    options.interposition_none = settings.interposition == Interposition::None;
+    options.external_data_direct =
+        settings.external_data == ExternalData::Direct ||
+        (settings.external_data == ExternalData::Usual && !options.pic);
     options.merge_constants = settings.constants_merged;
     options.cfi = codegen.unwind_tables && !target.is_windows();
 

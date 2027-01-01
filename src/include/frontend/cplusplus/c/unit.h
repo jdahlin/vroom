@@ -153,7 +153,8 @@ inline X86Features x86_features_get(const Unit *c, uint32_t fn)
 /*
  * x86-64: the calling convention of function type t (or of the function a pointer type points to),
  * Ms (Microsoft x64) or Sysv: the target's own unless ms_abi/sysv_abi said
- * otherwise (PLAN-win64.md WIN2).  Other targets: Default.
+ * otherwise (PLAN-win64.md WIN2).  Other targets: Default.  Any target: PreserveNone
+ * where the source says preserve_none.
  */
 inline FunctionAbi func_abi(const Unit *c, AstQualifiedType t)
 {
@@ -161,10 +162,10 @@ inline FunctionAbi func_abi(const Unit *c, AstQualifiedType t)
 
     if (f->kind == AstTypeKind::Pointer)
         f = &c->types.ty[ast_type_index(f->base)];
-    if (!pp::target_is_x86_64(c->o->target))
-        return FunctionAbi::Default;
     if (f->kind == AstTypeKind::Function && f->ext)
         return static_cast<FunctionAbi>(f->ext);
+    if (!pp::target_is_x86_64(c->o->target))
+        return FunctionAbi::Default;
     if (c->o->target == pp::PpWin64) {
         return FunctionAbi::Ms;
     }

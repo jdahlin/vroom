@@ -874,7 +874,8 @@ void Lowering::function(Function f, Optional<Symbol> as,
     CallShape shape{.returns = returns,
                     .member = member,
                     .returns_object = returns_object(f),
-                    .variadic = parameters.variadic()};
+                    .variadic = parameters.variadic(),
+                    .convention = f.parameters().declared().convention};
     if (structor)
         shape.hidden =
             hidden_parameter(*of, f.name().is_destructor(), complete);
@@ -903,6 +904,12 @@ void Lowering::function(Function f, Optional<Symbol> as,
         CallingConvention::Arm64Vector) {
         refuse(f.where(), "ext:gnu_attributes",
                "lowering a function that has aarch64_vector_pcs");
+        return;
+    }
+    /* (a destructor's calls are of many makers, which ask for no convention) */
+    if (structor && shape.convention == CallingConvention::PreserveNone) {
+        refuse(f.where(), "ext:gnu_attributes",
+               "lowering a constructor or destructor that is preserve_none");
         return;
     }
     AbiSignature abi;
@@ -2755,6 +2762,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         check_inlined_features(f, e.where());
         shape.returns = f.return_type();
         shape.variadic = f.parameters().variadic();
+        shape.convention = f.parameters().declared().convention;
         shape.returns_object = returns_object(f);
         if (e.kind() == ExpressionKind::Construct)
             shape.hidden = hidden_parameter(*f.object_class(), false, !base);
@@ -2767,6 +2775,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         FunctionType f = e.callee_type();
         shape.returns = f.return_type();
         shape.variadic = f.is_variadic();
+        shape.convention = f.qualifiers().convention;
         for (Type parameter : f.parameter_types())
             shape.parameters.append({.type = parameter});
     }

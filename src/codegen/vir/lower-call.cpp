@@ -1161,6 +1161,8 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
         vir::signature_header(static_cast<uint32_t>(n), variadic);
     if (target_is_x64(c) && e->msabi)
         context->f.extra[o] |= vir::SIGNATURE_MS;
+    if (e->preserves_none)
+        context->f.extra[o] |= vir::SIGNATURE_PRESERVE_NONE;
     WalkArgument r{};
     bool none = ast_type_kind(c, rt) == cc::AstTypeKind::Void;
     if (!none) {
@@ -1323,7 +1325,8 @@ uint32_t virbuild_helper_call(CodegenContext *e, int helper,
     if (n > 2)
         VBUG("virbuild_helper_call: more than two arguments");
     /* (the runtime's convention: the target's, whatever the function's) */
-    bool saved_msabi = e->msabi;
+    bool saved_msabi = e->msabi, saved_none = e->preserves_none;
+    e->preserves_none = false;
     e->msabi = target_is_win64(e->compile_context);
     for (int k = 0; k < n; k++)
         virbuild_classify(e, types[static_cast<size_t>(k)],
@@ -1373,6 +1376,7 @@ uint32_t virbuild_helper_call(CodegenContext *e, int helper,
         virbuild_tfree(e, q);
     }
     e->msabi = saved_msabi;
+    e->preserves_none = saved_none;
     return call;
 }
 
@@ -2293,6 +2297,7 @@ void virbuild_ecx_free(CodegenContext *e)
         context->variable_is_signed.release();
     context->lowering_slots.release(), context->lowering_spills.release(),
         context->lowering_labels.release(), context->lowering_uses.release(),
+        context->lowering_jumps.release(),
         context->lowering_edge_labels.release(),
         context->lowering_edge_written.release(),
         context->lowering_layout.release();

@@ -17,9 +17,10 @@ namespace vir
 /* The header b of loop l, entered from `best`: a value that is used in the loop and comes
  * in in its slot takes a register on the way in (the edges into b load it: once, in front
  * of the loop) when the loop leaves one free: beside the values in registers now, the
- * most the body has live at once beyond those live here (maxp) and one more, since maxp
- * does not see a value that is live round the loop below its last use.  In a loop with a call
- * only a callee-saved register keeps it.  Soonest use first. */
+ * most its blocks that run often have live at once beyond those live here (often_live) and one
+ * more, since that does not see a value that is live round the loop below its last use.  In a loop with a call
+ * only a callee-saved register keeps it.  A value first read where the loop seldom comes stays in its
+ * slot.  Soonest use first. */
 void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
                                uint32_t best)
 {
@@ -40,7 +41,8 @@ void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
             continue;
         live[vir::alloc_value_class(f, v)]++;
         if (nc < 16 && !vir::alloc_value_is_in_register(a, v) &&
-            ax.slot[v] != vir::BLOCK_NONE && ax.nu[v] && ax.nu[v] <= le)
+            ax.slot[v] != vir::BLOCK_NONE && ax.nu[v] && ax.nu[v] <= le &&
+            vir::alloc_runs_often(a, ax.block_of[ax.nu[v]], l))
             cand[nc++] = v;
     }
     while (nc) {
@@ -59,7 +61,8 @@ void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
               (ax.lcall[l] ? a->registers->callee[c] : ~0ull);
         nr = static_cast<uint32_t>(std::popcount(set));
         used = static_cast<uint32_t>(std::popcount(set & ~ax.fr[c]));
-        extra = ax.maxp[2 * l + c] > live[c] ? ax.maxp[2 * l + c] - live[c] : 0;
+        extra = ax.often_live[2 * l + c] -
+                std::min(ax.often_live[2 * l + c], live[c]);
         if (used + extra + 1 >= nr ||
             (r = vir::alloc_register_choose(a, v, c, ~set)) <
                 0) /* (one is left for a temporary) */

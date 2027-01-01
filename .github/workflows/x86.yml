@@ -77,13 +77,14 @@ jobs:
     name: ${{ matrix.name }}
     needs: build
     runs-on: ubuntu-24.04
-    # (gdb traces the programs of `vtest debug-values`)
+    # (gdb traces the programs of `vtest debug-values`; 1001 is the runner's user, who owns the checkout: tests are not
+    # for root, whom no limit on processes and no file's mode holds for)
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-${{ matrix.image || 'amd64' }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+      options: --user 1001 --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     timeout-minutes: 45
     strategy:
       fail-fast: false

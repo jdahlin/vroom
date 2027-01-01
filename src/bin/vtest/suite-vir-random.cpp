@@ -177,6 +177,9 @@ char *judge_pass(void *, const Instance &instance)
     const char *alone = pass;
     if (vir::pass_find(pass, strlen(pass))->flags & vir::VirPassLate)
         alone = "canon";
+    /* (the functions are made in order: a pass in front that puts copies at the end) */
+    if (!strcmp(pass, "place-blocks"))
+        alone = "thread-branches";
     char *list = text_format(
         "canon,%s,promote,join-blocks,simplify,vectorize,%s", alone, pass);
     char *failure = nullptr;

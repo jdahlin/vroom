@@ -99,6 +99,7 @@ bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
     case X64OpFdiv:
     case X64OpFxor:
     case X64OpCallm:
+    case X64OpJmpm:
         break;
     case X64OpCallr:
     case X64OpJmpr:
@@ -117,7 +118,7 @@ bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
     if (i->opcode == X64OpLd || i->opcode == X64OpLdx || i->opcode == X64OpSt ||
         i->opcode == X64OpSti || i->opcode == X64OpStx ||
         i->opcode == X64OpStxi || i->opcode == X64OpLea ||
-        i->opcode == X64OpCallm) {
+        i->opcode == X64OpCallm || i->opcode == X64OpJmpm) {
         if (i->registers[1] == X64RegisterFrame) {
             int64_t off = i->offset + e->x64_context->frame_size - 8 -
                           e->x64_context->stack_pointer_delta;
@@ -200,8 +201,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
             operand->mod = as::XmTpoff;
         }
         operand->v = as::symbol_value(
-            context->assembler, codegen_commit_symbol_find(context, reference),
-            i->offset);
+            context->assembler,
+            codegen_commit_code_symbol_find(context, reference), i->offset);
     } else {
         if (x64_record_is_thread_load(*i))
             operand->seg = 0x64;
@@ -209,7 +210,8 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
     }
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||
         i->opcode == X64OpStxi ||
-        (i->opcode == X64OpCallm && i->registers[3] != X64RegisterNone)) {
+        ((i->opcode == X64OpCallm || i->opcode == X64OpJmpm) &&
+         i->registers[3] != X64RegisterNone)) {
         operand->index = static_cast<int8_t>(i->registers[3]);
         operand->scale = static_cast<uint8_t>(1u << i->shift);
     }
@@ -291,7 +293,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             continue;
         }
         if (i->opcode == X64OpCall) {
-            uint32_t target = codegen_commit_symbol_find(context, i->reference);
+            uint32_t target =
+                codegen_commit_code_symbol_find(context, i->reference);
             bool plt = context->compile_context->o->pic &&
                        (reference_kind(i->reference) == CodegenReferenceName ||
                         codegen_symbol_needs_got(context->compile_context,
@@ -539,7 +542,8 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             o[0].star = 1;
             break;
         case X64OpCallm:
-            mn = "callq";
+        case X64OpJmpm:
+            mn = i->opcode == X64OpCallm ? "callq" : "jmpq";
             sz = 0;
             count = 1;
             x64_encode_memory(&o[0], context, i);

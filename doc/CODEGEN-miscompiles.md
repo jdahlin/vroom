@@ -73,6 +73,28 @@ Template:
 
 ## Entries
 
+### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
+- **Symptom**: a program sets a variable of a shared library, and the library's own functions read the old value.  x86-64 and
+  arm64, every level, with `-fPIC -fno-semantic-interposition` (CPython's `--enable-shared`).
+- **Reduced**: library `int var = 3; int get(void) { return var; }`, program without `-fPIC` `var = 5; return get();`: 3, with
+  clang and gcc 5.
+- **Root cause**: the option was taken to be about every symbol.  A copy relocation moves a variable into the program whatever
+  the library was promised; only a function stays where it is.
+- **Why nothing caught it**: the shape test asked for the wrong code; no test ran a program with such a library.
+- **Fix and test**: `codegen_symbol_has_local_name` takes functions alone; `asm-shape/interposition-none.c` and `-a64.c` (`reads`),
+  which fail without it.
+- **Class**: new: a promise about one kind of symbol used for another.
+- **Structure**: none known.
+
+### 2027-01-01 A `preserve_none` function returns its first argument, not the address of its result
+- **Symptom**: `%rax` is `%rdi` after a call of a `preserve_none` function that returns a large structure.  x86-64, every level.
+- **Reduced**: `asm-shape/x64-preserve-none-result.c`.
+- **Root cause**: the register of the address was written down twice, in the walk over the arguments and as `%rdi` in the prologue.
+- **Why nothing caught it**: the ABI test returns such a structure, but neither its callers by clang nor ours read `%rax` after the call.
+- **Fix and test**: the prologue asks `X64Arguments`; the test fails without it.
+- **Class**: new: one fact of a convention in two places.
+- **Structure**: each place of a convention is asked of the one walk that knows it.
+
 ### 2027-01-01 C++: two calls share the lambda of a default template argument
 - **Symptom**: with `template <class T, class Tag = decltype([] {})>` every call with the same argument types used one
   specialization, so its static variables and its types were shared.  Every level and target; one day on main.

@@ -48,6 +48,7 @@ struct X64Argument {
 struct X64ArgumentPosition {
     uint32_t word = 0, general = 0, vector = 0; /* words, registers */
     int stack = 16;
+    uint32_t taken = 0; /* preserve_none's integer registers, by place */
 };
 
 /* the words of a call of a signature in order, the address of a result in
@@ -86,6 +87,9 @@ class X64Arguments
 
   private:
     bool group_is_stacked();
+    /* the integer argument registers, and the next free one */
+    uint32_t general_registers() const;
+    uint8_t general_register(bool is_small);
     bool skip_empty_groups();
 
     const uint32_t *signature;
@@ -213,6 +217,8 @@ int x64_vir_register_number(uint8_t r);
 int x64_vir_type_size(vir::Type t);
 void x64_vir_value_move(X64VirContext *context, int d, int s, uint32_t v);
 int64_t x64_vir_constant_bits(const vir::Insn *i);
+/* signature `sig`, a preserve_none one, is not variadic and has a register for everything it passes */
+bool x64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig);
 /* finds the places of the function's own parameters, once */
 void x64_vir_parameters_place(VirbuildContext *builder,
                                     X64VirContext *context);

@@ -317,6 +317,11 @@ class Signature
     {
         is_microsoft = true;
     }
+    /* clang's preserve_none (x86-64 and arm64) */
+    void preserve_none()
+    {
+        preserves_none = true;
+    }
     /* the words of section 9's layout, a pointer of `pointer_bytes` */
     const uint32_t *words(uint32_t *count, uint32_t pointer_bytes = 8);
 
@@ -331,7 +336,7 @@ class Signature
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
     bool has_result = false, is_variadic = false, is_microsoft = false,
-         result_is_pointer = false;
+         preserves_none = false, result_is_pointer = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */
@@ -952,6 +957,17 @@ class PrebuiltFunctions
     {
         optimized_costs[by_symbol[s] - 1] = cost;
     }
+    /* vir::expected_time of the same: UINT32_MAX when it is not known */
+    uint32_t optimized_time(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return UINT32_MAX;
+        return optimized_times[by_symbol[s] - 1];
+    }
+    void optimized_time_set(uint32_t s, uint32_t time)
+    {
+        optimized_times[by_symbol[s] - 1] = time;
+    }
     /* whether s's function calls one that returns twice (setjmp): 0 not asked,
        1 no, 2 yes.  Asked by the threads that generate code, each answer the
        same, so a relaxed atomic is enough. */
@@ -1042,6 +1058,8 @@ class PrebuiltFunctions
         inline_costs; /* by function: vir::inline_cost */
     common::Owned<common::vector<uint32_t>>
         optimized_costs; /* by function: optimized_cost */
+    common::Owned<common::vector<uint32_t>>
+        optimized_times; /* by function: optimized_time */
     common::Owned<common::vector<uint8_t>>
         returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the

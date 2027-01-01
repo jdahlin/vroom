@@ -48,6 +48,7 @@ static void arrays_reserve(AllocArrays &x)
     reserve(x.eff, blocks);
     /* (per class, and per register) */
     reserve(x.maxp, 2 * blocks);
+    reserve(x.often_live, 2 * blocks);
     reserve(x.loop_fixed, 2 * blocks);
     reserve(x.loop_homes, 2 * blocks);
     reserve(x.loop_sole, blocks);

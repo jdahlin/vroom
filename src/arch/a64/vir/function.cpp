@@ -366,6 +366,20 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         e->unit->options->opt >= 2 && !e->unit->options->cfi &&
             !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f),
         scalable);
+    const PreserveNoneUse preserve_none =
+        virbuild_preserve_none_use(f, a64_vir_preserve_none_fits);
+    const bool none = preserve_none.is_function;
+    /* (x28 is the base of a frame with an over-aligned local, and an argument) */
+    bool none_fits = preserve_none.fits;
+    for (const auto &slot : common::vspan(f->slot, f->slot_count))
+        none_fits = none_fits && (slot.align <= 16 || !preserve_none.is_used);
+    if (!none_fits) {
+        *why = virbuild_failure(VirbuildFailurePreserveNone);
+        return false;
+    }
+    if (none)
+        regs.callee[0] = regs.callee[1] = 0;
+    e->function_is_preserve_none = none;
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
@@ -507,6 +521,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         .block_label = a64_vir_context.labels,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops,
+        .reorder = e->unit->options->optimize.reorder_blocks,
         .operand_value = a64_vir_context.operand_values,
         .operand_reg = a64_vir_context.operand_registers,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &a64_vir_context.skip,
@@ -653,8 +668,11 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         a64_vir_fail(&a64_vir_context,
                      virbuild_failure(VirbuildFailureLargeFrameScratch));
     for (int r = 19; r <= 28; r++)
-        if (context->allocation.callee[0] >> r & 1)
+        if ((context->allocation.callee[0] >> r & 1) ||
+            (preserve_none.is_used && !none))
             e->callee_saved_used |= 1u << r;
+    /* (a preserve_none callee writes d8-d15 too, as clang's) */
+    e->saves_d8_d15 |= preserve_none.is_used && !none;
     a64_function_finish(e, s);
     return true;
 }

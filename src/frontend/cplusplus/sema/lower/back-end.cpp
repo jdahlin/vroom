@@ -653,6 +653,7 @@ void BackEnd::preserve(Symbol function, CallingConvention convention)
     /* (what AAPCS64's vector variant keeps besides, a caller here saves; no
        such function is defined: Lowering refuses one) */
     if (convention == CallingConvention::Standard ||
+        convention == CallingConvention::PreserveNone || /* (the signature) */
         convention == CallingConvention::Arm64Vector)
         return;
     AstPreserve kept = AstPreserve::Most;

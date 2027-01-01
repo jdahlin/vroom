@@ -136,6 +136,8 @@ struct VirbuildContext {
     /* x86 lowering buffers, reused per codegen_context */
     common::vector<int64_t> lowering_slots, lowering_spills;
     common::vector<uint8_t> lowering_uses;
+    common::vector<uint8_t>
+        lowering_jumps; /* x86-64: per instruction, 1: a call that is a jump */
     common::vector<bool> lowering_edge_written;
     common::vector<uint32_t> lowering_edge_labels, lowering_layout,
         lowering_labels;
@@ -588,11 +590,14 @@ struct VirbuildLowering {
     VirbuildContext *labels{}; /* whose address-taken labels are named (label_places) */
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
+    uint32_t usual{}; /* the layout: from this place in `order` on, blocks seldom reached or cold */
     const uint32_t *block_label{};
     bool
         optimize{}; /* loop rotation and entry duplication are allowed (not VCC_NOOPT) */
     bool
         rotate{}; /* -frotate-loops: the layout puts a loop's test at its end (else VIR's block order) */
+    bool
+        reorder{}; /* -freorder-blocks: what a branch seldom goes to stands behind the other blocks */
     /* skip_multi_operands: where the operands' values and registers go, and the room (arm64) */
     uint32_t *operand_value{};
     uint8_t *operand_reg{};
@@ -629,12 +634,11 @@ inline void virbuild_value_unwritten(const VirbuildLowering *d, uint32_t i)
 }
 
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
-void virbuild_lower_body(const VirbuildLowering *d);
+void virbuild_lower_body(VirbuildLowering *d);
 /* shrink-wrapping (SPEC-vir.md 15.12): the layout with the blocks in front of the save point first,
    then it and what it dominates, the prologue between them.  vir::BLOCK_NONE where that cannot be:
    from behind the save point only a block that returns may be reached in front of it */
-uint32_t virbuild_save_point_order(const VirbuildLowering *d,
-                                         uint32_t save);
+uint32_t virbuild_save_point_order(VirbuildLowering *d, uint32_t save);
 /* block b's code (its label defined by the caller): also for a copy of a block at a jump (vir_layout_duplicate) */
 void virbuild_lower_block(const VirbuildLowering *d, uint32_t b);
 /* an edge's block: its label, then the edge's moves (the caller ends it with a jump) */
@@ -643,6 +647,14 @@ void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
 /* callee (a symbol's address) returns twice: setjmp and the like */
 bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee);
+/* the preserve_none convention in a function: is it one, does it or a call in it have that convention, and has
+   each such signature the registers it needs (`fits`, the target's) */
+struct PreserveNoneUse {
+    bool is_function = false, is_used = false, fits = true;
+};
+PreserveNoneUse virbuild_preserve_none_use(const vir::Function *f,
+                                           bool (*fits)(const vir::Function *,
+                                                        uint32_t));
 /* why no call of f may be a sibling call (NULL: those in tail position can); d: one byte per
    instruction, 1 where the instruction is already known to be an address in the frame */
 const char *virbuild_tail_call_reason(CodegenContext *e,

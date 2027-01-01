@@ -123,6 +123,9 @@ enum {
 /* A64_OP_BL/A64_OP_BLR.cond: sh is the mask of the x0-x7 the call's arguments are in (VIR's lowering;
  * otherwise a call reads x0-x8) */
 inline constexpr auto A64_CALL_ARGUMENT_REGISTERS = 0xa5;
+/* ... and of a preserve_none callee: it reads x20-x28 and x0-x7, and writes x19-x28 too.  A64_OP_TAIL.sz is 1 for a jump to
+ * one */
+inline constexpr auto A64_CALL_PRESERVE_NONE = 0xa6;
 /* A64_OP_LD.ra of a volatile access not at A64_REGISTER_FRAME (VIR's lowering) */
 inline constexpr auto A64_LOAD_VOLATILE = 1;
 enum {

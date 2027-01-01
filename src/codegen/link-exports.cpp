@@ -254,6 +254,7 @@ void LinkExports::Collector::function(uint32_t place)
     named.unprotected = from.unprotected(s);
     out.functions->add(place, &f, named);
     out.functions->optimized_cost_set(place, from.optimized_cost(s));
+    out.functions->optimized_time_set(place, from.optimized_time(s));
     if (from.inline_written(s))
         out.functions->inline_written_note(place);
 }
@@ -469,6 +470,7 @@ void LinkTaker::take(const LinkTake &taken)
         codegen_prebuilt_functions(c, functions.target());
     own->add(s, &f, named);
     own->optimized_cost_set(s, functions.optimized_cost(taken.symbol));
+    own->optimized_time_set(s, functions.optimized_time(taken.symbol));
     if (functions.inline_written(taken.symbol))
         own->inline_written_note(s);
     if (from->symbol(taken.symbol).flags & cc::AstSymbolFlagAlwaysInline) {

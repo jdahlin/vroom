@@ -98,7 +98,8 @@ enum class MemberAccess : uint8_t {
     Private = 4,
 };
 
-/* [ext:gnu_attributes] preserve_most, preserve_all and arm64's
+/* [ext:gnu_attributes] preserve_most, preserve_all, preserve_none (whose
+   callee keeps the frame pointer only and takes other registers) and arm64's
    aarch64_vector_pcs (AAPCS64's variant for vector functions, whose callee
    keeps all of v8 to v23): a function type's
    calling convention (the callee keeps more registers), which clang makes
@@ -108,13 +109,15 @@ enum class CallingConvention : uint8_t {
     PreserveMost,
     PreserveAll,
     Arm64Vector,
+    PreserveNone,
 };
 
 /* the attribute clang spells it with (none for the standard one) */
 constexpr const char *convention_attribute(CallingConvention convention)
 {
-    constexpr std::array<const char *, 4> spellings = {
-        "", "preserve_most", "preserve_all", "aarch64_vector_pcs"};
+    constexpr std::array<const char *, 5> spellings = {
+        "", "preserve_most", "preserve_all", "aarch64_vector_pcs",
+        "preserve_none"};
     return spellings[static_cast<size_t>(convention)];
 }
 

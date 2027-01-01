@@ -248,6 +248,13 @@ static bool alloc_goes_round_deeper(const vir::Allocator *a, uint32_t v,
            a->loops->loops[inner].depth > a->loops->loops[l].depth;
 }
 
+/* block b runs on a quarter of loop l's rounds or more: a value in its slot is worth a register for the
+   loop though a rarer block needs that register for something else, and then reads the slot */
+bool alloc_runs_often(const vir::Allocator *a, uint32_t b, uint32_t l)
+{
+    return a->frequency[b] >= a->frequency[a->loops->loops[l].head] / 4;
+}
+
 bool alloc_liveness_sweep(vir::Allocator *a)
 {
     vir::Function *f = a->function;
@@ -268,6 +275,7 @@ bool alloc_liveness_sweep(vir::Allocator *a)
     memset(ax.hint, 0, static_cast<size_t>(f->insn_count) * 4);
     memset(ax.vfl, 0, f->insn_count);
     memset(ax.maxp, 0, static_cast<size_t>(lp->count) * 8);
+    memset(ax.often_live, 0, static_cast<size_t>(lp->count) * 8);
     memset(ax.lcall, 0, lp->count);
     memset(a->loop_calls, 0, lp->count * sizeof(uint64_t));
     memset(ax.loop_fixed, 0, static_cast<size_t>(lp->count) * 16);
@@ -281,6 +289,7 @@ bool alloc_liveness_sweep(vir::Allocator *a)
         const vir::Block *k = &f->blocks[b];
         uint32_t li = lp->inner[b];
         bool cold = k->flags & vir::VirBlockFlagCold;
+        const bool often = li != vir::BLOCK_NONE && alloc_runs_often(a, b, li);
 
         if (!a->linear) {
             wn = cnt[0] = cnt[1] = 0;
@@ -462,6 +471,12 @@ bool alloc_liveness_sweep(vir::Allocator *a)
 
                 common::keep_max(m[0], cnt[0]);
                 common::keep_max(m[1], cnt[1]);
+                if (often) {
+                    uint32_t *live = &ax.often_live[2 * li];
+
+                    common::keep_max(live[0], cnt[0]);
+                    common::keep_max(live[1], cnt[1]);
+                }
             }
         }
         for (uint32_t j = k->parameter_count;
@@ -562,6 +577,10 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                 ax.maxp[2 * p + static_cast<uint32_t>(c)] =
                     std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
                              ax.maxp[2 * p + static_cast<uint32_t>(c)]);
+            if (alloc_runs_often(a, lp->loops[l].head, p))
+                for (uint32_t c = 0; c < 2; c++)
+                    common::keep_max(ax.often_live[2 * p + c],
+                                     ax.often_live[2 * l + c]);
             a->loop_calls[p] += a->loop_calls[l];
             if (a->loop_calls[p] / 5 >= a->frequency[lp->loops[p].head] / 8)
                 ax.lcall[p] = 1;

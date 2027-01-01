@@ -358,9 +358,18 @@ AstQualifiedType type_function(Context *c, AstQualifiedType ret,
     return ast_qualified_type(idx, 0);
 }
 
+const char *function_abi_name(FunctionAbi conv)
+{
+    if (conv == FunctionAbi::Ms)
+        return "ms_abi";
+    if (conv == FunctionAbi::PreserveNone)
+        return "preserve_none";
+    return "sysv_abi";
+}
+
 /*
  * t with the function type in it (t itself, or what a pointer points to, through pointers) given
- * x86-64 calling convention conv (Default: the target's own); 0 if t has no function type
+ * calling convention conv (Default: the target's own); 0 if t has no function type
  */
 AstQualifiedType function_abi_type(Context *c, AstQualifiedType t,
                                    FunctionAbi conv)

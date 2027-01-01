@@ -97,119 +97,65 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
 
 /* Possible one bits, bounded to a small local expression tree. A clear sign
  * bit proves that a signed i32 extension has the same value as zero extension. */
-uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
+uint64_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
 {
-    const vir::Insn *i = &f->insns[v];
-    if (i->type != vir::Type::I32 || !depth)
-        return UINT32_MAX;
-    switch (i->op) {
+    const vir::Insn &in = f->insns[v];
+    const uint64_t all = in.type == vir::Type::I32 ? UINT32_MAX : UINT64_MAX;
+    const unsigned width = vir::insn_width_log2(in.flags);
+
+    if ((in.type != vir::Type::I32 && in.type != vir::Type::I64) || !depth)
+        return all;
+    switch (in.op) {
     case vir::Op::Iconst:
-        return i->b;
+        return (in.b | static_cast<uint64_t>(in.c) << 32) & all;
     case vir::Op::Load:
-        if (const uint32_t bits = vir::load_facts(i->c).bits; bits && bits < 32)
-            return (1u << bits) - 1;
-        [[fallthrough]];
+        if (const uint32_t bits = vir::load_facts(in.c).bits)
+            return UINT64_MAX >> (64 - bits) & all;
+        if ((in.flags & vir::VirInsnFlagMs) || width == 3)
+            return all;
+        return UINT64_MAX >> (64 - (8u << width)) & all;
     case vir::Op::Ext:
-        if (!(i->flags & vir::VirInsnFlagMs) &&
-            vir::insn_width_log2(i->flags) < 2)
-            return vir::insn_width_log2(i->flags) ? 0xffff : 0xff;
-        return UINT32_MAX;
+        if ((in.flags & vir::VirInsnFlagMs) || width == 3)
+            return all;
+        return UINT64_MAX >> (64 - (8u << width)) & all &
+               vir::value_possible_bits(f, in.a, depth - 1);
     case vir::Op::Trunc: {
-        const vir::Insn &from = f->insns[i->a];
+        const vir::Insn &from = f->insns[in.a];
         const uint32_t passed = from.flags & 3;
 
         /* (a narrow unsigned argument, extended by the caller) */
         if (from.op == vir::Op::Param && passed &&
             !(from.flags & vir::VirInsnFlagMs))
             return (1u << 8 * passed) - 1;
-        return UINT32_MAX;
+        return vir::value_possible_bits(f, in.a, depth - 1) & all;
     }
     case vir::Op::Select:
-        return vir::value_possible_bits(f, i->b, depth - 1) |
-               vir::value_possible_bits(f, i->c, depth - 1);
+        return vir::value_possible_bits(f, in.b, depth - 1) |
+               vir::value_possible_bits(f, in.c, depth - 1);
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
     case vir::Op::Carry:
         return 1;
     case vir::Op::And:
-        return vir::value_possible_bits(f, i->a, depth - 1) &
-               vir::value_possible_bits(f, i->b, depth - 1);
+        return vir::value_possible_bits(f, in.a, depth - 1) &
+               vir::value_possible_bits(f, in.b, depth - 1);
     case vir::Op::Or:
     case vir::Op::Xor:
-        return vir::value_possible_bits(f, i->a, depth - 1) |
-               vir::value_possible_bits(f, i->b, depth - 1);
+        return vir::value_possible_bits(f, in.a, depth - 1) |
+               vir::value_possible_bits(f, in.b, depth - 1);
     case vir::Op::Shl:
     case vir::Op::Lshr: {
-        const vir::Insn *shift = &f->insns[i->b];
-        if (shift->op == vir::Op::Iconst && shift->b < 32 &&
-            (shift->type == vir::Type::I32 || !shift->c)) {
-            uint32_t k = shift->b;
-            uint32_t mask = vir::value_possible_bits(f, i->a, depth - 1);
-            if (i->op == vir::Op::Shl) {
-                return mask << k;
-            }
-            return mask >> k;
-        }
-        return UINT32_MAX;
+        const vir::Insn &count = f->insns[in.b];
+        /* (a count beyond the width is taken modulo it) */
+        if (count.op != vir::Op::Iconst ||
+            count.b >= 8 * vir::type_size(in.type) ||
+            (count.type == vir::Type::I64 && count.c))
+            return all;
+        const uint64_t bits = vir::value_possible_bits(f, in.a, depth - 1);
+        return in.op == vir::Op::Shl ? bits << count.b & all : bits >> count.b;
     }
     default:
-        return UINT32_MAX;
-    }
-}
-
-/* The high bits of i64 v known to be zero, over a small expression tree: zlib's crc_word
- * (`data = (data >> 8) ^ crc_table[data & 0xff]` eight times, then (z_crc_t)data) leaves
- * a value whose high 32 bits are zero, so its truncation needs no extension again. */
-unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
-                                 unsigned depth)
-{
-    const vir::Insn *i = &f->insns[v];
-    if (i->type != vir::Type::I64 || !depth)
-        return 0;
-    switch (i->op) {
-    case vir::Op::Iconst: {
-        uint64_t k = static_cast<uint64_t>(i->c) << 32 | i->b;
-        return static_cast<unsigned>(std::countl_zero(k));
-    }
-    case vir::Op::Load:
-        if (const uint32_t bits = vir::load_facts(i->c).bits)
-            return 64 - bits;
-        [[fallthrough]];
-    case vir::Op::Ext:
-        if ((i->flags & vir::VirInsnFlagMs) ||
-            vir::insn_width_log2(i->flags) == 3)
-            return 0;
-        if (i->op == vir::Op::Ext && f->insns[i->a].type == vir::Type::I32)
-            return 32 +
-                   static_cast<unsigned>(std::countl_zero(
-                       vir::value_possible_bits(f, i->a, depth - 1) &
-                       static_cast<uint32_t>(
-                           UINT64_MAX >>
-                           (64 - (8u << vir::insn_width_log2(i->flags))))));
-        return 64 - (8u << vir::insn_width_log2(i->flags));
-    case vir::Op::And:
-        return std::max(vir::value_leading_zero_bits(f, i->a, depth - 1),
-                        vir::value_leading_zero_bits(f, i->b, depth - 1));
-    case vir::Op::Or:
-    case vir::Op::Xor:
-        return std::min(vir::value_leading_zero_bits(f, i->a, depth - 1),
-                        vir::value_leading_zero_bits(f, i->b, depth - 1));
-    case vir::Op::Shl: {
-        const vir::Insn *shift = &f->insns[i->b];
-        if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)
-            return 0;
-        const unsigned clear = vir::value_leading_zero_bits(f, i->a, depth - 1);
-        return clear - std::min<unsigned>(clear, shift->b);
-    }
-    case vir::Op::Lshr: {
-        const vir::Insn *shift = &f->insns[i->b];
-        if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)
-            return 0;
-        return std::min(64u, vir::value_leading_zero_bits(f, i->a, depth - 1) +
-                                 shift->b);
-    }
-    default:
-        return 0;
+        return all;
     }
 }
 

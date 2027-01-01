@@ -20,8 +20,8 @@ struct Loops {
     uint32_t *
         inner; /* per block: its innermost loop, vir::BLOCK_NONE outside loops */
 };
-/* every edge to the same or an earlier block makes the range target..source; partially
- * overlapping ranges are merged (irreducible regions become one loop); vir_cfg_build first */
+/* every edge to the same or an earlier block makes the range target..source; of two
+ * partially overlapping ranges the first is extended to the end of the second; vir_cfg_build first */
 bool loops_build(vir::Function *f, vir::Loops *lp);
 
 } // namespace vir

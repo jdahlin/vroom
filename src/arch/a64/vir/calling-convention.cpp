@@ -152,6 +152,22 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
        stack, the first 64 bytes of which are in x0-x7 */
     const bool words = target == vir::Target::A64Windows &&
                        vir::signature_is_variadic(w[0]) != 0;
+    /* preserve_none, as LLVM's CC_AArch64_Preserve_None: x20 to x28, then x0 to x7, a result's address first.  (Then x9 to
+       x15, which this lowering uses itself: a function with that many is refused.)  An integer of 8 or 16 bits is in the
+       first of x0 to x7 that is left, as in the C convention. */
+    const bool none = vir::signature_preserves_none(w[0]);
+    const uint32_t registers = none ? 17 : 8;
+    uint32_t taken = 0; /* of preserve_none's, by place */
+    auto general = [&](bool is_small = false) {
+        if (!none)
+            return vir::register_make(0, ngr++);
+        uint32_t r = is_small ? 9 : 0;
+        while (taken >> r & 1)
+            r++;
+        taken |= 1u << r;
+        ngr++;
+        return vir::register_make(0, r < 9 ? 20 + r : r - 9);
+    };
     auto put = [&](A64VirArgument a) {
         if (nw < out.size())
             out[nw] = a;
@@ -166,8 +182,9 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                            .scalable = scalable_kind(w[2]),
                            .is_scalable_result = true});
     else if (vir::group_kind(w[1]) == vir::VirGroupSret)
-        put(A64VirArgument{
-            .reg = vir::register_make(0, 8), .size = 8, .stack_offset = 0});
+        put(A64VirArgument{.reg = none ? general() : vir::register_make(0, 8),
+                           .size = 8,
+                           .stack_offset = 0});
     for (uint32_t g = 0; g < ng; g++) {
         uint32_t w0 = w[3 + 2 * g], w1 = w[4 + 2 * g],
                  pc = vir::group_class(w0, 0), size = vir::group_size(w1);
@@ -262,18 +279,17 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
             }
             if (vir::group_align_log2(w1) >= 4) {
                 al = 16;
-                if (!darwin && (ngr & 1) && in_registers)
+                if (!none && !darwin && (ngr & 1) && in_registers)
                     ngr++;
             }
-            if (in_registers && ngr + n <= 8) {
+            if (in_registers && ngr + n <= registers) {
                 for (uint32_t j = 0; j < n; j++)
-                    put(A64VirArgument{.reg = vir::register_make(0, ngr++),
-                                       .size = 8,
-                                       .stack_offset = 0});
+                    put(A64VirArgument{
+                        .reg = general(), .size = 8, .stack_offset = 0});
                 continue;
             }
             if (in_registers)
-                ngr = 8;
+                ngr = registers;
             s = static_cast<int32_t>(
                 common::align_up_power(static_cast<uint32_t>(s), al));
             for (uint32_t j = 0; j < n; j++) {
@@ -291,8 +307,10 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
         else if (!size || size > 8)
             size = 8;
         if (in_registers) {
-            if (pc == vir::VirClassInt && ngr < 8)
-                a.reg = vir::register_make(0, ngr++);
+            const bool is_small = none && size <= 2;
+            if (pc == vir::VirClassInt && ngr < registers &&
+                !(is_small && taken >> 9 == 0xff))
+                a.reg = general(is_small);
             else if (pc != vir::VirClassInt && nfr < 8)
                 a.reg = vir::register_make(1, nfr++);
         }
@@ -328,6 +346,19 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
     if (named_float)
         *named_float = nfr;
     return nw;
+}
+
+bool a64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig)
+{
+    A64VirArgument none{};
+    int32_t bytes = 0;
+
+    if (vir::signature_is_variadic(f->extra[sig]) ||
+        a64_vir_signature_is_scalable(&f->extra[sig]))
+        return false;
+    a64_vir_arguments_assign(f->target, &f->extra[sig], common::vspan(&none, 0),
+                             &bytes);
+    return !bytes;
 }
 
 bool a64_vir_call_has_stack_arguments(vir::Target target,
@@ -478,6 +509,10 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->mem |= 1;
         x->clobbered[0] = A64_VIR_CALLER_SAVED_INTEGER;
         x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
+        if (vir::signature_preserves_none(f->extra[in->b])) {
+            x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
+            x->clobbered[1] |= A64_VIR_CALLEE_SAVED_FLOAT_LOW;
+        }
         /* (an invoke ends its block: its lowering moves the result where it goes, 8.8) */
         if (in->type != vir::Type::Void && in->type != vir::Type::Multi &&
             in->op == vir::Op::Call)

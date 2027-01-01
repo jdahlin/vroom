@@ -381,7 +381,8 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
               VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
-    /* a virtual call whose table the simplifier found is a call of a known function: inlined, the
+    /* a call whose virtual table the simplifier found, or whose callee an inlined function had as a
+       parameter, is a call of a known function: inlined, the
        table runs again on what it brought (build-attempt.cpp) */
     {.name = "inline-found",
      .run = virbuild_pass_inline_found,
@@ -1087,6 +1088,17 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("early-returns", 13)},
+    /* behind the rows that make one of equal blocks, and all that reads where ways join */
+    {.name = "dispatch-copies",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("dispatch-copies",
+                           15)}, /* vir/pass/dispatch-copies.cpp */
+    /* the allocator goes through the blocks in order: behind the rows that make some */
+    {.name = "place-blocks",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("place-blocks", 12)}, /* vir/pass/place-blocks.cpp */
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,
@@ -1347,6 +1359,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.symbol_data = e->compile_context;
     ctx.pointers_wrap = e->unit->options->pointers_wrap;
     ctx.minimum_size = e->unit->options->minimum_size != 0;
+    ctx.for_size = e->unit->options->for_size;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;
         ctx.sum_accumulators = static_cast<uint32_t>(

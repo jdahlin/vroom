@@ -13,7 +13,7 @@
  * TEXT: sum_unsigned: \ttestl\t%esi, %esi\n\tjbe
  * no jump to the test, nor to the next instruction
  * WITHOUT: calls: jmp
- * TEXT: calls: \ttestl\t%e\w+, %e\w+\n\tjg
+ * TEXT: calls: \ttestl\t%e\w+, %e\w+\n\tj(g|le)
  * NO-TEXT: calls: \tcmpl\t%e\w+, %e\w+\n\tj\w+\t\S+\n\tjmp
  * a zero in front of an aligned loop is an xor
  * NO-TEXT: sum: movl\t\$0,
