@@ -346,8 +346,36 @@ char *database_directory(const char *database)
                                     at);
 }
 
+/* the source of the command that goes on at `command` ("-c FILE" ends it) is a module unit */
+bool compiles_module_unit(const char *command)
+{
+    const size_t length = strcspn(command, "\n");
+    static constexpr std::string_view option = " -c ";
+    const auto *at = static_cast<const char *>(
+        memmem(command, length, option.data(), option.size()));
+    if (!at)
+        return false;
+    at += option.size();
+    char *path = vtest_suite::text_format(
+        "%.*s", static_cast<int>(strcspn(at, " \"")), at);
+    size_t size = 0;
+    char *source = vtest_suite::file_text(path, &size);
+    free(path);
+    bool found = false;
+    for (const char *line = source; line && *line && !found;) {
+        found = starts_with(line, "module;") || starts_with(line, "module ") ||
+                starts_with(line, "export module ");
+        line = strchr(line, '\n');
+        if (line)
+            line++;
+    }
+    free(source);
+    return found;
+}
+
 /* the database DATABASE without its precompiled headers, as a file of DIRECTORY; the header each stands for is
-   still included as text (-Xclang -include).  clang-tidy refuses the .pch of another clang (Apple's), and one that
+   still included as text (-Xclang -include), but for a module unit, which takes none before it and includes what it
+   uses.  clang-tidy refuses the .pch of another clang (Apple's), and one that
    came from another job of CI, whose files' dates are not those it was made from. */
 bool database_without_pch(const char *database, const char *directory)
 {
@@ -364,6 +392,12 @@ bool database_without_pch(const char *database, const char *directory)
         commands_write(from, at, directory_of_commands, f);
         from = at + option.size();
         from += strcspn(from, " \"");
+        static constexpr std::string_view as_text =
+            " -Xclang -include -Xclang ";
+        if (starts_with(from, as_text.data()) && compiles_module_unit(from)) {
+            from += as_text.size();
+            from += strcspn(from, " \"");
+        }
     }
     commands_write(from, from + strlen(from), directory_of_commands, f);
     free(directory_of_commands);
