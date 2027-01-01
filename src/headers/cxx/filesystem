@@ -1,0 +1,1276 @@
+// -*- C++ -*-
+// <filesystem> [fs.filesystem.syn], for POSIX.
+//
+// A path is its characters, and nothing of its parts is stored: each question reads them again, which is a few
+// instructions for a name of usual length and makes no allocation.  The functions are no templates, so all but the
+// conversions of a source are in libv++.a.
+#pragma once
+#include <__v/chrono.h>
+#include <__v/iterator.h>
+#include <__v/quoted.h>
+#include <system_error>
+#if __cplusplus >= 202002L
+#include <__v/range_access.h>
+#endif
+
+namespace std
+{
+inline namespace __v1
+{
+class locale;
+
+namespace filesystem
+{
+class path;
+
+// [fs.req]/2: the encoded character types
+template <class _Ch>
+inline constexpr bool __is_path_char =
+    __is_same(_Ch, char) || __is_same(_Ch, wchar_t) ||
+#ifdef __cpp_char8_t
+    __is_same(_Ch, char8_t) ||
+#endif
+    __is_same(_Ch, char16_t) || __is_same(_Ch, char32_t);
+
+template <class _Tp> inline constexpr bool __is_text = false;
+template <class _Ch, class _Tr, class _Al>
+inline constexpr bool __is_text<basic_string<_Ch, _Tr, _Al>> = true;
+template <class _Ch, class _Tr>
+inline constexpr bool __is_text<basic_string_view<_Ch, _Tr>> = true;
+
+template <class _It>
+constexpr bool __gives_chars(typename iterator_traits<_It>::value_type *)
+{
+    return __is_path_char<__remove_cv(
+        typename iterator_traits<_It>::value_type)>;
+}
+template <class _It> constexpr bool __gives_chars(...)
+{
+    return false;
+}
+
+// [fs.path.req]/2: what a Source is, and its characters' type
+template <class _Src> constexpr bool __is_source()
+{
+    if constexpr (__is_same(_Src, path))
+        return false;
+    else if constexpr (__is_text<_Src>)
+        return __is_path_char<typename _Src::value_type>;
+    else if constexpr (__is_array(_Src))
+        return __is_path_char<__remove_cv(__remove_extent(_Src))>;
+    else if constexpr (__is_pointer(_Src))
+        return __is_path_char<__remove_cv(__remove_pointer(_Src))>;
+    else if constexpr (__is_class(_Src))
+        return filesystem::__gives_chars<_Src>(nullptr);
+    else
+        return false;
+}
+template <class _Src> using __if_source = enable_if_t<__is_source<_Src>(), int>;
+template <class _It>
+using __if_chars = enable_if_t<__gives_chars<_It>(nullptr), int>;
+
+// [fs.class.path]
+class path
+{
+  public:
+    using value_type = char;
+    using string_type = basic_string<char>;
+    static constexpr char preferred_separator = '/';
+    enum format : unsigned char { native_format, generic_format, auto_format };
+
+  private:
+    string_type __s;
+    friend struct __walk;
+    using __view = basic_string_view<char>;
+
+    // adds characters, in the encoding of their type [fs.path.type.cvt]
+    void __add(const char *__p, size_t __n)
+    {
+        __s.append(__p, __n);
+    }
+    void __add(const wchar_t *, size_t);
+#ifdef __cpp_char8_t
+    void __add(const char8_t *__p, size_t __n)
+    {
+        __s.append(reinterpret_cast<const char *>(__p), __n);
+    }
+#endif
+    void __add(const char16_t *, size_t);
+    void __add(const char32_t *, size_t);
+    // ... and writes them, unless the address is null: how many they are
+    size_t __write(wchar_t *) const;
+#ifdef __cpp_char8_t
+    size_t __write(char8_t *) const;
+#endif
+    size_t __write(char16_t *) const;
+    size_t __write(char32_t *) const;
+
+    template <class _It, class _End> void __add_each(_It __i, _End __at_end)
+    {
+        basic_string<__remove_cv(typename iterator_traits<_It>::value_type)>
+            __t;
+        for (; !__at_end(__i); ++__i)
+            __t.push_back(*__i);
+        __add(__t.data(), __t.size());
+    }
+    template <class _It> void __add_range(_It __i, _It __end)
+    {
+        if constexpr (__is_pointer(_It))
+            __add(__i, static_cast<size_t>(__end - __i));
+        else
+            __add_each(__i, [&](const _It &__j) { return __j == __end; });
+    }
+    template <class _Src> void __add_source(const _Src &__x)
+    {
+        if constexpr (__is_text<_Src>) {
+            __add(__x.data(), __x.size());
+        } else if constexpr (__is_array(_Src) || __is_pointer(_Src)) {
+            const auto *__p = __x;
+            __add(__p, char_traits<__remove_cv(
+                           __remove_reference_t(decltype(*__p)))>::length(__p));
+        } else {
+            using _Ch =
+                __remove_cv(typename iterator_traits<_Src>::value_type);
+            __add_each(__x, [](const _Src &__j) { return *__j == _Ch(); });
+        }
+    }
+    void __recode(const locale &); // [fs.path.construct]/6
+    path &__join(__view);          // [fs.path.append]/3
+    path(__view __x, __nothing *) : __s(__x.data(), __x.size())
+    {
+    }
+    __view __last() const noexcept; // the filename
+    static size_t __stem_size(__view) noexcept;
+
+  public:
+    // [fs.path.construct]
+    path() noexcept
+    {
+    }
+    path(const path &) = default;
+    path(path &&__p) noexcept : __s(static_cast<string_type &&>(__p.__s))
+    {
+    }
+    path(string_type &&__x, format = auto_format) noexcept
+        : __s(static_cast<string_type &&>(__x))
+    {
+    }
+    template <class _Src, __if_source<_Src> = 0>
+    path(const _Src &__x, format = auto_format)
+    {
+        __add_source(__x);
+    }
+    template <class _It, __if_chars<_It> = 0>
+    path(_It __i, _It __end, format = auto_format)
+    {
+        __add_range(__i, __end);
+    }
+    template <class _Src, __if_source<_Src> = 0>
+    path(const _Src &__x, const locale &__l, format = auto_format) : path(__x)
+    {
+        if constexpr (__is_text<_Src>)
+            static_assert(__is_same(typename _Src::value_type, char),
+                          "a locale converts char [fs.path.construct]/5");
+        else
+            static_assert(
+                __is_same(typename iterator_traits<decay_t<_Src>>::value_type,
+                          char),
+                "a locale converts char [fs.path.construct]/5");
+        __recode(__l);
+    }
+    template <class _It, __if_chars<_It> = 0>
+    path(_It __i, _It __end, const locale &__l, format = auto_format)
+        : path(__i, __end)
+    {
+        static_assert(
+            __is_same(__remove_cv(typename iterator_traits<_It>::value_type),
+                      char),
+            "a locale converts char [fs.path.construct]/5");
+        __recode(__l);
+    }
+    ~path() = default;
+
+    // [fs.path.assign]
+    path &operator=(const path &) = default;
+    path &operator=(path &&__p) noexcept
+    {
+        __s = static_cast<string_type &&>(__p.__s);
+        return *this;
+    }
+    path &operator=(string_type &&__x) noexcept
+    {
+        __s = static_cast<string_type &&>(__x);
+        return *this;
+    }
+    path &assign(string_type &&__x) noexcept
+    {
+        __s = static_cast<string_type &&>(__x);
+        return *this;
+    }
+    template <class _Src, __if_source<_Src> = 0>
+    path &operator=(const _Src &__x)
+    {
+        return assign(__x);
+    }
+    template <class _Src, __if_source<_Src> = 0> path &assign(const _Src &__x)
+    {
+        // (only characters of our own type can be those of this path)
+        if constexpr (__is_convertible(const _Src &, __view)) {
+            const __view __v = __x;
+            __s.assign(__v.data(), __v.size());
+        } else if constexpr (__is_text<_Src> || !__is_class(_Src)) {
+            __s.clear();
+            __add_source(__x);
+        } else {
+            *this = path(__x);
+        }
+        return *this;
+    }
+    template <class _It, __if_chars<_It> = 0> path &assign(_It __i, _It __end)
+    {
+        if constexpr (__is_pointer(_It))
+            return assign(
+                basic_string_view<__remove_cv(__remove_pointer(_It))>(
+                    __i, static_cast<size_t>(__end - __i)));
+        else
+            return *this = path(__i, __end);
+    }
+
+    // [fs.path.append]
+    path &operator/=(const path &__p)
+    {
+        return __join(__p.__s);
+    }
+    template <class _Src, __if_source<_Src> = 0>
+    path &operator/=(const _Src &__x)
+    {
+        if constexpr (__is_convertible(const _Src &, __view))
+            return __join(__x);
+        else
+            return __join(path(__x).__s);
+    }
+    template <class _Src, __if_source<_Src> = 0> path &append(const _Src &__x)
+    {
+        return *this /= __x;
+    }
+    template <class _It, __if_chars<_It> = 0> path &append(_It __i, _It __end)
+    {
+        return __join(path(__i, __end).__s);
+    }
+
+    // [fs.path.concat]
+    path &operator+=(const path &__x)
+    {
+        __s += __x.__s;
+        return *this;
+    }
+    path &operator+=(const string_type &__x)
+    {
+        __s += __x;
+        return *this;
+    }
+    path &operator+=(__view __x)
+    {
+        __s.append(__x.data(), __x.size());
+        return *this;
+    }
+    path &operator+=(const char *__x)
+    {
+        __s += __x;
+        return *this;
+    }
+    path &operator+=(char __x)
+    {
+        __s += __x;
+        return *this;
+    }
+    template <class _Src, __if_source<_Src> = 0>
+    path &operator+=(const _Src &__x)
+    {
+        __add_source(__x);
+        return *this;
+    }
+    template <class _Ch, enable_if_t<__is_path_char<_Ch>, int> = 0>
+    path &operator+=(_Ch __x)
+    {
+        __add(&__x, 1);
+        return *this;
+    }
+    template <class _Src, __if_source<_Src> = 0> path &concat(const _Src &__x)
+    {
+        __add_source(__x);
+        return *this;
+    }
+    template <class _It, __if_chars<_It> = 0> path &concat(_It __i, _It __end)
+    {
+        __add_range(__i, __end);
+        return *this;
+    }
+
+    // [fs.path.modifiers]
+    void clear() noexcept
+    {
+        __s.clear();
+    }
+    path &make_preferred()
+    {
+        return *this;
+    }
+    path &remove_filename();
+    path &replace_filename(const path &);
+    path &replace_extension(const path & = path());
+    void swap(path &__p) noexcept
+    {
+        __s.swap(__p.__s);
+    }
+
+    // [fs.path.nonmember]
+    friend bool operator==(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) == 0;
+    }
+#if __cplusplus >= 202002L
+    friend strong_ordering operator<=>(const path &__x,
+                                       const path &__y) noexcept
+    {
+        return __x.compare(__y) <=> 0;
+    }
+#else
+    friend bool operator!=(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) != 0;
+    }
+    friend bool operator<(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) < 0;
+    }
+    friend bool operator>(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) > 0;
+    }
+    friend bool operator<=(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) <= 0;
+    }
+    friend bool operator>=(const path &__x, const path &__y) noexcept
+    {
+        return __x.compare(__y) >= 0;
+    }
+#endif
+    friend path operator/(const path &__x, const path &__y)
+    {
+        path __r(__x);
+        __r.__join(__y.__s);
+        return __r;
+    }
+
+    // [fs.path.native.obs], [fs.path.generic.obs]: one format serves as both
+    const string_type &native() const noexcept
+    {
+        return __s;
+    }
+    const char *c_str() const noexcept
+    {
+        return __s.c_str();
+    }
+    operator string_type() const
+    {
+        return __s;
+    }
+    template <class _Ch, class _Tr = char_traits<_Ch>,
+              class _Al = allocator<_Ch>>
+    basic_string<_Ch, _Tr, _Al> string(const _Al &__a = _Al()) const
+    {
+        if constexpr (__is_same(_Ch, char)) {
+            return basic_string<_Ch, _Tr, _Al>(__s.data(), __s.size(), __a);
+        } else {
+            basic_string<_Ch, _Tr, _Al> __r(__a);
+            __r.resize(__write(static_cast<_Ch *>(nullptr)));
+            __write(__r.data());
+            return __r;
+        }
+    }
+    template <class _Ch, class _Tr = char_traits<_Ch>,
+              class _Al = allocator<_Ch>>
+    basic_string<_Ch, _Tr, _Al> generic_string(const _Al &__a = _Al()) const
+    {
+        return string<_Ch, _Tr, _Al>(__a);
+    }
+    string_type string() const
+    {
+        return __s;
+    }
+    string_type generic_string() const
+    {
+        return __s;
+    }
+#define _VXX_STRING(__name, _Ch)                                               \
+    basic_string<_Ch> __name() const                                           \
+    {                                                                          \
+        return string<_Ch>();                                                  \
+    }                                                                          \
+    basic_string<_Ch> generic_##__name() const                                 \
+    {                                                                          \
+        return string<_Ch>();                                                  \
+    }
+    _VXX_STRING(wstring, wchar_t)
+#ifdef __cpp_char8_t
+    _VXX_STRING(u8string, char8_t)
+#else
+    _VXX_STRING(u8string, char)
+#endif
+    _VXX_STRING(u16string, char16_t)
+    _VXX_STRING(u32string, char32_t)
+#undef _VXX_STRING
+
+    // [fs.path.compare]
+    int compare(const path &__p) const noexcept
+    {
+        return compare(__view(__p.__s));
+    }
+    int compare(const string_type &__x) const noexcept
+    {
+        return compare(__view(__x));
+    }
+    int compare(__view) const noexcept;
+    int compare(const char *__x) const noexcept
+    {
+        return compare(__view(__x));
+    }
+
+    // [fs.path.decompose]
+    path root_name() const
+    {
+        return path();
+    }
+    path root_directory() const
+    {
+        return path(__view(__s.data(), has_root_directory()), nullptr);
+    }
+    path root_path() const
+    {
+        return root_directory();
+    }
+    path relative_path() const;
+    path parent_path() const;
+    path filename() const
+    {
+        return path(__last(), nullptr);
+    }
+    path stem() const;
+    path extension() const;
+
+    // [fs.path.query]
+    [[nodiscard]] bool empty() const noexcept
+    {
+        return __s.empty();
+    }
+    bool has_root_name() const noexcept
+    {
+        return false;
+    }
+    bool has_root_directory() const noexcept
+    {
+        return *__s.c_str() == '/';
+    }
+    bool has_root_path() const noexcept
+    {
+        return has_root_directory();
+    }
+    bool has_relative_path() const noexcept;
+    bool has_parent_path() const noexcept;
+    bool has_filename() const noexcept
+    {
+        return !__s.empty() && __s.back() != '/';
+    }
+    bool has_stem() const noexcept
+    {
+        return has_filename();
+    }
+    bool has_extension() const noexcept;
+    bool is_absolute() const noexcept
+    {
+        return has_root_directory();
+    }
+    bool is_relative() const noexcept
+    {
+        return !has_root_directory();
+    }
+
+    // [fs.path.gen]
+    path lexically_normal() const;
+    path lexically_relative(const path &) const;
+    path lexically_proximate(const path &) const;
+
+    // [fs.path.itr]
+    class iterator;
+    using const_iterator = iterator;
+    iterator begin() const;
+    iterator end() const;
+
+    // [fs.path.io]
+    template <class _Ch, class _Tr>
+    friend basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                               const path &__p)
+    {
+        return __o << __v1::quoted(__p.string<_Ch, _Tr>());
+    }
+    template <class _Ch, class _Tr>
+    friend basic_istream<_Ch, _Tr> &operator>>(basic_istream<_Ch, _Tr> &__i,
+                                               path &__p)
+    {
+        basic_string<_Ch, _Tr> __t;
+        __i >> __v1::quoted(__t);
+        __p = __t;
+        return __i;
+    }
+};
+
+class path::iterator
+{
+    const path *__of = nullptr;
+    size_t __at = 0; // where the element is; behind all the characters: the end
+    path __e;
+    friend class path;
+    iterator(const path *, size_t);
+    void __read();
+
+  public:
+    using iterator_category = bidirectional_iterator_tag;
+    using value_type = path;
+    using difference_type = ptrdiff_t;
+    using pointer = const path *;
+    using reference = const path &;
+
+    iterator() noexcept
+    {
+    }
+    const path &operator*() const noexcept
+    {
+        return __e;
+    }
+    const path *operator->() const noexcept
+    {
+        return &__e;
+    }
+    iterator &operator++();
+    iterator operator++(int)
+    {
+        iterator __old(*this);
+        ++*this;
+        return __old;
+    }
+    iterator &operator--();
+    iterator operator--(int)
+    {
+        iterator __old(*this);
+        --*this;
+        return __old;
+    }
+    friend bool operator==(const iterator &__x, const iterator &__y) noexcept
+    {
+        return __x.__of == __y.__of && __x.__at == __y.__at;
+    }
+#if __cplusplus < 202002L
+    friend bool operator!=(const iterator &__x, const iterator &__y) noexcept
+    {
+        return !(__x == __y);
+    }
+#endif
+};
+
+inline void swap(path &__x, path &__y) noexcept
+{
+    __x.swap(__y);
+}
+size_t hash_value(const path &) noexcept;
+
+// [depr.fs.path.factory]
+template <class _Src, __if_source<_Src> = 0>
+#if __cplusplus >= 202002L
+[[deprecated]]
+#endif
+path u8path(const _Src &__x)
+{
+    return path(__x);
+}
+template <class _It, __if_chars<_It> = 0>
+#if __cplusplus >= 202002L
+[[deprecated]]
+#endif
+path u8path(_It __i, _It __end)
+{
+    return path(__i, __end);
+}
+
+// [fs.class.filesystem.error]
+class filesystem_error : public system_error
+{
+    struct __details; // (shared by the copies, which are not to throw)
+    __details *__d;
+
+  public:
+    filesystem_error(const string &, error_code);
+    filesystem_error(const string &, const path &, error_code);
+    filesystem_error(const string &, const path &, const path &, error_code);
+    filesystem_error(const filesystem_error &) noexcept;
+    filesystem_error &operator=(const filesystem_error &) noexcept;
+    ~filesystem_error() noexcept override;
+    const path &path1() const noexcept;
+    const path &path2() const noexcept;
+    const char *what() const noexcept override;
+};
+
+// [fs.enum]
+enum class file_type : signed char {
+    none,
+    not_found,
+    regular,
+    directory,
+    symlink,
+    block,
+    character,
+    fifo,
+    socket,
+    unknown
+};
+enum class perms : unsigned {
+    none = 0,
+    owner_read = 0400,
+    owner_write = 0200,
+    owner_exec = 0100,
+    owner_all = 0700,
+    group_read = 040,
+    group_write = 020,
+    group_exec = 010,
+    group_all = 070,
+    others_read = 04,
+    others_write = 02,
+    others_exec = 01,
+    others_all = 07,
+    all = 0777,
+    set_uid = 04000,
+    set_gid = 02000,
+    sticky_bit = 01000,
+    mask = 07777,
+    unknown = 0xffff
+};
+enum class perm_options : unsigned char {
+    replace = 1,
+    add = 2,
+    remove = 4,
+    nofollow = 8
+};
+enum class copy_options : unsigned short {
+    none = 0,
+    skip_existing = 1,
+    overwrite_existing = 2,
+    update_existing = 4,
+    recursive = 8,
+    copy_symlinks = 16,
+    skip_symlinks = 32,
+    directories_only = 64,
+    create_symlinks = 128,
+    create_hard_links = 256,
+    __nested = 512 // ("in-recursive-copy" of [fs.op.copy]/4)
+};
+enum class directory_options : unsigned char {
+    none = 0,
+    follow_directory_symlink = 1,
+    skip_permission_denied = 2
+};
+// [bitmask.types]
+#define _VXX_BITMASK(_Tp)                                                      \
+    constexpr _Tp operator&(_Tp __x, _Tp __y) noexcept                         \
+    {                                                                          \
+        return static_cast<_Tp>(static_cast<unsigned>(__x) &                   \
+                                static_cast<unsigned>(__y));                   \
+    }                                                                          \
+    constexpr _Tp operator|(_Tp __x, _Tp __y) noexcept                         \
+    {                                                                          \
+        return static_cast<_Tp>(static_cast<unsigned>(__x) |                   \
+                                static_cast<unsigned>(__y));                   \
+    }                                                                          \
+    constexpr _Tp operator^(_Tp __x, _Tp __y) noexcept                         \
+    {                                                                          \
+        return static_cast<_Tp>(static_cast<unsigned>(__x) ^                   \
+                                static_cast<unsigned>(__y));                   \
+    }                                                                          \
+    constexpr _Tp operator~(_Tp __x) noexcept                                  \
+    {                                                                          \
+        return static_cast<_Tp>(~static_cast<unsigned>(__x));                  \
+    }                                                                          \
+    constexpr _Tp &operator&=(_Tp &__x, _Tp __y) noexcept                      \
+    {                                                                          \
+        return __x = __x & __y;                                                \
+    }                                                                          \
+    constexpr _Tp &operator|=(_Tp &__x, _Tp __y) noexcept                      \
+    {                                                                          \
+        return __x = __x | __y;                                                \
+    }                                                                          \
+    constexpr _Tp &operator^=(_Tp &__x, _Tp __y) noexcept                      \
+    {                                                                          \
+        return __x = __x ^ __y;                                                \
+    }
+_VXX_BITMASK(perms)
+_VXX_BITMASK(perm_options)
+_VXX_BITMASK(copy_options)
+_VXX_BITMASK(directory_options)
+#undef _VXX_BITMASK
+
+// [fs.class.file.status]
+class file_status
+{
+    perms __p;
+    file_type __t;
+
+  public:
+    file_status() noexcept : file_status(file_type::none)
+    {
+    }
+    explicit file_status(file_type __x, perms __y = perms::unknown) noexcept
+        : __p(__y), __t(__x)
+    {
+    }
+    file_type type() const noexcept
+    {
+        return __t;
+    }
+    perms permissions() const noexcept
+    {
+        return __p;
+    }
+    void type(file_type __x) noexcept
+    {
+        __t = __x;
+    }
+    void permissions(perms __x) noexcept
+    {
+        __p = __x;
+    }
+#if __cplusplus >= 202002L
+    friend bool operator==(const file_status &__x,
+                           const file_status &__y) noexcept
+    {
+        return __x.__t == __y.__t && __x.__p == __y.__p;
+    }
+#endif
+};
+
+struct space_info {
+    unsigned long capacity;
+    unsigned long free;
+    unsigned long available;
+#if __cplusplus >= 202002L
+    friend bool operator==(const space_info &, const space_info &) = default;
+#endif
+};
+using file_time_type = chrono::time_point<chrono::__file_clock>;
+
+// [fs.op.funcs]
+path absolute(const path &);
+path absolute(const path &, error_code &);
+path canonical(const path &);
+path canonical(const path &, error_code &);
+path weakly_canonical(const path &);
+path weakly_canonical(const path &, error_code &);
+path current_path();
+path current_path(error_code &);
+void current_path(const path &);
+void current_path(const path &, error_code &) noexcept;
+path temp_directory_path();
+path temp_directory_path(error_code &);
+path read_symlink(const path &);
+path read_symlink(const path &, error_code &);
+path relative(const path &, error_code &);
+path relative(const path &, const path & = filesystem::current_path());
+path relative(const path &, const path &, error_code &);
+path proximate(const path &, error_code &);
+path proximate(const path &, const path & = filesystem::current_path());
+path proximate(const path &, const path &, error_code &);
+
+void copy(const path &, const path &, copy_options = copy_options::none);
+void copy(const path &, const path &, copy_options, error_code &);
+inline void copy(const path &__from, const path &__to, error_code &__e)
+{
+    filesystem::copy(__from, __to, copy_options::none, __e);
+}
+bool copy_file(const path &, const path &, copy_options = copy_options::none);
+bool copy_file(const path &, const path &, copy_options, error_code &);
+inline bool copy_file(const path &__from, const path &__to, error_code &__e)
+{
+    return filesystem::copy_file(__from, __to, copy_options::none, __e);
+}
+void copy_symlink(const path &, const path &);
+void copy_symlink(const path &, const path &, error_code &) noexcept;
+bool create_directories(const path &);
+bool create_directories(const path &, error_code &);
+bool create_directory(const path &);
+bool create_directory(const path &, error_code &) noexcept;
+bool create_directory(const path &, const path &);
+bool create_directory(const path &, const path &, error_code &) noexcept;
+void create_directory_symlink(const path &, const path &);
+void create_directory_symlink(const path &, const path &,
+                              error_code &) noexcept;
+void create_hard_link(const path &, const path &);
+void create_hard_link(const path &, const path &, error_code &) noexcept;
+void create_symlink(const path &, const path &);
+void create_symlink(const path &, const path &, error_code &) noexcept;
+bool equivalent(const path &, const path &);
+bool equivalent(const path &, const path &, error_code &) noexcept;
+unsigned long file_size(const path &);
+unsigned long file_size(const path &, error_code &) noexcept;
+unsigned long hard_link_count(const path &);
+unsigned long hard_link_count(const path &, error_code &) noexcept;
+bool is_empty(const path &);
+bool is_empty(const path &, error_code &);
+file_time_type last_write_time(const path &);
+file_time_type last_write_time(const path &, error_code &) noexcept;
+void last_write_time(const path &, file_time_type);
+void last_write_time(const path &, file_time_type, error_code &) noexcept;
+void permissions(const path &, perms, perm_options = perm_options::replace);
+void permissions(const path &, perms, perm_options, error_code &);
+inline void permissions(const path &__p, perms __m, error_code &__e) noexcept
+{
+    filesystem::permissions(__p, __m, perm_options::replace, __e);
+}
+bool remove(const path &);
+bool remove(const path &, error_code &) noexcept;
+unsigned long remove_all(const path &);
+unsigned long remove_all(const path &, error_code &);
+void rename(const path &, const path &);
+void rename(const path &, const path &, error_code &) noexcept;
+void resize_file(const path &, unsigned long);
+void resize_file(const path &, unsigned long, error_code &) noexcept;
+space_info space(const path &);
+space_info space(const path &, error_code &) noexcept;
+file_status status(const path &);
+file_status status(const path &, error_code &) noexcept;
+file_status symlink_status(const path &);
+file_status symlink_status(const path &, error_code &) noexcept;
+
+inline bool status_known(file_status __s) noexcept
+{
+    return __s.type() != file_type::none;
+}
+inline bool exists(file_status __s) noexcept
+{
+    return __s.type() > file_type::not_found;
+}
+inline bool exists(const path &__p)
+{
+    return filesystem::exists(filesystem::status(__p));
+}
+bool exists(const path &, error_code &) noexcept;
+inline bool is_other(file_status __s) noexcept
+{
+    return __s.type() > file_type::symlink;
+}
+#define _VXX_IS(__name, __type)                                                \
+    inline bool __name(file_status __s) noexcept                               \
+    {                                                                          \
+        return __s.type() == file_type::__type;                                \
+    }
+_VXX_IS(is_block_file, block)
+_VXX_IS(is_character_file, character)
+_VXX_IS(is_directory, directory)
+_VXX_IS(is_fifo, fifo)
+_VXX_IS(is_regular_file, regular)
+_VXX_IS(is_socket, socket)
+_VXX_IS(is_symlink, symlink)
+#undef _VXX_IS
+#define _VXX_IS(__name, __status)                                              \
+    inline bool __name(const path &__p)                                        \
+    {                                                                          \
+        return filesystem::__name(filesystem::__status(__p));                  \
+    }                                                                          \
+    inline bool __name(const path &__p, error_code &__e) noexcept              \
+    {                                                                          \
+        return filesystem::__name(filesystem::__status(__p, __e));             \
+    }
+_VXX_IS(is_block_file, status)
+_VXX_IS(is_character_file, status)
+_VXX_IS(is_directory, status)
+_VXX_IS(is_fifo, status)
+_VXX_IS(is_other, status)
+_VXX_IS(is_regular_file, status)
+_VXX_IS(is_socket, status)
+_VXX_IS(is_symlink, symlink_status)
+#undef _VXX_IS
+
+// [fs.class.directory.entry].  What is cached is the type, which a directory gives with the name; the rest would
+// take a call for each file, which the program may not need
+class directory_entry
+{
+    filesystem::path __p;
+    file_type __t = file_type::none; // of the link itself, if it is one
+    friend struct __walk;
+    file_status __type() const;
+    file_status __type(error_code &) const noexcept;
+
+  public:
+    directory_entry() noexcept
+    {
+    }
+    // (no throw for a file that cannot be asked about, as in libc++: each question about it throws)
+    explicit directory_entry(const filesystem::path &__x) : __p(__x)
+    {
+        error_code __e;
+        refresh(__e);
+    }
+    directory_entry(const filesystem::path &__x, error_code &__e) : __p(__x)
+    {
+        refresh(__e);
+    }
+
+    void assign(const filesystem::path &__x)
+    {
+        __p = __x;
+        refresh();
+    }
+    void assign(const filesystem::path &__x, error_code &__e)
+    {
+        __p = __x;
+        refresh(__e);
+    }
+    void replace_filename(const filesystem::path &__x)
+    {
+        __p.replace_filename(__x);
+        refresh();
+    }
+    void replace_filename(const filesystem::path &__x, error_code &__e)
+    {
+        __p.replace_filename(__x);
+        refresh(__e);
+    }
+    void refresh();
+    void refresh(error_code &) noexcept;
+
+    const filesystem::path &path() const noexcept
+    {
+        return __p;
+    }
+    operator const filesystem::path &() const noexcept
+    {
+        return __p;
+    }
+#define _VXX_IS(__name)                                                        \
+    bool __name() const                                                        \
+    {                                                                          \
+        return filesystem::__name(__type());                                   \
+    }                                                                          \
+    bool __name(error_code &__e) const noexcept                                \
+    {                                                                          \
+        return filesystem::__name(__type(__e));                                \
+    }
+    _VXX_IS(exists)
+    _VXX_IS(is_block_file)
+    _VXX_IS(is_character_file)
+    _VXX_IS(is_directory)
+    _VXX_IS(is_fifo)
+    _VXX_IS(is_other)
+    _VXX_IS(is_regular_file)
+    _VXX_IS(is_socket)
+#undef _VXX_IS
+    bool is_symlink() const;
+    bool is_symlink(error_code &) const noexcept;
+#define _VXX_ASK(_Result, __name)                                              \
+    _Result __name() const                                                     \
+    {                                                                          \
+        return filesystem::__name(__p);                                        \
+    }                                                                          \
+    _Result __name(error_code &__e) const noexcept                             \
+    {                                                                          \
+        return filesystem::__name(__p, __e);                                   \
+    }
+    _VXX_ASK(unsigned long, file_size)
+    _VXX_ASK(unsigned long, hard_link_count)
+    _VXX_ASK(file_time_type, last_write_time)
+    _VXX_ASK(file_status, status)
+    _VXX_ASK(file_status, symlink_status)
+#undef _VXX_ASK
+
+    bool operator==(const directory_entry &__x) const noexcept
+    {
+        return __p == __x.__p;
+    }
+#if __cplusplus >= 202002L
+    strong_ordering operator<=>(const directory_entry &__x) const noexcept
+    {
+        return __p <=> __x.__p;
+    }
+#else
+    bool operator!=(const directory_entry &__x) const noexcept
+    {
+        return __p != __x.__p;
+    }
+    bool operator<(const directory_entry &__x) const noexcept
+    {
+        return __p < __x.__p;
+    }
+    bool operator>(const directory_entry &__x) const noexcept
+    {
+        return __p > __x.__p;
+    }
+    bool operator<=(const directory_entry &__x) const noexcept
+    {
+        return __p <= __x.__p;
+    }
+    bool operator>=(const directory_entry &__x) const noexcept
+    {
+        return __p >= __x.__p;
+    }
+#endif
+    // (LWG 3171)
+    template <class _Ch, class _Tr>
+    friend basic_ostream<_Ch, _Tr> &operator<<(basic_ostream<_Ch, _Tr> &__o,
+                                               const directory_entry &__x)
+    {
+        return __o << __x.__p;
+    }
+};
+
+// where an iterator of directories is, and all its copies with it
+struct __walk {
+    directory_entry __e;
+    int __held = 1;
+    int __depth = 0;
+    directory_options __o;
+
+    explicit __walk(directory_options __x) noexcept : __o(__x)
+    {
+    }
+    static void __drop(__walk *) noexcept;
+    static __walk *__open(const path &, directory_options, error_code *);
+
+  protected:
+    static void __set(directory_entry &, file_type) noexcept;
+    static string &__characters(directory_entry &) noexcept;
+    static file_type __type(const directory_entry &) noexcept;
+};
+class __walker
+{
+  protected:
+    __walk *__w = nullptr; // null: the end
+    bool __pending = true; // goes into the directory next; each copy has its own
+
+    __walker() noexcept
+    {
+    }
+    __walker(const path &__p, directory_options __o, error_code *__e)
+        : __w(__walk::__open(__p, __o, __e))
+    {
+    }
+    __walker(const __walker &__x) noexcept
+        : __w(__x.__w), __pending(__x.__pending)
+    {
+        if (__w)
+            __atomic_fetch_add(&__w->__held, 1, __ATOMIC_RELAXED);
+    }
+    __walker(__walker &&__x) noexcept : __w(__x.__w), __pending(__x.__pending)
+    {
+        __x.__w = nullptr;
+    }
+    __walker &operator=(const __walker &) = delete;
+    void __swap(__walker &__x) noexcept
+    {
+        __walk *__old = __w;
+        __w = __x.__w;
+        __x.__w = __old;
+        const bool __p = __pending;
+        __pending = __x.__pending;
+        __x.__pending = __p;
+    }
+    ~__walker()
+    {
+        if (__w)
+            __walk::__drop(__w);
+    }
+    // to the next entry, out of a directory and, if asked for, into one
+    void __next(bool __deep, bool __out, error_code *);
+
+  public:
+    using iterator_category = input_iterator_tag;
+    using value_type = directory_entry;
+    using difference_type = ptrdiff_t;
+    using pointer = const directory_entry *;
+    using reference = const directory_entry &;
+
+    const directory_entry &operator*() const noexcept
+    {
+        return __w->__e;
+    }
+    const directory_entry *operator->() const noexcept
+    {
+        return &__w->__e;
+    }
+};
+// what it++ gives [input.iterators]
+class __old_entry
+{
+    directory_entry __e;
+
+  public:
+    explicit __old_entry(const directory_entry &__x) : __e(__x)
+    {
+    }
+    directory_entry operator*() const
+    {
+        return __e;
+    }
+};
+
+// [fs.class.directory.iterator], [fs.class.rec.dir.itr]
+#if __cplusplus >= 202002L
+// (LWG 3719)
+#define _VXX_COMPARISON(_Tp) \
+    friend bool operator==(const _Tp &__x, default_sentinel_t) noexcept \
+    { \
+        return !__x.__w; \
+    }
+#else
+#define _VXX_COMPARISON(_Tp)                                                      \
+    friend bool operator!=(const _Tp &__x, const _Tp &__y) noexcept            \
+    {                                                                          \
+        return __x.__w != __y.__w;                                             \
+    }
+#endif
+#define _VXX_WALKER(_Tp, __deep)                                               \
+    _Tp() noexcept                                                             \
+    {                                                                          \
+    }                                                                          \
+    explicit _Tp(const path &__p)                                              \
+        : __walker(__p, directory_options::none, nullptr)                      \
+    {                                                                          \
+    }                                                                          \
+    _Tp(const path &__p, directory_options __o) : __walker(__p, __o, nullptr)  \
+    {                                                                          \
+    }                                                                          \
+    _Tp(const path &__p, error_code &__e)                                      \
+        : __walker(__p, directory_options::none, &__e)                         \
+    {                                                                          \
+    }                                                                          \
+    _Tp(const path &__p, directory_options __o, error_code &__e)               \
+        : __walker(__p, __o, &__e)                                             \
+    {                                                                          \
+    }                                                                          \
+    _Tp(const _Tp &) = default;                                                \
+    _Tp(_Tp &&) noexcept = default;                                            \
+    _Tp &operator=(const _Tp &__x) noexcept                                    \
+    {                                                                          \
+        _Tp __t(__x); \
+        __t.__swap(*this); \
+        return *this;                                                          \
+    }                                                                          \
+    _Tp &operator=(_Tp &&__x) noexcept                                         \
+    {                                                                          \
+        _Tp __t(static_cast<_Tp &&>(__x)); \
+        __t.__swap(*this); \
+        return *this;                                                          \
+    }                                                                          \
+    _Tp &operator++()                                                          \
+    {                                                                          \
+        __next(__deep, false, nullptr);                                        \
+        return *this;                                                          \
+    }                                                                          \
+    __old_entry operator++(int)                                                \
+    {                                                                          \
+        __old_entry __old(**this);                                             \
+        ++*this;                                                               \
+        return __old;                                                          \
+    }                                                                          \
+    _Tp &increment(error_code &__e)                                            \
+    {                                                                          \
+        __next(__deep, false, &__e);                                           \
+        return *this;                                                          \
+    }                                                                          \
+    friend bool operator==(const _Tp &__x, const _Tp &__y) noexcept            \
+    {                                                                          \
+        return __x.__w == __y.__w;                                             \
+    }                                                                          \
+    _VXX_COMPARISON(_Tp)
+
+class directory_iterator : public __walker
+{
+  public:
+    _VXX_WALKER(directory_iterator, false)
+};
+class recursive_directory_iterator : public __walker
+{
+  public:
+    _VXX_WALKER(recursive_directory_iterator, true)
+    directory_options options() const
+    {
+        return __w->__o;
+    }
+    int depth() const
+    {
+        return __w->__depth;
+    }
+    bool recursion_pending() const
+    {
+        return __pending;
+    }
+    void disable_recursion_pending()
+    {
+        __pending = false;
+    }
+    void pop()
+    {
+        __next(true, true, nullptr);
+    }
+    void pop(error_code &__e)
+    {
+        __next(true, true, &__e);
+    }
+};
+#undef _VXX_WALKER
+#undef _VXX_COMPARISON
+
+// [fs.dir.itr.nonmembers], [fs.rec.dir.itr.nonmembers]
+inline directory_iterator begin(directory_iterator __i) noexcept
+{
+    return __i;
+}
+inline directory_iterator end(const directory_iterator &) noexcept
+{
+    return directory_iterator();
+}
+inline recursive_directory_iterator
+begin(recursive_directory_iterator __i) noexcept
+{
+    return __i;
+}
+inline recursive_directory_iterator
+end(const recursive_directory_iterator &) noexcept
+{
+    return recursive_directory_iterator();
+}
+
+} // namespace filesystem
+
+// [fs.path.hash]
+template <> struct hash<filesystem::path> {
+    size_t operator()(const filesystem::path &__p) const noexcept
+    {
+        return filesystem::hash_value(__p);
+    }
+};
+#if __cplusplus >= 202002L
+template <>
+inline constexpr bool
+    ranges::enable_borrowed_range<filesystem::directory_iterator> = true;
+template <>
+inline constexpr bool
+    ranges::enable_borrowed_range<filesystem::recursive_directory_iterator> =
+        true;
+template <>
+inline constexpr bool ranges::enable_view<filesystem::directory_iterator> =
+    true;
+template <>
+inline constexpr bool
+    ranges::enable_view<filesystem::recursive_directory_iterator> = true;
+#endif
+
+} // namespace __v1
+} // namespace std

@@ -32,7 +32,8 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/ordered.h`, `<algorithm>`, `<numeric>` | `<algorithm>` (`ordered.h`: what takes a comparison) and `<numeric>` |
 | `<string_view>`, `<string>` | the headers of their names, and `hash` |
 | `<atomic>`, `__v/chrono.h`, `<system_error>` | the headers of their names, and `<ratio>` |
-| `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
+| `<iosfwd>`, `<streambuf>`, `<ios>`, `<ostream>`, `<istream>`, `<iostream>`, `<sstream>`, `<fstream>`, `<iomanip>`, `__v/quoted.h` | the streams: declared here, defined for `char` and `wchar_t` in `libv++.a` |
+| `<filesystem>` | the header of its name, for POSIX: a path is its characters alone, and only what takes a source of another type is a template |
 | `__v/locale.h`, `<locale>`, `__v/facets.h` | the locale; the facets that the streams use; those of numbers, times, money and messages, which the streams call only where a program has its own |
 | `<version>` | what the library has, as macros; every header has them by way of `__v/traits.h` |
 | `<cmath>`, `<math.h>`, `<cstdlib>`, `<stdlib.h>`, `__v/abs.h`, `<cstring>`, ... | C's headers; `<math.h>` is our own, since libc's is slow to read |
