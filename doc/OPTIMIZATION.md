@@ -114,6 +114,9 @@ Most passes start here ("The passes" below).  Besides them:
   asm's `i` operand ask of a parameter is answered behind the inliner (the row `constant-questions`), and a call of a
   function declared with `error` is reported where it is left (`late-errors`).
   Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
+  A function of up to 60 instructions that calls itself is copied into itself from `-O2`, three copies deep and up
+  to 300 instructions in all, where those calls are a tenth of its time or more (`virbuild_inline_into_itself`): as
+  GCC, which LLVM does not do.
   Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
@@ -156,6 +159,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there; from `-O1` a copy of up to 64 bytes out of a slot whose bytes are all known is up to eight stores |
+| `slots-around-calls` | `-O1`, not for size | a variable of up to 64 bytes whose address only seldom made calls have, of functions that are seen not to keep it (`kept-addresses.cpp`), is a slot of its own between them, which `promote` makes values: a `std::vector` and the element that is pushed on it |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
 | `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands, and a select a constant decides |
 | `address-sink` | `-O0`, `-O1` only | x86-64: an access's address computed right before it |
@@ -254,7 +258,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `compact` | off | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | `-O1` | see the options below |
 | `demanded-bytes` | `-O1` | an extension or mask that changes only bytes nobody reads is its operand; x86-64 System V narrow parameters come extended.  Not done: a variable shift's range, bits instead of bytes, `bswap` |
-| `widen-counters` | `-O1` | x86-64: an `int` counter that its loop extends to index with is counted in 64 bits |
+| `widen-counters` | `-O1` | x86-64: an `int` counter that its loop extends to index with is counted in 64 bits, and an inner one that is extended behind its loop |
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |

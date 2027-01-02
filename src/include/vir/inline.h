@@ -67,6 +67,9 @@ struct InlineHost {
     uint32_t caller_always_max = 0;
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds = 0;
+    /* f's calls of itself, where callee gives its body for one: copies in copies to this depth, while f has no more
+       than own_max instructions */
+    uint32_t own_depth = 0, own_max = 0;
     /* null: a copy's instructions are all at the call's location */
     CopyLocations *locations = nullptr;
 };

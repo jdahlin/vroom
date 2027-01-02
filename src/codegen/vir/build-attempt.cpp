@@ -198,6 +198,10 @@ static constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
 static constexpr uint32_t INLINE_CALLER_ALWAYS_MAX = 1000000;
 static constexpr uint32_t INLINE_ROUNDS = 64;
+/* a function's own calls (virbuild_inline_into_itself): the largest that is copied into itself, the copies in
+   copies, and the instructions it may have with them */
+static constexpr uint32_t INLINE_COST_OWN_MAX = 60;
+static constexpr uint32_t INLINE_OWN_DEPTH = 3, INLINE_OWN_MAX = 300;
 
 static bool virbuild_inline_always(void *context, uint32_t s)
 {
@@ -255,6 +259,19 @@ static bool virbuild_inline_speeds_up(const cc::Unit *c, uint32_t s,
            INLINE_SPEEDUP_MIN * (caller_time + callee_time);
 }
 
+/* A small function's calls of itself are copied into it a few levels deep (INLINE_OWN_DEPTH), so that most of the
+   recursion's calls and their saved registers go: as GCC's -finline-functions, and not as LLVM, which has no such
+   copies.  Not while it is measured or made smaller for its callers, whose copies would have all of them */
+static bool virbuild_inline_into_itself(const CodegenContext *e, uint32_t s,
+                                        const vir::CallSite *site)
+{
+    const cc::Unit *c = e->compile_context;
+    return site && !site->cold && e->unit->options->opt >= 2 &&
+           !e->unit->options->for_size && !e->measures_inline_cost &&
+           !e->reduces_functions &&
+           c->prebuilt_functions->inline_cost(s) <= INLINE_COST_OWN_MAX;
+}
+
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
                                                    const vir::CallSite *site)
 {
@@ -262,7 +279,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     cc::Unit *c = e->compile_context;
     uint32_t caller = e->function_state->function_symbol;
 
-    if (s >= codegen_symbol_count(c) || s == caller)
+    if (s >= codegen_symbol_count(c) ||
+        (s == caller && !virbuild_inline_into_itself(e, s, site)))
         return nullptr;
     const vir::Function *g = c->prebuilt_functions->find(s);
     if (!g)
@@ -507,7 +525,9 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
                                 .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
-                                .rounds = INLINE_ROUNDS};
+                                .rounds = INLINE_ROUNDS,
+                                .own_depth = INLINE_OWN_DEPTH,
+                                .own_max = INLINE_OWN_MAX};
         DebugCopy copy(e);
         if (e->unit->debug_inline_trees)
             host.locations = &copy;

@@ -337,6 +337,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)},
+    /* a variable whose address only seldom made calls have, a std::vector and the element that is pushed on it,
+       is a slot of its own between them, which the next row promotes (vir/pass/slots-around-calls.cpp) */
+    {.name = "slots-around-calls",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("slots-around-calls", 18)},
     /* (the rows from here to promote-again keep its answer for simplify-again: what it forwarded of
        C's inlined functions is simplified there) */
     {.name = "promote-simplified",
@@ -1372,6 +1378,21 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
     return !y.attributes->alias;
 }
 
+/* vir::PassContext::called_body: where the inliner may take a copy too */
+static const vir::Function *virbuild_called_body(const void *data, uint32_t ref)
+{
+    auto *c = static_cast<cc::Unit *>(const_cast<void *>(data));
+
+    if (reference_kind(ref) != CodegenReferenceSymbol || !c->prebuilt_functions)
+        return nullptr;
+    const uint32_t s = reference_index(ref);
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    if (y.attributes->alias || codegen_symbol_is_replaceable(c, y) ||
+        codegen_function_is_naked(c, s))
+        return nullptr;
+    return c->prebuilt_functions->find(s);
+}
+
 /* The adapter: a VIR pass's row runs its registry entry on V->f.  A pass cannot fail the function, but
  * a limit reached while it appends is the build's failure (the function is an error), and so
  * is a stale analysis its `keeps` claims (checked with -fvir-passes=verify or =analyses). */
@@ -1413,6 +1434,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
     ctx.symbol_size = virbuild_symbol_size;
     ctx.symbol_data = e->compile_context;
+    ctx.called_body = virbuild_called_body;
     ctx.pointers_wrap = e->unit->options->pointers_wrap;
     ctx.minimum_size = e->unit->options->minimum_size != 0;
     ctx.for_size = e->unit->options->for_size;

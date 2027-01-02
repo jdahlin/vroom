@@ -197,6 +197,7 @@ nav = [
         { "shared-constants" = "manual/passes/shared-constants.md" },
         { "slot-address-loads" = "manual/passes/slot-address-loads.md" },
         { "slot-forwarding" = "manual/passes/slot-forwarding.md" },
+        { "slots-around-calls" = "manual/passes/slots-around-calls.md" },
         { "unread-stores" = "manual/passes/unread-stores.md" },
         { "unused-allocations" = "manual/passes/unused-allocations.md" },
         { "wide-logic" = "manual/passes/wide-logic.md" },
