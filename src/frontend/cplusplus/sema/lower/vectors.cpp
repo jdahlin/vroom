@@ -35,6 +35,7 @@ using codegen::gen::Value;
 using codegen::gen::wide_passing;
 using codegen::gen::WideKind;
 using codegen::gen::WideOperand;
+using codegen::gen::WideOperands;
 
 bool VectorLowering::refuse(Expression e, const char *what)
 {

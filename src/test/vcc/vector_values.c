@@ -82,7 +82,15 @@ int main(void)
     H8 rounded = once_rounded(third, seventh);
     for (int i = 0; i < 3; i++) {
         float a = third[i], b = seventh[i];
-        same("halves", rounded[i] == (_Float16)(a * b + b * a - a), 1);
+#if defined(__x86_64__)
+        const _Float16 want_half = a * b + b * a - a;
+#else
+        /* ([impl.clang]: elsewhere each operation is rounded) */
+        const _Float16 product = a * b;
+        const _Float16 sum = product + product;
+        const _Float16 want_half = sum - third[i];
+#endif
+        same("halves", rounded[i] == want_half, 1);
     }
 
     int n = 2;
