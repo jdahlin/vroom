@@ -71,6 +71,30 @@ The square root, rounded. A negative number gives a NaN.
 v1:f64 = fsqrt 0x1.2p+3    ; gives 0x1.8p+1
 ```
 
+## fround
+
+```text
+RESULT = fround A MODE
+```
+
+Rounds to an integral number, which stays a floating-point number. The mode is one of these:
+
+| Mode | Rounds | Library function |
+| --- | --- | --- |
+| `even` | To the nearest, and to the even one of two that are equally near | `roundeven` |
+| `up` | Toward positive infinity | `ceil` |
+| `down` | Toward negative infinity | `floor` |
+| `zero` | Toward zero | `trunc` |
+| `away` | To the nearest, and away from zero when two are equally near | `round` |
+| `current` | As the processor's rounding mode says | `rint` |
+| `quiet` | The same, without raising the inexact flag | `nearbyint` |
+
+```rust
+v1:f64 = fround 0x1.4p+1 away    ; gives 0x1.8p+1
+```
+
+Only arm64 has it.
+
 ## fmin and fmax
 
 ```text

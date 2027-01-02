@@ -1398,6 +1398,7 @@ bool insn_classify(State *state, uint32_t q)
         case vir::Op::Fneg:
         case vir::Op::Fabs:
         case vir::Op::Fsqrt:
+        case vir::Op::Fround:
             classify_lanewise(state, q, allinv,
                               fp_lanes_allowed(state) &&
                                   in.type == state->fty && info_is_lane(o[0]) &&
@@ -3347,9 +3348,14 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
+    case vir::Op::Fround: {
+        uint16_t mode = 0;
+        if (in.op == vir::Op::Fround)
+            mode = in.flags;
         if (!(a = vector_make(state, in.a)))
             return 0;
-        return insn_append(state, vb, in.op, vt, 0, a, 0, 0);
+        return insn_append(state, vb, in.op, vt, mode, a, 0, 0);
+    }
     case vir::Op::Trunc:
         return lanes_narrow(state, in.a);
     case vir::Op::S2f:

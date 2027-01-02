@@ -504,6 +504,10 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Wasmeffect:
         vir::print_append_format(p, " row %u", fl);
         break;
+    case vir::Op::Fround:
+        if (fl < vir::rounding_mode_names.size())
+            vir::print_append_format(p, " %s", vir::rounding_mode_names[fl]);
+        break;
     case vir::Op::Neon:
         if (fl & vir::VirInsnFlagInto)
             vir::print_append(p, " into");

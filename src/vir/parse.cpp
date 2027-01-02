@@ -1363,6 +1363,19 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             in->flags = static_cast<uint16_t>(row);
             continue;
         }
+        if (in->op == vir::Op::Fround) {
+            bool named = false;
+            for (uint32_t k = 0; k < vir::rounding_mode_names.size(); k++)
+                if (vir::parse_token_is_identifier(
+                        t, vir::rounding_mode_names[k])) {
+                    in->flags = static_cast<uint16_t>(k);
+                    named = true;
+                }
+            if (named) {
+                p->position++;
+                continue;
+            }
+        }
         if (in->op == vir::Op::Neon &&
             vir::parse_token_is_identifier(t, "into")) {
             p->position++;

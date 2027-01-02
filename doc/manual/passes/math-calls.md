@@ -43,7 +43,7 @@ b0:
 
 `sqrt` sets `errno` for a negative argument, so the call stays on a path of its own for that case. With `-fno-math-errno`, only the instruction is left. At `-O0`, `sqrt` is the call alone.
 
-On arm64, `fmin` and `fmax` are one instruction each, [`fmin` or `fmax` with `number`](../vir/instructions/floating-point.md#fmin-and-fmax).
+On arm64, `fmin` and `fmax` are one instruction each, [`fmin` or `fmax` with `number`](../vir/instructions/floating-point.md#fmin-and-fmax). `floor`, `ceil`, `trunc`, `round`, `roundeven`, `rint` and `nearbyint` are one [`fround`](../vir/instructions/floating-point.md#fround) each.
 
 ## When it runs
 

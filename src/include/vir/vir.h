@@ -302,6 +302,8 @@ enum class Op : uint8_t {
         131, /* arm64: the vector instruction c, its word without registers, on a and b (NeonUnary: a) */
     Neoninto =
         132, /* arm64: the vector instruction the flags name on b and c, which changes a (neon_into_word) */
+    Fround =
+        133, /* a rounded to an integral number as the flags say (RoundingMode) */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -316,6 +318,21 @@ constexpr void data_byte_set(uint32_t *list, uint64_t at, uint8_t byte)
 {
     list[1 + at / 4] |= uint32_t{byte} << (at % 4 * 8); /* (it was 0) */
 }
+
+/* `fround`'s flags */
+enum class RoundingMode : uint8_t {
+    Even = 0, /* to the nearest, the even one of two */
+    Up = 1,
+    Down = 2,
+    Zero = 3,
+    Away = 4, /* to the nearest, the one of two that is further from 0 */
+    Current =
+        5, /* in the rounding mode, which says Even unless the program changed it; C's rint */
+    Quiet =
+        6 /* the same, and says to nobody that it was inexact: C's nearbyint */
+};
+inline constexpr std::array<const char *, 7> rounding_mode_names = {
+    "even", "up", "down", "zero", "away", "current", "quiet"};
 
 /* in `neon`'s c, where no such word has a bit: the instruction reads one register */
 inline constexpr uint32_t NeonUnary = 1u << 31;

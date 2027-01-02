@@ -18,6 +18,9 @@
  *     v1:i64 = call @labs(v0)      =>  v2:i64 = sub 0, v0;  v3:i32 = icmp.slt v0, 0
  *                                      v1:i64 = select v3, v2, v0
  *
+ * Where the target rounds floats by an instruction, floor, ceil, trunc, round, roundeven, rint and nearbyint are
+ * `fround` in their mode.
+ *
  * (The C front end makes that itself; the C++ one leaves __builtin_abs and std::abs calls.)
  *
  * The callee is the library's by the compiler's answer (SimplifyHost: a sqrt not defined here, not
@@ -120,6 +123,7 @@ struct Rewriter {
     }
     void square_root(uint32_t call, uint32_t x) const;
     void integer_magnitude(uint32_t call, uint32_t x, vir::Type type) const;
+    void round(uint32_t call, vir::RoundingMode mode) const;
     void rewrite(uint32_t call, Operation operation) const;
 };
 
@@ -160,6 +164,14 @@ void Rewriter::integer_magnitude(uint32_t call, uint32_t x,
     if (type == vir::Type::I32)
         result = insn(vir::Op::Ext, vir::Type::I64, 2, result, 0, 0, call);
     ed->replace(call, result);
+}
+
+void Rewriter::round(uint32_t call, vir::RoundingMode mode) const
+{
+    const vir::Insn in = ed->f->insns[call];
+    const uint32_t x = ed->resolve(ed->f->extra[in.c + 1]);
+    ed->replace(call, insn(vir::Op::Fround, in.type, std::to_underlying(mode),
+                           x, 0, 0, call));
 }
 
 void Rewriter::rewrite(uint32_t call, Operation operation) const
@@ -236,6 +248,17 @@ const vir::MathFunction *called(const vir::Function *f,
     return made;
 }
 
+/* ... that call q is and that rounds, NULL: none, or the target has no instruction for it */
+const vir::RoundingFunction *
+rounding_called(const vir::Function *f, const vir::PassContext *ctx, uint32_t q)
+{
+    const vir::Insn &in = f->insns[q];
+    if (in.op != vir::Op::Call || in.flags & vir::VirInsnFlagCallMusttail ||
+        !vir::target_traits(f).rounds_floats)
+        return nullptr;
+    return vir::rounding_call(f, ctx, in);
+}
+
 } // namespace
 
 const vir::MathFunction *math_function_find(const char *name, size_t length)
@@ -275,7 +298,8 @@ bool math_calls_run(vir::Function *f, vir::PassContext *ctx)
     if (ctx->no_vectors)
         return false;
     uint32_t q = f->constant_count;
-    while (q < f->insn_count && !called(f, ctx, q))
+    while (q < f->insn_count && !called(f, ctx, q) &&
+           !rounding_called(f, ctx, q))
         q++;
     if (q == f->insn_count)
         return false;
@@ -287,13 +311,18 @@ bool math_calls_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block old = f->blocks[b];
         const uint32_t end = old.first + old.insn_count;
         uint32_t i = old.first;
-        while (i < end && !called(f, ctx, i))
+        while (i < end && !called(f, ctx, i) && !rounding_called(f, ctx, i))
             i++;
         if (i == end)
             continue;
         ed.block_restart(b);
         for (i = old.first; i < end; i++) {
             const vir::MathFunction *m = called(f, ctx, i);
+            if (const vir::RoundingFunction *r = rounding_called(f, ctx, i)) {
+                rewriter.round(i, r->mode);
+                ctx->changes++;
+                continue;
+            }
             if (!m) {
                 ed.copy(i);
                 continue;

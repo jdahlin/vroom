@@ -307,6 +307,26 @@ bool integer_to_float_fold(State *state, const vir::Insn &in, uint32_t *r)
 
 /* two float constants: their result (round to nearest, as the instruction; a NaN is left to
    it) */
+/* a constant rounded, by a mode that the program cannot change */
+void float_round_fold(State *state, const vir::Insn &in, uint32_t *r)
+{
+    const auto mode = static_cast<vir::RoundingMode>(in.flags);
+    double x = 0;
+
+    if ((state->f->flags & vir::VirFunctionFlagFenv) &&
+        (mode == vir::RoundingMode::Current ||
+         mode == vir::RoundingMode::Quiet))
+        return;
+    if (!state->is_constant(in.a) || !vir::float_constant(state->f, in.a, &x) ||
+        x != x)
+        return;
+    x = vir::number_round(x, mode);
+    auto bits = std::bit_cast<uint64_t>(x);
+    if (in.type == vir::Type::F32)
+        bits = std::bit_cast<uint32_t>(static_cast<float>(x));
+    *r = constant_float(state, in.type, bits);
+}
+
 void float_arithmetic_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -3039,6 +3059,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             float_compare_fold(state, in, r);
         if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))
             rewritten = float_compare_narrow(state, q);
+        break;
+    case vir::Op::Fround:
+        float_round_fold(state, in, r);
         break;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:

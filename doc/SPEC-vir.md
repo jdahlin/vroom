@@ -640,6 +640,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
 | 131 | `neon` | V | v | v | code | P | arm64: the vector instruction `c`, its word without registers, on `a` and `b` (one of a single operand reads `a`); flag `into`: it changes `a` and reads `b`: 7.5.1f |
 | 132 | `neoninto` | V | v:T | v | v | P | arm64: the vector instruction that the flags name, which changes `a`, on `b` and `c`: 7.5.1f |
+| 133 | `fround` | f32 f64 f32x4 f64x2 | v:T | - | - | P/F | arm64: `a` rounded to an integral number, its sign kept; the flags are the mode (`RoundingMode`): to the nearest `even`, `up`, `down`, to `zero`, to the nearest `away` from zero, in the `current` mode, and that without the inexact flag (`quiet`) |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract

@@ -156,6 +156,16 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                                  d_value,
                              a64_vir_operand_float_register(context, 0), vd);
         return true;
+    case vir::Op::Fround: {
+        static constexpr std::array<uint32_t, 7> words = {
+            0x4e218800, 0x4ea18800, 0x4e219800, 0x4ea19800,
+            0x6e218800, 0x6e219800, 0x6ea19800};
+        if (!vir::type_is_vector(in->type))
+            return false;
+        A64_VIR_VECTOR_WORD2(words[in->flags] | d_value,
+                             a64_vir_operand_float_register(context, 0), vd);
+        return true;
+    }
     case vir::Op::Add:
     case vir::Op::Sub:
     case vir::Op::Mul:

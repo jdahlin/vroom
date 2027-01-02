@@ -62,6 +62,14 @@ enum class LibraryFunction : uint8_t {
     Ceilf,
     Trunc,
     Truncf,
+    Round,
+    Roundf,
+    Roundeven,
+    Roundevenf,
+    Rint,
+    Rintf,
+    Nearbyint,
+    Nearbyintf,
     Pow,
     Powf,
     Powi, /* the run-time library's: a power of an int */
@@ -89,17 +97,17 @@ bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
 /* a function of the C library that rounds a number to an integer (const-calls) */
 struct RoundingFunction {
-    enum class Direction : uint8_t { Down, Up, Zero };
     const char *name;
     vir::LibraryFunction function;
-    Direction direction;
+    vir::RoundingMode mode;
     vir::Type type;
 };
 /* the one named name[0..length), nullptr if none */
 const vir::RoundingFunction *rounding_function_find(const char *name,
                                                     size_t length);
-/* x rounded to an integer in the direction; every float is a double, and so is its result */
-double number_round(double x, vir::RoundingFunction::Direction direction);
+/* x rounded to an integer (Current: to the nearest, as a program starts); every float is a double, and
+   so is its result */
+double number_round(double x, vir::RoundingMode mode);
 /* the function of the C library by that name, None: no pass knows it */
 vir::LibraryFunction library_function_find(const char *name, size_t length);
 /* SimplifyHost::library_symbol: there is none */

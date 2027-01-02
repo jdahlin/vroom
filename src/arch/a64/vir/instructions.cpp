@@ -778,6 +778,19 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                                  static_cast<unsigned>(vd));
         return;
     }
+    case vir::Op::Fround: /* frint and a letter, in the order of RoundingMode */
+    {
+        static constexpr std::array<uint32_t, 7> words = {
+            0x1e244000, 0x1e24c000, 0x1e254000, 0x1e25c000,
+            0x1e264000, 0x1e274000, 0x1e27c000};
+        a64_record_emit_word(e,
+                             words[in->flags] | static_cast<unsigned>(d) << 22 |
+                                 static_cast<unsigned>(
+                                     a64_vir_operand_float_register(context, 0))
+                                     << 5 |
+                                 static_cast<unsigned>(vd));
+        return;
+    }
     case vir::Op::Fext:
         a64_record_emit_word(e,
                              0x1e22c000u |

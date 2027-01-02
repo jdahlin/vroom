@@ -1211,6 +1211,9 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
         return magnitude(a);
     case vir::Op::Fsqrt:
         return square_root(a);
+    case vir::Op::Fround:
+        return static_cast<F>(vir::number_round(
+            static_cast<double>(a), static_cast<vir::RoundingMode>(flags)));
     default: /* fma */
         if (flags & vir::VirInsnFlagNegp)
             a = -a;
@@ -1640,10 +1643,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             if (r->type == vir::Type::F32)
                 values_[id] = {
                     .lo = from_f32(static_cast<float>(vir::number_round(
-                        as_f32(values_[args[0]].lo), r->direction)))};
+                        as_f32(values_[args[0]].lo), r->mode)))};
             else
                 values_[id] = {.lo = from_f64(vir::number_round(
-                                   as_f64(values_[args[0]].lo), r->direction))};
+                                   as_f64(values_[args[0]].lo), r->mode))};
             return true;
         }
     }
@@ -1928,6 +1931,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
+    case vir::Op::Fround:
     case vir::Op::Fma:
         if (vir::type_is_vector(in->type)) {
             if (!vector(in, a, b, c, &r))

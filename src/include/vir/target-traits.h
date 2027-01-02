@@ -46,6 +46,8 @@ struct TargetTraits {
     uint32_t arm_instructions = 2;
     /* C's fmin and fmax are instructions (arm64's fminnm and fmaxnm) */
     bool number_extremes = false;
+    /* a float rounded to an integral number, in any mode, is an instruction */
+    bool rounds_floats = false;
     uint32_t pointer_bytes = 8;
     /* a copy up to this size is its fields, when that lets the object go */
     int64_t split_copy_bytes = 32;
@@ -106,6 +108,7 @@ inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
                                             .selects_floats = true,
                                             .arm_instructions = 4,
                                             .number_extremes = true,
+                                            .rounds_floats = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
                                             .scalars_are_lanes = true,

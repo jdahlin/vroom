@@ -488,6 +488,7 @@ bool clears_above(const vir::Insn &in)
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
+    case vir::Op::Fround:
     case vir::Op::Fma:
     case vir::Op::S2f:
     case vir::Op::U2f:

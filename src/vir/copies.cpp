@@ -54,6 +54,7 @@ bool reads_low_part(const Function *f, const Insn &in)
     case Op::Fneg:
     case Op::Fabs:
     case Op::Fsqrt:
+    case Op::Fround:
     case Op::Fma:
     case Op::Fmin:
     case Op::Fmax:
