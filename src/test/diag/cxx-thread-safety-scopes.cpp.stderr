@@ -55,6 +55,39 @@ cxx-thread-safety-scopes.cpp:36:45: note: mutex acquired here
 cxx-thread-safety-scopes.cpp:37:19: warning: reading variable 'd' requires holding mutex 'm' [-Wthread-safety-analysis]
    37 | bool x() { return d ? true : false; }
       |                   ^
+cxx-thread-safety-scopes.cpp:40:26: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   40 | void twice() { G g(m); G h(m); g.unlock(); d = 1; }
+      |                  -       ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety-scopes.cpp:40:18: note: mutex acquired here
+cxx-thread-safety-scopes.cpp:40:44: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   40 | void twice() { G g(m); G h(m); g.unlock(); d = 1; }
+      |                                            ^
+cxx-thread-safety-scopes.cpp:41:28: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   41 | void again() { m.lock(); G g(m); }
+      |                  -         ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety-scopes.cpp:41:18: note: mutex acquired here
+cxx-thread-safety-scopes.cpp:42:30: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   42 | void inner() { m.lock(); { G g(m); } d = 1; m.unlock(); }
+      |                  -           ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety-scopes.cpp:42:18: note: mutex acquired here
+cxx-thread-safety-scopes.cpp:42:38: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   42 | void inner() { m.lock(); { G g(m); } d = 1; m.unlock(); }
+      |                                      ^
+cxx-thread-safety-scopes.cpp:42:47: warning: releasing mutex 'm' that was not held [-Wthread-safety-analysis]
+   42 | void inner() { m.lock(); { G g(m); } d = 1; m.unlock(); }
+      |                                               ^
+cxx-thread-safety-scopes.cpp:43:28: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   43 | void early() { m.lock(); G g(m); m.unlock(); }
+      |                  -         ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety-scopes.cpp:43:18: note: mutex acquired here
 cxx-thread-safety-scopes.cpp:34:45: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
    34 | template <class T> void t(T &x) { x.lock(); d = sizeof(T); }
       |                                             ^
@@ -64,4 +97,4 @@ cxx-thread-safety-scopes.cpp:34:60: warning: mutex 'x' is still held at the end 
       |                                   |
       |                                   mutex acquired here
 cxx-thread-safety-scopes.cpp:34:35: note: mutex acquired here
-16 warnings generated.
+23 warnings generated.
