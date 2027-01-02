@@ -165,6 +165,10 @@ static bool virbuild_pass_canon(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
 
+    if (context->is_canonical) { /* (once: what runs the row again changed f) */
+        context->is_canonical = false;
+        return true;
+    }
     if (!vir::canon(&context->f, false))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason

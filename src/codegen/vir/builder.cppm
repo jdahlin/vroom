@@ -69,6 +69,7 @@ struct VirbuildContext {
     common::vector<uint8_t> debug_point_done;
     common::vector<uint8_t>
         debug_folded; /* per VIR instruction, of the lowering */
+    bool is_canonical{}; /* f came out of the inliner, or was reduced, in that form: the row has nothing to do */
 };
 
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;

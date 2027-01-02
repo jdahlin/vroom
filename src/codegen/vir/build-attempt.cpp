@@ -445,6 +445,7 @@ static void virbuild_made_begin(CodegenContext *e, uint32_t s,
             l.source_location = SymbolInfo::of(c, s, false).location;
     context->failure_reason = nullptr;
     context->failure_detail[0] = 0;
+    context->is_canonical = false;
 }
 
 /* [ext:gnu_labels_as_values] the labels that the function in the context names, in the order of its dispatch's targets */
@@ -479,6 +480,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
     virbuild_made_begin(e, s, c->prebuilt_functions->unprotected(s));
+    context->is_canonical = c->prebuilt_functions->is_reduced(s);
     if (!debug_function_load(e, s))
         codegen::debug_prebuilt_locals(e, s);
     return true;
@@ -538,6 +540,8 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
             return false;
         }
         *made = inlined;
+        if (inlined)
+            context->is_canonical = true;
         if (inlined && !e->unit->vir_pass_switch.skip.has(
                            virbuild_pass_rows.join_blocks)) {
             /* the chains of blocks inlining leaves are joined before the

@@ -953,13 +953,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
        accepted callee's */
     bool has_personality = f->flags & vir::VirFunctionFlagEh;
     uint32_t personality = f->personality;
-    common::AutoFree frequency =
-        static_cast<uint64_t *>(malloc(f->block_count * sizeof(uint64_t)));
-    if (!frequency)
-        common::out_of_memory();
-    if (!vir::block_frequencies(f, frequency))
-        return 0;
-    const uint64_t caller_time = vir::expected_time(f, frequency);
+    /* (estimated for the first call of a known function: most functions have none) */
+    common::AutoFree<uint64_t> frequency = nullptr;
+    uint64_t caller_time = 0;
     for (uint32_t b = 0; b < f->block_count && count < max; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count && count < max;
@@ -970,6 +966,15 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
                 f->insns[in.a].c)
                 continue;
+            if (!frequency) {
+                frequency = static_cast<uint64_t *>(
+                    malloc(f->block_count * sizeof(uint64_t)));
+                if (!frequency)
+                    common::out_of_memory();
+                if (!vir::block_frequencies(f, frequency))
+                    return 0;
+                caller_time = vir::expected_time(f, frequency);
+            }
             const vir::CallSite asked = {
                 .f = f,
                 .insn = i,

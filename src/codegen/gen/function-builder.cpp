@@ -3227,6 +3227,9 @@ void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
     returns_twice[at] = 0;
     optimized_costs[at] = cost;
     inline_costs[at] = vir::inline_cost(&unit.functions[at]);
+    while (written.size() <= s)
+        written.push_back(0);
+    written[s] |= 16;
 }
 
 bool PrebuiltFunctions::unprotected(uint32_t s) const

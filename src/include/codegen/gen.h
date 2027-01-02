@@ -1120,6 +1120,11 @@ class PrebuiltFunctions
     }
     /* f, s's function reduced, in its place, and its cost */
     void reduced_set(uint32_t s, const vir::Function *f, uint32_t cost);
+    /* s's function is what reduced_set left there */
+    bool is_reduced(uint32_t s) const
+    {
+        return s < written.size() && (written[s] & 16);
+    }
     void optimized_cost_set(uint32_t s, uint32_t cost)
     {
         optimized_costs[by_symbol[s] - 1] = cost;
@@ -1218,7 +1223,7 @@ class PrebuiltFunctions
     bool always_inline; /* always_inline_note */
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
-        written; /* by symbol: 2 no_stack_protector, 4 inline_written_note, 8 stays */
+        written; /* by symbol: 2 no_stack_protector, 4 inline_written_note, 8 stays, 16 is_reduced */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>
