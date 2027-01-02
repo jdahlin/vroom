@@ -309,7 +309,7 @@ Place Lowering::field(const Place &whole, bool is_union, const Tag &record,
             start = f.off / 8;
             bytes = (f.off % 8 + f.width + 7) / 8;
         }
-        if (!f.width || f.width > UINT16_MAX) {
+        if (!f.width) {
             decline("a bit-field of this width");
             return {};
         }
@@ -962,7 +962,7 @@ Value Lowering::increment(OperandTree e, bool is_used)
     return stored(p, made);
 }
 
-/* c ? x : y, of a scalar or void; also [ext:gnu_conditional] c ?: y */
+/* c ? x : y, of a scalar or void; also [ext:gnu_conditional_omitted] c ?: y */
 Value Lowering::conditional(ConditionalTree e)
 {
     Tree yes = e.yes();

@@ -5009,8 +5009,8 @@ codegen::gen::Place Lowering::bit_field_place(DataMember field, Value unit,
             .align = align,
             .is_volatile = is_volatile,
             .shift = static_cast<uint8_t>(at - range.start * 8),
-            .width = static_cast<uint8_t>(field.bit_width()),
-            .unit = static_cast<uint8_t>(range.bytes)};
+            .unit = static_cast<uint8_t>(range.bytes),
+            .width = static_cast<uint8_t>(field.bit_width())};
 }
 
 /* (a packed one's bits may be in nine bytes) */

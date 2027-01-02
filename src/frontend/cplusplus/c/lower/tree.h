@@ -238,7 +238,7 @@ struct ConditionalTree : Tree {
     {
         return at(node().a);
     }
-    /* none: [ext:gnu_conditional], the condition's own value */
+    /* none: [ext:gnu_conditional_omitted], the condition's own value */
     Tree yes() const
     {
         return at(node().b);

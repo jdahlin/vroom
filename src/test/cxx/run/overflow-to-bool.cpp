@@ -13,7 +13,9 @@ CHECKED(of_int, int)
 CHECKED(of_long, unsigned long long)
 CHECKED(of_wide, __int128)
 CHECKED(of_bits, _BitInt(37))
+#if __BITINT_MAXWIDTH__ >= 200
 CHECKED(of_big, _BitInt(200))
+#endif
 
 int main(void)
 {
@@ -26,7 +28,9 @@ int main(void)
         return 3;
     if (of_bits(2, 0) != 030 || of_bits(3, 2) != 056 || of_bits(1, 1) != 011)
         return 4;
+#if __BITINT_MAXWIDTH__ >= 200
     if (of_big(2, 0) != 030 || of_big(3, 2) != 056 || of_big(1, 1) != 011)
         return 5;
+#endif
     return 0;
 }

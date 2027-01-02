@@ -565,7 +565,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (in->op == vir::Op::Memcpy &&
             f->insns[in->b].op == vir::Op::Slotaddr)
             x->mem |= 2;
-        if (in->op == vir::Op::Memset && a64_vir_value_is_zero(f, in->b))
+        if (in->op == vir::Op::Memset && a64_vir_value_is_constant(f, in->b))
             x->mem |= 2;
         x->mem |= 4;
         return;

@@ -107,7 +107,7 @@ bool is_older_than_allocations(const State *state, uint32_t base, uint32_t call)
            (state->block_of[base] == state->block_of[call] && base < call);
 }
 
-/* the Symaddr or Slotaddr of the object that address a is an index into (a plus any offsets, the
+/* the Symaddr, Slotaddr or memory argument's Param of the object that address a is an index into (a plus any offsets, the
    variable ones too: in bounds, as the language says), else NONE */
 static uint32_t object_root(const State *state, uint32_t a)
 {
@@ -116,7 +116,8 @@ static uint32_t object_root(const State *state, uint32_t a)
     for (int hop = 0; hop < 16; hop++) {
         a = state->resolve(a);
         if (f->insns[a].op == vir::Op::Symaddr ||
-            f->insns[a].op == vir::Op::Slotaddr)
+            f->insns[a].op == vir::Op::Slotaddr ||
+            vir::alias::is_memory_argument(f, a))
             return a;
         if (f->insns[a].op != vir::Op::Ptradd)
             return NONE;
@@ -125,7 +126,7 @@ static uint32_t object_root(const State *state, uint32_t a)
     return NONE;
 }
 
-/* the roots are two objects: slots, or globals, or one of each (symbols that name storage of
+/* the roots are two objects: slots, arguments in memory, globals, or two of these (symbols that name storage of
    their own: an asm label may make two names one) */
 static bool are_two_objects(const State *state, uint32_t one, uint32_t other)
 {
@@ -137,7 +138,7 @@ static bool are_two_objects(const State *state, uint32_t one, uint32_t other)
         return true;
     if (a.a == b.a)
         return false;
-    return a.op == vir::Op::Slotaddr ||
+    return a.op == vir::Op::Slotaddr || a.op == vir::Op::Param ||
            (state->host && state->host->symbol_owns_storage &&
             state->host->symbol_owns_storage(state->host->host, a.a) &&
             state->host->symbol_owns_storage(state->host->host, b.a));

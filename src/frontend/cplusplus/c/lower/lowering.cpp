@@ -161,7 +161,7 @@ int64_t Lowering::element_size(AstQualifiedType pointer)
          t = &type_of(t->base))
         if (t->flags & AstTypeFlagVla)
             decline("a pointer to a VLA");
-    /* ([ext:gnu_pointer_arith]: of void and of a function, bytes) */
+    /* (GCC manual 6.24: of void and of a function, bytes) */
     if (element.kind == AstTypeKind::Void ||
         element.kind == AstTypeKind::Function)
         return 1;
