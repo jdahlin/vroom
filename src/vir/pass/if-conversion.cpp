@@ -231,8 +231,11 @@ struct Pass {
                 if (!is_pure(f, op))
                     return false;
                 break;
+            case vir::Op::Fadd:
+            case vir::Op::Fsub:
+            case vir::Op::Fmul:
             case vir::Op::Fneg:
-                if (!vir::target_traits(f).selects_floats ||
+                if (!vir::target_traits(f).selects_floats || !is_pure(f, op) ||
                     vir::type_is_vector(f->insns[q].type))
                     return false;
                 break;
@@ -396,6 +399,29 @@ struct Pass {
 
     /* parameter v is what an earlier round of a loop passed for parameter p */
     bool comes_back(uint32_t v, uint32_t p) const;
+
+    /* parameter p is what the round before made, kept, or `other`, which is not made of that: a sum waits
+       for the round before anyway */
+    bool is_replaced(uint32_t kept, uint32_t other, uint32_t p) const
+    {
+        const vir::Insn &in = f->insns[other];
+
+        if (f->insns[kept].op != vir::Op::Bparam || !comes_back(kept, p))
+            return false;
+        switch (in.op) {
+        case vir::Op::Add:
+        case vir::Op::Sub:
+        case vir::Op::Ptradd:
+        case vir::Op::Or:
+        case vir::Op::Xor:
+        case vir::Op::Fadd:
+        case vir::Op::Fsub:
+        case vir::Op::Fmul:
+            return resolve(in.a) != kept && resolve(in.b) != kept;
+        default:
+            return true;
+        }
+    }
 
     /* the conversion at b, if it qualifies */
     bool convert(uint32_t b);
@@ -794,10 +820,8 @@ bool Pass::convert(uint32_t b)
         bool all = true;
 
         for (uint32_t k = 0; k < nsel; k++)
-            all &= (f->insns[tv[k]].op == vir::Op::Bparam &&
-                    comes_back(tv[k], jb->first + sel[k])) ||
-                   (f->insns[fv[k]].op == vir::Op::Bparam &&
-                    comes_back(fv[k], jb->first + sel[k]));
+            all &= is_replaced(tv[k], fv[k], jb->first + sel[k]) ||
+                   is_replaced(fv[k], tv[k], jb->first + sel[k]);
         if (all)
             return false;
     }
