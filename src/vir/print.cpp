@@ -691,6 +691,8 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
         vir::print_flags_append(p, in);
+        if (in->c)
+            vir::print_append_format(p, " readable %u", in->c);
         return;
     case vir::VirFormVshuffle:
         vir::print_append(p, "vshuffle ");

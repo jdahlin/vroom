@@ -208,6 +208,7 @@ nav = [
         { "byte-order" = "manual/passes/byte-order.md" },
         { "carry-chains" = "manual/passes/carry-chains.md" },
         { "carry-placement" = "manual/passes/carry-placement.md" },
+        { "chosen-operands" = "manual/passes/chosen-operands.md" },
         { "common-values" = "manual/passes/common-values.md" },
         { "constant-division" = "manual/passes/constant-division.md" },
         { "constant-questions" = "manual/passes/constant-questions.md" },

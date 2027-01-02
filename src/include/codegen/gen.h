@@ -571,6 +571,8 @@ class FunctionBuilder
     Value parameter(uint32_t g, Scalar s);
     /* the parameter is a reference: not null, and to an object of this alignment */
     void parameter_is_reference(Value parameter, uint32_t alignment);
+    /* it points to this many bytes that can be read, wherever the function is */
+    void parameter_is_readable(Value parameter, uint64_t bytes);
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);

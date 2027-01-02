@@ -375,7 +375,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 context->chain_high) { /* a chain's and/or: the flags hold it */
             if (i == context->chain_high) {
                 context->flag_condition = context->chain_condition,
-                context->flag_value = i, context->flag_uses = 1;
+                context->flag_value = i, context->flag_uses = context->uses[i];
                 context->zero_test_register = -1, context->test_bit = -1;
                 context->chain_high = 0;
             }

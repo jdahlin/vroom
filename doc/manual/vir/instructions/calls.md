@@ -16,6 +16,7 @@ An argument of this function. The first number is the argument, and the second i
 | `byte`, `half` | The caller extended this argument of 1 or 2 bytes to 32 bits, with zeros |
 | `signed` | Together with one of those: extended with the sign |
 | `nonnull` | The pointer isn't null, because it's a reference in C++ |
+| `readable 24` | The 24 bytes at the pointer can be read anywhere in the function, because it's a reference to an object of that size, or `this` |
 | `align N` | The pointer is a multiple of `N` |
 
 ```rust

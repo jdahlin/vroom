@@ -46,12 +46,16 @@ struct TargetTraits {
     bool selects_floats = false;
     /* the cheap instructions of a branch's arm that are done whether it is taken or not, for a select */
     uint32_t arm_instructions = 2;
+    /* one load of an arm is among them, of bytes that can be read anyhow */
+    bool selects_loads = false;
     /* C's fmin and fmax are instructions (arm64's fminnm and fmaxnm) */
     bool number_extremes = false;
     /* a float rounded to an integral number, in any mode, is an instruction */
     bool rounds_floats = false;
     /* loads, stores and moves leave the flags of a compare alone, and no instruction on memory sets them */
     bool compares_at_branch = false;
+    /* a compare may depend on another's answer: two conditions decide one choice */
+    bool chains_compares = false;
     uint32_t pointer_bytes = 8;
     /* a copy up to this size is its fields, when that lets the object go */
     int64_t split_copy_bytes = 32;
@@ -114,9 +118,11 @@ inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
                                             .selects_operands = true,
                                             .selects_floats = true,
                                             .arm_instructions = 4,
+                                            .selects_loads = true,
                                             .number_extremes = true,
                                             .rounds_floats = true,
                                             .compares_at_branch = true,
+                                            .chains_compares = true,
                                             .symbols_cost_two = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,

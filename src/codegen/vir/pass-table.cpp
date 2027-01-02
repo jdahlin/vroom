@@ -1119,6 +1119,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("bit-tests", 9)}, /* vir/pass/bit-tests.cpp */
+    /* in front of sum-order, which then orders the sum */
+    {.name = "chosen-operands",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
+     .vir = vir::pass_find("chosen-operands",
+                           15)}, /* vir/pass/chosen-operands.cpp */
     /* behind every pass that knows a sum by its shape */
     {.name = "sum-order",
      .run = nullptr,

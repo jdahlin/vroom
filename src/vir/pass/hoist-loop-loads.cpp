@@ -21,7 +21,8 @@
  *  - its block dominates every block of the loop that has a back edge, an edge out of the loop or
  *    no successor (a `ret`), so it runs whenever the loop is entered (the load cannot trap where
  *    the original did not run it); the edge out of a header whose test is known to hold the first time
- *    does not count (loop_first_round_runs);
+ *    does not count (loop_first_round_runs).  Or its bytes can be read wherever the function is, in
+ *    a frame slot or an object that a reference leads to (vir::alias::is_readable);
  *  - the loop has no call, atomic, barrier, asm, memcpy or memset, and no store that may write its
  *    bytes.  A store is taken to write the bytes unless it is a store to the same base value at a
  *    disjoint constant offset or its alias tag is another nonzero one than the load's
@@ -87,13 +88,12 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
         uint32_t b = hoist->order[i];
         const vir::Block *k = &f->blocks[b];
 
-        if (hoist->runs[b] != hoist->stamp)
-            continue;
+        bool is_certain = hoist->runs[b] == hoist->stamp;
         /* an inner cycle may never end (`while (k != 7) k = k * 3 + 1;`): a load behind it is
            not one the program certainly reaches, so only the header's loads move */
         if (inner_cycle && b != header &&
             !(without == header && is_body(hoist, header, b)))
-            continue;
+            is_certain = false;
         for (uint32_t v = k->first + k->parameter_count;
              v < k->first + k->insn_count; v++) {
             const vir::Insn *in = &f->insns[v];
@@ -107,8 +107,12 @@ bool hoist_loop_move(Hoist *hoist, uint32_t header, uint32_t pre,
                 !hoist_chain(hoist, v, &chain, &nc) ||
                 !hoist_address(f, in->a, &root, &off) ||
                 !hoist_bytes_unwritten(hoist, root, off, w,
-                                       vir::access_tag(in)))
+                                       vir::access_tag(in)) ||
+                (!is_certain &&
+                 !vir::alias::is_readable(f, in->a, static_cast<uint64_t>(w))))
                 continue;
+            if (!is_certain)
+                f->insns[v].c = 0; /* (what it says of its value) */
             for (uint32_t c = 0; c < nc; c++)
                 motion_move(hoist, chain[c], pre);
             motion_move(hoist, v, pre);

@@ -213,13 +213,67 @@ struct Pass {
         return false;
     }
 
+    /* b loads from the object that address is in: what is beside it is in the cache too */
+    bool is_loaded_from(uint32_t b, uint32_t address) const
+    {
+        uint32_t begin = 0, end = 0;
+        const uint32_t base = offset_base(address);
+
+        block_body(f, b, &begin, &end);
+        for (uint32_t q = begin; q < end; q++)
+            if (resolve(q) == q && f->insns[q].op == vir::Op::Load &&
+                offset_base(f->insns[q].a) == base)
+                return true;
+        return false;
+    }
+
+    /* address without the constants added to it */
+    uint32_t offset_base(uint32_t address) const
+    {
+        address = resolve(address);
+        while (f->insns[address].op == vir::Op::Ptradd &&
+               f->insns[resolve(f->insns[address].b)].op == vir::Op::Iconst)
+            address = resolve(f->insns[address].a);
+        return address;
+    }
+
+    /* load q of an arm of b, behind `before` others, can run whatever cond is, and costs less than a branch that is
+       guessed wrong.  One from anywhere that is readable (std::string: is it long, its data and size are in
+       memory, else it is its own); two beside what b loaded (the second key of two records, when the first
+       are equal).  In front of a condition that is no compare there may be a write */
+    bool is_load_hoistable(uint32_t q, uint32_t b, uint32_t cond,
+                           uint32_t before) const
+    {
+        const vir::Insn &in = f->insns[q];
+
+        if (!vir::target_traits(f).selects_loads || before > 1 ||
+            (in.flags & vir::VirInsnFlagVol) || vir::type_is_vector(in.type) ||
+            (!is_pure(f, f->insns[cond].op) &&
+             f->insns[cond].op != vir::Op::Load) ||
+            !vir::alias::is_readable(f, resolve(in.a),
+                                     vir::alias::access_bytes(f, &in)))
+            return false;
+        return !before || is_loaded_from(b, in.a);
+    }
+
+    /* q adds a constant to an address for a load of its arm, which ends at end: part of the load */
+    bool is_offset_of_load(uint32_t q, uint32_t end) const
+    {
+        const vir::Insn &in = f->insns[q];
+
+        return in.op == vir::Op::Ptradd &&
+               f->insns[resolve(in.b)].op == vir::Op::Iconst && q + 1 < end &&
+               f->insns[q + 1].op == vir::Op::Load &&
+               resolve(f->insns[q + 1].a) == q;
+    }
+
     /* arm a of b: one predecessor, no parameters, a br, a few cheap instructions (n), and
        truncations, which are none */
     bool arm_is_hoistable(uint32_t a, uint32_t b, uint32_t cond,
                           uint32_t *n) const
     {
         const vir::Block *k = &blocks[a];
-        uint32_t t = terminator(f, a), begin = 0, end = 0, read = 0;
+        uint32_t t = terminator(f, a), begin = 0, end = 0, read = 0, loads = 0;
 
         if (a == b || !t || f->insns[t].op != vir::Op::Br ||
             k->predecessor_count != 1 || predecessor(f, a, 0) != b ||
@@ -268,6 +322,10 @@ struct Pass {
                     resolve(f->insns[q].c) == cond)
                     return false;
                 break;
+            case vir::Op::Load:
+                if (!is_load_hoistable(q, b, cond, loads++))
+                    return false;
+                break;
             default:
                 return false;
             }
@@ -279,7 +337,7 @@ struct Pass {
                 (resolve(f->insns[q].a) == cond ||
                  resolve(f->insns[q].b) == cond))
                 return false;
-            if (op == vir::Op::Trunc)
+            if (op == vir::Op::Trunc || is_offset_of_load(q, end))
                 continue;
             ++*n;
             if (is_read_in(a, q) &&
@@ -356,6 +414,59 @@ struct Pass {
                  third_value_is(f->insns[q], v)))
                 return true;
         return false;
+    }
+
+    bool is_number(uint32_t v) const
+    {
+        const vir::Type type = f->insns[v].type;
+        return type == vir::Type::I32 || type == vir::Type::I64;
+    }
+
+    /* condition v as a compare, which another can depend on: itself, or `v != 0` in front of t */
+    uint32_t as_compare(uint32_t v, uint32_t t) const
+    {
+        v = resolve(v);
+        const vir::Insn in = f->insns[v];
+
+        if (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp ||
+            ((in.op == vir::Op::And || in.op == vir::Op::Or) &&
+             f->insns[resolve(in.a)].op == vir::Op::Icmp &&
+             f->insns[resolve(in.b)].op == vir::Op::Icmp))
+            return v;
+        const uint32_t zero =
+            ed->insert(vir::Insn{.op = vir::Op::Iconst, .type = in.type}, t);
+        return ed->insert(
+            vir::Insn{.op = vir::Op::Icmp,
+                      .type = vir::Type::I32,
+                      .flags = static_cast<uint16_t>(vir::IntCondition::Ne),
+                      .a = v,
+                      .b = zero},
+            t);
+    }
+
+    /* `value` is a choice that arm a makes for its br alone, which gives x where its own condition d says so and else
+       `other`, as the other way does (both: x under c and d; else under c or d): d; 0: not so.  Not of the smaller
+       or larger of x and other, which is an operation of its own */
+    uint32_t joined_condition(uint32_t a, uint32_t value, uint32_t other,
+                              bool both, uint32_t *x) const
+    {
+        const vir::Insn &in = f->insns[value];
+
+        if (!vir::target_traits(f).chains_compares || value >= value_count ||
+            block_of[value] != a || in.op != vir::Op::Select ||
+            vir::type_is_vector(in.type))
+            return 0;
+        const uint32_t d = resolve(in.a), yes = resolve(in.b),
+                       no = resolve(in.c);
+        *x = both ? yes : no;
+        if ((both ? no : yes) != other || !is_number(d) || arm_reads(a, value))
+            return 0;
+        const vir::Insn &compare = f->insns[d];
+        if ((compare.op == vir::Op::Icmp || compare.op == vir::Op::Fcmp) &&
+            ((resolve(compare.a) == yes && resolve(compare.b) == no) ||
+             (resolve(compare.a) == no && resolve(compare.b) == yes)))
+            return 0;
+        return d;
     }
 
     /* the way that goes on with the loop's value `kept` joins x to it, by *op: x; 0: not so.  (`n + 1` or n is one
@@ -514,6 +625,46 @@ struct Pass {
                is_computed_from(high_moved, high);
     }
 
+    /* ... that has a start and a count (std::lower_bound): one way moves the start by a part of the count, which is
+       halved on both */
+    bool is_counted_bisection(uint32_t moved, uint32_t start, uint32_t half,
+                              uint32_t other_half, uint32_t p,
+                              uint32_t count_p) const
+    {
+        if (f->insns[start].op != vir::Op::Bparam || !comes_back(start, p))
+            return false;
+        const uint32_t home = block_of[start];
+        if (home == NONE || !is_computed_from(moved, start))
+            return false;
+        const vir::Block &round = blocks[home];
+        for (uint32_t n = round.first; n < round.first + round.parameter_count;
+             n++)
+            if (n != start && comes_back(n, count_p) && is_halved(half, n) &&
+                is_halved(other_half, n) && is_computed_from(moved, n))
+                return true;
+        return false;
+    }
+    /* v is computed from a half of x */
+    bool is_halved(uint32_t v, uint32_t x) const
+    {
+        v = resolve(v);
+        const vir::Insn &in = f->insns[v];
+        int64_t k = 0;
+
+        if (in.op == vir::Op::Add || in.op == vir::Op::Sub)
+            return is_halved(in.a, x) || is_halved(in.b, x);
+        const bool shifts = in.op == vir::Op::Lshr || in.op == vir::Op::Ashr;
+        if ((!shifts && in.op != vir::Op::Udiv && in.op != vir::Op::Sdiv) ||
+            !vir::alias::signed_constant(f, in.b, &k) || k != (shifts ? 1 : 2))
+            return false;
+        /* (x / 2 of a signed x: its sign is added to it first) */
+        const vir::Insn &rounded = f->insns[resolve(in.a)];
+        return resolve(in.a) == x ||
+               (rounded.op == vir::Op::Add && resolve(rounded.a) == x &&
+                f->insns[resolve(rounded.b)].op == vir::Op::Lshr &&
+                resolve(f->insns[resolve(rounded.b)].a) == x);
+    }
+
     /* the condition and parameter p are integers: a compare and a choice of two are two cycles, where
        floats take four or more */
     bool integers_alone(uint32_t cond, uint32_t p) const
@@ -611,11 +762,14 @@ bool Pass::is_computed_from(uint32_t v, uint32_t x) const
         case vir::Op::Lshr:
         case vir::Op::Ashr:
         case vir::Op::Shl:
+        case vir::Op::Mul:
         case vir::Op::And:
         case vir::Op::Sdiv:
         case vir::Op::Udiv:
         case vir::Op::Ptradd:
         case vir::Op::Psub:
+        case vir::Op::I2p:
+        case vir::Op::P2i:
         case vir::Op::Ext:
         case vir::Op::Trunc:
             break;
@@ -1085,6 +1239,17 @@ bool Pass::convert(uint32_t b)
         halves = all && nsel == 2 &&
                  (is_bisection(tv[0], fv[0], tv[1], fv[1]) ||
                   is_bisection(tv[1], fv[1], tv[0], fv[0]));
+        /* (by two keys: that is a choice already.  By one it stays a branch: lookups near each other go the same
+           way, and the loads behind a select wait for each other, twice the time of such a search) */
+        const bool is_by_keys = f->insns[cond].op == vir::Op::Select;
+        for (uint32_t k = 0; k < 2 && nsel == 2 && is_by_keys && !halves; k++) {
+            const uint32_t start = jb->first + sel[k],
+                           rest = jb->first + sel[1 - k];
+            halves = is_counted_bisection(tv[k], fv[k], tv[1 - k], fv[1 - k],
+                                          start, rest) ||
+                     is_counted_bisection(fv[k], tv[k], tv[1 - k], fv[1 - k],
+                                          start, rest);
+        }
         for (uint32_t k = 0; k < nsel && all && !halves; k++)
             if (nsel > 2 || !integers_alone(cond, jb->first + sel[k]))
                 return false;
@@ -1125,6 +1290,20 @@ bool Pass::convert(uint32_t b)
     std::array<uint32_t, SELECTS_MAX> joined = {};
     std::array<vir::Op, SELECTS_MAX> joins = {};
     std::array<bool, SELECTS_MAX> joined_if_true = {};
+    /* (`if (p && q) x = y`: one choice, by both conditions) */
+    std::array<uint32_t, SELECTS_MAX> second = {};
+    std::array<vir::Op, SELECTS_MAX> join = {};
+    for (uint32_t k = 0; k < nsel; k++) {
+        uint32_t x = 0;
+        if (!is_number(cond))
+            break;
+        if (et &&
+            (second[k] = joined_condition(t_value, tv[k], fv[k], true, &x)))
+            join[k] = vir::Op::And, tv[k] = x;
+        else if (ef && (second[k] =
+                            joined_condition(f_value, fv[k], tv[k], false, &x)))
+            join[k] = vir::Op::Or, fv[k] = x;
+    }
     for (uint32_t k = 0; k < nsel; k++) {
         joined[k] = joined_operand(tv[k], fv[k], jb->first + sel[k], &joins[k]);
         joined_if_true[k] = joined[k] != 0;
@@ -1168,8 +1347,14 @@ bool Pass::convert(uint32_t b)
     for (uint32_t k = 0; k < nsel; k++) {
         vir::Type ty = f->insns[jb->first + sel[k]].type;
         int64_t yes = 0, no = 0;
-        uint32_t s = 0;
+        uint32_t s = 0, by = cond;
 
+        if (second[k])
+            by = ed->insert(vir::Insn{.op = join[k],
+                                      .type = vir::Type::I32,
+                                      .a = as_compare(cond, t),
+                                      .b = as_compare(second[k], t)},
+                            t);
         /* a choice of 1 and 0 is the condition compared with zero (the condition itself when
            it is 0 or 1), not a select */
         if (ty == vir::Type::I32 && f->insns[cond].type == vir::Type::I32 &&
@@ -1177,7 +1362,7 @@ bool Pass::convert(uint32_t b)
             vir::alias::signed_constant(f, fv[k], &no) && (yes | no) == 1 &&
             !(yes & no)) {
             if (yes && cond_is_boolean) {
-                args[sel[k]] = cond;
+                args[sel[k]] = by;
                 continue;
             }
             uint32_t zero = ed->insert(
@@ -1185,18 +1370,18 @@ bool Pass::convert(uint32_t b)
             s = ed->insert(vir::Insn{.op = vir::Op::Icmp,
                                      .type = vir::Type::I32,
                                      .flags = static_cast<uint16_t>(yes != 0),
-                                     .a = cond,
+                                     .a = by,
                                      .b = zero},
                            t);
         } else if (cond_is_boolean && low_bit_changes(tv[k], fv[k])) {
             /* c ? x ^ 1 : x is x ^ c, and so with or (McGill/misr) */
-            uint32_t bit = cond;
+            uint32_t bit = by;
 
             if (ty == vir::Type::I64)
                 bit = ed->insert(vir::Insn{.op = vir::Op::Ext,
                                            .type = ty,
                                            .flags = 2, /* (from 32 bits) */
-                                           .a = cond},
+                                           .a = by},
                                  t);
             s = ed->insert(
                 vir::Insn{
@@ -1210,7 +1395,7 @@ bool Pass::convert(uint32_t b)
                 std::swap(if_true, if_false), kept = fv[k];
             const uint32_t chosen = ed->insert(vir::Insn{.op = vir::Op::Select,
                                                          .type = ty,
-                                                         .a = cond,
+                                                         .a = by,
                                                          .b = if_true,
                                                          .c = if_false},
                                                t);
@@ -1220,7 +1405,7 @@ bool Pass::convert(uint32_t b)
         } else {
             s = ed->insert(vir::Insn{.op = vir::Op::Select,
                                      .type = ty,
-                                     .a = cond,
+                                     .a = by,
                                      .b = tv[k],
                                      .c = fv[k]},
                            t);

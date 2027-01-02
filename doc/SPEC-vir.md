@@ -423,7 +423,7 @@ other than to equal values, must clear its UB flags (R2).
 | 0 | `nop` | void | - | - | - | P | Nothing; only at index 0 and transiently inside passes |
 | 1-5 | constants | | | | | P | Section 5 |
 | 6 | `bparam` | any but void, multi | - | - | - | P | Block parameter; value supplied by each `br` to the block |
-| 7 | `param` | i64 f32 f64 ptr | # group | # piece | - | P | Incoming argument piece, or for a memory group the address of its bytes (section 9); only in block 0 |
+| 7 | `param` | i64 f32 f64 ptr | # group | # piece | # readable | P | Incoming argument piece, or for a memory group the address of its bytes (section 9); only in block 0.  `c`, written `readable N` behind the flags, is how many bytes from a pointer on can be read anywhere in the function, whether the program reads them or not: what a C++ reference or `this` leads to (clang's `dereferenceable`); 0: nothing is known |
 | 8 | `proj` | per producer | v producer (`multi`) | # index | - | P | Result number `b` of a call or asm |
 | 9 | `fma` | f32 f64 | v:T | v:T | v:T | P/F | `a * b + c` rounded once (IEEE fusedMultiplyAdd). Flags: `negp` the product is negated, `negc` the addend is negated, both exact; `contracted` made of a product and a sum of the source, so a pass may take it apart again (`fused-chains`) |
 | 10 | `add` | i32 i64 | v:T | v:T | - | P,U* | Sum modulo 2^n |

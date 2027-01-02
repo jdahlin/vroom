@@ -642,6 +642,7 @@ class Lowering
                             Optional<Expression> each, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b);
     void parameter_bounds(Function f, codegen::gen::FunctionBuilder &b);
+    uint64_t readable_bytes(Type type) const;
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);

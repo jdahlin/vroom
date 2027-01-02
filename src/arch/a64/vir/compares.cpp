@@ -79,7 +79,7 @@ void a64_vir_float_compare_lower(A64VirContext *context, const vir::Insn *in)
 
 /*
  * Compares joined into one condition: icmp, then (icmp, and/or of the value so far and
- * that compare) once or more, then the brif or select reading the last and/or; every
+ * that compare) once or more, then the brif or the selects reading the last and/or; every other
  * value read once, nothing in between (the builder's virbuild_conditions_merge lays `a && b` out so).
  * One cmp, then a ccmp per further compare: no register holds a truth value.
  */
@@ -100,15 +100,18 @@ bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b, uint32_t i)
         c = &f->insns[j], k = &f->insns[j + 1];
         if (c->op != vir::Op::Icmp ||
             (k->op != vir::Op::And && k->op != vir::Op::Or) ||
-            k->type != vir::Type::I32 || k->a != v || k->b != j)
+            k->type != vir::Type::I32 ||
+            !((k->a == v && k->b == j) || (k->a == j && k->b == v)))
             return false;
         v = j + 1, j += 2;
         if (f->insns[j].op == vir::Op::Icmp)
             continue;
         if ((f->insns[j].op != vir::Op::Brif &&
              f->insns[j].op != vir::Op::Select) ||
-            f->insns[j].a != v || context->uses[v] != 1 ||
-            context->allocation->slot[v] != vir::BLOCK_NONE)
+            f->insns[j].a != v)
+            return false;
+        uint32_t last = 0;
+        if (!a64_vir_flag_readers(context, b, v, &last))
             return false;
         context->chain_low = i, context->chain_high = v;
         return true;

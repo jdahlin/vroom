@@ -25,6 +25,10 @@
  * A compare that only its own block's branch reads moves in front of that branch too, where the target's
  * stores and loads leave the flags alone and no instruction does a compare and a store in one (arm64; x86-64
  * has `dec` of memory): with a store between the two the compare would be a 0 or 1 that is compared again.
+ * For the same reason it moves in front of the first select that it decides, when another compare is between
+ * the two.  std::clamp, whose choices are of two references, has both of its compares first.  Two compares that
+ * an `and` or an `or` joins move in front of it, where they are one condition then (cmp, ccmp); so does
+ * one that is joined to a bit, `x & 1`, which becomes a compare.
  *
  * What moves: a pure instruction with one result.  Not a load: a store may be on the way.
  */
@@ -32,6 +36,7 @@
 
 #include "../vir-internal.h"
 #include "common/scoped-cleanup.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/loops.h"
 #include "vir/pass.h"
@@ -53,8 +58,9 @@ struct BranchSink {
     uint32_t *block = nullptr, *reader = nullptr, *next = nullptr;
     /* per instruction: the first value put in front of it */
     uint32_t *first = nullptr;
-    /* per value: how many operands it is */
-    uint32_t *uses = nullptr;
+    /* per value: how many operands it is; the select, `and` or `or` that a compare
+       goes to */
+    uint32_t *uses = nullptr, *selects = nullptr;
 
     bool is_movable(const vir::Insn &in) const
     {
@@ -154,6 +160,110 @@ struct BranchSink {
         }
         return out.a;
     }
+    /* v is the lowest bit of a number */
+    bool is_bit(uint32_t v) const
+    {
+        const vir::Insn &in = f->insns[v];
+        int64_t k = 0;
+        return in.op == vir::Op::And && in.type == vir::Type::I32 &&
+               vir::alias::signed_constant(f, in.b, &k) && k == 1;
+    }
+    /* instruction i joins two conditions, one of them a compare of its block that nothing else reads, for the branch
+       or the select behind it: one condition (cmp, ccmp), when they are compares next to each other */
+    bool is_joint(uint32_t i) const
+    {
+        const vir::Insn &in = f->insns[i];
+        uint32_t compares = 0;
+
+        if (!vir::target_traits(f).chains_compares ||
+            (in.op != vir::Op::And && in.op != vir::Op::Or) ||
+            in.type != vir::Type::I32 || in.a == in.b ||
+            i + 1 >= f->insn_count || f->insns[i + 1].a != i ||
+            (f->insns[i + 1].op != vir::Op::Select &&
+             f->insns[i + 1].op != vir::Op::Brif))
+            return false;
+        for (const uint32_t v : {in.a, in.b}) {
+            if (v >= f->constant_count && f->insns[v].op == vir::Op::Icmp &&
+                uses[v] == 1 && block[v] == block[i])
+                compares++;
+            else if (v < f->constant_count || !is_bit(v))
+                return false;
+        }
+        return compares != 0;
+    }
+    /* ... and one is a bit, which is compared with 0 for it */
+    bool joins_bit(uint32_t i) const
+    {
+        return is_joint(i) && (is_bit(f->insns[i].a) || is_bit(f->insns[i].b));
+    }
+    /* ... and something else is between them */
+    bool is_parted_chain(uint32_t i) const
+    {
+        const vir::Insn &in = f->insns[i];
+
+        if (!is_joint(i))
+            return false;
+        if (is_bit(in.a))
+            return in.b + 1 != i;
+        if (is_bit(in.b))
+            return in.a + 1 != i;
+        return std::min(in.a, in.b) + 2 != i;
+    }
+    /* the select in block b that compare v of it moves in front of, or what joins v to another compare, or 0 */
+    uint32_t late_select(uint32_t b, uint32_t v) const
+    {
+        constexpr uint32_t REACH = 32;
+        const vir::Insn &compare = f->insns[v];
+        const vir::Block &k = f->blocks[b];
+        const uint32_t end = std::min(k.first + k.insn_count, v + 1 + REACH);
+        bool is_between = false;
+
+        if (!vir::target_traits(f).compares_at_branch || block[v] != b ||
+            (compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp) ||
+            !is_movable(compare))
+            return 0;
+        for (uint32_t i = v + 1; i < end; i++) {
+            vir::Insn &in = f->insns[i];
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                if (*o == v && is_parted_chain(i))
+                    return i;
+                else if (*o == v)
+                    return is_between && in.op == vir::Op::Select &&
+                                   in.a == v && in.b != v && in.c != v &&
+                                   block[i] == b
+                               ? i
+                               : 0;
+            /* (its operands would live across the call, in the place of one value) */
+            if (vir::op_is_call(in.op))
+                return 0;
+            /* (another select may have its own compare in front of it then) */
+            is_between = is_between || in.op == vir::Op::Icmp ||
+                         in.op == vir::Op::Fcmp || in.op == vir::Op::Select;
+        }
+        return 0;
+    }
+    /* joint v with its bit compared with 0 */
+    void joint_make(vir::Editor *ed, uint32_t v) const
+    {
+        const vir::Insn in = f->insns[v];
+        const uint32_t bit = is_bit(in.a) ? in.a : in.b,
+                       compare = bit == in.a ? in.b : in.a;
+        const uint32_t zero = ed->insert(
+            vir::Insn{.op = vir::Op::Iconst, .type = vir::Type::I32}, v);
+        const uint32_t test = ed->insert(
+            vir::Insn{.op = vir::Op::Icmp,
+                      .type = vir::Type::I32,
+                      .flags = static_cast<uint16_t>(vir::IntCondition::Ne),
+                      .a = bit,
+                      .b = zero},
+            v);
+        ed->replace(v, ed->insert(vir::Insn{.op = in.op,
+                                            .type = vir::Type::I32,
+                                            .a = compare,
+                                            .b = test},
+                                  v));
+    }
     uint32_t choose();
     void apply(vir::Editor *ed) const;
 };
@@ -199,6 +309,9 @@ uint32_t BranchSink::choose()
                     block[*o] = dominator_of_both(block[*o], block[v]);
             }
         }
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
+            if (late_select(b, v) || joins_bit(v))
+                moved++;
     }
     return moved;
 }
@@ -235,8 +348,19 @@ void BranchSink::apply(vir::Editor *ed) const
         const uint32_t late = late_compare(b);
         bool changes = late != 0;
 
+        /* (behind what else is put there, next to the select) */
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            const uint32_t select = late_select(b, v);
+            if (!select)
+                continue;
+            uint32_t *at = &first[select];
+            while (*at)
+                at = &next[*at];
+            *at = v;
+            selects[v] = select;
+        }
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
-            if (block[v] != b || first[v])
+            if (block[v] != b || first[v] || joins_bit(v))
                 changes = true;
         if (!changes)
             continue;
@@ -246,7 +370,11 @@ void BranchSink::apply(vir::Editor *ed) const
                 ed->copy(w);
             if (late && v + 1 == k.first + k.insn_count)
                 ed->copy(late);
-            if (block[v] == b && v != late)
+            if (block[v] != b || v == late || selects[v])
+                continue;
+            if (joins_bit(v))
+                joint_make(ed, v);
+            else
                 ed->copy(v);
         }
     }
@@ -258,12 +386,11 @@ bool branch_sink_run(vir::Function *f, vir::PassContext *ctx)
 {
     BranchSink sink = {.f = f};
 
-    if (f->block_count < 2 || !vir::loops_build(f, &sink.loops) ||
-        !vir::dominators_build(f))
+    if (!vir::loops_build(f, &sink.loops) || !vir::dominators_build(f))
         return false;
     const uint32_t count = f->insn_count;
     common::AutoFree memory =
-        static_cast<uint32_t *>(calloc(size_t{count} * 5, sizeof(uint32_t)));
+        static_cast<uint32_t *>(calloc(size_t{count} * 6, sizeof(uint32_t)));
     if (!memory)
         return false;
     sink.block = memory;
@@ -271,6 +398,7 @@ bool branch_sink_run(vir::Function *f, vir::PassContext *ctx)
     sink.next = sink.reader + count;
     sink.first = sink.next + count;
     sink.uses = sink.first + count;
+    sink.selects = sink.uses + count;
     std::fill(sink.block, sink.block + count, vir::BLOCK_NONE);
     if (!sink.choose())
         return false;

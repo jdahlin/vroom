@@ -1,0 +1,53 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; two records are compared by their first keys, and by the second where those are equal: what is beside a load is loaded too
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0 nonnull align 8 readable 24
+  v1:ptr = param 1.0 nonnull align 8 readable 24
+  v2:i64 = load.8 v0 align 8
+  v3:i64 = load.8 v1 align 8
+  v4:i32 = icmp.eq v2, v3
+  brif v4, b1, b2
+b1:
+  v5:ptr = ptradd v0, 8
+  v6:i64 = load.8 v5 align 8
+  v7:ptr = ptradd v1, 8
+  v8:i64 = load.8 v7 align 8
+  v9:i32 = icmp.ult v6, v8
+  br b3(v9)
+b2:
+  v10:i32 = icmp.ult v2, v3
+  br b3(v10)
+b3(v11:i32):
+  v12:i64 = ext.4u v11
+  ret v12
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0 nonnull align 8 readable 24
+  v1:ptr = param 1.0 nonnull align 8 readable 24
+  v2:i64 = load.8u v0 align 8
+  v3:i64 = load.8u v1 align 8
+  v4:ptr = ptradd v0, 8
+  v5:i64 = load.8u v4 align 8
+  v6:ptr = ptradd v1, 8
+  v7:i64 = load.8u v6 align 8
+  v8:i32 = icmp.ult v5, v7
+  v9:i32 = icmp.ult v2, v3
+  v10:i32 = icmp.eq v2, v3
+  v11:i32 = select v10, v8, v9
+  br b1
+b1:
+  v12:i64 = ext.4u v11
+  ret v12
+}
+; pass if-conversion @f: changed, 29 instructions

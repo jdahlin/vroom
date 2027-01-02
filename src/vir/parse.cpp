@@ -1303,6 +1303,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
 
         if (t->kind != vir::VirParseTokenId)
             return;
+        if (in->op == vir::Op::Param &&
+            vir::parse_token_is_identifier(t, "readable")) {
+            p->position++;
+            in->c = vir::parse_unsigned_expect(p, "how many bytes", UINT32_MAX);
+            continue;
+        }
         if (vir::parse_token_is_identifier(t, "align")) {
             vir::ParseToken *at = nullptr;
             uint32_t l = 0;

@@ -89,6 +89,8 @@ b6(v16:i32):
 
 ## Notes
 
+The load moves if every round makes it. It also moves if only some rounds do, as long as the address can always be read: a local variable, or an object that the function has by reference or as `this`.
+
 A store in the loop that might change the value keeps the load in the loop. [`-fstrict-aliasing`](../options/strict-aliasing.md) helps to tell the two apart.
 
 ## When it runs

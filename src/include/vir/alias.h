@@ -43,6 +43,9 @@ struct SlotRange {
     uint64_t size;
 };
 
+/* whether `bytes` at the address v can be read wherever the function is: in a frame slot, or in what a parameter
+   says is readable (SPEC-vir.md 7.5) */
+bool is_readable(const vir::Function *f, uint32_t v, uint64_t bytes);
 /* whether v is a slotaddr constant: its slot and addend */
 bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
                   int64_t *offset);

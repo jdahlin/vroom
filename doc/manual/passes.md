@@ -96,6 +96,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`byte-order`](passes/byte-order.md) | Recognizes shifts and masks that reverse a number's bytes, and uses the processor's own instruction for it. |
 | [`carry-chains`](passes/carry-chains.md) | Adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. |
 | [`carry-placement`](passes/carry-placement.md) | Moves the test for a carry to right behind the addition that made it. |
+| [`chosen-operands`](passes/chosen-operands.md) | Adds a term or 0 to a sum that goes on with the term or without it. |
 | [`common-values`](passes/common-values.md) | Reuses an integer that the function has already computed. |
 | [`constant-division`](passes/constant-division.md) | Replaces a division or remainder by a constant with a multiplication and shifts. |
 | [`constant-questions`](passes/constant-questions.md) | Answers what `__builtin_constant_p` and `__builtin_object_size` still ask after inlining. |
@@ -393,6 +394,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `wide-products` | [`wide-products`](passes/wide-products.md) |  | yes | yes | yes | yes | x86-64 |
 | `shift-counts` | [`shift-counts`](passes/shift-counts.md) |  | yes | yes | yes | yes |  |
 | `bit-tests` | [`bit-tests`](passes/bit-tests.md) |  | yes | yes | yes | yes | arm64 |
+| `chosen-operands` | [`chosen-operands`](passes/chosen-operands.md) |  | yes | yes | yes | yes | arm64 |
 | `sum-order` | [`sum-order`](passes/sum-order.md) |  | yes | yes | yes | yes |  |
 | `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64, arm64 |
 | `hoist-small-constants` | [`hoist-small-constants`](passes/hoist-small-constants.md) |  | yes | yes | yes | yes | arm64 |

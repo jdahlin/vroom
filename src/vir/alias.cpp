@@ -43,6 +43,22 @@ uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
     return v;
 }
 
+bool is_readable(const vir::Function *f, uint32_t v, uint64_t bytes)
+{
+    uint64_t sum = 0, size = 0;
+    uint32_t slot = 0;
+    int64_t offset = 0;
+
+    v = without_constants(f, v, &sum);
+    if (slot_address(f, v, &slot, &offset)) {
+        sum += static_cast<uint64_t>(offset);
+        size = f->slot[slot].size;
+    } else if (f->insns[v].op == vir::Op::Param) {
+        size = f->insns[v].c;
+    }
+    return bytes && bytes <= size && sum <= size - bytes;
+}
+
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length)
 {

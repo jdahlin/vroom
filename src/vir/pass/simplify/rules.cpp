@@ -2780,6 +2780,50 @@ static uint32_t integer_identity(State *state, const vir::Insn &in)
     return 0;
 }
 
+/* c ? ext x : ext y is ext (c ? x : y): one extension, which the choice of two words may do itself.  Either way
+   may be a constant.  The choice goes where the later extension is, which nothing else reads */
+static bool choice_of_extended(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+
+    if (in.type != vir::Type::I64)
+        return false;
+    const uint32_t last = std::max(in.b, in.c), other = std::min(in.b, in.c);
+    const vir::Insn extension = f->insns[last], first = f->insns[other];
+    const bool is_signed = (extension.flags & vir::VirInsnFlagMs) != 0;
+    int64_t k = 0;
+    if (extension.op != vir::Op::Ext || state->use_counts[last] != 1 ||
+        vir::insn_width_log2(extension.flags) != 2 ||
+        f->insns[extension.a].type != vir::Type::I32 ||
+        state->block_of[last] != state->block_of[q] || in.a >= last)
+        return false;
+    uint32_t word = 0;
+    if (first.op == vir::Op::Ext && first.flags == extension.flags &&
+        f->insns[first.a].type == vir::Type::I32)
+        word = state->resolve(first.a);
+    else if (value_integer_constant(state, other, &k) &&
+             k == (is_signed ? int64_t{static_cast<int32_t>(k)}
+                             : int64_t{static_cast<uint32_t>(k)}))
+        word = constant_integer(state, vir::Type::I32, k);
+    if (!word)
+        return false;
+    const uint32_t x = state->resolve(extension.a);
+    debug_values_forget(state, last);
+    use_count_increment(state, word), use_count_increment(state, in.a);
+    use_count_decrement(state, in.a), use_count_decrement(state, other);
+    f->insns[last] = vir::Insn{.op = vir::Op::Select,
+                               .type = vir::Type::I32,
+                               .a = in.a,
+                               .b = last == in.b ? x : word,
+                               .c = last == in.b ? word : x};
+    f->insns[q] = vir::Insn{.op = vir::Op::Ext,
+                            .type = vir::Type::I64,
+                            .flags = extension.flags,
+                            .a = last};
+    return true;
+}
+
 /* (x - y) == 0 and (x ^ y) == 0 are x == y, when nothing else reads the difference (whose instruction has
    the flags already) */
 static bool difference_compared(State *state, uint32_t q)
@@ -3052,7 +3096,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             *r = same;
             break;
         }
-        if (order_simplify(state, q)) {
+        if (order_simplify(state, q) || choice_of_extended(state, q)) {
             rewritten = true;
             break;
         }

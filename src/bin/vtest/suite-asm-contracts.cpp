@@ -204,6 +204,11 @@ char *check_bitsets(const char *text, bool arm, bool enabled)
                 if (!guarded && arm)
                     guarded = found(R"(\bcsel\s[^\n]*, (?:ls|hi)\b)", body,
                                     length, first.end, &again);
+                /* (or the test of the bit depends on it: ccmp where `ls` holds) */
+                if (!guarded && arm)
+                    guarded = found(
+                        R"(\bsubs\s+[wx]zr, [^\n]*\n\s*\.inst\s+0x7a[0-9a-f]{2}9)",
+                        body, length, first.end, &again);
                 if (shifts != 1 || !guarded)
                     return text_format(
                         "%s: missing unsigned guard before single shift\n%s",

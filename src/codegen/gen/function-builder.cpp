@@ -715,7 +715,7 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
         if (scalar_is_signed(s))
             flags |= vir::VirInsnFlagMs;
     }
-    return emit<vir::Op::Param>(t, flags, g, 0);
+    return emit<vir::Op::Param>(t, flags, g, 0, 0);
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -2434,11 +2434,19 @@ void FunctionBuilder::parameter_is_reference(Value parameter,
     in.flags |= static_cast<uint16_t>(vir::VirInsnFlagNonnull | log2 << 4);
 }
 
+void FunctionBuilder::parameter_is_readable(Value parameter, uint64_t bytes)
+{
+    vir::Insn &in = f->insns[parameter.id];
+
+    if (in.op == vir::Op::Param && in.type == vir::Type::Ptr)
+        in.c = static_cast<uint32_t>(std::min<uint64_t>(bytes, UINT32_MAX));
+}
+
 Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
                                        uint8_t piece_class)
 {
     vir::Type t = class_type(piece_class);
-    return emit<vir::Op::Param>(t, 0, g, p);
+    return emit<vir::Op::Param>(t, 0, g, p, 0);
 }
 
 uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
@@ -2454,7 +2462,7 @@ uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
 
 Value FunctionBuilder::result_pointer()
 {
-    return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0);
+    return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0, 0);
 }
 
 /* piece i's bytes: up to the next piece, the end of the object, or 8 */

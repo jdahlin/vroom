@@ -951,6 +951,9 @@ void Lowering::function(Function f, Optional<Symbol> as,
     }
     if (member)
         this_value = incoming[object_group];
+    /* ([class.mfct.non.static]/2: it is called for an object.  Microsoft's may be entered with a base's) */
+    if (member && !through && !context.microsoft_layout())
+        b.parameter_is_readable(*this_value, of->nonvirtual_size());
     /* [abi:vcall.implementation]: a thunk that is a second copy of the body
        is entered with the base class subobject */
     if (through)
@@ -1130,6 +1133,18 @@ void Lowering::parameter_bounds(Function f, FunctionBuilder &b)
     end_full_expression(mark, b);
 }
 
+/* the bytes that are there wherever a reference to `type` leads: of a class, what it has as a base too.  A
+   reference whose object ended can still be there, and its memory not: as clang's `dereferenceable` */
+uint64_t Lowering::readable_bytes(Type type) const
+{
+    auto layout = context.layout(type);
+    if (!layout)
+        return 0;
+    if (auto of = type.as_class())
+        return std::min(layout->size, of->nonvirtual_size());
+    return layout->size;
+}
+
 /* [basic.scope.param]/1: each named parameter is a variable of the
    function parameter scope, in order: its incoming value stored in its
    own slot (every parameter is read before any other instruction) */
@@ -1187,6 +1202,8 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
             if (parameter.alias_alignment)
                 alignment = std::min(alignment, parameter.alias_alignment);
             b.parameter_is_reference(piece, alignment);
+            b.parameter_is_readable(piece,
+                                    readable_bytes(reference->referred()));
         }
         Value slot;
         if (parameter.name) {
