@@ -447,6 +447,8 @@ enum class Runtime : uint8_t {
     AtomicStore,
     AtomicExchange,
     AtomicCompareExchange,
+    /* libgcc's __clear_cache */
+    ClearCache,
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
@@ -688,6 +690,9 @@ class FunctionBuilder
     /* ... of floating-point numbers, as isless and its like: a quiet NaN
        raises nothing, also where compare()'s do */
     Value compare_quiet(Compare c, Value a, Value b);
+    /* ... whether they have no order (one is a NaN), or are not equal and have one: fcmp's codes */
+    enum class Order : uint8_t { Unordered = 6, LessOrGreater = 7 };
+    Value compare_order(Order order, Value a, Value b);
     /* an i32 1 where condition, which is read nowhere else, is 0 */
     Value opposite(Value condition);
     /* what was made since position() said `from`, whose values nothing reads, goes, if all it does is compute
@@ -755,6 +760,9 @@ class FunctionBuilder
     void unreachable();
     /* __builtin_debugtrap: a breakpoint execution may resume from */
     void debugtrap(uint32_t immediate);
+    /* x86-64: the line at address is wanted in the cache, `locality` 0 to 3 (the nearest); is_write: to be written
+       (PRFCHW) */
+    void prefetch(Value address, uint32_t locality, bool is_write);
     /* an arm64 hint or barrier instruction, as its 32-bit word */
     void hint(uint32_t word);
     /* arm64's floating-point control register (FPCR), an i64 */
@@ -955,6 +963,7 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    bool returns_again = false; /* it calls __builtin_setjmp */
     bool allocation = false;
     uint32_t exit_hook = 0, hooked = 0;
     void hook(uint32_t symbol, uint32_t self);

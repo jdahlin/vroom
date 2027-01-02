@@ -443,14 +443,12 @@ Value BuiltinCode::classify(const std::array<Value, 5> &answers,
 /* C11 7.12.14: false of an unordered pair */
 Value BuiltinCode::less_or_greater(Value x, Value y)
 {
-    Value less = b.compare_quiet(Compare::Lt, x, y);
-    return op(Binary::Or, less, b.compare_quiet(Compare::Gt, x, y));
+    return b.compare_order(FunctionBuilder::Order::LessOrGreater, x, y);
 }
 
 Value BuiltinCode::unordered(Value x, Value y)
 {
-    Value x_is_nan = b.compare(Compare::Ne, x, x, false);
-    return op(Binary::Or, x_is_nan, b.compare(Compare::Ne, y, y, false));
+    return b.compare_order(FunctionBuilder::Order::Unordered, x, y);
 }
 
 Value BuiltinCode::alignment(Alignment how, BuiltinOperand of,
@@ -659,6 +657,9 @@ Value TwoWords::overflow(Binary o, Operand x, Operand y, uint32_t width,
         .high = chosen(sign, negative_limit.high, positive_limit.high)};
     Value over = op(Binary::Or, exact.carried, below(limit, exact.magnitude));
     made = negated_where(exact.magnitude, sign);
+    /* (a bool's is the lowest bit) */
+    if (width == 1 && !is_signed)
+        made = {.low = op(Binary::And, made.low, word(1)), .high = word(0)};
     return over;
 }
 

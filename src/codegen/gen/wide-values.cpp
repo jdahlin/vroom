@@ -644,6 +644,17 @@ Value WideValues::float_class(Value x, WideKind kind)
                        op(Binary::Mul, negative, word(positive - minus)));
         return op(Binary::Mul, flag, bit);
     };
+    /* (x87's encodings without the integer bit that the exponent asks for are none of its numbers: a quiet NaN, as
+       clang has them) */
+    if (kind == WideKind::X87) {
+        const Value is_invalid =
+            op(Binary::And, no(least),
+               is(op(Binary::And, low, number(uint64_t{1} << 63)), Compare::Eq,
+                  0));
+        most = op(Binary::Or, most, is_invalid);
+        empty = op(Binary::And, empty, no(is_invalid));
+        quiet_bit = op(Binary::Or, quiet_bit, is_invalid);
+    }
     Value nan = op(Binary::And, most, no(empty));
     Value made = op(Binary::Mul, op(Binary::And, nan, no(quiet_bit)), word(1));
     made = op(Binary::Or, made,

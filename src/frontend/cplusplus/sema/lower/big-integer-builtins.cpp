@@ -71,7 +71,12 @@ Value BigIntegerLowering::overflows(Binary op, Words x, Words y, Type result,
             lowering.extend_object(result, at, b);
     } else {
         Scalar to = *lowering.scalar_of(result);
-        Value low = b.convert(integers.load(exact.at), Scalar::U64, to);
+        Value bits = integers.load(exact.at);
+        /* (a bool's is the lowest) */
+        if (to == Scalar::Bool)
+            bits = b.binary(Binary::And, bits, b.integer(vir::Type::I64, 1),
+                            false, false);
+        Value low = b.convert(bits, Scalar::U64, to);
         if (lowering.padded_width(result))
             low = lowering.extended(result, low, b);
         b.store({.address = at,

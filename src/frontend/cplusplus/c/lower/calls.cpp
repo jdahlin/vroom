@@ -1,5 +1,5 @@
 /*
- * calls.cpp: what C's functions are given and give (PassingRules), their calls, and the builtins
+ * calls.cpp: what C's functions are given and give (PassingRules), and their calls
  * (doc/PLAN-c-lowering.md).
  */
 #include <algorithm>
@@ -571,95 +571,6 @@ Value Lowering::variadic_argument(OperandTree e)
     const Value made = record_slot(e.type());
     b->copy(made, type.align, at, align, type.size);
     return made;
-}
-
-Value Lowering::builtin(BuiltinTree e)
-{
-    const TreeList arguments = e.arguments();
-    const Value none = b->integer(vir::Type::I32, 0);
-    switch (e.builtin()) {
-    case BuiltinId::Expect:
-    case BuiltinId::ExpectProb: {
-        const Value v = value(arguments[0]);
-        for (uint32_t i = 1; i < arguments.size(); i++)
-            discard(arguments[i]);
-        if (is_declined())
-            return {};
-        return converted(v, arguments[0].type(), e.type());
-    }
-    case BuiltinId::Unreachable:
-        b->unreachable();
-        return none;
-    case BuiltinId::Trap:
-        b->trap();
-        return none;
-    case BuiltinId::VaStart: {
-        const Value list = list_address(arguments[0]);
-        if (!is_declined())
-            b->start_list(list);
-        return none;
-    }
-    case BuiltinId::VaEnd:
-        discard(arguments[0]);
-        return none;
-    case BuiltinId::VaCopy: {
-        const Value to = list_address(arguments[0]);
-        if (is_declined())
-            return {};
-        const Value from = list_address(arguments[1]);
-        if (is_declined())
-            return {};
-        const Ctype &list = type_of(unit->t_valist);
-        b->copy(to, list.align, from, list.align, list.size);
-        return none;
-    }
-    /* (what the source does not say: function_questions_leave) */
-    case BuiltinId::ConstantAsked: {
-        const Value v = value(arguments[0]);
-        if (is_declined())
-            return {};
-        return b->is_known(v);
-    }
-    case BuiltinId::ObjectSizeAsked: {
-        const Value v = value(arguments[0]);
-        const auto mode = constant(arguments[1]);
-        if (is_declined())
-            return {};
-        return b->convert(b->object_size(v, mode && (*mode & 2) != 0),
-                          Scalar::U64, scalar(e.type()));
-    }
-    case BuiltinId::Bswap32:
-    case BuiltinId::Bswap64: {
-        const Value v = value(arguments[0]);
-        if (is_declined())
-            return {};
-        return b->bits(vir::Op::Bswap, v);
-    }
-    case BuiltinId::Clz:
-    case BuiltinId::Clzl:
-    case BuiltinId::Clzll:
-    case BuiltinId::Ctz:
-    case BuiltinId::Ctzl:
-    case BuiltinId::Ctzll: {
-        const Scalar s = scalar(arguments[0].type());
-        const Value v = value(arguments[0]);
-        if (is_declined())
-            return {};
-        const bool leading = e.builtin() == BuiltinId::Clz ||
-                             e.builtin() == BuiltinId::Clzl ||
-                             e.builtin() == BuiltinId::Clzll;
-        /* (of zero nothing is said) */
-        return b->convert(b->bits(leading ? vir::Op::Clz : vir::Op::Ctz, v,
-                                  vir::VirInsnFlagNz),
-                          s, Scalar::I32);
-    }
-    default:
-        break;
-    }
-    if (const auto known = constant(e))
-        return integer(*known, scalar(e.type()));
-    decline("this builtin");
-    return {};
 }
 
 } // namespace cc::lower

@@ -243,6 +243,15 @@ record's is (`c/lower/wide.cpp`).  SQLite and zlib do not change; compiling SQLi
 What a C program sees: a sum of products of `_Float16` or `__bf16` is rounded once, as clang does.  A call that
 initializes a record makes its result in the variable, and `x != x` reads `x` once: both for complex products.
 
+**L5, done.**  `gen/` has the `_BitInt`s of any width (`BigIntegers`), the builtins that are operations of their own
+(`BuiltinCode`, `TwoWords`) and bit-fields in any bytes (`load_bits`, `WideValues::load_bit_field`), moved from C++'s
+lowering: its objects were the same bytes after each move.  C's calls them from `c/lower/wide.cpp` and
+`c/lower/builtins.cpp`, which has the other builtins that are code too, but for atomics, `__builtin_flt_rounds` of x86-64 and
+the processors'.  SQLite and zlib do not change; compiling them costs 0.1 % more at `-O2` and 0.4 % at `-O0`.
+The results of 15 widths and of every builtin over 42,800 lines are clang's.  Found on the way, in C++ as well: a
+`bool` result of an overflow check of wide operands was "not zero", a local written after `__builtin_setjmp` lost its
+value, and an invalid encoding of an x87 number was a finite one.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)

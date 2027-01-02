@@ -3513,3 +3513,25 @@ Template:
   does not verify without it.
 - **Class**: an instruction made by hand that leaves out an operand its form needs.
 - **Structure**: a `ret` is made by one function of the editor, which takes the values.
+
+### 2027-01-02 A local written after `__builtin_setjmp` has its old value when it returns again
+- **Symptom**: in C++ at `-O1` and up, `a = 0; if (!__builtin_setjmp(buf)) { a = 1; jump(); }` leaves `a` 0.
+- **Reduced**: `cxx/run/builtin-setjmp-changed-local.cpp`.
+- **Root cause**: no edge goes from the call that jumps to the second return, so the slot becomes values, or the store
+  one that nothing reads.
+- **Why nothing caught it**: C's walker pins the locals of such a function (`VirSlotFlagPinned`); the library that
+  C++ uses did not, and GCC's tests of it are C.
+- **Fix and test**: `FunctionBuilder::finish` pins the slots of a function with `set_jump`; the test was seen to fail
+  without it, and GCC's `pr60003.c` and `setjmp-3.c` now run through the library.
+- **Class**: control that no edge shows.
+- **Structure**: the builder that makes the instruction sets what it asks of the function.
+
+### 2027-01-02 An overflow check of wide operands with a `bool` result stores "not zero"
+- **Symptom**: `__builtin_add_overflow((__int128)2, 0, &b)` makes `b` true; the lowest bit of 2 is 0.
+- **Reduced**: `vcc/overflow_to_bool.c`, `cxx/run/overflow-to-bool.cpp`.
+- **Root cause**: the exact result was converted to `bool`, not cut to its width; the code for 64 bits had the case.
+- **Why nothing caught it**: no test had a `bool` result with an operand over 64 bits or a `_BitInt`.
+- **Fix and test**: `TwoWords::overflow` and the callers of `BigIntegers::exact` keep the lowest bit; both tests were seen
+  to fail without it.
+- **Class**: new: a conversion where the operation truncates.
+- **Structure**: none known.

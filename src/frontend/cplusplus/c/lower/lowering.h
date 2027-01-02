@@ -83,7 +83,6 @@ class Lowering
     void argument(Tree e, const Passed &p, common::vector<Value> &out);
     Value variadic_argument(OperandTree e);
     Value list_address(Tree list);
-    Value builtin(BuiltinTree e);
     /* memcpy and the like of a small constant size, made here */
     bool memory_call(TreeList arguments, LibraryKind kind, Value &out);
     void return_statement(ValueTree statement);
@@ -195,6 +194,27 @@ class Lowering
     Value wide_compound(AssignTree e, Number left, Number right);
     Value wide_increment(OperandTree e, Number n);
     std::optional<Value> wide_value(Tree e, Number n);
+
+    /* ---- builtins (builtins.cpp) ---- */
+    struct NumberValue {
+        Number type;
+        Value value;
+    };
+    Value builtin(BuiltinTree e);
+    Value bits_builtin(BuiltinTree e);
+    Value rotation(BuiltinTree e);
+    Value carry(BuiltinTree e);
+    Value overflow(BuiltinTree e);
+    Value overflow_of_words(codegen::gen::Binary op, const NumberValue &x,
+                            const NumberValue &y, Number to, Value at);
+    Value overflow_of_any(codegen::gen::Binary op, const NumberValue &x,
+                          const NumberValue &y, Number to, Value at);
+    Value classification(BuiltinTree e);
+    Value quiet_comparison(BuiltinTree e);
+    void prefetch(BuiltinTree e);
+    void clear_cache(BuiltinTree e);
+    bool arm_instruction(BuiltinTree e);
+    std::optional<Value> builtin_constant(BuiltinTree e);
 
     /* ---- statements (statements.cpp) ---- */
     void statement(Tree s);

@@ -89,6 +89,8 @@ uint32_t Lowering::Number::bits() const
 {
     if (width)
         return width;
+    if (!is_wide() && scalar == Scalar::Bool)
+        return 1;
     return is_wide() ? 128 : 8 * scalar_size(scalar);
 }
 

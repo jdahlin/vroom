@@ -843,6 +843,7 @@ Value FunctionBuilder::stack_save()
 
 Value FunctionBuilder::set_jump(Value buffer)
 {
+    returns_again = true;
     return emit<vir::Op::Setjmp>(0, buffer);
 }
 
@@ -1769,6 +1770,11 @@ Value FunctionBuilder::compare_quiet(Compare c, Value a, Value b)
     return emit<vir::Op::Fcmp>(static_cast<uint32_t>(c), a, b);
 }
 
+Value FunctionBuilder::compare_order(Order order, Value a, Value b)
+{
+    return emit<vir::Op::Fcmp>(std::to_underlying(order), a, b);
+}
+
 Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
 {
     auto code = static_cast<uint32_t>(c);
@@ -2128,6 +2134,11 @@ void FunctionBuilder::unreachable()
 void FunctionBuilder::debugtrap(uint32_t immediate)
 {
     emit<vir::Op::Debugtrap>(0, immediate);
+}
+
+void FunctionBuilder::prefetch(Value address, uint32_t locality, bool is_write)
+{
+    emit<vir::Op::Prefetch>(0, address, is_write ? 4 : locality);
 }
 
 void FunctionBuilder::hint(uint32_t word)
@@ -2744,6 +2755,10 @@ void FunctionBuilder::join_returns()
 
 bool FunctionBuilder::finish()
 {
+    /* (a second return of __builtin_setjmp finds each local as it was last written, on no path from there) */
+    if (returns_again)
+        for (uint32_t s = 0; s < f->slot_count; s++)
+            f->slot[s].flags |= vir::VirSlotFlagPinned;
     if (dispatch.id) {
         if (!terminated || named_labels.empty())
             return false;
