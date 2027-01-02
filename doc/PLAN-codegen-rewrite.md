@@ -54,7 +54,10 @@ and Rust.  The object writers.  Every run suite and shape test.  All of these ha
 
 Per target, a `constexpr` table in C++, one row per instruction: its operation as an enum; for each operand the register class, the width,
 read, written or both, and what happens to the rest of the register; flags read and written; which immediates fit; the encoding; and the
-mnemonic for `-S`.
+mnemonic for `-S`.  Explicit as well, as today's descriptors and clean-ups ask for them: registers read or written without being named
+(x86-64's one-operand multiply), operands tied to each other, memory read or written, whether it can trap, and control flow.
+
+- The row describes the form.  What one use of it adds, such as volatile, the symbol or the unwind target, is in the record.
 
 - The allocator, clean-ups, encoder, printer and assembler read the row.  None keeps a list of its own.
 - Instructions are made by a builder typed from the row, so a wrong operand class doesn't compile.  A toy of 4,000 rows cost 2.2 G in v++
@@ -65,16 +68,75 @@ mnemonic for `-S`.
 - x86-64 and arm64 are designed together: pairs with two results, modified operands, limits on immediates and the reach of branches are
   cases that x86-64 does not show [07].
 - WebAssembly uses the table for its instructions, and leaves the common path before register allocation.
-- What the table says is checked against bytes that are checked in, made once by another assembler.  No test runs clang.
+- Encodings are checked against bytes that are checked in, made once by another assembler.  Bytes can't show a wrong effect, so the allocator's
+  and the clean-ups' questions have tests of their own: a load whose result is dead but may fault, a multiply's high half.  No test runs clang.
 
 ### `-O0`: one walk from VIR to bytes
 
 1. **The builder makes what today's `-O0` passes make**: it folds constants, and no lowering relies on `slot-forwarding` or `dead-stores`.
    Locals stay in slots, for the debugger.
-2. **One pass over the function** finds the last use of each value and the loops' extents.
-3. **One walk** chooses the instruction, gives registers as it goes, folds an address into its access, and writes bytes through the table's
-   encoder.  Branches forward are patched at the end.
-4. Unwind tables, line tables and the exception table are written as bytes in the same walk.
+2. **Only a function that needs it is changed after it is built** ([below](#what-can-only-be-done-after-inlining)).
+3. **One pass over the function** finds the last use of each value, the loops' extents, which values live across a call or into a landing
+   pad, and an upper bound of the function's size.
+4. **One walk** chooses the instruction, gives registers as it goes, folds an address into its access, and writes bytes through the table's
+   encoder.  Unwind, line and exception tables are written as bytes in the same walk.
+
+Everything is written to buffers of the function.  They join the section when it is finished.
+
+#### When an offset is final
+
+An offset is final when it is written; nothing is relaxed afterwards.  The upper bound from step 3 picks the form of branches for the whole
+function: on arm64 `tbz` only if the bound is below 32 KB, a conditional branch only if it is below 1 MB, and else the inverted test over a `b`.
+x86-64 has 32-bit branches at `-O0`.  Branches forward are patched in place and never grow.  So line, unwind and exception tables can
+be written at once.  FTLC does a variant: it writes the function again in the long form when a branch didn't reach [01].
+Text of inline assembly is bounded by its lines; a directive that can make more than that is assembled first, and its size is known.
+
+#### When the frame is final
+
+The frame's size is known after the walk, and nothing in the body depends on it:
+
+- Slots and spills are addressed from the frame pointer, and get their place when they are first used.
+- Registers that a function must preserve are used only where step 3 sees a need, as inline assembly that names one.  Which ones are saved
+  is known before the walk.
+- The epilogue takes the stack pointer from the frame pointer, in the form that Windows' unwinder accepts.  It doesn't contain the size, and a
+  `musttail` call uses the same.
+- **The prologue is written last**, into space reserved in front of the body for its longest form, and ends where the body begins.  The
+  function's symbol is at its first instruction.  A frame that passes 4,096 bytes on Windows gets its probe there, and the unwind codes are made from
+  the prologue that was written.  Offsets in tables are kept from the start of the reserved space until then.
+
+What this costs in code is padding in front of functions, and a frame pointer at `-O0`, which clang has as well.
+Not verified: that Windows' unwinder takes a frame pointer set before the stack is allocated.  Experiment B tests it.
+
+#### Values on the way to a landing pad
+
+An unwind edge has no place for moves (`vir/register-allocation/edge-moves.cpp`).  So a value that lives into a landing pad has one
+home, a spill slot, and is stored there where it is made.  The pad reads it from there.  All `invoke`s that share the pad agree by that rule,
+whatever is in registers at each.  Other blocks' parameters get fixed homes in the same way, but their moves are on the edge.
+
+#### What can only be done after inlining
+
+An `always_inline` function may have an operand of `asm` that is a constant only in its caller, and a call with the attribute `error` may be
+gone once a condition is known.  The builder sets a bit for a function that has one of these: a forced inline, an `asm` operand that must be
+constant, a call with `error` or `warning`, or a question such as `__builtin_constant_p`.  Only these functions get, in this order:
+
+1. forced inlining, callees first;
+2. constants carried through values and through slots that are written once;
+3. the questions answered, then constants again, and dead paths removed;
+4. the final errors, as `codegen/vir/late-errors.cpp` gives them today.
+
+Nothing is refused while a callee is built.  All others go straight from the builder to the walk.
+
+#### What the walk leaves for checks and for the debugger
+
+Writing bytes at once would lose which register held which value.  The walk therefore keeps a log of the function: an entry when a value gets a
+home, is stored, loaded again, moved, or loses its register at a call, with the offset.  Two readers use it, as both use the allocation today:
+
+- The allocation check, which goes on running in every compile.  It follows the log, and the operands that the walk wrote, against VIR.
+- Debug locations with `-g`.  Most locals are in slots and need one entry; the log is for what isn't.
+
+Its cost is part of every limit for `-O0`.
+
+#### Why this can work
 
 TPDE is built like this and is published as 12 times (x86-64) and 19 times (arm64) faster than LLVM's `-O0` back end, for code about as
 fast [03].  FTLC's `-O0` is one walk and one scan as well [01].
@@ -115,8 +177,12 @@ generation doesn't stand in the way: a lowered function refers to symbols by an 
 doesn't depend on what was lowered before it.  Link-time optimization already renumbers such references, but leaves out the shared inline functions [02].
 
 - **Several sources on one command line** become one program with one output.
-- **vbuild** needs one object per source and rebuilds what changed, so it shares finished functions.  FTLC is no model here: its `-c` stores
-  source text [01].
+- **vbuild** needs one object per source and rebuilds what changed.  FTLC is no model here: its `-c` stores source text [01].
+
+**Sharing finished functions isn't part of this plan.**  A stable identity of symbols isn't enough for it.  The key would also hold the target's
+features, every option that the builder or the back end read, and the bodies, constants and local objects that the function refers to, by content.
+Report 02 lists what is per unit today.  Two tests are wanted whenever it comes: two units with a static helper of one name and
+different data, and a rebuild where one unit's target features changed.
 
 ## Steps
 
@@ -124,7 +190,7 @@ One step at a time lands on main.  A step ends when what it replaces is deleted.
 
 | Step | What | Done when |
 |---|---|---|
-| G0 | **Guard and baseline** | limits on compile cost run in CI |
+| G0 | **Guard, baseline and two experiments** | limits run in CI, and the experiments have answered |
 | G1 | **Instruction tables** | x86-64 and arm64 objects made without text |
 | G2 | **The new `-O0`** | within its limit, and the old `-O0` path is gone |
 | G3 | **One machine layer for all levels** | the old records, encoders and printers are gone |
@@ -132,13 +198,31 @@ One step at a time lands on main.  A step ends when what it replaces is deleted.
 | G5 | **Trial of a new representation** | it beats G4, or it is dropped |
 | G6 | **`-O2` from general mechanisms** | each deletes the narrow passes it covers |
 
-### G0: guard and baseline
+### G0: guard, baseline and two experiments
 
-- A `vtest` suite with limits on instructions for each VIR instruction: SQLite, joined Stockfish and tramp3d, at `-O0`, `-O0 -g`, `-O1` and `-O2`.
-  Limits only go down.
+- A `vtest` suite with limits on the **total** user instructions of a compile, for each input and level: SQLite with its shell, joined Stockfish
+  and tramp3d, at `-O0`, `-O0 -g`, `-O1` and `-O2`.  Limits only go down.  Peak memory has limits too.
+- It also records VIR instructions where lowering ends, and the cost for each.  That is for finding causes and has no limit: it gets worse
+  when fewer instructions are built, and better when useless ones are.
+- Inputs are pinned by version, flags and headers.  The headers alone moved the front end's cost on Stockfish from 15.9 to 56.9 G [08].
 - #2409's speed changes land, as they are the baseline to beat.  The sign fix of #2406 lands by itself.  The rest of #2406 is decided on, since
   16 of its 32 commits are rules in passes that stay until G6.
 - The check of machine code after the last clean-up (#2195).
+
+**Experiment A: how cheap can lowering be?**  On joined Stockfish it is 307 M for walking the tree, 66 M for names and 66 M for the builder [08].
+Without the last two, the walk alone is still twice the aim of 140 M.  The experiment profiles the walk, tries the two or three largest
+causes, and says what is reachable.  FTLC lowers the same program in about 50 M, recorded on an earlier version.  The answer sets the limit for lowering in G2.
+
+**Experiment B: does the walk hold together?**  A prototype on x86-64 and arm64, with hand-written rows for the few instructions it needs.  It may be
+thrown away.  One function has all of this at once: a forced inline whose `asm` operand becomes constant, calls under register pressure,
+two `invoke`s with different pressure that share a cleanup, and debug locations of a value over a spill, a call and a reload.  Beside it:
+
+- a function above 1 MB on arm64, with conditional branches over all of it, line tables and exceptions;
+- frames just below and just above 4,096 bytes on Windows, where the last spill makes the difference, and a `musttail` call in each;
+- a constant operand that stays unknown, and must still be refused;
+- `slot-forwarding` and `dead-stores` switched off one at a time, over the run suites, to see which lowerings rely on them.
+
+It measures the cost of the log and the check for each VIR instruction.  **If B can't be made to work, G2 isn't started** and the plan is changed.
 
 ### G1: instruction tables
 
@@ -146,23 +230,31 @@ One step at a time lands on main.  A step ends when what it replaces is deleted.
   encoder, printer row and operand lists go with it.
 - x86-64's vector operations get an enum instead of a mnemonic.
 - Unwind and exception tables are written directly, arm64's too (#2411).
-- **Gate:** the same `.text`, byte for byte, where no change is meant; no instruction parsed in a `-c` compile without inline assembly.
+- **Gate:** where no change is meant, the whole object says the same: `.text` byte for byte; relocations by section, offset, kind, symbol and
+  addend; symbols with binding and size; and unwind and exception tables decoded to ranges, rules and targets.  A call of the wrong symbol has the
+  same `.text`.  A call to another unit, a load through the GOT (two relocations on arm64) and a throwing call with a cleanup are among the cases.
+- No instruction is parsed in a `-c` compile without inline assembly.
 
 ### G2: the new `-O0`
 
-| Limits, G, x86-64, lowering included | Today (main) | Land | Aim | FTLC |
-|---|---:|---:|---:|---:|
-| Stockfish joined | 1.67 | 0.60 | 0.40 | 0.32 |
-| SQLite with its shell | not measured (2g: 3.62) | 1.30 | 0.85 | 0.69 |
+The machine layer and lowering have limits of their own, so that one can't hide the other:
 
+| Limits, G, joined Stockfish, x86-64 | Today (main) | Land | Aim |
+|---|---:|---:|---:|
+| **Machine layer**: from finished VIR to the object | 1.23 | 0.35 | 0.26 |
+| **Lowering** to VIR, set again after experiment A | 0.44 | 0.25 | 0.14 |
+| Together (FTLC: 0.32) | 1.67 | 0.60 | 0.40 |
+
+- **G2 lands on the machine layer's limit.**  Lowering that misses its own is further work in the front ends, and doesn't make the new path fail.
+- SQLite with its shell gets its limits in G0, when main is measured: 2g is at 3.62 G and FTLC at 0.69 G.  Proposed together: land 1.30, aim 0.85.
 - These are targets, not estimates.  The aim is FTLC's cost and a quarter more, for what it doesn't do: real objects with symbols and
   relocations, and unwind tables without `-g`.  What that work really costs was not measured.
-- A budget for the joined aim: lowering 0.14 (0.44 today), the walk with encoding 0.16, tables and object 0.07, the rest 0.03.
+- The log and the allocation check are in these numbers.
 - `-O0 -g` gets a limit of its own.  Today it adds 1.2 G on joined Stockfish and 2.5 G on SQLite, much of it text [08].
 - **The code isn't slower than today's `-O0`**, in cycles, over the speed suite.
 - Order: x86-64 and arm64 on Linux; then macOS and Windows; WebAssembly last.  The old path goes when the last one is over.
-- **It stops** if joined Stockfish is above 0.90 G on x86-64 when its run suites pass.  Repairs alone are thought to reach 1.2 G, so a
-  new path has to be clearly better than those.
+- **It stops** if the machine layer is above 0.55 G on joined Stockfish when x86-64's run suites pass.  Repairs alone are thought to bring it from
+  1.23 to about 0.75 G, so a new path has to be clearly better than those.
 
 ### G3: one machine layer
 
@@ -178,10 +270,14 @@ One step at a time lands on main.  A step ends when what it replaces is deleted.
 
 - The same passes as G4 on a VIR where a value keeps its number, a block has an ordered list, and an edit touches what it changes.  Tried
   with use counts and with use lists: nobody has published what the lists cost by themselves, and we have never had them [03, 04].
-- It is a branch until it has answered.  **It lands if passes and inlining cost at most 70 % of G4's, with equal code and fewer lines.  Otherwise it is
-  dropped** and G6 goes on with today's VIR.
-- Why it comes late: #2409 took 2.5 G from the back end without it, and the plan's own gate of 1.3 G for passes at `-O1` isn't
-  reached by removing idle runs and copies, which leaves 2.0 of 3.47 G [08].
+- It is a branch until it has answered.  **It lands if all of this holds; otherwise it is dropped**, and G6 goes on with today's VIR:
+  - passes and inlining cost at most 70 % of G4's;
+  - the whole back end, lowering included, costs at least as much less in G as the passes do, so that the cost of keeping uses can't move into building;
+  - peak memory isn't higher than G4's by more than 5 %;
+  - the code is as fast, and there are fewer lines.
+- The absolute limits are written here when G4 is done.  The 1.3 G of the earlier proposal was for the passes of that time, before G4 has
+  removed any, and says nothing about this gate.
+- Why it comes late: #2409 took 2.5 G from the back end without it, and G4 shows which passes there are to speed up.
 
 ### G6: `-O2`
 
@@ -216,23 +312,28 @@ One step at a time lands on main.  A step ends when what it replaces is deleted.
 
 ## Risks
 
-- **Lowering is a third of the `-O0` budget and lies in the front ends.**  If it stays at 0.44 G, the aim can't be reached whatever the back end does.
+- **Lowering is a third of the `-O0` budget and lies in the front ends.**  If it stays at 0.44 G, FTLC's number can't be reached whatever the
+  machine layer does.  Experiment A says so before G2 starts.
 - **`-O0` proves the machine layer, not the optimizer.**  Values, edits and passes are first tested in G4 and G5.
 - **C++ users see little of `-O0`'s gain at first**: the front end is 86 % of Stockfish's 23 units at `-O0`.  C users see it at once.
-- **What sits across every layer**: debug values, exceptions, coroutines, inline assembly and `always_inline`.  They are in G2's first tests.
+- **What sits across every layer**: debug values, exceptions, coroutines, inline assembly and `always_inline`.  Experiment B has them from the start.
+- **The rules for frames and homes cost code quality at `-O0`**: a frame pointer, and a store for each value that lives into a landing pad.
+  The speed suite decides if that is acceptable.
 
 ## Questions for reviewers
 
 Please try to show that these are wrong, with a measurement or a line of code.
 
-1. Can lowering go from 0.44 to 0.14 G with `FunctionBuilder` as it is, or is its interface the cost?
-2. Does one walk from VIR to bytes hold for `invoke`, `asm goto`, 128-bit values, `musttail`, variable arguments and Windows' unwind codes?
-3. Can `-O0` go without `slot-forwarding` and `dead-stores`?  The pass table calls both required.
+1. Does a rule under [`-O0`](#-o0-one-walk-from-vir-to-bytes) fail for some construct: `asm goto`, `setjmp`, `alloca`, over-aligned locals, 128-bit values,
+   variable arguments, or Windows' unwind codes with the prologue written last?
+2. Is the log enough for the allocation check, or does the check need more than it has?
+3. Is the bit for functions that need work after inlining complete?  What else is decided only then?
 4. Is one table row enough for x86-64's memory forms and prefixes, arm64's pairs and modified operands, and the assembler's needs?
-5. Is G1 before G2 right, or should the new walk come first with only the rows that it needs?
-6. Is the representation really the thing to do last?
-7. Which of the 57 miscompiles would this plan still let through, and what does it add?
-8. Are the limits for G2 reachable for the same work?  What do objects and unwind tables cost FTLC when it makes them (`-g`)?
+5. Which of the 57 miscompiles would this plan still let through, and what does it add?
+6. What do objects and unwind tables cost FTLC when it makes them (`-g`)?
+
+The first review (2027-01-02) asked for the experiments, for separate limits, and for the rules on offsets, frames, landing pads, inlining, checks,
+relocations and reuse.  It supported tables before the walk, and the representation last.
 
 ## For the owner to decide
 
