@@ -436,6 +436,9 @@ jobs:
             tzdata unzip xsltproc xz-utils zip zlib1g-dev
           # (V8's metagen; the image's Dockerfile removes the library)
           [ "$PROJECT" != v8 ] || apt-get install -y -q --reinstall libclang1-23
+          # (skia-full: text in the fallback fonts)
+          [ "$PROJECT" != skia-full ] || apt-get install -y -q --no-install-recommends fonts-dejavu-core fonts-noto-cjk \
+            fonts-noto-color-emoji
       - uses: actions/download-artifact@v8
         with:
           name: vcc-build-${{ matrix.arch }}
