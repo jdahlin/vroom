@@ -73,6 +73,20 @@ Template:
 
 ## Entries
 
+### 2027-01-02 A choice with the constant 0 is compared as if it were always 0
+- **Symptom**: `(x ^ mask) - mask`, the absolute value of a negative number of 128 bits made of two words, has -2 for its high
+  word, at `-O1` and up on every target.  Boost.Decimal's product of a decimal with a negative `int128_t` was wrong.
+- **Reduced**: `icmp.ugt (select c, 0, b), 0` where `b` is 0 or 1: `simplify` made it 0.
+- **Root cause**: `outcomes_compare` asked for both values of the choice in one condition, each written to the variable that
+  held the default for its second case, a value of 0 or 1.  With one constant and one not, the second case was taken with the
+  first one's 0 in place of 1.
+- **Why nothing caught it**: `vir-equiv` finds it at once, but runs on the test suite's programs, none of which had an unsigned
+  comparison of such a choice: C's lowering and the front end's own folding make `!= 0` of it.
+- **Fix and test**: the second case sets its own two values; `cxx-run` `vir.choice-with-constant-compared.cpp`, seen to fail at
+  `-O1` without the fix.
+- **Class**: a query's output parameter changed by a query that failed in part.
+- **Structure**: queries that return an optional value, not a bool and an output parameter.
+
 ### 2027-01-02 The size of what `calloc` gave was another number
 - **Symptom**: Ruby stops at its start with "buffer overflow detected", in a fortified `memset`.
 - **Reduced**: `p = calloc(1, 244)`, then `__builtin_object_size(p, 0)` in a function that is inlined: 0 or 1, not 244.

@@ -1624,6 +1624,9 @@ static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
     } else if (type != vir::Type::I32 || cc <= 1 ||
                !value_is_boolean(state, value, 4)) {
         return false; /* (eq and ne of a boolean: its own comparison already) */
+    } else {
+        /* (one of a choice's two may have been a constant, and read above) */
+        yes = 1, no = 0;
     }
     const bool holds_yes = compare_constants(cc, type, yes, k),
                holds_no = compare_constants(cc, type, no, k);
