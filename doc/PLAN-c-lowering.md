@@ -286,7 +286,7 @@ and WebAssembly all that the walker makes; what it declines there the walker ref
 L10 has to move.  The library learnt from it how Windows x64 passes vectors wider than the registers (by the addresses of
 their parts, and back in several registers) and MinGW's `long double`, in C++ as well; checked by linking with clang's objects.
 Compiling SQLite takes 0.15 % more instructions at `-O0` and 0.03 % more at `-O2` than after L8; its run and zlib's
-are the same.  The ports of section 8 and the arm64 kernel are still to be built, with L10.
+are the same.  The ports of "Checks of each piece" and the arm64 kernel are still to be built, with L10.
 
 ## 6. U1
 

@@ -2909,9 +2909,14 @@ bool FunctionBuilder::finish()
         for (uint32_t s = 0; s < f->slot_count; s++)
             f->slot[s].flags |= vir::VirSlotFlagPinned;
     if (dispatch.id) {
-        if (!terminated || named_labels.empty())
+        if (!terminated)
             return false;
         place(dispatch);
+    }
+    /* (a computed goto in a function that takes no label's address goes nowhere) */
+    if (dispatch.id && named_labels.empty())
+        trap();
+    if (dispatch.id && !named_labels.empty()) {
         Value to = load(
             {.address = dispatch_address, .scalar = Scalar::Ptr, .align = 8});
         uint32_t count = named_labels.size();

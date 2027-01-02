@@ -4,7 +4,9 @@
  */
 #include <algorithm>
 #include <optional>
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "codegen/emit.h"
 #include "common/bytes.h"
@@ -26,8 +28,22 @@ Lowering::Lowering(Unit *tree_unit, SymbolId function_symbol,
 
 void Lowering::decline(std::string_view what)
 {
-    if (!is_declined())
-        reason = what;
+    if (is_declined())
+        return;
+    found.location = location;
+    snprintf(found.text.data(), found.text.size(), "%.*s",
+             static_cast<int>(what.size()), what.data());
+}
+
+void Lowering::refuse(uint32_t at, const char *format, ...)
+{
+    if (is_declined())
+        return;
+    found = {.location = at, .is_error = true};
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(found.text.data(), found.text.size(), format, arguments);
+    va_end(arguments);
 }
 
 /* ---------------- types ---------------- */
@@ -255,10 +271,9 @@ void Lowering::place_local(SymbolId s, Value at)
     const auto number = static_cast<uint32_t>(s);
     if (slots.empty())
         first_symbol = number;
-    if (number < first_symbol) {
-        decline("a variable before the function's first");
-        return;
-    }
+    /* (a statement expression in a type is parsed before the variable that it is the type of) */
+    for (; number < first_symbol; first_symbol--)
+        slots.insert(slots.begin(), Value{});
     while (slots.size() <= number - first_symbol)
         slots.push_back({});
     slots[number - first_symbol] = at;
@@ -384,8 +399,9 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     for (const SymbolId passed_parameter : passed_on)
         for (const SymbolId s : written)
             if (s == passed_parameter)
-                decline("a musttail call of a preserve_most function with a "
-                        "parameter that is assigned to");
+                refuse_musttail(location,
+                                "preserve_most: an argument that is not the "
+                                "caller's own parameter passed on unchanged");
     if (is_declined())
         return false;
     if (!builder.is_terminated()) {
@@ -413,14 +429,16 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
 }
 
 /* Unit::build_function */
-static std::string_view function_build(Unit *unit, uint32_t symbol,
-                                       vir::Target target, vir::Function *built,
-                                       codegen::gen::NamedBlocks *named)
+static bool function_build(Unit *unit, uint32_t symbol, vir::Target target,
+                           vir::Function *built,
+                           codegen::gen::NamedBlocks *named,
+                           FunctionProblem *problem)
 {
     Lowering lowering(unit, SymbolId{symbol}, target);
     if (lowering.run(built, *named))
-        return {};
-    return lowering.declined();
+        return true;
+    *problem = lowering.problem();
+    return false;
 }
 
 int unit_emit(Unit *c, const Options *o)

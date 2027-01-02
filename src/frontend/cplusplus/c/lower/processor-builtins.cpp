@@ -5,6 +5,7 @@
 #include <optional>
 #include <stdint.h>
 
+#include "arch/wasm/features.h"
 #include "codegen/lane-operations.h"
 #include "codegen/x86-builtins.h"
 #include "frontend/cplusplus/c/ast-builder.h"
@@ -110,10 +111,28 @@ std::optional<Value> Lowering::table_builtin(BuiltinTree e)
     const auto meaning = codegen::gen::x86_builtin_meaning(
         call, x86_features_get(unit, static_cast<uint32_t>(function)));
     codegen::gen::VectorCode code = vectors();
-    return X86BuiltinCode(*b, code).call(called, meaning);
+    if (auto made = X86BuiltinCode(*b, code).call(called, meaning))
+        return made;
+    switch (meaning.code.problem) {
+    case X86StencilCode::Problem::None:
+        break;
+    case X86StencilCode::Problem::Feature:
+        refuse(e.location(), "'%s' needs target feature %s", meaning.name,
+               meaning.code.feature);
+        break;
+    case X86StencilCode::Problem::NotConstant:
+        refuse(e.location(), "argument to '%s' must be a constant integer",
+               meaning.name);
+        break;
+    case X86StencilCode::Problem::OutOfRange:
+        refuse(e.location(), "constant argument to '%s' is out of range",
+               meaning.name);
+        break;
+    }
+    return {};
 }
 
-/* ... and WebAssembly's.  nothing: a target feature that is not there, or an argument that has to be a constant */
+/* ... and WebAssembly's */
 std::optional<Value> Lowering::wasm_builtin(BuiltinTree e)
 {
     const TreeList arguments = e.arguments();
@@ -130,10 +149,21 @@ std::optional<Value> Lowering::wasm_builtin(BuiltinTree e)
     const frontend::WasmBuiltin &row =
         frontend::wasm_builtins[static_cast<size_t>(
             constant(arguments[called.count()]).value_or(0))];
-    if (row.form == frontend::WasmBuiltinForm::Half ||
-        (row.feature && !ast_builder_has_wasm_feature(unit, row.feature)))
+    if (row.feature && !ast_builder_has_wasm_feature(unit, row.feature)) {
+        refuse(e.location(), "'%s' needs target feature %s", row.name,
+               ::wasm::feature_name(row.feature));
         return {};
-    return WasmLaneOperations(*b).call(row, called);
+    }
+    if (row.form == frontend::WasmBuiltinForm::Half) {
+        refuse(e.location(), "'%s': vcc has no half-precision instructions",
+               row.name);
+        return {};
+    }
+    auto made = WasmLaneOperations(*b).call(row, called);
+    if (!made)
+        refuse(e.location(), "argument to '%s' must be a constant integer",
+               row.name);
+    return made;
 }
 
 std::optional<Value> Lowering::processor_builtin(BuiltinTree e)

@@ -1,7 +1,7 @@
 /*
  * lowering.h: a function of C's tree made as VIR through codegen::gen::FunctionBuilder, as C++'s is by
- * sema/lower/ (doc/PLAN-c-lowering.md).  What it has no code for it declines, and the code generator walks the
- * tree itself (codegen/walk/).
+ * sema/lower/ (doc/PLAN-c-lowering.md).  What it has no code for is an error that
+ * says so.
  *
  * A scalar is a Value as the builder has it: narrower than its register, it is extended as its type says.  A
  * record, and a number that VIR has no scalar of, is the address of an object that has it.
@@ -45,12 +45,12 @@ class Lowering
 {
   public:
     Lowering(Unit *tree_unit, SymbolId function_symbol, vir::Target vir_target);
-    /* false: declined, and `built` is nothing */
+    /* false: there is a problem, and `built` is nothing */
     bool run(vir::Function *built, codegen::gen::NamedBlocks &named);
-    /* what was declined first, for a developer */
-    std::string_view declined() const
+    /* the first one */
+    const FunctionProblem &problem() const
     {
-        return reason;
+        return found;
     }
 
   private:
@@ -134,6 +134,7 @@ class Lowering
     bool parameters(BodyTree body, const common::vector<Passed> &passed,
                     bool is_promoted);
     /* why the frame cannot go before this musttail call; null: it can */
+    void refuse_musttail(uint32_t at, std::string_view why);
     std::string_view kept_frame(CallTree e, std::optional<SymbolId> named);
     std::string_view preserved_frame(CallTree e, std::optional<SymbolId> named);
     /* an assignment to the variable that `e` may be */
@@ -420,10 +421,14 @@ class Lowering
     Value local(SymbolId s);
     Value record_slot(AstQualifiedType t);
     /* what is not made yet; the function is given up */
+    /* vcc has no code for it */
     void decline(std::string_view what);
+    /* the program asks for what cannot be done */
+    VFORMAT(3, 4)
+    void refuse(uint32_t at, const char *format, ...);
     bool is_declined() const
     {
-        return !reason.empty();
+        return found.text[0];
     }
 
     struct Case {
@@ -448,7 +453,7 @@ class Lowering
     Value result_object;
     /* a * b + c may be one operation (-ffp-contract, #pragma STDC FP_CONTRACT), which the target has */
     bool contracts = false;
-    std::string_view reason;
+    FunctionProblem found;
     std::optional<FunctionBuilder> b;
     /* -g above -O0: the variables of the open blocks, whose values end with those */
     common::Owned<common::vector<SymbolId>> in_scope;

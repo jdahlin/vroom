@@ -644,6 +644,8 @@ Value Lowering::builtin(BuiltinTree e)
     case BuiltinId::X86Stencil:
     case BuiltinId::X86Crc32:
     case BuiltinId::X86Blendvb:
+    case BuiltinId::Wasm:
+    case BuiltinId::WasmFunctionTest:
         if (const auto made = processor_builtin(e))
             return *made;
         break;

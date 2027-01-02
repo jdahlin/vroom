@@ -1,4 +1,4 @@
 clang: accept
 vcc: refused
 verdict: refused
-refused: cannot compile function 'test_mask_output': VIR: inline asm: an output in no register or memory
+refused: cannot compile function 'test_mask_output': VIR: no code for an asm constraint of this form

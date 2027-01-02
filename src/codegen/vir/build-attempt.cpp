@@ -795,16 +795,23 @@ static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
     VirbuildContext *context = virbuild_context_get(e);
     if (e->unit->options->fail_walk) [[unlikely]]
         codegen_walk_fail_named(e->unit, c, s);
-    const std::string_view declined =
-        c->build_function(c, s, virbuild_target(c), &context->f, &named);
-    if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
-        std::array<char, 128> name;
-        virbuild_function_name_get(e, s, name.data(), name.size());
-        fprintf(stderr, "vir: %s: C's lowering: %.*s\n", name.data(),
-                declined.empty() ? 4 : static_cast<int>(declined.size()),
-                declined.empty() ? "made" : declined.data());
+    cc::FunctionProblem problem;
+    if (c->build_function(c, s, virbuild_target(c), &context->f, &named,
+                          &problem))
+        return true;
+    if (problem.is_error) {
+        codegen_error_report(e, problem.location, "%s", problem.text.data());
+    } else {
+        const port::Vident &name =
+            port::intern_ents[SymbolInfo::of(c, s, false).name_id];
+        codegen_error_report(
+            e, problem.location,
+            "cannot compile function '%.*s': VIR: no code for %s",
+            static_cast<int>(std::min<size_t>(name.len, 200)), name.s,
+            problem.text.data());
     }
-    return declined.empty();
+    e->vir_failure_reason = virbuild_failure(VirbuildFailureEmitterError);
+    return false;
 }
 
 /* the walker ends the block of a call of a function declared noreturn with a trap: such a call is not inlined */
@@ -862,6 +869,11 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
         virbuild_made_keep(e, s, named);
         return true;
     }
+    if (e->vir_failure_reason) {
+        e->unit->reported.push_back(s);
+        e->vir_failure_reason = nullptr;
+        return false;
+    }
     const int untag_depth = e->volatile_untag_depth;
     const int errors_before = e->unit->errors;
 
@@ -897,10 +909,6 @@ static void virbuild_made_emit(CodegenContext *e)
 
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 {
-    /* (C's function that failed is walked again, with most of its locals in their slots) */
-    if (e->vir_local_variable_max && !e->compile_context->from_ast_builder &&
-        !e->compile_context->has_no_bodies)
-        return false;
     if (!virbuild_prebuilt_load(e, s))
         return false;
     uint32_t made = 0;
@@ -995,7 +1003,7 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
         virbuild_eh_function_begin(e);
         if (!codegen::virbuild_prebuilt_function(e, s) &&
             !codegen::virbuild_lowered_function(e, s)) {
-            if (codegen::virbuild_walk_allowed(e, s))
+            if (!e->vir_failure_reason && codegen::virbuild_walk_allowed(e, s))
                 virbuild_walk_function_emit(e, s);
         }
         e->volatile_untag_depth = novtag;

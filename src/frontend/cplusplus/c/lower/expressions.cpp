@@ -347,10 +347,11 @@ Place Lowering::element(IndexTree e)
         return {};
     }
     Tree subscript = e.subscript();
-    const Stride size = stride(e.pointer().type());
     Value pointer = value(e.pointer());
     if (is_declined())
         return {};
+    /* (after it: a statement expression may declare what an array's length is) */
+    const Stride size = stride(e.pointer().type());
     Value count = value(subscript);
     if (is_declined())
         return {};
@@ -384,6 +385,9 @@ Place Lowering::lvalue(Tree e)
     case Kind::Cast:
         if (as<CastTree>(e).cast() == AstCastKind::Nop)
             return lvalue(as<CastTree>(e).operand());
+        if (as<CastTree>(e).cast() == AstCastKind::BitCast &&
+            type_of(e.type()).kind == AstTypeKind::Array)
+            return pointed_to(bit_cast(as<CastTree>(e)), e.type());
         break;
     case Kind::Comma:
         discard(as<PairTree>(e).left());
@@ -391,11 +395,8 @@ Place Lowering::lvalue(Tree e)
     case Kind::CompoundLiteral: {
         const auto literal = as<CompoundLiteralTree>(e);
         const SymbolId s = literal.object();
-        if (!is_local(s)) {
-            decline("a compound literal outside a function");
-            return {};
-        }
-        /* (C11 6.5.2.5p5: it has the block's storage duration, and is made anew each time) */
+        /* (C11 6.5.2.5p5: it has the block's storage duration, and is made anew each time; C23's in a parameter's type
+           has the function's) */
         const AstQualifiedType t = symbol(s).ty;
         Place p =
             pointed_to(slot(type_of(t).size, object_alignment(s)), e.type());
@@ -916,6 +917,12 @@ Value Lowering::bit_cast(CastTree e)
     if (const auto s = scalar_of(t)) {
         held.scalar = *s;
         return b->load(held);
+    }
+    if (type_of(t).kind == AstTypeKind::Array) {
+        const Value whole = slot(type_of(t).size, type_of(t).align);
+        b->copy(whole, type_of(t).align, held.address, held.align,
+                std::min(type_of(from).size, type_of(t).size));
+        return whole;
     }
     if (!is_object(t)) {
         decline("a cast of the bits of this type");

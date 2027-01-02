@@ -6,7 +6,9 @@
  * questions the C front end answers about its nodes.  The parser's own state is
  * frontend/cplusplus/c/internal.cppm, which only the C front end includes.
  */
+#include <array>
 #include <setjmp.h>
+#include <stdint.h>
 #include <string_view>
 #include "frontend/ast.h"
 #include "frontend/cplusplus/c/builtin-ids.h"
@@ -52,6 +54,14 @@ struct FrameSite {
 };
 /* the AST is its base, so first: the per-node tables stay in reach of a scaled
    load and of ldp */
+/* why a function of C's was not made */
+struct FunctionProblem {
+    uint32_t location = 0;
+    /* an error of the program's, and the text is all of it; else the text names what vcc has no code for */
+    bool is_error = false;
+    std::array<char, 256> text{};
+};
+
 struct Unit : Ast {
     uint32_t
         eh_resume_sym{}; /* C++ with exceptions: _Unwind_Resume, what a landing pad ends with (0: none yet) */
@@ -63,11 +73,12 @@ struct Unit : Ast {
     /* functions a front end built as VIR: the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions{};
-    /* C's own lowering: makes the function of a symbol with a body (the answer is empty), or says what of it it declines, and the code
-       generator walks the tree (codegen/vir/build-attempt.cpp).  Called by the threads that generate code */
-    std::string_view (*build_function)(Unit *unit, uint32_t symbol,
-                                       vir::Target target, vir::Function *built,
-                                       codegen::gen::NamedBlocks *named){};
+    /* C's lowering: makes the function of a symbol with a body, or says what of it has no code.  Called by the
+       threads that generate code */
+    bool (*build_function)(Unit *unit, uint32_t symbol, vir::Target target,
+                           vir::Function *built,
+                           codegen::gen::NamedBlocks *named,
+                           FunctionProblem *problem){};
     /* the AST was made by another front end (ast_builder_open): it has no source
        locations and no typedef names */
     bool from_ast_builder{};

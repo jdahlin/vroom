@@ -1,4 +1,4 @@
 clang: accept
 vcc: refused
 verdict: refused
-refused: cannot compile function 'testYMMout': VIR: inline asm: a vector output of this type, or of asm goto
+refused: cannot compile function 'testYMMout': VIR: no code for an asm register operand of this type

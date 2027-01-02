@@ -285,7 +285,10 @@ bool Lowering::wide_constant(Tree e, Number n, Value &out)
 {
     const WideKind kind = n.wide;
     cc::Value v{};
-    if (e.kind() == Kind::Assign || unit->o->fp_environment ||
+    const bool is_literal = e.kind() == Kind::Number ||
+                            e.kind() == Kind::FloatNumber ||
+                            e.kind() == Kind::BitintNumber;
+    if (e.kind() == Kind::Assign || (unit->o->fp_environment && !is_literal) ||
         !eval(unit, e.number(), &v) || !is_only_its_value(e))
         return false;
     uint64_t low = 0, high = 0;

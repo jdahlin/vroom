@@ -315,7 +315,9 @@ bool Lowering::passed_alike(AstQualifiedType t, bool result, const Passed &p,
         theirs.passing.bits == p.passing.bits &&
         theirs.passing.classes == p.passing.classes)
         return true;
-    decline("an AVX vector that caller and callee pass differently");
+    refuse(location,
+           "x86-64: AVX vector argument or return ABI differs between caller "
+           "and callee (their target features differ)");
     return false;
 }
 
@@ -602,7 +604,7 @@ std::string_view Lowering::preserved_frame(CallTree e,
     if (named && symbol(*named).attrs)
         theirs = unit->attr[symbol(*named).attrs].preserve;
     if (theirs != unit->attr[symbol(function).attrs].preserve)
-        return "a musttail call of another convention than preserve_most's";
+        return "preserve_most: a callee with another calling convention";
     if (target != vir::Target::X8664linux)
         return {};
     const auto body = as<BodyTree>(Tree(unit, symbol(function).body));
@@ -615,18 +617,25 @@ std::string_view Lowering::preserved_frame(CallTree e,
             as<VariableTree>(a).symbol() != body.parameter(i) ||
             (symbol(body.parameter(i)).flags & AstSymbolFlagAddressTaken) ||
             is_volatile(a.type()))
-            return "a musttail call of a preserve_most function with another "
-                   "argument than the parameter at its place";
+            return "preserve_most: an argument that is not the caller's own "
+                   "parameter passed on unchanged";
         passed_on.push_back(body.parameter(i));
     }
     return {};
+}
+
+/* a call that `musttail` asks for is a jump at every level, or an error: never an ordinary call */
+void Lowering::refuse_musttail(uint32_t at, std::string_view why)
+{
+    refuse(at, "cannot guarantee the tail call 'musttail' requires: %.*s",
+           static_cast<int>(why.size()), why.data());
 }
 
 std::string_view Lowering::kept_frame(CallTree e, std::optional<SymbolId> named)
 {
     for (uint32_t n = innermost; n; n = scopes[n - 1].parent)
         if (!scopes[n - 1].stack.id)
-            return "a musttail call with a cleanup to do after it";
+            return "an object to destroy after the call";
     const Sym &own = symbol(function);
     AstPreserve preserve = AstPreserve::Nothing;
     bool is_instrumented = unit->o->instrument;
@@ -636,9 +645,9 @@ std::string_view Lowering::kept_frame(CallTree e, std::optional<SymbolId> named)
         is_instrumented &= !asked.noinstr;
     }
     if (is_instrumented)
-        return "a musttail call with -finstrument-functions";
+        return "-finstrument-functions";
     if (named && symbol(*named).kind == AstSymbolKind::Builtin)
-        return "a musttail call of a builtin function";
+        return "a builtin function";
     if (preserve == AstPreserve::Nothing)
         return {};
     return preserved_frame(e, named);
@@ -656,7 +665,7 @@ Value Lowering::call(CallTree e, Value into)
     const std::optional<SymbolId> named = called(e);
     if (e.is_musttail())
         if (const std::string_view why = kept_frame(e, named); !why.empty()) {
-            decline(why);
+            refuse_musttail(e.location(), why);
             return {};
         }
     const FunctionAbi convention = func_abi(unit, function_type);
@@ -671,12 +680,19 @@ Value Lowering::call(CallTree e, Value into)
     if (named) {
         const Sym &y = symbol(*named);
         is_noreturn = y.flags & AstSymbolFlagNoreturn;
-        if (y.body && (y.flags & AstSymbolFlagAlwaysInline) &&
-            !x86_features_subset(
-                x86_features_get(unit, static_cast<uint32_t>(*named)),
-                x86_features_get(unit, static_cast<uint32_t>(function)))) {
-            decline("an always_inline callee of more target features");
-            return {};
+        if (y.body && (y.flags & AstSymbolFlagAlwaysInline)) {
+            const X86Features needed =
+                x86_features_get(unit, static_cast<uint32_t>(*named));
+            const X86Features ours =
+                x86_features_get(unit, static_cast<uint32_t>(function));
+            for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
+                if (x86_feature_has(needed, bit) && !x86_feature_has(ours, bit))
+                    refuse(e.callee().location(),
+                           "always_inline function requires target feature "
+                           "'%s', but the caller is compiled without it",
+                           x86_feature_names[bit]);
+            if (is_declined())
+                return {};
         }
         if (y.kind == AstSymbolKind::Builtin) {
             int64_t library = y.val;
@@ -776,7 +792,7 @@ Value Lowering::call(CallTree e, Value into)
     if (e.is_musttail()) {
         /* (a copy is in the frame that goes) */
         if (in_frame) {
-            decline("a musttail call with an argument or a result in memory");
+            refuse_musttail(e.location(), "an argument or a result in memory");
             return {};
         }
         b->musttail_next();
