@@ -712,6 +712,13 @@ struct CodegenContext {
     bool
         vir_try; /* a function is compiled: a fatal error is also why it has no code */
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
+    /* which library function a reference names, for the references asked about last: each pass
+       asks for every call, and the answer is found by name.  reference: plus 1; 0 none */
+    struct KnownLibraryFunction {
+        uint32_t reference;
+        vir::LibraryFunction function;
+    };
+    std::array<KnownLibraryFunction, 64> known_library_functions;
     bool measures_inline_cost;      /* virbuild_inline_cost_measure */
     bool reduces_functions;         /* virbuild_functions_reduce */
     bool saves_functions;           /* virbuild_function_save */

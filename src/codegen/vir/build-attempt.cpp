@@ -538,14 +538,8 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
             return false;
         }
         *made = inlined;
-        bool join = inlined != 0;
-        uint32_t rows = 0;
-        const VirbuildPass *table = virbuild_pass_list(&rows);
-        for (uint32_t i = 0; i < rows; i++)
-            if (!strcmp(table[i].name, "join-blocks") &&
-                (e->unit->vir_pass_switch.skip.has(i)))
-                join = false;
-        if (join) {
+        if (inlined && !e->unit->vir_pass_switch.skip.has(
+                           virbuild_pass_rows.join_blocks)) {
             /* the chains of blocks inlining leaves are joined before the
                pass table: `unroll` takes a loop of one block, and the
                arrays it indexes then become values at `promote-again` */
@@ -564,16 +558,6 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
     return true;
 }
 
-/* the row of the pass table by this name */
-uint32_t virbuild_pass_row(const char *name)
-{
-    uint32_t n = 0, row = 0;
-    const VirbuildPass *t = virbuild_pass_list(&n);
-    while (row < n && strcmp(t[row].name, name) != 0)
-        row++;
-    return row;
-}
-
 struct OptimizedCost {
     uint32_t size =
         UINT32_MAX; /* vir::inline_optimized_cost; UINT32_MAX: it could not be compiled */
@@ -590,8 +574,8 @@ static OptimizedCost virbuild_optimized_cost(CodegenContext *e, uint32_t s)
     uint32_t made = 0;
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s, &made) ||
-        !virbuild_function_emit(e, virbuild_pass_row("canon"),
-                                virbuild_pass_row("if-conversion") + 1))
+        !virbuild_function_emit(e, virbuild_pass_rows.canon,
+                                virbuild_pass_rows.if_conversion + 1))
         return {};
     vir::Function *f = &e->vir_builder->f;
     OptimizedCost cost = {
@@ -874,7 +858,7 @@ static void virbuild_made_emit(CodegenContext *e)
        here, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return;
-    if (!virbuild_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
+    if (!virbuild_function_emit(e, virbuild_pass_rows.canon, UINT32_MAX) &&
         !e->vir_failure_reason)
         e->vir_failure_reason = virbuild_failure(VirbuildFailureBuildFailed);
 }

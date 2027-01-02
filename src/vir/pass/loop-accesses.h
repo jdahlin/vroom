@@ -31,7 +31,16 @@ struct LoopAccesses : vir::LoopFinder {
     uint32_t *covered = nullptr;
     std::array<uint32_t, HOIST_WRITERS_MAX> writers = {};
     uint32_t writer_count = 0;
-    alias::Pointers pointers = {}; /* (as the pass found the function) */
+    /* the function's pointers, as the pass found it: described for the first question, as most
+       loops are left before there is one */
+    const alias::Pointers &pointers() const
+    {
+        if (!described.f)
+            described = alias::pointers_describe(f, context);
+        return described;
+    }
+    const vir::PassContext *context = nullptr;
+    mutable alias::Pointers described = {};
 };
 
 inline uint32_t hoist_home(const LoopAccesses *hoist, uint32_t v)
@@ -160,7 +169,7 @@ inline bool hoist_bytes_unwritten(const LoopAccesses *hoist, uint32_t root,
             (!known || r != root || o != off))
             continue;
         if (alias::accesses_distinct(
-                hoist->pointers,
+                hoist->pointers(),
                 {.address = in->a, .bytes = static_cast<uint32_t>(sw)},
                 {.address = root,
                  .bytes = static_cast<uint32_t>(w),
@@ -259,7 +268,8 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f,
     vir::Context *x = vir::context_get();
 
     hoist->f = f;
-    hoist->pointers = alias::pointers_describe(f, ctx);
+    hoist->context = ctx;
+    hoist->described = {};
     hoist->home = f->scratch;
     hoist->in_loop = x->bs[6];
     hoist->queue = x->bs[7];
@@ -370,7 +380,7 @@ inline bool hoist_store_sinks(LoopAccesses *hoist, uint32_t s, uint32_t count,
                 in.op == vir::Op::Store ||
                 vir::may_alias(vir::access_tag(&store), vir::access_tag(&in));
             if (types_may_alias &&
-                !alias::accesses_distinct(hoist->pointers, store, in))
+                !alias::accesses_distinct(hoist->pointers(), store, in))
                 return false;
         }
     }
@@ -428,7 +438,7 @@ inline uint32_t hoist_carried_store(const LoopAccesses *hoist, uint32_t v,
             continue;
         }
         if (vir::may_alias(vir::access_tag(&load), vir::access_tag(&store)) &&
-            !alias::accesses_distinct(hoist->pointers, load, store))
+            !alias::accesses_distinct(hoist->pointers(), load, store))
             return 0;
     }
     *same_round = in_front != 0;

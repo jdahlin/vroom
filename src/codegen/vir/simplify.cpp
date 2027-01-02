@@ -139,9 +139,17 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
 {
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
 
-    if (virbuild_memcmp_callee(e, fn))
-        return vir::LibraryFunction::Memcmp;
-    return virbuild_library_callee(e, fn);
+    if (fn->op != vir::Op::Symaddr || fn->b || fn->c)
+        return vir::LibraryFunction::None;
+    CodegenContext::KnownLibraryFunction &known =
+        e->known_library_functions[fn->a % e->known_library_functions.size()];
+    if (known.reference != fn->a + 1) {
+        known.function = virbuild_memcmp_callee(e, fn)
+                             ? vir::LibraryFunction::Memcmp
+                             : virbuild_library_callee(e, fn);
+        known.reference = fn->a + 1;
+    }
+    return known.function;
 }
 
 static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)

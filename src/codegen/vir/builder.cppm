@@ -208,7 +208,11 @@ void virbuild_dump_slots_unnumber(
 /* build-attempt.cpp: the inline-found row, and the row of this name */
 void virbuild_references_note(CodegenContext *e);
 bool virbuild_pass_inline_found(CodegenContext *e);
-uint32_t virbuild_pass_row(const char *name);
+/* the rows that code outside the table goes to, by number (pass-table.cpp) */
+struct VirbuildPassRows {
+    uint32_t canon, if_conversion, join_blocks;
+};
+extern const VirbuildPassRows virbuild_pass_rows;
 
 /* late-errors.cpp: the row of this name */
 bool virbuild_pass_late_errors(CodegenContext *e);

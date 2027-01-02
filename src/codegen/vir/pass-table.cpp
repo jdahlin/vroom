@@ -1180,6 +1180,19 @@ static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <
                   VirbuildRowSet::ROWS,
               "VirbuildRowSet keeps a bit per row");
 
+static uint32_t virbuild_pass_row(const char *name)
+{
+    uint32_t row = 0;
+    while (strcmp(virbuild_passes[row].name, name) != 0)
+        row++;
+    return row;
+}
+
+const VirbuildPassRows virbuild_pass_rows = {
+    .canon = virbuild_pass_row("canon"),
+    .if_conversion = virbuild_pass_row("if-conversion"),
+    .join_blocks = virbuild_pass_row("join-blocks")};
+
 const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;

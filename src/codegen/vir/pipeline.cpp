@@ -206,7 +206,7 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             restarts < RESTART_MAX) {
             restarts++;
             last = false;
-            i = virbuild_pass_row("canon") - 1;
+            i = virbuild_pass_rows.canon - 1;
             continue;
         }
         if (!(p->flags &
