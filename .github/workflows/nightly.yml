@@ -432,7 +432,7 @@ jobs:
           # Boost.DLL loads the system's libz.so)
           apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison bzip2 flex \
             fonts-liberation gettext gperf libarchive-zip-perl patch \
-            libegl-dev libfontconfig-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libx11-xcb-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
+            libegl-dev libfontconfig-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libx11-xcb-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-dev python3-venv \
             tzdata unzip xsltproc xz-utils zip zlib1g-dev
           # (V8's metagen; the image's Dockerfile removes the library)
           [ "$PROJECT" != v8 ] || apt-get install -y -q --reinstall libclang1-23
