@@ -409,11 +409,13 @@ char *judge_compiler_modes(Context *c)
         return text_format("probe-leak: shared worker exit %d (want 1), fresh "
                            "workers exit %d (want 0)",
                            shared, fresh);
-    /* a case that never ends is killed at the deadline in the isolated mode too (it once waited for ever) */
+    /* a case that never ends is killed at the deadline in the isolated mode too (it once waited for ever: macOS has no
+       timeout(1), but each has perl) */
     char *outcomes =
         text_format("%s/build/vtest-s1-acceptance/isolated-outcomes.txt",
                     c->host->source_root);
-    shell(text_format("cd '%s' && timeout 60 '%s' probe-outcomes -d "
+    shell(text_format("cd '%s' && perl -e 'alarm 60; exec @ARGV' "
+                      "'%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/isolated-build' "
                       "--compiler process > '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root,
