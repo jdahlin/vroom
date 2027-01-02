@@ -3,7 +3,7 @@ struct A {
     char c;
 #pragma pack(1)
     int i;
-    long l;
+    long long l;
     char d;
 };
 struct B {
