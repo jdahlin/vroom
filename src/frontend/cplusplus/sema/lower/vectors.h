@@ -19,7 +19,8 @@ class VectorLowering
     using Scalar = codegen::gen::Scalar;
 
     VectorLowering(Lowering &lowering, codegen::gen::FunctionBuilder &b)
-        : lowering(lowering), b(b), x64_lanes(x64_operations()), wasm_lanes(b)
+        : lowering(lowering), b(b), x64_lanes(x64_operations()), wasm_lanes(b),
+          arm64_lanes(b)
     {
     }
     /* the vector prvalue `e` stored at `at`, aligned as its type is; false:
@@ -181,6 +182,7 @@ class VectorLowering
     codegen::gen::FunctionBuilder &b;
     codegen::gen::X64LaneOperations x64_lanes;
     codegen::gen::WasmLaneOperations wasm_lanes;
+    codegen::gen::Arm64LaneOperations arm64_lanes;
 };
 
 } // namespace cplusplus::sema

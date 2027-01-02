@@ -94,6 +94,18 @@ Arithmetic on `long double`, which has 80 bits and lives in 16 bytes of memory. 
 x87 vp, vq, 0
 ```
 
+## arm64
+
+### neon
+
+```text
+RESULT = neon A, B, WORD
+```
+
+One arm64 vector instruction that only computes. The number is the instruction's 32-bit word, with 0 for the registers. If the highest bit is set, the instruction reads only `A`.
+
+The operators of vector types, such as `a << b` with a vector on each side, become it when no other VIR instruction does the same.
+
 ## WebAssembly
 
 ### wasm

@@ -90,7 +90,7 @@ foreach(g IN LISTS codegen_globs)
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
-set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
+set(codegen_importers_SRC arch/a64/codegen/lane-operations.cpp arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
   arch/x64/codegen/lane-shuffles.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp

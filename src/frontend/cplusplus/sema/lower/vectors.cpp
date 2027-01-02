@@ -121,6 +121,8 @@ codegen::gen::LaneOperations &VectorLowering::operations()
 {
     if (lowering.vectors.is_wasm)
         return wasm_lanes;
+    if (lowering.vectors.is_arm64)
+        return arm64_lanes;
     return x64_lanes;
 }
 
@@ -375,7 +377,8 @@ bool VectorLowering::list(Expression e, const Vector &out)
     /* (four or two lanes are put together in a register, for the same
        reason) */
     if (out.size == 16 && out.step >= 4 &&
-        (lowering.vectors.is_wasm || integer_register(16) != vir::Type::Void)) {
+        (lowering.vectors.is_wasm || lowering.vectors.is_arm64 ||
+         integer_register(16) != vir::Type::Void)) {
         vir::Type type = vir::Type::I32x4;
         if (out.lane == Scalar::F32)
             type = vir::Type::F32x4;

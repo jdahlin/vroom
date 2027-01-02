@@ -581,6 +581,13 @@ one that takes a lane.  A vector operand or result is any vector type, the same
 three operands: its flags are its row in the same header's `effect_operators`.
 An operand the instruction does not have is any value.
 
+7.5.1f `neon` is an arm64 instruction on vector registers that computes from its
+operands alone: bits 0-30 of `c` are its word with 0 for every register (bit 31
+of the words used is 0), and bit 31 says that it has one operand, `a`.  The
+registers are put in bits 0-4 (the result), 5-9 (`a`) and 16-20 (`b`).  One on
+8 bytes clears the upper half of its result.  An instruction that changes its
+destination (`bsl`, `mla`) cannot be written so.
+
 7.5.1b `bitcast` of a vector type takes any vector type: the same 128 bits.
 
 7.5.2 These operations take a vector type as their result type, lane by lane:
@@ -627,6 +634,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 | 125 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
 | 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
+| 131 | `neon` | V | v | v | code | P | arm64: the vector instruction `c`, its word without registers, on `a` and `b` (one of a single operand reads `a`): 7.5.1f |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract

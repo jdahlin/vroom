@@ -1,8 +1,8 @@
 /*
  * lane-operations.h: the operators of vector types (GNU's vector_size,
  * clang's ext_vector_type) as whole-register instructions, for the front
- * ends that build VIR through gen.h (SPEC-vir.md 7.5): x86-64's, and
- * WebAssembly's simd128.
+ * ends that build VIR through gen.h (SPEC-vir.md 7.5): x86-64's,
+ * WebAssembly's simd128 and arm64's.
  *
  * An operation is planned before anything is built: one that returns false
  * has built nothing, and the caller goes lane by lane.  A vector wider than
@@ -11,7 +11,9 @@
 #ifndef VCC_CODEGEN_LANE_OPERATIONS_H
 #define VCC_CODEGEN_LANE_OPERATIONS_H
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 
 #include "codegen/gen.h"
@@ -29,6 +31,14 @@ struct LaneOperand {
     Value
         register_value; /* id 0: none; a shift's count, as the instruction reads it */
 };
+
+/* the alignment `offset` bytes behind one of `align` */
+constexpr uint32_t align_at(uint32_t align, uint64_t offset)
+{
+    if (!offset)
+        return align;
+    return std::min(align, uint32_t{1} << std::countr_zero(offset));
+}
 
 /* where the constant vectors of an operation go: the unit's read-only data */
 class LaneTables
@@ -282,12 +292,17 @@ class X64LaneOperations final : public LaneOperations
 
 /* WebAssembly's simd128 (arch/wasm/codegen/lane-operations.cpp): a vector of
    any multiple of 16 bytes in parts, or of 8 or 4 */
-class WasmLaneOperations final : public LaneOperations
+/* ... in registers of 16 bytes, by the instructions that a target names.  The
+   names are WebAssembly's, whose table has one for each */
+class RegisterLaneOperations : public LaneOperations
 {
-  public:
-    explicit WasmLaneOperations(FunctionBuilder &builder) : b(builder)
+  protected:
+    explicit RegisterLaneOperations(FunctionBuilder &builder) : b(builder)
     {
     }
+    ~RegisterLaneOperations() = default;
+
+  public:
     bool binary(const LaneOperand &out, Binary o, Scalar s, uint64_t count,
                 const LaneOperand &x, const LaneOperand &y) override;
     bool compare(const LaneOperand &out, Compare c, Scalar s, uint64_t count,
@@ -316,25 +331,53 @@ class WasmLaneOperations final : public LaneOperations
     bool shuffle(const LaneOperand &out, uint32_t lane_bytes, uint32_t count,
                  const int32_t *from, const LaneOperand &x,
                  const LaneOperand &y, uint64_t operand_bytes) override;
+
+  protected:
     /* the instruction `shape`.`operation` of x and y (once x for one of one
-       operand), giving a type; id 0: there is none */
-    Value instruction(const char *shape, const char *operation, Value x,
-                      Value y, vir::Type type = vir::Type::I64x2,
-                      uint32_t lane = 0);
-    /* the null __externref_t */
-    Value null_reference();
-    /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
-       vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
-       vector it returns is an i64x2 value too */
-    Value builtin(const frontend::WasmBuiltin &row, const Value *arguments,
-                  uint32_t count, const std::array<uint8_t, 16> &bytes);
+       operand), giving a type.  `bytes`: how many of the register's are the
+       operands'; the others are zero or the same lanes again */
+    virtual Value instruction(const char *shape, const char *operation, Value x,
+                              Value y, vir::Type type = vir::Type::I64x2,
+                              uint32_t bytes = 16) = 0;
+    /* what not every target has: a product of bytes, a shift by the counts in
+       another vector's lanes, an unsigned order of i64x2, floats' min and max
+       that choose the number beside a NaN, and saturated sums of 4 and 8
+       bytes */
+    virtual bool multiplies_bytes() const
+    {
+        return false;
+    }
+    virtual bool shifts_by_lanes() const
+    {
+        return false;
+    }
+    virtual bool orders_unsigned_words() const
+    {
+        return false;
+    }
+    virtual bool chooses_numbers() const
+    {
+        return false;
+    }
+    virtual bool saturates_words() const
+    {
+        return false;
+    }
+    /* load_part's register has an operand of 4 or 8 bytes again and again, not
+       once with zeros above */
+    virtual bool repeats_short_operands() const
+    {
+        return true;
+    }
+    virtual Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes);
+    virtual void store_part(const LaneOperand &out, uint64_t at, Value v,
+                            uint32_t bytes);
+    Value every_lane(Value v, Scalar s);
+
+    FunctionBuilder &b;
 
   private:
-    Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes);
-    void store_part(const LaneOperand &out, uint64_t at, Value v,
-                    uint32_t bytes);
     Value operand(const LaneOperand &x, Scalar s, uint64_t at, uint32_t bytes);
-    Value every_lane(Value v, Scalar s);
     /* a o b, or o of x alone, part by part */
     bool apply(const LaneOperand &out, const char *operation, Scalar s,
                uint64_t count, const LaneOperand &x, const LaneOperand *y);
@@ -346,8 +389,73 @@ class WasmLaneOperations final : public LaneOperations
     Value widened(Value x, uint32_t from, bool is_signed, bool high);
     Value cut(Value x, Value y, uint32_t from);
     Value byte_shuffle(Value x, Value y, const std::array<uint8_t, 16> &from);
+};
 
-    FunctionBuilder &b;
+class WasmLaneOperations final : public RegisterLaneOperations
+{
+  public:
+    explicit WasmLaneOperations(FunctionBuilder &builder)
+        : RegisterLaneOperations(builder)
+    {
+    }
+    /* the null __externref_t */
+    Value null_reference();
+    /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
+       vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
+       vector it returns is an i64x2 value too */
+    Value builtin(const frontend::WasmBuiltin &row, const Value *arguments,
+                  uint32_t count, const std::array<uint8_t, 16> &bytes);
+
+  private:
+    Value instruction(const char *shape, const char *operation, Value x,
+                      Value y, vir::Type type = vir::Type::I64x2,
+                      uint32_t bytes = 16) override;
+};
+
+/* arm64's: VIR's own operations on vectors where it has them, else
+   vir::Op::Neon */
+class Arm64LaneOperations final : public RegisterLaneOperations
+{
+  public:
+    explicit Arm64LaneOperations(FunctionBuilder &builder)
+        : RegisterLaneOperations(builder)
+    {
+    }
+
+  private:
+    Value instruction(const char *shape, const char *operation, Value x,
+                      Value y, vir::Type type = vir::Type::I64x2,
+                      uint32_t bytes = 16) override;
+    bool multiplies_bytes() const override
+    {
+        return true;
+    }
+    bool shifts_by_lanes() const override
+    {
+        return true;
+    }
+    bool orders_unsigned_words() const override
+    {
+        return true;
+    }
+    bool chooses_numbers() const override
+    {
+        return true;
+    }
+    bool saturates_words() const override
+    {
+        return true;
+    }
+    bool repeats_short_operands() const override
+    {
+        return false;
+    }
+    Value load_part(const LaneOperand &x, uint64_t at, uint32_t bytes) override;
+    void store_part(const LaneOperand &out, uint64_t at, Value v,
+                    uint32_t bytes) override;
+    Value shifted(uint32_t scale, Value x, Value count, bool left,
+                  bool is_signed);
+    Value multiply_words(Value x, Value y);
 };
 
 } // namespace codegen::gen

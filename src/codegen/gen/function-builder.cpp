@@ -987,6 +987,11 @@ Value FunctionBuilder::wasm(vir::Type t, Value x, Value y, uint32_t code)
     return emit<vir::Op::Wasm>(t, 0, x, y, code);
 }
 
+Value FunctionBuilder::neon(vir::Type t, Value x, Value y, uint32_t word)
+{
+    return emit<vir::Op::Neon>(t, 0, x, y, word);
+}
+
 Value FunctionBuilder::wasm_effect(vir::Type t, Value x, Value y, Value z,
                                    uint32_t row)
 {
@@ -1322,7 +1327,8 @@ Value FunctionBuilder::exact_quotient(Value a, Value b)
 Value FunctionBuilder::negate(Value a)
 {
     vir::Op o = vir::Op::Neg;
-    if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
+    if (a.type == vir::Type::F32 || a.type == vir::Type::F64 ||
+        a.type == vir::Type::F32x4 || a.type == vir::Type::F64x2)
         o = vir::Op::Fneg;
     return emit_of<vir::Op::Neg, vir::Op::Fneg>(o, a.type, 0, a);
 }
@@ -1591,6 +1597,20 @@ Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
     if (c != Compare::Eq && c != Compare::Ne && !is_signed)
         code += 4;
     return emit<vir::Op::Icmp>(code, a, b);
+}
+
+Value FunctionBuilder::compare_lanes(Compare c, Value x, Value y,
+                                     bool is_signed)
+{
+    auto code = static_cast<uint32_t>(c);
+
+    if (x.type == vir::Type::F32x4)
+        return emit<vir::Op::Vfcmp>(vir::Type::I32x4, code, x, y);
+    if (x.type == vir::Type::F64x2)
+        return emit<vir::Op::Vfcmp>(vir::Type::I64x2, code, x, y);
+    if (c != Compare::Eq && c != Compare::Ne && !is_signed)
+        code += 4;
+    return emit<vir::Op::Vicmp>(x.type, code, x, y);
 }
 
 Value FunctionBuilder::select(Value condition, Value yes, Value no)

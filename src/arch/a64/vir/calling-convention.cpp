@@ -620,6 +620,10 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         /* (x + k may be emitted as x - -k, whose carry is another) */
         if (v + 1 < f->insn_count && f->insns[v + 1].op == vir::Op::Carry)
             return;
+        if (in->op == vir::Op::Sub && !vir::type_is_vector(in->type) &&
+            a64_vir_value_is_zero(f, in->a) &&
+            !a64_vir_value_is_constant(f, in->b)) /* (neg) */
+            x->mem |= 1;
         [[fallthrough]];
     case vir::Op::Ptradd:
     case vir::Op::Shl:
@@ -640,6 +644,15 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Vsplat: /* (movi and its like: vector-moves.cpp) */
         if (a64_vir_value_is_number(f, in->a))
             x->mem |= 1;
+        return;
+    case vir::Op::Neon: /* (a dup of a number) */
+        if (!vir::register_class(f->insns[in->a].type) &&
+            a64_vir_value_is_number(f, in->a))
+            x->mem |= 3;
+        return;
+    case vir::Op::Vextract: /* (a float in lane 0 is the register) */
+        if (!in->b && vir::register_class(in->type))
+            x->flags |= vir::VirConstraintFlagTied;
         return;
     case vir::Op::Bitcast: /* (vectors: the same register, no copy) */
         if (vir::register_class(f->insns[in->a].type) ==
@@ -705,6 +718,8 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Bitcast), 1},
          {std::to_underlying(vir::Op::Fma), 1},
          {std::to_underlying(vir::Op::Vsplat), 1},
+         {std::to_underlying(vir::Op::Neon), 1},
+         {std::to_underlying(vir::Op::Vextract), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
          {std::to_underlying(vir::Op::Setjmp), 1},

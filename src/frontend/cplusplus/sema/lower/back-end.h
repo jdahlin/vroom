@@ -142,6 +142,7 @@ class BackEnd final : public codegen::gen::LaneTables
         bool byte_shuffle = false;
         /* WebAssembly with simd128 */
         bool is_wasm = false;
+        bool is_arm64 = false; /* ... with its vector registers */
     };
     VectorRegisters vector_registers(Symbol function);
     uint32_t constant_words(const uint32_t *words, uint32_t count) override;

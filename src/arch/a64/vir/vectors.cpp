@@ -267,6 +267,9 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                                 words[2] | uint64_t{words[3]} << 32, vd);
         return true;
     }
+    case vir::Op::Neon:
+        a64_vir_neon_lower(context, *in, vd);
+        return true;
     case vir::Op::Vshuffle:
         a64_vir_shuffle_lower(context, *in, vd);
         return true;
@@ -424,6 +427,9 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         return true;
     }
     case vir::Op::Vextract: {
+        if (!in->b && vir::register_class(in->type) &&
+            a64_vir_operand_float_register(context, 0) == vd)
+            return true;
         uint32_t wide =
             in->type == vir::Type::F64 || in->type == vir::Type::I64;
         uint32_t imm5 = (wide ? 8u : 4u) | (in->b << (wide ? 4 : 3));

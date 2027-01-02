@@ -195,8 +195,11 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
             .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, s),
             .byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, s),
-            .is_wasm = cc::ast_builder_has_wasm_feature(
-                &unit, ::wasm::FeatureSimd128)};
+            .is_wasm =
+                cc::ast_builder_has_wasm_feature(&unit, ::wasm::FeatureSimd128),
+            .is_arm64 = target() != vir::Target::X8664linux &&
+                        !vir::target_is_wasm(target()) &&
+                        !cc::ast_builder_options(&unit)->general_regs_only};
 }
 
 uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)

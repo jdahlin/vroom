@@ -7,7 +7,10 @@ module;
 #include <array>
 #include <bit>
 #include <stdint.h>
+#include <string.h>
 #include <utility>
+
+#include "vir/pass.h"
 
 module codegen;
 
@@ -401,6 +404,35 @@ void a64_vir_vector_constant(CodegenContext *e, uint64_t low, uint64_t high,
     a64_record_emit_word(e, a64_word_fmov_high_to_vector(vd, RX16));
 }
 
+void a64_vir_neon_lower(A64VirContext *context, const vir::Insn &in, int vd)
+{
+    const vir::Function *f = context->function;
+    const uint32_t word = in.c & ~vir::NeonUnary;
+
+    if (!vir::register_class(f->insns[in.a].type)) { /* dup .16b, w */
+        if (context->operand_registers[0] == vir::VirRegisterNone &&
+            a64_vir_value_is_number(f, in.a)) {
+            const uint64_t bits =
+                (f->insns[in.a].b & 0xffu) * 0x0101010101010101u;
+            a64_vir_vector_constant(context->context, bits, bits, vd);
+            return;
+        }
+        a64_record_emit_word(
+            context->context,
+            word |
+                registers(0, a64_vir_operand_general_register(context, 0, RX16),
+                          vd));
+        return;
+    }
+    int second = 0;
+    if (!(in.c & vir::NeonUnary))
+        second = a64_vir_operand_float_register(context, 1);
+    a64_record_emit_word(
+        context->context,
+        word |
+            registers(second, a64_vir_operand_float_register(context, 0), vd));
+}
+
 void a64_vir_shuffle_lower(A64VirContext *context, const vir::Insn &in, int vd)
 {
     std::array<uint8_t, 16> bytes = {};
@@ -470,6 +502,234 @@ static void cast_prepare(vir::Function *f, vir::Insn &cast)
         vir::Op::P2i; /* (a copy, which copies_bypass takes out of the way) */
 }
 
+/* the number that is in every lane of v, as wide as a lane: its low byte */
+static bool lanes_number(const vir::Function *f, uint32_t v, int32_t *number)
+{
+    while (f->insns[v].op == vir::Op::Bitcast)
+        v = f->insns[v].a;
+    const vir::Insn &in = f->insns[v];
+    if ((in.op != vir::Op::Vsplat &&
+         (in.op != vir::Op::Neon ||
+          vir::register_class(f->insns[in.a].type))) ||
+        !a64_vir_value_is_number(f, in.a))
+        return false;
+    *number = static_cast<int8_t>(f->insns[in.a].b);
+    return true;
+}
+
+/* ushl and sshl by one known count are shl, ushr and sshr */
+static void shift_prepare(const vir::Function *f, vir::Insn &in)
+{
+    constexpr uint32_t SIZE = 3u << 22;
+    const bool is_signed = (in.c & ~SIZE) == 0x4e204400u;
+    int32_t count = 0;
+
+    if ((!is_signed && (in.c & ~SIZE) != 0x6e204400u) ||
+        !lanes_number(f, in.b, &count))
+        return;
+    const int32_t bits = 8 << (in.c >> 22 & 3);
+    uint32_t word = 0;
+    if (count >= 0 && count < bits)
+        word = 0x4f005400u | static_cast<uint32_t>(bits + count) << 16;
+    else if (count < 0 && count >= -bits && is_signed)
+        word = 0x4f000400u | static_cast<uint32_t>(2 * bits + count) << 16;
+    else if (count < 0 && count >= -bits)
+        word = 0x6f000400u | static_cast<uint32_t>(2 * bits + count) << 16;
+    else
+        return;
+    in.c = word | vir::NeonUnary;
+    in.b = in.a;
+}
+
+/* x & ~y is bic, x | ~y orn */
+static void complement_prepare(const vir::Function *f, vir::Insn &in)
+{
+    if (!vir::type_is_vector(in.type))
+        return;
+    auto complement = [f](uint32_t v) {
+        while (f->insns[v].op == vir::Op::Bitcast &&
+               vir::type_is_vector(f->insns[f->insns[v].a].type))
+            v = f->insns[v].a;
+        const vir::Insn &made = f->insns[v];
+        if (made.op == vir::Op::Neon &&
+            made.c == (0x6e205800u | vir::NeonUnary))
+            return made.a;
+        return 0u;
+    };
+    uint32_t kept = in.a, inverted = complement(in.b);
+    if (!inverted)
+        kept = in.b, inverted = complement(in.a);
+    if (!inverted)
+        return;
+    uint32_t word = 0x4e601c00u;
+    if (in.op == vir::Op::Or)
+        word = 0x4ee01c00u;
+    in = {.op = vir::Op::Neon,
+          .type = in.type,
+          .a = kept,
+          .b = inverted,
+          .c = word};
+}
+
+/* which 8 bytes of in's operands its own low 8 bytes come from, and which it reads for the others */
+enum class Halves : uint8_t {
+    Any,    /* all of them, as far as is known here */
+    Same,   /* the low from the low, the high from the high */
+    LowOnly /* the low alone */
+};
+
+static Halves neon_halves(uint32_t c)
+{
+    const uint32_t word = c & ~vir::NeonUnary;
+
+    if (!(c >> 30 & 1)) { /* an instruction on d registers, or sshll */
+        const bool widens = (word & 0x9f80fc00u) == 0x0f00a400u;
+        if (word == 0x2e20fc00u || word == 0x1e601800u || widens) /* fdiv */
+            return Halves::LowOnly;
+        return Halves::Any;
+    }
+    if ((word & 0x9f20fc00u) == 0x0e20b800u || /* abs, neg */
+        (word & 0xbf3ffc00u) == 0x2e205800u || /* mvn */
+        (word & 0x9f80ec00u) == 0x0f004400u || /* shl */
+        (word & 0x9f80fc00u) == 0x0f000400u)   /* sshr, ushr */
+        return Halves::Same;
+    if ((word & 0x9f200400u) != 0x0e200400u)
+        return Halves::Any;
+    /* three registers alike: those of integer lanes that are no pairs */
+    switch (word >> 11 & 31) {
+    case 0x01: /* sqadd */
+    case 0x03: /* and, orr, eor, bic, orn */
+    case 0x05: /* sqsub */
+    case 0x06: /* cmgt */
+    case 0x07: /* cmge */
+    case 0x08: /* sshl */
+    case 0x0c: /* smax */
+    case 0x0d: /* smin */
+    case 0x10: /* add, sub */
+    case 0x11: /* cmeq */
+    case 0x13: /* mul */
+        return Halves::Same;
+    default:
+        return Halves::Any;
+    }
+}
+
+/* an operation on four floats as the one on the lower two, of a d register; 0: none.  Its operands
+   come the other way round with *is_swapped */
+static uint32_t two_floats_word(const vir::Insn &in, bool *is_swapped)
+{
+    *is_swapped = false;
+    if (in.op == vir::Op::Vfcmp && in.type == vir::Type::I32x4) {
+        static constexpr std::array<uint32_t, 6> compares = {
+            0x0e20e400u, 0,           0x2ea0e400u,  /* oeq, une, olt */
+            0x2e20e400u, 0x2ea0e400u, 0x2e20e400u}; /* ole, ogt, oge */
+        const uint32_t code = in.flags & 15;
+        *is_swapped = code == 2 || code == 3;
+        if (code < compares.size())
+            return compares[code];
+        return 0;
+    }
+    if (in.type != vir::Type::F32x4)
+        return 0;
+    switch (in.op) {
+    case vir::Op::Fadd:
+        return 0x0e20d400u;
+    case vir::Op::Fsub:
+        return 0x0ea0d400u;
+    case vir::Op::Fmul:
+        return 0x2e20dc00u;
+    case vir::Op::Fdiv:
+        return 0x2e20fc00u;
+    case vir::Op::Fneg:
+        return 0x2ea0f800u | vir::NeonUnary;
+    default:
+        return 0;
+    }
+}
+
+static Halves insn_halves(const vir::Function *f, const vir::Insn &in)
+{
+    bool is_swapped = false;
+    if (two_floats_word(in, &is_swapped))
+        return Halves::Same;
+    switch (in.op) {
+    case vir::Op::Vextract:
+        if (vir::type_size(in.type) * (in.b + 1) <= 8)
+            return Halves::LowOnly;
+        return Halves::Any;
+    case vir::Op::Neon:
+        return neon_halves(in.c);
+    case vir::Op::Bitcast:
+        if (!vir::type_is_vector(f->insns[in.a].type))
+            return Halves::Any;
+        return Halves::Same;
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Neg:
+    case vir::Op::Not:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Vicmp:
+    case vir::Op::Vbitsel:
+        return Halves::Same;
+    default: /* (a float above may raise an exception) */
+        return Halves::Any;
+    }
+}
+
+/* a float whose upper half nobody reads needs no zeros there */
+static void zeros_drop(vir::Function *f)
+{
+    uint32_t *is_read = f->scratch;
+    bool any = false, changes = true;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        any = any || (f->insns[i].op == vir::Op::Bitcast &&
+                      f->insns[i].flags & A64_VIR_CLEARS_ABOVE);
+    if (!any)
+        return;
+    memset(is_read, 0, f->insn_count * sizeof *is_read);
+    while (changes) {
+        changes = false;
+        for (uint32_t i = f->insn_count; i-- > f->constant_count;) {
+            vir::Insn &in = f->insns[i];
+            const Halves halves = insn_halves(f, in);
+            if (halves == Halves::LowOnly ||
+                (halves == Halves::Same && !is_read[i]))
+                continue;
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *v = vir::operand_iterator_next(&it)) {
+                changes = changes || !is_read[*v];
+                is_read[*v] = 1;
+            }
+        }
+    }
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (is_read[i])
+            continue;
+        if (in.op == vir::Op::Bitcast)
+            in.flags &= static_cast<uint16_t>(~A64_VIR_CLEARS_ABOVE);
+        /* (nothing is above its operands now: four lanes might raise an exception) */
+        bool is_swapped = false;
+        const uint32_t word = two_floats_word(in, &is_swapped);
+        if (!word)
+            continue;
+        in.op = vir::Op::Neon;
+        in.flags = 0;
+        in.c = word;
+        if (word & vir::NeonUnary)
+            in.b = in.a;
+        if (is_swapped)
+            std::swap(in.a, in.b);
+    }
+}
+
 void a64_vir_lanes_prepare(vir::Function *f)
 {
     vir::uses_count(f, f->scratch);
@@ -480,6 +740,10 @@ void a64_vir_lanes_prepare(vir::Function *f)
             store_prepare(f, in);
         else if (in.op == vir::Op::Bitcast)
             cast_prepare(f, in);
+        else if (in.op == vir::Op::Neon)
+            shift_prepare(f, in);
+        else if (in.op == vir::Op::And || in.op == vir::Op::Or)
+            complement_prepare(f, in);
         if (in.op != vir::Op::Vinsert || in.type != vir::Type::F64x2 ||
             in.c != 1 || !a64_vir_value_is_zero(f, in.b))
             continue;
@@ -493,6 +757,8 @@ void a64_vir_lanes_prepare(vir::Function *f)
                   clears_above(f->insns[splat.a]) ? 0 : A64_VIR_CLEARS_ABOVE),
               .a = splat.a};
     }
+    zeros_drop(f);
+    vir::dead_values_remove(f);
 }
 
 } // namespace codegen

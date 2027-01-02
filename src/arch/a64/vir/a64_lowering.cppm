@@ -414,6 +414,7 @@ bool a64_vir_vector_lower(A64VirContext *context29, const vir::Insn *in,
 /* vector-moves.cpp: vd = the 16 bytes (through x16); vd = the vshuffle in (through x16 and v31) */
 void a64_vir_vector_constant(CodegenContext *e, uint64_t low, uint64_t high,
                              int vd);
+void a64_vir_neon_lower(A64VirContext *context, const vir::Insn &in, int vd);
 void a64_vir_shuffle_lower(A64VirContext *context, const vir::Insn &in, int vd);
 /* a float with zeros above it, a vinsert into a vsplat, is a bitcast of the float: in its register.  With
    A64_VIR_CLEARS_ABOVE an fmov that makes the zeros.  The types no longer fit: behind every pass */
