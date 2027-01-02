@@ -130,12 +130,11 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, c, c, t);
         if (in->flags & vir::VirInsnFlagNegc)
             A64_VIR_VECTOR_WORD2(0x6ea0f800u | d_value, t, t);
-        A64_VIR_VECTOR_WORD3((!(in->flags & vir::VirInsnFlagNegp) !=
-                                      !(in->flags & vir::VirInsnFlagNegc)
-                                  ? 0x4ea0cc00u
-                                  : 0x4e20cc00u) |
-                                 d_value,
-                             b, a, t);
+        /* (t is the addend as it is added: what is left is the product's sign) */
+        A64_VIR_VECTOR_WORD3(
+            ((in->flags & vir::VirInsnFlagNegp) ? 0x4ea0cc00u : 0x4e20cc00u) |
+                d_value,
+            b, a, t);
         if (t != vd)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, t, t, vd);
         return true;
