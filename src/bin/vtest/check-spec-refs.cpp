@@ -24,7 +24,7 @@
  *   ext       the extensions' grammar (parser/ext/grammar.h) and every [ext:NAME]
  *   mangler   no mangler file spells a terminal of the encoder's tables or writes a byte itself
  *
- * work/spec is $VCC_SPEC or ROOT/work/spec; the check needs it (a missing one is an error, not a
+ * work/spec is ROOT/work/spec; the check needs it (a missing one is an error, not a
  * skip: the test is only registered where it exists).  Exit status 1 if a citation or a quoted
  * production is wrong.
  */
@@ -995,12 +995,7 @@ int run_refs(Context &c)
         else
             named.push_back(c.files[i]);
     }
-    const char *spec_root = getenv("VCC_SPEC");
-    char *spec_dir = nullptr;
-    if (spec_root && *spec_root)
-        spec_dir = vtest_suite::text_dup(spec_root);
-    else
-        spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
+    char *spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
     Spec spec;
     spec.dir = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     char *readme = vtest_suite::text_format("%s/README.md", spec.dir);

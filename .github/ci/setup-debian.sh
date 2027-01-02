@@ -19,7 +19,7 @@
 # of every tool whose output the harnesses' caches (clang references, passed
 # objects, ccache) depend on, for the cache keys in .github/workflows/.
 set -eu
-LLVM=${LLVM_MAJOR:-23}
+LLVM=23
 export DEBIAN_FRONTEND=noninteractive
 prebuilt=
 if [ -f /etc/vroom-ci-image ]; then
@@ -45,9 +45,7 @@ apt-get install -y -q --no-install-recommends \
 	clang-$LLVM clang-tidy-$LLVM clang-tools-$LLVM libclang-$LLVM-dev python3-yaml lld-$LLVM llvm-$LLVM libclang-rt-$LLVM-dev libc++-$LLVM-dev libc++abi-$LLVM-dev \
 	g++ make cmake ninja-build python3 ccache file procps qemu-system-arm qemu-user ipxe-qemu xz-utils gdb
 fi
-# the harnesses find the tools through $LLVM (`$LLVM/bin`, default /usr) and PATH
-if [ -n "${GITHUB_ENV:-}" ]; then
-	echo "LLVM=/usr/lib/llvm-$LLVM" >> "$GITHUB_ENV"
+if [ -n "${GITHUB_PATH:-}" ]; then
 	echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
 fi
 

@@ -86,8 +86,7 @@ void a64_vir_goto_emit(A64VirContext *context, uint32_t b, uint32_t t)
     if (vir::layout_duplicate(context->function, context->loops,
                               a64_vir_thread_state_instance.head_labels.data(),
                               b, t, a64_vir_block_fallthrough(context),
-                              static_cast<unsigned>(context->dup),
-                              !context->context->unit->cleanups_disabled)) {
+                              static_cast<unsigned>(context->dup))) {
         int d = context->dup++;
 
         virbuild_lower_block(&context->drv, t);

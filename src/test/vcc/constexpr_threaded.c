@@ -1,6 +1,6 @@
 /* vcc-flags: -std=c23 */
 /* vcc-threads-same */
-/* VCC_THREADS=6 exercises concurrent constant evaluation during emission. */
+/* -fvcc-threads=6 exercises concurrent constant evaluation during emission. */
 struct Leaf { int value; };
 struct Object { int x; double f; int a[3]; struct Leaf leaf; int *pointer; };
 constexpr struct Object zero = {};

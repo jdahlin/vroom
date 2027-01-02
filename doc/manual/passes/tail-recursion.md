@@ -91,7 +91,7 @@ b3:
 
 ## Notes
 
-`return x + f(y)` works too, for integer additions, multiplications and bitwise operations: the sum so far travels in a parameter of its own. All such calls in a function have to use the same operation.
+`return x + f(y)` works too, for integer additions, multiplications and bitwise operations: the sum so far travels in a parameter of its own. All such calls in a function have to use the same operation. So does `return f(x) + 1 + f(y)`, with up to four operations in a row.
 
 ## When it runs
 

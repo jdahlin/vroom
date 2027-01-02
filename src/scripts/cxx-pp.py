@@ -317,7 +317,7 @@ def main():
     ap.add_argument('--bin-dir')
     ap.add_argument('patterns', nargs='*')
     args = ap.parse_args()
-    clang, vxx = find_clang(), find_vxx(args.bin_dir or os.environ.get('VCC_BIN'))
+    clang, vxx = find_clang(), find_vxx(args.bin_dir)
     found, llvm = tests()
     if args.patterns:
         found = [t for t in found if any(p in t for p in args.patterns)]

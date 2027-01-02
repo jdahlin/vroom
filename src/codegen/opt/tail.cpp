@@ -29,8 +29,7 @@ namespace codegen
 /* the caller's options and attributes allow sibling calls */
 bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
 {
-    return e->unit->options->opt && !e->unit->cleanups_disabled &&
-           e->unit->options->sibling_calls >= 0 &&
+    return e->unit->options->opt && e->unit->options->sibling_calls >= 0 &&
            !e->unit->options->instrument &&
            !codegen_symbol_attributes(e->compile_context, fn)->interrupt &&
            codegen_symbol_attributes(e->compile_context, fn)->preserve ==

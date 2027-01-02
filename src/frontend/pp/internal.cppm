@@ -692,9 +692,6 @@ inline constexpr auto PP_HEADER_CACHE_COUNTER_READ_MAX = 65536u;
 struct HeaderCacheStatisticsCounters {
     std::atomic<unsigned long> hit, miss, rec, uncacheable, full,
         bytes_replayed, bytes_rec, mem;
-    std::atomic<unsigned long> nru, nrv, ndl, nfe, nvalid, nchecked;
-    std::atomic<unsigned long> b_rd, b_dl, b_once, b_fe, b_text, b_seg,
-        b_ent; /* bytes stored, by kind */
 };
 
 /* ---------------- header cache: regions ---------------- */
@@ -741,7 +738,6 @@ struct Recording {
     int on; /* n > 0 */
     int level_count,
         uncacheable_levels; /* levels; levels [0, nbad) are not cacheable */
-    int uncacheable_line;
     uint32_t serial;
     pp::HeaderCacheLevel levels[PP_HEADER_CACHE_LEVEL_MAX];
     pp::HeaderCacheTouchRecord *touches;
@@ -1300,7 +1296,7 @@ bool prefix_macro_is_hidden(const pp::Context *p, uint32_t id);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */
-extern size_t header_cache_memory_limit;
+inline constexpr size_t header_cache_memory_limit = size_t{8} << 30;
 /* clang's __is_target_*(operand): query a pp::PpBuiltinIsTarget* */
 int target_query_answer(const pp::Opts *options, int query,
                               const char *operand);
@@ -1497,14 +1493,12 @@ inline void macro_table_enable(pp::Context *p, uint32_t id)
     e = e.enabled();
 }
 
-/* the open regions are not cacheable (something in them depends on more than we record); line: the caller's __LINE__
-   (GCC up to 15 loses the object of a std::source_location that an imported function has as its default) */
-inline void header_cache_region_reject(pp::Context *p, int line)
+/* the open regions are not cacheable (something in them depends on more than we record) */
+inline void header_cache_region_reject(pp::Context *p)
 {
     if (!p->recording.level_count)
         return;
     p->recording.uncacheable_levels = p->recording.level_count;
-    p->recording.uncacheable_line = line;
 }
 
 /* the innermost level's touch entry for id (new if *isnew) */
@@ -1519,7 +1513,7 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
         return &p->recording.touches[static_cast<uint32_t>(*s)];
     }
     if (p->recording.touch_count == PP_HEADER_CACHE_TOUCH_MAX) [[unlikely]] {
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         *isnew = false;
         return nullptr;
     }

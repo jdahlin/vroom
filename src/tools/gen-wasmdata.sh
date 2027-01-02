@@ -1,14 +1,14 @@
 #!/bin/sh
-# gen-wasmdata.sh   (writes include/frontend/pp/predef-data-wasm.h)
+# gen-wasmdata.sh [CLANG]   (writes include/frontend/pp/predef-data-wasm.h)
 #
 # What clang predefines for WebAssembly (wasm32- and wasm64-unknown-emscripten,
 # doc/PLAN-wasm.md W0), per width, as gen-x86data.sh does for x86-64 Linux.
 # vcc itself never runs clang.
 set -e
-CL=${CLANG:-clang}
+CL=${1:-clang}
 TOOLS=$(dirname "$0")
 D=$TOOLS/../frontend/pp
-T=${KEEP:-$(mktemp -d)}; mkdir -p $T; [ -n "$KEEP" ] || trap "rm -rf $T" EXIT
+T=$(mktemp -d); trap "rm -rf $T" EXIT
 cstr() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/	"/' -e 's/$/\\n"/'; }
 # the base table: -O2 without PIC, as the other tables (the driver adds what differs)
 fx() { echo "--target=wasm$1-unknown-emscripten -std=gnu11 -O2 -fno-PIC"; }

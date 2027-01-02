@@ -390,7 +390,7 @@ static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
     if (diag::warning_report(&p->diagnostics,
                              diag::extension_of("c2y-extensions"), &d,
                              "'__COUNTER__' is a C2y extension"))
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
 }
 
 int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
@@ -430,7 +430,7 @@ int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         break;
     }
     case pp::PpBuiltinBaseFile:
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         p->time_or_main_named = true;
         pp::token_string_make(p, t, p->base_file_name,
                               p->base_file_name_length);
@@ -444,7 +444,7 @@ int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         if (p->recording.on) {
             if (p->in_directive)
                 pp::header_cache_region_reject(
-                    p, __LINE__); /* the value decides something */
+                    p); /* the value decides something */
             pp::token_number_make(p, t, p->counter_value);
             t->ctr = pp::header_cache_counter_provenance_new(
                 p, p->counter_value, 0, t->len, 0);
@@ -478,7 +478,7 @@ int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             now = time(nullptr);
         }
 
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         struct tm tm{};
         port::FileStat st{};
 
@@ -527,7 +527,7 @@ int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
             return 1;
         }
         if (s.ctr)
-            pp::header_cache_region_reject(p, __LINE__);
+            pp::header_cache_region_reject(p);
         pp::token_expanded_next(p, &r);
         if (r.kind != lex::LexTokenRightParen)
             diag::report_at(&p->diagnostics, t->loc, "error",

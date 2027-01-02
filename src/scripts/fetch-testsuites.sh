@@ -5,7 +5,8 @@
 #   src/scripts/fetch-testsuites.sh [NAME...]    # default: all
 #
 # Each is a shallow (sparse where large) clone at the commit pinned below;
-# REV=HEAD fetches the upstream tip instead (then update the pins).
+# --head fetches the upstream tip instead (then update the pins); --vtest PROG
+# is the vtest that writes the examples (default build/linux/src/vtest).
 # work/testsuites/MANIFEST lists name, url, commit and file counts.
 # Nothing downloaded is built or run by this script.
 #
@@ -56,6 +57,15 @@
 # done when work/emscripten/STAMP or work/node/STAMP names the same pins.
 set -eu
 cd "$(dirname "$0")/../.."
+head=
+vtest=build/linux/src/vtest
+while :; do
+  case ${1:-} in
+  --head) head=1; shift;;
+  --vtest) vtest=$2; shift 2;;
+  *) break;;
+  esac
+done
 
 MINGW_REL=20261104
 MINGW_NAME=llvm-mingw-$MINGW_REL-ucrt-ubuntu-22.04-x86_64
@@ -294,8 +304,7 @@ itanium-abi|https://github.com/itanium-cxx-abi/cxx-abi.git|fae5e46c86147a457a057
 '
 
 pin() {  # the pinned commit, or HEAD
-  case "${REV:-}" in HEAD) echo HEAD; return;; esac
-  echo "$1"
+  if [ -n "$head" ]; then echo HEAD; else echo "$1"; fi
 }
 
 fetch() {  # name url rev paths
@@ -338,18 +347,18 @@ sort -o "$DST/MANIFEST" "$DST/MANIFEST.all"
 rm "$DST/MANIFEST.new" "$DST/MANIFEST.all"
 
 if [ -n "$spec" ]; then
-  out=${VCC_SPEC:-work/spec}
+  out=work/spec
   stamp="$CXX_DRAFT_TAG $(git -C "$DST/itanium-abi" rev-parse HEAD) $(git hash-object src/scripts/cxx-spec.py src/scripts/itanium-abi.py | tr '\n' ' ')"
   if [ -f "$out/STAMP" ] && [ "$(cat "$out/STAMP")" = "$stamp" ]; then
     echo "spec: $out (current)"
   else
     rm -rf "$out" && mkdir -p "$out"
-    VCC_SPEC=$out python3 src/scripts/cxx-spec.py --tag "$CXX_DRAFT_TAG" --out "$out/cxx-spec"
-    VCC_SPEC=$out python3 src/scripts/itanium-abi.py
+    python3 src/scripts/cxx-spec.py --tag "$CXX_DRAFT_TAG" --out "$out/cxx-spec"
+    python3 src/scripts/itanium-abi.py --out "$out"
     echo "$stamp" > "$out/STAMP"
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
   # as src/test/cxx/parse/spec changes)
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen parse-examples
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen spec-examples
+  "$vtest" --gen parse-examples
+  "$vtest" --gen spec-examples
 fi

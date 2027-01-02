@@ -11,6 +11,7 @@
  * src/scripts/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
  */
 #include "check.h"
+#include "collect.h"
 #include "collector.h"
 #include "port/tree.h"
 #include "spec-examples-n4861-data.h"
@@ -457,18 +458,9 @@ char *judge_example(void *, const Instance &instance)
 int run_spec(const Host &h, const Options &o)
 {
     spec.root = text_dup(h.source_root);
-    const char *spec_env = getenv("VCC_SPEC");
     char *work = text_format("%s/work/spec", h.source_root);
-    if (spec_env && *spec_env) {
-        free(work);
-        work = text_dup(spec_env);
-    }
     spec.examples = text_format("%s/conformance-examples/%s", work, draft_name);
-    const char *lib = getenv("LIBCXX_INC");
-    if (lib && *lib)
-        spec.library = text_dup(lib);
-    else
-        spec.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    spec.library = text_dup(libcxx_headers());
     struct stat st = {};
     if (stat(spec.examples, &st)) {
         fprintf(stderr,
@@ -478,7 +470,7 @@ int run_spec(const Host &h, const Options &o)
         return exit_nothing_run;
     }
     if (stat(spec.library, &st)) {
-        fprintf(stderr, "no libc++ headers in %s (LIBCXX_INC)\n", spec.library);
+        fprintf(stderr, "no libc++ headers in %s\n", spec.library);
         return 1;
     }
     for (const SpecExample &example : spec_examples_n4861) {

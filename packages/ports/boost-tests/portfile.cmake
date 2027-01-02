@@ -1,9 +1,9 @@
 # Every Boost library's own test suite (libs/NAME/test, and the sub-libraries' libs/NAME/SUB/test),
-# built by v++ (the vcc build in $VCC_BUILD, default build/linux/src of the checkout) through b2, the
+# built by v++ (the vcc build in VCC_BUILD, default build/linux/src of the checkout) through b2, the
 # build system Boost's tests are written for, and run.  b2 itself is built by v++ too.  A test that
 # fails fails the install, after all the libraries have run: Boost's tests are not ours to change, and
 # there is no list of known failures.  Nothing is installed but a stamp and the per-library counts.
-# $VCC_BOOST_LIBS (a regular expression on the test directory, as "libs/(core|mp11)/test") narrows the
+# VCC_BOOST_LIBS (a regular expression on the test directory, as "libs/(core|mp11)/test"; vcpkg's --x-cmake-args=-DVCC_BOOST_LIBS=...) narrows the
 # run while bringing a library up; the b2 tree is kept between runs, so a rerun builds what changed.
 #
 # (the archive for cmake is the whole tree: the ones for b2 have neither the libraries' include
@@ -16,8 +16,8 @@ vcpkg_download_distfile(ARCHIVE
 # for the others)
 vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES vroom-library.patch)
 
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()
@@ -48,7 +48,7 @@ list(SORT test_dirs)
 set(summary "")
 set(all_failures "")
 foreach(test_dir IN LISTS test_dirs)
-    if(DEFINED ENV{VCC_BOOST_LIBS} AND NOT test_dir MATCHES "$ENV{VCC_BOOST_LIBS}")
+    if(VCC_BOOST_LIBS AND NOT test_dir MATCHES "${VCC_BOOST_LIBS}")
         continue()
     endif()
     # (needs an MPI installation, which the triplets have not)

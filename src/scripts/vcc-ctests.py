@@ -19,13 +19,11 @@ Suites (src/test/, see the README there):
          /* vcc-noref: reason */         clang rejects it (a GNU extension): no
                                          reference, vcc must exit 0 silently
          /* vcc-threads-same */          -S output must be the same with
-                                         VCC_THREADS=1 and 8 (four builds)
+                                         1 and 8 threads (four builds)
          /* vcc-skip-vflags: F */        not run when --vflags has F
          /* vcc-timeout: S */            vcc's compile must finish in S seconds
          /* vcc-ref-timeout: S */        clang reference limit (1..600; default 60)
                                          (default 60): a bound on compile time
-                                         (vcc-timeout times $VCC_TIMEOUT_SCALE,
-                                         for a sanitizer build)
          /* vcc-xfail: TODO item */      known vcc bug: a failure is counted as
                                          xfail, a pass as XPASS (an error: drop
                                          the marker in the commit that fixes it)
@@ -60,10 +58,8 @@ from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 LINUX = sys.platform == 'linux'
-BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
-LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 from ctests_lib import *	# the shared helpers: flags, test discovery, qemu, link, runtime
-from ctests_lib import TMO_SCALE, OUT, RES
+from ctests_lib import OUT, RES
 
 def suite_flags(suite, src):
     """a test's own flags for both compilers: its dg options (the inline and alias suites':
@@ -171,7 +167,7 @@ def one_(t):
             return t, 'skip', 'vflags', ' '.join(m.group(1).split())
     flags = suite_flags(suite, src)
     m = re.search(r'/\*\s*vcc-timeout:\s*(\d+)\s*\*/', src) if suite == 'vcc' else None
-    tmo = int(m.group(1)) * TMO_SCALE if m else 60
+    tmo = int(m.group(1)) if m else 60
     if name.startswith('76_dollars'):
         flags = ['-fdollars-in-identifiers']
     wd = f'{OUT}/w{VSFX}/{suite}/{name}'
@@ -206,18 +202,18 @@ def one_(t):
     if suite == 'vcc' and re.search(r'/\*\s*vcc-threads-same\s*\*/', src):
         outs = []
         for k, n in enumerate(['1', '8', '8', '8']):
-            rc, _, err = sh([VXX, '-S'] + vfl + [path, '-o', f'{wd}/vcc{k}.s'], cwd=cwd, timeout=tmo, env=dict(os.environ, VCC_THREADS=n))
+            rc, _, err = sh([VXX, '-S', f'-fvcc-threads={n}'] + vfl + [path, '-o', f'{wd}/vcc{k}.s'], cwd=cwd, timeout=tmo)
             if rc:	# (a failed run is not a difference: say what it was)
-                return t, 'fail', 'emit', f'VCC_THREADS={n}: v++ -S {rc}: ' + first_err(err.decode(errors='replace'))
+                return t, 'fail', 'emit', f'{n} threads: v++ -S {rc}: ' + first_err(err.decode(errors='replace'))
             outs.append(open(f'{wd}/vcc{k}.s', 'rb').read())
         if len(set(outs)) != 1:	# (the first lines that differ, for a difference CI alone sees)
             other = next(o for o in outs if o != outs[0])
             diff = [l for l in difflib.unified_diff(outs[0].decode(errors='replace').splitlines(),
                                                      other.decode(errors='replace').splitlines(), 'THREADS=1', 'THREADS=8', n=1, lineterm='')][2:14]
-            return t, 'fail', 'emit', 'assembly differs between VCC_THREADS=1 and 8: ' + ' | '.join(diff)
+            return t, 'fail', 'emit', 'assembly differs between 1 and 8 threads: ' + ' | '.join(diff)
     # an object byte-identical to one that passed before (same runtime, same
     # reference) passes again: no link, no qemu (they are ~90% of the time)
-    pk = hashlib.sha1(open(f'{wd}/vcc.o', 'rb').read() + (RTHASH + ref['key'] + os.environ.get('VCC_QEMU_CPU', 'max')).encode()).hexdigest()
+    pk = hashlib.sha1(open(f'{wd}/vcc.o', 'rb').read() + (RTHASH + ref['key'] + CPU).encode()).hexdigest()
     pf = f'{OUT}/pass{VSFX}/{suite}/{name}'
     if not NOCACHE:
         try:
@@ -232,7 +228,7 @@ def one_(t):
         if m and re.match(r'link_(error|failure)', m.group(1)):
             return t, 'fail', 'opt', 'undefined ' + m.group(1)
         return t, 'fail', 'link', 'undefined ' + m.group(1) if m else first_err(err)
-    rc, out, err = qemu(f'{wd}/vcc.elf', os.environ.get('VCC_QEMU_CPU', 'max'), diagnostics=True)
+    rc, out, err = qemu(f'{wd}/vcc.elf', CPU, diagnostics=True)
     if rc == ref['rc'] and out == ref['out']:
         os.makedirs(os.path.dirname(pf), exist_ok=True)
         open(pf, 'w').write(pk)
@@ -247,10 +243,12 @@ def one_(t):
     open(f'{wd}/vcc.out', 'w').write(out); open(f'{wd}/ref.out', 'w').write(ref['out'])
     return t, 'fail', 'run', why
 
+CPU = 'max'	# qemu's, for vcc's binaries
 VOPT, VSFX, VFLAGS = '-O2', '', []	# vcc's level and flags; the work and pass directories of another level get its name
 
-def init(fe, rth, nocache=False, vopt='-O2', vflags=()):
-    global FE_ONLY, RTHASH, NOCACHE, VOPT, VSFX, VFLAGS
+def init(fe, rth, nocache=False, vopt='-O2', vflags=(), cpu='max'):
+    global FE_ONLY, RTHASH, NOCACHE, VOPT, VSFX, VFLAGS, CPU
+    CPU = cpu
     FE_ONLY, RTHASH, NOCACHE, VOPT, VFLAGS = fe, rth, nocache, vopt, list(vflags)
     VSFX = '' if vopt == '-O2' else vopt
 
@@ -264,8 +262,9 @@ if __name__ == '__main__':
     vopt = next((a for a in av if re.fullmatch(r'-O[0-9sgz]?|-Ofast', a)), '-O2')
     av = [a for a in av if not re.fullmatch(r'-O[0-9sgz]?|-Ofast', a)]
     if '-v' in av: verbose = True; av.remove('-v')
+    cpu = 'max'
     if '--cpu' in av:	# vcc's binaries run on this qemu CPU (cortex-a53: no LSE); clang's on max
-        k = av.index('--cpu'); os.environ['VCC_QEMU_CPU'] = av[k + 1]; del av[k:k + 2]
+        k = av.index('--cpu'); cpu = av[k + 1]; del av[k:k + 2]
     vflags = []
     for opt in ('-j', '--suite', '--show', '--vflags'):
         if opt in av:
@@ -280,7 +279,7 @@ if __name__ == '__main__':
     if not ts:
         sys.exit('no tests matched the requested suite/pattern')
     t0 = time.time()
-    with Pool(j, initializer=init, initargs=(fe, rth, nocache, vopt, vflags)) as pool:
+    with Pool(j, initializer=init, initargs=(fe, rth, nocache, vopt, vflags, cpu)) as pool:
         res = pool.map(one, ts, chunksize=1)
     by = defaultdict(Counter)
     whys = defaultdict(Counter)
@@ -298,7 +297,7 @@ if __name__ == '__main__':
     for (st, cat), c in sorted(whys.items()):
         if st in ('fail', 'error') or verbose:
             print(f'--- {st} {cat}: {sum(c.values())}')
-            for w, k in c.most_common(int(os.environ.get('SHOW', 8))):
+            for w, k in c.most_common(8):
                 print(f'  {k:4d}  {w[:150]}')
     tot = Counter()
     for s in sorted(by):

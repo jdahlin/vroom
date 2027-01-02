@@ -533,7 +533,7 @@ int run_arm_headers(const Host &h, const Options &o)
 {
     if (!host_has_native_runtime(h) || strcmp(h.cpu, "aarch64") != 0) {
         fprintf(stderr, "arm-headers: needs arm64 Linux with glibc, or qemu's "
-                        "user mode (VTEST_QEMU)\n");
+                        "user mode (--qemu)\n");
         return 0;
     }
     state.table.arm = true;

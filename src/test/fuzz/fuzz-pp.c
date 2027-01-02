@@ -34,7 +34,7 @@ enum { NFILE = 4 };
 static const char *const names[NFILE] = { "/fuzz/main.c", "/fuzz/a.h", "/fuzz/b.h", "/fuzz/sys/c.h" };
 static lex::File files[NFILE];
 static bool present[NFILE];
-static int devnull, print;	/* FUZZ_PP_PRINT=1: tokens and diagnostics to stderr */
+static int devnull, print;	/* --print: tokens and diagnostics to stderr */
 
 /* a few predefines in the style of driver/predef-data.h (small: <built-in> is immortal) */
 static const char predef[] =
@@ -58,10 +58,8 @@ static const lex::File *hook(const char *path, size_t len)
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
-	(void)argc, (void)argv;
-	setenv("VXX_NOHC", "1", 1);		/* the header cache keys on files: they are new every time */
-	setenv("VXX_NODIRCACHE", "1", 1);	/* /fuzz does not exist */
-	print = getenv("FUZZ_PP_PRINT") != NULL;
+	for (int i = 1; i < *argc; i++)
+		print |= !strcmp((*argv)[i], "--print"); /* (libFuzzer passes over --) */
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	port::intern_init();
 	lex::file_get_hook = hook;

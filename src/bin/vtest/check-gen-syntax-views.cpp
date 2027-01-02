@@ -28,7 +28,7 @@
  *
  * The tables (own_names, always_node, extra_members, known_children, alternative_views) are
  * gen-syntax-views-data.h: choices of the parser the grammar does not say, each with its reason
- * in the C++ front end's documentation.  The standard's text is work/spec/cxx-spec ($VCC_SPEC).
+ * in the C++ front end's documentation.  The standard's text is work/spec/cxx-spec.
  */
 #include <algorithm>
 #include <array>
@@ -795,12 +795,7 @@ const char *type_of_nt(const char *nt)
 int run_syntax_views(Context &c)
 {
     /* the grammar: the standard's, then the extensions' alternatives */
-    const char *env = getenv("VCC_SPEC");
-    char *spec_dir = nullptr;
-    if (env && *env)
-        spec_dir = vtest_suite::text_dup(env);
-    else
-        spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
+    char *spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
     Spec spec;
     spec.dir = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     char *readme = vtest_suite::text_format("%s/README.md", spec.dir);

@@ -72,7 +72,7 @@ char *string_copy(pp::Context *p, const char *s, size_t n)
 }
 
 std::atomic<unsigned long> include_lookup_count;
-std::atomic<unsigned long> include_guard_skip_count; /* VXX_TIME */
+std::atomic<unsigned long> include_guard_skip_count;
 
 /*
  * The file at a candidate path, if any: misses in missing directories cost
@@ -84,13 +84,9 @@ std::atomic<unsigned long> include_guard_skip_count; /* VXX_TIME */
 static const lex::File *path_try_inner(const char *cwd, const char *path,
                                        size_t len)
 {
-    static std::atomic<int> off_ = -1;
-    int off = std::atomic_load_explicit(&off_, std::memory_order_relaxed);
+    /* (the files of a hook are in no directory) */
+    const bool off = lex::file_get_hook != nullptr;
 
-    if (off < 0)
-        std::atomic_store_explicit(&off_,
-                                   off = getenv("VXX_NODIRCACHE") != nullptr,
-                                   std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&pp::include_lookup_count, 1,
                                    std::memory_order_relaxed);
     const lex::File *f = nullptr;
@@ -379,7 +375,7 @@ static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
     pp::HeaderCacheLookup *l = nullptr;
 
     if (r->lookup_count >= PP_HEADER_CACHE_LOOKUP_MAX || nlen >= 4096) {
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         return;
     }
     l = &r->lookups[r->lookup_count++];
@@ -760,10 +756,8 @@ void dependency_note(pp::Context *p, const char *path, int system)
  * first search directory that exists) goes to the token cache's I/O
  * threads, so that opening and reading it is off this thread by the time
  * the lookup gets there.  The lookup tries that path first anyway: no extra
- * I/O.  VXX_NOPREFETCH=1 turns it off.
+ * I/O.
  */
-static int prefetch_enabled = -1;
-
 static void include_prefetch(pp::Context *p, const pp::PpContext *c)
 {
     const pp::Skeleton *fi = c->skeleton;
@@ -1012,17 +1006,8 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
         if (p->diagnostics.fatal_jump)
             longjmp(*p->diagnostics.fatal_jump, 1);
     }
-    if (fresh) {
-        int on = std::atomic_ref(pp::prefetch_enabled)
-                     .load(std::memory_order_relaxed);
-
-        if (on < 0) /* (threads race to set it: the same value) */
-            std::atomic_ref(pp::prefetch_enabled)
-                .store(on = !getenv("VXX_NOPREFETCH"),
-                       std::memory_order_relaxed);
-        if (on)
-            pp::include_prefetch(p, c);
-    }
+    if (fresh)
+        pp::include_prefetch(p, c);
     if (k)
         pp::header_cache_region_begin(p, k);
     if (names_contained) [[unlikely]]

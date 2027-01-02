@@ -84,6 +84,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`slot-forwarding`](passes/slot-forwarding.md) | Replaces a load from a frame slot with the value that was just stored there. |
 | [`unread-stores`](passes/unread-stores.md) | Removes a store to a frame slot when no path from it reads those bytes before the function ends or writes them again. |
 | [`unused-allocations`](passes/unused-allocations.md) | Removes memory that a function allocates and fills in but never reads. |
+| [`wide-logic`](passes/wide-logic.md) | Joins bytes that go side by side with others, 4, 8 or 16 at once. |
 
 ### Arithmetic
 
@@ -146,6 +147,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`loop-bases`](passes/loop-bases.md) | Adds the part of an index that a loop doesn't change to the address in front of the loop. |
 | [`loop-carried-loads`](passes/loop-carried-loads.md) | Keeps in a register what one round of a loop stores and the next one loads. |
 | [`loop-entry-fold`](passes/loop-entry-fold.md) | Goes past a loop whose test already fails on entry. |
+| [`loop-states`](passes/loop-states.md) | Makes two loops of one that keeps a flag, so that neither has to test it. |
 | [`pointer-inductions`](passes/pointer-inductions.md) | Counts with one counter in a loop that moves several pointers along. |
 | [`rotate-loops`](passes/rotate-loops.md) | Puts a loop's test at its end, behind a first test in front of the loop. |
 | [`scaled-tests`](passes/scaled-tests.md) | Changes a loop's test of a multiple of its counter into a test of the counter. |
@@ -281,6 +283,8 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `narrow-parameters` | [`narrow-parameters`](passes/narrow-parameters.md) |  | yes | yes | yes | yes |  |
 | `simplify-narrowed` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `switch-values` | [`switch-values`](passes/switch-values.md) |  | yes | yes | yes | yes |  |
+| `loop-states` | [`loop-states`](passes/loop-states.md) |  |  | yes |  |  |  |
+| `simplify-states` | [`simplify`](passes/simplify.md) |  |  | yes |  |  | if needed |
 | `thread-branches` | [`thread-branches`](passes/thread-branches.md) |  | yes | yes | yes | yes |  |
 | `condition-merge` | [`condition-merge`](passes/condition-merge.md) |  | yes | yes | yes | yes |  |
 | `unread-stores` | [`unread-stores`](passes/unread-stores.md) |  | yes | yes | yes | yes |  |
@@ -308,6 +312,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `vector-scalars` | [`vector-scalars`](passes/vector-scalars.md) |  | yes | yes | yes | yes |  |
 | `float-extremes` | [`float-extremes`](passes/float-extremes.md) |  |  | yes | yes | yes | x86-64 |
 | `byte-loads` | [`byte-loads`](passes/byte-loads.md) |  | yes | yes | yes | yes |  |
+| `wide-logic` | [`wide-logic`](passes/wide-logic.md) |  | yes | yes | yes | yes |  |
 | `merge-stores` | [`merge-stores`](passes/merge-stores.md) |  | yes | yes | yes | yes |  |
 | `overwritten-stores` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
 | `factor-sums` | [`factor-sums`](passes/factor-sums.md) |  | yes | yes | yes | yes |  |

@@ -193,8 +193,6 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
         codegen_constructor_entry_append(c, b, s, true);
         codegen_item_close(e, h);
     }
-    e->unit->record_total += e->record_count;
-    e->unit->function_total++;
     function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
@@ -546,27 +544,16 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     /* -O0: a jump to the next block goes too, as clang's -O0 instruction selection emits none
        (the -O1 clean-ups below do the same) */
     if (e->unit->options->opt == 0) {
-        record_pass_begin(e);
         a64_fallthrough_drop(e);
-        record_pass_end(e, A64RecordPassFallthrough);
     }
     if (e->unit->options->opt >= 1) { /* -O1 and up */
         unsigned fl = 0;
         uint64_t u = 0;
         const uint32_t csm = (1u << 29) - (1u << 19); /* x19-x28 */
 
-        if (e->unit->record_statistics) [[unlikely]]
-            rp_count(e, A64RecordPassFunction);
-        if (!e->unit->cleanups_disabled) {
-            record_pass_begin(e);
-            a64_unreachable_remove(e);
-            record_pass_end(e, A64RecordPassUnreachable);
-        }
-        record_pass_begin(e);
+        a64_unreachable_remove(e);
         a64_fallthrough_drop(e);
-        record_pass_end(e, A64RecordPassFallthrough);
-        if (!e->unit->cleanups_disabled)
-            opt_function(e);
+        opt_function(e);
         /*
 		 * What the records still need: callee-saved registers the clean-ups
 		 * left unused (register variables, saved temporaries) are not saved,
@@ -574,9 +561,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
 		 * that needs nothing of a frame has none (as clang: leaf frame
 		 * pointers omitted).
 		 */
-        record_pass_begin(e);
         u = a64_registers_used(e, &fl);
-        record_pass_end(e, A64RecordPassRegistersUsed);
         if (!(fl & OpfAll)) {
             e->callee_saved_used &= (static_cast<uint32_t>(u) & csm) | ~csm;
             if (!(fl & OpfFrame) && !e->dynamic_frame &&
@@ -602,9 +587,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         e->saves_d8_d15 = false;
     }
 
-    record_pass_begin(e);
     a64_jump_tables_expand(e, s);
-    record_pass_end(e, A64RecordPassJumpTablesExpand);
     /*
 	 * Frame below x29: callee saves, locals, outgoing arguments.  Slots are
 	 * addressed from sp, so with locals over-aligned (falign > 16) the
@@ -695,7 +678,6 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
 	 * there when there is a plain frame to set up and the records in front need none of it */
     uint32_t kpro = UINT32_MAX;
 
-    record_pass_begin(e);
     for (uint32_t k = 0; k < e->record_count; k++)
         if (e->records[k].opcode == A64OpNop &&
             e->records[k].condition == A64NopPrologue) {
@@ -708,15 +690,12 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                 e->records[k].condition = 0;
             break;
         }
-    record_pass_end(e, A64RecordPassFrameless);
-    record_pass_begin(e);
     if (kpro == UINT32_MAX)
         for (auto &entry : e->records_range())
             if (entry.opcode == A64OpTail)
                 entry.shift = 0;
     a64_tail_expand(e, cs.data(), ncs, csave, leaf,
                     e->unit->options->cfi && !target_is_darwin(c), windows);
-    record_pass_end(e, A64RecordPassTailExpand);
     if (kpro != UINT32_MAX)
         for (kpro = 0; e->records[kpro].opcode != A64OpNop ||
                        e->records[kpro].condition != A64NopPrologue;
@@ -734,7 +713,6 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     else
         codegen_debug_frame_store(e, s, 31, total - 16 - csave, 0);
     /* rewrite frame-slot references */
-    record_pass_begin(e);
     for (auto &entry : e->records_range()) {
         A64Record *i = &entry;
 
@@ -762,12 +740,9 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             i->immediate = i->immediate - csave + (total - 16);
         }
     }
-    record_pass_end(e, A64RecordPassFrameRewrite);
     common::keep_max(align, a->aligned);
     common::keep_max(align, SymbolInfo::of(c, s, false).align);
-    record_pass_begin(e);
     a64_test_branch_relax(e);
-    record_pass_end(e, A64RecordPassTestBranchRelax);
     if (codegen_context_is_direct(e)) {
         a64_function_items_finish(e, s, align, cs.data(), ncs, csave, total,
                                   (a->constructor != 0) |
@@ -1082,8 +1057,6 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     if (a->destructor) {
         codegen_constructor_entry_append(c, b, s, true);
     }
-    e->unit->record_total += e->record_count;
-    e->unit->function_total++;
     function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }

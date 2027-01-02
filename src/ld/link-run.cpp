@@ -77,18 +77,9 @@ static int passes_run(ld::Context *ctx)
     /* the standalone tool: the process is this link, so --threads is the budget */
     if (ld::standalone && ld::thread_count > port::task_budget())
         port::task_budget_set(ld::thread_count);
-    double t0 = ld::clock_now();
-    ctx->timing.start_time = t0;
-    ctx->timing.start_counters = port::performance_now();
-    if (ctx->timing.enabled) {
-        ctx->timing.start_faults = ld::minor_fault_count();
-    } else {
-        ctx->timing.start_faults = 0;
-    }
     ctx->relocations.pic = ctx->options.shared || ctx->options.pie;
 
     ld::inputs_load(ctx);
-    ld::phase_time_report(ctx, "map+parse inputs");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     for (auto *dso : ctx->dso.dsos)
@@ -183,7 +174,6 @@ static int passes_run(ld::Context *ctx)
     ld::parallel_for(ctx->inputs.objects.size(), ld::duplicate_symbols_check,
                      ctx);
     ld::wrapped_symbols_redirect(ctx);
-    ld::phase_time_report(ctx, "resolve symbols");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     if (ctx->options.relocatable)
@@ -208,7 +198,6 @@ static int passes_run(ld::Context *ctx)
     ld::parallel_for(ctx->symbols.order.size(), ld::global_symbol_finish_task,
                      ctx);
     ld::symbol_versions_assign(ctx);
-    ld::phase_time_report(ctx, "script symbols, order");
 
     if (ctx->options.garbage_collect_sections || !ctx->made_units->empty())
         ld::sections_garbage_collect(ctx,
@@ -239,9 +228,7 @@ static int passes_run(ld::Context *ctx)
     ld::start_stop_symbols_define(ctx);
     ld::parallel_for(ctx->symbols.order.size(), ld::symbols_demote, ctx);
     ld::undefined_symbols_report(ctx);
-    ld::phase_time_report(ctx, "assign sections");
     ld::merges_finalize(ctx);
-    ld::phase_time_report(ctx, "merge sections");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
@@ -401,7 +388,6 @@ static int passes_run(ld::Context *ctx)
         ld::output_sections_adjust(ctx);
     }
     ld::dynamic_sections_build(ctx);
-    ld::phase_time_report(ctx, "scan relocations");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
@@ -454,7 +440,6 @@ static int passes_run(ld::Context *ctx)
         ld::error_report(ctx, "%s", ctx->script.address_errors[i]);
     for (uint32_t i = 0; i < ctx->script.assert_failures.size(); i++)
         ld::error_report(ctx, "%s", ctx->script.assert_failures[i]);
-    ld::phase_time_report(ctx, "layout");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
@@ -507,7 +492,6 @@ static int passes_run(ld::Context *ctx)
         ctx->layout.dot = d;
     }
     ld::file_offsets_assign(ctx);
-    ld::phase_time_report(ctx, "phdrs, symtab sizes, offsets");
 
     ctx->output.image = ld::output_image_map(ctx, ctx->layout.file_size);
     /* RELATIVE relocations: per section, in address order */
@@ -554,32 +538,19 @@ static int passes_run(ld::Context *ctx)
     ld::dynamic_sections_write(ctx);
     ld::dyn_write(ctx);
     ld::eh_frame_header_write(ctx);
-    ld::phase_time_report(ctx, "copy + relocate");
     ld::symbol_table_fill(ctx);
     ld::parallel_for(ctx->output.emitted_jobs.size(),
                      ld::emitted_relocations_write, ctx);
     ld::synthetic_sections_write(ctx);
     ld::headers_write(ctx);
-    ld::phase_time_report(ctx, "symtab, headers");
     if (std::atomic_load(&ctx->diagnostics.error_count)) {
         ld::output_image_discard(ctx);
         return 1;
     }
     ld::build_id_write(ctx);
-    ld::phase_time_report(ctx, "build id");
     int rc = ld::output_file_write(ctx);
     if (!rc && ctx->options.map && *ctx->options.map)
         rc = ld::link_map_write(ctx);
-    ld::phase_time_report(ctx, "write");
-    if (ctx->timing.enabled)
-        fprintf(ctx->diagnostics.error_stream,
-                "  %-28s %7.2f ms (%u objects, %u sections, %u globals, %llu "
-                "MB out, %d threads)\n",
-                "total", (ld::clock_now() - t0) * 1e3,
-                ctx->inputs.objects.size(), ctx->inputs.sections.size(),
-                ctx->symbols.order.size(),
-                static_cast<unsigned long long>(ctx->layout.file_size >> 20),
-                ld::thread_count);
     ld::region_unmap(ctx->output.image, ctx->layout.file_size);
     for (auto *object : ctx->inputs.objects)
         ld::object_unmap(object);

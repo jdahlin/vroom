@@ -2730,6 +2730,60 @@ static bool difference_compared(State *state, uint32_t q)
     return true;
 }
 
+/* x == (x + bias & -2^k), what x % 2^k == 0 is when x may be negative, is (x & 2^k - 1) == 0: with any bias below 2^k the right
+   side is a multiple of 2^k, and x itself when x is one */
+static bool multiple_compared(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+
+    if (in.op != vir::Op::Icmp || (in.flags & 15) > 1)
+        return false;
+    for (uint32_t side = 0; side < 2; side++) {
+        const uint32_t x = side ? in.b : in.a, multiple = side ? in.a : in.b;
+        const vir::Insn masked = f->insns[multiple];
+        int64_t mask = 0, shift = 0;
+
+        if (state->is_constant(multiple) || masked.op != vir::Op::And ||
+            state->use_counts[multiple] != 1 ||
+            !value_integer_constant(state, state->resolve(masked.b), &mask) ||
+            mask >= 0 || mask == INT64_MIN || (-mask & (-mask - 1)))
+            continue;
+        const vir::Insn sum = f->insns[state->resolve(masked.a)];
+        if (sum.op != vir::Op::Add)
+            continue;
+        uint32_t bias = state->resolve(sum.b);
+        if (bias == x)
+            bias = state->resolve(sum.a);
+        else if (state->resolve(sum.a) != x)
+            continue;
+        const vir::Insn shifted = f->insns[bias];
+        if (shifted.op != vir::Op::Lshr ||
+            !value_integer_constant(state, state->resolve(shifted.b), &shift))
+            continue;
+        const auto width =
+            static_cast<int64_t>(8 * vir::type_size(masked.type));
+        /* (the bias has the bits of x that are left: fewer than the mask clears) */
+        if (shift <= 0 || shift >= width ||
+            (width - shift < 63 && (int64_t{1} << (width - shift)) > -mask))
+            continue;
+        const uint32_t low = constant_integer(state, masked.type, -mask - 1);
+        const uint32_t zero = constant_integer(state, masked.type, 0);
+        if (!low || !zero)
+            return false;
+        debug_values_forget(state, multiple);
+        use_count_increment(state, x), use_count_increment(state, low);
+        use_count_increment(state, zero);
+        use_count_decrement(state, masked.a),
+            use_count_decrement(state, masked.b);
+        use_count_decrement(state, x);
+        f->insns[multiple].a = x, f->insns[multiple].b = low;
+        f->insns[q].a = multiple, f->insns[q].b = zero;
+        return true;
+    }
+    return false;
+}
+
 /* base | x is base + x where a load promised that base has zeros for all of x's bits: a sum is a part of an address
    (V8's compressed pointers, whose 32 bits go below those of their cage's base) */
 static bool zero_bits_filled(State *state, uint32_t q)
@@ -2790,7 +2844,8 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         *r = known;
         return false;
     }
-    if (difference_compared(state, q) || address_steps_back(state, q))
+    if (difference_compared(state, q) || multiple_compared(state, q) ||
+        address_steps_back(state, q))
         return true;
     bool rewritten = false;
     /* a divisor that became a constant 2^k only here */

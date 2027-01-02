@@ -98,7 +98,7 @@ bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
     const cc::Sym *y = nullptr;
     const Attrs *a = nullptr;
 
-    if (!e->unit->options->opt || e->unit->cleanups_disabled ||
+    if (!e->unit->options->opt ||
         (e->unit->symbol_flags[s] & CodegenSymbolUsed))
         return false;
     /* fn is supplied by the backend/selector; top also protects an optnone

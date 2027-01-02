@@ -15,12 +15,13 @@ if(VCPKG AND NOT MSVC)
   set(PKG_BUILD "${OUT}/../vcpkg")
   get_filename_component(PKG_BUILD "${PKG_BUILD}" ABSOLUTE)
   # PKG_INSTALL(triplet): the vcpkg install of one port in one triplet, into the build tree
+  set(package_root installed)
   function(package_install name port triplet)
-    vcc_add_test(NAME packages.${name}.${triplet} COMMAND ${CMAKE_COMMAND} -E env VCPKG_ROOT=${vcpkg_root} VCC_BUILD=${OUT}
+    vcc_add_test(NAME packages.${name}.${triplet} COMMAND ${CMAKE_COMMAND} -E env VCPKG_ROOT=${vcpkg_root}
       ${emscripten_environment} ${VCPKG} install ${port} --classic --triplet=${triplet} --overlay-triplets=${PKG}/triplets
-      --overlay-ports=${PKG}/ports --x-install-root=${PKG_BUILD}/installed
+      --overlay-ports=${PKG}/ports --x-install-root=${PKG_BUILD}/${package_root}
       --x-buildtrees-root=${PKG_BUILD}/buildtrees --x-packages-root=${PKG_BUILD}/packages
-      --downloads-root=${vcpkg_root}/downloads)
+      --downloads-root=${vcpkg_root}/downloads --x-cmake-args=-DVCC_BUILD=${OUT} ${ARGN})
     vcc_test_properties(packages.${name}.${triplet} PROPERTIES LABELS "packages" TIMEOUT 1800
       RESOURCE_LOCK vcpkg-install)
   endfunction()
@@ -57,7 +58,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   # tests / `openttd -h` / `make check-world` / `dm` / `mjsunit` / `jsc -e` / a page in a headless view;
   # chromium loads one in headless_shell; libreoffice's `make unitcheck slowcheck`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia skia-full v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia skia-full v8 webkit-jsc webkit-wpe chromium libreoffice)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   package_install(sqlite3-tests sqlite3-tests ${pkg_arch}-linux-vcc)
@@ -74,8 +75,15 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   vcc_test_properties(packages.chromium.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # (16,000 files and 628 test programs: 1.2 hours on four processors)
   vcc_test_properties(packages.libreoffice.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
-  # (every Boost library's tests: 160 directories, hours on six processors)
-  vcc_test_properties(packages.boost-tests.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  # every Boost library's tests, 160 directories, by the libraries' first letters: hours on six processors.  Each part is
+  # an install of its own, and none is taken from vcpkg's cache, which knows nothing of the part
+  foreach(letters a-c d-g h-n o-z)
+    set(package_root installed-boost-tests-${letters})
+    package_install(boost-tests-${letters} boost-tests ${pkg_arch}-linux-vcc "--x-cmake-args=-DVCC_BOOST_LIBS=^libs/[${letters}]"
+      --binarysource=clear)
+    vcc_test_properties(packages.boost-tests-${letters}.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  endforeach()
+  set(package_root installed)
   # the whole of LLVM 23 (clang, lld, lldb, mlir, flang, polly, bolt and the runtimes) and its tests; it runs lit in the
   # install
   package_install(llvm llvm-tests ${pkg_arch}-linux-vcc)

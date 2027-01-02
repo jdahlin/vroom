@@ -31,6 +31,7 @@
    unmaps it (peak RSS of 40 LLVM TUs -2.8%, CPU unchanged) */
 namespace port
 {
+
 static void vaddress_malloc_threshold();
 static common::AtStartup vaddress_malloc_threshold_startup{
     vaddress_malloc_threshold};
@@ -321,13 +322,6 @@ static bool vaddress_is_limited()
     return n == 1 && mode == '2';
 }
 
-/* the job regions' debug modes ask mincore about whole regions, which fails
-   on a range with holes (port/job-regions.cpp) */
-static bool vaddress_is_debugged()
-{
-    return getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS");
-}
-
 /* the zone could not begin.  A job_fail there would leave port::once under way
    for good, and the next job's reservation waiting for it: vaddress_reserve
    ends the job, after the once and only for what does not fit either */
@@ -342,7 +336,9 @@ static void vaddress_full_check()
 /* the zone and its handler: installed only where they are needed */
 static void vaddress_zone_begin()
 {
-    if (vaddress_is_debugged())
+    /* (their check asks mincore about whole regions, which fails on a range
+       with holes) */
+    if (port::job_regions_checked)
         return;
     vaddress_page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
     if (!vaddress_stack_prefault()) {

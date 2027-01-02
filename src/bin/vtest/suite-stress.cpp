@@ -1207,7 +1207,7 @@ char *judge_stress(void *, const Instance &instance)
             isolate_all || !strcmp(c.name, "idents-7M") ||
             !strcmp(c.args, "@INCLUDE_DIRS")) {
             /* (a closed descriptor or an address-space limit belongs to a process of its own, as do
-               idents-7M, which fills the identifier table every job shares, and 5000 arguments; VTEST_ISOLATE=1: every case does,
+               idents-7M, which fills the identifier table every job shares, and 5000 arguments; --isolate: every case does,
                so a crash is one failed case, not the run; a budget is of the case's own CPU time) */
             argv.push_back(nullptr);
             if (c.address_space == every_address_space) {

@@ -4,7 +4,7 @@
 # x86_64-pc-windows-msvc: v++ --target=x86_64-pc-windows-msvc -isystem build/msvc-win/0 ...
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
-vm=${VM_DIR:-$HOME/vm/winmsvc}
+vm=$HOME/vm/winmsvc
 out=$root/build/msvc-win
 rm -rf "$out"; mkdir -p "$out"
 cd "$vm"

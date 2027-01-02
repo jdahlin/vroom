@@ -9,24 +9,39 @@
  * writes the list again; --full runs every source).  Cases run in this process, on the pool.
  */
 #include "../virtest/virtest.h"
-#include "vir-coverage.h"
 #include "vir-roundtrip-corpus-a64.h"
 #include "vir-roundtrip-corpus-x64.h"
 #include "port/tree.h"
 #include "port/fd.h"
 #include "check.h"
 #include "collector.h"
+#include "option.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <host/posix.h>
+/* (after the headers: vir/module.h imports a module that has their
+   declarations too) */
+#include "vir-coverage.h"
 
 namespace vtest_suite
 {
 
 namespace
 {
+
+OptionSpec after_option = {.key = "vir-roundtrip.after",
+                           .about = "the pass the units are dumped after",
+                           .is_text = true,
+                           .initial = "canon"};
+OptionRegistration after_option_registration(&after_option);
+
+OptionSpec save_option = {.key = "vir-roundtrip.save",
+                          .about = "keep each unit as DIR/TEST.FUNCTION.vir",
+                          .is_text = true,
+                          .initial = ""};
+OptionRegistration save_option_registration(&save_option);
 
 struct DumpContext {
     const char *coverage = nullptr; /* --coverage FILE */
@@ -39,9 +54,8 @@ struct DumpContext {
     char *root = nullptr;
     char *headers = nullptr;
     const char *level = "-O2";
-    const char *after = "canon"; /* VTEST_AFTER: the row to dump after */
-    const char *save =
-        nullptr; /* VTEST_SAVE: keep every unit as DIR/TEST.FUNCTION.vir (virtest --equiv's corpus) */
+    const char *after = nullptr; /* the row to dump after */
+    const char *save = nullptr;  /* null, or virtest --equiv's corpus */
 };
 
 DumpContext aarch64_dump = {.corpus = vir_roundtrip_corpus_a64.data(),
@@ -208,10 +222,9 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
     d->level = o.level;
     d->coverage = o.coverage;
     d->full = o.full;
-    if (const char *after = getenv("VTEST_AFTER"))
-        d->after = after;
-    d->save = getenv("VTEST_SAVE");
-    if (d->save) {
+    d->after = option_text("vir-roundtrip.after");
+    if (*option_text("vir-roundtrip.save")) {
+        d->save = option_text("vir-roundtrip.save");
         if (!port::tree_make(d->save))
             return 2;
     }

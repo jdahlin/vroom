@@ -299,9 +299,6 @@ int check_main(int argc, char **argv)
     Context c;
     const char *name = nullptr;
     bool test = false;
-    const char *root = getenv("VTEST_ROOT");
-    if (root)
-        c.root = root;
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--check"))
@@ -355,8 +352,10 @@ int check_main(int argc, char **argv)
         chosen.push_back(k);
     }
     double started = port::clock_seconds();
-    if (!test)
-        walk(c, "src");
+    if (!test) {
+        for (const char *directory : {"src", "packages", ".github"})
+            walk(c, directory);
+    }
     double read = port::clock_seconds() - started;
     int failed = 0;
     for (Check *k = first_check; k; k = k->next) {

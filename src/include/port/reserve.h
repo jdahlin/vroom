@@ -32,8 +32,8 @@
  * write(2) out of one go through vaddress_touch first.
  *
  * Never on macOS, which does not enforce RLIMIT_AS, in the sanitizer
- * builds, whose shadow memory lies in that zone, or with VCC_VMREG_CHECK and
- * _STATS.  Under gdb with a limit: handle SIGSEGV nostop noprint pass.
+ * builds, whose shadow memory lies in that zone, or with
+ * job_regions_checked.  Under gdb with a limit: handle SIGSEGV nostop noprint pass.
  *
  * Valgrind has 126 GiB for a program (3.22): what one compilation reserves,
  * 77 GiB for C with one thread, has to stay below that.
@@ -46,6 +46,10 @@
 
 namespace port
 {
+
+/* vtest --set regions.check=1 (job-regions.h); set before the first region is
+   taken */
+inline bool job_regions_checked = false;
 
 /* n bytes of zeroed, writable address space that never moves, NULL when
    the host gives none (errno set) */

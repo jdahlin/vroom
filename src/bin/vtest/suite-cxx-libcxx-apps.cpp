@@ -2,9 +2,10 @@
 // src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
 // a reason, exit 1) or success passes; a signal, an abort or any other status fails.  For x86-64
-// each shall compile, in C++20 and (at -O0) C++23 and the editions before that have its header: a refusal of what libc++'s headers write fails too.  LIBCXX_INC names
-// libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
+// each shall compile, in C++20 and (at -O0) C++23 and the editions before that have its header: a refusal of what libc++'s headers write fails too.  Without
+// libc++'s headers (libcxx_headers) the suite fails.
 #include "check.h"
+#include "collect.h"
 #include "collector.h"
 #include "port/tree.h"
 #include <array>
@@ -34,13 +35,10 @@ const char *workspace_up(FixtureFrame &, AppsContext &c)
 {
     c.directory =
         text_format("%s/src/test/libcxx-apps", suite_host.source_root);
-    const char *lib = getenv("LIBCXX_INC");
-    c.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
-    if (lib && *lib)
-        c.library = text_dup(lib);
+    c.library = text_dup(libcxx_headers());
     struct stat st = {};
     if (stat(c.library, &st))
-        return "needs libc++ headers (LIBCXX_INC)";
+        return "needs libc++ headers";
     char *scratch = text_format("%s/build", suite_host.source_root);
     if (suite_options.out_directory)
         scratch = text_dup(suite_options.out_directory);
@@ -139,16 +137,11 @@ int run_apps(const Host &h, const Options &o)
     suite_host = h;
     suite_options = o;
     /* (without the libc++ headers the suite does not run: said once, here, as before) */
-    const char *lib = getenv("LIBCXX_INC");
-    char *library = text_dup("/usr/lib/llvm-23/include/c++/v1");
-    if (lib && *lib)
-        library = text_dup(lib);
+    const char *library = libcxx_headers();
     struct stat st = {};
     if (stat(library, &st)) {
-        fprintf(
-            stderr,
-            "cxx-libcxx-apps: needs libc++ headers (none in %s, LIBCXX_INC)\n",
-            library);
+        fprintf(stderr, "cxx-libcxx-apps: needs libc++ headers (none in %s)\n",
+                library);
         return 2;
     }
     Collector collector;

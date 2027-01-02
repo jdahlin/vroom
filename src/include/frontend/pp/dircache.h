@@ -15,7 +15,7 @@ namespace pp
  * decide.  Shared by all threads.
  */
 int directory_exists(const char *path, size_t len);
-extern std::atomic<unsigned long> directory_probe_count; /* VXX_TIME */
+extern std::atomic<unsigned long> directory_probe_count;
 
 } // namespace pp
 #endif

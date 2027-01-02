@@ -12,16 +12,6 @@
 namespace port
 {
 
-/* the address the calling function returns to */
-__forceinline void *return_address()
-{
-#if defined(_MSC_VER) && !defined(__clang__)
-    return _ReturnAddress();
-#else
-    return __builtin_return_address(0);
-#endif
-}
-
 /* the CPU's cycle counter: differences only, for --stats timings */
 inline uint64_t cycle_counter()
 {

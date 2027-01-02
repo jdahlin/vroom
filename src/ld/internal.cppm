@@ -556,15 +556,6 @@ struct SegmentSections {
     bool load_address_set, includes_headers;
 };
 
-/* the VLD_TIME=1 phase timer (the diagnostics, struct ld_diagnostics, are in ld/ld.h) */
-struct PhaseTiming {
-    bool enabled;      /* VLD_TIME is set */
-    double start_time; /* seconds, CLOCK_MONOTONIC, at the last phase */
-    port::Perf
-        start_counters; /* the main thread's counters at the last phase */
-    long start_faults;  /* the process's minor faults at the last phase */
-};
-
 /* output section addresses, file offsets and program headers */
 struct Layout {
     /* the address-assignment pass (lld's ExprValue state) */
@@ -927,7 +918,6 @@ struct Context {
     ld::Symbols symbols;
     ld::Script script;
     ld::Diagnostics diagnostics;
-    ld::PhaseTiming timing;
     ld::Layout layout;
     ld::Relocations relocations;
     ld::Relocatable relocatable;
@@ -1012,10 +1002,6 @@ void context_destroy(ld::Context *ctx);
 /* diagnostics.c */
 void error_report(ld::Context *ctx, const char *fmt, ...);
 void warning_report(ld::Context *ctx, const char *fmt, ...);
-/* phase-timing.c */
-long minor_fault_count();
-double clock_now();
-void phase_time_report(ld::Context *ctx, const char *name);
 /* region.c */
 void region_unmap(const void *p, size_t n);
 void *region_large_alloc(size_t n);

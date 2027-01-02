@@ -34,7 +34,7 @@ else()
   list(APPEND vccrt_deps v++ vasm)
 endif()
 add_custom_target(vccrt
-  COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
+  COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} sh runtime/build.sh "${OUT}/vccrt"
   DEPENDS ${vccrt_deps} WORKING_DIRECTORY "${SRC}" USES_TERMINAL VERBATIM)
 else()
 add_custom_target(vccrt

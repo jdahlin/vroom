@@ -164,7 +164,6 @@ bool units_replace(ld::Context *ctx)
                                     .object = list[i].object,
                                     .size = list[i].object_size,
                                     .is_needed = list[i].is_taken_from});
-    ld::phase_time_report(ctx, "compile units");
     return true;
 }
 

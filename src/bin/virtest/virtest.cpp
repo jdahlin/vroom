@@ -305,17 +305,12 @@ static int virtest_selftest()
                           rotation);
         VIRTEST_CHECK(order[0] == 0 && order[1] == 2 && order[2] == 1 &&
                       order[3] == 3 && position[1] == 2);
-        VIRTEST_CHECK(
-            rotation[1] == 0 &&
-            vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 0, true));
-        VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 2, 1, 1, 0, true));
-        VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 1, 1, 2, 0, true));
-        VIRTEST_CHECK(
-            !vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 8, true));
-        VIRTEST_CHECK(
-            vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0, true));
+        VIRTEST_CHECK(rotation[1] == 0 &&
+                      vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 0));
+        VIRTEST_CHECK(!vir::layout_duplicate(&f, &lp, rotation, 2, 1, 1, 0));
+        VIRTEST_CHECK(!vir::layout_duplicate(&f, &lp, rotation, 1, 1, 2, 0));
+        VIRTEST_CHECK(!vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 8));
+        VIRTEST_CHECK(vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0));
         f.blocks[1].flags |= vir::VirBlockFlagAddr;
         vir::layout_order(&f, &lp, chase, true, false, order, position,
                           rotation);
@@ -434,29 +429,27 @@ static int virtest_selftest()
         std::array<uint32_t, 3> rotation = {vir::BLOCK_NONE, vir::BLOCK_NONE,
                                             vir::BLOCK_NONE};
         VIRTEST_CHECK(
-            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
-        VIRTEST_CHECK(!vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2,
-                                             0, false));
+            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0));
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 2, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 2));
         blk[0].flags = vir::VirBlockFlagCold;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0));
         blk[0].flags = 0;
         blk[1].flags = vir::VirBlockFlagAddr;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0));
         blk[1].flags = 0;
         /* (a computed goto's block, however deep and cold the jump to it) */
         ins[1].op = vir::Op::Ibr;
         blk[1].first = blk[1].insn_count = 1;
         VIRTEST_CHECK(
-            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 8, false));
+            vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 8));
         ins[1].op = vir::Op::Br;
         blk[1] = {.first = 0, .insn_count = 2};
         ins[0].op = vir::Op::Call;
         VIRTEST_CHECK(
-            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
+            !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0));
     }
     /* No-overflow widening is a shared proof, independent of hardware scales. */
     {

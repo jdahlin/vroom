@@ -264,40 +264,30 @@ char *judge_program_modes(Context *c)
     return nullptr;
 }
 
-/* named runs: a contaminated parent (VCC_SYNTAX_RELEASE_CHECK=1 and VCC_VMREG_CHECK=1 in its environment) starts steps without the
-   switches, a step that sets one sees it (even =0), in both orders; the plan explains itself and lists */
+/* named runs: each step runs with its own arguments and leaves its own archive; the plan explains itself and lists */
 char *judge_named_runs(Context *c)
 {
     char *self = own_executable();
     if (!self)
         return text_dup("cannot find the vtest executable");
-    for (const char *name : {"probe-env-ab", "probe-env-ba"}) {
-        char *dir = text_format("%s/build/vtest-s1-acceptance/run-%s",
-                                c->host->source_root, name);
-        shell(text_format("rm -rf '%s'", dir));
-        int status =
-            shell(text_format("cd '%s' && VCC_SYNTAX_RELEASE_CHECK=1 "
-                              "VCC_VMREG_CHECK=1 '%s' --run %s "
-                              "--record '%s' >'%s.txt' 2>&1",
-                              c->host->source_root, self, name, dir, dir));
-        if (status != 0) {
-            size_t length = 0;
-            return text_format(
-                "%s exited with %d: %s", name, status,
-                text_or_empty(file_text(text_format("%s.txt", dir), &length)));
-        }
-        const char *first_step = "set", *second_step = "unset";
-        if (strstr(name, "ab")) {
-            first_step = "unset";
-            second_step = "set";
-        }
-        RunSummary s1, s2;
-        if (!run_record_read(text_format("%s/01-%s", dir, first_step), &s1) ||
-            !run_record_read(text_format("%s/02-%s", dir, second_step), &s2) ||
-            !s1.complete || !s2.complete || s1.pass != 1 || s2.pass != 1)
-            return text_format(
-                "%s: a step has no complete archive with one passing case",
-                name);
+    char *dir = text_format("%s/build/vtest-s1-acceptance/run-steps",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    int status = shell(text_format("cd '%s' && '%s' --run probe-steps "
+                                   "--record '%s' >'%s.txt' 2>&1",
+                                   c->host->source_root, self, dir, dir));
+    if (status != 0) {
+        size_t length = 0;
+        return text_format(
+            "probe-steps exited with %d: %s", status,
+            text_or_empty(file_text(text_format("%s.txt", dir), &length)));
+    }
+    for (const char *step : {"01-complex", "02-legacy"}) {
+        RunSummary summary;
+        if (!run_record_read(text_format("%s/%s", dir, step), &summary) ||
+            !summary.complete || summary.pass != 1)
+            return text_format("%s: no complete archive with one passing case",
+                               step);
     }
     char *plan = text_format("%s/build/vtest-s1-acceptance/plan.txt",
                              c->host->source_root);
@@ -307,15 +297,12 @@ char *judge_named_runs(Context *c)
     size_t length = 0;
     char *text = file_text(plan, &length);
     if (!text || !strstr(text, "step 1 O0: suite cxx-run") ||
-        !strstr(text, "set: VCC_VMREG_CHECK=1") ||
-        !strstr(text, "removed from the environment: VCC_VMREG_CHECK "
-                      "VCC_SYNTAX_RELEASE_CHECK") ||
-        !strstr(text, "-O 0 -j 3"))
+        !strstr(text, "-O 0 --set regions.check=1 -j 3"))
         return text_format("--explain: %s", text_or_empty(text));
     shell(text_format("cd '%s' && '%s' --list-runs > '%s' 2>&1",
                       c->host->source_root, self, plan));
     text = file_text(plan, &length);
-    if (!text || !strstr(text, "cxx-run") || strstr(text, "probe-env-ab"))
+    if (!text || !strstr(text, "cxx-run") || strstr(text, "probe-steps"))
         return text_format("--list-runs: %s", text_or_empty(text));
     if (shell(text_format("cd '%s' && '%s' --run nonesuch >/dev/null 2>&1",
                           c->host->source_root, self)) != 2)
@@ -711,9 +698,9 @@ char *judge_cli(Context *c)
          {.arguments = "probe-params --maxfail=2 --progress=none",
           .expected = "3 passed, 0 failed, 1 skipped"},
          {.arguments = "probe-params -r; echo rc=$?", .expected = "rc=4"},
-         {.arguments = "probe-env probe-leak --bogus; echo rc=$?",
+         {.arguments = "probe-params probe-leak --bogus; echo rc=$?",
           .expected = "rc=4"},
-         {.arguments = "probe-env probe-leak --node=nonesuch; echo rc=$?",
+         {.arguments = "probe-params probe-leak --node=nonesuch; echo rc=$?",
           .expected = "rc=5"},
          {.arguments = "probe-params --bogus; echo rc=$?", .expected = "rc=4"},
          {.arguments = "probe-params -rfs",
@@ -735,10 +722,11 @@ char *judge_cli(Context *c)
          {.arguments = "probe-leak -j 1 --replay "
                        "build/vtest-s1-acceptance/nonexistent.journal",
           .expected = "probe-leak"},
-         {.arguments = "probe-env probe-leak -j 1 --order canonical --record "
-                       "build/vtest-s1-acceptance/session "
-                       "> /dev/null 2>&1; @SELF@ --show "
-                       "build/vtest-s1-acceptance/session",
+         {.arguments =
+              "probe-params probe-leak -j 1 --order canonical --record "
+              "build/vtest-s1-acceptance/session "
+              "> /dev/null 2>&1; @SELF@ --show "
+              "build/vtest-s1-acceptance/session",
           .expected = "probe-leak: 2 cases"}}};
     for (const Row &row : rows) {
         /* "@SELF@": the vtest running this suite (a sanitizer build's, or another output directory's) */
