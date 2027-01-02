@@ -68,19 +68,6 @@ void *codegen_memory_reserve(size_t n)
 }
 
 VFORMAT(3, 4)
-void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
-                               ...)
-{
-    va_list ap;
-
-    VLOCK(e->unit->diagnostic_mutex);
-    va_start(ap, fmt);
-    diag::report_va(pp::diagnostics(e->compile_context->p), loc, "note", fmt,
-                    ap);
-    va_end(ap);
-}
-
-VFORMAT(3, 4)
 void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     va_list ap;
@@ -104,7 +91,7 @@ VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
     va_list ap;
 
     if (e->vir_try &&
-        !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
+        !e->vir_failure_reason) /* (why it has no code: reported here) */
         e->vir_failure_reason = virbuild_failure(VirbuildFailureEmitterError);
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
@@ -162,14 +149,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     e->relocations =
         static_cast<CodegenDataRelocation *>(port::job_region_acquire(
             &r[4], static_cast<size_t>(1) << 26, "emit.rel"));
-    e->label_map = static_cast<CodegenLabel *>(port::job_region_acquire(
-        &r[6],
-        static_cast<size_t>(codegen_label_count(c)) * sizeof(CodegenLabel) +
-            4096,
-        "emit.lm"));
-    e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
-        &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
-        "emit.caselbl"));
     e->label_capacity = label_capacity;
     e->label_reference_counts =
         static_cast<uint32_t *>(port::job_region_acquire(
@@ -177,8 +156,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             "emit.lrefc"));
     e->label_states = static_cast<uint8_t *>(port::job_region_acquire(
         &r[9], static_cast<size_t>(e->label_capacity), "emit.lstate"));
-    e->cases = static_cast<uint32_t *>(port::job_region_acquire(
-        &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
     e->weak_references = static_cast<uint32_t *>(port::job_region_acquire(
         &r[12],
         static_cast<size_t>(codegen_symbol_count(c)) * sizeof(uint32_t) + 4096,
@@ -215,29 +192,22 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     e->eh_lsda.release();
     e->jump_tables.release();
     e->jump_table_labels.release();
-    cc::Unit *c = e->compile_context;
 
-    /* written before read (put, newlabel, the case collection, ...): handed back as is */
+    /* written before read (put, newlabel, ...): handed back as is */
     port::job_region_release(&r[0], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[1], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[2], e->out.n);
     port::job_region_release(&r[3], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[4], VJOB_REGION_SCRATCH);
-    /* per sym / label, found zero */
-    port::job_region_release(&r[6],
-                             static_cast<size_t>(codegen_label_count(c)) *
-                                     sizeof(CodegenLabel) +
-                                 4096);
-    port::job_region_release(&r[7], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[9], VJOB_REGION_SCRATCH);
-    port::job_region_release(&r[11], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[12], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[13], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[14], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[16], VJOB_REGION_SCRATCH);
     port::job_region_pool_give(&codegen_context_pool, r);
-    virbuild_walk_context_free(e);
+    virbuild_ecx_free(e);
+    function_state_free(e);
     codegen::x64_context_free(e);
     codegen_debug_context_free(e);
 }
@@ -685,8 +655,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     *xr[64];
 
     memset(static_cast<void *>(&unit), 0, sizeof(unit));
-    static std::atomic<uint64_t> codegen_round_serial;
-    unit.borrow_serial = std::atomic_fetch_add(&codegen_round_serial, 1) + 1;
     unit.compile_context = c;
     unit.options = o;
     unit.claimed = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
@@ -702,23 +670,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                       ? static_cast<decltype(unit.refptr)>(
                             calloc(codegen_symbol_count(c) + 64, 1))
                       : nullptr; /* (Windows only: the .refptr. stubs) */
-    unit.symbol_flags = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[2], codegen_symbol_count(c) + 64, "emit.sflags"));
-    unit.float_facts = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[14], codegen_symbol_count(c) + 64, "emit.ffacts"));
     unit.strings_done = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
-    unit.node_flags = static_cast<uint8_t *>(
-        port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
-    unit.function_flags =
-        static_cast<uint8_t *>(calloc(codegen_symbol_count(c) + 64, 1));
-    if (!unit.function_flags)
-        common::out_of_memory();
-    unit.label_flags = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[5], codegen_label_count(c) + 64, "emit.lref"));
-    unit.label_cleanup_depth = static_cast<uint16_t *>(port::job_region_acquire(
-        &er[6], static_cast<size_t>(codegen_label_count(c)) * 2 + 64,
-        "emit.lcdepth"));
     unit.queue = static_cast<uint32_t *>(port::job_region_acquire(
         &er[7],
         (static_cast<size_t>(codegen_symbol_count(c)) + c->nstr + 64) *
@@ -735,25 +688,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     port::mutex_init(&unit.chunk_mutex);
     port::mutex_init(&unit.diagnostic_mutex);
     port::mutex_init(&unit.debug_mutex);
-    unit.walked = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
-        &er[9], codegen_symbol_count(c) + 64, "emit.walked"));
-    unit.function_node_counts =
-        static_cast<uint16_t *>(port::job_region_acquire(
-            &er[10], (codegen_symbol_count(c) + 64) * sizeof(uint16_t),
-            "emit.fnsize"));
-    unit.constant_written_values = static_cast<I128 *>(port::job_region_acquire(
-        &er[11], (codegen_symbol_count(c) + 64) * sizeof(I128), "emit.cwval"));
-    unit.local_use_weights = static_cast<uint16_t *>(port::job_region_acquire(
-        &er[15], (codegen_symbol_count(c) + 64) * sizeof(uint16_t),
-        "emit.luse"));
-    unit.local_needs_memory = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[16], codegen_symbol_count(c) + 64, "emit.lnoreg"));
-    unit.function_local_span = static_cast<uint32_t *>(port::job_region_acquire(
-        &er[17], (codegen_symbol_count(c) + 64) * 2 * sizeof(uint32_t),
-        "emit.lspan"));
-    unit.local_owner = static_cast<uint32_t *>(port::job_region_acquire(
-        &er[19], (codegen_symbol_count(c) + 64) * sizeof(uint32_t),
-        "emit.lowner"));
     if (o->debug) {
         unit.debug_frames = static_cast<CodegenDebugFrame **>(
             calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,
@@ -783,21 +717,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     /* arm64 Windows: .xdata too, from the printer's .seh_* */
     if (target_is_winarm64(c))
         unit.object_text = true;
-    /* Lazy walks own only their function's automatic variables. Globals and
-	   static objects can be modified by other functions (including ones not
-	   emitted here); publish conservative immutable facts before workers start.
-	   In particular, never infer a TU-wide constant from one function's writes. */
-    for (uint32_t s = 1; s < codegen_symbol_count(c); s++)
-        if (SymbolInfo::of(c, s, false).kind == cc::AstSymbolKind::Variable &&
-            !codegen_symbol_is_local_variable(c, s)) {
-            unit.symbol_flags[s] =
-                CodegenSymbolWritten | CodegenSymbolArrayEscapes;
-            unit.float_facts[s] = CodegenFloatFactBad;
-        }
-    /* VIR: the functions called once, which its walker inlines whatever their size */
-    unit.once = codegen_function_once_flags(c);
-    if (o->opt >= 1)
+    if (o->opt >= 1) {
+        unit.once = codegen_function_once_flags(c);
         unit.unwritten_statics = codegen_unwritten_statics(c);
+    }
     /* roots */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         uint32_t s = c->toplevel[i];
@@ -900,7 +823,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     if (!only_reduces)
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_drain_slot_run, ctx, 0);
-    free(unit.function_flags);
     free(unit.once);
     unit.once = nullptr;
     free(unit.unwritten_statics);

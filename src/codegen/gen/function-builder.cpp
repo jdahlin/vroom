@@ -819,7 +819,7 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
 void FunctionBuilder::stencil(uint32_t code, Value block, uint32_t constants)
 {
     /* rdi in (register 7), and an immediate (kind 1, no register); every
-       caller-saved register clobbered, as the walker's stencils */
+       caller-saved register clobbered */
     constexpr uint32_t rdi = 7;
     constexpr uint32_t immediate = 1U << 16 | 0xffU << 8 | 1;
     constexpr uint32_t caller_saved = 0x0fc7;
@@ -2248,7 +2248,7 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
             m = 4;
         return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
-    /* x86-64: the walker's references to a symbol's TLS forms
+    /* x86-64: the references to a symbol's TLS forms
        (CodegenReferenceTls*, internal.cppm), the kind in the top bits,
        as virbuild_tlsaddr makes them */
     auto reference = [](uint32_t kind, uint32_t s) {
@@ -2965,7 +2965,7 @@ void empty_blocks_thread(vir::Function *f)
                         return d.before < first;
                     });
 
-                /* (the walker notes in pad that the block writes a variable; a marked back edge is delete-loops'
+                /* (a marked back edge is delete-loops'
                    to read) */
                 if (q.insn_count != 1 || q.pad ||
                     (at != end && at->before == q.first) ||

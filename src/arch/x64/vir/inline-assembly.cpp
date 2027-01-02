@@ -1,7 +1,7 @@
 /* x86-64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
    descriptors in builder.cppm); the allocator put the values there, and the
-   template is printed as the direct emitter's (x64_asm_template_append). */
+   template is printed by x64_asm_template_append. */
 module;
 
 #include <utility>
@@ -227,7 +227,7 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
     uint32_t nstand = 0;
     /* r12, the base a realigned frame's locals are addressed from: kept on
        the stack around a template that writes it */
-    bool keeps_base = e->walk_state->frame_alignment > 16 &&
+    bool keeps_base = e->function_state->frame_alignment > 16 &&
                       (f->extra[in->b + 2 + no + 2 * ni] >> R12 & 1);
 
     if (go && f->extra[in->c] != a->nlabel)
@@ -285,7 +285,7 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
             stand_ins[nstand++] = d;
         x64_vir_asm_operand_set(context, o, d, v);
     }
-    if (base_taken && e->walk_state->frame_alignment > 16)
+    if (base_taken && e->function_state->frame_alignment > 16)
         x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     common::Buffer *rb = &e->raw;
     size_t start = rb->n;
@@ -315,7 +315,7 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
     if (leaves) {
         trampolines = VALLOCA(uint32_t, a->nlabel + 2);
         for (uint32_t k = 0; k <= a->nlabel; k++)
-            trampolines[k] = virbuild_walk_label_new(e);
+            trampolines[k] = function_label_new(e);
     }
     x64_asm_template_append(e, rb, a, codegen::instruction_location(e, *f, in),
                             op, nplus, trampolines, serial);
@@ -380,7 +380,8 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; leaves && k <= a->nlabel; k++) {
         if (k) {
             common::vtext_string_append(rb, "\n.LBB");
-            common::vtext_unsigned_append(rb, e->walk_state->function_symbol);
+            common::vtext_unsigned_append(rb,
+                                          e->function_state->function_symbol);
             common::vtext_char_append(rb, '_');
             common::vtext_unsigned_append(rb, trampolines[k - 1]);
             common::vtext_char_append(rb, ':');
@@ -402,13 +403,13 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
         if (k)
             to = labels[k - 1];
         common::vtext_string_append(rb, "\n\tjmp\t.LBB");
-        common::vtext_unsigned_append(rb, e->walk_state->function_symbol);
+        common::vtext_unsigned_append(rb, e->function_state->function_symbol);
         common::vtext_char_append(rb, '_');
         common::vtext_unsigned_append(rb, to);
     }
     if (leaves) {
         common::vtext_string_append(rb, "\n.LBB");
-        common::vtext_unsigned_append(rb, e->walk_state->function_symbol);
+        common::vtext_unsigned_append(rb, e->function_state->function_symbol);
         common::vtext_char_append(rb, '_');
         common::vtext_unsigned_append(rb, trampolines[a->nlabel]);
         common::vtext_char_append(rb, ':');

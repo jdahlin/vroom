@@ -4,7 +4,7 @@
  * compile.h: one C or C++ translation unit compiled for the driver
  * (vroom/compile.cpp): preprocessed, parsed and analysed by
  * frontend/cplusplus (C in one pass over the tokens, c/), lowered to VIR
- * (sema/lower/; C: codegen/walk/) and compiled by the code generator.
+ * (sema/lower/; C: c/lower/) and compiled by the code generator.
  */
 #include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/prefix-fact.h"

@@ -3,7 +3,7 @@
  * evaluators and the code generator.  No
  * types of any front end, and no policy: an operation answers its value and
  * what happened, and the caller decides what a flag means (C++: an overflow
- * is not a constant expression; C: wrap; the walker: leave a trap to run
+ * is not a constant expression; C: wrap; code: leave a trap to run
  * time).
  *
  * An integer is held in 128 bits, sign- or zero-extended from its type.

@@ -32,6 +32,13 @@ extern "C++" {
 namespace codegen
 {
 
+static uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
+{
+    while (ast_node(c, n)->op == cc::AstNodeKind::Cast)
+        n = ast_node(c, n)->a;
+    return n;
+}
+
 /* ---------------- data ---------------- */
 
 static void codegen_data_store(CodegenContext *e, uint64_t off, uint64_t v,

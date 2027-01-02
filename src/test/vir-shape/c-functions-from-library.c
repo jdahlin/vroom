@@ -3,7 +3,6 @@
 // past.  The way out of a loop is its test's first target, so that what the loop goes on with follows the test.
 // ROW: none
 // STAGE: canon
-// WITHOUT: -fvir-c-functions=walker
 // CHECK-NOT: byte_at: mul
 // COUNT: search: br b\d+: 2
 // CHECK: search: icmp.sge

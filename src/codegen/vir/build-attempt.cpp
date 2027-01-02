@@ -1,6 +1,6 @@
 /*
- * A function through VIR: the VIR walker builds it
- * (codegen/vir/builder.cppm) and a lowering emits it; what VIR cannot compile is an error
+ * A function through VIR: its front end builds it
+ * (codegen/gen/) and a lowering emits it; what VIR cannot compile is an error
  * (virbuild_function_compile).
  *
  * The developer's aids, cc_options.vir_aid (doc/OPTIMIZATION.md):
@@ -31,7 +31,7 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 
 extern "C++" {
@@ -39,7 +39,7 @@ extern "C++" {
 namespace codegen
 {
 
-/* the reason whose message `why` is; none: the walker's own diagnostic, or what `other` says */
+/* the reason whose message `why` is; none: a diagnostic of its own, or what `other` says */
 static int virbuild_failure_find(const char *why)
 {
     for (int k = 0; k < VirbuildFailureCount; k++)
@@ -167,9 +167,8 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
 }
 
 /*
- * A function a front end built as VIR in place of the walk of its body: the
- * state the walker would set for the lowering, the function into the
- * builder's, then the pass table, from `canon` on.  False: s has none, and is walked.
+ * A function a front end built: the state the lowering needs, the function into the
+ * context, then the pass table, from `canon` on.  False: s has none kept.
  */
 /* the largest callee inlined into a directly built function
    (vir::inline_cost): any, one written `inline` (virbuild_inline_hinted),
@@ -261,7 +260,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
 {
     auto *e = static_cast<CodegenContext *>(context);
     cc::Unit *c = e->compile_context;
-    uint32_t caller = e->walk_state->function_symbol;
+    uint32_t caller = e->function_state->function_symbol;
 
     if (s >= codegen_symbol_count(c) || s == caller)
         return nullptr;
@@ -273,7 +272,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
        level, a weak one too) */
     bool always = c->prebuilt_functions->has_always_inline() &&
                   (y.flags & cc::AstSymbolFlagAlwaysInline);
-    if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
+    if (!always && (e->unit->options->opt < 1 || e->retries))
         return nullptr;
     if (codegen_is_noinline(e->unit, y.flags) ||
         (!always && codegen_symbol_is_replaceable(c, y)))
@@ -322,8 +321,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
              vir::inline_optimized_cost(g, site) > optimized_max))
             return nullptr;
     }
-    /* a callee that calls setjmp is not inlined, as the walker's rule and
-       LLVM's: in the caller, promotion would keep in registers what a
+    /* a callee that calls setjmp is not inlined, as LLVM's rule: in the caller, promotion would keep in registers what a
        longjmp to the copy's setjmp finds in memory */
     uint8_t twice = c->prebuilt_functions->returns_twice_state(s);
     if (!twice) {
@@ -371,23 +369,13 @@ static void virbuild_clause_references_note(CodegenContext *e,
     }
 }
 
-/* a C++ function compiled from the C AST: named by -fvir-report, and an
-   error (false): C++ is built straight to VIR */
-static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
+/* C++'s and Rust's front ends leave each function as VIR, and an object of -flto has it */
+static void virbuild_function_missing(CodegenContext *e)
 {
-    cc::Unit *c = e->compile_context;
-    if (!c->from_ast_builder && !c->has_no_bodies)
-        return true;
-    if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
-        std::array<char, 128> name;
-        virbuild_function_name_get(e, s, name.data(), name.size());
-        fprintf(stderr, "vir: %s: walked from the C AST\n", name.data());
-    }
     virbuild_context_get(e);
-    e->vir_failure_reason = "a C++ function of the C lowering";
-    if (c->has_no_bodies)
+    e->vir_failure_reason = "a function that its front end made no VIR of";
+    if (e->compile_context->has_no_bodies)
         e->vir_failure_reason = "a function that its object has no VIR of";
-    return false;
 }
 
 /* a thread-local of the image being linked (codegen_symbol_is_in_image) is at an offset from the thread
@@ -415,15 +403,14 @@ static void thread_locals_locate(cc::Unit *c, vir::Function *f)
     }
 }
 
-/* the state that the walker would set, for s's function made without it, which is in the context; the labels it
-   names, which the lowerings define, are the caller's to set (the block of indirect_dispatch only has to differ
-   from none) */
+/* the state of the compilation of s's function, which is in the context; the labels it names, which the lowerings
+   define, are the caller's to set (the block of indirect_dispatch only has to differ from none) */
 static void virbuild_made_begin(CodegenContext *e, uint32_t s,
                                 bool is_unprotected)
 {
     cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
-    WalkState *state = codegen::virbuild_walk_state(e);
+    FunctionState *state = function_state_get(e);
     state->function_symbol = s;
     state->canary = e->unit->options->sprot && !is_unprotected;
     e->top_symbol = s;
@@ -440,10 +427,6 @@ static void virbuild_made_begin(CodegenContext *e, uint32_t s,
             l.source_location = SymbolInfo::of(c, s, false).location;
     context->failure_reason = nullptr;
     context->failure_detail[0] = 0;
-    context->slots.clear();
-    context->active_slots.clear();
-    context->is_walked = false;
-    context->editor = nullptr;
 }
 
 /* [ext:gnu_labels_as_values] the labels that the function in the context names, in the order of its dispatch's targets */
@@ -459,7 +442,7 @@ static void named_blocks_take(CodegenContext *e, bool dispatches,
         indirect_target_add(e, references[k], 0);
 }
 
-/* s's function as the front end built it, and the state the walker would set;
+/* s's function as the front end built it, and the state its lowering needs;
    false: it built none */
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
 {
@@ -514,7 +497,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
     *made = 0;
     cc::Unit *c = e->compile_context;
     VirbuildContext *context = e->vir_builder;
-    if ((e->unit->options->opt >= 1 && !e->vir_local_variable_max) ||
+    if ((e->unit->options->opt >= 1 && !e->retries) ||
         c->prebuilt_functions->has_always_inline()) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
@@ -778,7 +761,7 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     if (!any)
         return false;
     uint32_t made = 0;
-    if (!virbuild_prebuilt_inline(e, e->walk_state->function_symbol, &made))
+    if (!virbuild_prebuilt_inline(e, e->function_state->function_symbol, &made))
         virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return made != 0;
 }
@@ -787,10 +770,7 @@ static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
                                     gen::NamedBlocks &named)
 {
     cc::Unit *c = e->compile_context;
-    const cc::FunctionMaker maker = e->unit->options->vir_aid.c_functions;
-    /* (a symbol's number, so that a function is the same way in each run) */
-    if (!c->build_function || maker == cc::FunctionMaker::Walker ||
-        (maker == cc::FunctionMaker::Alternate && s % 2))
+    if (!c->build_function)
         return false;
     VirbuildContext *context = virbuild_context_get(e);
     if (e->unit->options->fail_walk) [[unlikely]]
@@ -814,7 +794,7 @@ static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
     return false;
 }
 
-/* the walker ends the block of a call of a function declared noreturn with a trap: such a call is not inlined */
+/* a front end ends the block of a call of a function declared noreturn with a trap: such a call is not inlined */
 static void noreturn_calls_mark(cc::Unit *c, vir::Function *f)
 {
     for (const vir::Block &block : f->blocks_range()) {
@@ -847,21 +827,6 @@ static void virbuild_made_keep(CodegenContext *e, uint32_t s,
         functions->always_inline_note();
 }
 
-/* the function the walker left: canonical, what a copy is made of, and what the state says of it that VIR does not */
-static void virbuild_walked_keep(CodegenContext *e, uint32_t s)
-{
-    VirbuildContext *context = e->vir_builder;
-    gen::NamedBlocks named;
-    for (const auto &label : context->indirect_targets)
-        named.references.push_back(label.reference);
-    named.dispatches = context->indirect_dispatch != VIRBUILD_BLOCK_NONE;
-    named.unprotected = codegen_function_is_naked(e->compile_context, s);
-    vir::slot_places_share(&context->f);
-    gen::cold_blocks_mark(&context->f);
-    virbuild_made_keep(e, s, named);
-    debug_function_save(e, s);
-}
-
 bool virbuild_function_save(CodegenContext *e, uint32_t s)
 {
     gen::NamedBlocks named;
@@ -869,37 +834,17 @@ bool virbuild_function_save(CodegenContext *e, uint32_t s)
         virbuild_made_keep(e, s, named);
         return true;
     }
-    if (e->vir_failure_reason) {
+    if (e->vir_failure_reason)
         e->unit->reported.push_back(s);
-        e->vir_failure_reason = nullptr;
-        return false;
-    }
-    const int untag_depth = e->volatile_untag_depth;
-    const int errors_before = e->unit->errors;
-
-    e->vir_try = e->saves_functions = true;
     e->vir_failure_reason = nullptr;
-    virbuild_eh_function_begin(e);
-    virbuild_walk_function_emit(e, s);
-    const bool built =
-        !e->vir_failure_reason && !vir::is_failed() && !e->unit->errors;
-    if (built)
-        virbuild_walked_keep(e, s);
-    if (e->unit->errors != errors_before)
-        e->unit->reported.push_back(s);
-    e->volatile_untag_depth = untag_depth;
-    e->copy_reads_volatile = false;
-    e->copy_writes_volatile = false;
-    e->vir_failure_reason = nullptr;
-    e->vir_try = e->saves_functions = false;
-    return built;
+    return false;
 }
 
-/* the passes, for the function in the context that the walker did not make */
+/* the passes, for the function in the context */
 static void virbuild_made_emit(CodegenContext *e)
 {
     /* a failure in the passes or the lowering (virbuild_fail) comes back
-       here, as to the walker's, and virbuild_function_try reports it */
+       here, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return;
     if (!virbuild_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
@@ -957,8 +902,8 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
     }
     /* -fstack-protector*: the lowerings guard a function that needs it (a naked one's
        assembly makes its own frame) */
-    e->walk_state->stack_pointer_needed =
-        e->walk_state->canary &&
+    e->function_state->stack_pointer_needed =
+        e->function_state->canary &&
         !codegen_function_is_naked(e->compile_context, s) &&
         vir::needs_canary(&e->vir_builder->f, static_cast<vir::StackProtector>(
                                                   e->unit->options->sprot));
@@ -996,20 +941,10 @@ bool virbuild_function_try(CodegenContext *e, uint32_t s)
                c1;
     if (timed)
         t0 = port::performance_now();
-    {
-        int novtag =
-            e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
-
-        virbuild_eh_function_begin(e);
-        if (!codegen::virbuild_prebuilt_function(e, s) &&
-            !codegen::virbuild_lowered_function(e, s)) {
-            if (!e->vir_failure_reason && codegen::virbuild_walk_allowed(e, s))
-                virbuild_walk_function_emit(e, s);
-        }
-        e->volatile_untag_depth = novtag;
-        e->copy_reads_volatile = false;
-        e->copy_writes_volatile = false;
-    }
+    virbuild_context_get(e); /* (made on a thread's first function) */
+    if (!virbuild_prebuilt_function(e, s) && !virbuild_lowered_function(e, s) &&
+        !e->vir_failure_reason)
+        virbuild_function_missing(e);
     if (timed)
         virbuild_pass_note(
             e->unit, virbuild_pass_row_build(npass),
@@ -1175,7 +1110,7 @@ void virbuild_function_compile(CodegenContext *e, uint32_t s)
     for (const uint32_t reported : e->unit->reported)
         if (reported == s)
             return;
-    e->vir_local_variable_max = 0;
+    e->retries = false;
     if (virbuild_function_try(e, s))
         return;
     const char *why = e->vir_failure_reason;
@@ -1184,13 +1119,12 @@ void virbuild_function_compile(CodegenContext *e, uint32_t s)
     if (why == virbuild_failure(VirbuildFailureEmitterError) && e->unit->errors)
         return;
     /* a function past a limit of VIR (a block's parameters, an instruction's
-       operands for the allocator) built again with most of its locals in
-       their slots; one directly built also without inlining, which can leave
+       operands for the allocator) built again without inlining, which can also leave
        the allocator a value it cannot move on an unwind edge */
     if (!virbuild_failure_is_internal(why)) {
-        e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
+        e->retries = true;
         bool built = virbuild_function_try(e, s);
-        e->vir_local_variable_max = 0;
+        e->retries = false;
         if (built)
             return;
     }

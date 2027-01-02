@@ -23,7 +23,7 @@ module codegen;
 
 import :internal;
 import :wasm_lowering;
-import :walk;
+import :function;
 
 extern "C++" {
 
@@ -428,7 +428,7 @@ static void frame_lay_out(Lowering *lowering)
        every local */
     int64_t canary = 0;
     lowering->canary_offset = UINT64_MAX;
-    if (e->walk_state->stack_pointer_needed)
+    if (e->function_state->stack_pointer_needed)
         canary = frame_slot_allocate(e, 16, 16);
     lowering->slot_offsets.resize(f->slot_count);
     lowering->slot_references.clear();

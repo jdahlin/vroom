@@ -921,7 +921,7 @@ void call_lower(Lowering *lowering, uint32_t value)
         break;
     }
     signature_of_vir(lowering, words, &signature);
-    /* (the library's copies and fill, called by a pass or the walker with
+    /* (the library's copies and fill, called by a pass or a front end with
        VIR's types: the C library's are taken in their place) */
     const bool is_copy = callee->op == vir::Op::Symaddr && !callee->b &&
                          !callee->c &&

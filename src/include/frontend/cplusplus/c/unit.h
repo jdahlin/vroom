@@ -102,7 +102,7 @@ struct Unit : Ast {
     /* per symbol, while code is generated; null without the option */
     FrameSize *frame_sizes{};
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a
-       TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
+       TU with one has no type-based aliasing (c/lower/) */
     uint32_t may_alias_count{};
     /* a pragma was seen after which code reads the floating-point environment
        (pragma_reads_environment) */

@@ -35,7 +35,7 @@ struct LintModule {
         prefix; /* any of these (NULL ends); "v" is the common/ rule: v + facility + _ */
 };
 
-/* longest directory first within one parent (codegen/walk/ before codegen/) */
+/* longest directory first within one parent (codegen/rec/ before codegen/) */
 static const auto lint_modules = std::to_array<const LintModule>({
     {.dir = "common/", .prefix = {"v"}},
     {.dir = "port/", .prefix = {"v"}},
@@ -43,7 +43,6 @@ static const auto lint_modules = std::to_array<const LintModule>({
     {.dir = "frontend/pp/", .prefix = {"pp_"}},
     {.dir = "frontend/cplusplus/c/", .prefix = {"cc_", "ast_"}},
     {.dir = "diag/", .prefix = {"diag_"}},
-    {.dir = "codegen/walk/", .prefix = {"walk_"}},
     {.dir = "codegen/rec/", .prefix = {"record_"}},
     {.dir = "codegen/vir/", .prefix = {"virbuild_"}},
     {.dir = "codegen/", .prefix = {"codegen_"}},

@@ -42,8 +42,6 @@ struct CxxInspection {
 
 /* which pairs of compares become one conditional compare */
 enum class CompareMerging : uint8_t { Select, All, None };
-/* who makes C's functions (doc/PLAN-c-lowering.md) */
-enum class CFunctionMaker : uint8_t { Walker, Library, Alternate };
 
 /* the code generator's intermediate form.  Only `passes`, `compares`,
    `probes` and `pass_limit` change the code */
@@ -66,7 +64,6 @@ struct VirInspection {
     std::string_view limited_function; /* empty: every one */
     bool limited_things_listed = false;
     CompareMerging compares = CompareMerging::Select;
-    CFunctionMaker c_functions = CFunctionMaker::Library;
     uint16_t probes = 0; /* a nop after each allocator edit of these kinds */
     bool edits_mapped = false;
     std::string_view mapped_function; /* empty: every one */

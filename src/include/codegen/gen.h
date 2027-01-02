@@ -138,6 +138,11 @@ constexpr uint32_t label_reference(uint32_t label)
     return 2U << 28 | label;
 }
 
+/* a function of C's whose variables take more bytes than this is not inlined: each caller would carry that storage for
+   its whole frame (V8's BuildAdaptor: a 128 KiB buffer).  clang inlines one when its cost allows; gcc bounds the
+   frame's growth (large-stack-frame) */
+inline constexpr uint64_t inline_frame_max = 16384;
+
 /* [ext:gnu_labels_as_values] the labels of a built function whose address
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */

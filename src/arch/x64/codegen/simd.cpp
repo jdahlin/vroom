@@ -1,10 +1,6 @@
 /*
- * simd.cpp: GNU vector operations on 16-byte vectors as SSE2 instructions,
- * in place of the walker's lane-by-lane loop (codegen/walk/expression.cpp,
- * walk_vector_lanes_emit).  The operands are loaded into xmm temporaries from
- * the vectors' addresses, one instruction (a few for the predicates SSE2 does
- * not have) is applied, and the result is stored to its frame object.  What
- * SSE2 cannot express stays lane by lane.
+ * simd.cpp: vector operations and the x86 builtins as instructions: which instruction an operator, a shuffle or a
+ * builtin's row is with the function's features, and the names the printers use.
  */
 module;
 
@@ -24,19 +20,12 @@ module codegen;
 
 import :internal;
 import :x64;
-import :walk;
+import :function;
 
 extern "C++" {
 
 namespace codegen
 {
-
-/* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
-   result inverted; both signs flipped first for an unsigned order */
-struct X64SimdPlan {
-    const char *op;
-    bool swap, invert, bias;
-};
 
 static const char *x64_simd_by_width(unsigned size, const char *b,
                                      const char *w, const char *d,
@@ -54,178 +43,6 @@ static const char *x64_simd_by_width(unsigned size, const char *b,
     default:
         return nullptr;
     }
-}
-
-static X64SimdPlan x64_simd_float_plan(int op, bool single)
-{
-    X64SimdPlan p = {};
-    switch (op) {
-    case lex::LexTokenPlus: {
-        if (single) {
-            p.op = "addps";
-        } else {
-            p.op = "addpd";
-        }
-    } break;
-    case lex::LexTokenMinus: {
-        if (single) {
-            p.op = "subps";
-        } else {
-            p.op = "subpd";
-        }
-    } break;
-    case lex::LexTokenStar: {
-        if (single) {
-            p.op = "mulps";
-        } else {
-            p.op = "mulpd";
-        }
-    } break;
-    case lex::LexTokenSlash: {
-        if (single) {
-            p.op = "divps";
-        } else {
-            p.op = "divpd";
-        }
-    } break;
-    case lex::LexTokenEqualEqual: {
-        if (single) {
-            p.op = "cmpeqps";
-        } else {
-            p.op = "cmpeqpd";
-        }
-    } break;
-    case lex::LexTokenExclamationEqual: {
-        if (single) {
-            p.op = "cmpneqps";
-        } else {
-            p.op = "cmpneqpd";
-        }
-    } break;
-    case lex::LexTokenLess:
-    case lex::LexTokenGreater: {
-        if (single) {
-            p.op = "cmpltps";
-        } else {
-            p.op = "cmpltpd";
-        }
-    }
-        p.swap = op == lex::LexTokenGreater;
-        break;
-    case lex::LexTokenLessEqual:
-    case lex::LexTokenGreaterEqual: {
-        if (single) {
-            p.op = "cmpleps";
-        } else {
-            p.op = "cmplepd";
-        }
-    }
-        p.swap = op == lex::LexTokenGreaterEqual;
-        break;
-    default:
-        break;
-    }
-    return p;
-}
-
-static X64SimdPlan x64_simd_integer_plan(int op, unsigned size, bool is_signed)
-{
-    X64SimdPlan p = {};
-    switch (op) {
-    case lex::LexTokenPlus:
-        p.op = x64_simd_by_width(size, "paddb", "paddw", "paddd", "paddq");
-        break;
-    case lex::LexTokenMinus:
-        p.op = x64_simd_by_width(size, "psubb", "psubw", "psubd", "psubq");
-        break;
-    case lex::LexTokenStar:
-        /* SSE2 has no pmulld: x64_simd_multiply_dwords */
-        p.op = x64_simd_by_width(size, nullptr, "pmullw", "pmuludq", nullptr);
-        break;
-    case lex::LexTokenAmpersand:
-        p.op = "pand";
-        break;
-    case lex::LexTokenPipe:
-        p.op = "por";
-        break;
-    case lex::LexTokenCaret:
-        p.op = "pxor";
-        break;
-    case lex::LexTokenEqualEqual:
-    case lex::LexTokenExclamationEqual:
-        p.op =
-            x64_simd_by_width(size, "pcmpeqb", "pcmpeqw", "pcmpeqd", nullptr);
-        p.invert = op == lex::LexTokenExclamationEqual;
-        break;
-    case lex::LexTokenLess:
-    case lex::LexTokenGreater:
-    case lex::LexTokenLessEqual:
-    case lex::LexTokenGreaterEqual:
-        /* only "greater" exists: a < b is b > a, a <= b is not a > b */
-        p.op =
-            x64_simd_by_width(size, "pcmpgtb", "pcmpgtw", "pcmpgtd", nullptr);
-        p.swap = op == lex::LexTokenLess || op == lex::LexTokenGreaterEqual;
-        p.invert =
-            op == lex::LexTokenLessEqual || op == lex::LexTokenGreaterEqual;
-        p.bias = !is_signed;
-        break;
-    case lex::LexTokenLessLess:
-        p.op = x64_simd_by_width(size, nullptr, "psllw", "pslld", "psllq");
-        break;
-    case lex::LexTokenGreaterGreater:
-        if (is_signed)
-            p.op = x64_simd_by_width(size, nullptr, "psraw", "psrad", nullptr);
-        else
-            p.op = x64_simd_by_width(size, nullptr, "psrlw", "psrld", "psrlq");
-        break;
-    default:
-        break;
-    }
-    return p;
-}
-
-static X64SimdPlan x64_simd_plan_for(CodegenContext *e, int op,
-                                     cc::AstQualifiedType vt, bool a_vector,
-                                     bool b_vector, bool unary,
-                                     unsigned width = 16)
-{
-    cc::Unit *c = e->compile_context;
-    X64SimdPlan none = {};
-    cc::AstQualifiedType et = ast_type(c, vt)->base;
-    auto size = static_cast<unsigned>(codegen_type_size(c, et));
-    bool shift =
-        op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater;
-
-    if (x64_target_has_no_simd(e) || codegen_type_size(c, vt) != width ||
-        codegen_type_is_bool_vector(c, vt) || walk_type_is_wide(c, et))
-        return none;
-    if (codegen_type_is_float(c, et)) {
-        /* (float and double only; a scalar operand stays lane by lane) */
-        if (unary || !a_vector || !b_vector || (size != 4 && size != 8) ||
-            walk_type_is_in_memory(e, et))
-            return none;
-        return x64_simd_float_plan(op, size == 4);
-    }
-    if (unary) {
-        X64SimdPlan p = {};
-        if (op == lex::LexTokenTilde)
-            p = x64_simd_integer_plan(lex::LexTokenCaret, size, true);
-        else if (op == lex::LexTokenMinus)
-            p = x64_simd_integer_plan(lex::LexTokenMinus, size, true);
-        return p;
-    }
-    /* a shift takes one count for every lane */
-    if (shift && (!a_vector || b_vector))
-        return none;
-    return x64_simd_integer_plan(op, size, walk_type_is_signed(c, et));
-}
-
-bool x64_vector_operation_exists(CodegenContext *e, int op,
-                                 cc::AstQualifiedType vt, bool a_vector,
-                                 bool b_vector, bool unary)
-{
-    return x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary).op !=
-           nullptr;
 }
 
 const char *x64_prefetch_name(int kind)
@@ -427,12 +244,6 @@ static X64ShufflePlan x64_shuffle_plan_for(const int *bytes)
     }
     p.kind = X64ShuffleNone;
     return p;
-}
-
-bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes)
-{
-    return !x64_target_has_no_simd(e) &&
-           x64_shuffle_plan_for(bytes).kind != X64ShuffleNone;
 }
 
 /* ---- builtins that are one instruction (frontend/x86-instructions.h) */
@@ -828,11 +639,6 @@ X86StencilCode x64_stencil_code(const X86BuiltinCall &call,
     return made;
 }
 
-uint32_t x64_rounding_mode_code()
-{
-    return stencil_number(StencilKind::RoundingMode, 0);
-}
-
 /* the code of a stencil() (VIR's asm): rdi holds the
    block of the result and the operands.  The code runs as a leaf function
    would: on a stack aligned as at a call's entry, below this function's red
@@ -947,28 +753,6 @@ static constexpr const char *const x64_x86_operators[] = {
     "prold",        "prolq",       "prord",         "prorq",
     "sqrtpd",       "psraq"};
 
-/* whether the operator can be emitted on zmm registers: a byte or word
-   compare, through a mask register; no other compare, and no shuffle */
-bool x64_x86_code_exists_on_zmm(uint32_t code)
-{
-    static const auto without = std::to_array<const char *const>(
-        {"pcmp", "cmp", "punpck", "pshuf", "shuf", "psrldq", "pslldq", "movmsk",
-         "pext", "pdep"});
-    const char *name = x64_x86_operators[code & 0xfff];
-
-    if (code & X64X86Table)
-        return false;
-    if (!strcmp(name, "pshufb") || !strcmp(name, "pcmpeqb") ||
-        !strcmp(name, "pcmpeqw") || !strcmp(name, "pcmpgtb") ||
-        !strcmp(name, "pcmpgtw") || !strcmp(name, "pcmpeqd") ||
-        !strcmp(name, "pcmpgtd"))
-        return true;
-    for (const char *prefix : without)
-        if (!strncmp(name, prefix, strlen(prefix)))
-            return false;
-    return true;
-}
-
 const char *x64_x86_code_mnemonic(uint32_t code)
 {
     if (code & X64X86Table)
@@ -998,25 +782,6 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
             return true;
         }
     return false;
-}
-
-bool x64_x86_operator_code(const char *mnemonic, uint32_t *code)
-{
-    return x64_x86_operator_find(mnemonic, code);
-}
-
-/* every lane of a vector of type vt shifted by the constant count */
-bool x64_x86_shift_code(CodegenContext *e, int op, cc::AstQualifiedType vt,
-                        int64_t count, uint32_t *code)
-{
-    X64SimdPlan p = x64_simd_plan_for(
-        e, op, vt, true, false, false,
-        static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
-
-    if (!p.op || count < 0 || count > 255 || !x64_x86_operator_find(p.op, code))
-        return false;
-    *code |= X64X86Shift | static_cast<uint32_t>(count) << 16;
-    return true;
 }
 
 /* the code that shifts by count as code (a shift by a count in a register) does, with the
@@ -1152,124 +917,6 @@ static bool x64_shuffle_instructions(const int *bytes, X64X86Shuffle *out)
     if (extra & X64X86Immediate)
         out->code |= static_cast<uint32_t>(p.control & 0xff) << 16;
     return true;
-}
-
-bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
-                          X64X86Shuffle *out)
-{
-    return !x64_target_has_no_simd(e) &&
-           codegen::x64_shuffle_instructions(bytes, out);
-}
-/* the code of a binary operator on two vectors of type vt that is one
-   instruction, its operands swapped when *swapped */
-bool x64_vector_plan_get(CodegenContext *e, int op, cc::AstQualifiedType vt,
-                         bool a_vector, bool b_vector, bool unary,
-                         X64VectorPlan *out)
-{
-    cc::Unit *c = e->compile_context;
-    X64SimdPlan p =
-        x64_simd_plan_for(e, op, vt, a_vector, b_vector, unary,
-                          static_cast<unsigned>(codegen_type_size(c, vt)));
-
-    if (!p.op || codegen_type_is_float(c, ast_type(c, vt)->base) ||
-        op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater)
-        return false;
-    out->dwords = op == lex::LexTokenStar && !unary &&
-                  codegen_type_size(c, ast_type(c, vt)->base) == 4;
-    if (out->dwords) {
-        if (!x64_x86_operator_find("pmuludq", &out->code))
-            return false;
-    } else if (!x64_x86_operator_find(p.op, &out->code)) {
-        return false;
-    }
-    out->swap = p.swap;
-    out->invert = p.invert;
-    out->bias = p.bias;
-    return true;
-}
-
-bool x64_x86_operation_code(CodegenContext *e, int op, cc::AstQualifiedType vt,
-                            uint32_t *code, bool *swapped)
-{
-    cc::Unit *c = e->compile_context;
-    X64SimdPlan p = x64_simd_plan_for(
-        e, op, vt, true, true, false,
-        static_cast<unsigned>(codegen_type_size(e->compile_context, vt)));
-    bool dwords = op == lex::LexTokenStar &&
-                  codegen_type_size(c, ast_type(c, vt)->base) == 4 &&
-                  !codegen_type_is_float(c, ast_type(c, vt)->base);
-
-    if (dwords && p.op && codegen_type_size(c, vt) >= 32) {
-        /* (a ymm or zmm register: AVX2's and AVX-512's vpmulld) */
-        *swapped = false;
-        return x64_x86_operator_find("pmulld", code);
-    }
-    if (!p.op || p.invert || p.bias || dwords || op == lex::LexTokenLessLess ||
-        op == lex::LexTokenGreaterGreater)
-        return false;
-    if (!x64_x86_operator_find(p.op, code))
-        return false;
-    *swapped = p.swap;
-    return true;
-}
-
-/* the integer constant of a builtin's argument: its value, or a parameter of
-   an inlined function that the walker holds as one (`(__mmask16)-1` in
-   clang's `_mm512_mask_floor_ps(a, mask, b)`) */
-static void x64_argument_constant(CodegenContext *e, uint32_t n,
-                                  X86BuiltinCall::Argument *out)
-{
-    cc::Unit *c = e->compile_context;
-    cc::Value value{};
-
-    if (cc::eval(c, n, &value) && value.kind == cc::ValueKind::Integer) {
-        out->is_constant = true;
-        out->value = static_cast<int64_t>(value.i);
-        return;
-    }
-    const cc::Node *x = ast_node(c, n);
-    WalkState *state = e->walk_state;
-
-    if (x->op != cc::AstNodeKind::Variable ||
-        state->constant_generations[x->a] != state->generation ||
-        state->constant_values[x->a].kind != CodegenValueConstant)
-        return;
-    out->is_constant = out->is_held = true;
-    out->value = static_cast<int64_t>(state->constant_values[x->a].integer);
-}
-
-/* node n of C's tree, a builtin, as a call; its table None: no x86 one */
-X86BuiltinCall x64_x86_call(CodegenContext *e, uint32_t n)
-{
-    cc::Unit *c = e->compile_context;
-    const cc::Node *x = ast_node(c, n);
-    X86BuiltinCall call;
-    auto shape = [&](cc::AstQualifiedType t) {
-        X86Shape of;
-        if (ast_type_kind(c, t) != cc::AstTypeKind::Void)
-            of.bytes = static_cast<uint32_t>(codegen_type_size(c, t));
-        of.is_vector = codegen_type_is_vector(c, t);
-        return of;
-    };
-    if (!x->c || x->c > X86BuiltinCall::MOST_ARGUMENTS + 1)
-        return call;
-    if (x->builtin_id() == cc::BuiltinId::X86Stencil)
-        call.table = X86BuiltinCall::Table::Stencils;
-    else if (x->builtin_id() == cc::BuiltinId::X86Instruction)
-        call.table = X86BuiltinCall::Table::Instructions;
-    else
-        return call;
-    const uint32_t *arg = &c->lists[x->b];
-    call.count = x->c - 1;
-    call.row = static_cast<uint32_t>(c->ipool[ast_node(c, arg[call.count])->a]);
-    call.result = shape(x->ty);
-    for (uint32_t i = 0; i < call.count; i++) {
-        X86BuiltinCall::Argument &argument = call.arguments[i];
-        argument.shape = shape(ast_node(c, arg[i])->ty);
-        if (!argument.shape.is_vector)
-            x64_argument_constant(e, arg[i], &argument);
-    }
-    return call;
 }
 
 /* the code of a builtin of the instruction table that takes vectors (and a
@@ -2450,19 +2097,6 @@ bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
     return codegen::x64_shuffle_instructions(bytes, out);
 }
 
-int x64_crossing_code(const X86BuiltinCall &call, X86Features features)
-{
-    const char *name = x64_stencil_name(call);
-    if (!call.count || !x86_feature_has(features, X86_FEATURE_AVX2))
-        return 0;
-    if (!strcmp(name, "ia32_movmskps256"))
-        return 1;
-    if (!strcmp(name, "ia32_permvarsi256"))
-        return 2;
-    if (!strcmp(name, "ia32_permvarsf256"))
-        return 12;
-    return 0;
-}
 } // namespace codegen
 
 } // extern "C++"

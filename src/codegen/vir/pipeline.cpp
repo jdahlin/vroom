@@ -7,7 +7,7 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 
 extern "C++" {
@@ -15,79 +15,13 @@ extern "C++" {
 namespace codegen
 {
 
-/* what the walk left, made a VIR function: its signature, the blocks no
-   one filled, the address-taken labels, the joins */
-bool virbuild_function_finish(CodegenContext *e)
+/* the target is WebAssembly with simd128 */
+static bool virbuild_has_wasm_simd(const CodegenContext *e)
 {
-    VirbuildContext *context = e->vir_builder;
-    cc::Unit *c = e->compile_context;
-    vir::Function *f = &context->f;
+    const cc::Unit *c = e->compile_context;
 
-    if (context
-            ->eh_used) { /* exceptions: the personality routine (frontend/cplusplus/c ast_builder_exceptions_ready) */
-        f->flags |= vir::VirFunctionFlagEh;
-        f->personality =
-            reference_make(CodegenReferenceSymbol, c->eh_personality_sym);
-    }
-    f->signature = context->function_signature;
-    codegen::debug_locals_in_memory(e);
-    context->current_block = VIRBUILD_BLOCK_NONE; /* (no more records) */
-    if (!context->indirect_targets.empty() &&
-        context->indirect_dispatch != VIRBUILD_BLOCK_NONE) {
-        uint32_t list =
-            f->insns[f->blocks[context->indirect_dispatch].first +
-                     f->blocks[context->indirect_dispatch].insn_count - 1]
-                .c;
-
-        for (uint32_t k = 0; k < context->indirect_targets.size(); k++)
-            f->blocks[f->extra[list + 1 + k]].flags |= vir::VirBlockFlagAddr;
-    }
-    /* a label nothing defines: its block is reached by nothing, and canon drops it */
-    uint32_t unfilled = 0;
-
-    for (uint32_t b = 0; b < f->block_count; b++) {
-        vir::Block &k = f->blocks[b];
-
-        if (k.first != VIRBUILD_BLOCK_NONE && k.insn_count) {
-            if (!vir::opcode_is_terminator(
-                    f->insns[k.first + k.insn_count - 1].op))
-                virbuild_fail(
-                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
-            continue;
-        }
-        k.first = VIRBUILD_BLOCK_NONE;
-        k.insn_count = 0;
-        virbuild_block_insn_append(e, b, vir::Op::Trap, vir::Type::Void, 0, 0,
-                                   0, 0);
-        k.pad |= VIRBUILD_BLOCK_UNFILLED;
-        unfilled++;
-    }
-    gen::empty_blocks_thread(f);
-    /* the joins' predecessors, and what is reached where that matters */
-    bool check = unfilled || !context->indirect_targets.empty();
-
-    if (check) {
-        if (!vir::dominators_build(f))
-            return false;
-    } else if (!vir::cfg_build(f)) {
-        return false;
-    }
-    if (check)
-        for (uint32_t b = 0; b < f->block_count; b++) {
-            const vir::Block &k = f->blocks[b];
-            bool reached = k.immediate_dominator != vir::BLOCK_NONE;
-
-            if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
-                virbuild_fail(
-                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
-            if (!reached && !context->indirect_targets.empty() &&
-                b == context->indirect_dispatch)
-                virbuild_fail(e, virbuild_failure(VirbuildFailureLabelAddress));
-        }
-    for (auto &block : common::vspan(f->blocks, f->block_count))
-        block.pad = 0;
-    context->is_walked = true;
-    return virbuild_joins_store(e) && !vir::is_failed();
+    return target_is_wasm(c) &&
+           (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
 }
 
 /* whether a target's own row is of the target compiled for */
@@ -106,7 +40,7 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
 static void virbuild_data_place(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
-    const uint32_t symbol = e->walk_state->function_symbol;
+    const uint32_t symbol = e->function_state->function_symbol;
     common::vector<uint32_t> words;
     bool any = false;
 

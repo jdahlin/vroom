@@ -9,7 +9,7 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 
 extern "C++" {
@@ -346,9 +346,10 @@ static uint32_t virbuild_host_library_symbol(const void *host,
     if (e->unit->options->no_builtin || disabled ||
         (new_call && target_is_win64(e->compile_context)))
         return vir::NO_LIBRARY_SYMBOL;
-    const uint32_t name = SymbolInfo::of(e->compile_context,
-                                         e->walk_state->function_symbol, false)
-                              .name_id;
+    const uint32_t name =
+        SymbolInfo::of(e->compile_context, e->function_state->function_symbol,
+                       false)
+            .name_id;
     if (codegen_identifier_is(name, "memset") ||
         codegen_identifier_is(name, "memcpy") ||
         codegen_identifier_is(name, "memmove"))

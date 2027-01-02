@@ -129,7 +129,7 @@ bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
             out->registers[1] = Rsp;
             out->offset = static_cast<int32_t>(off);
         } else if (i->registers[1] == Rbp && i->offset < 0 &&
-                   e->walk_state->frame_alignment > 16)
+                   e->function_state->frame_alignment > 16)
             out->registers[1] = R12;
         else if (i->registers[1] == Rbp && i->offset < 0)
             out->offset = static_cast<int32_t>(

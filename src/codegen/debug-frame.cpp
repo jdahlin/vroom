@@ -1,7 +1,6 @@
 /*
- * debug-frame.cpp: -g -O0: where each named local and parameter of a function is.  The walker
- * notes them as it gives them frame slots; VIR's lowerings move them to their own slots
- * (virbuild_debug_locals_place); the frame's rewrite of the records fixes the register they are
+ * debug-frame.cpp: -g -O0: where each named local and parameter of a function is.  VIR's
+ * lowerings give them their slots' offsets (virbuild_debug_locals_place); the frame's rewrite of the records fixes the register they are
  * offsets from.  debug-unit.cpp writes them.
  */
 module;
@@ -25,8 +24,7 @@ namespace codegen
 void codegen_debug_local_add(CodegenContext *e, uint32_t s, int64_t offset,
                              bool is_placed, bool is_indirect)
 {
-    /* (C++'s this has no name in its symbol, only for -g; at -O1 and up for the VIR builder's
-       debug values, PLAN-debuginfo D5b) */
+    /* (C++'s this has no name in its symbol, only for -g) */
     if (!e->unit->options->debug ||
         (!e->compile_context->syms[s].name &&
          !codegen_symbol_attributes(e->compile_context, s)->debug_name))
@@ -37,10 +35,7 @@ void codegen_debug_local_add(CodegenContext *e, uint32_t s, int64_t offset,
     l->offset = offset;
     l->is_placed = is_placed;
     l->is_indirect = is_indirect;
-    l->is_variable = false;
     l->scope = e->debug_scope_current;
-    l->slot_limit = 0;
-    l->variable = 0;
     l->next_in_scope = 0;
     if (l->scope) {
         l->next_in_scope = e->debug_scopes[l->scope - 1].locals;
@@ -48,8 +43,6 @@ void codegen_debug_local_add(CodegenContext *e, uint32_t s, int64_t offset,
     }
     for (uint32_t k = l->scope; k; k = e->debug_scopes[k - 1].parent)
         e->debug_scopes[k - 1].has_objects = true;
-    if (e->unit->options->opt)
-        codegen::debug_local_declared(e, e->debug_locals.size() - 1);
 }
 
 /* the frame's ranges by symbol and place, those that meet at one record joined: a run that
@@ -186,7 +179,7 @@ void codegen_debug_context_free(CodegenContext *e)
 }
 
 /* a function the front end built to VIR: its parameters, blocks and locals
-   as the walker would have noted them, from the AST */
+   from the front end's events */
 static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
                                      uint32_t function);
 
@@ -389,25 +382,6 @@ void codegen_debug_function_begin(CodegenContext *e)
     e->debug_inline_locations.clear();
 }
 
-uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
-                            uint32_t call_location)
-{
-    uint32_t outer = e->debug_inline_current;
-
-    if (!e->unit->debug_inline_trees)
-        return outer;
-    e->debug_inlines.push_back({.parent = outer,
-                                .function = function,
-                                .call_location = call_location});
-    e->debug_inline_current = e->debug_inlines.size();
-    return outer;
-}
-
-void debug_inline_leave(CodegenContext *e, uint32_t outer)
-{
-    e->debug_inline_current = outer;
-}
-
 uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
 {
     uint32_t n = e->debug_inline_locations.size();
@@ -488,16 +462,6 @@ uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
         return outer;
     codegen_debug_position_add(e, c->nodes[n].loc);
     return outer;
-}
-
-void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope)
-{
-    /* (-O1 and up: the blocks left end their variables' values, PLAN-debuginfo D5d) */
-    if (e->unit->options->opt)
-        for (uint32_t k = e->debug_scope_current; k && k != scope;
-             k = e->debug_scopes[k - 1].parent)
-            codegen::debug_scope_values_end(e, k);
-    e->debug_scope_current = scope;
 }
 
 void codegen_debug_row_append(CodegenContext *e, common::Buffer *b,

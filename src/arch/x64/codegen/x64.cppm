@@ -1,6 +1,5 @@
 /*
- * vcc code generator, x86-64: the lowering of the walker's
- * operations (layer 2) to records (codegen/rec/record.h), the two-address pass
+ * vcc code generator, x86-64: machine records (codegen/rec/record.h), the two-address pass
  * and the printer of clang's AT&T syntax.  System V ABI, Linux ELF; Windows x64.
  *
  * Registers are physical, numbered as the encoding does (rax 0 .. r15 15).
@@ -9,8 +8,7 @@
  * need a fixed register (div: rax rdx, shifts: rcx) save what lives there
  * around themselves; a call saves the live temporaries.  Records are
  * three-address (r[0] = r[1] op r[2]) until twoaddr.c.  Frame slots are
- * rbp-relative.  Part of the codegen unity TU: every name starts with x64_
- * or X_.  Windows x64 and the Microsoft convention (PLAN-win64.md): abi-win64.c,
+ * rbp-relative.  Windows x64 and the Microsoft convention (PLAN-win64.md): abi-win64.c,
  * the frame in print.c.
  */
 module;
@@ -23,7 +21,7 @@ module;
 module codegen:x64;
 
 import :internal;
-import :walk;
+import :function;
 
 extern "C++" {
 namespace codegen
@@ -280,8 +278,6 @@ struct X64LoweringContext {
         float_register_arguments{}; /* named arguments in general and vector registers */
     int32_t stack_argument_bytes{}; /* bytes of named stack arguments */
     int64_t
-        result_pointer_slot{}; /* frame slot of the hidden result pointer (0: none) */
-    int64_t
         variadic_save_slot{}; /* variadic: the register save area's slot (0: none) */
     int64_t callee_save_slots
         [16]{}; /* callee saves for asm and register locals: prologue/epilogue + CFI */
@@ -351,15 +347,11 @@ bool x64_framefree_candidate(CodegenContext *e);
 bool x64_framefree_record(CodegenContext *e, const Record *i);
 bool x64_copy_forward_at(CodegenContext *e, uint32_t k);
 bool x64_last_u32(const CodegenContext *e, int r);
-void x64_dead(CodegenContext *e);
 void x64_zero_idioms(CodegenContext *e);
 void x64_loops_align(CodegenContext *e);
 /* the record is x64_loop_alignment: text, but no instruction */
 bool x64_record_is_loop_alignment(const CodegenContext *e,
                                         const Record *i);
-void
-x64_dead_budget(CodegenContext *e,
-                uint32_t budget); /* internal bounded-fallback contracts */
 /* effects.c: logical records before or after two-address expansion. */
 const uint8_t *x64_flow_table();
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
@@ -387,7 +379,6 @@ int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
                                    uint32_t *ref);
 bool x64_target_has_no_simd(CodegenContext *e);
 bool x64_target_has_feature(CodegenContext *e, unsigned feature);
-bool x64_target_has_no_x87(CodegenContext *e);
 /* VIR's x86 operation (Op::X86): the code naming an instruction */
 enum {
     X64X86Table = 1 << 12,     /* bits 0-11: a row of the builtin table */
@@ -396,28 +387,7 @@ enum {
     X64X86Shift = 1 << 15 /* op $count, d */
 };
 const char *x64_x86_code_mnemonic(uint32_t code);
-/* how a 16-byte integer vector operation is done in SSE2 (the direct emitter's
-   plan): the instruction's code, the operands swapped, the result inverted,
-   both signs flipped first (unsigned order), a 32-bit multiply (no pmulld) */
-struct X64VectorPlan {
-    uint32_t code;
-    bool swap, invert, bias, dwords;
-};
-bool x64_vector_plan_get(CodegenContext *e, int op,
-                               cc::AstQualifiedType vt, bool a_vector,
-                               bool b_vector, bool unary, X64VectorPlan *out);
-bool x64_x86_operation_code(CodegenContext *e, int op,
-                                  cc::AstQualifiedType vt, uint32_t *code,
-                                  bool *swapped);
-bool x64_x86_shift_code(CodegenContext *e, int op,
-                              cc::AstQualifiedType vt, int64_t count,
-                              uint32_t *code);
-bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
-                                X64X86Shuffle *out);
-bool x64_x86_code_exists_on_zmm(uint32_t code);
-const char *x64_prefetch_name(int kind); /* (WALK_LOWER(prefetch)) */
-/* node n of C's tree, a builtin, as a call; its table None: no x86 one */
-X86BuiltinCall x64_x86_call(CodegenContext *e, uint32_t n);
+const char *x64_prefetch_name(int kind);
 /* what a call is in a function with these features, each a false when it is something else
    (x64_operator_of() asks them all):
    an instruction on whole registers, */
@@ -438,9 +408,6 @@ bool x64_mixed_code(const X86BuiltinCall &call, X86Features features,
    is one too) */
 bool x64_table_code(const X86BuiltinCall &call, X86Features features,
                     bool held, uint32_t *code, unsigned *operands);
-/* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256,
-   12 permvarsf256, 0 otherwise */
-int x64_crossing_code(const X86BuiltinCall &call, X86Features features);
 bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
@@ -484,17 +451,11 @@ inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
 }
 /* the locals of `frame` bytes fit System V's red zone and nothing moves rsp (frame.cpp) */
 bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
-bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes);
 const char *x64_x86_stencil_name(unsigned row);
 /* a stencil's name without __builtin_; "": the call is none */
 const char *x64_stencil_name(const X86BuiltinCall &call);
 /* the text of a stencil(): its number and constants are X86StencilCode's */
 void x64_x86_stencil_append(common::Buffer *rb, uint32_t number, uint32_t key);
-/* the number of the code that stores the x87 control word at the block's start */
-uint32_t x64_rounding_mode_code();
-bool x64_vector_operation_exists(CodegenContext *e, int op,
-                                       cc::AstQualifiedType vt, bool a_vector,
-                                       bool b_vector, bool unary);
 void x64_nofp(CodegenContext *e);
 void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 /* an x87 record (fp.c) */ /* fatal under -mgeneral-regs-only / -mno-sse */
@@ -502,7 +463,7 @@ void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 int x64w_argreg(int i);
 
 /* eh.cpp: C++ exceptions' landing pads and table */
-uint32_t x64_eh_call_site_new(WalkState *state);
+uint32_t x64_eh_call_site_new(FunctionState *state);
 bool x64_eh_wanted(CodegenContext *e);
 void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s);
 

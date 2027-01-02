@@ -44,7 +44,7 @@ static int a64_asm_vector_register_letter(cc::Unit *c, cc::AstQualifiedType t)
 /* the text of asm statement a with its operands op (op[i] for template
    operand i; vector registers, registers, zero, memory as [xN], immediates)
    and its labels (labels[k] for operand nops + k) substituted, appended to
-   rb: the direct emitter's (a64_asm_emit) and VIR's (arch/a64/vir) */
+   rb: VIR's (arch/a64/vir) */
 void a64_asm_template_append(CodegenContext *e, common::Buffer *rb,
                              const AstAsmStatement *a, uint32_t loc,
                              const A64AsmOperand *op, const uint32_t *labels)

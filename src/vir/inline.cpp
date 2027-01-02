@@ -217,7 +217,7 @@ class CallResults
     uint32_t *links = nullptr;
 };
 
-/* a value of one type can be had as the other's by a conversion of no bits: the walker passes C's pointers as integers */
+/* a value of one type can be had as the other's by a conversion of no bits: a front end may pass pointers as integers */
 bool is_same_word(vir::Type x, vir::Type y)
 {
     return x == y || (x == vir::Type::I64 && y == vir::Type::Ptr) ||

@@ -737,8 +737,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Axadd:
         codegen::a64_vir_exchange_lower(context, in, res);
         return;
-    case vir::Op::
-        Acas: /* casal, or the ldaxr/stlxr loop (the direct emitter's at_cas) */
+    case vir::Op::Acas: /* casal, or the ldaxr/stlxr loop */
         codegen::a64_vir_compare_and_swap_lower(context, in, res);
         return;
     case vir::Op::Afence:
@@ -785,7 +784,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
     case vir::Op::Frameaddr:
     case vir::Op::
-        Retaddr: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
+        Retaddr: { /* x29, then the frame records' chain a levels up */
         if (in->a == vir::frame_level_entry) {
             a64_record_emit_immediate(e, A64OpAddi, 1, rd, RFp,
                                       e->incoming_arguments_offset);

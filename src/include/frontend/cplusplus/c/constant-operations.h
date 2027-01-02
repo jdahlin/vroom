@@ -1,5 +1,5 @@
 /* C's binary operator tokens as the operations of constant folding
-   (common/constant-arithmetic.h), for the evaluator and the walker. */
+   (common/constant-arithmetic.h), for the evaluator and the lowering. */
 #ifndef VCC_FRONTEND_C_CONSTANT_OPERATIONS_H
 #define VCC_FRONTEND_C_CONSTANT_OPERATIONS_H
 

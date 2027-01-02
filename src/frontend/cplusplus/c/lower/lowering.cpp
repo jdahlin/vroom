@@ -423,7 +423,10 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
         builder.mark_cold_blocks();
     builder.take_named_blocks(named);
     /* (a copy of its body would have no such names) */
-    named.stays = !named.references.empty();
+    named.stays = !named.references.empty() ||
+                  (!(y.flags & AstSymbolFlagAlwaysInline) &&
+                   ((body.flags() & AstBodyFlagFenvAccess) ||
+                    locals_bytes > codegen::gen::inline_frame_max));
     named.unprotected = asked & CcAttributeFlagNoStackProtector;
     return true;
 }

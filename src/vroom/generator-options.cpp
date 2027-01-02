@@ -84,11 +84,6 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
         compares = cc::CompareMerge::All;
     else if (asked.compares == CompareMerging::None)
         compares = cc::CompareMerge::None;
-    cc::FunctionMaker makes_c = cc::FunctionMaker::Library;
-    if (asked.c_functions == CFunctionMaker::Walker)
-        makes_c = cc::FunctionMaker::Walker;
-    else if (asked.c_functions == CFunctionMaker::Alternate)
-        makes_c = cc::FunctionMaker::Alternate;
     return {.verify = asked.verified,
             .reread = asked.reread,
             .dump = asked.dumped,
@@ -100,7 +95,6 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
             .refuse_landing_pads = asked.landing_pads_refused,
             .stats = asked.statistics,
             .vectorize_report = asked.loops_reported,
-            .c_functions = makes_c,
             .ccmp = compares,
             .probe = asked.probes,
             .map = asked.edits_mapped,

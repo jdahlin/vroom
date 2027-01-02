@@ -648,17 +648,13 @@ struct Optimizations {
     bool delete_null_pointer_checks;
     /* VIR: a loop over a sorted constant table is a binary search */
     bool sorted_tables;
-    /* type-based aliasing: an access of one type does not write another (codegen/walk alias classes, the tag of VIR's load and store) */
+    /* type-based aliasing: an access of one type does not write another (the tag of VIR's load and store) */
     bool strict_aliasing;
 };
 inline constexpr size_t CcOptimizationCount = sizeof(Optimizations);
 
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
 enum class CompareMerge : uint8_t { Select, All, None };
-
-/* -fvir-c-functions=: who makes C's functions while there are two (doc/PLAN-c-lowering.md): the code generator's walk
-   over the tree, C's lowering and the walk for what it declines, or the two by turns */
-enum class FunctionMaker : uint8_t { Walker, Library, Alternate };
 
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
@@ -681,8 +677,7 @@ struct VirAids {
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
-    FunctionMaker c_functions; /* -fvir-c-functions=walker|library|alternate */
-    CompareMerge ccmp;         /* -fvir-ccmp=select|all|none */
+    CompareMerge ccmp; /* -fvir-ccmp=select|all|none */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

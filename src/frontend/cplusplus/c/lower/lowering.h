@@ -454,6 +454,8 @@ class Lowering
     /* a * b + c may be one operation (-ffp-contract, #pragma STDC FP_CONTRACT), which the target has */
     bool contracts = false;
     FunctionProblem found;
+    /* of the variables declared, whether they share storage or not */
+    uint64_t locals_bytes = 0;
     std::optional<FunctionBuilder> b;
     /* -g above -O0: the variables of the open blocks, whose values end with those */
     common::Owned<common::vector<SymbolId>> in_scope;

@@ -40,7 +40,7 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 
 extern "C++" {
@@ -52,10 +52,10 @@ namespace codegen
 static bool virbuild_pass_x86_operators(CodegenContext *e)
 {
     uint64_t changes = 0;
-    const bool sse41 =
-        x86_feature_has(cc::x86_features_get(e->compile_context,
-                                             e->walk_state->function_symbol),
-                        X86_FEATURE_SSE4_1);
+    const bool sse41 = x86_feature_has(
+        cc::x86_features_get(e->compile_context,
+                             e->function_state->function_symbol),
+        X86_FEATURE_SSE4_1);
     bool changed = codegen::x64_vir_operators_combine(
         e->compile_context, &e->vir_builder->f, sse41, &changes);
 
@@ -78,9 +78,10 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
 
 static bool virbuild_pass_x86_population(CodegenContext *e)
 {
-    if (x86_feature_has(cc::x86_features_get(e->compile_context,
-                                             e->walk_state->function_symbol),
-                        X86_FEATURE_POPCNT))
+    if (x86_feature_has(
+            cc::x86_features_get(e->compile_context,
+                                 e->function_state->function_symbol),
+            X86_FEATURE_POPCNT))
         return false;
     const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
     if (vir::is_failed())
@@ -91,6 +92,28 @@ static bool virbuild_pass_x86_population(CodegenContext *e)
 static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
 {
     return codegen::x64_vir_vector_elements_build(&e->vir_builder->f) != 0;
+}
+
+/* the type of a 32- or 64-byte value the function being built may hold in one
+ * register (AVX2, AVX-512BW), else Type::Void */
+static vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes)
+{
+    cc::Unit *c = e->compile_context;
+
+    if (!target_is_x64(c) || (bytes != 32 && bytes != 64))
+        return vir::Type::Void;
+    unsigned feature = X86_FEATURE_AVX2;
+    vir::Type type = vir::Type::I64x4;
+
+    if (bytes == 64) {
+        feature = X86_FEATURE_AVX512BW;
+        type = vir::Type::I64x8;
+    }
+    if (!x86_feature_has(
+            cc::x86_features_get(c, e->function_state->function_symbol),
+            feature))
+        return vir::Type::Void;
+    return type;
 }
 
 /* after a VIR promotion: the VIR slots no slotaddr names any more go, the others are numbered
@@ -132,9 +155,6 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
                 d.constant = vir::Insn{};
             }
         }
-    for (auto &slot : context->slots)
-        if (slot.final_slot != VIRBUILD_BLOCK_NONE)
-            slot.final_slot = to[slot.final_slot];
     /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the
        constants stay distinct and the function canonical */
     vir::constants_rehash(f);
@@ -145,14 +165,10 @@ static bool virbuild_pass_canon(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
 
-    /* (the walker's blocks are in the order it made them) */
-    if (!vir::canon(&context->f, context->is_walked))
+    if (!vir::canon(&context->f, false))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
                              : virbuild_failure(VirbuildFailureBuildFailed));
-    if (context->is_walked) /* (a slot only unreachable code named) */
-        virbuild_pass_slots_drop_unused(e);
-    context->is_walked = false;
     return true;
 }
 
@@ -1357,7 +1373,7 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 }
 
 /* The adapter: a VIR pass's row runs its registry entry on V->f.  A pass cannot fail the function, but
- * a limit reached while it appends is the build's failure (the function goes to the direct emitter), and so
+ * a limit reached while it appends is the build's failure (the function is an error), and so
  * is a stale analysis its `keeps` claims (checked with -fvir-passes=verify or =analyses). */
 static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 {
@@ -1408,12 +1424,12 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
             e->unit->options->x86_tuning.fused_addend_waits != 0;
         if (x86_feature_has(
                 cc::x86_features_get(e->compile_context,
-                                     e->walk_state->function_symbol),
+                                     e->function_state->function_symbol),
                 X86_FEATURE_AVX))
             ctx.vector_bytes = 32;
         ctx.compares_long_lanes = x86_feature_has(
             cc::x86_features_get(e->compile_context,
-                                 e->walk_state->function_symbol),
+                                 e->function_state->function_symbol),
             X86_FEATURE_SSE4_2);
         const auto wanted = static_cast<uint32_t>(
             e->unit->options->x86_tuning.loop_vector_bytes);
@@ -1547,7 +1563,8 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
 {
     const port::Vident *id =
         &port::intern_ents[SymbolInfo::of(e->compile_context,
-                                          e->walk_state->function_symbol, false)
+                                          e->function_state->function_symbol,
+                                          false)
                                .name_id];
 
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
@@ -1666,9 +1683,9 @@ void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     virbuild_function_name(e, nm.data(), nm.size());
     if (w->dump_function) { /* the whole identifier, not nm's shortened copy */
         const port::Vident *id =
-            &port::intern_ents[SymbolInfo::of(e->compile_context,
-                                              e->walk_state->function_symbol,
-                                              false)
+            &port::intern_ents[SymbolInfo::of(
+                                   e->compile_context,
+                                   e->function_state->function_symbol, false)
                                    .name_id];
         if (strlen(w->dump_function) != id->len ||
             memcmp(w->dump_function, id->s, id->len))

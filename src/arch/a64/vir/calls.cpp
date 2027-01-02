@@ -166,8 +166,8 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool musttail =
         in->op == vir::Op::Call && (in->flags & vir::VirInsnFlagCallMusttail);
 
-    if (musttail && (late || is_scalable ||
-                     context->is_scalable)) /* the direct emitter says why */
+    if (musttail &&
+        (late || is_scalable || context->is_scalable)) /* an error */
         a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
     if (musttail && stk) {
         /* The arguments on the stack, all stored below first (a value may

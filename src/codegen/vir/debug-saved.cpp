@@ -1,7 +1,7 @@
 /*
  * debug-saved.cpp: -g through the functions kept as VIR (gen::PrebuiltFunctions).  What the debug records need of a
  * function and its VIR does not hold (its variables with their blocks, the calls inlined in it) is noted when it is
- * kept, and is the context's again when it is loaded; and a call inlined on VIR gets the records the walker makes of
+ * kept, and is the context's again when it is loaded; and a call inlined on VIR gets the records of
  * one it inlines (debug_inline_enter): the copy's instructions keep their own places, inside the call.
  *
  * The words of a function (PrebuiltFunctions::debug_state): how many of each there are, then the inlined calls, the
@@ -20,7 +20,7 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 
 extern "C++" {
@@ -34,7 +34,7 @@ namespace
 /* the counts at the start, and the words of one of each */
 constexpr uint32_t Inlines = 0, Locations = 1, Locals = 2, Scopes = 3,
                    Positions = 4, Counts = 5;
-constexpr auto WORDS = std::to_array<uint32_t>({3, 2, 9, 3, 2});
+constexpr auto WORDS = std::to_array<uint32_t>({3, 2, 7, 3, 2});
 
 /* where the first of a kind is */
 const uint32_t *first_of(const uint32_t *state, uint32_t kind)
@@ -78,12 +78,11 @@ void debug_function_save(CodegenContext *e, uint32_t function)
     for (const CodegenDebugLocal &x : e->debug_locals) {
         const auto offset = static_cast<uint64_t>(x.offset);
         const uint32_t flags = static_cast<uint32_t>(x.is_placed) |
-                               static_cast<uint32_t>(x.is_indirect) << 1 |
-                               static_cast<uint32_t>(x.is_variable) << 2;
+                               static_cast<uint32_t>(x.is_indirect) << 1;
         words.append_range(std::to_array(
             {x.symbol, flags, static_cast<uint32_t>(offset),
              static_cast<uint32_t>(offset >> 32), uint32_t{x.base_register},
-             x.scope, x.slot_limit, x.next_in_scope, x.variable}));
+             x.scope, x.next_in_scope}));
     }
     for (const CodegenDebugScope &x : e->debug_scopes)
         words.append_range(std::to_array(
@@ -109,14 +108,11 @@ bool debug_function_load(CodegenContext *e, uint32_t function)
         e->debug_locals.push_back({.symbol = at[0],
                                    .is_placed = (at[1] & 1) != 0,
                                    .is_indirect = (at[1] & 2) != 0,
-                                   .is_variable = (at[1] & 4) != 0,
                                    .offset = static_cast<int64_t>(
                                        uint64_t{at[3]} << 32 | uint64_t{at[2]}),
                                    .base_register = static_cast<uint8_t>(at[4]),
                                    .scope = at[5],
-                                   .slot_limit = at[6],
-                                   .next_in_scope = at[7],
-                                   .variable = at[8]});
+                                   .next_in_scope = at[6]});
     for (uint32_t k = 0; k < state[Scopes]; k++, at += WORDS[Scopes])
         e->debug_scopes.push_back({.parent = at[0],
                                    .first_row = 0,

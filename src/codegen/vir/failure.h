@@ -203,7 +203,7 @@ inline constexpr auto virbuild_failure_table = common::indexed_table<
     {VirbuildFailureBuildFailed,
      {"build_failed", "VIR: the function could not be built"}},
     {VirbuildFailureEmitterError,
-     {"emitter_error", "VIR: the walker reported an error"}},
+     {"emitter_error", "VIR: an error was reported"}},
     {VirbuildFailureVerifierRejected,
      {"verifier_rejected", "VIR: the verifier rejected the function"}},
     {VirbuildFailureLoopAnalysis, {"loop_analysis", "VIR: loops"}},

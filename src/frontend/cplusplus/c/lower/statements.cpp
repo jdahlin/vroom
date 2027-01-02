@@ -177,10 +177,6 @@ void Lowering::declaration(DeclarationTree d)
     if (!is_local(s) || is_declined())
         return;
     const bool has_cleanup = y.attrs && unit->attr[y.attrs].cleanup;
-    if (has_cleanup && unit->attr[y.attrs].catch_count) {
-        decline("a catch scope");
-        return;
-    }
     const Ctype &type = type_of(y.ty);
     if (is_variable_array(y.ty)) {
         variable_array(s, static_cast<bool>(d.initializer()));
@@ -193,6 +189,7 @@ void Lowering::declaration(DeclarationTree d)
         decline("a variable of this type");
         return;
     }
+    locals_bytes += type.size;
     const uint32_t align = object_alignment(s);
     Value home;
     if (const uint32_t at = static_cast<uint32_t>(s) - first_symbol;

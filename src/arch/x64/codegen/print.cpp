@@ -242,7 +242,7 @@ static void x64_float_constant_append(const CodegenContext *e,
                                       common::Buffer *b, uint32_t entry)
 {
     common::vtext_string_append(b, ".LCPI");
-    common::vtext_unsigned_append(b, e->walk_state->function_symbol);
+    common::vtext_unsigned_append(b, e->function_state->function_symbol);
     common::vtext_char_append(b, '_');
     common::vtext_unsigned_append(b, entry);
     common::vtext_string_append(b, "(%rip)");
@@ -261,7 +261,7 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
     }
 
     /* Incoming stack arguments retain rbp; local slots use the realigned base. */
-    if (base == Rbp && i->offset < 0 && e->walk_state->frame_alignment > 16)
+    if (base == Rbp && i->offset < 0 && e->function_state->frame_alignment > 16)
         base = R12;
     else if (base == Rbp && i->offset < 0)
         off -= e->x64_context
@@ -375,7 +375,7 @@ static void x64_callee_save_access_append(CodegenContext *e, common::Buffer *b,
 {
     int64_t off = e->x64_context->callee_save_slots[r];
     int base = 0;
-    if (e->walk_state->frame_alignment > 16) {
+    if (e->function_state->frame_alignment > 16) {
         base = R12;
     } else {
         base = Rbp;
@@ -498,7 +498,7 @@ static uint64_t x64w_saves(CodegenContext *e)
     X64LoweringContext *context = e->x64_context;
     uint64_t def = context->csmask | x64_registers_written(e);
 
-    if (e->walk_state->frame_alignment > 16)
+    if (e->function_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
     if (x64_target_has_no_simd(e))
         def &= 0xffff; /* (a callee writes no vector register either) */
@@ -710,7 +710,7 @@ static void x64_vector_save_append(CodegenContext *e, common::Buffer *b, int r,
     int64_t off = context->vector_save_slots[r];
     int base = Rbp;
 
-    if (e->walk_state->frame_alignment > 16)
+    if (e->function_state->frame_alignment > 16)
         base = R12;
     if (context->stack_pointer_frame) {
         base = Rsp;
@@ -738,12 +738,12 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Buffer *b,
 {
     X64LoweringContext *context = e->x64_context;
 
-    if (e->walk_state->stack_pointer_needed) {
+    if (e->function_state->stack_pointer_needed) {
         /* the canary's address: from r12 in a realigned frame */
-        int64_t canary = e->walk_state->canary;
+        int64_t canary = e->function_state->canary;
         const char *base = "%r12";
 
-        if (e->walk_state->frame_alignment <= 16) {
+        if (e->function_state->frame_alignment <= 16) {
             canary -= context->wsave;
             base = "%rbp";
         }
@@ -811,7 +811,7 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Buffer *b,
 {
     X64LoweringContext *context = e->x64_context;
 
-    if (e->walk_state->frame_alignment > 16) {
+    if (e->function_state->frame_alignment > 16) {
         common::vtext_string_append(b, "\tmovq\t-8(%rbp), %r12\n");
         if (cfi)
             common::vtext_string_append(b, "\t.cfi_same_value %r12\n");
@@ -833,7 +833,7 @@ static bool x64_epilogue_has_rows(const CodegenContext *e, int64_t frame)
 {
     const X64LoweringContext *context = e->x64_context;
 
-    if (e->walk_state->frame_alignment > 16 ||
+    if (e->function_state->frame_alignment > 16 ||
         (context->stack_pointer_frame ? frame != 0 : !context->frame_free))
         return true;
     for (int r = 0; r < 16; r++)
@@ -926,8 +926,8 @@ static ShortEpilogue x64_epilogue_short(const CodegenContext *e, int64_t frame)
     const X64LoweringContext *context = e->x64_context;
 
     if (context->winframe || context->interrupt || x64_tail_ref(e) ||
-        e->walk_state->stack_pointer_needed ||
-        e->walk_state->frame_alignment > 16 ||
+        e->function_state->stack_pointer_needed ||
+        e->function_state->frame_alignment > 16 ||
         (!context->stack_pointer_frame && !context->frame_free))
         return ShortEpilogue::None;
     for (int r = 0; r < 16; r++)
@@ -1018,7 +1018,7 @@ static bool x64_frame_goes_on(const CodegenContext *e, uint32_t k,
 {
     const X64LoweringContext *context = e->x64_context;
 
-    if (end_reached || e->walk_state->stack_pointer_needed)
+    if (end_reached || e->function_state->stack_pointer_needed)
         return true;
     for (k++; k < context->record_count; k++)
         if (context->records[k].opcode != X64OpLabel)
@@ -1063,7 +1063,7 @@ static void x64_frame_make_append(CodegenContext *e, common::Buffer *b,
         common::buffer_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
                                      static_cast<long long>(frame + pushed) +
                                          8);
-    if (e->walk_state->stack_pointer_needed) {
+    if (e->function_state->stack_pointer_needed) {
         /* -fstack-protector: the guard into the canary slot (r11: no argument lives there) */
         x64_stack_guard_append(e, b);
         const char *selected_4 = nullptr;
@@ -1074,7 +1074,7 @@ static void x64_frame_make_append(CodegenContext *e, common::Buffer *b,
         }
         common::buffer_format_append(
             b, "\tmovq\t%%r11, %lld(%s)\n",
-            static_cast<long long>(e->walk_state->canary -
+            static_cast<long long>(e->function_state->canary -
                                    (a > 16 ? 0 : context->wsave)),
             selected_4);
     }
@@ -1195,8 +1195,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
              {X64OpSar, "sar"},  {X64OpRoli, "rol"}, {X64OpNeg, "neg"},
              {X64OpNot, "not"}});
     int64_t frame =
-        (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
-    uint32_t a = e->walk_state->frame_alignment;
+        (e->function_state->frame_offset + 15) & ~static_cast<int64_t>(15);
+    uint32_t a = e->function_state->frame_alignment;
     /* (a realigned frame keeps the stack pointer aligned as much below it:
        a call's 32- or 64-byte aligned stack arguments) */
     if (a > 16)
@@ -1215,7 +1215,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         const int64_t reserved =
             std::max<int64_t>(int64_t{8} * context->push_room - 8, 0);
 
-        if (!e->has_calls && e->walk_state->frame_offset == reserved)
+        if (!e->has_calls && e->function_state->frame_offset == reserved)
             frame =
                 pushed; /* (nothing else in it, and no one to align it for) */
         else
@@ -1286,8 +1286,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         common::vtext_string_append(
             b, "\t.seh_handler\t__vccxx_handler, @unwind, @except\n");
     if ((cfi || ms_eh) && x64_eh_wanted(e))
-        e->walk_state->eh_seen =
-            static_cast<uint8_t *>(calloc(e->walk_state->eh_marks + 1, 1));
+        e->function_state->eh_seen =
+            static_cast<uint8_t *>(calloc(e->function_state->eh_marks + 1, 1));
     if (cfi &&
         x64_eh_wanted(
             e)) /* (C++: its exception table, the personality routine's) */
@@ -1295,7 +1295,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             b,
             "\t.cfi_personality 155, "
             ".Lvcc_personality\n\t.cfi_lsda 27, .Lvcclsda%u\n",
-            e->walk_state->function_symbol);
+            e->function_state->function_symbol);
     if (e->unit->options->xcf & 1)
         common::vtext_string_append(b, "\tendbr64\n");
     for (int k = e->unit->options->pfe_m; k < e->unit->options->pfe_n; k++)
@@ -1945,7 +1945,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                 break;
             }
         case X64OpRaw: {
-            if (i->condition && e->walk_state->frame_alignment > 16)
+            if (i->condition && e->function_state->frame_alignment > 16)
                 codegen_fatal_report(e, e->current_location,
                                      "inline asm r12 operand or clobber "
                                      "conflicts with aligned frame base");
@@ -1953,7 +1953,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             /* a local's base register is the printer's (0: rbp, or r12 when realigned); on Windows
 			   X_ASMFRAME and its displacement, placed below the save area */
             const char *p = e->raw.p + i->offset, *end = p + i->reference;
-            bool realigned = e->walk_state->frame_alignment > 16;
+            bool realigned = e->function_state->frame_alignment > 16;
 
             while (p < end) {
                 const char *q = p;
@@ -2017,9 +2017,11 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             break;
         case X64OpEhmark:
             common::buffer_format_append(
-                b, ".Lvcceh%u_%u:", e->walk_state->function_symbol, i->label);
-            if (e->walk_state->eh_seen && i->label <= e->walk_state->eh_marks)
-                e->walk_state->eh_seen[i->label] = 1;
+                b, ".Lvcceh%u_%u:", e->function_state->function_symbol,
+                i->label);
+            if (e->function_state->eh_seen &&
+                i->label <= e->function_state->eh_marks)
+                e->function_state->eh_seen[i->label] = 1;
             break;
         case X64OpNamed:
             codegen_reference_name_append(c, b, i->reference);
@@ -2035,7 +2037,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         case X64OpResumeFrame:
             /* Match the final prologue even if alignment was discovered after
 			   setjmp (or inside an inline body). Bypass memory operand rewriting. */
-            if (e->walk_state->frame_alignment > 16) {
+            if (e->function_state->frame_alignment > 16) {
                 int64_t saved = 8; /* (r12 itself) */
                 if (context->winframe)
                     saved = context->wsave;
@@ -2043,7 +2045,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
                     b, "\tleaq\t-%lld(%%rbp), %%r12\n\tandq\t$",
                     static_cast<long long>(saved));
                 common::vtext_signed_append(
-                    b, -static_cast<int64_t>(e->walk_state->frame_alignment));
+                    b,
+                    -static_cast<int64_t>(e->function_state->frame_alignment));
                 common::vtext_string_append(b, ", %r12");
             }
             break;
@@ -2536,7 +2539,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_char_append(b, '\n');
         }
     }
-    if (e->walk_state->stack_pointer_needed)
+    if (e->function_state->stack_pointer_needed)
         common::buffer_format_append(
             b, ".Lspfail%u:\n\tcallq\t__stack_chk_fail%s\n", s,
             e->unit->options->pic ? "@PLT" : "");
@@ -2545,7 +2548,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             b,
             "\t.pushsection\t.rdata,\"dr\"\n\t.seh_handlerdata\n\t.long\t."
             "Lvcclsda%u@IMGREL\n\t.popsection\n",
-            e->walk_state->function_symbol);
+            e->function_state->function_symbol);
     if (seh)
         common::vtext_string_append(b, "\t.seh_endproc\n");
     const char *selected_40 = nullptr;
@@ -2564,8 +2567,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
             x64_lsda_append(e, b, s);
             common::vtext_string_append(b, "\t.popsection\n");
-            free(e->walk_state->eh_seen);
-            e->walk_state->eh_seen = nullptr;
+            free(e->function_state->eh_seen);
+            e->function_state->eh_seen = nullptr;
         }
         codegen_item_close(e, objitem);
         return;
@@ -2609,8 +2612,8 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");
         x64_lsda_append(e, b, s);
         common::vtext_string_append(b, "\t.popsection\n");
-        free(e->walk_state->eh_seen);
-        e->walk_state->eh_seen = nullptr;
+        free(e->function_state->eh_seen);
+        e->function_state->eh_seen = nullptr;
     }
     codegen_item_close(e, objitem);
 }

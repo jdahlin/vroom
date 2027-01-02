@@ -42,7 +42,7 @@ set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
 set(cc_interface_SRC frontend/cplusplus/c/cc.cppm frontend/cplusplus/c/internal.cppm)
-set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
+set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/function-state.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
 set(rust_interface_SRC frontend/rust/rust.cppm frontend/rust/internal.cppm frontend/rust/check.cppm
@@ -78,10 +78,10 @@ vcc_glob(pp_files frontend/pp/*.cpp)
 list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
 set(pp_SRC ${pp_files})
 vcc_glob(diag_SRC diag/*.cpp)
-set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
+set(codegen_globs codegen/*.cpp codegen/rec/*.cpp
   arch/a64/codegen/*.cpp arch/a64/vir/*.cpp
   arch/wasm/codegen/*.cpp arch/wasm/vir/*.cpp)
-list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
+list(APPEND codegen_globs arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
 # (the Makefile's $(wildcard) sorts within each pattern, in pattern order)
 set(codegen_SRC "")
 foreach(g IN LISTS codegen_globs)
