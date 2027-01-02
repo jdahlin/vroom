@@ -56,6 +56,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 - [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
 - [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
 - [PLAN-codegen-architecture.md](PLAN-codegen-architecture.md): Code generation: fewer, more general mechanisms, and large C++ programs (steps CA0-CA8)
+- [PLAN-codegen-rewrite.md](PLAN-codegen-rewrite.md): Proposed: a new representation, pass order and machine layer, between the builder and the object writers (steps N0-N7)
 - [PLAN-vir-passes.md](PLAN-vir-passes.md): VIR's optimizer: rules for a pass, and compile time
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
 - [PLAN-lto.md](PLAN-lto.md): Link-time optimization (steps L0-L8)
