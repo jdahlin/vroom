@@ -243,7 +243,8 @@ void Lowering::jump(Label to, uint32_t scope)
 /* -fexceptions: the landing pad of a call in `scope`; none: nothing is cleaned up */
 Label Lowering::landing_pad(uint32_t scope)
 {
-    if (!unit->o->eh || !unit->o->cfi || !unit->eh_resume_sym)
+    /* (eh: there are tables of the frames, or it is WebAssembly, whose engine unwinds) */
+    if (!unit->o->eh || !unit->eh_resume_sym)
         return {};
     while (scope && scopes[scope - 1].stack.id)
         scope = scopes[scope - 1].parent;
