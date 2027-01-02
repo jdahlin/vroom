@@ -2447,7 +2447,7 @@ static FlagUse flag_use(const A64Record *i, unsigned *condition)
    the flags may ask for it */
 static void tests_of_bits(CodegenContext *e)
 {
-    constexpr uint32_t FAR = 8;
+    constexpr uint32_t farthest = 8;
     A64Record *in = e->records;
 
     for (uint32_t k = 0; k < e->record_count; k++) {
@@ -2460,7 +2460,8 @@ static void tests_of_bits(CodegenContext *e)
         if (compare.opcode != A64OpSubsi || compare.rd != Zr ||
             compare.immediate || t >= 31)
             continue;
-        for (uint32_t j = k, far = 0; j-- > 0 && far < FAR; far++) {
+        for (uint32_t j = k, distance = 0; j-- > 0 && distance < farthest;
+             distance++) {
             A64Record *i = &in[j];
             if (i->opcode == DELETED)
                 continue;
