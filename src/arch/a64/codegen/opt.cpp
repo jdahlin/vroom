@@ -2727,11 +2727,10 @@ static void copies(CodegenContext *e)
             continue;
         }
         if (is_copy(&in[k])) {
-            if (!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
-                in[k].rd != 30)
+            if ((!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
+                 in[k].rd != 30) ||
+                copied_back(e, k))
                 in[k].opcode = DELETED; /* dead */
-            else if (copied_back(e, k))
-                in[k].opcode = DELETED;
             else if (TEMPS & RB(in[k].rd))
                 record_copy_forward(&scan, k,
                                     opt_scratch.be[opt_scratch.blk[k]],
