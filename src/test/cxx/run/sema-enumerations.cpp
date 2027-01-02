@@ -33,7 +33,11 @@ enum Plain { plain };
 /* [basic.scope.pdecl]/3: an initializer names the enumerator before it;
    [dcl.enum]/5: the increment past int's range is of a wider type */
 enum Chained { c1 = 4, c2 = c1 * 2, c3 };
+#ifdef _MSC_VER /* (an int whatever its enumerators are, in Microsoft's ABI) */
+enum Boundary : unsigned { below = 0x7fffffff, above };
+#else
 enum Boundary { below = 0x7fffffff, above };
+#endif
 int linked(Unnamed u)
 {
     return u;
