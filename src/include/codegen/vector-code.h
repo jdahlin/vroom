@@ -123,11 +123,11 @@ class VectorCode
   public:
     using Pair = std::array<Vector, 2>;
 
-    VectorCode(FunctionBuilder &builder, LaneTables &tables,
-               vir::Target vir_target, VectorRegisters vector_registers,
+    VectorCode(FunctionBuilder &builder, vir::Target vir_target,
+               VectorRegisters vector_registers,
                const PassingRules &passing_rules, bool is_optimized)
         : b(builder), target(vir_target), registers(vector_registers),
-          rules(passing_rules), x64_lanes(x64_operations(tables, is_optimized)),
+          rules(passing_rules), x64_lanes(x64_operations(is_optimized)),
           wasm_lanes(builder)
     {
     }
@@ -223,8 +223,7 @@ class VectorCode
   private:
     Value float_lane(Value slot, uint32_t i);
     void store_float_lane(Value slot, uint32_t i, Value v);
-    X64LaneOperations x64_operations(LaneTables &tables,
-                                     bool is_optimized) const;
+    X64LaneOperations x64_operations(bool is_optimized) const;
     void pack(const Vector &out, const Vector &from);
     void unpack(const Vector &out, const Vector &from);
     void words_convert(const Vector &out, const Vector &from);

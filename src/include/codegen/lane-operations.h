@@ -32,18 +32,6 @@ struct LaneOperand {
         register_value; /* id 0: none; a shift's count, as the instruction reads it */
 };
 
-/* where the constant vectors of an operation go: the unit's read-only data */
-class LaneTables
-{
-  protected:
-    ~LaneTables() = default;
-
-  public:
-    /* the reference of a private constant holding these words, 64-byte
-       aligned; equal ones share it */
-    virtual uint32_t constant_words(const uint32_t *words, uint32_t count) = 0;
-};
-
 class LaneOperations
 {
   protected:
@@ -109,12 +97,11 @@ class X64LaneOperations final : public LaneOperations
        widest its integer instructions work on; 0: no vectors; byte_shuffle:
        pshufb is there; divides_later: the passes run, which make a product
        of a division once its divisor is a constant (lane-division) */
-    X64LaneOperations(FunctionBuilder &builder, LaneTables &tables,
-                      uint32_t bytes, uint32_t integer_bytes, bool byte_shuffle,
+    X64LaneOperations(FunctionBuilder &builder, uint32_t bytes,
+                      uint32_t integer_bytes, bool byte_shuffle,
                       bool divides_later)
-        : b(builder), tables(tables), float_bytes(bytes),
-          integer_bytes(integer_bytes), byte_shuffle(byte_shuffle),
-          divides_later(divides_later)
+        : b(builder), float_bytes(bytes), integer_bytes(integer_bytes),
+          byte_shuffle(byte_shuffle), divides_later(divides_later)
     {
     }
 
@@ -277,7 +264,6 @@ class X64LaneOperations final : public LaneOperations
     Value pattern_lanes(uint64_t pattern, uint32_t bytes);
 
     FunctionBuilder &b;
-    LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
     bool byte_shuffle, divides_later;
 };

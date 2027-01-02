@@ -1282,6 +1282,12 @@ Value FunctionBuilder::splat_lanes(vir::Type t, Value v)
     return emit<vir::Op::Vsplat>(t, 0, v);
 }
 
+Value FunctionBuilder::vector_constant(vir::Type t, const uint32_t *words)
+{
+    return emit<vir::Op::Vconst>(
+        t, 0, vir::extra_add(f, words, vir::type_size(t) / 4));
+}
+
 Value FunctionBuilder::insert_lane(vir::Type t, Value vec, Value v,
                                    uint32_t lane)
 {

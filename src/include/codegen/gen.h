@@ -640,6 +640,8 @@ class FunctionBuilder
        lane, and one with v in lane `lane` of vector `vec` */
     Value splat_lanes(vir::Type t, Value v);
     Value insert_lane(vir::Type t, Value vec, Value v, uint32_t lane);
+    /* a constant vector of 16 bytes or more, by its words of 32 bits, the low one first (x86-64, WebAssembly) */
+    Value vector_constant(vir::Type t, const uint32_t *words);
     /* lane `lane` of vec, a t */
     Value extract_lane(vir::Type t, Value vec, uint32_t lane);
     bool targets_x86_64() const

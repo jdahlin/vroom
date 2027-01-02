@@ -40,8 +40,7 @@ static uint32_t alignment_past(uint32_t align, uint64_t offset)
         std::min<uint64_t>(align, offset & (~offset + 1)));
 }
 
-X64LaneOperations VectorCode::x64_operations(LaneTables &tables,
-                                             bool is_optimized) const
+X64LaneOperations VectorCode::x64_operations(bool is_optimized) const
 {
     uint32_t bytes = 0;
     uint32_t integer_bytes = 0;
@@ -49,8 +48,7 @@ X64LaneOperations VectorCode::x64_operations(LaneTables &tables,
         bytes = registers.bytes;
         integer_bytes = registers.integer_bytes;
     }
-    return {b,           tables, bytes, integer_bytes, registers.byte_shuffle,
-            is_optimized};
+    return {b, bytes, integer_bytes, registers.byte_shuffle, is_optimized};
 }
 
 /* the x86 register type that holds `bytes`, or Void: the function has none

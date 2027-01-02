@@ -20,8 +20,8 @@ class VectorLowering : public codegen::gen::VectorCode
     using Vector = codegen::gen::Vector;
 
     VectorLowering(Lowering &lowering, codegen::gen::FunctionBuilder &builder)
-        : VectorCode(builder, lowering.back_end, lowering.back_end.target(),
-                     lowering.vectors, lowering.passing_rules(),
+        : VectorCode(builder, lowering.back_end.target(), lowering.vectors,
+                     lowering.passing_rules(),
                      !lowering.back_end.is_unoptimized()),
           lowering(lowering)
     {

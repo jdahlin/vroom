@@ -126,7 +126,7 @@ constexpr bool is_vague(ObjectLinkage linkage)
            linkage == ObjectLinkage::VagueThread;
 }
 
-class BackEnd final : public codegen::gen::LaneTables
+class BackEnd final
 {
   public:
     explicit BackEnd(cc::Unit &unit) : unit(unit)
@@ -134,7 +134,6 @@ class BackEnd final : public codegen::gen::LaneTables
     }
     vir::Target target() const;
     codegen::gen::VectorRegisters vector_registers(Symbol function);
-    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     bool has_x86_feature(Symbol function, const char *name);
     /* -ffp-contract is not off; the function's target has a fused
        multiply-add */
@@ -391,13 +390,7 @@ class BackEnd final : public codegen::gen::LaneTables
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses,
                   Optional<Symbol> before = none_value);
-    struct ConstantWords {
-        std::array<uint32_t, 16> words{};
-        uint32_t count = 0;
-        uint32_t symbol = 0;
-    };
     cc::Unit &unit;
-    OwnedArray<ConstantWords> constant_vectors;
     /* raw_data's, for the unit to copy */
     OwnedArray<cc::RawRelocation> relocations;
 };
