@@ -208,9 +208,9 @@ bool uses_count(State *state)
                 break;
             vir::Insn *in = &f->insns[x];
 
-            vir::OperandIterator it = vir::operand_iterator(f, in, false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                use_count_increment(state, *o);
+            vir::value_operands_each(f, in, [state](uint32_t o, uint32_t) {
+                use_count_increment(state, o);
+            });
             if (!has_memcmp && in->op == vir::Op::Call && state->host)
                 has_memcmp = state->host->named_memcmp(state->host->host,
                                                        &f->insns[in->a]);
@@ -494,6 +494,7 @@ void slot_strings_compute(const State *state)
         !state->host->string_bytes)
         return; /* (virtest: no compiler behind it) */
     /* the slots a strcpy or a memcpy writes are the only candidates (0), the rest are answered */
+    bool any = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn *in = &f->insns[i];
         uint32_t destination = 0;
@@ -513,9 +514,13 @@ void slot_strings_compute(const State *state)
 
         if (vir::alias::slot_address(f, state->resolve(destination), &slot,
                                      &offset) &&
-            slot < f->slot_count)
+            slot < f->slot_count) {
             state->slot_text_state[slot] = 0;
+            any = true;
+        }
     }
+    if (!any)
+        return;
     common::AutoFree derived =
         static_cast<uint32_t *>(calloc(f->insn_count, sizeof(uint32_t)));
     if (!derived) {
@@ -1166,6 +1171,10 @@ bool frame_compares_decide(vir::Function *f, const vir::PassContext *ctx)
         vir::Insn &in = f->insns[q];
         if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
             f->insns[in.a].type != vir::Type::Ptr)
+            continue;
+        /* (most are of other addresses, which needs no look at all of f) */
+        if (!vir::alias::is_slot_address(f, in.a) &&
+            !vir::alias::is_slot_address(f, in.b))
             continue;
         if (!pointers.f)
             pointers = vir::alias::pointers_describe(f, ctx);

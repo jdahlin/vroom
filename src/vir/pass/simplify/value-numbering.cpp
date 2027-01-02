@@ -849,32 +849,31 @@ void decided_compares_fold(State *state, uint32_t b, uint32_t q)
 
     if (!state->compares_shared)
         return;
-    vir::OperandIterator it = vir::operand_iterator(f, &f->insns[q], false);
-    for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));) {
-        const uint32_t v = state->resolve(*o);
+    vir::value_operands_each(f, &f->insns[q], [&](uint32_t &o, uint32_t) {
+        const uint32_t v = state->resolve(o);
         const vir::Insn &compare = f->insns[v];
         int64_t k = 0;
 
         /* (one of this block: numbering it asked already) */
         if ((compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp) ||
             state->block_of[v] == b)
-            continue;
+            return;
         int decided = dominating_comparison(state, b, v, 1, 0);
         if (decided < 0 && compare.op == vir::Op::Icmp &&
             value_integer_constant(state, state->resolve(compare.b), &k))
             decided = dominating_comparison(state, b, state->resolve(compare.a),
                                             compare.flags & 15, k);
         if (decided < 0)
-            continue;
+            return;
         const uint32_t constant =
             constant_integer(state, f->insns[v].type, decided);
         if (!constant)
             return;
         use_count_decrement(state, v);
-        *o = constant;
+        o = constant;
         state->reordered[b] =
             1; /* (an argument is no field of the instruction) */
-    }
+    });
 }
 
 } // namespace

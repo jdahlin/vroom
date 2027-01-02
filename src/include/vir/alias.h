@@ -126,6 +126,8 @@ Pointers pointers_describe(const vir::Function *f,
                            const vir::PassContext *context = nullptr);
 /* no byte reached from address a is one reached from address b */
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+/* v is in one of f's slots, as far as its computation shows */
+bool is_slot_address(const vir::Function *f, uint32_t v);
 /* in is an equality compare of a slot's address, which nothing but accesses and such compares has,
    with a pointer that is based on something else: they differ.  (Where the slot is behind another
    variable its address may be that one's end: which it is is unspecified, [expr.eq]/3, but every

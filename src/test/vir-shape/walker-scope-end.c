@@ -1,5 +1,5 @@
-// -g: a block that only jumps on is threaded away, unless a scope ends in
-// it: the record that ends x's value goes with it.
+// -g: a block that only jumps on is jumped past; a scope that ends in it ends where the jump leads:
+// the record that ends x's value is carried there.
 // ROW: none
 // AFTER: canon
 // LEVEL: -O1

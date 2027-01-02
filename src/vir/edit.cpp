@@ -253,13 +253,7 @@ uint32_t Editor::resolve(uint32_t v) const
    canon keeps (else it needs the reverse postorder that dominators_build leaves) */
 bool Editor::dominators_kept() const
 {
-    if (edges_changed || old_terminator || !(f->valid & vir::VirValidDom))
-        return false;
-    for (uint32_t b = 1; b < f->block_count; b++)
-        if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE &&
-            f->blocks[b].immediate_dominator > b)
-            return false;
-    return true;
+    return !edges_changed && !old_terminator && vir::dominators_keep_order(f);
 }
 
 /* a failure leaves f partly rebuilt: the build fails the function (the adapter
@@ -272,9 +266,11 @@ bool Editor::finish()
        block whose parameters changed, and its argument list is then not as long as they are */
     /* a switch's targets are read at its scrutinee's type: a scrutinee the pass replaced (and
        made a nop) would hide them from the CFG, so it is renamed before the CFG is built */
-    for (uint32_t i = 0; !failed && i < f->insn_count; i++)
-        if (f->insns[i].op == vir::Op::Switch && f->insns[i].a < f->insn_count)
-            f->insns[i].a = resolve(f->insns[i].a);
+    for (uint32_t b = 0; !failed && b < f->block_count; b++) {
+        vir::Insn &end = f->insns[vir::block_terminator(f, b)];
+        if (end.op == vir::Op::Switch && end.a < f->insn_count)
+            end.a = resolve(end.a);
+    }
     bool kept = !failed && dominators_kept();
 
     if (kept && vir::context_get()->check_analyses)
@@ -291,7 +287,8 @@ bool Editor::finish()
     /* every entry takes its chain's end, so that canon renames an operand with one read; from
        the last value down, as a replacement is mostly a later value, whose entry is then final */
     for (uint32_t v = f->insn_count; v-- > 0;)
-        map[v] = resolve(map[v]);
+        if (map[v] != v)
+            map[v] = resolve(map[v]);
     debug_values_move();
     /* canon renames the operands through the map as it renumbers them: the dominators still
        hold, and the reverse postorder of those built above is still in the scratch canon orders
@@ -320,7 +317,8 @@ bool Editor::rename()
         return false;
     }
     for (uint32_t v = f->insn_count; v-- > 0;)
-        map[v] = resolve(map[v]);
+        if (map[v] != v)
+            map[v] = resolve(map[v]);
     for (const vir::Block &block : f->blocks_range())
         for (uint32_t q = block.first; q < block.first + block.insn_count;
              q++) {

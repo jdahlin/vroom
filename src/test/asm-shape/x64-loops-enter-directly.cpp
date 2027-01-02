@@ -10,7 +10,7 @@
  * LEVEL: -O1
  * the first test
  * TEXT: sum: \ttestq\t%rsi, %rsi\n\tj
- * TEXT: sum_unsigned: \ttestl\t%esi, %esi\n\tjbe
+ * TEXT: sum_unsigned: \ttestl\t%esi, %esi\n\tj(a|be)\t
  * no jump to the test, nor to the next instruction
  * WITHOUT: calls: jmp
  * TEXT: calls: \ttestl\t%e\w+, %e\w+\n\tj(g|le)

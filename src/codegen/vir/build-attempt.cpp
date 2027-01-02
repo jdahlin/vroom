@@ -445,6 +445,7 @@ static void virbuild_made_begin(CodegenContext *e, uint32_t s,
             l.source_location = SymbolInfo::of(c, s, false).location;
     context->failure_reason = nullptr;
     context->failure_detail[0] = 0;
+    context->is_canonical = false;
 }
 
 /* [ext:gnu_labels_as_values] the labels that the function in the context names, in the order of its dispatch's targets */
@@ -479,6 +480,7 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
     virbuild_made_begin(e, s, c->prebuilt_functions->unprotected(s));
+    context->is_canonical = c->prebuilt_functions->is_reduced(s);
     if (!debug_function_load(e, s))
         codegen::debug_prebuilt_locals(e, s);
     return true;
@@ -538,14 +540,10 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
             return false;
         }
         *made = inlined;
-        bool join = inlined != 0;
-        uint32_t rows = 0;
-        const VirbuildPass *table = virbuild_pass_list(&rows);
-        for (uint32_t i = 0; i < rows; i++)
-            if (!strcmp(table[i].name, "join-blocks") &&
-                (e->unit->vir_pass_switch.skip.has(i)))
-                join = false;
-        if (join) {
+        if (inlined)
+            context->is_canonical = true;
+        if (inlined && !e->unit->vir_pass_switch.skip.has(
+                           virbuild_pass_rows.join_blocks)) {
             /* the chains of blocks inlining leaves are joined before the
                pass table: `unroll` takes a loop of one block, and the
                arrays it indexes then become values at `promote-again` */
@@ -564,16 +562,6 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
     return true;
 }
 
-/* the row of the pass table by this name */
-uint32_t virbuild_pass_row(const char *name)
-{
-    uint32_t n = 0, row = 0;
-    const VirbuildPass *t = virbuild_pass_list(&n);
-    while (row < n && strcmp(t[row].name, name) != 0)
-        row++;
-    return row;
-}
-
 struct OptimizedCost {
     uint32_t size =
         UINT32_MAX; /* vir::inline_optimized_cost; UINT32_MAX: it could not be compiled */
@@ -590,8 +578,8 @@ static OptimizedCost virbuild_optimized_cost(CodegenContext *e, uint32_t s)
     uint32_t made = 0;
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s, &made) ||
-        !virbuild_function_emit(e, virbuild_pass_row("canon"),
-                                virbuild_pass_row("if-conversion") + 1))
+        !virbuild_function_emit(e, virbuild_pass_rows.canon,
+                                virbuild_pass_rows.if_conversion + 1))
         return {};
     vir::Function *f = &e->vir_builder->f;
     OptimizedCost cost = {
@@ -683,9 +671,12 @@ static void virbuild_copied_find(const CodegenContext *e,
 
 void virbuild_functions_reduce(CodegenContext *e, bool all)
 {
-    const codegen::gen::PrebuiltFunctions &functions =
+    codegen::gen::PrebuiltFunctions &functions =
         *e->compile_context->prebuilt_functions;
     const uint32_t span = functions.symbol_span();
+    /* a header's inline function that nothing emitted leads to is never compiled, and has no caller that is */
+    common::Owned<common::vector<uint8_t>> reached;
+    codegen_symbols_reached(e->compile_context, &reached);
     /* the calls are followed depth first: a function is reduced behind all
        that it calls, but one of those that is on the way to it */
     struct Visit {
@@ -704,6 +695,10 @@ void virbuild_functions_reduce(CodegenContext *e, bool all)
         uint32_t depth = 0;
         if (functions.find(root) && !seen[root]) {
             seen[root] = 1;
+            if (root >= reached.size() || !reached[root]) {
+                functions.optimized_cost_set(root, UINT32_MAX - 1);
+                continue;
+            }
             way[depth++] = {.symbol = root, .next = 1};
         }
         while (depth) {
@@ -867,7 +862,7 @@ static void virbuild_made_emit(CodegenContext *e)
        here, and virbuild_function_try reports it */
     if (VSETJMP(e->bail_jump))
         return;
-    if (!virbuild_function_emit(e, virbuild_pass_row("canon"), UINT32_MAX) &&
+    if (!virbuild_function_emit(e, virbuild_pass_rows.canon, UINT32_MAX) &&
         !e->vir_failure_reason)
         e->vir_failure_reason = virbuild_failure(VirbuildFailureBuildFailed);
 }

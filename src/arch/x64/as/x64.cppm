@@ -7,6 +7,7 @@
 module;
 
 #include <stdbool.h>
+#include <string.h>
 #include <string_view>
 #include "as/as.h"
 
@@ -49,6 +50,13 @@ struct XForm {
 };
 
 enum { X64Next = -2 }; /* a family's answer: not one of mine */
+/* mnemonic mn is `name`.  A family compares one with each of its rows: the first two letters, which
+   the 'v' of the VEX forms makes of use, tell nearly all apart */
+inline bool mnemonic_is(const char *mn, const char *name)
+{
+    return mn[0] == name[0] && (!mn[0] || mn[1] == name[1]) &&
+           !strcmp(mn, name);
+}
 
 int fits8(int64_t v);
 int fits32(int64_t v);

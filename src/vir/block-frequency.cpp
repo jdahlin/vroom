@@ -98,6 +98,17 @@ class Walk
         const uint32_t begin = offsets[b], end = offsets[b + 1];
         if (begin == end)
             return 0;
+        if (begin + 1 == end) { /* all of it goes one way, wherever that is */
+            const uint32_t to = successors[begin];
+            if (edges)
+                edges[begin] = frequency[b];
+            if (to > last)
+                return frequency[b];
+            if (to > b)
+                frequency[to] =
+                    std::min(frequency[to] + frequency[b], FREQUENCY_MAX);
+            return 0;
+        }
         const vir::Insn &jump = f->insns[vir::block_terminator(f, b)];
         const uint32_t inner = loops.inner[b];
         uint32_t staying = 0;

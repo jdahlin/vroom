@@ -62,10 +62,6 @@ struct Context {
     vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
 };
 
-uint32_t block_terminator(
-    const vir::Function *f,
-    uint32_t
-        b); /* index of block b's terminator (its last real instruction), or 0 */
 bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
@@ -105,5 +101,7 @@ const char *unit_string_copy(vir::Unit *u, const char *s,
 /* vir::canon once dominators_build ran on the control flow as it is (bs[2] holds its order) */
 bool canon_dominated(vir::Function *f, const uint32_t *replaced,
                      bool reverse_postorder = false);
+/* f's dominators are valid, and each block is behind its own: canon_dominated needs no more */
+bool dominators_keep_order(const vir::Function *f);
 } // namespace vir
 #endif

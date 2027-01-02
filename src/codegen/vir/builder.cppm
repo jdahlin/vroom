@@ -69,6 +69,7 @@ struct VirbuildContext {
     common::vector<uint8_t> debug_point_done;
     common::vector<uint8_t>
         debug_folded; /* per VIR instruction, of the lowering */
+    bool is_canonical{}; /* f came out of the inliner, or was reduced, in that form: the row has nothing to do */
 };
 
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
@@ -208,7 +209,11 @@ void virbuild_dump_slots_unnumber(
 /* build-attempt.cpp: the inline-found row, and the row of this name */
 void virbuild_references_note(CodegenContext *e);
 bool virbuild_pass_inline_found(CodegenContext *e);
-uint32_t virbuild_pass_row(const char *name);
+/* the rows that code outside the table goes to, by number (pass-table.cpp) */
+struct VirbuildPassRows {
+    uint32_t canon, if_conversion, join_blocks;
+};
+extern const VirbuildPassRows virbuild_pass_rows;
 
 /* late-errors.cpp: the row of this name */
 bool virbuild_pass_late_errors(CodegenContext *e);
@@ -388,10 +393,9 @@ enum {
         16, /* run again while it changes something (virbuild_parameters_trivial_remove) */
     VirbuildPassFlagRestart =
         32, /* a change starts the table again from the row `canon` (RESTART_MAX times) */
-    VirbuildPassFlagOwnForm =
-        64, /* chooses the form of the function's own memory and vectors: not run on one that is
-               optimized to be inlined (virbuild_functions_reduce), whose caller knows more of what
-               is loaded and stored */
+    VirbuildPassFlagReduces =
+        64, /* also run on a function before it is inlined (virbuild_functions_reduce).  What is small
+                  and straight there is small in its callers; the other rows wait for the whole table */
     PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
     VirbuildPassFlagPassesLast =

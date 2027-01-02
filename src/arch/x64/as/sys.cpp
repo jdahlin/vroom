@@ -33,8 +33,8 @@ int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
 
     /* mov to/from a segment register: 8e /r (to; MC: movw has no 0x66, movq REX.W), 8c /r (from) */
     if (nops == 2 &&
-        (!strcmp(mn, "mov") || !strcmp(mn, "movl") || !strcmp(mn, "movw") ||
-         !strcmp(mn, "movq")) &&
+        (mnemonic_is(mn, "mov") || mnemonic_is(mn, "movl") ||
+         mnemonic_is(mn, "movw") || mnemonic_is(mn, "movq")) &&
         ((o[0].kind == as::XkReg && o[0].cls == as::XrSeg) ||
          (o[1].kind == as::XkReg && o[1].cls == as::XrSeg))) {
         static std::array<const uint8_t, 6> pfx = {
@@ -74,7 +74,7 @@ int x64_i_crdr(as::Context *a, char *mn, as::XOp *o, int nops)
                          .rm = g});
     }
     /* ---- mov to and from control and debug registers (always 64-bit) ---- */
-    if (nops == 2 && (!strcmp(mn, "mov") || !strcmp(mn, "movq")) &&
+    if (nops == 2 && (mnemonic_is(mn, "mov") || mnemonic_is(mn, "movq")) &&
         ((o[0].kind == as::XkReg &&
           (o[0].cls == as::XrCr || o[0].cls == as::XrDr)) ||
          (o[1].kind == as::XkReg &&
@@ -266,7 +266,7 @@ int x64_i_zero(as::Context *a, char *mn, as::XOp *o, int nops)
 
         if (!nops)
             for (auto entry : zero)
-                if (!strcmp(mn, entry.n))
+                if (mnemonic_is(mn, entry.n))
                     return as::x64_raw(a, entry.b, entry.k);
     }
     return as::X64Next;
@@ -639,7 +639,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
 
         if (nops == 1)
             for (auto entry : sm)
-                if (!strcmp(mn, entry.n)) {
+                if (mnemonic_is(mn, entry.n)) {
                     std::array<uint8_t, 2> ops = {entry.op1, entry.op2};
 
                     int size = 2;
@@ -672,7 +672,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         /* rdrand/rdseed/rdpid reg */
         if (nops == 1 && o[0].kind == as::XkReg &&
             (!strncmp(mn, "rdrand", 6) || !strncmp(mn, "rdseed", 6) ||
-             !strcmp(mn, "rdpid"))) {
+             mnemonic_is(mn, "rdpid"))) {
             std::array<uint8_t, 2> ops = {0x0f, 0xc7};
             bool pid = mn[2] == 'p';
             int z = o[0].size;
@@ -692,8 +692,8 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* WAITPKG: umonitor r64, umwait r32, tpause r32 (0F AE /6) */
         if (nops == 1 && o[0].kind == as::XkReg &&
-            (!strcmp(mn, "umonitor") || !strcmp(mn, "umwait") ||
-             !strcmp(mn, "tpause"))) {
+            (mnemonic_is(mn, "umonitor") || mnemonic_is(mn, "umwait") ||
+             mnemonic_is(mn, "tpause"))) {
             std::array<uint8_t, 2> ops = {0x0f, 0xae};
             int rep = 0xf3;
 
@@ -837,7 +837,7 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
                                                   .rm = &o[0]});
         }
         /* invpcid m128, r64: 66 0f 38 82 /r */
-        if (nops == 2 && !strcmp(mn, "invpcid")) {
+        if (nops == 2 && mnemonic_is(mn, "invpcid")) {
             std::array<uint8_t, 3> ops = {0x0f, 0x38, 0x82};
 
             if (o[0].kind == as::XkReg ||
@@ -852,11 +852,12 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* ret/lret $imm16 */
         if (nops == 1 && o[0].kind == as::XkImm && !o[0].v.add && !o[0].v.sub &&
-            (!strcmp(mn, "ret") || !strcmp(mn, "retq") || !strcmp(mn, "lret") ||
-             !strcmp(mn, "lretl") || !strcmp(mn, "lretq"))) {
+            (mnemonic_is(mn, "ret") || mnemonic_is(mn, "retq") ||
+             mnemonic_is(mn, "lret") || mnemonic_is(mn, "lretl") ||
+             mnemonic_is(mn, "lretq"))) {
             uint8_t b[4], n = 0;
 
-            if (!strcmp(mn, "lretq"))
+            if (mnemonic_is(mn, "lretq"))
                 b[n++] = 0x48;
             if (mn[0] == 'l') {
                 b[n++] = 0xca;
@@ -868,14 +869,14 @@ int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             return as::x64_raw(a, b, n);
         }
         /* xabort $n */
-        if (!strcmp(mn, "xabort") && nops == 1 && o[0].kind == as::XkImm &&
+        if (mnemonic_is(mn, "xabort") && nops == 1 && o[0].kind == as::XkImm &&
             !o[0].v.add && !o[0].v.sub && o[0].v.c >= -128 && o[0].v.c <= 255) {
             const std::array<uint8_t, 3> b = {0xc6, 0xf8,
                                               static_cast<uint8_t>(o[0].v.c)};
             return as::x64_raw(a, b.data(), b.size());
         }
         /* int $n */
-        if (!strcmp(mn, "int") && nops == 1 && o[0].kind == as::XkImm &&
+        if (mnemonic_is(mn, "int") && nops == 1 && o[0].kind == as::XkImm &&
             !o[0].v.add && !o[0].v.sub && o[0].v.c >= -128 && o[0].v.c <= 255) {
             uint8_t b[2] = {0xcd, static_cast<uint8_t>(o[0].v.c)};
 
