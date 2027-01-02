@@ -23,8 +23,14 @@ constexpr std::array<const char *, 4> skipped = {
 constexpr std::array<const char *, 2> type_suffixes = {".cpp", ".h"};
 
 /* names the language or the library looks up by their spelling */
-constexpr std::array<const char *, 5> protocol = {
-    "difference_type", "iterator_concept", "value_type", "native_handle_type",
+constexpr std::array<const char *, 8> protocol = {
+    "difference_type",
+    "iterator_concept",
+    "value_type",
+    "is_always_equal",
+    "propagate_on_container_move_assignment",
+    "propagate_on_container_swap",
+    "native_handle_type",
     "type_"};
 /* the standard library's, which a type of common/ that stands in for one of its has (doc/STYLE.md) */
 constexpr std::array<const char *, 13> standard = {

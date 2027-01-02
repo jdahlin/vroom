@@ -18,7 +18,7 @@ A header is one file, without a wrapper.  Only what several headers share is in 
 | `__v/subrange.h`, `<ranges>` | `view_interface` and `subrange`, which the algorithms need, and the other views |
 | `__v/range_algorithms.h`, `__v/range_memory.h` | the algorithms of `std::ranges` in `<algorithm>` and `<memory>` |
 | `<limits>`, `__v/operations.h` | `<limits>`; `plus`, `less`, ... |
-| `__v/memory.h` | allocators, and objects in raw storage |
+| `__v/memory.h` | allocators (one with a `reallocate()` is asked to make a vector of bytes larger, an extension), and objects in raw storage |
 | `__v/uses_allocator.h`, `<scoped_allocator>`, `<memory_resource>` | construction with an allocator; the headers of their names |
 | `__v/concepts.h` | `<concepts>` |
 | `__v/errc.h` | `errc`, which `<system_error>` and `<charconv>` share |

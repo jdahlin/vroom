@@ -193,6 +193,13 @@ CPU time on one core, the whole compile to objects, best of two or three on a sh
 vroom itself (`v++`, `vlink` and `vtest`, 820 steps, `-O2`, six cores, 2027-01-02) is built by `v++` in 250 s of CPU with
 this library and in 402 s with libstdc++; the two compilers run equally fast.  CI's `self-host` uses this library.
 
+vroom's own containers stay (tried 2027-01-02, `std::vector` for `common::vector`).  Growing a million elements of 16 bytes
+four times, on malloc's memory: 1.7 ms with `common::vector`; with `std::vector` and an allocator on `realloc`, 2.0 ms with this
+library and 24 ms with libstdc++.  On a `BlockArena`, a million vectors of four: 30 ms, and 18 and 31 ms.  A hundred element types
+take 1.4 G instructions to compile with `common::vector`, and with `std::vector` 2.5 G (7.3 G with libstdc++), and twice the
+code.  And vroom's programs link no C++ library, which a `std::vector` that grows needs.  So it can pay only once vroom is always
+built with this library; its 64-bit counts and the functions that take a `common::vector &` are then the work.
+
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
 
 ### What an image saves

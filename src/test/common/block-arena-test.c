@@ -2,7 +2,9 @@
  * in blocks that were used before, a large one leaves the block in use as it is, and release() gives back every block,
  * with its size where the allocator takes it. */
 #include "check.h"
+#include "common/arena-allocator.h"
 #include "common/block-arena.h"
+#include <vector>
 
 static uint64_t rng = 12345;
 static uint64_t next(void) { rng = rng * 6364136223846793005ull + 1442695040888963407ull; return rng >> 33; }
@@ -64,6 +66,38 @@ int main(void)
 		taken = 0;
 		memset(arena.allocate(100000), 1, 100000);
 		CHECK(taken == 1 && arena.allocate(16) == a + 16 && taken == 1);
+	}
+	CHECK(!blocks);
+	{	/* the last allocation grows where it is, another one moves, and what follows a shorter one is zero */
+		common::Owned<common::BlockArena<4096, Fresh>> arena;
+		char *a = (char *)arena.reallocate(NULL, 0, 20);
+
+		memset(a, 7, 20);
+		CHECK(arena.reallocate(a, 20, 200) == a && a[19] == 7);
+		memset(a, 7, 200);
+		CHECK(arena.reallocate(a, 200, 10) == a);
+		char *z = (char *)arena.allocate_zeroed(64);
+		for (int i = 0; i < 64; i++) CHECK(!z[i]);
+		char *moved = (char *)arena.reallocate(a, 200, 400);
+		CHECK(moved != a && moved[199] == 7);
+		char *large = (char *)arena.reallocate(moved, 400, 100000);
+		CHECK(large != moved && large[199] == 7);
+	}
+	CHECK(!blocks);
+
+	{	/* a standard vector */
+		common::Owned<common::BlockArena<4096, Counted>> arena;
+		std::vector<int, common::ArenaAllocator<int, common::BlockArena<4096, Counted>>> v(arena), w(arena);
+
+		for (int i = 0; i < 5000; i++) {
+			v.push_back(i);
+			if (i % 3 == 0) w.push_back(-i);
+		}
+		v.push_back(v[1]);	/* (an element of its own) */
+		for (int i = 0; i < 5000; i++) CHECK(v[i] == i);
+		CHECK(v.back() == 1 && w.size() == 1667 && w[1666] == -4998);
+		w = std::move(v);
+		CHECK(w.size() == 5001 && v.empty());
 	}
 	CHECK(!blocks);
 	return check_failures;

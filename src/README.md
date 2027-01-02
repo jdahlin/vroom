@@ -47,7 +47,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `test/common/`, `vtest --tests -R unit-common`).  One failure path (`fail.h`:
   `vjob_fail`, `vout_of_memory`, `VBUG`); how a layer without a diagnostic
   engine says something to a caller (`message.h`); regions over reserved
-  address space (`region.h`), arenas (`block-arena.h`), the byte buffer
+  address space (`region.h`), arenas (`block-arena.h`; `arena-allocator.h` is one as a standard container's allocator), the byte buffer
   `vbuffer` (`buffer.h`) and the emitter's text buffer
   (`text-buffer.h`), growable arrays (`vector.h`; `owned-array.h`, checked and by typed indexes; `stable-array.h`, whose
   elements never move), tail-merged string tables
