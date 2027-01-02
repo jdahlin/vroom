@@ -2,7 +2,9 @@
 module;
 
 #include <algorithm>
+#include <array>
 #include <stdint.h>
+#include "common/fail.h"
 
 module codegen;
 
@@ -93,6 +95,46 @@ static void virbuild_data_place(CodegenContext *e)
         virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
 }
 
+/* which VIR passes have nothing left to do: what they last left alone is as it was */
+struct SettledPasses {
+    static constexpr uint32_t PASSES = 160;
+    const vir::PassInfo *first;
+    uint32_t version =
+        1; /* of the function: a row that changes it makes another */
+    uint32_t insn_count = 0, block_count = 0;
+    std::array<uint32_t, PASSES> settled =
+        {}; /* per pass: the version it has nothing to do in, 0 none */
+
+    SettledPasses()
+    {
+        uint32_t count = 0;
+        first = vir::pass_list(&count);
+        if (count > PASSES)
+            VBUG("SettledPasses::PASSES is less than there are VIR passes");
+    }
+    size_t place(const VirbuildPass *p) const
+    {
+        return static_cast<size_t>(p->vir - first);
+    }
+    bool has(const VirbuildPass *p) const
+    {
+        return p->vir && settled[place(p)] == version;
+    }
+    void ran(const VirbuildPass *p, const vir::Function &f, bool changed)
+    {
+        /* (a pass that only drops what nothing reads may not call that a change) */
+        if (changed || f.insn_count != insn_count ||
+            f.block_count != block_count)
+            version++;
+        insn_count = f.insn_count;
+        block_count = f.block_count;
+        /* (the simplifier, and a row with this flag, ran until there was no more) */
+        if (p->vir && (!changed || p->vir->run == vir::simplify_run ||
+                       (p->flags & VirbuildPassFlagFixedPoint)))
+            settled[place(p)] = version;
+    }
+};
+
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
 bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
@@ -121,6 +163,7 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     /* (LLVM's inliner stops at as many rounds of calls that became direct) */
     constexpr uint32_t RESTART_MAX = 4;
     uint32_t restarts = 0;
+    SettledPasses passes;
 
     for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
@@ -151,12 +194,14 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
                 last = false;
             continue;
         }
-        if (w->skip.has(i))
+        if (w->skip.has(i) || passes.has(p))
             changed = false;
         else if (!w->active || measures)
             changed = virbuild_pass_step(e, p);
         else
             changed = virbuild_pass_step_instrumented(e, i);
+        if (!w->skip.has(i)) /* (one left out may yet have something to do) */
+            passes.ran(p, e->vir_builder->f, changed);
         if (changed && (p->flags & VirbuildPassFlagRestart) &&
             restarts < RESTART_MAX) {
             restarts++;

@@ -1370,6 +1370,17 @@ inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
         fn(*word, it.pos);
 }
 
+/* whether `in` may have an operand among the `count` values from `first` on: a test of its three words, whatever they
+   hold, for what looks for a few values' readers in all of a function.  One that has a list of operands always may */
+inline bool may_read_range(const vir::Insn &in, uint32_t first, uint32_t count)
+{
+    if (in.a - first < count || in.b - first < count || in.c - first < count)
+        return true;
+    return in.op >= vir::Op::TargetFirst ||
+           !(vir::operand_field_masks[std::to_underlying(in.op)] &
+             vir::OperandFieldsOnly);
+}
+
 /* ---- units: the text form's world (2.5) ---- */
 enum class SymbolKind : uint8_t {
     Extern,

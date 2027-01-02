@@ -683,9 +683,12 @@ static void virbuild_copied_find(const CodegenContext *e,
 
 void virbuild_functions_reduce(CodegenContext *e, bool all)
 {
-    const codegen::gen::PrebuiltFunctions &functions =
+    codegen::gen::PrebuiltFunctions &functions =
         *e->compile_context->prebuilt_functions;
     const uint32_t span = functions.symbol_span();
+    /* a header's inline function that nothing emitted leads to is never compiled, and has no caller that is */
+    common::Owned<common::vector<uint8_t>> reached;
+    codegen_symbols_reached(e->compile_context, &reached);
     /* the calls are followed depth first: a function is reduced behind all
        that it calls, but one of those that is on the way to it */
     struct Visit {
@@ -704,6 +707,10 @@ void virbuild_functions_reduce(CodegenContext *e, bool all)
         uint32_t depth = 0;
         if (functions.find(root) && !seen[root]) {
             seen[root] = 1;
+            if (root >= reached.size() || !reached[root]) {
+                functions.optimized_cost_set(root, UINT32_MAX - 1);
+                continue;
+            }
             way[depth++] = {.symbol = root, .next = 1};
         }
         while (depth) {

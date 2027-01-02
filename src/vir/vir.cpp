@@ -1242,7 +1242,7 @@ static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
     f->insn_count = k;
     f->constant_count = nc;
     f->block_count = nord;
-    vir::constant_table_rebuild(f);
+    /* (x->constants has the constants of dst since pass 1) */
     /* the old predecessor lists go, unless the edit appended lists behind them */
     if (x->cfg_end == f->extra_count)
         f->extra_count = x->cfg_mark;

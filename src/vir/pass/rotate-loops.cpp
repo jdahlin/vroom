@@ -121,6 +121,7 @@ bool readers_find(const LoopAccesses &loop, Rotation *r)
 {
     vir::Function *f = loop.f;
     const bool exit_is_own = f->blocks[r->exit].predecessor_count == 1;
+    const vir::Block &header = f->blocks[r->header];
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         if (b == r->header || !loop.dominates(r->header, b))
@@ -128,6 +129,9 @@ bool readers_find(const LoopAccesses &loop, Rotation *r)
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            if (!vir::may_read_range(f->insns[v], header.first,
+                                     header.insn_count))
+                continue;
             vir::Insn in = f->insns[v];
 
             vir::OperandIterator it = vir::operand_iterator(f, &in, false);
@@ -502,7 +506,8 @@ bool rotate(const LoopAccesses &loop, const Rotation &r, vir::Editor &ed,
         const vir::Block &k = f->blocks[b];
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-
+            if (!vir::may_read_range(f->insns[v], old.first, old.insn_count))
+                continue;
             vir::OperandIterator it =
                 vir::operand_iterator(f, &f->insns[v], false);
             for (uint32_t *o = nullptr;
