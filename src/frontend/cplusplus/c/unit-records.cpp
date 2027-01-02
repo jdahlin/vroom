@@ -106,20 +106,20 @@ template <class Stream> struct UnitRecords {
     void record(Attrs &attributes)
     {
         auto &[x86_features, x86_target, aligned, section, alias, asmname,
-               import_module, import_name, export_name, comdat, cleanup,
-               catch_list, catch_count, mode, mode_loc, vecsize, extvec, depr,
-               deprmsg, wur, nonnull, fmt, ifunc, counted_by, errmsg, interrupt,
-               preserve, ms_struct, gcc_struct, fnabi, fnabi_loc, dll, tlsloc,
-               visibility, flags, musttail, packed, transparent, used, unused,
-               weak, noreturn, constructor, destructor, nonstring, may_alias,
-               cold, gnu_inline, always_inline, noinline, ainline, error_fn,
-               overloadable, noinstr, pure, unavail, fmtarg, enable_if, prio,
-               start_order, tlsmodel, debug_name, debug_kind, debug_scope,
-               debug_type, debug_class, debug_owner, emit_owner] = attributes;
+               import_module, import_name, export_name, comdat, cleanup, mode,
+               mode_loc, vecsize, extvec, depr, deprmsg, wur, nonnull, fmt,
+               ifunc, counted_by, errmsg, interrupt, preserve, ms_struct,
+               gcc_struct, fnabi, fnabi_loc, dll, tlsloc, visibility, flags,
+               musttail, packed, transparent, used, unused, weak, noreturn,
+               constructor, destructor, nonstring, may_alias, cold, gnu_inline,
+               always_inline, noinline, ainline, error_fn, overloadable,
+               noinstr, pure, unavail, fmtarg, enable_if, prio, start_order,
+               tlsmodel, debug_name, debug_kind, debug_scope, debug_type,
+               debug_class, debug_owner, emit_owner] = attributes;
         stream(x86_features, x86_target, aligned, section, alias, asmname,
-               import_module, import_name, export_name, comdat, cleanup,
-               catch_list, catch_count, mode, mode_loc, vecsize, extvec, depr,
-               deprmsg, wur, nonnull, fmt, ifunc);
+               import_module, import_name, export_name, comdat, cleanup, mode,
+               mode_loc, vecsize, extvec, depr, deprmsg, wur, nonnull, fmt,
+               ifunc);
         identifier(counted_by);
         stream(errmsg, interrupt, preserve, ms_struct, gcc_struct, fnabi,
                fnabi_loc, dll, tlsloc, visibility, flags, musttail, packed,

@@ -1,7 +1,7 @@
 // -O1: `!(a < b)` of an inlined bool is one compare of the opposite condition, not a compare, an
 // xor with 1 and a branch.
 // Why: llvm-test-suite McGill/chomp's `if (!equal_data(...))`, an inlined `return i < 0`.
-// ROW: simplify
+// ROW: none
 // LEVEL: -O1
 // STAGE: simplify
 // CHECK-NOT: use: xor

@@ -56,7 +56,7 @@ Bits number_of(const uint8_t *bytes, size_t size);
 /* rather than once, with the crate that it is in */
 bool is_made_where_used(const Type &definition);
 
-class CrateLowering final : public codegen::gen::LaneTables
+class CrateLowering final
 {
   public:
     CrateLowering(Program &of, ObjectUnit &to, const LibraryObject &with)
@@ -163,8 +163,6 @@ class CrateLowering final : public codegen::gen::LaneTables
     /* the function that a run has something else for, by its symbol */
     const Function *own_of_constants(Symbol symbol) const;
     Symbol symbol_in_constant(Symbol symbol);
-    /* the words are a private constant's (lower-lane-registers.cpp) */
-    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
     OwnedArray<Type *> drops;           /* by their symbols */

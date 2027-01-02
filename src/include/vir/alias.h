@@ -108,6 +108,9 @@ bool may_write(vir::Op op);
 bool slot_may_be_written(const vir::Function *f, const uint8_t *escaped,
                          const vir::Insn *w, const vir::alias::SlotRange &r);
 
+/* v is the address of an argument passed in memory: an object of the function's own, by value */
+bool is_memory_argument(const vir::Function *f, uint32_t v);
+
 /* what the addresses of a function are based on */
 struct Pointers {
     const vir::Function *f = nullptr;

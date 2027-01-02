@@ -1,4 +1,4 @@
 gcc: accept
 vcc: refused
 verdict: refused
-refused: cannot compile function 'foo': VIR: inline asm: out of general registers
+refused: cannot compile function 'foo': VIR: no code for more asm operands than registers

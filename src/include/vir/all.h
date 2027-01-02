@@ -14,6 +14,7 @@
 #include "vir/diff-form.h"
 #include "vir/inline.h"
 #include "vir/integer-division.h"
+#include "vir/integer-fold.h"
 #include "vir/interpret.h"
 #include "vir/layout.h"
 #include "vir/loops.h"

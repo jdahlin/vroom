@@ -479,6 +479,47 @@ bool add_reassociate(Operators &operators, uint32_t q)
     return false;
 }
 
+/* the same of VIR's own sums and differences of integer lanes, which the intrinsics' definitions in C and C++ are made
+   of */
+bool lanes_reassociate(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    const vir::Insn in = f->insns[q];
+    if (in.op != vir::Op::Add || !vir::type_is_vector(in.type))
+        return false;
+    const uint32_t block = block_of(f, q);
+    for (const auto &[d, x] :
+         {std::array{in.b, in.a}, std::array{in.a, in.b}}) {
+        const vir::Insn difference = f->insns[d];
+        if (difference.op != vir::Op::Sub || d == x || operators.uses[d] != 1 ||
+            block_of(f, d) != block)
+            continue;
+        const vir::Insn sum = {
+            .op = vir::Op::Add, .type = in.type, .a = x, .b = difference.a};
+        const vir::Insn left = {
+            .op = vir::Op::Sub, .type = in.type, .a = d, .b = difference.b};
+        if (block_of(f, x) != block || f->insns[x].op == vir::Op::Bparam ||
+            x < d) {
+            f->insns[d] = sum;
+            f->insns[q] = left;
+            return true;
+        }
+        /* x is another type's view of a value from before the difference: the view is made first */
+        const vir::Insn view = f->insns[x];
+        if (view.op != vir::Op::Bitcast || operators.uses[x] != 1 ||
+            (block_of(f, view.a) == block &&
+             f->insns[view.a].op != vir::Op::Bparam && view.a > d))
+            continue;
+        f->insns[d] = view;
+        f->insns[x] = sum;
+        f->insns[x].a = d;
+        f->insns[q] = left;
+        f->insns[q].a = x;
+        return true;
+    }
+    return false;
+}
+
 /* v is a splat of a constant integer, of any width: what each 8 bytes of it hold */
 bool splat_bits(const vir::Function *f, uint32_t v, uint64_t *bits)
 {
@@ -650,6 +691,25 @@ bool float_broadcast(Operators &operators, uint32_t q)
     use_moved(operators, in.b, value);
     in.a = in.b = value;
     in.c = x64_x86_operator_code(mnemonic);
+    return true;
+}
+
+/* a broadcast of the low bits of a wider integer: of the integer, whose load may then be its memory operand */
+bool truncated_broadcast(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    const vir::Insn &low = f->insns[in.a];
+
+    if (low.op != vir::Op::Trunc || in.a != in.b ||
+        (!x64_x86_operator_is(in.c, "pbroadcastd") &&
+         !x64_x86_operator_is(in.c, "pbroadcastw") &&
+         !x64_x86_operator_is(in.c, "pbroadcastb")))
+        return false;
+    const uint32_t value = low.a;
+    use_moved(operators, in.a, value);
+    use_moved(operators, in.b, value);
+    in.a = in.b = value;
     return true;
 }
 
@@ -1560,13 +1620,18 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
             vir::type_is_vector(f->insns[q].type)) {
             if (all_ones_and(operators, q))
                 changed++;
+        } else if (f->insns[q].op == vir::Op::Add) {
+            if (lanes_reassociate(operators, q))
+                changed++;
         } else if (f->insns[q].op == vir::Op::X86 &&
                    (add_reassociate(operators, q) ||
                     all_ones_and(operators, q) || zeros_joined(operators, q) ||
                     shift_immediate(operators, q) || half_shift(operators, q) ||
                     immediate_decides(operators, q) ||
                     low_lane_reenter(operators, q) ||
-                    lanes_again(operators, q) || float_broadcast(operators, q)))
+                    lanes_again(operators, q) ||
+                    float_broadcast(operators, q) ||
+                    truncated_broadcast(operators, q)))
             changed++;
     if (!vir::cfg_build(
             f)) /* (commutative_swap asks who goes to a loop's header) */

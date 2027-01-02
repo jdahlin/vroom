@@ -128,3 +128,15 @@ The address of a small constant table, which the instruction contains: 1 to 512 
 ```rust
 v1:ptr = data 10, 20, 30, 40
 ```
+
+## objsize
+
+```text
+RESULT:i64 = objsize ADDRESS, LEAST
+```
+
+How many bytes there are from the address to the end of its object, for `__builtin_object_size`. If it could be one of several objects, a `LEAST` of 1 asks for the smallest size and 0 for the largest. An unknown size is 0 for the smallest and -1 for the largest. The [`constant-questions`](../../passes/constant-questions.md) pass answers whatever is left after inlining.
+
+```rust
+v2:i64 = objsize v1, 0
+```

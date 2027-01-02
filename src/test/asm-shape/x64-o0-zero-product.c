@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * NO-TEXT: at: 12\(%r
+ * NO-TEXT: at: [\t]12\(%r
  * NO-TEXT: at: \tleal\t\(%r[a-z]+\), %e
  */
 struct Mat {

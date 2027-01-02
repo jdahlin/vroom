@@ -21,7 +21,8 @@
  * against anything (`while (i < files)`, a global read each round: McGill/queens), the count may go
  * down, and i may have other readers.  The loop: natural-loop.h's, with any number of back edges,
  * each of which passes `add i, constant`, `sub i, constant` or i.  Inner loops first: the extension of an outer
- * counter that an inner one starts from is then the outer loop's to widen.  One counter an edit,
+ * counter that an inner one starts from is then the outer loop's to widen, and an inner counter that is extended
+ * only behind its loop is widened for that (fib inlined into itself: four loops, 12 % of its time).  One counter an edit,
  * WIDEN_EDITS edits to a function.
  *
  * Scratch: f->scratch per value: Linear, Widens, decided before the edit moves the blocks.
@@ -98,7 +99,35 @@ bool is_widening(const vir::Function *f, const WidenedCounter &counter,
            is_linear(f, counter, in.a, WIDEN_DEPTH);
 }
 
-/* parameter `index` of the loop's header counts, and something in the loop extends it */
+/* the loop starts from a sum, without overflow, of a parameter of another block and a number: an outer loop's
+   counter.  The extension that widening puts in front of the loop is then the outer loop's to widen */
+bool starts_from_counter(const vir::Function *f, const WidenedCounter &counter)
+{
+    const vir::Insn &entry =
+        f->insns[vir::block_terminator(f, counter.preheader)];
+    if (entry.op != vir::Op::Br)
+        return false;
+    const vir::Insn &start = f->insns[f->extra[entry.c + counter.index]];
+    return (start.op == vir::Op::Add || start.op == vir::Op::Sub) &&
+           (start.flags & vir::VirInsnFlagNsw) &&
+           f->insns[start.a].op == vir::Op::Bparam &&
+           f->insns[start.b].op == vir::Op::Iconst;
+}
+
+/* block k extends the counter, or what is made of it */
+bool block_widens(const vir::Function *f, const WidenedCounter &counter,
+                  const vir::Block &k)
+{
+    if (k.flags & vir::VirBlockFlagCold)
+        return false;
+    for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
+        if (is_widening(f, counter, v))
+            return true;
+    return false;
+}
+
+/* parameter `index` of the loop's header counts, and something in the loop extends it, or behind one that starts
+   from an outer loop's counter */
 bool counter_find(vir::Function *f, WidenedCounter *counter)
 {
     const vir::Block &header = f->blocks[counter->header];
@@ -130,15 +159,15 @@ bool counter_find(vir::Function *f, WidenedCounter *counter)
     }
     if (!counter->next_count)
         return false;
-    for (uint32_t i = 0; i < counter->blocks; i++) {
-        const vir::Block &k = f->blocks[counter->finder->queue[i]];
-
-        if (k.flags & vir::VirBlockFlagCold)
-            continue;
-        for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
-            if (is_widening(f, *counter, v))
-                return true;
-    }
+    for (uint32_t i = 0; i < counter->blocks; i++)
+        if (block_widens(f, *counter, f->blocks[counter->finder->queue[i]]))
+            return true;
+    if (!starts_from_counter(f, *counter))
+        return false;
+    for (uint32_t b = counter->header + 1; b < f->block_count; b++)
+        if (counter->finder->dominates(counter->header, b) &&
+            block_widens(f, *counter, f->blocks[b]))
+            return true;
     return false;
 }
 

@@ -67,6 +67,9 @@ struct InlineHost {
     uint32_t caller_always_max = 0;
     /* calls inside an inlined copy are inlined too, to this depth */
     uint32_t rounds = 0;
+    /* f's calls of itself, where callee gives its body for one: copies in copies to this depth, while f has no more
+       than own_max instructions */
+    uint32_t own_depth = 0, own_max = 0;
     /* null: a copy's instructions are all at the call's location */
     CopyLocations *locations = nullptr;
 };
@@ -103,7 +106,7 @@ void unwinds_resume(vir::Function *f);
    caller's frame then than it uses, and those made at different calls overlie each other */
 void slot_places_pack(vir::Function *f);
 
-/* ... of a function whose slots are placed below a frame's base, as C's walker has them: the same places from 0 up.
+/* ... of a function whose slots are placed below a frame's base, as a hint has them: the same places from 0 up.
    (One at a negative place has storage of its own in each copy) */
 void slot_places_share(vir::Function *f);
 

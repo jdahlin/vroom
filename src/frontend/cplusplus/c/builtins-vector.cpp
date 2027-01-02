@@ -237,9 +237,9 @@ static uint32_t builtin_elementwise_abs_lane(Context *c, uint32_t a,
                                              node_integer_new(c, 0, u, loc),
                                              conversion_apply(c, a, u), loc),
                              et);
-        uint32_t cond =
-            node_binary_new(c, lex::LexTokenLess, type_basic(AstTypeKind::Int),
-                            a, node_integer_new(c, 0, et, loc), loc);
+        uint32_t cond = node_binary_new(
+            c, lex::LexTokenLess, type_basic(AstTypeKind::Int), a,
+            node_integer_new(c, 0, node_at(c, a)->ty, loc), loc);
         return conversion_apply(c, conditional_build(c, cond, neg, a, loc), et);
     }
     if (type_size(c, et) == 2) {

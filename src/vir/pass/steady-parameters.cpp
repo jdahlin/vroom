@@ -12,7 +12,7 @@
  */
 #include "../vir-internal.h"
 #include "common/scoped-cleanup.h"
-#include "integer-fold.h"
+#include "vir/integer-fold.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 

@@ -27,34 +27,9 @@ extern "C++" {
 namespace codegen
 {
 
-common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
-{
-    cc::AstTypeKind k = ast_type_kind(c, t);
-
-    if (k == cc::AstTypeKind::Pointer)
-        return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
-                .is_signed = false};
-    unsigned bits = 0;
-    if (codegen_type_is_integer(c, t) && ast_type(c, t)->n &&
-        !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic)) {
-        bits = ast_type(c, t)->n;
-    } else {
-        bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
-    }
-    return {.bits = bits, .is_signed = codegen_type_is_signed(c, t)};
-}
-
 uint32_t codegen_label_reference(uint32_t l)
 {
     return reference_make(CodegenReferenceLabel, l);
-}
-
-I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
-{
-    if (ast_type_kind(c, t) == cc::AstTypeKind::Bool)
-        return v != 0;
-    return common::integer_extend(codegen::integer_type(c, t),
-                                  static_cast<U128>(v));
 }
 
 /* ---------------- names ---------------- */
@@ -68,10 +43,6 @@ static const auto codegen_fixed_function_names =
         "__divti3",
         "__umodti3",
         "__modti3",
-        "strlen",
-        "__ashlti3",
-        "__lshrti3",
-        "__ashrti3",
         "__floattisf",
         "__floattidf",
         "__floatuntisf",
@@ -90,7 +61,6 @@ static const auto codegen_fixed_function_names =
         "__letf2",
         "__gttf2",
         "__getf2",
-        "__unordtf2",
         "__extenddftf2",
         "__extendsftf2",
         "__trunctfdf2",
@@ -109,7 +79,6 @@ static const auto codegen_fixed_function_names =
         "__fixunstfti",
         "__extendxftf2",
         "__trunctfxf2",
-        "__extendbfsf2",
         "__truncsfbf2",
         "__truncdfbf2",
         "__truncxfbf2",
@@ -123,13 +92,6 @@ static const auto codegen_fixed_function_names =
         "__floatuntixf",
         "__fixxfti",
         "__fixunsxfti",
-        "floorf",
-        "ceilf",
-        "truncf",
-        "roundf",
-        "rintf",
-        "nearbyintf",
-        "fabsf",
         "__mulsc3",
         "__muldc3",
         "__divsc3",
@@ -142,6 +104,16 @@ static const auto codegen_fixed_function_names =
         "__atomic_store",
         "__atomic_exchange",
         "__atomic_compare_exchange",
+        "__atomic_load_16",
+        "__atomic_store_16",
+        "__atomic_exchange_16",
+        "__atomic_compare_exchange_16",
+        "__atomic_fetch_add_16",
+        "__atomic_fetch_sub_16",
+        "__atomic_fetch_and_16",
+        "__atomic_fetch_or_16",
+        "__atomic_fetch_xor_16",
+        "__atomic_fetch_nand_16",
         "__main",
         "__stack_chk_guard",
         "__stack_chk_fail",
@@ -155,15 +127,6 @@ uint32_t codegen_symbol_canonical(const cc::Unit *c, uint32_t s)
     while (c->syms[s].next && c->syms[s].depth > 0)
         s = c->syms[s].next;
     return s;
-}
-
-uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
-{
-    const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
-
-    if (y->kind != cc::AstSymbolKind::Function || !y->body)
-        return 0;
-    return ast_node(c, y->body)->flags;
 }
 
 const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s)

@@ -1,0 +1,32 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; fabs(x) < 0 and -0.0 > fabs(x) never hold, also of a NaN; fabs(x) <= 0 may
+vir 1
+target x86_64-linux
+sig %s = (f64) -> int
+func @f %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = fabs v0
+  v2:i32 = fcmp.olt v1, 0x0p+0
+  v3:i32 = fcmp.ogt -0x0p+0, v1
+  v4:i32 = fcmp.ole v1, 0x0p+0
+  v5:i32 = add v2, v3
+  v6:i32 = add v5, v4
+  v7:i64 = ext.4u v6
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (f64) -> int
+
+func @f %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = fabs v0
+  v2:i32 = fcmp.ole v1, 0x0p+0
+  v3:i64 = ext.4u v2
+  ret v3
+}
+; pass simplify @f: changed, 5 instructions

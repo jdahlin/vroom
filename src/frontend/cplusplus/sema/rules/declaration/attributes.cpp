@@ -1000,6 +1000,13 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                 return message.failure();
             effects.symbol.unavailable_message = *message;
         }
+        if (r.request == SymbolRequest::CallDiagnosed) {
+            auto message = string_argument(context, a);
+            if (!message)
+                return message.failure();
+            effects.symbol.call_message = *message;
+            effects.symbol.call_warned = r.identifier == "warning";
+        }
         return done;
     case AttributeMeaning::Imported:
         effects.symbol.requests |=

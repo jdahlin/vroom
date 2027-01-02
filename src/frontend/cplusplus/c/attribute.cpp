@@ -36,7 +36,6 @@ enum class AttributeKind : uint8_t {
     Section,
     Mode,
     Cleanup,
-    VccCatch,
     Alias,
     Weak,
     Used,
@@ -61,6 +60,7 @@ enum class AttributeKind : uint8_t {
     Naked,
     Nocf,
     Error,
+    Warning,
     Overloadable,
     EnableIf,
     PassObjectSize,
@@ -115,7 +115,6 @@ static constexpr auto attribute_names =
          {AttributeKind::Section, "section"},
          {AttributeKind::Mode, "mode"},
          {AttributeKind::Cleanup, "cleanup"},
-         {AttributeKind::VccCatch, "vcc_catch"},
          {AttributeKind::Alias, "alias"},
          {AttributeKind::Weak, "weak"},
          {AttributeKind::Used, "used"},
@@ -141,6 +140,7 @@ static constexpr auto attribute_names =
          {AttributeKind::Naked, "naked"},
          {AttributeKind::Nocf, "nocf_check"},
          {AttributeKind::Error, "error"},
+         {AttributeKind::Warning, "warning"},
          {AttributeKind::Overloadable, "overloadable"},
          {AttributeKind::EnableIf, "enable_if"},
          {AttributeKind::PassObjectSize, "pass_object_size"},
@@ -701,39 +701,6 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 next(c);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case AttributeKind::VccCatch: {
-                /* vcc_catch(exception, type, &&label, ...): a try block's catch scope (doc/PLAN-vir-eh.md E3), the
-                   test hook for ast_builder_try: the scope of the variable this is on; an unwinding exception
-                   whose type matches `type` (a _ZTI symbol, 0: any) continues at the label with the exception
-                   pointer stored in the variable `exception` (void *) */
-                std::array<uint32_t, 1 + 2 * 16> items;
-                uint32_t n = 0;
-
-                token_expect(c, lex::LexTokenLeftParen, "'('");
-                items[n++] = symbol_lookup(c, tok(c)->id);
-                next(c);
-                while (token_accept(c, lex::LexTokenComma) &&
-                       n + 2 <= 1 + 2 * 16) {
-                    uint32_t ty = 0;
-
-                    if (token_is(c, lex::LexTokenIdentifier))
-                        ty = symbol_lookup(c, tok(c)->id);
-                    next(c);
-                    token_expect(c, lex::LexTokenComma, "','");
-                    token_expect(c, lex::LexTokenAmpersandAmpersand, "'&&'");
-                    items[n++] = ty;
-                    items[n++] = label_reference(c, tok(c)->id, tok(c)->loc);
-                    next(c);
-                }
-                token_expect(c, lex::LexTokenRightParen, "')'");
-                a->catch_list = ast_builder_list(c, items.data(), n);
-                a->catch_count = (n - 1) / 2;
-                a->cleanup = items[0];
-                c->syms[items[0]].flags |= cc::
-                    AstSymbolFlagAddressTaken; /* (the landing pad stores it) */
-                ast_builder_exceptions_ready(c, true);
-                continue;
-            }
             case AttributeKind::CountedBy:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 if (token_is(c, lex::LexTokenIdentifier))
@@ -1068,9 +1035,10 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 a->may_alias = 1;
                 c->may_alias_count++;
                 break;
-            case cc::AttributeKind::
-                Error: /* a call left after folding is a build error */
-                a->error_fn = 1;
+            /* a call that is left when code is made for it is reported */
+            case AttributeKind::Error:
+            case AttributeKind::Warning:
+                a->error_fn = an == AttributeKind::Warning ? 2 : 1;
                 if (token_is(c, lex::LexTokenLeftParen) &&
                     token_kind_is_string(token_peek(c, 1)->kind)) {
                     next(c);
@@ -1173,8 +1141,6 @@ void attribute_merge(Attrs *to, const Attrs *from)
         to->asmname = from->asmname;
     if (from->cleanup)
         to->cleanup = from->cleanup;
-    if (from->catch_count)
-        to->catch_list = from->catch_list, to->catch_count = from->catch_count;
     if (from->mode)
         to->mode = from->mode, to->mode_loc = from->mode_loc;
     if (from->vecsize)

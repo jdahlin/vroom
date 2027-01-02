@@ -5,10 +5,9 @@
  *     static float *a = g.a;                 every use of a is g.a: an address that alias analysis
  *     ... a[i] ... (nothing assigns a)       knows, where the pointer could have been anything
  *
- * As LLVM's GlobalOpt.  So is a const scalar defined with an initializer, static or not, or a const record
- * of one (codegen_sole_member_find).  Another
- * variable qualifies when it is internal to the unit, defined here, a scalar,
- * not volatile, atomic or thread-local, has no section (whose contents others may patch), alias or
+ * As LLVM's GlobalOpt.  So is a const object of C's defined with an initializer, static or not, an array or a
+ * record too (codegen_initial_scalar_find).  Another variable qualifies when it is internal to the unit, defined
+ * here, a scalar, not volatile, atomic or thread-local, has no section (whose contents others may patch), alias or
  * `used` attribute, and everywhere in the unit is only read: no assignment, ++ or --, address taken,
  * asm operand or va_list.  The whole unit is scanned once, before the workers start, as
  * codegen_function_once_flags does it: the C front end's nodes, and the functions that a front end
@@ -123,34 +122,29 @@ void Scan::function(vir::Function *f) const
     }
 }
 
-/* a variable whose initial value the simplifier can give: a scalar, or a record of one that its initializer
-   says all of (`type`, the scalar's) */
-bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y,
-                     cc::AstQualifiedType type)
+/* a variable that only the unit's own code could write, and nothing else changes */
+bool is_plain(const cc::Unit *c, const SymbolInfo &y)
 {
-    const cc::AstTypeKind kind = ast_type_kind(c, type);
-
     return y.kind == cc::AstSymbolKind::Variable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
                         cc::AstSymbolFlagLinkonce)) &&
            !y.attributes->section && !y.attributes->alias &&
            !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
-           !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
-           !(cc::ast_type_qualifiers(type) & cc::AstQualifierVolatile) &&
-           !(ast_type(c, type)->flags & cc::AstTypeFlagAtomic) &&
-           (codegen_type_is_integer(c, type) ||
-            codegen_type_is_pointer(c, type) ||
-            kind == cc::AstTypeKind::Float ||
-            kind == cc::AstTypeKind::Double) &&
-           codegen_type_size(c, y.type) <= 8;
+           !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic);
 }
 
 bool could_qualify(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
+    const cc::AstTypeKind kind = ast_type_kind(c, y.type);
+    const bool is_scalar = codegen_type_is_integer(c, y.type) ||
+                           codegen_type_is_pointer(c, y.type) ||
+                           kind == cc::AstTypeKind::Float ||
+                           kind == cc::AstTypeKind::Double;
 
-    return y.storage == cc::AstStorageClass::Static &&
-           is_plain_scalar(c, y, y.type) && (y.raw || !c->from_ast_builder) &&
+    return y.storage == cc::AstStorageClass::Static && is_plain(c, y) &&
+           is_scalar && codegen_type_size(c, y.type) <= 8 &&
+           (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
            !y.attributes->used;
@@ -161,15 +155,10 @@ bool could_qualify(cc::Unit *c, uint32_t s)
 bool is_constant(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
-    cc::AstQualifiedType type = y.type;
-    uint32_t initializer = y.body;
 
-    if (!y.body || y.kind != cc::AstSymbolKind::Variable)
-        return false;
-    codegen_sole_member_find(c, &type, &initializer);
-    return !y.raw && !c->from_ast_builder && is_plain_scalar(c, y, type) &&
+    return y.body && !y.raw && !c->from_ast_builder && is_plain(c, y) &&
            !codegen_symbol_is_local_variable(c, s) &&
-           (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst);
+           codegen_type_is_all_const(c, y.type);
 }
 
 } // namespace

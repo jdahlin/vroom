@@ -88,9 +88,6 @@ enum class AstPreserve : uint8_t {
     Thread,
 };
 
-/* a catch scope's handler type that is a filter (attrs::catch_list) */
-inline constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
-
 struct Attrs { /* the attributes of one declaration */
     X86Features x86_features;
     uint32_t x86_target; /* effective function target features are present */
@@ -100,9 +97,7 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t import_module, import_name, export_name;
     uint32_t
         comdat; /* string index + 1: the COMDAT group's signature when not the symbol's own name (C++'s C5/D5), 0: none */
-    uint32_t cleanup; /* sym */
-    uint32_t catch_list,
-        catch_count; /* a catch scope (try block): lists[catch_list] the exception variable, then catch_count (type symbol or 0, label) pairs; cleanup is then that variable (never called).  A type with AST_CATCH_FILTER set is a filter (a dynamic exception specification): lists[type & ~AST_CATCH_FILTER] its type count, then the _ZTI symbols */
+    uint32_t cleanup;        /* sym */
     uint32_t mode, mode_loc; /* mode(M): the identifier M, 0: none */
     uint32_t vecsize;        /* vector_size(n) bytes, 0: none */
     uint32_t extvec;         /* ext_vector_type(n) elements, 0: none */
@@ -135,7 +130,8 @@ struct Attrs { /* the attributes of one declaration */
     uint8_t packed, transparent, used, unused, weak, noreturn, constructor,
         destructor;
     uint8_t nonstring, may_alias, cold, gnu_inline, always_inline, noinline,
-        ainline, error_fn;
+        ainline,
+        error_fn; /* a call that is left is an error (1) or a warning (2) */
     uint8_t overloadable, noinstr;
     uint8_t pure; /* 1: pure, 2: const (-Wunused-value) */
     uint8_t
@@ -236,8 +232,7 @@ struct Ast {
         t_char32{}, t_valist{}; /* the TU's builtin types */
     uint32_t ntoplevel{};
     uint32_t *toplevel{}; /* file-scope syms in declaration order */
-    uint32_t
-        *tlasm{}; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */
+    uint32_t *tlasm{}; /* file-scope asm("...") statements (numbers of asms) */
     uint32_t ntlasm{};
     cc::UnitSymbol
         *usyms{}; /* the unit symbol table (0: the unit's are c->syms) */

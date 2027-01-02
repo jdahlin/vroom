@@ -501,10 +501,6 @@ AstQualifiedType type_atomic(Context *c, AstQualifiedType t, uint32_t loc)
                      tyname(c, t));
         return t;
     }
-    if (v.kind == AstTypeKind::Vector) {
-        report_error(c, loc, "_Atomic vector types are not supported by vcc");
-        return t;
-    }
     return type_atomic_of(c, t);
 }
 

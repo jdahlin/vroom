@@ -1888,6 +1888,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         if (!integer(in, a, b, &r))
             return false;
         break;
+    case vir::Op::Isconst: /* (what is not known: constant-questions) */
+        r.lo = 0;
+        break;
+    case vir::Op::Objsize:
+        r.lo = UINT64_MAX;
+        if (in->b & OBJECT_SIZE_LEAST)
+            r.lo = 0;
+        break;
     case vir::Op::Ext: {
         uint32_t w = 8u << vir::insn_width_log2(in->flags);
         if (in->flags & vir::VirInsnFlagMs)

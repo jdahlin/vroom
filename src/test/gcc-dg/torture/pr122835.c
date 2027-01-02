@@ -1,4 +1,3 @@
-/*% xfail stage=signal why=an asm goto out of a cleanup's scope: clang refuses it */
 /* PR middle-end/122835 */
 /* { dg-do run { target i?86-*-* x86_64-*-* aarch64-*-* arm*-*-* powerpc*-*-* s390*-*-* } } */
 

@@ -65,6 +65,10 @@ enum class BuiltinId : uint8_t {
     Subc,
     ObjectSize,
     DynamicObjectSize,
+    /* those two and ConstantP where the source has no answer: the code asks
+       where the function is inlined (function_questions_leave) */
+    ConstantAsked,
+    ObjectSizeAsked,
     CountedByRef,
     Alloca,
     AllocaUninitialized,

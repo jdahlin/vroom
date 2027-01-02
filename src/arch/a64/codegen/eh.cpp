@@ -1,15 +1,9 @@
 /*
- * eh.cpp: exceptions in arm64's direct emitter (frontend/cplusplus/c/cc.h's eh; doc/PLAN-vir-eh.md E2).  In a
- * function where cleanup variables are live at a call, the call is bracketed by two labels and
- * notes the cleanups live there, as a node of a tree (the innermost variable and the node it was
- * declared in).  At the end of the body, one landing pad per node reached: it keeps the exception
- * (x0 at the pad) in a slot, runs the node's cleanup and its parents' to the outermost, then
- * _Unwind_Resume(exception).  A call in a pad (a cleanup that throws) goes to the terminate pad
- * (C++: __cxa_begin_catch, std::terminate; C: abort, as clang).  a64_lsda_append writes
- * .gcc_except_table after the function (func.cpp), the encodings GCC uses on arm64 (pc-relative
- * sdata4, the personality indirect: .Lvcc_personality, codegen/unit-emit.cpp).
- * The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad is
- * entered from outside the function's branches.
+ * eh.cpp: a function's exception table on arm64, .gcc_except_table, from the call sites and landing pads that its
+ * lowering noted (doc/PLAN-vir-eh.md): each call between two labels, its landing pad's label (0: none) and its
+ * action, in the encodings GCC uses on arm64 (pc-relative sdata4, the personality indirect: .Lvcc_personality,
+ * codegen/unit-emit.cpp).  The labels are external (CODEGEN_LABEL_EXTERNAL): the record passes keep them, and a pad
+ * is entered from outside the function's branches.
  */
 module;
 
@@ -46,8 +40,7 @@ uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label, uint32_t action)
         codegen_fatal_report(e, 0, "too many landing pads");
     uint32_t k = ++e->eh_node_count;
 
-    e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,
-                                 .pad = label, .action = action, .vir = true);
+    e->eh_nodes[k] = {.pad = label, .action = action};
     return k;
 }
 
@@ -93,12 +86,8 @@ bool a64_eh_wanted(const CodegenContext *e)
 
     for (uint32_t k = 0; k < e->eh_site_count && !any; k++) {
         const struct CodegenEhSite *t = &e->eh_sites[k];
-        uint32_t pad = e->eh_terminate_pad;
+        const uint32_t pad = e->eh_nodes[t->node].pad; /* (node 0: none) */
 
-        if (t->node != UINT32_MAX && t->node)
-            pad = e->eh_nodes[t->node].pad;
-        else if (t->node == 0)
-            pad = 0;
         any = pad && seen[pad] && seen[t->cs_start] && t->cs_end &&
               seen[t->cs_end];
     }
@@ -114,7 +103,6 @@ void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 {
     cc::Unit *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
-    bool term = e->eh_terminate_pad && seen[e->eh_terminate_pad];
     auto *cs_action = static_cast<uint32_t *>(
              calloc(e->eh_site_count + 1, sizeof(uint32_t))),
          *landing_pads = static_cast<uint32_t *>(
@@ -122,33 +110,14 @@ void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
         const struct CodegenEhSite *t = &e->eh_sites[k];
-        bool in_pad = t->node == UINT32_MAX;
-        uint32_t pad = 0;
-        CodegenEhChain &chain = e->eh_lsda.chain;
 
-        chain.clear();
         if (!seen[t->cs_start] || !t->cs_end || !seen[t->cs_end])
             continue;
-        if (in_pad && term)
-            pad = e->eh_terminate_pad;
-        else if (!in_pad && t->node)
-            pad = e->eh_nodes[t->node].pad;
-        if (pad && !seen[pad])
-            pad = 0;
-        landing_pads[k] = pad;
-        if (!pad)
-            continue;
-        if (!in_pad && e->eh_nodes[t->node].vir) {
+        const uint32_t pad = e->eh_nodes[t->node].pad;
+        if (pad && seen[pad]) {
+            landing_pads[k] = pad;
             cs_action[k] = e->eh_nodes[t->node].action;
-            continue;
         }
-        if (in_pad) {
-            chain.types.push_back(0); /* (catch (...)) */
-            chain.closed = true;
-        } else
-            for (uint32_t m = t->node; m; m = e->eh_nodes[m].parent)
-                codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
-        cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda);
     }
     bool darwin = target_is_darwin(c);
     if (darwin)

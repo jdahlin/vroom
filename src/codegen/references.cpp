@@ -1,13 +1,13 @@
 /*
  * references.c: the reference log: which symbols and strings a function needs emitted.
  *
- * note_ref is called by the walker, the lowering and the data emitter whenever generated code or data
+ * note_ref is called by the lowering and the data emitter whenever generated code or data
  * mentions a symbol; codegen_reference_claim logs it (rlog, so a later round can reuse the function) and, for a
  * static function, a static object, a string or a weak reference, queues it once for emission
  * (E->claimed, strdone and extref are atomic exchange flags: the first thread to claim queues it).
  * This is how lazily emitted statics work: a static function nobody references is never generated.
  * A referenced function whose body was never parsed is an internal error.  Nothing is noted when
- * the code is unreachable (e->reach false) or a dry run (e->dry).
+ * the code is unreachable.
  */
 module;
 
@@ -25,7 +25,7 @@ namespace codegen
 
 void codegen_reference_note(CodegenContext *e, uint32_t ref)
 {
-    if (!e->is_reachable || e->dry_run_depth)
+    if (!e->is_reachable)
         return;
     codegen_reference_claim(e, ref);
 }
@@ -112,12 +112,6 @@ void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
          o = unit->owned_next[o])
         if (!std::atomic_exchange(&unit->claimed[o], 1))
             codegen_work_enqueue(unit, o);
-}
-
-void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
-{
-    codegen_log_append(e, CodegenLogWalk, s);
-    codegen_function_walk_ensure(e->unit, e->compile_context, s);
 }
 } // namespace codegen
 

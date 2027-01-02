@@ -100,6 +100,45 @@ Template:
 - **Class**: B.
 - **Structure**: none known.
 
+### 2027-01-02 The size of what `calloc` gave was another number
+- **Symptom**: Ruby stops at its start with "buffer overflow detected", in a fortified `memset`.
+- **Reduced**: `p = calloc(1, 244)`, then `__builtin_object_size(p, 0)` in a function that is inlined: 0 or 1, not 244.
+- **Root cause**: `vir/pass/constant-questions.cpp` read a call's arguments from the start of its list, which is their
+  count: the size was taken from constants that have nothing to do with the call (#2158, L3).
+- **Why nothing caught it**: the tests of the questions asked about variables, none about an allocation.
+- **Fix and test**: the arguments are behind the count.  `vcc/object-size-of-allocation.c`.
+- **Class**: D.
+- **Structure**: each pass reads the list by hand.
+
+### 2027-01-02 A register variable in another register: arm64's `asm("r0")`
+- **Symptom**: C, arm64, every level.  The operand of an `asm` that is a variable of `r0` to `r30` is in any register.
+- **Reduced**: `register long r asm("r3") = x; asm volatile("hvc %0" :: "r"(r));` used `x0`.
+- **Root cause**: the walker read the number of `x` and `w` names alone; another name that the front end had accepted was
+  an operand without a register of its own, which any will do for.
+- **Why nothing caught it**: clang's test that has these names (`CodeGen/AArch64/inline-asm.c` of suite `asm-clang`) is
+  compared for being accepted, and it was.
+- **Fix and test**: C's lowering (#2158 L10) makes a name it does not know an error, and knows these.
+  `asm-shape/a64-asm-register-variable-names.c`.
+- **Class**: D.
+- **Structure**: a request that is not understood is an error, never ignored.
+
+### 2027-01-02 A cleanup runs twice: a jump inside a statement expression
+- **Symptom**: C, every level and target.  A `goto` to a label in the same statement
+  expression runs the cleanups of every scope around the expression, which run again where
+  those scopes end: `note(&a)` twice, a lock given back twice.
+- **Reduced**: `int a __attribute__((cleanup(f))) = 1; int v = ({ int r = 0; if (n) goto
+  skip; r = 1; skip: r; });`
+- **Root cause**: the walker finds the scope of each label in one pass over the statements
+  before it makes code, which does not enter expressions.  A label it has not seen counted as
+  one outside every scope.
+- **Why nothing caught it**: each `cleanup` test jumps between statements, and Linux has no
+  label in a statement expression with a guard around it.
+- **Fix and test**: C's lowering (`c/lower/scopes.cpp`, #2158 L9) has the scope of a label
+  from where the label is placed; a jump made before that goes through a block made after the
+  body.  `vcc/cleanup_jumps.c`, which failed with the walker.
+- **Class**: A.
+- **Structure**: nothing is assumed of a label without a scope: the jump waits for it.
+
 ### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
 - **Symptom**: a program sets a variable of a shared library, and the library's own functions read the old value.  x86-64 and
   arm64, every level, with `-fPIC -fno-semantic-interposition` (CPython's `--enable-shared`).
@@ -121,6 +160,18 @@ Template:
 - **Fix and test**: the prologue asks `X64Arguments`; the test fails without it.
 - **Class**: new: one fact of a convention in two places.
 - **Structure**: each place of a convention is asked of the one walk that knows it.
+
+### 2027-01-01 arm64: a prologue in the middle of the way that needs none
+- **Symptom**: a function returns with the stack moved by 16 bytes, or the file does not assemble: a label is undefined.
+- **Reduced**: `asm-shape/a64-far-test-in-front-of-late-prologue.c`; Linux's `assign_work`.  Needs `-O2`, no unwind
+  tables, an early return without a frame, and assembly whose length is not known.
+- **Root cause**: `a64_function_finish` looked up where the prologue goes, and then `a64_test_branch_relax` put a branch
+  behind each `tbz` whose label may be far, so that the index was of an earlier record, which was printed as the prologue.
+- **Why nothing caught it**: a `tbz` is made two instructions only in a long function or near such assembly, and with
+  unwind tables, the default, the prologue is always first.
+- **Fix and test**: the place is looked up behind the last pass that adds a record; the shape test was seen to fail without it.
+- **Class**: an index of a record kept across a pass that moves records.
+- **Structure**: the passes over the finished records take and give back the marker, or the prologue is made of records.
 
 ### 2027-01-01 C++: two calls share the lambda of a default template argument
 - **Symptom**: with `template <class T, class Tag = decltype([] {})>` every call with the same argument types used one
@@ -3515,3 +3566,82 @@ Template:
   were seen to fail without it or, on arm64, have an x86-64 twin that was.
 - **Class**: new: an option that one of two front ends reads.
 - **Structure**: none known.
+
+### 2027-01-01 A `switch` whose cases only return, in a function without a value, gets a return without an operand list
+- **Symptom**: at `-O1` and up a function is refused with an internal error, or its `ret` is given whatever values
+  stand first in the function's operand table.
+- **Reduced**: `void f(int x) { switch (x) { case 0: case 1: case 2: return; } g(); }` once each case is a `ret`
+  of its own block (gcc-torture 20090527-1).
+- **Root cause**: `switch_replace` (`vir/pass/switch-values.cpp`) made the `ret` with no list when there was no value;
+  a `ret` without a value has a list too, of length 0.
+- **Why nothing caught it**: C's walker sends every return of such a function to one block, so that the pass saw a join.
+- **Fix and test**: the list is always made; `vir/pass/switch-values/change-returns-nothing.vir`, which
+  does not verify without it.
+- **Class**: an instruction made by hand that leaves out an operand its form needs.
+- **Structure**: a `ret` is made by one function of the editor, which takes the values.
+
+### 2027-01-02 A local written after `__builtin_setjmp` has its old value when it returns again
+- **Symptom**: in C++ at `-O1` and up, `a = 0; if (!__builtin_setjmp(buf)) { a = 1; jump(); }` leaves `a` 0.
+- **Reduced**: `cxx/run/builtin-setjmp-changed-local.cpp`.
+- **Root cause**: no edge goes from the call that jumps to the second return, so the slot becomes values, or the store
+  one that nothing reads.
+- **Why nothing caught it**: C's walker pins the locals of such a function (`VirSlotFlagPinned`); the library that
+  C++ uses did not, and GCC's tests of it are C.
+- **Fix and test**: `FunctionBuilder::finish` pins the slots of a function with `set_jump`; the test was seen to fail
+  without it, and GCC's `pr60003.c` and `setjmp-3.c` now run through the library.
+- **Class**: control that no edge shows.
+- **Structure**: the builder that makes the instruction sets what it asks of the function.
+
+### 2027-01-02 An overflow check of wide operands with a `bool` result stores "not zero"
+- **Symptom**: `__builtin_add_overflow((__int128)2, 0, &b)` makes `b` true; the lowest bit of 2 is 0.
+- **Reduced**: `vcc/overflow_to_bool.c`, `cxx/run/overflow-to-bool.cpp`.
+- **Root cause**: the exact result was converted to `bool`, not cut to its width; the code for 64 bits had the case.
+- **Why nothing caught it**: no test had a `bool` result with an operand over 64 bits or a `_BitInt`.
+- **Fix and test**: `TwoWords::overflow` and the callers of `BigIntegers::exact` keep the lowest bit; both tests were seen
+  to fail without it.
+- **Class**: new: a conversion where the operation truncates.
+- **Structure**: none known.
+
+### 2027-01-02 A copy of a record with a vector at an odd offset is made with a store of the wrong width
+- **Symptom**: `vir-equiv` on `vcc/vector_values.c`: "store: width 1 does not fit i32x4" behind `slot-forwarding`.
+- **Root cause**: a copy whose bytes are known becomes their stores, and the width was the value's size, 16 bytes, whose logarithm
+  does not fit in the flags' two bits: it became 1 byte and another alignment.  A vector's width is its lanes'.
+- **Why nothing caught it**: the verifier runs between passes only with `-fvir-verify` and in `vir-equiv`, and no test copied a
+  packed record with a vector that had just been stored.
+- **Fix and test**: `copies_replace` asks the value's type; `vir/pass/slot-forwarding/change-copy-with-vector.vir`.
+
+### 2027-01-02 An `_Atomic` vector is passed in general registers on arm64
+- **Symptom**: a function that takes or returns an `_Atomic` vector of 8 or 16 bytes reads `x0` and `x1` where clang's caller
+  wrote `q0`.
+- **Root cause**: `PassingRules::atomic_vector` took the rule of `_Atomic` records, which clang has for no vector.
+- **Why nothing caught it**: the convention had been compared with clang's on x86-64 alone.
+- **Fix and test**: it is passed as the vector; one of another size, which LLVM splits, is an error.
+  `asm-shape/a64-atomic-vector-argument.c`.
+- **Class**: an ABI rule of clang's that the psABI does not state.
+
+### 2027-01-02 A record with an array of no elements is passed in floating-point registers on arm64
+- **Symptom**: `struct { float a; float tail[0]; }` by value in `s0`, where clang and GCC pass it in
+  `w0`, in C and in C++; a call between objects of two compilers reads the wrong register.
+- **Reduced**: `struct s { float a; float tail[0]; }; float f(struct s x) { return x.a; }`.
+- **Root cause**: both front ends gave the classification a list of the record's scalars, in which
+  an array of no elements is nothing.  AAPCS64's homogeneous aggregate, as both compilers read it,
+  has no such member.
+- **Why nothing caught it**: the `abi` suite's two halves are both compiled by vcc, and agree.
+- **Fix and test**: `Field::no_elements` (`codegen/gen.h`), which ends the search for a homogeneous
+  aggregate; `asm-shape/a64-array-of-no-elements-passing.cpp` and `-c.c`, both seen to fail without.
+- **Class**: A.
+- **Structure**: none known; the rule is in one place for the languages now.
+
+### 2027-01-02 Windows x64: a vector wider than the registers is passed by one address
+- **Symptom**: a function with a 32- or 64-byte vector, called from or calling clang's code, read its arguments
+  from the wrong registers and its result from the wrong place; MinGW's `long double` and `__float128` results
+  came back in xmm0 and not through a pointer.  C++ on Windows x64.
+- **Reduced**: `typedef float W __attribute__((vector_size(32))); W f(W a, W b) { return a + b; }`
+- **Root cause**: the rules said "an argument by the address of a copy, a wide result through a pointer".
+  LLVM first splits the value into the registers that the function has: one address for each part, and the
+  result in up to four registers.
+- **Why nothing caught it**: both sides of every test were ours, and agreed.
+- **Fix and test**: #2158, L9; `asm-shape/x64-windows-wide-vectors.c`, `-cxx.cpp`, `x64-mingw-run-time.c`; seen
+  to fail without the fix.  Linked with clang's objects by hand, without AVX, with it and with AVX-512.
+- **Class**: A.
+- **Structure**: signatures of both front ends compared with clang's IR for every type a function can take.

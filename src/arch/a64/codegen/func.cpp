@@ -794,11 +794,6 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                 entry.shift = 0;
     a64_tail_expand(e, cs.data(), ncs, csave, leaf,
                     e->unit->options->cfi && !target_is_darwin(c), windows);
-    if (kpro != UINT32_MAX)
-        for (kpro = 0; e->records[kpro].opcode != A64OpNop ||
-                       e->records[kpro].condition != A64NopPrologue;
-             kpro++)
-            ;
     /* -g: the locals' offsets as the rewrite below makes them (DWARF registers 28, x29, sp) */
     e->debug_record_is_empty = [](const CodegenContext *x, uint32_t k) {
         return x->records[k].opcode == A64OpLabel;
@@ -844,6 +839,12 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     common::keep_max(align, a->aligned);
     common::keep_max(align, SymbolInfo::of(c, s, false).align);
     a64_test_branch_relax(e);
+    /* (found behind the last pass that adds a record) */
+    if (kpro != UINT32_MAX)
+        for (kpro = 0; e->records[kpro].opcode != A64OpNop ||
+                       e->records[kpro].condition != A64NopPrologue;
+             kpro++)
+            ;
     if (codegen_context_is_direct(e)) {
         a64_function_items_finish(e, s, align, cs.data(), ncs, csave, total,
                                   (a->constructor != 0) |

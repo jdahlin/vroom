@@ -126,26 +126,14 @@ constexpr bool is_vague(ObjectLinkage linkage)
            linkage == ObjectLinkage::VagueThread;
 }
 
-class BackEnd final : public codegen::gen::LaneTables
+class BackEnd final
 {
   public:
     explicit BackEnd(cc::Unit &unit) : unit(unit)
     {
     }
     vir::Target target() const;
-    /* the widest vector register the function uses, and the widest with
-       integer instructions, in bytes (x86-64: 0 without SSE2) */
-    struct VectorRegisters {
-        uint32_t bytes = 16;
-        uint32_t integer_bytes = 16;
-        /* pshufb is there */
-        bool byte_shuffle = false;
-        /* WebAssembly with simd128 */
-        bool is_wasm = false;
-        bool is_arm64 = false; /* ... with its vector registers */
-    };
-    VectorRegisters vector_registers(Symbol function);
-    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
+    codegen::gen::VectorRegisters vector_registers(Symbol function);
     bool has_x86_feature(Symbol function, const char *name);
     /* -ffp-contract is not off; the function's target has a fused
        multiply-add */
@@ -163,33 +151,16 @@ class BackEnd final : public codegen::gen::LaneTables
         int value;
     };
     Optional<CpuQuery> x86_cpu_query(const char *name, bool is);
-    /* a builtin that is x86-64 code of the back end's: its record, the
-       operands its code reads from the block FunctionBuilder::stencil()
-       gives it (the others are constants in it), and the one operator it
-       is, if it is one; none: the back end has no such builtin */
-    struct Stencil {
-        uint32_t record = 0;
-        uint32_t in_block = 0;
-        ::codegen::X86Operator op;
-    };
-    /* a vector of `lanes`, or 0, a scalar; none: void */
-    struct InstructionType {
-        Optional<codegen::gen::Scalar> lane;
-        uint32_t lanes = 0;
-        /* the lanes are _Float16s (`lane` their size's) */
-        bool half = false;
-    };
-    struct InstructionOperand {
-        InstructionType type;
-        Optional<int64_t> constant;
-    };
-    Optional<Stencil> stencil(const char *name, InstructionType result,
-                              const OwnedArray<InstructionOperand> &operands,
-                              Symbol function);
-    /* ... of an elementwise builtin, whose operands give its type */
-    Optional<Stencil>
-    generic_stencil(const char *name,
-                    const OwnedArray<InstructionOperand> &operands,
+    /* a builtin that is x86-64 code of the back end's; none: it has no such
+       builtin */
+    Optional<codegen::gen::X86BuiltinMeaning>
+    x86_builtin(const char *name, codegen::gen::BuiltinCall &call,
+                Symbol function);
+    /* ... an elementwise one, by its first operand's type: `lane`s,
+       integers or not */
+    Optional<codegen::gen::X86BuiltinMeaning>
+    x86_elementwise(const char *name, ::codegen::X86Shape shape,
+                    uint32_t lane_bytes, bool integers, uint32_t count,
                     Symbol function);
     bool windows() const;
     /* Windows x64's calling convention (arm64's is AAPCS64) */
@@ -284,9 +255,8 @@ class BackEnd final : public codegen::gen::LaneTables
                       const OwnedArray<AssemblyOperand> &operands,
                       const OwnedArray<CheckedSpan<const char>> &clobbers,
                       const OwnedArray<uint32_t> &labels);
-    /* a memory operand at `address` is printed without a register */
-    bool asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
-                               codegen::gen::Value address, bool names_r12);
+    codegen::gen::AssemblyCode assembly_code(codegen::gen::FunctionBuilder &b,
+                                             bool has_vector_registers);
     /* [dcl.asm]: assembled with the translation unit */
     void file_assembly(CheckedSpan<const char> text);
     /* the function's result is a 32-bit integer: the ABI leaves the upper
@@ -324,6 +294,10 @@ class BackEnd final : public codegen::gen::LaneTables
     void imported(Symbol symbol);
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
+    /* a call of `function` that is left when its code is made is an error, or
+       a warning, that says `message` */
+    void call_diagnosed(Symbol function, bool is_warning,
+                        std::string_view message);
     /* WebAssembly's names of a function outside the module; null: unsaid */
     void wasm_names(Symbol function, std::string_view import_module,
                     std::string_view import_name, std::string_view export_name);
@@ -409,17 +383,13 @@ class BackEnd final : public codegen::gen::LaneTables
                            codegen::gen::Scalar scalar);
 
   private:
+    Optional<codegen::gen::X86BuiltinMeaning>
+    meaning(const ::codegen::X86BuiltinCall &call, Symbol function);
     friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses,
                   Optional<Symbol> before = none_value);
-    struct ConstantWords {
-        std::array<uint32_t, 16> words{};
-        uint32_t count = 0;
-        uint32_t symbol = 0;
-    };
     cc::Unit &unit;
-    OwnedArray<ConstantWords> constant_vectors;
     /* raw_data's, for the unit to copy */
     OwnedArray<cc::RawRelocation> relocations;
 };

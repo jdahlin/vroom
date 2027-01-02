@@ -23,10 +23,15 @@ namespace cplusplus::sema
 
 using codegen::gen::Field;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_big;
+using codegen::gen::is_extended;
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::PassingRules;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::wide_passing;
+using codegen::gen::WideKind;
 
 /* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
    in order of their offsets: of a class, its data members' ([abi:class-
@@ -135,6 +140,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     }
     if (auto array = type.as_array()) {
         auto element = context.layout(array->element());
+        /* (a flexible array member) */
+        if (element && element->size && !array->states_bound()) {
+            out.append({.offset = base, .no_elements = true});
+            return true;
+        }
         auto whole = context.layout(type);
         if (!element || !whole)
             return false;
@@ -143,6 +153,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         if (back_end.target() == vir::Target::X8664linux && whole->size > 16 &&
             whole->size != element->size)
             return true;
+        /* (AAPCS64, [impl.clang]: one without elements keeps a class from being
+           homogeneous) */
+        if (!whole->size && element->size) {
+            out.append({.offset = base, .no_elements = true});
+            return true;
+        }
         for (uint64_t at = 0; at < whole->size; at += element->size)
             if (!fields_of(array->element(), base + at, out))
                 return false;
@@ -295,7 +311,7 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     PassingRules rules = passing_rules();
     if (WideKind kind = wide_kind(type);
         kind != WideKind::None && !is_big(kind)) {
-        out.passing = wide_passing(wide_kind(type), result);
+        out.passing = wide_passing(passing_rules(), wide_kind(type), result);
         return true;
     }
     if (auto vector = type.as_vector())
@@ -520,9 +536,13 @@ void Lowering::incoming_pieces(const AbiSignature &abi, OwnedArray<Value> &out,
             out.append(b.parameter(at, p.scalar));
         else if (p.passing.kind != Passing::Kind::Registers)
             out.append(b.parameter(at, Scalar::Ptr));
-        else
+        else {
+            codegen::gen::Pieces pieces;
+            at = b.parameter_pieces(at, p.passing, pieces.data());
             for (uint32_t k = 0; k < p.passing.pieces; k++)
-                out.append(b.parameter_piece(at, k, p.passing.classes[k]));
+                out.append(pieces[k]);
+            continue;
+        }
         at++;
     }
 }
@@ -614,10 +634,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
     if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
         initializer.operand().type().as_atomic()) {
         Expression from = initializer.operand();
-        AtomicAccess object =
+        codegen::gen::AtomicAccess object =
             atomic_access(from.type(), accessed_address(from, b));
         Value kept = b.slot(object.size, object.align);
-        atomic_load_into(object, kept, b);
+        atomics(b).load(object, kept);
         uint64_t size = context.layout(initializer.type())->size;
         uint32_t alignment = context.layout(initializer.type())->alignment;
         b.copy(at, alignment, kept, object.align, size);
@@ -679,8 +699,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
             Expression from = initializer.operand();
             Value source = accessed_address(from, b);
             if (from.type().is_volatile()) {
-                code.volatile_copy(at, alignment, source,
-                                   alignment_of(from, alignment),
+                code.volatile_copy({.address = at, .align = alignment},
+                                   {.address = source,
+                                    .align = alignment_of(from, alignment),
+                                    .is_volatile = true},
                                    context.layout(type)->size);
                 return;
             }

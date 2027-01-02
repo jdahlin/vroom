@@ -20,11 +20,13 @@ struct outer {
 };
 int main(void)
 {
+#ifdef __OPTIMIZE__ /* (asked after inlining, as clang: not at -O0) */
     char a[5], b[9]; struct outer o;
     if (bound(a) != 5 || bound(b) != 9 || bound(a+2) != 3) return 1;
     if (!is_five(a) || is_five(b)) return 4;
     if (bound(o.u.large.d) != 255) return 2;
     /* A written parameter must not inherit p's old bound. */
     if (changed(a, unknown(b)) == 5 || calls != 1) return 3;
+#endif
     return 0;
 }

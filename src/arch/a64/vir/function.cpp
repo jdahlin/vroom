@@ -35,7 +35,7 @@ module codegen;
 
 import :internal;
 import :a64_lowering;
-import :walk;
+import :function;
 
 extern "C++" {
 
@@ -553,7 +553,6 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     vir::uses_count(f, a64_vir_context.uses);
     vir::demand_low32_compute(f, a64_vir_context.ret32, a64_vir_context.low32);
 
-    /* Keep result tables queued by the VIR walker: end_function emits them. */
     /* the emitter's per-function state, as emit_function1 sets it */
     e->record_count = 0;
     e->debug_rows.clear();
@@ -569,16 +568,15 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->callee_saved_used = e->callee_saved_floats = 0;
     e->saves_d8_d15 = false;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
-    e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
+    e->eh_site_count = e->eh_node_count = 0;
+    e->eh_nodes[0] = {}; /* (no landing pad) */
     e->eh_lsda.clear();
-    e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      (e->unit->options->cfi || e->compile_context->o->ms_eh);
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || e->unit->options->vir_aid.refuse_landing_pads))
         a64_vir_fail(&a64_vir_context,
                      virbuild_failure(VirbuildFailureExceptionsLowering));
-    e->case_count = 0;
     e->jump_tables.clear();
     e->jump_table_labels.clear();
     e->is_reachable = true;
@@ -589,7 +587,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->result_registers = a64_vir_result_registers(f);
     /* -fstack-protector* (vir::needs_canary): the canary's slot first, above every local, the
        guard stored at the entry and checked at each return */
-    e->canary_needed = e->walk_state->stack_pointer_needed;
+    e->canary_needed = e->function_state->stack_pointer_needed;
     if (e->canary_needed) {
         e->canary_slot = a64_frame_slot_allocate(e, 8, 8);
         codegen::a64_canary_store_emit(e);
@@ -625,7 +623,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
             if (context->allocation.slot_sizes[k] == want)
                 a64_vir_context.spill_offsets[k] =
                     a64_frame_slot_allocate(e, want, want);
-    /* an asm's clobbers of d8-d15 (lower-asm.cpp): the prologue saves q8-q15,
+    /* an asm's clobbers of d8-d15 (asm-constraints.cpp): the prologue saves q8-q15,
        with their unwind rules (a64_function_finish) */
     std::array<uint64_t, 2> asm_clobbers = {0, 0}; /* (integer, float) */
     for (const auto &in : common::vspan(f->insns, f->insn_count))

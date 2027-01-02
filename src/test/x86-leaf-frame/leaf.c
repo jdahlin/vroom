@@ -22,7 +22,9 @@ static __INTPTR_TYPE__ fl_env[5];
 NI int fl_setjmp(void) { return __builtin_setjmp(fl_env); }
 NI int fl_alloca(void)
 {
-    volatile int *p = __builtin_alloca(16);
+    /* (a size that is known would be a local's) */
+    volatile int size = 16;
+    volatile int *p = __builtin_alloca(size);
     *p = 19;
     return *p;
 }

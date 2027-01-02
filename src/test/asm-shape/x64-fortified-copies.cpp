@@ -12,6 +12,8 @@
  * COUNT: _Z4fillPvi: call|jmp: 0
  * COUNT: _Z4fitsPvPKv: call|jmp: 0
  * MATCH: _Z7unknownPvPKvm: jmp\tmemcpy
+ * MATCH: _Z6stringPcPKc: jmp\tstrcpy
+ * MATCH: _Z5boundPcPKc: jmp\tstrncat
  * MATCH: _Z9overflowsPvPKv: __memcpy_chk
  */
 void copy(void *a, const void *b)
@@ -41,4 +43,12 @@ void unknown(void *a, const void *b, unsigned long n)
 void overflows(void *a, const void *b)
 {
     __builtin___memcpy_chk(a, b, 16, 8);
+}
+void string(char *a, const char *b)
+{
+    __builtin___strcpy_chk(a, b, __builtin_object_size(a, 1));
+}
+void bound(char *a, const char *b)
+{
+    __builtin___strncat_chk(a, b, 9, __builtin_object_size(a, 1));
 }

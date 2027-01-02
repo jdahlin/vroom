@@ -18,7 +18,8 @@ int length(int **p)
 {
     if (!p)
         return 0;
-    return 1 + length((int **)*p);
+    int rest = length((int **)*p); /* (in a slot, before the slots are values) */
+    return 1 + rest;
 }
 int ackermann(int m, int n)
 {

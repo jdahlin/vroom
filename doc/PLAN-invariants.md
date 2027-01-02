@@ -248,7 +248,7 @@ in `asm-results-across-call.vir` (allocated without the fix) and `pending-result
 Followed before already: moves to callee-saved registers, edge moves in
 order with their scratch registers, early clobbers of the target's
 constraints, the callee-saved set.  An asm's `&` is not among the constraints:
-the builder (`lower-asm.cpp`) gives every operand a register of its own.
+the library (`assembly-code.cpp`) gives every operand a register of its own.
 
 Still trusted: the target's `fixed` hook, with the registers the builder
 wrote into an asm's descriptors (nothing compares them with the constraint

@@ -310,9 +310,9 @@ static bool carry_flag_make(X64VirContext *context, uint32_t value, int bit)
     return true;
 }
 
-/* ---- exceptions (SPEC-vir.md 8.8): the walker's table state (arch/x64/codegen/eh.cpp prints it) ---- */
+/* ---- exceptions (SPEC-vir.md 8.8): the table's state (arch/x64/codegen/eh.cpp prints it) ---- */
 
-/* the walker's node standing for landing pad b: b + 1 */
+/* the number of landing pad b in the table's lists (0: none) */
 static uint32_t x64_vir_eh_pad_node(X64VirContext *context, uint32_t b)
 {
     return b + 1;
@@ -322,7 +322,7 @@ static uint32_t x64_vir_eh_pad_node(X64VirContext *context, uint32_t b)
 static uint32_t x64_vir_eh_pad_mark(X64VirContext *context, uint32_t b,
                                     uint32_t node)
 {
-    WalkState *state = context->context->walk_state;
+    FunctionState *state = context->context->function_state;
 
     (void)b;
     if (!state->eh_pad[node]) {
@@ -343,7 +343,7 @@ void x64_vir_landing_pad_enter(X64VirContext *context, uint32_t b)
 static uint32_t x64_vir_eh_site_begin(X64VirContext *context,
                                       const vir::Insn *in)
 {
-    WalkState *state = context->context->walk_state;
+    FunctionState *state = context->context->function_state;
     const vir::Function *f = context->function;
     uint32_t unwind = f->extra[in->c + 2 + f->extra[in->c]];
 
@@ -351,20 +351,20 @@ static uint32_t x64_vir_eh_site_begin(X64VirContext *context,
              k = x64_eh_call_site_new(state);
 
     x64_vir_eh_pad_mark(context, unwind, node);
-    state->eh_sites[k].node = node;
-    state->eh_sites[k].cs_start = ++state->eh_marks;
+    state->call_sites[k].pad_block = node;
+    state->call_sites[k].start = ++state->eh_marks;
     x64_record_emit(context->context, X64OpEhmark)->label =
-        state->eh_sites[k].cs_start;
+        state->call_sites[k].start;
     return k + 1;
 }
 
 static void x64_vir_eh_site_end(X64VirContext *context, uint32_t site)
 {
-    WalkState *state = context->context->walk_state;
+    FunctionState *state = context->context->function_state;
 
-    state->eh_sites[site - 1].cs_end = ++state->eh_marks;
+    state->call_sites[site - 1].end = ++state->eh_marks;
     x64_record_emit(context->context, X64OpEhmark)->label =
-        state->eh_sites[site - 1].cs_end;
+        state->call_sites[site - 1].end;
 }
 
 /* after an invoke's call: its result where it goes, then the normal edge (the unwind edge has no moves) */
@@ -467,7 +467,7 @@ static void x64_vir_frame_lower(X64VirContext *context, const vir::Insn *i,
             x64_record_emit_memory(e, X64OpLd, 8, d, &l, false);
     } else {
         int count = context->general_temporary;
-        uint32_t loop = virbuild_walk_label_new(e);
+        uint32_t loop = function_label_new(e);
         Record *j = nullptr;
 
         x64_record_emit_move_immediate(e, count, level);
@@ -522,8 +522,7 @@ static void x64_vir_bit_scan(X64VirContext *context, const vir::Insn &in,
 static void x64_vir_setjmp_lower(X64VirContext *context, int a, int d)
 {
     CodegenContext *e = context->context;
-    uint32_t resume = virbuild_walk_label_new(e),
-             done = virbuild_walk_label_new(e);
+    uint32_t resume = function_label_new(e), done = function_label_new(e);
     CodegenLvalue b0 = {.kind = CodegenLvalueRegister,
                         .register_number = static_cast<uint8_t>(a)},
                   b1 = b0, b2 = b0;
@@ -586,7 +585,7 @@ CodegenLvalue x64_vir_x87_at(int r, int64_t offset)
 }
 
 /* an x87 instruction (SPEC-vir.md 7.6.3): its operands loaded from and its
-   result stored to the objects at a and b, as the direct emitter's
+   result stored to the objects at a and b
    (arch/x64/codegen/fp.cpp); the x87 stack is empty before and after */
 void x64_vir_x87_lower(X64VirContext *context, const vir::Insn *i, int d, int a,
                        int b)
@@ -780,8 +779,8 @@ static void x64_vir_vector_select(X64VirContext *context, uint32_t b,
         run.compare_flags = run.start == before &&
                             context->compare_condition == condition &&
                             context->compare_block == b;
-        run.label = virbuild_walk_label_new(e);
-        run.label_else = virbuild_walk_label_new(e);
+        run.label = function_label_new(e);
+        run.label_else = function_label_new(e);
     }
     run.choice[run.count++] = choice;
     /* (the last read of a comparison whose flags were read: no setcc, as x64_vir_condition_lower
@@ -2220,7 +2219,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         x64_record_emit_three_registers(e, X64OpMovi, 4, d, X64RegisterNone,
                                         X64RegisterNone)
-            ->immediate = codegen_eh_ttype_index(e, &e->walk_state->eh_lsda,
+            ->immediate = codegen_eh_ttype_index(e, &e->function_state->eh_lsda,
                                                  reference_index(i->a));
         return;
     case vir::Op::Proj:
@@ -2269,16 +2268,15 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         codegen_reference_note(e, ref);
         {
             /* (a call site without a pad: C++'s personality routine terminates at an address in none) */
-            WalkState *state = e->walk_state;
+            FunctionState *state = e->function_state;
             uint32_t k = x64_eh_call_site_new(state);
 
-            state->eh_sites[k].node = 0;
-            state->eh_sites[k].cs_start = ++state->eh_marks;
-            x64_record_emit(e, X64OpEhmark)->label =
-                state->eh_sites[k].cs_start;
+            state->call_sites[k].pad_block = 0;
+            state->call_sites[k].start = ++state->eh_marks;
+            x64_record_emit(e, X64OpEhmark)->label = state->call_sites[k].start;
             x64_record_emit(e, X64OpCall)->reference = ref;
-            state->eh_sites[k].cs_end = ++state->eh_marks;
-            x64_record_emit(e, X64OpEhmark)->label = state->eh_sites[k].cs_end;
+            state->call_sites[k].end = ++state->eh_marks;
+            x64_record_emit(e, X64OpEhmark)->label = state->call_sites[k].end;
         }
         x64_record_emit(e, X64OpUd2);
         e->has_calls = true;
@@ -2526,7 +2524,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (musttail || sibling) {
             /* (the epilogue checks the canary with r11; else al, set for a variadic callee, stays) */
             if (indirect && callee_register == R11 &&
-                (context->ms || e->walk_state->stack_pointer_needed)) {
+                (context->ms || e->function_state->stack_pointer_needed)) {
                 callee_register = Rax;
                 x64_mov(e, Rax, R11);
             }

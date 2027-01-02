@@ -6,6 +6,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <string_view>
 #include "common/literal.h"
@@ -40,14 +41,20 @@ bool ast_builder_reads_floating_environment(const Unit &unit)
     return unit.floating_environment;
 }
 
+uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count)
+{
+    Context *c = context_of(unit);
+    IdList l;
+
+    id_list_init(c, &l);
+    for (auto item : common::vspan(items, count))
+        id_list_append(&l, item);
+    return id_list_freeze(c, &l);
+}
+
 void ast_builder_floating_environment(Unit *unit)
 {
     unit->floating_environment = true;
-}
-
-Ast *ast_builder_ast(Unit *unit)
-{
-    return unit;
 }
 
 void ast_builder_unit_symbols_build(Unit *unit)
@@ -592,6 +599,16 @@ void ast_builder_symbol_section(Unit *unit, uint32_t s, const char *name,
         ast_builder_attribute_string(c, name, length);
 }
 
+void ast_builder_symbol_call_diagnosed(Unit *unit, uint32_t s, bool is_warning,
+                                       std::string_view message)
+{
+    Context *c = context_of(unit);
+    Attrs *attributes = ast_builder_attributes(c, s);
+    attributes->error_fn = is_warning ? 2 : 1;
+    attributes->errmsg =
+        ast_builder_attribute_string(c, message.data(), message.size());
+}
+
 void ast_builder_symbol_wasm_names(Unit *unit, uint32_t s,
                                    std::string_view import_module,
                                    std::string_view import_name,
@@ -911,32 +928,6 @@ bool ast_builder_debugging(Unit *unit)
     return !!unit->describe_location;
 }
 
-uint32_t ast_builder_node(Unit *unit, AstNodeKind op, AstQualifiedType t,
-                          uint32_t a, uint32_t b, uint32_t c_, uint16_t aux,
-                          uint8_t flags)
-{
-    Context *c = context_of(unit);
-    uint32_t n = node_new(c, op, t, c->builder_location);
-
-    c->nodes[n].a = a;
-    c->nodes[n].b = b;
-    c->nodes[n].c = c_;
-    c->nodes[n].aux = aux;
-    c->nodes[n].flags = flags;
-    return n;
-}
-
-uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count)
-{
-    Context *c = context_of(unit);
-    IdList l;
-
-    id_list_init(c, &l);
-    for (auto item : common::vspan(items, count))
-        id_list_append(&l, item);
-    return id_list_freeze(c, &l);
-}
-
 /* a builtin the table's own node is (a library builtin is a call of the
    library function: not one) */
 /* the builtin table's rows by name, the first of each name that is not a
@@ -1051,74 +1042,90 @@ uint32_t library_call_build(Context *c, const char *name,
     return call;
 }
 
-/* the node an operand stands for: a constant itself, a value by a local of
-   its type (nothing reads the value, only its type and which are constants) */
-static uint32_t ast_builder_operand_node(Context *c,
-                                         const AstBuilderOperand &operand)
+/* a constant as a parameter of type t has it; not an integer's: no constant of the code */
+static void operand_convert(Context *c, AstQualifiedType t,
+                            frontend::X86BuiltinCall::Argument *operand)
 {
-    if (operand.constant)
-        return ast_builder_integer(c, operand.type, operand.value);
-    uint32_t s = ast_builder_symbol(c, AstSymbolKind::Variable, "", 0,
-                                    operand.type, AstStorageClass::Auto, 0, 1);
-    return ast_builder_node(c, AstNodeKind::Variable, operand.type, s, 0, 0, 0,
-                            AstNodeFlagLvalue);
+    operand->shape = {.bytes = static_cast<uint32_t>(type_size(c, t)),
+                      .is_vector = type_is_vector(c, t)};
+    if (!operand->is_constant)
+        return;
+    operand->is_constant = type_is_integer(c, t);
+    const uint32_t bits = operand->shape.bytes * 8;
+    if (type_kind(c, t) == AstTypeKind::Bool)
+        operand->value = operand->value != 0;
+    else if (bits < 64 && type_is_signed(c, t))
+        operand->value =
+            static_cast<int64_t>(static_cast<uint64_t>(operand->value)
+                                 << (64 - bits)) >>
+            (64 - bits);
+    else if (bits < 64)
+        operand->value &= (int64_t{1} << bits) - 1;
 }
 
-uint32_t ast_builder_x86_operands_call(Unit *unit, const char *name,
-                                       size_t length, AstQualifiedType t,
-                                       const AstBuilderOperand *operands,
-                                       uint32_t count)
+frontend::X86BuiltinCall ast_builder_x86_call(
+    Unit *unit, const char *name, size_t length, frontend::X86Shape result,
+    const frontend::X86BuiltinCall::Argument *operands, uint32_t count)
 {
+    using Call = frontend::X86BuiltinCall;
     Context *c = context_of(unit);
+    Call call;
     const Builtin *b = ast_builder_builtin(name, length);
-    if (!b ||
-        (b->id != BuiltinId::X86Instruction && b->id != BuiltinId::X86Stencil))
-        return 0;
+    if (!b || !target_is_x86_64(c) ||
+        /* (one whose instruction is a body of builtin-body.cpp is no code of the tables) */
+        x86_header_body_exists(b->name, count))
+        return call;
     const Ctype *f = type_at(c, builtin_type(c, b));
-    IdList typed;
-    id_list_init(c, &typed);
-    for (uint32_t i = 0; i < count; i++) {
-        AstBuilderOperand operand = operands[i];
-        /* (the analysis has checked the call; a vector's type here says how
-           wide a lane is, not which of the char types it has, and that is no
-           conversion for -fno-lax-vector-conversions to refuse) */
-        if (i < f->n && type_is_vector(c, operand.type) &&
-            type_is_vector(c, c->types.params[f->aux + i]))
-            operand.type = c->types.params[f->aux + i];
-        uint32_t a = ast_builder_operand_node(c, operand);
-        if (i < f->n)
-            a = conversion_apply(c, a, c->types.params[f->aux + i]);
-        id_list_append(&typed, a);
+    if (count != f->n || count > Call::MOST_ARGUMENTS)
+        return call;
+    if (b->id == BuiltinId::X86Stencil) {
+        call.table = Call::Table::Stencils;
+        call.row = builtin_stencil_row(b);
+    } else if (b->id == BuiltinId::X86Instruction) {
+        while (call.row < frontend::x86_instructions.size() &&
+               strcmp(frontend::x86_instructions[call.row].name, b->name) != 0)
+            call.row++;
+        if (call.row < frontend::x86_instructions.size())
+            call.table = Call::Table::Instructions;
     }
-    if (b->id == BuiltinId::X86Instruction)
-        return builtin_x86_instruction_build(c, b, &typed, t, 0);
-    return builtin_x86_stencil_build(c, b, &typed, t, 0);
+    call.count = count;
+    call.result = result;
+    for (uint32_t i = 0; i < count; i++) {
+        call.arguments[i] = operands[i];
+        operand_convert(c, c->types.params[f->aux + i], &call.arguments[i]);
+    }
+    return call;
 }
 
-uint32_t ast_builder_x86_generic_operands(Unit *unit, const char *name,
-                                          const AstBuilderOperand *operands,
-                                          uint32_t count)
+frontend::X86BuiltinCall
+ast_builder_x86_generic_call(const Unit *unit, const char *name,
+                             frontend::X86Shape shape, uint32_t lane_bytes,
+                             bool is_integer, uint32_t count)
 {
-    Context *c = context_of(unit);
-    std::array<uint32_t, 32> nodes = {};
-    if (count > nodes.size())
-        return 0;
+    frontend::X86BuiltinCall call;
+    std::array<char, 80> shaped;
+    uint32_t width = 0;
+    if (shape.is_vector)
+        width = shape.bytes;
+    char kind = 'f';
+    if (is_integer)
+        kind = 'i';
+    snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
+             lane_bytes, count);
+    const Builtin *b = {};
+    if (pp::target_is_x86_64(unit->o->target) &&
+        count <= frontend::X86BuiltinCall::MOST_ARGUMENTS)
+        b = builtin_stencil_named(shaped.data());
+    /* (an integer operation has no instruction for its lanes) */
+    if (!b || (width && is_integer && frontend::lane_builtin(name)))
+        return call;
+    call.table = frontend::X86BuiltinCall::Table::Stencils;
+    call.row = builtin_stencil_row(b);
+    call.count = count;
+    call.result = shape;
     for (uint32_t i = 0; i < count; i++)
-        nodes[i] = ast_builder_operand_node(c, operands[i]);
-    return lane_generic_build(c, name, nodes.data(), count, 0);
-}
-
-uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value)
-{
-    Context *c = context_of(unit);
-    /* the constant's value as C keeps it, in 128 bits: an unsigned type's
-       is the 64 bits zero-extended */
-    AstTypeKind k = type_kind(c, t);
-    if (k == AstTypeKind::UnsignedLong || k == AstTypeKind::UnsignedLongLong ||
-        k == AstTypeKind::Uint128)
-        return node_integer_new(
-            c, static_cast<I128>(static_cast<uint64_t>(value)), t, 0);
-    return node_integer_new(c, static_cast<I128>(value), t, 0);
+        call.arguments[i].shape = shape;
+    return call;
 }
 
 static uint32_t ast_builder_string_hash(const Cstr &s)
@@ -1206,8 +1213,8 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
                                           operands[i].name.length);
         a->ops[i] =
             VCC_LITERAL(AstAsmOperand, name,
-                        ast_builder_asm_string(c, operands[i].constraint),
-                        operands[i].expr, operands[i].type);
+                        ast_builder_asm_string(c, operands[i].constraint), 0,
+                        operands[i].type);
     }
     a->nclob = clobber_count;
     a->clob = static_cast<uint32_t *>(
@@ -1219,7 +1226,7 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
         heap_allocate(c, (label_count + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < label_count; i++)
         a->labels[i] = labels[i];
-    return statement_new(c, AstNodeKind::Asm, 0, ai, 0, 0);
+    return ai;
 }
 
 void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl)
@@ -1231,6 +1238,11 @@ void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl)
 bool ast_builder_exceptions_enabled(Unit *unit)
 {
     return unit->o->eh != 0 || unit->o->ms_eh != 0;
+}
+
+X86Features ast_builder_x86_features(const Unit *unit, uint32_t s)
+{
+    return x86_features_get(unit, s);
 }
 
 bool ast_builder_has_byte_shuffle(Unit *unit, uint32_t s)

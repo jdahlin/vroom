@@ -370,7 +370,7 @@ bool only_computes(const vir::Insn &call)
 }
 
 /* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS); conversions_only:
-   only the conversions the walker puts on a value (a call's result taken and dropped,
+   only the conversions a front end puts on a value (a call's result taken and dropped,
    f(); at -O0: its ext.4s or i2p), nothing the source computes */
 void dead_remove(State *state, bool conversions_only)
 {

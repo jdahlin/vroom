@@ -233,6 +233,14 @@ bool slots_overlaid(const vir::Function *f, uint32_t a, uint32_t b)
            y.hint < x.hint + static_cast<int64_t>(x.size);
 }
 
+bool is_memory_argument(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    return in.op == vir::Op::Param && in.a != vir::GROUP_RESULT &&
+           vir::group_kind(f->extra[f->signature + 3 + 2 * in.a]) ==
+               vir::VirGroupMem;
+}
+
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
 {
     const vir::Function *f = pointers.f;
@@ -249,6 +257,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
     if (f->insns[a].op == vir::Op::Symaddr &&
         f->insns[b].op == vir::Op::Symaddr)
         return symbols_distinct(pointers, f->insns[a], f->insns[b]);
+    if ((f->insns[a].op == vir::Op::Symaddr && is_memory_argument(f, b)) ||
+        (f->insns[b].op == vir::Op::Symaddr && is_memory_argument(f, a)))
+        return true;
     if (f->insns[a].op != vir::Op::Slotaddr)
         std::swap(a, b);
     if (f->insns[a].op != vir::Op::Slotaddr)

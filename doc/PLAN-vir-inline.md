@@ -30,7 +30,7 @@ Status (2026-12-29): C and C++ inline on VIR (`vir/inline.cpp`); I1 to I5 are do
   order.
 - Exceptions: at an `invoke` a callee's calls become invokes of the same pad; a
   callee with pads of its own stays a call there.
-- Not inlined: variadic and noreturn callees, `asm goto`, labels' addresses,
+- Not inlined: variadic and noreturn callees, labels' addresses,
   `va_arg`, `alloca`, `setjmp`, `musttail`.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.
@@ -41,14 +41,11 @@ Status (2026-12-29): C and C++ inline on VIR (`vir/inline.cpp`); I1 to I5 are do
 
 ## C
 
-At `-O1` and up every function that something reaches is walked to VIR, up to `canon`, before any code is made
+At `-O1` and up every function that something reaches is made as VIR, up to `canon`, before any code is made
 (`codegen_functions_save` in `codegen/link-unit.cpp`, `virbuild_function_save`), and from there it is a C++ function's way.  Only
-functions that may be copied into another are optimized first.  A function that cannot be kept is walked when it is emitted.
+functions that may be copied into another are optimized first.  A function that cannot be kept is made when it is emitted.
 
-The walker still inlines (`walk_call_inline` in `codegen/walk/statement.cpp`) `always_inline` functions, those that pass 32-byte vectors, and those that
-need an argument as source.  Its other limits are gone.
-
-A pointer is an integer to the walker, and an argument's signature may differ from C++'s in its alignment, or be larger through a
+An argument's signature may differ from C++'s in its alignment, or be larger through a
 declaration without parameters: `is_same_word` and `signature_fits` in `vir/inline.cpp`.
 
 | 2026-12-29, SQLite amalgamation `-O2 -c` | text | compile, G instructions |

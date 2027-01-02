@@ -192,9 +192,7 @@ Value X64LaneOperations::shuffled(const ShufflePart &part, const LaneOperand &x,
     if (part.kind == ShufflePart::Kind::Run)
         return v[0];
     if (part.kind == ShufflePart::Kind::Permute) {
-        Value table = b.load_vector(b.symbol_address(tables.constant_words(
-                                        part.table.data(), bytes / DWORD)),
-                                    type, 64);
+        Value table = b.vector_constant(type, part.table.data());
         if (registers == 2)
             return b.x86_dot(type, vir::VirInsnFlagDotPermi2d, table, v[0],
                              v[1]);

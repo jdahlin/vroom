@@ -1,10 +1,10 @@
 sema-gnu-attributes-diagnosed-call.cpp:6:17: warning: expression result unused [-Wunused-value]
     6 | void unused() { sizeof(twice(1)); }
       |                 ^
-sema-gnu-attributes-diagnosed-call.cpp:9:5: error: vcc does not analyse a call of a function declared with 'error' or 'warning' attribute yet [ext:gnu_attributes]
+sema-gnu-attributes-diagnosed-call.cpp:9:5: error: call to 'never()' declared with 'error' attribute: never call this
     9 |     never();
       |     ^
-sema-gnu-attributes-diagnosed-call.cpp:15:11: error: vcc does not analyse a call of a function declared with 'error' or 'warning' attribute yet [ext:gnu_attributes]
+sema-gnu-attributes-diagnosed-call.cpp:15:11: warning: call to 'twice(int)' declared with 'warning' attribute: think twice [-Wattribute-warning]
    15 |     (void)twice(2);
       |           ^
-1 warning and 2 errors generated.
+2 warnings and 1 error generated.

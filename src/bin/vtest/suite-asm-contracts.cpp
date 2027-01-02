@@ -108,13 +108,13 @@ long label_position(const char *text, const char *label)
 
 /* ---- switch-bitsets ---- */
 
-const std::array<const char *, 13> bitset_positive = {
-    "bs32",         "bs64",          "bs_negative", "bs_min",
-    "bs_umax",      "bs_u32",        "bs_ranges",   "bs_reverse",
-    "bs_first",     "bs_no_default", "bs_selector", "bs_fallthrough",
-    "bs_nonstacked"};
-const std::array<const char *, 4> bitset_negative = {
-    "bs_few", "bs_dense", "bs_wide", "bs_shared_default"};
+const std::array<const char *, 14> bitset_positive = {
+    "bs32",          "bs64",          "bs_negative", "bs_min",
+    "bs_umax",       "bs_u32",        "bs_ranges",   "bs_reverse",
+    "bs_first",      "bs_no_default", "bs_selector", "bs_fallthrough",
+    "bs_nonstacked", "bs_few"};
+const std::array<const char *, 3> bitset_negative = {"bs_dense", "bs_wide",
+                                                     "bs_shared_default"};
 
 /* loop rotation can branch into the in-range arm instead of past it: that target before the shift and an
    out-of-range fallthrough ending in a return or a jump past the shift */
@@ -230,7 +230,8 @@ char *check_constant_control(const char *text, bool arm, int level)
         bool memory_read = false;
         Match m, n;
         if (!arm) {
-            char *direct = text_format(R"(\bmovl\s+%s\(%%rip\))", p.symbol);
+            char *direct =
+                text_format(R"(\bmov(?:l|slq)\s+%s\(%%rip\))", p.symbol);
             char *addr =
                 text_format(R"(\bleaq\s+%s\(%%rip\),\s*%%(\w+))", p.symbol);
             memory_read = found(direct, body, length, 0, &m);
@@ -269,7 +270,9 @@ char *check_constant_control(const char *text, bool arm, int level)
                                w.group_end[1] - w.group_begin[1]);
                         word[w.group_end[1] - w.group_begin[1]] = 0;
                         unsigned long v = strtoul(word, nullptr, 16);
-                        if ((v & 0xfffffc00UL) == 0x88dffc00UL &&
+                        /* (ldar, and ldr: what a relaxed load needs) */
+                        const unsigned long load = v & 0xfffffc00UL;
+                        if ((load == 0x88dffc00UL || load == 0xb9400000UL) &&
                             static_cast<int>((v >> 5) & 31) == reg)
                             memory_read = true;
                     }
@@ -606,6 +609,8 @@ void decode(Decoder *d, const char *text)
                     access_note(d, false, address_of(d, src), {});
                     access_note(d, true, address_of(d, dst), value_of(d, src));
                 }
+                if (!strcmp(op, "movslq"))
+                    access_note(d, false, address_of(d, src), {});
                 if (!strcmp(op, "xchgl") || !strcmp(op, "xaddl")) {
                     access_note(d, true, address_of(d, dst), value_of(d, src));
                     if (!strcmp(op, "xaddl"))
@@ -638,9 +643,11 @@ void decode(Decoder *d, const char *text)
                 unsigned long opcode = word & 0xfffffc00UL;
                 std::array<char, 8> base = {};
                 snprintf(base.data(), base.size(), "x%lu", (word >> 5) & 31);
-                if (opcode == 0x88dffc00UL || opcode == 0x885ffc00UL)
+                /* (ldar, ldaxr, ldr; stlr, stlxr, str) */
+                if (opcode == 0x88dffc00UL || opcode == 0x885ffc00UL ||
+                    opcode == 0xb9400000UL)
                     access_note(d, false, d->get(base.data()), {});
-                else if (opcode == 0x889ffc00UL ||
+                else if (opcode == 0x889ffc00UL || opcode == 0xb9000000UL ||
                          (word & 0xffe0fc00UL) == 0x8800fc00UL)
                     access_note(d, true, d->get(base.data()), {});
                 free(line);
@@ -782,7 +789,7 @@ char *judge_contract(void *, const Instance &instance)
         return nullptr;
     }
     if (!strcmp(kind, "switch-bitsets")) {
-        int level = atoi(variant + 1);
+        const int level = atoi(variant + 1);
         char *source = text_format("%s/src/test/vcc/switch_bitsets.c", c->root);
         char *assembly = assemble(c, target, level, source, &why);
         if (!assembly)

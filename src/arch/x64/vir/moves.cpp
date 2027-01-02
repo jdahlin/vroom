@@ -376,8 +376,8 @@ constant_vector_fold(X64VirContext *context, uint32_t b, uint32_t v,
     if (entry >= x64->vector_pool.size())
         return false;
     snprintf(context->vector_address, sizeof context->vector_address,
-             ".LCPV%u_%u(%%rip)", context->context->walk_state->function_symbol,
-             entry);
+             ".LCPV%u_%u(%%rip)",
+             context->context->function_state->function_symbol, entry);
     context->vector_load = v;
     return true;
 }
@@ -402,7 +402,8 @@ bool x64_vir_constant_splat_fold(X64VirContext *context, uint32_t b, uint32_t v)
         return false;
     snprintf(context->vector_address, sizeof context->vector_address,
              ".LCPI%u_%u(%%rip){1to%u}",
-             context->context->walk_state->function_symbol, entry, 64 / lane);
+             context->context->function_state->function_symbol, entry,
+             64 / lane);
     context->vector_load = v;
     return true;
 }
@@ -572,7 +573,7 @@ bool x64_vir_sign_lower(X64VirContext *context, const vir::Insn *i, int d,
         return false;
     std::array<char, 48> memory = {};
     snprintf(memory.data(), memory.size(), ".LCPV%u_%u(%%rip)",
-             context->context->walk_state->function_symbol, place);
+             context->context->function_state->function_symbol, place);
     x64_vir_simd_memory_emit(context, name, d, a, memory.data());
     return true;
 }
@@ -615,7 +616,7 @@ void x64_vir_constant_splat_lower(X64VirContext *context, const vir::Insn *i,
                place < x64->vector_pool.size()) {
         snprintf(text.data(), sizeof text,
                  "\tmovups\t.LCPV%u_%u(%%rip), %%xmm%d\n",
-                 context->context->walk_state->function_symbol, place, at);
+                 context->context->function_state->function_symbol, place, at);
     } else {
         auto bits = static_cast<int64_t>(pattern);
         /* (no pool in a Windows frame, or a full one: a general register) */
@@ -639,7 +640,7 @@ void x64_vir_constant_splat_lower(X64VirContext *context, const vir::Insn *i,
                          x64_register_names_64[scratch], at, at, at);
         } else {
             const uint32_t function =
-                context->context->walk_state->function_symbol;
+                context->context->function_state->function_symbol;
             const uint32_t entry = codegen::x64_float_pool_index(x64, bits);
             if (bytes > 16)
                 snprintf(text.data(), sizeof text,
@@ -874,7 +875,7 @@ void x64_vir_constant_vector_lower(X64VirContext *context, uint32_t b,
         snprintf(place.data(), place.size(), "1b");
     } else {
         snprintf(place.data(), place.size(), ".LCPV%u_%u",
-                 context->context->walk_state->function_symbol, k);
+                 context->context->function_state->function_symbol, k);
     }
     const char *load = "movups", *bank = "xmm";
     if (constant.bytes == 32)
@@ -1166,7 +1167,7 @@ uint32_t x64_vir_block_label(X64VirContext *context, uint32_t t)
         vir::block_dominates(context->function, context->save_point, t))
         return context->label[t];
     if (!context->copy_labels[t])
-        context->copy_labels[t] = virbuild_walk_label_new(context->context);
+        context->copy_labels[t] = function_label_new(context->context);
     return context->copy_labels[t];
 }
 
@@ -1179,7 +1180,7 @@ uint32_t x64_vir_edge_target(X64VirContext *context, uint32_t b, uint32_t k,
     if (g == vir::BLOCK_NONE || !context->allocation->edge[g].count)
         return x64_vir_block_label(context, context->chase[target]);
     if (!context->edge_labels[g])
-        context->edge_labels[g] = virbuild_walk_label_new(context->context);
+        context->edge_labels[g] = function_label_new(context->context);
     return context->edge_labels[g];
 }
 

@@ -1,6 +1,6 @@
 /*
  * eh-table.cpp: the type and action tables of a function's LSDA (.gcc_except_table), shared by the
- * direct emitters and VIR's lowerings (doc/PLAN-vir-eh.md E3).  A call site's action says which catch
+ * VIR's lowerings (doc/PLAN-vir-eh.md E3).  A call site's action says which catch
  * types its landing pad can handle: the chain of the handlers of the try blocks around the call,
  * innermost first, ending at the first catch (...), and a final filter 0 record when a cleanup runs on
  * the way and no catch (...) ends the chain.  [except.handle].
@@ -80,43 +80,6 @@ static int32_t codegen_eh_exception_spec_add(CodegenContext *e,
             return -static_cast<int32_t>(o + 1);
         }
     return -static_cast<int32_t>(start + 1);
-}
-
-void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c, uint32_t symbol)
-{
-    uint32_t n = 0;
-    const uint32_t *h = codegen_catch_scope(c, symbol, &n);
-
-    if (k->closed)
-        return;
-    if (!h) {
-        k->cleanup = true;
-        return;
-    }
-    for (uint32_t i = 0; i < n && !k->closed; i++) {
-        uint32_t t = h[2 * i];
-
-        if (t & AST_CATCH_FILTER) {
-            /* a filter: its types, the chain's last entry (the function's outermost scope) */
-            const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
-            for (uint32_t j = 0; j < list[0]; j++)
-                k->filter.push_back(codegen_symbol_canonical(c, list[1 + j]));
-            k->types.push_back(CODEGEN_EH_FILTER);
-            return; /* (not closed: a cleanup inside it still runs for a type it allows) */
-        }
-        if (t)
-            t = codegen_symbol_canonical(c, t);
-        bool reached = true;
-        for (uint32_t type : k->types)
-            if (t && type == t)
-                reached =
-                    false; /* (an inner handler of the type comes first) */
-        if (!reached)
-            continue;
-        k->types.push_back(t);
-        if (!t)
-            k->closed = true;
-    }
 }
 
 /* the record of (ar_filter, the record at next - 1, 0: none), made if there is none: 1 + its offset */

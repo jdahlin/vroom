@@ -189,7 +189,7 @@ void BackEnd::returns_int32(Symbol function)
             &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Int)));
 }
 
-BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
+codegen::gen::VectorRegisters BackEnd::vector_registers(Symbol function)
 {
     uint32_t s = function.reference();
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),
@@ -200,39 +200,6 @@ BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
             .is_arm64 = target() != vir::Target::X8664linux &&
                         !vir::target_is_wasm(target()) &&
                         !cc::ast_builder_options(&unit)->general_regs_only};
-}
-
-uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
-{
-    ConstantWords made{.count = count};
-    std::copy_n(words, count, made.words.begin());
-    for (const ConstantWords &v : constant_vectors)
-        if (v.count == count && v.words == made.words)
-            return v.symbol;
-    cc::AstQualifiedType type = cc::ast_builder_type_array(
-        &unit,
-        cc::ast_builder_type_qualified(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedInt),
-            cc::AstQualifierConst),
-        count, true);
-    OwnedBuffer name;
-    print(name.get(), ".L__vector.", constant_vectors.size() + 1);
-    made.symbol = cc::ast_builder_symbol(&unit, cc::AstSymbolKind::Variable,
-                                         name.data(), name.size(), type,
-                                         cc::AstStorageClass::Static, 0, 0);
-    std::array<uint8_t, sizeof made.words> bytes{};
-    for (uint32_t i = 0; i < count * 4; i++)
-        bytes[i] = static_cast<uint8_t>(words[i / 4] >> (8 * (i % 4)));
-    cc::ast_builder_toplevel(&unit, made.symbol);
-    cc::ast_builder_symbol_align(&unit, made.symbol, 64);
-    cc::ast_builder_symbol_raw_data(&unit, made.symbol, bytes.data(),
-                                    count * 4);
-    cc::ast_builder_symbol_flags_add(&unit, made.symbol,
-                                     cc::AstSymbolFlagDefined |
-                                         cc::AstSymbolFlagUsed |
-                                         cc::AstSymbolFlagAddressTaken);
-    constant_vectors.append(made);
-    return made.symbol;
 }
 
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
@@ -394,12 +361,11 @@ uint32_t BackEnd::assembly(const AssemblyText &text,
     OwnedArray<cc::AstBuilderAsmText> clobber_texts;
     for (CheckedSpan<const char> clobber : clobbers)
         clobber_texts.append(assembly_text(clobber));
-    uint32_t node = cc::ast_builder_asm(
+    return cc::ast_builder_asm(
         &unit, assembly_text(text.text), text.volatile_, text.inline_,
         text.extended, operand_texts.data(), text.outputs, operand_texts.size(),
         clobber_texts.data(), clobber_texts.size(), labels.data(),
         labels.size());
-    return cc::ast_builder_ast(&unit)->nodes[node].a;
 }
 
 void BackEnd::file_assembly(CheckedSpan<const char> text)
@@ -522,67 +488,46 @@ BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
     }
 }
 
-/* (a half's lane is told by its size alone) */
-static cc::AstQualifiedType instruction_type(cc::Unit &unit,
-                                             BackEnd::InstructionType type)
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::meaning(const ::codegen::X86BuiltinCall &call, Symbol function)
 {
-    if (!type.lane)
-        return cc::ast_builder_type_basic(cc::AstTypeKind::Void);
-    cc::AstQualifiedType lane = object_type(unit, *type.lane);
-    if (type.half)
-        lane = cc::ast_builder_type_basic(cc::AstTypeKind::Float16);
-    if (!type.lanes)
-        return lane;
-    return cc::ast_builder_type_vector(&unit, lane, type.lanes);
-}
-
-static Optional<BackEnd::Stencil> recorded(cc::Unit &unit, uint32_t record,
-                                           Symbol function)
-{
-    BackEnd::Stencil made{.record = record};
-    if (!record ||
-        !::codegen::x64_stencil_operands(&unit, record, &made.in_block))
+    if (!call.is_known())
         return none_value;
-    made.op = ::codegen::x64_operator_of(&unit, record, function.reference());
-    return made;
+    return codegen::gen::x86_builtin_meaning(
+        call, cc::ast_builder_x86_features(&unit, function.reference()));
 }
 
-static OwnedArray<cc::AstBuilderOperand>
-builtin_operands(cc::Unit &unit,
-                 const OwnedArray<BackEnd::InstructionOperand> &operands)
+static ::codegen::X86Shape shape_of(const codegen::gen::BuiltinCall::Shape &of)
 {
-    OwnedArray<cc::AstBuilderOperand> made;
-    for (const BackEnd::InstructionOperand &operand : operands)
-        made.append({.type = instruction_type(unit, operand.type),
-                     .constant = operand.constant.has_value(),
-                     .value = operand.constant.value_or(0)});
-    return made;
+    return {.bytes = static_cast<uint32_t>(of.size),
+            .is_vector = of.is_vector()};
 }
 
-Optional<BackEnd::Stencil>
-BackEnd::stencil(const char *name, InstructionType result,
-                 const OwnedArray<InstructionOperand> &operands,
-                 Symbol function)
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::x86_builtin(const char *name, codegen::gen::BuiltinCall &call,
+                     Symbol function)
 {
-    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
-    return recorded(
-        unit,
-        cc::ast_builder_x86_operands_call(&unit, name, strlen(name),
-                                          instruction_type(unit, result),
-                                          made.data(), made.size()),
-        function);
+    OwnedArray<::codegen::X86BuiltinCall::Argument> given;
+    for (uint32_t i = 0; i < call.count(); i++) {
+        auto constant = call.constant(i);
+        given.append({.shape = shape_of(call.shape(i)),
+                      .is_constant = constant.has_value(),
+                      .value = constant.value_or(0)});
+    }
+    return meaning(cc::ast_builder_x86_call(&unit, name, strlen(name),
+                                            shape_of(call.result()),
+                                            given.data(), given.size()),
+                   function);
 }
 
-Optional<BackEnd::Stencil>
-BackEnd::generic_stencil(const char *name,
-                         const OwnedArray<InstructionOperand> &operands,
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::x86_elementwise(const char *name, ::codegen::X86Shape shape,
+                         uint32_t lane_bytes, bool integers, uint32_t count,
                          Symbol function)
 {
-    OwnedArray<cc::AstBuilderOperand> made = builtin_operands(unit, operands);
-    return recorded(unit,
-                    cc::ast_builder_x86_generic_operands(
-                        &unit, name, made.data(), made.size()),
-                    function);
+    return meaning(cc::ast_builder_x86_generic_call(
+                       &unit, name, shape, lane_bytes, integers, count),
+                   function);
 }
 
 void BackEnd::variant_pcs(Symbol symbol)
@@ -628,6 +573,13 @@ void BackEnd::visibility(Symbol symbol, const char *name)
 void BackEnd::section(Symbol symbol, const char *name, size_t length)
 {
     cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
+}
+
+void BackEnd::call_diagnosed(Symbol function, bool is_warning,
+                             std::string_view message)
+{
+    cc::ast_builder_symbol_call_diagnosed(&unit, function.reference(),
+                                          is_warning, message);
 }
 
 void BackEnd::wasm_names(Symbol function, std::string_view import_module,
@@ -779,10 +731,11 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
                                          cc::AstSymbolFlagNoinline);
 }
 
-bool BackEnd::asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
-                                    codegen::gen::Value address, bool names_r12)
+codegen::gen::AssemblyCode
+BackEnd::assembly_code(codegen::gen::FunctionBuilder &b,
+                       bool has_vector_registers)
 {
-    return b.asm_address_is_direct(&unit, address, names_r12);
+    return {b, &unit, target(), has_vector_registers};
 }
 
 void BackEnd::thread_model(Symbol object, ThreadModel model)

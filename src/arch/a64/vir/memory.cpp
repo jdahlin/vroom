@@ -265,7 +265,7 @@ void a64_vir_memory_block_lower(A64VirContext *context, const vir::Insn *in)
         return;
     }
     if (in->op == vir::Op::Memset &&
-        !a64_vir_value_is_zero(context->function, in->b))
+        !a64_vir_value_is_constant(context->function, in->b))
         a64_vir_fail(context,
                      virbuild_failure(VirbuildFailureMemsetNonzeroByte));
     {
@@ -279,13 +279,28 @@ void a64_vir_memory_block_lower(A64VirContext *context, const vir::Insn *in)
             a64_vir_fail(
                 context,
                 virbuild_failure(VirbuildFailureMemcpyAddressWithoutRegister));
+        /* (the byte in all eight of a register) */
+        int filled = Zr;
+        if (in->op == vir::Op::Memset) {
+            const auto byte = static_cast<uint8_t>(
+                a64_vir_constant_bits(&context->function->insns[in->b]));
+            if (byte) {
+                filled = RX16;
+                a64_record_emit_move_immediate(
+                    e, 1, RX16,
+                    static_cast<int64_t>(byte * 0x0101010101010101ull));
+            }
+        }
         /* 32 bytes at a time through v30 (which a copy of as many clobbers) and v31 */
         const cc::Options *options = e->unit->options;
         uint64_t o = 0;
         if (!options->general_regs_only && !options->strict_align &&
             n >= (in->op == vir::Op::Memcpy ? 16u : 64u)) {
-            if (in->op == vir::Op::Memset)
+            if (in->op == vir::Op::Memset && filled == Zr)
                 a64_record_emit_word(e, 0x6f00e400u | 31); /* movi v31.2d, #0 */
+            else if (in->op == vir::Op::Memset)
+                a64_record_emit_word(e, 0x4e080c00u | 16 << 5 |
+                                            31); /* dup v31.2d, x16 */
             while (n - o >= 16) {
                 const uint64_t count = std::min<uint64_t>((n - o) / 16, 2);
                 for (uint64_t q = 0; q < count && in->op == vir::Op::Memcpy;
@@ -322,8 +337,8 @@ void a64_vir_memory_block_lower(A64VirContext *context, const vir::Insn *in)
                 a64_record_emit_memory(e, A64OpSt, a64_size_log2(k), 0, RX16, d,
                                        doff + static_cast<int64_t>(o));
             } else {
-                a64_record_emit_memory(e, A64OpSt, a64_size_log2(k), 0, Zr, d,
-                                       doff + static_cast<int64_t>(o));
+                a64_record_emit_memory(e, A64OpSt, a64_size_log2(k), 0, filled,
+                                       d, doff + static_cast<int64_t>(o));
             }
             o += k;
         }

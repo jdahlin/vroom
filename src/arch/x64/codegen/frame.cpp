@@ -17,9 +17,9 @@ namespace codegen
 bool x64_framefree_candidate(CodegenContext *e)
 {
     return e->unit->options->omit_frame_pointer && !e->x64_context->interrupt &&
-           !e->walk_state->frame_offset &&
-           e->walk_state->frame_alignment <= 16 &&
-           !e->walk_state->stack_pointer_needed && !e->has_calls;
+           !e->function_state->frame_offset &&
+           e->function_state->frame_alignment <= 16 &&
+           !e->function_state->stack_pointer_needed && !e->has_calls;
 }
 
 bool x64_framefree_record(CodegenContext *e, const Record *i)
@@ -46,7 +46,8 @@ bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame)
 
     if (frame < 0 || frame > red_zone_bytes || e->unit->options->no_red_zone ||
         x->winframe || x->interrupt || x->stack_pointer_frame ||
-        x->frame_free || e->has_calls || e->walk_state->frame_alignment > 16)
+        x->frame_free || e->has_calls ||
+        e->function_state->frame_alignment > 16)
         return false;
     for (uint32_t k = 0; k < x->record_count; k++) {
         RecordEffects f = x64_record_effects(e, &x->records[k]);

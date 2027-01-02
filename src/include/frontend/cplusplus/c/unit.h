@@ -6,14 +6,23 @@
  * questions the C front end answers about its nodes.  The parser's own state is
  * frontend/cplusplus/c/internal.cppm, which only the C front end includes.
  */
+#include <array>
 #include <setjmp.h>
+#include <stdint.h>
+#include <string_view>
 #include "frontend/ast.h"
 #include "frontend/cplusplus/c/builtin-ids.h"
 #include "frontend/cplusplus/c/cc.h"
 namespace codegen::gen
 {
 class PrebuiltFunctions;
+struct NamedBlocks;
 } // namespace codegen::gen
+namespace vir
+{
+struct Function;
+enum class Target : uint32_t;
+} // namespace vir
 
 namespace cc
 {
@@ -45,6 +54,14 @@ struct FrameSite {
 };
 /* the AST is its base, so first: the per-node tables stay in reach of a scaled
    load and of ldp */
+/* why a function of C's was not made */
+struct FunctionProblem {
+    uint32_t location = 0;
+    /* an error of the program's, and the text is all of it; else the text names what vcc has no code for */
+    bool is_error = false;
+    std::array<char, 256> text{};
+};
+
 struct Unit : Ast {
     uint32_t
         eh_resume_sym{}; /* C++ with exceptions: _Unwind_Resume, what a landing pad ends with (0: none yet) */
@@ -56,13 +73,19 @@ struct Unit : Ast {
     /* functions a front end built as VIR: the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions{};
+    /* C's lowering: makes the function of a symbol with a body, or says what of it has no code.  Called by the
+       threads that generate code */
+    bool (*build_function)(Unit *unit, uint32_t symbol, vir::Target target,
+                           vir::Function *built,
+                           codegen::gen::NamedBlocks *named,
+                           FunctionProblem *problem){};
     /* the AST was made by another front end (ast_builder_open): it has no source
        locations and no typedef names */
     bool from_ast_builder{};
     /* prebuilt_functions has every function of C's that is compiled (codegen_functions_save) */
     bool has_all_functions{};
     /* a link's: a byte per symbol, whether the image being linked defines it (codegen_symbol_is_in_image) */
-    common::vector<uint8_t> in_image{};
+    common::vector<uint8_t> in_image;
     /* ... and nothing else has: the unit was read from an object of -flto */
     bool has_no_bodies{};
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
@@ -79,7 +102,7 @@ struct Unit : Ast {
     /* per symbol, while code is generated; null without the option */
     FrameSize *frame_sizes{};
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a
-       TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
+       TU with one has no type-based aliasing (c/lower/) */
     uint32_t may_alias_count{};
     /* a pragma was seen after which code reads the floating-point environment
        (pragma_reads_environment) */
@@ -130,6 +153,8 @@ enum class LibraryKind : uint8_t {
 };
 LibraryKind builtin_library_kind(int64_t i);
 int64_t builtin_unchecked(int64_t i);
+/* the builtin of the library's function `name` of `length` characters, -1: it has none */
+int64_t builtin_of_function(const char *name, size_t length);
 int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
                                  uint64_t osz, bool len_const, uint64_t len);
 const char *builtin_name_get(int64_t i);

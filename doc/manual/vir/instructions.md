@@ -56,6 +56,7 @@ This list has every instruction that you can see in a printed function, in alpha
 | [`ibr`](instructions/terminators.md#ibr) | Go to the address of a block |
 | [`icmp`](instructions/comparison.md#icmp) | Compare integers or pointers |
 | [`invoke`](instructions/exceptions.md#invoke) | Call a function that may throw |
+| [`isconst`](instructions/comparison.md#isconst) | Ask if a value is a constant |
 | [`landingpad`](instructions/exceptions.md#landingpad) | Receive an exception |
 | [`load`](instructions/memory.md#load) | Read memory |
 | [`longjmp`](instructions/system.md#longjmp) | Go back to a `setjmp` |
@@ -66,6 +67,7 @@ This list has every instruction that you can see in a printed function, in alpha
 | [`neg`](instructions/integer.md#neg) | Integer negation |
 | [`nop`](instructions/system.md#nop) | Nothing |
 | [`not`](instructions/bits.md#not) | Flip every bit |
+| [`objsize`](instructions/memory.md#objsize) | The bytes left in an object |
 | [`or`](instructions/bits.md#and-or-and-xor) | Bitwise or |
 | [`p2i`](instructions/conversions.md#p2i) | Pointer to integer |
 | [`param`](instructions/calls.md#param) | An argument of the function |

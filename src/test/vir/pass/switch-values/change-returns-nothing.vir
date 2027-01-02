@@ -1,0 +1,37 @@
+; PASSES: canon,switch-values,canon
+; cases that return, of a function without a value: the return made for them has a list of none
+vir 1
+target x86_64-linux
+extern @g
+sig %s = (int) -> none
+sig %v = () -> none
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  switch v1, b2 [0: b1, 1: b1, 2: b1]
+b1:
+  ret
+b2:
+  call @g %v ()
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+sig %s0 = (int) -> none
+sig %s1 = () -> none
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  v2:i32 = icmp.ule v1, 2
+  brif v2, b2, b1
+b1:
+  call @g %s1 ()
+  ret
+b2:
+  ret
+}

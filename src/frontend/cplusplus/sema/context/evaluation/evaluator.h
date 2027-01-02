@@ -194,6 +194,13 @@ class Evaluator
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
     EvaluationResult evaluate(Expression prvalue);
+    /* [impl.clang]: from now on a __builtin_constant_p whose operand has no
+       value yet, and no effect, has none either: the code asks again where it
+       is inlined */
+    void leave_questions()
+    {
+        leaves_questions = true;
+    }
     void mark_long_chain(Expression e);
     /* ... of a condition evaluated at run time: [meta.const.eval]: not
        manifestly constant-evaluated */
@@ -398,6 +405,7 @@ class Evaluator
                                  ConstantValue converted);
     Evaluated binary(Expression e);
     Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
+    bool asked_when_inlined(Expression operand) const;
     Evaluated probe(Expression e);
     Evaluated address_as_number(Expression e, Evaluated operand);
     /* ... whether it takes `probed`, of `type`, for a constant */
@@ -789,6 +797,7 @@ class Evaluator
     Context &context;
     ConstantMemory &memory;
     EvaluationPurpose purpose;
+    bool leaves_questions = false;
     /* inside a variable's initializer, where a failed read may depend on
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;

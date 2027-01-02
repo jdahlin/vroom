@@ -1,5 +1,5 @@
 /* arm64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
-   builder fixed every register operand (codegen/vir/lower-asm.cpp, the
+   builder fixed every register operand (codegen/vir/assembly-code.cpp, the
    descriptors in builder.cppm); the allocator put the values there. */
 module;
 
@@ -245,7 +245,7 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
     common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     /* asm goto with outputs: the template's labels are trampolines in the
-       text that store the outputs (lower-asm.cpp), as the fallthrough does */
+       text that store the outputs (assembly-code.cpp), as the fallthrough does */
     uint32_t *trampolines = labels;
     /* fp clobbered: x29 pushed around the text, so that a frame record stays
        valid (the text's operands are in registers, none addressed from sp) */
@@ -269,7 +269,8 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < nstand; k++)
         a64_vir_stand_in_move(rb, true, stand_ins[k]);
     const size_t written = rb->n;
-    a64_asm_template_append(e, rb, a, e->current_location, op, trampolines);
+    a64_asm_template_append(e, rb, a, codegen::instruction_location(e, *f, in),
+                            op, trampolines);
     if (target_is_darwin(e->compile_context))
         codegen_apple_assembly_translate(rb, written);
     if (!leaves)

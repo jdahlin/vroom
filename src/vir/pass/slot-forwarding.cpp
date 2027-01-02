@@ -1,7 +1,6 @@
 /*
  * slot-forwarding (doc/PLAN-vir-passes.md P5): a load of a frame slot's bytes that the last store
- * to them wrote is that store's value.  On vir/alias.cpp's rules, at every level: it replaces the
- * builder's store table, which answered such loads while the walker emitted them.
+ * to them wrote is that store's value.  On vir/alias.cpp's rules, at every level.
  *
  * One forward sweep over the blocks in canon's order with a table of the stores still known:
  * (slot range, value).  A block with a single predecessor that comes before it starts with that
@@ -36,7 +35,7 @@
  *
  * The slot's own stores stay when its address escapes (to the call that makes the vector larger).
  *
- * A p2i whose value is only call arguments is its pointer too: the walker's call words are i64,
+ * A p2i whose value is only call arguments is its pointer too: a call's words may be i64,
  * and promotion reads a stored pointer back as one.
  *
  * The loads that became values are renamed in every operand, then vir::function_compact.
@@ -293,13 +292,21 @@ void copies_replace(vir::Function *f, uint32_t copy_count)
                     align = std::min<uint32_t>(
                         align, static_cast<uint32_t>(
                                    std::countr_zero(copy.offset[k])));
+                const uint32_t value = ed.resolve(resolve(copy.value[k]));
+                const vir::Type type = f->insns[value].type;
+                /* (a vector's width is its lanes') */
+                const uint32_t width_log2 =
+                    vir::type_is_vector(type)
+                        ? static_cast<uint32_t>(
+                              std::countr_zero(vir::type_lane_size(type)))
+                        : copy.width_log2[k];
                 ed.insert(vir::Insn{.op = vir::Op::Store,
                                     .type = vir::Type::Void,
-                                    .flags = static_cast<uint16_t>(
-                                        copy.width_log2[k] | align << 4),
+                                    .flags = static_cast<uint16_t>(width_log2 |
+                                                                   align << 4),
                                     .a = vir::address_past(ed, ed.resolve(in.a),
                                                            copy.offset[k], i),
-                                    .b = ed.resolve(resolve(copy.value[k]))},
+                                    .b = value},
                           i);
             }
         }

@@ -456,8 +456,8 @@ static bool operands_all_constant(const State *state, const vir::Insn &in)
         (info.effects &
          ~(vir::VirEffectP | vir::VirEffectF | vir::VirEffectUf)))
         return false;
-    /* (addresses: left to the linker, as the walker leaves them; but a slot's address plus a
-       constant is a frame offset, $s+k, which the walker makes too and the lowerings read as
+    /* (addresses: left to the linker, as the front ends leave them; but a slot's address plus a
+       constant is a frame offset, $s+k, which the front ends make too and the lowerings read as
        one operand: C++'s member of a local object at -O0, ptradd $1, 8) */
     bool frame = in.op == vir::Op::Ptradd && state->is_constant(in.a) &&
                  state->f->insns[in.a].op == vir::Op::Slotaddr;
@@ -500,7 +500,7 @@ Step insn_number(State *state, uint32_t q)
                 return Step::Next;
             }
         }
-        /* trunc to i32 of 32-bit extensions of an i32: that i32 (the walker's int read back
+        /* trunc to i32 of 32-bit extensions of an i32: that i32 (an int read back
            through long, eval_A's (double)(... + 1)), its extensions left for dead_remove */
         if (f->insns[q].op == vir::Op::Trunc &&
             f->insns[q].type == vir::Type::I32) {
@@ -532,7 +532,7 @@ Step insn_number(State *state, uint32_t q)
                 return Step::Next;
             }
             /* ... of an i64: the trunc of that i64, whose low half is the same (a call's int
-               result, ext.4s by the walker, then truncated for the return) */
+               result, ext.4s, then truncated for the return) */
             if (uint32_t a = state->resolve(f->insns[q].a);
                 x != a && f->insns[x].type == vir::Type::I64) {
                 use_count_decrement(state, a);
@@ -569,7 +569,7 @@ Step insn_number(State *state, uint32_t q)
                 return Step::Again;
             }
         }
-        /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */
+        /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (a sum after a product folded to 0) */
         if ((f->insns[q].op == vir::Op::Add || f->insns[q].op == vir::Op::Sub ||
              f->insns[q].op == vir::Op::Or) &&
             (f->insns[q].type == vir::Type::I32 ||
@@ -612,7 +612,7 @@ Step insn_number(State *state, uint32_t q)
             }
         }
         /* an extension with sign from N bytes of a value already so from N or fewer: that
-           value (a char loaded as load.1s, then ext.1s by the walker) */
+           value (a char loaded as load.1s, then ext.1s) */
         if (f->insns[q].op == vir::Op::Ext &&
             (f->insns[q].flags & vir::VirInsnFlagMs)) {
             uint32_t x = state->resolve(f->insns[q].a);
@@ -654,7 +654,7 @@ Step insn_number(State *state, uint32_t q)
                     break;
                 x = next;
             }
-            /* (an i64 too: a call's char result, ext.1s by the walker before its byte store) */
+            /* (an i64 too: a call's char result, ext.1s before its byte store) */
             if (x != v && (f->insns[x].type == vir::Type::I32 ||
                            f->insns[x].type == vir::Type::I64)) {
                 use_count_decrement(state, v);

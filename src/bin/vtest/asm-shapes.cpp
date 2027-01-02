@@ -354,7 +354,7 @@ bool Generator::fix(const Statement &s, Operand *o)
 void Generator::asm_operands(Statement *s)
 {
     /* registers one statement may ask for.  clang and gcc take 13 or more on x86-64; vcc gives
-       operands 11 (codegen/vir/lower-asm.cpp, asm_register_take), an operand in memory one for its
+       operands 11 (codegen/vir/assembly-code.cpp), an operand in memory one for its
        address, and a register output of asm goto two */
     int room = 11;
     if (!x64())

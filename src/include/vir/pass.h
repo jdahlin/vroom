@@ -18,6 +18,8 @@
 #ifndef VCC_VIR_PASS_H
 #define VCC_VIR_PASS_H
 
+#include <optional>
+
 #include "vir/vir.h"
 
 namespace vir
@@ -133,6 +135,10 @@ struct SimplifyHost {
     bool (*returns_twice)(const void *host, const vir::Insn *callee);
     /* the bytes of the scalar global symbol reference names; 0 if unknown (nullptr: no host) */
     uint64_t (*symbol_size)(const void *host, uint32_t reference);
+    /* the bytes of the object that symbol reference names, in every program this unit is linked
+       into (least: no fewer): false where they are not known (nullptr: no host) */
+    bool (*object_size)(const void *host, uint32_t reference, bool least,
+                        uint64_t *size);
     /* the symbol is a variable defined here, not weak, not an alias: no other symbol names its
        bytes (nullptr: no host) */
     bool (*symbol_owns_storage)(const void *host, uint32_t reference);
@@ -155,6 +161,9 @@ struct SimplifyHost {
        one of them; `new_call`, one whose signature the pass writes: Windows x64) */
     uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function,
                                bool new_call);
+    /* of a checked function of the C library (__strcpy_chk), the symbol of the one that it calls
+       (strcpy); NO_LIBRARY_SYMBOL: another function */
+    uint32_t (*function_unchecked)(const void *host, uint32_t reference);
 };
 
 /* an operation on lanes, wanted on a register of 32 or 64 bytes */
@@ -191,7 +200,8 @@ struct PassContext {
     bool no_hoist_loop_constants; /* -fno-hoist-loop-constants */
     bool
         no_math_errno; /* -fno-math-errno: sqrt of a negative number is a NaN and no more */
-    bool calls_sqrt; /* -O0: a sqrt that may set errno stays a call */
+    bool no_bit_tests; /* -O0: no switch is a test of a constant's bits */
+    bool calls_sqrt;   /* -O0: a sqrt that may set errno stays a call */
     /* what a pass that makes one access of several may not make */
     bool no_vectors; /* -mgeneral-regs-only, -mno-sse */
     bool
@@ -213,6 +223,9 @@ struct PassContext {
     /* its bytes when it is a scalar variable, else 0; NULL: not known */
     uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
+    /* the function that a call of the symbol runs, as it was saved for the inliner; nullptr: not known, or another
+       may be linked in its place.  NULL: no symbol's is */
+    const vir::Function *(*called_body)(const void *data, uint32_t ref);
     bool minimum_size; /* -Oz: the shorter code, not the faster */
     bool for_size;     /* -Os, -Oz: no copy of code that only saves time */
     bool
@@ -309,6 +322,9 @@ bool pure_where_defined(const vir::Function *f, const vir::Insn &in);
  * (z = s = w: nothing known; other types: 64).  It builds the CFG; false if that fails. */
 bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
+/* the number that the i32 or i64 value v always is, by its operands' known bits (proven-value.cpp) */
+std::optional<uint64_t> value_proven(vir::Function *f, uint32_t v);
+
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
 /* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */
@@ -366,6 +382,8 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a variable whose address only seldom made calls have is a copy of its own between them (slots-around-calls.cpp) */
+bool slots_around_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that keeps a flag of two numbers is a loop for each (loop-states.cpp) */
 bool loop_states_run(vir::Function *f, vir::PassContext *ctx);
 /* loops nested in one header get one each (separate-loops.cpp) */
@@ -387,6 +405,12 @@ bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* bytes side by side joined with others by and, or or xor are done at once (wide-logic.cpp) */
 bool wide_logic_run(vir::Function *f, vir::PassContext *ctx);
+/* isconst and objsize, whose answer no pass found (constant-questions.cpp) */
+bool constant_questions_run(vir::Function *f, vir::PassContext *ctx);
+/* what objsize `question` gives, where the object is known */
+std::optional<uint64_t> object_bytes_known(const vir::Function *f,
+                                           const vir::SimplifyHost *host,
+                                           const vir::Insn &question);
 /* shifts and ors that reverse a value's bytes: bswap (byte-order.cpp) */
 bool byte_order_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */

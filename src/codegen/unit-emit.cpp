@@ -3,9 +3,7 @@
  * worker threads, and putting the chunks together.
  *
  * codegen_unit_emit is called by the front end (frontend/cplusplus/c/translation-unit.cpp) once the AST is complete.  It
- * runs codegen_unit_round_emit up to 8 rounds: a round that finds a function that must be inlined to fold an
- * error() call (need_fold) marks it and the unit is generated again, reusing the functions whose
- * inputs did not change (codegen_keep_make, reuse).  In a round the roots (non-static functions and objects)
+ * runs codegen_unit_round_emit, where the roots (non-static functions and objects)
  * are queued; workers (or vtask_parallel_for slots) take items, generate each into its own ecx
  * (buffers from pools: nothing is allocated per function), and note_ref queues what they reference.
  * At the end chunks are sorted by key so the output never depends on thread timing, and
@@ -70,19 +68,6 @@ void *codegen_memory_reserve(size_t n)
 }
 
 VFORMAT(3, 4)
-void codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
-                               ...)
-{
-    va_list ap;
-
-    VLOCK(e->unit->diagnostic_mutex);
-    va_start(ap, fmt);
-    diag::report_va(pp::diagnostics(e->compile_context->p), loc, "note", fmt,
-                    ap);
-    va_end(ap);
-}
-
-VFORMAT(3, 4)
 void codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     va_list ap;
@@ -106,7 +91,7 @@ VNORETURN void codegen_fatal_report(CodegenContext *e, uint32_t loc,
     va_list ap;
 
     if (e->vir_try &&
-        !e->vir_failure_reason) /* the VIR walker: the function fails, reported here */
+        !e->vir_failure_reason) /* (why it has no code: reported here) */
         e->vir_failure_reason = virbuild_failure(VirbuildFailureEmitterError);
     { /* (the lock is dropped before the longjmp: cleanups do not run on it) */
         VLOCK(e->unit->diagnostic_mutex);
@@ -179,14 +164,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
     e->relocations =
         static_cast<CodegenDataRelocation *>(port::job_region_acquire(
             &r[4], static_cast<size_t>(1) << 26, "emit.rel"));
-    e->label_map = static_cast<CodegenLabel *>(port::job_region_acquire(
-        &r[6],
-        static_cast<size_t>(codegen_label_count(c)) * sizeof(CodegenLabel) +
-            4096,
-        "emit.lm"));
-    e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
-        &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
-        "emit.caselbl"));
     e->label_capacity = label_capacity;
     e->label_reference_counts =
         static_cast<uint32_t *>(port::job_region_acquire(
@@ -194,8 +171,6 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
             "emit.lrefc"));
     e->label_states = static_cast<uint8_t *>(port::job_region_acquire(
         &r[9], static_cast<size_t>(e->label_capacity), "emit.lstate"));
-    e->cases = static_cast<uint32_t *>(port::job_region_acquire(
-        &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
     e->weak_references = static_cast<uint32_t *>(port::job_region_acquire(
         &r[12],
         static_cast<size_t>(codegen_symbol_count(c)) * sizeof(uint32_t) + 4096,
@@ -232,70 +207,24 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     e->eh_lsda.release();
     e->jump_tables.release();
     e->jump_table_labels.release();
-    cc::Unit *c = e->compile_context;
 
-    /* written before read (put, newlabel, the case collection, ...): handed back as is */
+    /* written before read (put, newlabel, ...): handed back as is */
     port::job_region_release(&r[0], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[1], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[2], e->out.n);
     port::job_region_release(&r[3], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[4], VJOB_REGION_SCRATCH);
-    /* per sym / label, found zero */
-    port::job_region_release(&r[6],
-                             static_cast<size_t>(codegen_label_count(c)) *
-                                     sizeof(CodegenLabel) +
-                                 4096);
-    port::job_region_release(&r[7], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[9], VJOB_REGION_SCRATCH);
-    port::job_region_release(&r[11], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[12], VJOB_REGION_SCRATCH);
-    port::job_region_release(
-        &r[13],
-        VJOB_REGION_SCRATCH); /* (copied by codegen_keep_make before this) */
+    port::job_region_release(&r[13], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[14], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[16], VJOB_REGION_SCRATCH);
     port::job_region_pool_give(&codegen_context_pool, r);
-    virbuild_walk_context_free(e);
+    virbuild_ecx_free(e);
+    function_state_free(e);
     codegen::x64_context_free(e);
     codegen_debug_context_free(e);
-}
-
-/* a function the previous round generated, if nothing it asked about has been marked since */
-static bool codegen_round_chunk_reuse(CodegenContext *e, uint32_t s)
-{
-    const CodegenKeep *keep = e->unit->previous_keep;
-    const CodegenKeepEntry *k = nullptr;
-    common::Buffer *b = &e->out;
-    size_t start = 0;
-
-    if (!keep || s >= keep->index_count || !keep->indexes[s])
-        return false;
-    k = &keep->entries[keep->indexes[s] - 1];
-    for (uint32_t j = 0; j < k->log_count; j++)
-        if (k->log[2 * j] == CodegenLogDependency &&
-            e->unit->inline_everywhere[k->log[2 * j + 1]])
-            return false;
-    for (uint32_t j = 0; j < k->log_count; j++) {
-        uint32_t v = k->log[2 * j + 1];
-
-        switch (k->log[2 * j]) {
-        case CodegenLogReference:
-            codegen_reference_claim(e, v);
-            break;
-        case CodegenLogDependency:
-            codegen_log_append(e, CodegenLogDependency, v);
-            break;
-        case CodegenLogWalk:
-            codegen_function_prepass_request(e, v);
-            break;
-        }
-    }
-    b->n = (b->n + 7) & ~static_cast<size_t>(7);
-    start = b->n;
-    memcpy(codegen_item_room_need(e, k->length), k->text, k->length);
-    codegen_chunk_add(e, k->key, start);
-    return true;
 }
 
 static void codegen_work_item_run(CodegenContext *e, uint32_t it)
@@ -309,14 +238,10 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
     }
     bool function =
         SymbolInfo::of(c, it, false).kind == cc::AstSymbolKind::Function;
-    if (function && target_is_x64(c)) {
+    if (function)
         codegen::virbuild_function_compile(e, it);
-    } else if (function) {
-        if (!codegen_round_chunk_reuse(e, it))
-            codegen::virbuild_function_compile(e, it);
-    } else {
+    else
         codegen_data_object_emit(e, it);
-    }
 }
 
 static void codegen_items_run(void *arg)
@@ -386,6 +311,16 @@ struct CodegenSaves {
     common::vector<uint8_t> *in_data = nullptr;
     bool all = false;
 };
+
+/* a function of C's that is inlined at -O0 too */
+static bool has_always_inline(const cc::Unit *c)
+{
+    for (uint32_t s = 1; s < codegen_symbol_count(c); s++)
+        if ((c->syms[s].flags & cc::AstSymbolFlagAlwaysInline) &&
+            c->syms[s].body)
+            return true;
+    return false;
+}
 
 static void codegen_saves_run(void *arg)
 {
@@ -672,68 +607,6 @@ static int codegen_chunks_commit(cc::Unit *c, const cc::Options *o,
     return 0;
 }
 
-/* what the next round may reuse: this round's functions (their chunks and logs, copied) */
-static void codegen_keep_free(CodegenKeep *keep)
-{
-    if (keep->indexes) {
-        port::memory_unmap(keep->indexes, keep->index_count * sizeof(uint32_t));
-        port::memory_unmap(keep->entries,
-                           keep->entry_count * sizeof(CodegenKeepEntry) + 64);
-        port::memory_unmap(keep->bytes, keep->byte_count + 64);
-        port::memory_unmap(keep->logs, keep->log_count * sizeof(uint32_t) + 64);
-    }
-    memset(keep, 0, sizeof(*keep));
-}
-
-static void codegen_keep_make(CodegenKeep *keep, cc::Unit *c,
-                              const CodegenUnit *unit)
-{
-    size_t nb = 0, nl = 0, ob = 0, ol = 0;
-    uint32_t ne = 0;
-
-    memset(keep, 0, sizeof(*keep));
-    for (const auto &chunk : unit->chunks_range()) {
-        const CodegenChunk *ch = &chunk;
-
-        if (ch->key >> 62 || (ch->key & 1))
-            continue; /* strings, objects: generated again */
-        nb += (ch->length + 7) & ~static_cast<size_t>(7);
-        nl += 2 * static_cast<size_t>(ch->log_count);
-        ne++;
-    }
-    keep->index_count = codegen_symbol_count(c);
-    keep->indexes = static_cast<uint32_t *>(
-        codegen_memory_reserve(keep->index_count * sizeof(uint32_t)));
-    keep->entry_count = ne;
-    keep->entries = static_cast<CodegenKeepEntry *>(
-        codegen_memory_reserve(ne * sizeof(CodegenKeepEntry) + 64));
-    keep->byte_count = nb;
-    keep->bytes = static_cast<char *>(codegen_memory_reserve(nb + 64));
-    keep->log_count = nl;
-    keep->logs = static_cast<uint32_t *>(
-        codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
-    ne = 0;
-    for (const auto &chunk : unit->chunks_range()) {
-        const CodegenChunk *ch = &chunk;
-        CodegenKeepEntry *k = nullptr;
-
-        if (ch->key >> 62 || (ch->key & 1))
-            continue;
-        k = &keep->entries[ne++];
-        k->key = ch->key;
-        k->text = keep->bytes + ob;
-        k->length = ch->length;
-        memcpy(keep->bytes + ob, ch->text, ch->length);
-        ob += (ch->length + 7) & ~static_cast<size_t>(7);
-        k->log = keep->logs + ol;
-        k->log_count = ch->log_count;
-        memcpy(keep->logs + ol, ch->log,
-               2 * static_cast<size_t>(ch->log_count) * sizeof(uint32_t));
-        ol += 2 * static_cast<size_t>(ch->log_count);
-        keep->indexes[ch->key >> 1] = ne;
-    }
-}
-
 /* codegen_unit_round_emit's per-TU tables (E.*) and text buffers */
 static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
 
@@ -781,9 +654,7 @@ static void win64_tail(cc::Unit *c, common::Buffer *b,
 }
 
 static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
-                                   bool write_out, uint8_t *mf, bool *again,
-                                   bool last, const CodegenKeep *keep,
-                                   CodegenKeep *next, bool only_reduces = false)
+                                   bool write_out, bool only_reduces = false)
 {
     CodegenUnit unit;
     int nthr = 0;
@@ -799,12 +670,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     *xr[64];
 
     memset(static_cast<void *>(&unit), 0, sizeof(unit));
-    static std::atomic<uint64_t> codegen_round_serial;
-    unit.borrow_serial = std::atomic_fetch_add(&codegen_round_serial, 1) + 1;
     unit.compile_context = c;
     unit.options = o;
-    unit.inline_everywhere = mf;
-    unit.previous_keep = keep;
     unit.claimed = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
         &er[0], codegen_symbol_count(c) + 64, "emit.claimed"));
     unit.owned_head = static_cast<uint32_t *>(
@@ -818,23 +685,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                       ? static_cast<decltype(unit.refptr)>(
                             calloc(codegen_symbol_count(c) + 64, 1))
                       : nullptr; /* (Windows only: the .refptr. stubs) */
-    unit.symbol_flags = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[2], codegen_symbol_count(c) + 64, "emit.sflags"));
-    unit.float_facts = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[14], codegen_symbol_count(c) + 64, "emit.ffacts"));
     unit.strings_done = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
-    unit.node_flags = static_cast<uint8_t *>(
-        port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
-    unit.function_flags =
-        static_cast<uint8_t *>(calloc(codegen_symbol_count(c) + 64, 1));
-    if (!unit.function_flags)
-        common::out_of_memory();
-    unit.label_flags = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[5], codegen_label_count(c) + 64, "emit.lref"));
-    unit.label_cleanup_depth = static_cast<uint16_t *>(port::job_region_acquire(
-        &er[6], static_cast<size_t>(codegen_label_count(c)) * 2 + 64,
-        "emit.lcdepth"));
     unit.queue = static_cast<uint32_t *>(port::job_region_acquire(
         &er[7],
         (static_cast<size_t>(codegen_symbol_count(c)) + c->nstr + 64) *
@@ -851,25 +703,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     port::mutex_init(&unit.chunk_mutex);
     port::mutex_init(&unit.diagnostic_mutex);
     port::mutex_init(&unit.debug_mutex);
-    unit.walked = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
-        &er[9], codegen_symbol_count(c) + 64, "emit.walked"));
-    unit.function_node_counts =
-        static_cast<uint16_t *>(port::job_region_acquire(
-            &er[10], (codegen_symbol_count(c) + 64) * sizeof(uint16_t),
-            "emit.fnsize"));
-    unit.constant_written_values = static_cast<I128 *>(port::job_region_acquire(
-        &er[11], (codegen_symbol_count(c) + 64) * sizeof(I128), "emit.cwval"));
-    unit.local_use_weights = static_cast<uint16_t *>(port::job_region_acquire(
-        &er[15], (codegen_symbol_count(c) + 64) * sizeof(uint16_t),
-        "emit.luse"));
-    unit.local_needs_memory = static_cast<uint8_t *>(port::job_region_acquire(
-        &er[16], codegen_symbol_count(c) + 64, "emit.lnoreg"));
-    unit.function_local_span = static_cast<uint32_t *>(port::job_region_acquire(
-        &er[17], (codegen_symbol_count(c) + 64) * 2 * sizeof(uint32_t),
-        "emit.lspan"));
-    unit.local_owner = static_cast<uint32_t *>(port::job_region_acquire(
-        &er[19], (codegen_symbol_count(c) + 64) * sizeof(uint32_t),
-        "emit.lowner"));
     if (o->debug) {
         unit.debug_frames = static_cast<CodegenDebugFrame **>(
             calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,
@@ -899,28 +732,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     /* arm64 Windows: .xdata too, from the printer's .seh_* */
     if (target_is_winarm64(c))
         unit.object_text = true;
-    /* Lazy walks own only their function's automatic variables. Globals and
-	   static objects can be modified by other functions (including ones not
-	   emitted here); publish conservative immutable facts before workers start.
-	   In particular, never infer a TU-wide constant from one function's writes. */
-    for (uint32_t s = 1; s < codegen_symbol_count(c); s++)
-        if (SymbolInfo::of(c, s, false).kind == cc::AstSymbolKind::Variable &&
-            !codegen_symbol_is_local_variable(c, s)) {
-            unit.symbol_flags[s] =
-                CodegenSymbolWritten | CodegenSymbolArrayEscapes;
-            unit.float_facts[s] = CodegenFloatFactBad;
-        }
-    /* VIR: the functions called once, which its walker inlines whatever their size */
-    unit.once = codegen_function_once_flags(c);
-    if (o->opt >= 1)
+    if (o->opt >= 1) {
+        unit.once = codegen_function_once_flags(c);
         unit.unwritten_statics = codegen_unwritten_statics(c);
-    if (unit.once)
-        codegen_inline_sizes_init(
-            &unit, c,
-            port::job_region_acquire(&er[18],
-                                     (static_cast<size_t>(c->nnode) + 64) *
-                                         sizeof(CodegenCallEdge),
-                                     "emit.calls"));
+    }
     /* roots */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         uint32_t s = c->toplevel[i];
@@ -977,15 +792,16 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
-    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are */
+    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are: with
+       -fno-inline the always_inline ones */
     common::Owned<common::vector<uint8_t>> in_data;
     bool all_saved = false;
-    if (!c->from_ast_builder && o->opt >= 1 && o->optimize.inlining) {
+    if (!c->from_ast_builder && (o->opt >= 1 || has_always_inline(c))) {
         codegen::CodegenSaves saves = {.context = &ctx[0], .in_data = &in_data};
         codegen_slot_run(&unit, codegen_saves_run, &saves);
         all_saved = saves.all;
         c->has_all_functions = all_saved;
-        if (c->prebuilt_functions)
+        if (c->prebuilt_functions && o->opt >= 1)
             c->prebuilt_functions->reduce_note();
         free(unit.once);
         unit.once =
@@ -1022,12 +838,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     if (!only_reduces)
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_drain_slot_run, ctx, 0);
-    if (unit.inline_sizes)
-        port::job_region_release(
-            &er[18],
-            VJOB_REGION_SCRATCH); /* (the calls are written before they are read) */
-    codegen_inline_sizes_free(&unit);
-    free(unit.function_flags);
     free(unit.once);
     unit.once = nullptr;
     free(unit.unwritten_statics);
@@ -1109,7 +919,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.debug_files.release();
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
+        const AstAsmStatement *a = &c->asms[c->tlasm[i]];
 
         const size_t written = hdr.n;
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
@@ -1277,10 +1087,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             iov[k++] = VCC_LITERAL(port::FileChunk, (void *)unit.chunks[i].text,
                                    unit.chunks[i].length);
         iov[k++] = VCC_LITERAL(port::FileChunk, tail.p, tail.n);
-        *again = unit.newly_marked_count != 0 && !last;
-        if (*again && next && !unit.errors)
-            codegen_keep_make(next, c, &unit);
-        if (!unit.errors && write_out && !*again && o->emit == 2) {
+        if (!unit.errors && write_out && o->emit == 2) {
             if (unit.object_text) {
                 /* the text, gathered once, through the assembler */
                 static thread_local common::Buffer all;
@@ -1322,7 +1129,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 /* object: the items replayed into the TU's assembler and ElfObj */
                 unit.errors++;
             }
-        } else if (!unit.errors && write_out && !*again) {
+        } else if (!unit.errors && write_out) {
             static thread_local common::Buffer all, mo;
 
             if (target_is_darwin(c)) {
@@ -1349,8 +1156,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             }
         }
         free(iov);
-        if (unit.vir_statistics && write_out &&
-            !*again) /* (the final round's: objects and text alike) */
+        if (unit.vir_statistics && write_out) /* (objects and text alike) */
             virbuild_statistics_print(&unit);
         port::job_region_release(&er[13], tail.n);
     }
@@ -1393,9 +1199,6 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     return errors;
 }
 
-/*
- * A round that marks functions for inlining (need_fold) is generated again.
- */
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o);
 int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
@@ -1414,41 +1217,15 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 
     double t0 = port::clock_seconds();
     port::Perf v0 = port::performance_now();
-    int err = 0;
-    static port::JobRegionPool mfpool = VJOB_REGION_POOL_INIT(1);
-    port::JobRegion *mfr = port::job_region_pool_take(&mfpool);
-    auto *mf = static_cast<uint8_t *>(
-        port::job_region_acquire(mfr, codegen_symbol_count(c) + 64, "emit.mf"));
-    bool again = false;
-    std::array<CodegenKeep, 2> keep;
 
-    memset(keep.data(), 0, sizeof(keep));
     codegen_frame_sizes_begin(c);
-    for (int round = 0; round < 8; round++) {
-        CodegenKeep *prev = &keep[round & 1], *next = &keep[(round + 1) & 1];
-
-        codegen_keep_free(next);
-        CodegenKeep *selected = nullptr;
-        if (round) {
-            selected = prev;
-        } else {
-            selected = nullptr;
-        }
-        err = codegen_unit_round_emit(c, o, true, mf, &again, round == 7,
-                                      selected, next);
-        if (err || !again)
-            break;
-    }
-    codegen_keep_free(keep.data());
-    codegen_keep_free(&keep[1]);
+    int err = codegen_unit_round_emit(c, o, true);
     err += codegen_frame_sizes_warn(c);
     /* (C's, made here; another front end's are its unit's: codegen_built_unit_close) */
     if (!c->from_ast_builder) {
         gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
         c->prebuilt_functions = nullptr;
     }
-    port::job_region_release(mfr, codegen_symbol_count(c) + 64);
-    port::job_region_pool_give(&mfpool, mfr);
     port::emit_nanoseconds +=
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
     port::phase_add(port::Phase::Emit, v0);
@@ -1463,11 +1240,7 @@ int codegen_unit_reduce(cc::Unit *c)
     if ((c->from_ast_builder && !is_reduced) || o->opt < 1 ||
         !o->optimize.inlining)
         return 0;
-    common::Owned<common::vector<uint8_t>> marked;
-    marked.resize(codegen_symbol_count(c) + 64);
-    bool again = false;
-    return codegen_unit_round_emit(c, o, false, marked.data(), &again, true,
-                                   nullptr, nullptr, true);
+    return codegen_unit_round_emit(c, o, false, true);
 }
 } // namespace codegen
 

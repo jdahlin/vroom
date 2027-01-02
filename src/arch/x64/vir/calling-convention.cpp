@@ -679,7 +679,7 @@ void vir_variadic_save_area_store(X64VirContext *context)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
-    uint32_t skip = virbuild_walk_label_new(e);
+    uint32_t skip = function_label_new(e);
     Record *j = nullptr;
 
     /* (after the named arguments) */
@@ -693,8 +693,7 @@ void vir_variadic_save_area_store(X64VirContext *context)
     x64_lowering_context->float_register_arguments = fp;
     x64_lowering_context->stack_argument_bytes =
         arguments.position().stack - 16;
-    x64_lowering_context->variadic_save_slot =
-        virbuild_walk_slot_permanent(e, 48 + 128, 16);
+    x64_lowering_context->variadic_save_slot = frame_slot_make(e, 48 + 128, 16);
     for (int k = gp; k < 6; k++) {
         CodegenLvalue d =
             x64_fr(x64_lowering_context->variadic_save_slot + 8 * k);

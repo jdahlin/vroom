@@ -488,23 +488,28 @@ static const auto x86_header_bodies = std::to_array<const X86HeaderBody>({
      .params = 0},
 });
 
+static const X86HeaderBody *x86_header_body_find(std::string_view name,
+                                                 uint32_t count)
+{
+    for (const X86HeaderBody &body : x86_header_bodies)
+        /* (declared with another number of parameters: the program's function) */
+        if (name == body.name && count == body.params)
+            return &body;
+    return {};
+}
+
+bool x86_header_body_exists(const char *name, uint32_t count)
+{
+    return !!x86_header_body_find(name, count);
+}
+
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc)
 {
-    const X86HeaderBody *k = {};
-
     if (!target_is_x86_64(c) || length < 7 || name[0] != '_')
         return 0;
-    for (const auto &body : x86_header_bodies) {
-        const X86HeaderBody *b = &body;
-
-        if (strlen(b->name) == length && !memcmp(b->name, name, length)) {
-            k = b;
-            break;
-        }
-    }
-    /* (declared with another number of parameters: the program's function) */
-    if (!k || n != k->params || (n && node_is_error(c, args[0])))
+    const X86HeaderBody *k = x86_header_body_find({name, length}, n);
+    if (!k || (n && node_is_error(c, args[0])))
         return 0;
 
     /* ldmxcsr's memory operand wants an lvalue: always a temporary */
