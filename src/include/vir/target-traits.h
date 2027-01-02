@@ -59,6 +59,8 @@ struct TargetTraits {
              loop_floats_over_calls = 4;
     /* a small constant that is no immediate is an instruction each time it is read */
     bool small_constants_cost = true;
+    /* a symbol's address is two instructions each time it is read */
+    bool symbols_cost_two = false;
     /* the values that a loop may hold in registers, without a call in it and with one */
     RegisterCounts loop_values = {24, 26}, loop_values_over_calls = {9, 7};
 
@@ -112,6 +114,7 @@ inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
                                             .number_extremes = true,
                                             .rounds_floats = true,
                                             .compares_at_branch = true,
+                                            .symbols_cost_two = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
                                             .scalars_are_lanes = true,

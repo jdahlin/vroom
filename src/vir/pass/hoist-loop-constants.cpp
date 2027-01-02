@@ -16,6 +16,9 @@
  * (nest_constants in general registers): Shootout/sieve reads its array in both.  With more of them the
  * loops inside are looked at each on its own.
  *
+ * A loop that is no natural one, an interpreter's, whose blocks go to one indirect jump: the symbol that they read is
+ * made in the function's first block, where a symbol is two instructions (arm64).
+ *
  * hoist-small-constants does the same with the numbers that one instruction makes each time they are
  * read, and runs late: the passes in front of it look for such a number as an operand (`x * 7`).
  *
@@ -105,6 +108,55 @@ bool hoist_loop_collect(const LoopFinder &finder, uint32_t pre, uint32_t count,
         }
     }
     return all;
+}
+
+/* The loop of an interpreter: blocks that each end in the same indirect jump.  The symbol that most of them read, the
+   table of their addresses, is made once, where the function starts */
+void hoist_dispatch_collect(const vir::Function *f, Work *work)
+{
+    constexpr uint32_t BLOCKS = 8;
+    uint32_t best = 0, most = 0;
+    uint32_t *count = f->scratch;
+
+    for (uint32_t v = 0; v < f->constant_count; v++)
+        count[v] = 0;
+    const auto goes_on = [&](uint32_t b) {
+        const vir::Insn &out = f->insns[vir::block_terminator(f, b)];
+        return b && out.op == vir::Op::Br &&
+               f->insns[vir::block_terminator(f, out.a)].op == vir::Op::Ibr;
+    };
+    const auto each_read = [&](auto act) {
+        for (uint32_t b = 0; b < f->block_count; b++) {
+            const vir::Block &k = f->blocks[b];
+            if (!vir::block_terminator(f, b) || !goes_on(b))
+                continue;
+            for (uint32_t q = k.first + k.parameter_count;
+                 q < k.first + k.insn_count; q++)
+                for (uint32_t s = 0; s < 3; s++) {
+                    const uint32_t v = (&f->insns[q].a)[s];
+                    if ((vir::pinnable_operands(f->insns[q]) >> s & 1) &&
+                        v < f->constant_count &&
+                        f->insns[v].op == vir::Op::Symaddr)
+                        act(q, s, v);
+                }
+        }
+    };
+    each_read([&](uint32_t, uint32_t, uint32_t v) {
+        if (++count[v] > most) {
+            most = count[v];
+            best = v;
+        }
+    });
+    if (most < BLOCKS || work->pin_count == HOIST_WORK ||
+        work->read_count + most > work->reads.size())
+        return;
+    const uint32_t pin = work->pin_count++;
+    work->pins[pin] = Pin{.pre = 0, .constant = best, .made = 0};
+    each_read([&](uint32_t q, uint32_t s, uint32_t v) {
+        if (v == best)
+            work->reads[work->read_count++] =
+                Read{.insn = q, .slot = s, .pin = pin};
+    });
 }
 
 /* of the pins from the first on, those that hold a general register */
@@ -253,6 +305,8 @@ bool loop_constants_hoist(vir::Function *f, vir::PassContext *ctx, bool small)
                 covered[finder.queue[i]] = 1;
         }
     }
+    if (!small && traits.symbols_cost_two)
+        hoist_dispatch_collect(f, &work);
     if (!work.read_count)
         return false;
     hoist_apply(f, ctx, &work, x->bs[10]); /* (a failure is vir::is_failed) */

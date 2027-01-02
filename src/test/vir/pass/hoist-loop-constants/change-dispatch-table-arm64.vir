@@ -1,0 +1,168 @@
+; PASSES: canon,hoist-loop-constants
+; CHANGES: yes
+; an interpreter's loop, blocks that each read the table of their addresses and jump to one: the table's address, two
+; instructions on arm64, is made once
+vir 1
+target arm64-linux
+extern @table
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:ptr = i2p v2
+  br b1(v1, 0:i64, v3)
+b1(v4:ptr, v5:i64, v6:ptr):
+  ibr v6 [b2, b3, b4, b5, b6, b7, b8, b9, b10]
+b2 addr:
+  v10:i64 = add v5, 1
+  v11:i64 = load.1u v4
+  v12:ptr = ptradd v4, 1
+  v13:i64 = mul v11, 8
+  v14:ptr = ptradd @table, v13
+  v15:ptr = load.8 v14
+  br b1(v12, v10, v15)
+b3 addr:
+  v20:i64 = add v5, 2
+  v21:i64 = load.1u v4
+  v22:ptr = ptradd v4, 1
+  v23:i64 = mul v21, 8
+  v24:ptr = ptradd @table, v23
+  v25:ptr = load.8 v24
+  br b1(v22, v20, v25)
+b4 addr:
+  v30:i64 = add v5, 3
+  v31:i64 = load.1u v4
+  v32:ptr = ptradd v4, 1
+  v33:i64 = mul v31, 8
+  v34:ptr = ptradd @table, v33
+  v35:ptr = load.8 v34
+  br b1(v32, v30, v35)
+b5 addr:
+  v40:i64 = add v5, 4
+  v41:i64 = load.1u v4
+  v42:ptr = ptradd v4, 1
+  v43:i64 = mul v41, 8
+  v44:ptr = ptradd @table, v43
+  v45:ptr = load.8 v44
+  br b1(v42, v40, v45)
+b6 addr:
+  v50:i64 = add v5, 5
+  v51:i64 = load.1u v4
+  v52:ptr = ptradd v4, 1
+  v53:i64 = mul v51, 8
+  v54:ptr = ptradd @table, v53
+  v55:ptr = load.8 v54
+  br b1(v52, v50, v55)
+b7 addr:
+  v60:i64 = add v5, 6
+  v61:i64 = load.1u v4
+  v62:ptr = ptradd v4, 1
+  v63:i64 = mul v61, 8
+  v64:ptr = ptradd @table, v63
+  v65:ptr = load.8 v64
+  br b1(v62, v60, v65)
+b8 addr:
+  v70:i64 = add v5, 7
+  v71:i64 = load.1u v4
+  v72:ptr = ptradd v4, 1
+  v73:i64 = mul v71, 8
+  v74:ptr = ptradd @table, v73
+  v75:ptr = load.8 v74
+  br b1(v72, v70, v75)
+b9 addr:
+  v80:i64 = add v5, 8
+  v81:i64 = load.1u v4
+  v82:ptr = ptradd v4, 1
+  v83:i64 = mul v81, 8
+  v84:ptr = ptradd @table, v83
+  v85:ptr = load.8 v84
+  br b1(v82, v80, v85)
+b10 addr:
+  ret v5
+}
+; ---
+vir 1
+target arm64-linux
+extern @table
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:ptr = i2p v2
+  v4:ptr = ptradd @table, 0
+  br b1(v1, 0, v3)
+b1(v5:ptr, v6:i64, v7:ptr):
+  ibr v7 [b2, b3, b4, b5, b6, b7, b8, b9, b10]
+b2 addr:
+  v8:i64 = add v6, 1
+  v9:i64 = load.1u v5
+  v10:ptr = ptradd v5, 1
+  v11:i64 = mul v9, 8
+  v12:ptr = ptradd v4, v11
+  v13:ptr = load.8 v12
+  br b1(v10, v8, v13)
+b3 addr:
+  v14:i64 = add v6, 2
+  v15:i64 = load.1u v5
+  v16:ptr = ptradd v5, 1
+  v17:i64 = mul v15, 8
+  v18:ptr = ptradd v4, v17
+  v19:ptr = load.8 v18
+  br b1(v16, v14, v19)
+b4 addr:
+  v20:i64 = add v6, 3
+  v21:i64 = load.1u v5
+  v22:ptr = ptradd v5, 1
+  v23:i64 = mul v21, 8
+  v24:ptr = ptradd v4, v23
+  v25:ptr = load.8 v24
+  br b1(v22, v20, v25)
+b5 addr:
+  v26:i64 = add v6, 4
+  v27:i64 = load.1u v5
+  v28:ptr = ptradd v5, 1
+  v29:i64 = mul v27, 8
+  v30:ptr = ptradd v4, v29
+  v31:ptr = load.8 v30
+  br b1(v28, v26, v31)
+b6 addr:
+  v32:i64 = add v6, 5
+  v33:i64 = load.1u v5
+  v34:ptr = ptradd v5, 1
+  v35:i64 = mul v33, 8
+  v36:ptr = ptradd v4, v35
+  v37:ptr = load.8 v36
+  br b1(v34, v32, v37)
+b7 addr:
+  v38:i64 = add v6, 6
+  v39:i64 = load.1u v5
+  v40:ptr = ptradd v5, 1
+  v41:i64 = mul v39, 8
+  v42:ptr = ptradd v4, v41
+  v43:ptr = load.8 v42
+  br b1(v40, v38, v43)
+b8 addr:
+  v44:i64 = add v6, 7
+  v45:i64 = load.1u v5
+  v46:ptr = ptradd v5, 1
+  v47:i64 = mul v45, 8
+  v48:ptr = ptradd v4, v47
+  v49:ptr = load.8 v48
+  br b1(v46, v44, v49)
+b9 addr:
+  v50:i64 = add v6, 8
+  v51:i64 = load.1u v5
+  v52:ptr = ptradd v5, 1
+  v53:i64 = mul v51, 8
+  v54:ptr = ptradd v4, v53
+  v55:ptr = load.8 v54
+  br b1(v52, v50, v55)
+b10 addr:
+  ret v6
+}
+; pass hoist-loop-constants @f: changed, 63 instructions

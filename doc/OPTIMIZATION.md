@@ -203,7 +203,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `simplify-vectorized`* | `-O2`, not `-Oz` | a constant count folded: no rest behind a vector loop that leaves none |
-| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few |
+| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few; arm64: the address of the table that an interpreter's blocks jump through, once in the function |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again and what it leaves |
 | `vector-scalars` | `-O1` | a number that only goes between memory and vectors is a float |
