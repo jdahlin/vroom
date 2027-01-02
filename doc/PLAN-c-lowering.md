@@ -281,6 +281,13 @@ together, SVE operands, and memory for what has no register left, each an error 
 (`vir/proven-value.cpp`), from `-O1` as in clang, in C++ too.  `__builtin_flt_rounds` of arm64 is C's as well.  SQLite and
 zlib have no such statement: their code is the same, and compiling them costs the same.
 
+**L9, done but for the ports.**  C's lowering makes every function of the C suites on Linux, and on macOS, Windows, MinGW
+and WebAssembly all that the walker makes; what it declines there the walker refuses too, so those errors are what
+L10 has to move.  The library learnt from it how Windows x64 passes vectors wider than the registers (by the addresses of
+their parts, and back in several registers) and MinGW's `long double`, in C++ as well; checked by linking with clang's objects.
+Compiling SQLite takes 0.15 % more instructions at `-O0` and 0.03 % more at `-O2` than after L8; its run and zlib's
+are the same.  The ports of section 8 and the arm64 kernel are still to be built, with L10.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)
