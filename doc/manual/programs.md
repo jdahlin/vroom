@@ -11,7 +11,7 @@ These programs were built by `v++` and then ran their own tests. If yours is of 
 | LibreOffice 27.2 | all 628 test programs pass; built without a desktop, Java, and Python |
 | LLVM and clang 23.1.7 | all but 4 of about 188,000 tests pass |
 | PostgreSQL 18.6 | all 663 tests pass |
-| Boost (`develop`, 2027-01-02) | on x86-64, all tests pass in 149 of the 162 test directories that have tests there; clang fails the same tests in 12 of the others, and one needs the headers of Python |
+| Boost (`develop`, 2027-01-02) | on x86-64, all tests pass but 20 that clang fails too; those that need Python's headers haven't been run |
 | Skia | all 2,205 unit tests and 1,064 drawings pass |
 | FFmpeg 9.1 | 3,001 of 3,002 tests pass; clang fails the last one too |
 | QEMU 11.1.4, for running single programs | all 118 tests pass |

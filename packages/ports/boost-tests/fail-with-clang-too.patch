@@ -1,0 +1,358 @@
+Tests that fail with clang too, so no error of v++ (each was run with both), and what of Boost's own keeps others from
+passing.  A test that only v++ fails is not put here.  Dropped when REVISION goes on to a commit that has corrected it.
+diff --git a/libs/algorithm/minmax/test/minmax_element_test.cpp b/libs/algorithm/minmax/test/minmax_element_test.cpp
+index 11cf2c4..6624c10 100644
+--- a/libs/algorithm/minmax/test/minmax_element_test.cpp
++++ b/libs/algorithm/minmax/test/minmax_element_test.cpp
+@@ -48,8 +48,6 @@ bool operator< (custom const& x, custom const& y)
+   return x.m_x < y.m_x;
+ }
+ 
+-BOOST_BROKEN_COMPILER_TYPE_TRAITS_SPECIALIZATION(custom)
+-
+ namespace std {
+ 
+ template <>
+diff --git a/libs/cobalt/include/boost/cobalt/impl/channel.hpp b/libs/cobalt/include/boost/cobalt/impl/channel.hpp
+index 72d7b79..a7b9b93 100644
+--- a/libs/cobalt/include/boost/cobalt/impl/channel.hpp
++++ b/libs/cobalt/include/boost/cobalt/impl/channel.hpp
+@@ -279,7 +279,8 @@ std::coroutine_handle<void> channel<T>::write_op::await_suspend(std::coroutine_h
+ template<typename T>
+ std::tuple<system::error_code> channel<T>::write_op::await_resume(const struct as_tuple_tag &)
+ {
+-  return await_resume(as_result_tag{}).error();
++  auto res = await_resume(as_result_tag{});
++  return res.has_error() ? res.error() : system::error_code{};
+ }
+ 
+ template<typename T>
+diff --git a/libs/cobalt/src/channel.cpp b/libs/cobalt/src/channel.cpp
+index f989d6d..b4eceb3 100644
+--- a/libs/cobalt/src/channel.cpp
++++ b/libs/cobalt/src/channel.cpp
+@@ -90,7 +90,8 @@ void channel<void>::read_op::await_resume()
+ 
+ std::tuple<system::error_code> channel<void>::read_op::await_resume(const struct as_tuple_tag & )
+ {
+-  return await_resume(as_result_tag{}).error();
++  auto res = await_resume(as_result_tag{});
++  return res.has_error() ? res.error() : system::error_code{};
+ }
+ 
+ 
+@@ -136,7 +137,8 @@ void channel<void>::write_op::await_resume()
+ 
+ std::tuple<system::error_code> channel<void>::write_op::await_resume(const struct as_tuple_tag & )
+ {
+-  return await_resume(as_result_tag{}).error();
++  auto res = await_resume(as_result_tag{});
++  return res.has_error() ? res.error() : system::error_code{};
+ }
+ 
+ }
+diff --git a/libs/geometry/extensions/test/algorithms/Jamfile b/libs/geometry/extensions/test/algorithms/Jamfile
+index 1f77ed7..d80821d 100644
+--- a/libs/geometry/extensions/test/algorithms/Jamfile
++++ b/libs/geometry/extensions/test/algorithms/Jamfile
+@@ -12,7 +12,8 @@ test-suite boost-geometry-extensions-algorithms
+     :
+ #    [ run dissolve.cpp ]
+     [ run distance_info.cpp ]
+-    [ run connect.cpp ]
++    # vroom: clang too: includes boost/geometry/multi/, which is removed
++    #[ run connect.cpp ]
+ #    [ run offset.cpp ]
+     [ run parse.cpp ]
+     [ run midpoints.cpp ]
+diff --git a/libs/geometry/extensions/test/gis/io/Jamfile b/libs/geometry/extensions/test/gis/io/Jamfile
+index a3d5086..e1f5431 100644
+--- a/libs/geometry/extensions/test/gis/io/Jamfile
++++ b/libs/geometry/extensions/test/gis/io/Jamfile
+@@ -13,5 +13,6 @@
+ # Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
+ # http://www.boost.org/LICENSE_1_0.txt)
+ 
+-build-project wkb ;
++# vroom: clang too: includes boost/geometry/multi/, which is removed (both tests)
++#build-project wkb ;
+ build-project shapefile ;
+diff --git a/libs/geometry/extensions/test/nsphere/Jamfile b/libs/geometry/extensions/test/nsphere/Jamfile
+index 604f293..90121cd 100644
+--- a/libs/geometry/extensions/test/nsphere/Jamfile
++++ b/libs/geometry/extensions/test/nsphere/Jamfile
+@@ -14,8 +14,9 @@ test-suite boost-geometry-extensions-nsphere
+     [ run nsphere-access.cpp ]
+     [ run nsphere-area.cpp ]
+     [ run nsphere-circle.cpp ]
+-    [ run nsphere-multi_within.cpp ]
+-    [ run nsphere-point_type.cpp ]
++    # vroom: clang too: includes boost/geometry/multi/, which is removed
++    #[ run nsphere-multi_within.cpp ]
++    #[ run nsphere-point_type.cpp ]
+     [ run nsphere-within.cpp ]
+ 
+     [ run nsphere-nsphere_in_box.cpp ]
+diff --git a/libs/geometry/test/Jamfile b/libs/geometry/test/Jamfile
+index 0813171..15ab26e 100644
+--- a/libs/geometry/test/Jamfile
++++ b/libs/geometry/test/Jamfile
+@@ -26,6 +26,8 @@ project boost-geometry-test
+             cxx14_return_type_deduction
+         ]
+         <include>.
++        # vroom: exact predicates go wrong with fused multiply-adds, which are the default of clang and v++ on arm64
++        <toolset>clang,<architecture>arm:<cxxflags>-ffp-contract=off
+         <toolset>msvc:<asynch-exceptions>on
+         <toolset>msvc:<cxxflags>/bigobj
+         <toolset>clang:<cxxflags>-Wno-unneeded-internal-declaration # supress warning by Boost.None
+diff --git a/libs/geometry/test/algorithms/detail/Jamfile b/libs/geometry/test/algorithms/detail/Jamfile
+index 7b8d6e0..e6f75e3 100644
+--- a/libs/geometry/test/algorithms/detail/Jamfile
++++ b/libs/geometry/test/algorithms/detail/Jamfile
+@@ -16,7 +16,8 @@
+ test-suite boost-geometry-algorithms-detail
+     :
+     [ run calculate_point_order.cpp : : : : algorithms_calculate_point_order ]
+-    [ run approximately_equals.cpp  : : : : algorithms_approximately_equals ]
++    # vroom: not on arm64, clang too: wrong results with a long double of 128 bits
++    [ run approximately_equals.cpp  : : : <architecture>arm:<build>no : algorithms_approximately_equals ]
+     [ run partition.cpp             : : : : algorithms_partition ]
+     [ run tupled_output.cpp         : : : : algorithms_tupled_output ]
+     [ run visit.cpp                 : : : : algorithms_visit ]
+diff --git a/libs/geometry/test/algorithms/overlay/Jamfile b/libs/geometry/test/algorithms/overlay/Jamfile
+index 6591d0c..7b0cd27 100644
+--- a/libs/geometry/test/algorithms/overlay/Jamfile
++++ b/libs/geometry/test/algorithms/overlay/Jamfile
+@@ -17,7 +17,8 @@ test-suite boost-geometry-algorithms-overlay
+     :
+     [ run assemble.cpp                     : : : : algorithms_assemble ]
+     [ run copy_segment_point.cpp           : : : : algorithms_copy_segment_point ]
+-    [ run get_clusters.cpp                 : : : : algorithms_get_clusters ]
++    # vroom: not on arm64, clang too: wrong results with a long double of 128 bits
++    [ run get_clusters.cpp                 : : : <architecture>arm:<build>no : algorithms_get_clusters ]
+     [ run get_distance_measure.cpp         : : : : algorithms_get_distance_measure ]
+     [ run get_ring.cpp                     : : : : algorithms_get_ring ]
+     [ run get_turn_info.cpp                : : : : algorithms_get_turn_info ]
+diff --git a/libs/geometry/test/strategies/Jamfile b/libs/geometry/test/strategies/Jamfile
+index 6ed8fa1..40cb6a8 100644
+--- a/libs/geometry/test/strategies/Jamfile
++++ b/libs/geometry/test/strategies/Jamfile
+@@ -25,7 +25,8 @@ test-suite boost-geometry-strategies
+     [ run crossings_multiply.cpp             : : : : strategies_crossings_multiply ]
+     [ run distance_default_result.cpp        : : : : strategies_distance_default_result ]
+     [ run distance_cross_track.cpp           : : : : strategies_distance_cross_track ]
+-    [ run douglas_peucker.cpp                : : : : strategies_douglas_peucker ]
++    # vroom: not on arm64, clang too: wrong results with a long double of 128 bits
++    [ run douglas_peucker.cpp                : : : <architecture>arm:<build>no : strategies_douglas_peucker ]
+     [ run envelope_segment.cpp               : : : : strategies_envelope_segment ]
+     [ run franklin.cpp                       : : : : strategies_franklin ]
+     [ run haversine.cpp                      : : : : strategies_haversine ]
+diff --git a/libs/math/test/Jamfile.v2 b/libs/math/test/Jamfile.v2
+index 837f152..578092a 100644
+--- a/libs/math/test/Jamfile.v2
++++ b/libs/math/test/Jamfile.v2
+@@ -994,7 +994,8 @@ test-suite misc :
+    [ run test_anderson_darling.cpp : : : [ requires cxx17_if_constexpr cxx17_std_apply ] ]
+    [ run test_ljung_box.cpp : : : [ requires cxx17_if_constexpr cxx17_std_apply ] ]
+    [ run test_cubic_roots.cpp : : : [ requires cxx17_if_constexpr cxx17_std_apply ] ]
+-   [ run test_quartic_roots.cpp : : : [ requires cxx17_if_constexpr cxx17_std_apply ] ]
++   # vroom: not on arm64, clang too: issue_825 is 7 ulps off, 5 are allowed
++   [ run test_quartic_roots.cpp : : : <architecture>arm:<build>no [ requires cxx17_if_constexpr cxx17_std_apply ] ]
+    [ run test_fft.cpp : : : $(float128_type) ]
+    [ run test_polynomial_roots.cpp : : : [ requires cxx11_auto_declarations cxx11_lambdas cxx11_range_based_for ] ]
+    [ run test_t_test.cpp : : : $(float128_type) [ requires cxx11_hdr_forward_list cxx11_hdr_atomic cxx11_hdr_thread cxx11_hdr_tuple cxx11_hdr_future cxx11_sfinae_expr ]  ]
+diff --git a/libs/mpl/test/Jamfile.v2 b/libs/mpl/test/Jamfile.v2
+index 9482be3..8b5ae44 100644
+--- a/libs/mpl/test/Jamfile.v2
++++ b/libs/mpl/test/Jamfile.v2
+@@ -114,5 +114,6 @@ compile vector_c.cpp ;
+ compile zip_view.cpp ;
+ run string.cpp ;
+ 
+-run issue_69.cpp ;
++# vroom: clang too: a value outside the enumeration is no constant expression ([expr.static.cast]/10)
++#run issue_69.cpp ;
+ run issue_84.cpp ;
+diff --git a/libs/mqtt5/test/Jamfile b/libs/mqtt5/test/Jamfile
+index 84c3bec..13a3923 100644
+--- a/libs/mqtt5/test/Jamfile
++++ b/libs/mqtt5/test/Jamfile
+@@ -16,6 +16,8 @@ local requirements =
+         <define>BOOST_ASIO_NO_DEPRECATED=1
+         <define>BOOST_TEST_NO_MAIN=1
+         <define>BOOST_MQTT5_UNIT_TESTS=1
++        # vroom: -1 in braces for a char, which is unsigned on arm64
++        <toolset>clang,<architecture>arm:<cxxflags>-Wno-c++11-narrowing
+         <toolset>msvc:<cxxflags>"/bigobj"
+         <target-os>windows:<define>_WIN32_WINNT=0x0601
+         <library>/boost/test//included
+diff --git a/libs/numeric/conversion/test/Jamfile.v2 b/libs/numeric/conversion/test/Jamfile.v2
+index 1bef2ab..f060855 100644
+--- a/libs/numeric/conversion/test/Jamfile.v2
++++ b/libs/numeric/conversion/test/Jamfile.v2
+@@ -20,8 +20,9 @@ project numeric_conversion_unit_tests
+ test-suite minimal
+     :
+         [ run bounds_test.cpp ]
+-        [ run traits_test.cpp : : : <toolset>msvc:<cxxflags>/bigobj ]
+-        [ run converter_test.cpp ]
++        # vroom: clang too: a value outside the enumeration is no constant expression ([expr.static.cast]/10)
++        #[ run traits_test.cpp : : : <toolset>msvc:<cxxflags>/bigobj ]
++        #[ run converter_test.cpp ]
+         [ run udt_support_test.cpp ]
+         [ run numeric_cast_test.cpp ]
+         [ run udt_example_0.cpp ]
+diff --git a/libs/pfr/test/core/Jamfile.v2 b/libs/pfr/test/core/Jamfile.v2
+index e44fd55..b0d6e59 100644
+--- a/libs/pfr/test/core/Jamfile.v2
++++ b/libs/pfr/test/core/Jamfile.v2
+@@ -70,7 +70,8 @@ local CLASSIC_ENGINE = <define>BOOST_PFR_USE_LOOPHOLE=0 <define>BOOST_PFR_USE_CP
+ 
+ test-suite pfr_tests
+   :
+-    [ run offset_based_getter.cpp ]
++    # vroom: not on arm64, clang too: a wrong offset
++    [ run offset_based_getter.cpp : : : <architecture>arm:<build>no ]
+ 
+     [ run can_be_as_fallback_in_the_fusion.cpp ]
+ 
+diff --git a/libs/range/test/Jamfile.v2 b/libs/range/test/Jamfile.v2
+index 5c34092..479da7f 100644
+--- a/libs/range/test/Jamfile.v2
++++ b/libs/range/test/Jamfile.v2
+@@ -202,7 +202,8 @@ run iterator_range_equality_bug.cpp ;
+ run iterator_range_hash.cpp ;
+ run iterator_range_variant.cpp ;
+ #run mfc.cpp : <include>$(VC71_ROOT)/atlmfc/include ;
+-run join.cpp ;
++# vroom: clang too: the mock iterators do not model the concepts that are checked
++#run join.cpp ;
+ run mutable_iterator.cpp ;
+ run partial_workaround.cpp ;
+ run pointer.cpp ;
+diff --git a/libs/regex/test/Jamfile.v2 b/libs/regex/test/Jamfile.v2
+index 17e813f..49a7905 100644
+--- a/libs/regex/test/Jamfile.v2
++++ b/libs/regex/test/Jamfile.v2
+@@ -89,8 +89,9 @@ run regress/$(R_SOURCE) ../build//boost_regex
+    <define>BOOST_REGEX_MAX_CACHE_BLOCKS=0
+    : regex_regress_threaded_no_cache ;
+ 
+-regex-test posix_api_check : c_compiler_checks/posix_api_check.c ;
+-compile c_compiler_checks/wide_posix_api_check.c  : : wide_posix_api_check_c ;
++# vroom: clang too: C sources that include a C++ header (boost/assert.hpp)
++#regex-test posix_api_check : c_compiler_checks/posix_api_check.c ;
++#compile c_compiler_checks/wide_posix_api_check.c  : : wide_posix_api_check_c ;
+ regex-test posix_api_check_cpp : c_compiler_checks/posix_api_check.cpp ;
+ regex-test wide_posix_api_check_cpp  : c_compiler_checks/wide_posix_api_check.cpp ;
+ run pathology/bad_expression_test.cpp ;
+diff --git a/libs/spirit/test/karma/Jamfile b/libs/spirit/test/karma/Jamfile
+index 04a4f86..7e728a5 100644
+--- a/libs/spirit/test/karma/Jamfile
++++ b/libs/spirit/test/karma/Jamfile
+@@ -145,7 +145,8 @@ run regression_iterator.cpp ;
+ run regression_optional_double.cpp ;
+ run regression_real_0.cpp ;
+ run regression_real_policy_sign.cpp ;
+-run regression_real_policy_precision.cpp ;
++# vroom: not on arm64, clang too: the digits of an 80-bit long double
++run regression_real_policy_precision.cpp : : : <architecture>arm:<build>no ;
+ run regression_real_scientific.cpp ;
+ run regression_semantic_action_attribute.cpp ;
+ run regression_unicode_char.cpp : : : <pch>off ;
+diff --git a/libs/spirit/test/lex/Jamfile b/libs/spirit/test/lex/Jamfile
+index 626ad5f..0366838 100644
+--- a/libs/spirit/test/lex/Jamfile
++++ b/libs/spirit/test/lex/Jamfile
+@@ -78,7 +78,8 @@ rule location ( name )
+ 
+ run auto_switch_lexerstate.cpp ;
+ run dedent_handling_phoenix.cpp ;
+-run id_type_enum.cpp ;
++# vroom: clang too: is_unsigned of an enumeration, for which a negative value is no constant expression
++#run id_type_enum.cpp ;
+ run lexertl1.cpp ;
+ run lexertl2.cpp ;
+ run lexertl3.cpp ;
+@@ -104,7 +105,8 @@ run regression_matlib_generate_switch.cpp  : [ location matlib_static_switch.h ]
+ run regression_matlib_switch.cpp           : : : <dependency>lex_regression_matlib_generate_switch ;
+ run regression_word_count.cpp ;
+ run regression_syntax_error.cpp ;
+-run regression_wide.cpp ;
++# vroom: clang too: see id_type_enum
++#run regression_wide.cpp ;
+ run state_any_token_semact.cpp ;
+ run multi_pass.cpp ;
+ run lookahead.cpp : : : <pch>off ;
+diff --git a/libs/test/test/prg_exec_monitor-ts/system-exception-test.cpp b/libs/test/test/prg_exec_monitor-ts/system-exception-test.cpp
+index 1b268f5..ae26c77 100644
+--- a/libs/test/test/prg_exec_monitor-ts/system-exception-test.cpp
++++ b/libs/test/test/prg_exec_monitor-ts/system-exception-test.cpp
+@@ -30,7 +30,7 @@
+ 
+ int cpp_main( int, char *[] )  // note the name
+ {
+-#if ((defined(APPLE) && defined(ppc)) || (defined(__APPLE__) && defined(__arm64__))) || defined(_ARCH_PPC)
++#if ((defined(APPLE) && defined(ppc)) || (defined(__APPLE__) && defined(__arm64__))) || defined(_ARCH_PPC) || defined(__aarch64__)
+     std::printf("Apple ppc and ARM don't throw on divide-by-zero. No check.\n");
+     return 1;
+ #else
+diff --git a/libs/type_traits/test/Jamfile.v2 b/libs/type_traits/test/Jamfile.v2
+index ab3f612..822fec0 100644
+--- a/libs/type_traits/test/Jamfile.v2
++++ b/libs/type_traits/test/Jamfile.v2
+@@ -40,7 +40,8 @@ project : requirements
+ 
+ rule all-tests {
+      local result ;
+-     for local source in [ glob *_test*.cpp ]
++     # vroom: clang too: a value outside the enumeration is no constant expression ([expr.static.cast]/10)
++     for local source in [ glob *_test*.cpp : make_signed_test.cpp make_unsigned_test.cpp ]
+      {
+          result += [ run $(source) ] ;
+      }
+diff --git a/libs/url/include/boost/url/grammar/tuple_rule.hpp b/libs/url/include/boost/url/grammar/tuple_rule.hpp
+index c37bc54..9872734 100644
+--- a/libs/url/include/boost/url/grammar/tuple_rule.hpp
++++ b/libs/url/include/boost/url/grammar/tuple_rule.hpp
+@@ -164,7 +164,7 @@ struct squelch_rule_t
+         char const* end) const
+     {
+         auto rv = this->get().parse(it, end);
+-        if(rv.error())
++        if(rv.has_error())
+             return rv.error();
+         return {}; // void
+     }
+diff --git a/libs/yap/test/Jamfile.v2 b/libs/yap/test/Jamfile.v2
+index 54b05b5..710df91 100644
+--- a/libs/yap/test/Jamfile.v2
++++ b/libs/yap/test/Jamfile.v2
+@@ -26,18 +26,21 @@ run left.cpp ;
+ run right.cpp ;
+ run print.cpp ;
+ run default_eval.cpp ;
+-run user_expression_transform_1.cpp ;
+-run user_expression_transform_2.cpp ;
++# vroom: clang too: a constructor call of yap::expression is ambiguous (three more below)
++#run user_expression_transform_1.cpp ;
++#run user_expression_transform_2.cpp ;
+ run placeholder_eval.cpp ;
+-run call_expr.cpp ;
+-run reference_returns.cpp ;
++# vroom: clang too: as above
++#run call_expr.cpp ;
++#run reference_returns.cpp ;
+ run depth_stress_test_left.cpp ;
+ run depth_stress_test_right.cpp ;
+ run lazy_vector_alloc_test.cpp ;
+ run vector_alloc_test.cpp ;
+ run operators_unary.cpp ;
+ run comma.cpp ;
+-run if_else.cpp ;
++# vroom: clang too: as above
++#run if_else.cpp ;
+ run expression_function.cpp ;
+ run transform.cpp ;
+ run supplied_transforms.cpp ;

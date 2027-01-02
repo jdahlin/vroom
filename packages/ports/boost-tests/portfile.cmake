@@ -1,8 +1,9 @@
 # Every Boost library's own test suite (libs/NAME/test, and the sub-libraries' libs/NAME/SUB/test),
 # built by v++ (the vcc build in VCC_BUILD, default build/linux/src of the checkout) through b2, the
 # build system Boost's tests are written for, and run.  b2 itself is built by v++ too.  A test that
-# fails fails the install, after all the libraries have run: Boost's tests are not ours to change, and
-# there is no list of known failures.  Nothing is installed but a stamp and the per-library counts.
+# fails fails the install, after all the libraries have run.  Those that clang fails in the same way are left out, or
+# corrected where it takes a line, by fail-with-clang-too.patch, which says why at each; one that only v++ fails stays.
+# Nothing is installed but a stamp and the per-library counts.
 # VCC_BOOST_LIBS (a regular expression on the test directory, as "libs/(core|mp11)/test"; vcpkg's --x-cmake-args=-DVCC_BOOST_LIBS=...) narrows the
 # run while bringing a library up; the b2 tree is kept between runs, so a rerun builds what changed.
 #
@@ -12,8 +13,16 @@
 set(REVISION d2f657731697c42db50de9fc7208d51cb123b011)
 vcpkg_find_acquire_program(GIT)
 # (kept between installs, as the b2 tree: it is complete when the stamp is there)
-string(SUBSTRING "${REVISION}" 0 12 short_revision)
-set(SOURCE_PATH "${CURRENT_BUILDTREES_DIR}/develop-${short_revision}")
+# (Boost.Config knows each standard library by name: the first patch tells it of vroom's own, -stdlib=vroom, and changes
+# nothing for the others)
+set(source_id "${REVISION}")
+foreach(patch IN ITEMS vroom-library fail-with-clang-too)
+    file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/${patch}.patch" patch_hash)
+    string(APPEND source_id "${patch_hash}")
+endforeach()
+string(SHA256 source_id "${source_id}")
+string(SUBSTRING "${source_id}" 0 12 source_id)
+set(SOURCE_PATH "${CURRENT_BUILDTREES_DIR}/develop-${source_id}")
 if(NOT EXISTS "${SOURCE_PATH}/vroom-complete")
     file(REMOVE_RECURSE "${SOURCE_PATH}")
     file(MAKE_DIRECTORY "${SOURCE_PATH}")
@@ -24,9 +33,8 @@ if(NOT EXISTS "${SOURCE_PATH}/vroom-complete")
             # (the submodules' URLs are relative to the remote's)
             "remote add origin https://github.com/boostorg/boost.git"
             "submodule update -q --init --depth 1 --jobs 8"
-            # (Boost.Config knows each standard library by name: the patch tells it of vroom's own, -stdlib=vroom, and
-            # changes nothing for the others)
-            "apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/vroom-library.patch")
+            "apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/vroom-library.patch"
+            "apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/fail-with-clang-too.patch")
         separate_arguments(step)
         list(GET step 0 name)
         vcpkg_execute_required_process(
