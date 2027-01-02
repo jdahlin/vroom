@@ -112,6 +112,8 @@ struct MachLinkOptions {
     bool bundle = false;           /* a SharedLibrary that a program opens */
     /* a library's versions, "1.2.3"; empty: none */
     std::string_view current_version, compatibility_version;
+    /* of a program's first thread, in hexadecimal; empty: the system's */
+    std::string_view stack_size;
     /* the program that opens the bundle, whose symbols it may use */
     std::string_view bundle_loader;
     common::VspanRange<const std::string_view> framework_directories;
