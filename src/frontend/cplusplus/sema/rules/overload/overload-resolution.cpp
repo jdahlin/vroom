@@ -906,6 +906,13 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
                     !checked)
                     return checked.failure();
     }
+    /* [except.spec]/13.1: the exception specification of "the selected member
+       of a set of overloaded functions" is needed, in an unevaluated operand
+       too (a templated entity's, where it is instantiated) */
+    if (!context.scope().is_templated())
+        if (Checked known = TemplateRules(context).exception_needed(chosen);
+            !known)
+            return known.failure();
     /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
        the one constant evaluation runs) */
     /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
