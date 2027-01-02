@@ -434,7 +434,8 @@ vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
     vir::Op op = in->op;
     uint32_t ne = f->extra_count;
 
-    vir::OperandIterator it = {.function = f, .insn = in, .stride = 1};
+    vir::OperandIterator it = {
+        .function = f, .fields = vir::operand_fields(in), .stride = 1};
     if (op >= vir::Op::TargetFirst || !oi->name)
         return it;
     it.field_mask =

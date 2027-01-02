@@ -1252,11 +1252,9 @@ bool canon(
 /* iterating the value operands and the block references of an instruction */
 struct OperandIterator {
     vir::Function *function;
-    vir::Insn *insn;
-    uint32_t field_mask,
-        field_index; /* fields a, b, c still to yield (bit mask), the next one */
-    uint32_t base, count, stride,
-        index;    /* the extra words: base + i * stride, for i < n */
+    uint32_t *fields;    /* the instruction's a, with b and c behind it */
+    uint32_t field_mask; /* of a, b and c: those still to yield */
+    uint32_t base, count, stride; /* the extra words still to yield */
     uint32_t pos; /* 0 a, 1 b, 2 c, 3 an extra word: the word last returned */
 };
 /* The state is read when the iterator is made, so the instruction's fields
@@ -1294,6 +1292,14 @@ operand_field_masks_make()
     return m;
 }
 inline constexpr auto operand_field_masks = operand_field_masks_make();
+/* a, b and c, which stand side by side, by number */
+inline uint32_t *operand_fields(vir::Insn *in)
+{
+    static_assert(offsetof(vir::Insn, b) == offsetof(vir::Insn, a) + 4 &&
+                  offsetof(vir::Insn, c) == offsetof(vir::Insn, a) + 8);
+    return reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(in) +
+                                        offsetof(vir::Insn, a));
+}
 inline vir::OperandIterator operand_iterator(vir::Function *f, vir::Insn *in,
                                              bool blocks)
 {
@@ -1304,9 +1310,8 @@ inline vir::OperandIterator operand_iterator(vir::Function *f, vir::Insn *in,
             if (blocks)
                 mask >>= 3;
             return {.function = f,
-                    .insn = in,
-                    .field_mask = mask & 7u,
-                    .stride = 1};
+                    .fields = vir::operand_fields(in),
+                    .field_mask = mask & 7u};
         }
     }
     return vir::operand_iterator_lists(f, in, blocks);
@@ -1327,23 +1332,18 @@ inline bool is_volatile(const vir::Insn &in)
 /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
 inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
 {
-    while (it->field_index < 3) {
-        uint32_t k = it->field_index++;
-
-        if (it->field_mask >> k & 1) {
-            it->pos = k;
-            if (k == 0)
-                return &it->insn->a;
-            if (k == 1)
-                return &it->insn->b;
-            return &it->insn->c;
-        }
+    if (it->field_mask) {
+        it->pos = static_cast<uint32_t>(std::countr_zero(it->field_mask));
+        it->field_mask &= it->field_mask - 1;
+        return it->fields + it->pos;
     }
-    if (it->index < it->count) {
-        it->pos = 3;
-        return &it->function->extra[it->base + (it->index++) * it->stride];
-    }
-    return nullptr;
+    if (!it->count)
+        return nullptr;
+    it->pos = 3;
+    it->count--;
+    uint32_t *word = &it->function->extra[it->base];
+    it->base += it->stride;
+    return word;
 }
 
 /* fn(word, pos) for each value operand of in, pos as OperandIterator::pos, in the iterator's order: the same walk without its state,
