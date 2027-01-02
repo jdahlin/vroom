@@ -217,6 +217,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("memory-calls", 12)},
+    /* the builder's and the inliner's chains of blocks, before every pass walks them: joined in
+       place, without a rebuild.  (Behind promote it makes the code larger.) */
+    {.name = "join-blocks-built",
+     .run = nullptr,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("join-blocks", 11)},
     /* a slot whose address does not escape becomes SSA values, then a block parameter whose
        operands are all one value is that value (vir/pass/slot-promotion.cpp) */
     {.name = "promote",
