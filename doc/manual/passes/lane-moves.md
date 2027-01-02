@@ -94,11 +94,11 @@ b0:
 
 ## Notes
 
-It runs for x86-64, and for WebAssembly with `-msimd128`.
+It runs for x86-64 and arm64, and for WebAssembly with `-msimd128`. On x86-64 it makes only the shuffles that one or two instructions do. On arm64 and WebAssembly, it makes any.
 
 ## When it runs
 
-It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.
+It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64, arm64, and WebAssembly with `-msimd128`.
 
 It runs more than once, and each place in the pipeline has a name of its own: `lane-moves`, `lane-moves-late`, and `lane-moves-joined`. [The order of the passes](../passes.md#order) shows each of them in its place.
 

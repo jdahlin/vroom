@@ -399,6 +399,9 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
                 r = alloc_choice_reuse(a, i, c, 1, n);
             else if (fx.flags & vir::VirConstraintFlagOverThird)
                 r = alloc_choice_reuse(a, i, c, 2, n);
+            /* (one that lives on is copied into the result's register, which is then no factor's) */
+            if (r < 0 && (fx.flags & vir::VirConstraintFlagOverThird))
+                r = vir::alloc_register_choose(a, i, c, lock[c]);
             if (r < 0)
                 r = vir::alloc_register_choose(a, i, c, 0);
             if (r < 0)

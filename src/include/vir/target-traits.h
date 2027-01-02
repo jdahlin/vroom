@@ -66,6 +66,9 @@ struct TargetTraits {
     bool record_lanes = false;
     /* lanes taken out one by one in order are worth it for a maximum */
     bool ordered_lanes_pay = false;
+    /* a scalar float is the low lane of a vector register to every instruction (not SSE's, some of which
+       read or keep the rest) */
+    bool scalars_are_lanes = false;
     /* the costs that slp has are this target's */
     bool slp = false;
 };
@@ -94,7 +97,11 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .slp = true};
 
 inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
-                                            .number_extremes = true};
+                                            .number_extremes = true,
+                                            .shuffles_bytes = true,
+                                            .record_lanes = true,
+                                            .scalars_are_lanes = true,
+                                            .slp = true};
 
 /* by vir::Target */
 inline constexpr std::array<TargetTraits, vir::target_count> all_target_traits =

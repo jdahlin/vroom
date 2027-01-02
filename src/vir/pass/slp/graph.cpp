@@ -80,6 +80,11 @@ bool Slp::are_beside(const Lanes &lanes, uint32_t count) const
             in.op != f->insns[lanes[0]].op ||
             (1u << vir::insn_width_log2(in.flags)) != vir::type_size(lane))
             return false;
+        /* (-mstrict-align: one access is as aligned as it is wide) */
+        if (!i && aligned_accesses &&
+            (1u << vir::insn_align_log2(in.flags)) <
+                count * vir::type_size(lane))
+            return false;
         if (i && apart(lanes[i - 1], lanes[i]) != vir::type_size(lane))
             return false;
     }

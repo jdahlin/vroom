@@ -9,6 +9,7 @@
  * NO-MATCH: _Z4pairPdDv2_d: \tstr\tq
  * MATCH: _Z4pairPdDv2_d: \tstr\td\d+, \[x0, #8\]
  * MATCH: _Z7alignedP7AlignedDv2_d: \tstr\tq
+ * NO-MATCH: _Z4sumsPdPKd: \tq\d
  */
 typedef double Two __attribute__((vector_size(16)));
 struct alignas(16) Aligned {
@@ -23,4 +24,11 @@ void aligned(Aligned *p, Two v)
 {
     p->x = v[0];
     p->y = v[1];
+}
+/* slp too: two sums side by side at an address aligned by 8 */
+void sums(double *p, const double *q)
+{
+    double x = q[0] + 1, y = q[1] + 1;
+    p[0] = x;
+    p[1] = y;
 }

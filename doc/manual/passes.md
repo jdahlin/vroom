@@ -257,7 +257,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `join-blocks-inlined` | [`join-blocks`](passes/join-blocks.md) |  | yes | yes | yes | yes |  |
 | `promote-simplified` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes |  |
 | `aggregate-copy` | [`aggregate-copy`](passes/aggregate-copy.md) |  |  | yes | yes | yes |  |
-| `vector-constants` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `vector-constants` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `vector-elements` | [`vector-elements`](passes/vector-elements.md) |  |  | yes | yes | yes |  |
 | `x86-vector-elements-below-o2` | [`x86-vector-elements`](passes/x86-vector-elements.md) | yes | yes |  |  |  | x86-64 |
 | `x86-vector-elements` | [`x86-vector-elements`](passes/x86-vector-elements.md) |  |  | yes | yes | yes | x86-64 |
@@ -265,7 +265,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `overwritten-stores-early` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
 | `merge-slot-stores` | [`merge-slot-stores`](passes/merge-slot-stores.md) |  | yes | yes | yes | yes |  |
 | `inline-found` | [`inline-found`](passes/inline-found.md) |  | yes | yes | yes | yes |  |
-| `lane-moves` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `lane-moves` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `promote-again` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes |  |
 | `float-parameters` | [`float-parameters`](passes/float-parameters.md) |  | yes | yes | yes | yes |  |
 | `trivial-again` | [`trivial`](passes/trivial.md) |  | yes | yes | yes | yes | if needed |
@@ -279,7 +279,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `delete-loops-again` | [`delete-loops`](passes/delete-loops.md) |  | yes | yes | yes | yes |  |
 | `simplify-emptied` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `unused-allocations-again` | [`unused-allocations`](passes/unused-allocations.md) |  | yes | yes | yes | yes |  |
-| `vector-constants-again` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `vector-constants-again` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `dead-stores-again` | [`dead-stores`](passes/dead-stores.md) |  | yes | yes | yes | yes |  |
 | `null-checks` | [`null-checks`](passes/null-checks.md) |  | yes | yes | yes | yes |  |
 | `narrow-parameters` | [`narrow-parameters`](passes/narrow-parameters.md) |  | yes | yes | yes | yes |  |
@@ -308,7 +308,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `hoist-loop-constants` | [`hoist-loop-constants`](passes/hoist-loop-constants.md) |  | yes | yes | yes | yes |  |
 | `dead-params` | [`dead-params`](passes/dead-params.md) |  | yes | yes | yes | yes |  |
 | `join-blocks` | [`join-blocks`](passes/join-blocks.md) |  | yes | yes | yes | yes |  |
-| `lane-moves-late` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `lane-moves-late` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `simplify-moved` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `dead-stores-moved` | [`dead-stores`](passes/dead-stores.md) |  | yes | yes | yes | yes |  |
 | `vector-scalars` | [`vector-scalars`](passes/vector-scalars.md) |  | yes | yes | yes | yes |  |
@@ -319,11 +319,11 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `overwritten-stores` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
 | `factor-sums` | [`factor-sums`](passes/factor-sums.md) |  | yes | yes | yes | yes |  |
 | `simplify-factored` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
-| `slp` | [`slp`](passes/slp.md) |  |  | yes | yes | yes | x86-64 |
+| `slp` | [`slp`](passes/slp.md) |  |  | yes | yes | yes | x86-64, arm64 |
 | `pair-stores` | [`pair-stores`](passes/pair-stores.md) |  | yes | yes | yes | yes |  |
 | `x86-operators` | [`x86-operators`](passes/x86-operators.md) |  | yes | yes | yes | yes | x86-64 |
 | `wasm-operators` | [`wasm-operators`](passes/wasm-operators.md) |  | yes | yes | yes | yes | WebAssembly |
-| `lane-moves-joined` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | if needed, x86-64 |
+| `lane-moves-joined` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | if needed, x86-64, arm64 |
 | `lane-division` | [`lane-division`](passes/lane-division.md) |  | yes | yes | yes | yes | x86-64 |
 | `address-clone` | [`address-clone`](passes/address-clone.md) |  | yes | yes | yes | yes | x86-64 |
 | `row-offsets` | [`row-offsets`](passes/row-offsets.md) |  | yes | yes | yes | yes | x86-64 |

@@ -372,7 +372,7 @@ inline constexpr int
         16,            /* fcmp: olt ole ogt oge raise "invalid" for any NaN */
     VirInsnFlagMs = 4, /* load, ext: sign-extend */
     VirInsnFlagLowLane =
-        4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
+        4, /* store behind copies_bypass: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,

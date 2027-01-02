@@ -402,7 +402,9 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         regs.callee[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
     }
     e->function_is_preserve_none = none;
-    vir::copies_bypass(f, false);
+    if (e->unit->options->opt)
+        a64_vir_lanes_prepare(f);
+    vir::copies_bypass(f, true);
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;

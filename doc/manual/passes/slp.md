@@ -61,7 +61,7 @@ It handles two doubles or longs, four floats or ints, or two floats.
 
 ## When it runs
 
-It runs from `-O2`: at `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.
+It runs from `-O2`: at `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64 and arm64.
 
 To turn it off, use [`-fno-slp-vectorize`](../options/vectorize.md).
 

@@ -340,7 +340,8 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "vector-constants",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+              VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
@@ -393,7 +394,7 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "lane-moves",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagFromO1,
+              VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("lane-moves", 10)},
 
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
@@ -470,7 +471,7 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "vector-constants-again",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagFromO1,
+              VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a copy into a slot that the folds above left unread goes, and the slot with it
        (a string a loop read by constants; a vector lane-moves read out of its stores, which no
@@ -638,7 +639,8 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "lane-moves-late",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagTargetAsked | VirbuildPassFlagFromO1,
+              VirbuildPassFlagTargetAsked | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("lane-moves", 10)},
     {.name = "simplify-moved",
      .run = nullptr,
@@ -695,7 +697,7 @@ static const VirbuildPass virbuild_passes[] = {
        pair-stores then stores two pairs of floats at once */
     {.name = "slp",
      .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("slp", 3),
      .option = &cc::Optimizations::slp_vectorize},
     /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
@@ -721,7 +723,7 @@ static const VirbuildPass virbuild_passes[] = {
     {.name = "lane-moves-joined",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
-              VirbuildPassFlagIfPreviousChanged,
+              VirbuildPassFlagIfPreviousChanged | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("lane-moves", 10)},
     /* a division of 16-bit lanes, whose divisor is a constant now if it ever is, is a product
        (vir/pass/lane-division.cpp); the lowering has no other */
@@ -1375,7 +1377,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
-    ctx.shuffles_any_bytes = target_is_wasm(e->compile_context);
+    ctx.shuffles_any_bytes = target_is_wasm(e->compile_context) ||
+                             pp::target_is_arm64(e->compile_context->o->target);
     if (target_is_wasm(e->compile_context))
         ctx.table_cases_min = 4;
     ctx.no_jump_tables = e->unit->options->no_jump_tables != 0;

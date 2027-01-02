@@ -130,6 +130,14 @@ inline bool a64_vir_value_is_constant(const vir::Function *f, uint32_t v)
     return v && v < f->constant_count;
 }
 
+/* ... whose bits are known here: not the address of a symbol */
+inline bool a64_vir_value_is_number(const vir::Function *f, uint32_t v)
+{
+    return a64_vir_value_is_constant(f, v) &&
+           (f->insns[v].op == vir::Op::Iconst ||
+            f->insns[v].op == vir::Op::Fconst);
+}
+
 inline int64_t a64_vir_constant_bits(const vir::Insn *k)
 {
     return static_cast<int64_t>(static_cast<uint64_t>(k->c) << 32 | k->b);
@@ -242,7 +250,8 @@ inline int a64_vir_access_size_log2(const vir::Function *f, const vir::Insn *m)
     vir::Type type = m->type;
     if (m->op == vir::Op::Store)
         type = f->insns[m->b].type;
-    if (vir::type_is_vector(type))
+    if (vir::type_is_vector(type) &&
+        !(m->op == vir::Op::Store && m->flags & vir::VirInsnFlagLowLane))
         return 4;
     return vir::insn_width_log2(m->flags);
 }
@@ -402,6 +411,14 @@ bool a64_vir_call_is_sibling_candidate(A64VirContext *context28,
                                              uint32_t b, uint32_t i);
 bool a64_vir_vector_lower(A64VirContext *context29, const vir::Insn *in,
                                 uint8_t res);
+/* vector-moves.cpp: vd = the 16 bytes (through x16); vd = the vshuffle in (through x16 and v31) */
+void a64_vir_vector_constant(CodegenContext *e, uint64_t low, uint64_t high,
+                             int vd);
+void a64_vir_shuffle_lower(A64VirContext *context, const vir::Insn &in, int vd);
+/* a float with zeros above it, a vinsert into a vsplat, is a bitcast of the float: in its register.  With
+   A64_VIR_CLEARS_ABOVE an fmov that makes the zeros.  The types no longer fit: behind every pass */
+inline constexpr uint16_t A64_VIR_CLEARS_ABOVE = 1;
+void a64_vir_lanes_prepare(vir::Function *f);
 void a64_vir_insn_lower(A64VirContext *context30, uint32_t b, uint32_t i,
                               uint8_t res);
 void a64_vir_function_body_lower(A64VirContext *context31);

@@ -1,5 +1,5 @@
 /*
- * slp (from -O2; x86-64): what straight code computes several times alike is computed once, in the
+ * slp (from -O2; x86-64 and arm64): what straight code computes several times alike is computed once, in the
  * lanes of vectors.
  *
  *     v2 = load.8 p                       v2:f64x2 = load.8 p

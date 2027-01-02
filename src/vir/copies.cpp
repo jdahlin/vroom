@@ -9,6 +9,7 @@
 #include "vir-internal.h"
 #include "vir/pass.h"
 #include "vir/register-allocation.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -50,6 +51,19 @@ bool reads_low_part(const Function *f, const Insn &in)
     case Op::Fmul:
     case Op::Fdiv:
         return !type_is_vector(in.type);
+    case Op::Fneg:
+    case Op::Fabs:
+    case Op::Fsqrt:
+    case Op::Fma:
+    case Op::Fmin:
+    case Op::Fmax:
+        return !type_is_vector(in.type) && target_traits(f).scalars_are_lanes;
+    case Op::Bitcast: /* (to a general register) */
+        return !type_is_vector(in.type) && !register_class(in.type) &&
+               target_traits(f).scalars_are_lanes;
+    case Op::Vsplat:
+    case Op::Vinsert:
+        return target_traits(f).scalars_are_lanes;
     case Op::Add:
     case Op::Sub:
     case Op::Mul:
