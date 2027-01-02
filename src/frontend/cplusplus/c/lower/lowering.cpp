@@ -234,7 +234,7 @@ bool Lowering::is_local(SymbolId s) const
              !(y.flags & AstSymbolFlagGlobal)));
 }
 
-/* [ext:gnu_global_register_variables]: declaration.cpp takes no register but the stack pointer */
+/* [ext:gnu_asm_labels]: declaration.cpp takes no register but the stack pointer */
 bool Lowering::is_stack_pointer(SymbolId s) const
 {
     const Sym &y = symbol(s);
