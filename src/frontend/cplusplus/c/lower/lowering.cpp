@@ -18,7 +18,9 @@ using codegen::gen::AliasTag;
 
 Lowering::Lowering(Unit *tree_unit, SymbolId function_symbol,
                    vir::Target vir_target)
-    : unit(tree_unit), function(function_symbol), target(vir_target)
+    : unit(tree_unit), function(function_symbol), target(vir_target),
+      is_windows(pp::target_is_windows(tree_unit->o->target)),
+      microsoft(tree_unit->o->target == pp::PpWin64)
 {
 }
 
@@ -93,6 +95,10 @@ std::optional<Scalar> Lowering::scalar_of(AstQualifiedType t) const
         if (type_of(type.base).kind == AstTypeKind::Bool)
             return Scalar::Bool;
         break;
+    case AstTypeKind::SveBuiltin:
+        if (is_host_reference(t))
+            return Scalar::Externref;
+        return {};
     default:
         if (type.kind < AstTypeKind::Char ||
             type.kind > AstTypeKind::UnsignedLongLong)
@@ -180,14 +186,14 @@ Lowering::Stride Lowering::stride(AstQualifiedType pointer)
 
 /* ---------------- symbols and slots ---------------- */
 
-/* [impl.clang]: an array of 16 bytes or more is aligned to 16 on x86-64 */
+/* [impl.clang]: an array of 16 bytes or more is aligned to 16 on x86-64 and WebAssembly */
 uint32_t Lowering::object_alignment(SymbolId s) const
 {
     const Sym &y = symbol(s);
     const Ctype &type = type_of(y.ty);
     uint32_t align = std::max({type.align, y.align, 1U});
-    if (target == vir::Target::X8664linux && !y.align &&
-        type.kind == AstTypeKind::Array && type.size >= 16)
+    if ((target == vir::Target::X8664linux || vir::target_is_wasm(target)) &&
+        !y.align && type.kind == AstTypeKind::Array && type.size >= 16)
         align = std::max(align, 16U);
     return align;
 }
@@ -289,15 +295,19 @@ Value Lowering::local(SymbolId s)
 
 /* ---------------- the function ---------------- */
 
+bool Lowering::is_main() const
+{
+    const Sym &y = symbol(function);
+    const port::Vident &name = port::intern_ents[y.name];
+    return y.sc != AstStorageClass::Static &&
+           std::string_view(name.s, name.len) == "main";
+}
+
 bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
 {
     const Options &o = *unit->o;
     const Sym &y = symbol(function);
     const Ctype &type = type_of(y.ty);
-    if (target != vir::Target::X8664linux && target != vir::Target::A64Linux)
-        decline("a target without this lowering");
-    if (is_declined())
-        return false;
     uint32_t asked = 0;
     if (y.attrs) {
         asked = unit->attr[y.attrs].flags;
@@ -326,10 +336,7 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     if (!is_void && !passed_as(result_type, true, by_microsoft, returned))
         return false;
     codegen::gen::Signature signature;
-    if (by_microsoft)
-        signature.microsoft();
-    if (convention == FunctionAbi::PreserveNone)
-        signature.preserve_none();
+    set_convention(signature, convention);
     if (returned.is_object)
         signature.result(returned.passing);
     else if (!is_void)
@@ -345,16 +352,22 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
         /* (C11 6.5.2.2p6: without a prototype the caller promotes) */
         if (is_promoted && !p.is_object && p.scalar == Scalar::F32)
             p.scalar = Scalar::F64;
+        if (is_variadic)
+            pass_variadic(p);
         if (p.is_object)
             signature.parameter(p.passing);
         else
-            signature.parameter(p.scalar);
+            signature.parameter(p.piece());
         passed.push_back(p);
     }
     FunctionBuilder &builder =
         b.emplace(built, target, static_cast<uint32_t>(function), signature,
-                  false, o.wrapv, reads_environment);
-    if (target == vir::Target::X8664linux && !o.opt)
+                  o.target == pp::PpWin64, o.wrapv, reads_environment);
+    /* (arm64's other systems: one address with its offsets beside it is shorter, by 3 KB in SQLite) */
+    const bool shares_symbols = target == vir::Target::A64Linux ||
+                                target == vir::Target::A64Darwin ||
+                                (target == vir::Target::X8664linux && o.opt);
+    if (!shares_symbols)
         builder.offsets_into_symbols(unit);
     if (is_variadic)
         builder.variadic();
@@ -362,6 +375,10 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
         return false;
     for (uint32_t i = 0; i < body.parameter_count() && !is_naked; i++)
         capture_lengths(symbol(body.parameter(i)).ty);
+    codegen::gen::Signature nothing;
+    if (is_windows && !o.microsoft_abi && is_main())
+        b->call(b->symbol_address(codegen::gen::mingw_main_reference()),
+                nothing, nullptr, 0, Scalar::I32, false);
     statement(body);
     for (const SymbolId passed_parameter : passed_on)
         for (const SymbolId s : written)

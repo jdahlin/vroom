@@ -672,6 +672,11 @@ uint32_t operand_get(CodegenContext *e, SoftKind s, CodegenValue *v)
 
 namespace gen
 {
+uint32_t mingw_main_reference()
+{
+    return fixed_reference(FnMain);
+}
+
 uint32_t runtime_reference(Runtime h)
 {
     static constexpr std::array helpers = {

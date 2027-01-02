@@ -1,11 +1,14 @@
 /*
- * processor-builtins.cpp: C's calls of the builtins that are x86-64's instructions, which the library has the code of
- * (codegen/x86-builtins.h).
+ * processor-builtins.cpp: C's calls of the builtins that are instructions of x86-64 or WebAssembly, which the library
+ * has the code of (codegen/x86-builtins.h, WasmLaneOperations).
  */
 #include <optional>
 #include <stdint.h>
 
+#include "codegen/lane-operations.h"
 #include "codegen/x86-builtins.h"
+#include "frontend/cplusplus/c/ast-builder.h"
+#include "frontend/wasm-builtins.h"
 #include "lowering.h"
 
 namespace cc::lower
@@ -14,6 +17,7 @@ namespace cc::lower
 using codegen::X86BuiltinCall;
 using codegen::X86StencilCode;
 using codegen::gen::BuiltinCall;
+using codegen::gen::WasmLaneOperations;
 using codegen::gen::X86BuiltinCode;
 
 /* `count` of the arguments are operands: what follows them is the front end's */
@@ -109,8 +113,33 @@ std::optional<Value> Lowering::table_builtin(BuiltinTree e)
     return X86BuiltinCode(*b, code).call(called, meaning);
 }
 
+/* ... and WebAssembly's.  nothing: a target feature that is not there, or an argument that has to be a constant */
+std::optional<Value> Lowering::wasm_builtin(BuiltinTree e)
+{
+    const TreeList arguments = e.arguments();
+    if (e.builtin() == BuiltinId::WasmFunctionTest) {
+        const Value pointer = value(arguments[0]);
+        if (is_declined())
+            return Value{};
+        return b->function_test(pointer,
+                                static_cast<uint32_t>(arguments[0].type()));
+    }
+    if (e.builtin() != BuiltinId::Wasm || !arguments.size())
+        return {};
+    CalledBuiltin called(*this, e, arguments.size() - 1);
+    const frontend::WasmBuiltin &row =
+        frontend::wasm_builtins[static_cast<size_t>(
+            constant(arguments[called.count()]).value_or(0))];
+    if (row.form == frontend::WasmBuiltinForm::Half ||
+        (row.feature && !ast_builder_has_wasm_feature(unit, row.feature)))
+        return {};
+    return WasmLaneOperations(*b).call(row, called);
+}
+
 std::optional<Value> Lowering::processor_builtin(BuiltinTree e)
 {
+    if (vir::target_is_wasm(target))
+        return wasm_builtin(e);
     if (target != vir::Target::X8664linux)
         return {};
     const BuiltinId id = e.builtin();

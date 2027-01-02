@@ -72,6 +72,11 @@ Value WideValues::helper_call(Value callee, WideOperands given,
                               std::optional<Value> out)
 {
     common::vector<Value> words;
+    Passing whole;
+    if (result)
+        whole = passing(helper_kind(*result), true);
+    if (result && whole.kind == Passing::Kind::Result)
+        words.push_back(*out);
     for (const WideOperand &operand : given) {
         if (operand.kind == WideKind::None) {
             shape.parameter(operand.scalar);
@@ -93,10 +98,10 @@ Value WideValues::helper_call(Value callee, WideOperands given,
     if (!result)
         return b.call(callee, shape, words.data(), words.size(),
                       scalar.value_or(Scalar::I32), scalar.has_value());
-    Passing whole = passing(helper_kind(*result), true);
     std::array<Value, 4> pieces;
     b.call(callee, shape, words.data(), words.size(), &whole, pieces.data());
-    b.store_pieces(whole, *out, wide_bytes(*result), pieces.data());
+    if (whole.kind != Passing::Kind::Result)
+        b.store_pieces(whole, *out, wide_bytes(*result), pieces.data());
     return *out;
 }
 

@@ -55,6 +55,21 @@ void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
     return buf;
 }
 
+vir::Target virbuild_target(const cc::Unit *c)
+{
+    if (target_is_x64(c))
+        return vir::Target::X8664linux;
+    if (target_is_darwin(c))
+        return vir::Target::A64Darwin;
+    if (target_is_winarm64(c))
+        return vir::Target::A64Windows;
+    if (c->o->target == pp::PpWasm32)
+        return vir::Target::Wasm32;
+    if (target_is_wasm(c))
+        return vir::Target::Wasm64;
+    return vir::Target::A64Linux;
+}
+
 /* a new function in V->f; a walker block is a VIR block from the start */
 void virbuild_function_start(CodegenContext *e)
 {
@@ -70,17 +85,7 @@ void virbuild_function_start(CodegenContext *e)
         flags |= vir::VirFunctionFlagFenv;
     /* (a failure's longjmp can leave the last function's) */
     context->editor = nullptr;
-    vir::Target target = vir::Target::A64Linux;
-    if (target_is_x64(c))
-        target = vir::Target::X8664linux;
-    else if (target_is_darwin(c))
-        target = vir::Target::A64Darwin;
-    else if (target_is_winarm64(c))
-        target = vir::Target::A64Windows;
-    else if (target_is_wasm(c))
-        target = c->o->target == pp::PpWasm32 ? vir::Target::Wasm32
-                                              : vir::Target::Wasm64;
-    vir::function_begin(&context->f, target,
+    vir::function_begin(&context->f, virbuild_target(c),
                         reference_make(CodegenReferenceSymbol, symbol), flags);
 }
 

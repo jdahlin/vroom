@@ -180,10 +180,7 @@ void Lowering::clean_up(const Scope &s, Label pad)
         return;
     codegen::gen::Signature signature;
     const FunctionAbi convention = func_abi(unit, symbol(f).ty);
-    if (convention == FunctionAbi::Ms)
-        signature.microsoft();
-    if (convention == FunctionAbi::PreserveNone)
-        signature.preserve_none();
+    set_convention(signature, convention);
     signature.parameter(Scalar::Ptr);
     if (!(symbol(f).flags & AstSymbolFlagNothrow))
         b->unwind_to(pad);

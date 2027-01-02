@@ -3582,3 +3582,17 @@ Template:
   aggregate; `asm-shape/a64-array-of-no-elements-passing.cpp` and `-c.c`, both seen to fail without.
 - **Class**: A.
 - **Structure**: none known; the rule is in one place for the languages now.
+
+### 2027-01-02 Windows x64: a vector wider than the registers is passed by one address
+- **Symptom**: a function with a 32- or 64-byte vector, called from or calling clang's code, read its arguments
+  from the wrong registers and its result from the wrong place; MinGW's `long double` and `__float128` results
+  came back in xmm0 and not through a pointer.  C++ on Windows x64.
+- **Reduced**: `typedef float W __attribute__((vector_size(32))); W f(W a, W b) { return a + b; }`
+- **Root cause**: the rules said "an argument by the address of a copy, a wide result through a pointer".
+  LLVM first splits the value into the registers that the function has: one address for each part, and the
+  result in up to four registers.
+- **Why nothing caught it**: both sides of every test were ours, and agreed.
+- **Fix and test**: #2158, L9; `asm-shape/x64-windows-wide-vectors.c`, `-cxx.cpp`, `x64-mingw-run-time.c`; seen
+  to fail without the fix.  Linked with clang's objects by hand, without AVX, with it and with AVX-512.
+- **Class**: A.
+- **Structure**: signatures of both front ends compared with clang's IR for every type a function can take.

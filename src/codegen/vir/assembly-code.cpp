@@ -827,9 +827,10 @@ void AssemblyCode::give(uint32_t operand, Value value)
     if (o.kind == Kind::Register && !o.classes.tied && !o.classes.fixed &&
         o.classes.immediate && o.of.scalar == Scalar::Ptr &&
         strpbrk(o.classes.letters.data(), "isgS")) {
-        /* (the template prints the address, symbol and offset) */
+        /* (the template prints the address, symbol and offset; WebAssembly's does not) */
         const Value address = b.constant_address(value);
-        if (b.asm_address_is_symbol(unit, address)) {
+        if (!(vir::target_is_wasm(target) && o.classes.in_register) &&
+            b.asm_address_is_symbol(unit, address)) {
             o.kind = Kind::Immediate;
             o.value = address;
             return;

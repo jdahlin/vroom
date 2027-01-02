@@ -36,14 +36,22 @@ codegen::gen::VectorRegisters Lowering::registers_of(SymbolId of) const
     const auto s = static_cast<uint32_t>(of);
     return {.bytes = ast_builder_vector_bytes(unit, s),
             .integer_bytes = ast_builder_integer_vector_bytes(unit, s),
-            .byte_shuffle = ast_builder_has_byte_shuffle(unit, s)};
+            .byte_shuffle = ast_builder_has_byte_shuffle(unit, s),
+            .is_wasm =
+                ast_builder_has_wasm_feature(unit, ::wasm::FeatureSimd128)};
 }
 
 PassingRules Lowering::rules() const
 {
-    return {.target = target,
-            .vector_bytes = registers.bytes,
-            .microsoft = microsoft};
+    PassingRules made = {.target = target,
+                         .microsoft = microsoft,
+                         .vector_bytes = registers.bytes};
+    if (vir::target_is_wasm(target)) {
+        made.binary128_align =
+            type_of(ast_builder_type_basic(AstTypeKind::LongDouble)).align;
+        made.wasm_simd = registers.is_wasm;
+    }
+    return made;
 }
 
 VectorCode Lowering::vectors()

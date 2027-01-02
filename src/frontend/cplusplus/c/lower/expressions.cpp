@@ -742,10 +742,13 @@ Value Lowering::binary(BinaryTree e)
     if (s == Scalar::Ptr && t == Scalar::Ptr) {
         /* C11 6.5.6p9: "the result is the difference of the subscripts" */
         const Stride size = stride(left.type());
-        const Value bytes = b->difference(x, y);
-        if (is_declined() || size.bytes == 1)
-            return bytes;
-        return b->exact_quotient(bytes, counted(size));
+        Value made = b->difference(x, y);
+        if (is_declined())
+            return {};
+        if (size.bytes != 1)
+            made = b->exact_quotient(made, counted(size));
+        /* (ptrdiff_t has 32 bits on wasm32) */
+        return b->convert(made, Scalar::I64, scalar(e.type()));
     }
     const bool back = e.token() == lex::LexTokenMinus;
     if (s == Scalar::Ptr)

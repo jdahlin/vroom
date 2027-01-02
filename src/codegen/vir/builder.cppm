@@ -448,6 +448,8 @@ void virbuild_vector_half(CodegenContext *e, int ra, int at,
 vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes);
 /* the target is WebAssembly with simd128 */
 bool virbuild_has_wasm_simd(const CodegenContext *e);
+/* (Windows x64 is x86-64 Linux's code generator) */
+vir::Target virbuild_target(const cc::Unit *c);
 void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2]);
 CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,

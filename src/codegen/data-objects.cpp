@@ -634,9 +634,10 @@ bool codegen_initial_scalar_find(const cc::Unit *c, cc::AstQualifiedType *type,
         const cc::Field *found = nullptr;
         for (uint32_t k = 0; k < record.nfield && !found; k++) {
             const cc::Field &member = record.f[k];
+            const uint64_t at = member.off / 8;
             /* (a union's: the one it is initialized by) */
-            if ((x && x->aux == 2 && k != x->a) || member.off > offset ||
-                offset + width > member.off + codegen_type_size(c, member.ty))
+            if ((x && x->aux == 2 && k != x->a) || at > offset ||
+                offset + width > at + codegen_type_size(c, member.ty))
                 continue;
             found = &member;
             *initializer = 0;
@@ -646,7 +647,7 @@ bool codegen_initial_scalar_find(const cc::Unit *c, cc::AstQualifiedType *type,
         if (!found || found->bitfield)
             return false;
         *type = found->ty;
-        offset -= found->off;
+        offset -= found->off / 8;
     }
 }
 

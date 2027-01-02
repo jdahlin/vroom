@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdint.h>
 
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "lowering.h"
 
 namespace cc::lower
@@ -25,7 +26,10 @@ AtomicCode Lowering::atomics()
 {
     return {*b, rules(),
             codegen::gen::AtomicTarget{.target = target,
-                                       .is_optimized = unit->o->opt != 0}};
+                                       .is_optimized = unit->o->opt != 0,
+                                       .has_wasm_atomics =
+                                           ast_builder_has_wasm_feature(
+                                               unit, ::wasm::FeatureAtomics)}};
 }
 
 /* the type of the value of an object of type t */

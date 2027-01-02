@@ -600,8 +600,11 @@ Value Lowering::builtin(BuiltinTree e)
         return b->stack_save();
     /* (x86-64's is in the front end's tree: the x87 control word's) */
     case BuiltinId::FltRounds:
-        if (target != vir::Target::A64Linux)
+        if (target == vir::Target::X8664linux)
             break;
+        /* (WebAssembly rounds to nearest) */
+        if (vir::target_is_wasm(target))
+            return b->integer(vir::Type::I32, 1);
         return b->rounding_mode();
     case BuiltinId::ReturnAddress:
     case BuiltinId::FrameAddress: {

@@ -110,12 +110,13 @@ Words Lowering::words_of(Value at, Number n)
 
 WideValues Lowering::wide()
 {
-    return {*b, {.target = target}};
+    /* (a helper of the run-time library has the target's convention, whatever this function's is) */
+    return {*b, rules()};
 }
 
 BigIntegers Lowering::big()
 {
-    return {*b, {.target = target}};
+    return {*b, rules()};
 }
 
 static uint64_t object_bytes(WideKind kind, uint32_t width)

@@ -118,7 +118,7 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
 {
     if (p.is_arguments() && !result) {
         for (uint32_t i = 0; i < p.pieces; i++)
-            group(out, Scalar::I32, flags);
+            group(out, p.part_bytes ? Scalar::Ptr : Scalar::I32, flags);
         return;
     }
     switch (p.kind) {
@@ -829,6 +829,14 @@ void FunctionBuilder::stencil(uint32_t code, Value block, uint32_t constants)
     /* (VIR_ASM_STENCIL: code is not an asm statement's number) */
     inline_assembly(1U << 31 | code, words.data(), words.size(),
                     vir::Type::Void);
+}
+
+Value FunctionBuilder::function_test(Value pointer, uint32_t type)
+{
+    /* (one register out, one in, each of kind 0, and nothing clobbered) */
+    const std::array<uint32_t, 7> words = {1, 1, 0, 0, pointer.id, 0, 0};
+    return inline_assembly(1U << 31 | type, words.data(), words.size(),
+                           vir::Type::I32);
 }
 
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
@@ -2418,7 +2426,9 @@ Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
 uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
                                            Value *pieces)
 {
-    for (uint32_t i = 0; i < p.pieces; i++)
+    for (uint32_t i = 0; p.part_bytes && i < p.pieces; i++)
+        pieces[i] = parameter(g + i, Scalar::Ptr);
+    for (uint32_t i = 0; !p.part_bytes && i < p.pieces; i++)
         pieces[i] = p.is_arguments() ? parameter_piece(g + i, 0, p.classes[0])
                                      : parameter_piece(g, i, p.piece_class(i));
     return g + (p.is_arguments() ? p.pieces : 1);
@@ -2553,6 +2563,13 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
         load_bits(p, address, pieces);
         return;
     }
+    if (p.part_bytes) {
+        const Value held = slot(p.size, p.part_bytes);
+        copy(held, p.part_bytes, address, align, p.size);
+        for (uint32_t i = 0; i < p.pieces; i++)
+            pieces[i] = offset(held, int64_t{i} * p.part_bytes);
+        return;
+    }
     if (p.widened_lane) {
         Value held = slot(8, 8);
         copy_widened(p, held, address, align, true);
@@ -2634,6 +2651,11 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
         store_bits(p, address, pieces);
         return;
     }
+    for (uint32_t i = 0; p.part_bytes && i < p.pieces; i++)
+        copy(offset(address, int64_t{i} * p.part_bytes), align, pieces[i],
+             p.part_bytes, p.part_bytes);
+    if (p.part_bytes)
+        return;
     if (p.widened_lane) {
         Value held = slot(8, 8);
         store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);

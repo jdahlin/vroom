@@ -215,6 +215,9 @@ struct Passing {
        arguments of 4 bytes */
     uint8_t bits = 0;
     uint8_t bit_bytes = 0;
+    /* Windows x64's vector wider than the registers: each piece is the address of so many bytes of a copy, and an
+       argument; else 0 */
+    uint8_t part_bytes = 0;
 
     static constexpr uint32_t pieces_max = 128;
     uint8_t piece_class(uint32_t i) const
@@ -224,7 +227,7 @@ struct Passing {
     /* each piece is an argument */
     bool is_arguments() const
     {
-        return kind == Kind::Registers && bits && !bit_bytes;
+        return kind == Kind::Registers && ((bits && !bit_bytes) || part_bytes);
     }
 };
 
@@ -363,7 +366,12 @@ class Signature
     /* x86-64, the Microsoft convention (Windows) */
     void microsoft()
     {
-        is_microsoft = true;
+        is_microsoft = !is_system_v;
+    }
+    /* System V's, in a program for Windows x64 too */
+    void system_v()
+    {
+        is_system_v = true;
     }
     bool is_of_microsoft() const
     {
@@ -388,7 +396,7 @@ class Signature
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
     bool has_result = false, is_variadic = false, is_microsoft = false,
-         preserves_none = false, result_is_pointer = false;
+         is_system_v = false, preserves_none = false, result_is_pointer = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */
@@ -500,6 +508,8 @@ enum class Runtime : uint8_t {
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
+/* MinGW's __main, which main calls first: the constructors */
+uint32_t mingw_main_reference();
 /* the name of the function such a reference is to; null: it is another kind */
 const char *runtime_name(uint32_t reference);
 
@@ -603,8 +613,8 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
-    /* x86-64 without optimization, where no pass does it: an offset goes into the address of a symbol that needs no
-       load */
+    /* an offset goes into the address of a symbol that needs no load: where no pass does it (x86-64 without
+       optimization), and where each address is made where it is used (WebAssembly, arm64 Windows) */
     void offsets_into_symbols(cc::Unit *of)
     {
         symbols = of;
@@ -642,6 +652,8 @@ class FunctionBuilder
     /* an x86 builtin's stencil asm (codegen::X86StencilCode's code and
        constants), the block of its result and operands at block */
     void stencil(uint32_t code, Value block, uint32_t constants);
+    /* WebAssembly's ref.test of the function at pointer, against the one that the front end's type is a pointer to */
+    Value function_test(Value pointer, uint32_t type);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
        here alone (place_alone) */

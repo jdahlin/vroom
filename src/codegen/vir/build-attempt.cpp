@@ -793,16 +793,10 @@ static bool virbuild_lowering_build(CodegenContext *e, uint32_t s,
         (maker == cc::FunctionMaker::Alternate && s % 2))
         return false;
     VirbuildContext *context = virbuild_context_get(e);
-    vir::Target target = vir::Target::A64Linux;
-    if (target_is_x64(c) && !target_is_win64(c))
-        target = vir::Target::X8664linux;
-    else if (target_is_x64(c) || target_is_darwin(c) || target_is_winarm64(c) ||
-             target_is_wasm(c))
-        return false;
     if (e->unit->options->fail_walk) [[unlikely]]
         codegen_walk_fail_named(e->unit, c, s);
     const std::string_view declined =
-        c->build_function(c, s, target, &context->f, &named);
+        c->build_function(c, s, virbuild_target(c), &context->f, &named);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());

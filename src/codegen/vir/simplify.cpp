@@ -440,7 +440,7 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
             data->value = std::bit_cast<int64_t>(value.f);
         return true;
     }
-    if (value.kind != cc::ValueKind::Address || value.label || width != 8 ||
+    if (value.kind != cc::ValueKind::Address || value.label ||
         !codegen_type_is_pointer(c, type))
         return false;
     if (value.str && !value.sym) {

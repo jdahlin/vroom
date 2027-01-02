@@ -123,6 +123,17 @@ bool arm64(const PassingRules &rules)
 /* SysV 3.2.3, a vector that is not of 8 or 16 bytes (or a <1 x double>) by
    clang's classes: up to 4 bytes INTEGER; past the widest register, an
    argument in memory and a result in up to four of them */
+void result_in_vectors(const PassingRules &rules, const VectorShape &of,
+                       Passing &out)
+{
+    out.kind = Passing::Kind::Registers;
+    out.pieces = static_cast<uint8_t>(of.size / rules.vector_bytes);
+    for (uint32_t i = 0; i < out.pieces; i++) {
+        out.classes[i] = vector_class(rules.vector_bytes);
+        out.offsets[i] = static_cast<uint8_t>(i * rules.vector_bytes);
+    }
+}
+
 void sysv_vector(const PassingRules &rules, const VectorShape &of, bool result,
                  Passing &out)
 {
@@ -140,12 +151,25 @@ void sysv_vector(const PassingRules &rules, const VectorShape &of, bool result,
     }
     if (!result || of.size > uint64_t{4} * rules.vector_bytes)
         return;
+    result_in_vectors(rules, of, out);
+}
+
+/* [impl.clang], Windows x64 (LLVM's convention): a result in up to four of the widest registers the function has, a
+   wider one through a pointer; an argument by the address of a copy, of as many parts as it has registers */
+void microsoft_vector(const PassingRules &rules, const VectorShape &of,
+                      bool result, Passing &out)
+{
+    out = PassingRules::in_memory({.size = of.size, .align = of.align}, result);
+    const uint64_t parts = of.size / rules.vector_bytes;
+    if (result && parts <= 1)
+        out = one_register(vector_class(of.size), of.size, of.align);
+    else if (result && parts <= 4)
+        result_in_vectors(rules, of, out);
+    if (result || parts <= 1 || parts > Passing::pieces_max)
+        return;
     out.kind = Passing::Kind::Registers;
-    out.pieces = static_cast<uint8_t>(of.size / rules.vector_bytes);
-    for (uint32_t i = 0; i < out.pieces; i++) {
-        out.classes[i] = vector_class(rules.vector_bytes);
-        out.offsets[i] = static_cast<uint8_t>(i * rules.vector_bytes);
-    }
+    out.pieces = static_cast<uint8_t>(parts);
+    out.part_bytes = static_cast<uint8_t>(rules.vector_bytes);
 }
 
 /* [impl.clang]: arm64's result of at most 4 bytes, as LLVM makes its lanes
@@ -360,7 +384,7 @@ Passing PassingRules::unnamed(const Passing &named)
 {
     if (named.kind == Passing::Kind::Registers &&
         (named.classes[0] == vir::VirClassV256 ||
-         named.classes[0] == vir::VirClassV512))
+         named.classes[0] == vir::VirClassV512 || named.part_bytes))
         return in_memory({.size = named.size, .align = named.align}, false);
     return named;
 }
@@ -375,11 +399,14 @@ Passing PassingRules::extended(Extended kind, bool result) const
         return out;
     }
     case Extended::Binary128:
+        /* (Windows x64, as MinGW's GCC: by the address of a copy, a result through a pointer; long double too) */
+        if (microsoft)
+            return in_memory({.size = 16, .align = 16}, result);
         return one_register(vir::VirClassV128, 16, binary128_align);
     case Extended::X87: {
         /* SysV: class X87, a result in st(0) */
-        if (!result)
-            return in_memory({.size = 16, .align = 16}, false);
+        if (!result || microsoft)
+            return in_memory({.size = 16, .align = 16}, result);
         Passing out = one_register(vir::VirClassV128, 16, 16);
         out.x87 = true;
         return out;
@@ -423,8 +450,6 @@ bool PassingRules::vector(const VectorShape &of, bool result,
        of 16 bytes is one v128, any other in memory, which no other
        compiler defines */
     if (vir::target_is_wasm(target)) {
-        if (of.lane == Lane::Bit)
-            return false;
         out = in_memory(extent, result);
         if (of.size == 16) {
             out = one_register(vir::VirClassV128, of.size, of.align);
@@ -434,8 +459,8 @@ bool PassingRules::vector(const VectorShape &of, bool result,
     }
     if (microsoft) {
         /* [impl.clang]: an argument is by the address of a copy, of 16-byte
-           alignment at least, a result in xmm0, a wider one through a
-           pointer; one lane is passed as its scalar.  (clang splits a vector
+           alignment at least, a result in xmm0, of a wider one see
+           microsoft_vector(); one lane is passed as its scalar.  (clang splits a vector
            of __int128 and one of three integers into registers: the first
            not yet, the second in one integer register here) */
         if (of.lane == Lane::Bit || of.lane == Lane::Int128)
@@ -456,9 +481,7 @@ bool PassingRules::vector(const VectorShape &of, bool result,
                 out = in_memory({.size = of.size, .align = 16}, false);
             return true;
         }
-        out = in_memory(extent, result);
-        if (result && of.size == 16)
-            out = one_register(vir::VirClassV128, of.size, of.align);
+        microsoft_vector(*this, of, result, out);
         return true;
     }
     /* [impl.clang]: arm64 returns a <1 x i128> in x0 and x1 */

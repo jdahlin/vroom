@@ -62,7 +62,14 @@ class Lowering
     /* Arm's SVE: an object of the largest size there is */
     bool is_scalable(AstQualifiedType t) const
     {
-        return type_of(t).kind == AstTypeKind::SveBuiltin;
+        return type_of(t).kind == AstTypeKind::SveBuiltin &&
+               !vir::target_is_wasm(target);
+    }
+    /* WebAssembly's reference to a value of its host's */
+    bool is_host_reference(AstQualifiedType t) const
+    {
+        return type_of(t).kind == AstTypeKind::SveBuiltin &&
+               vir::target_is_wasm(target);
     }
     bool is_atomic(AstQualifiedType t) const
     {
@@ -90,8 +97,17 @@ class Lowering
     /* ---- calls (calls.cpp) ---- */
     struct Passed {
         bool is_object = false;
+        /* arm64 Windows, in a variadic function: a floating-point number in a general register */
+        bool is_bits = false;
         Scalar scalar = Scalar::I32;
         Passing passing;
+        /* of the register it is in */
+        Scalar piece() const
+        {
+            if (!is_bits)
+                return scalar;
+            return scalar == Scalar::F32 ? Scalar::I32 : Scalar::I64;
+        }
     };
     bool ends_in_flexible_array(AstQualifiedType t) const;
     bool sysv_in_memory(AstQualifiedType t) const;
@@ -100,6 +116,10 @@ class Lowering
     bool passed_as(AstQualifiedType t, bool result, bool by_microsoft,
                    Passed &out);
     bool as_object(Passed &p, bool by_microsoft);
+    /* ... as an argument of a variadic function, named or not */
+    void pass_variadic(Passed &p) const;
+    static void set_convention(codegen::gen::Signature &signature,
+                               FunctionAbi convention);
     /* the vector of bool that is all a record has, if it is */
     AstQualifiedType only_bits(AstQualifiedType t) const;
     bool passed_alike(AstQualifiedType t, bool result, const Passed &p,
@@ -169,6 +189,7 @@ class Lowering
     std::optional<I128> evaluated(Tree e) const;
     std::optional<I128> literals_compared(CallTree e) const;
     std::optional<SymbolId> called(CallTree e) const;
+    bool is_underscore_setjmp(SymbolId callee) const;
     LibraryKind memory_function(SymbolId callee) const;
     bool is_product(Tree e) const;
     Value sum_or_other(int token, Scalar s, Value x, bool x_is_product, Value y,
@@ -305,6 +326,7 @@ class Lowering
     class CalledBuiltin;
     std::optional<Value> processor_builtin(BuiltinTree e);
     std::optional<Value> table_builtin(BuiltinTree e);
+    std::optional<Value> wasm_builtin(BuiltinTree e);
     struct NumberValue {
         Number type;
         Value value;
@@ -412,6 +434,8 @@ class Lowering
     Unit *unit;
     SymbolId function;
     vir::Target target;
+    bool is_windows;
+    bool is_main() const;
     codegen::gen::VectorRegisters registers;
     AstQualifiedType result_type = 0;
     Passed returned;
@@ -420,7 +444,7 @@ class Lowering
     common::Owned<common::vector<SymbolId>> written, passed_on;
     bool preserves_registers = false;
     /* what passed_as classifies for */
-    bool microsoft = false;
+    bool microsoft;
     Value result_object;
     /* a * b + c may be one operation (-ffp-contract, #pragma STDC FP_CONTRACT), which the target has */
     bool contracts = false;

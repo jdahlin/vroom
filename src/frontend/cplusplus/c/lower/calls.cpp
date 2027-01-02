@@ -100,6 +100,12 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
         /* (C's unnamed bit-fields are in no class) */
         if (!f.name || !f.width)
             continue;
+        /* (WebAssembly, [impl.clang]: as a member of the type it is declared with) */
+        if (vir::target_is_wasm(target)) {
+            if (!fields_of(f.ty, base + f.off / 8, out))
+                return false;
+            continue;
+        }
         for (uint64_t byte = f.off / 8; byte <= (f.off + f.width - 1) / 8;
              byte++)
             out.push_back({.offset = base + byte, .scalar = Scalar::U8});
@@ -254,7 +260,9 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
 /* an object of one scalar is passed as the scalar is */
 bool Lowering::as_object(Passed &p, bool by_microsoft)
 {
-    const uint32_t size = codegen::gen::scalar_size(p.scalar);
+    uint32_t size = codegen::gen::scalar_size(p.scalar);
+    if (p.scalar == Scalar::Ptr)
+        size = codegen::gen::pointer_bytes(target);
     const codegen::gen::Extent extent = {
         .size = size, .align = size, .natural_align = size};
     codegen::gen::Field whole = {.scalar = p.scalar};
@@ -268,6 +276,26 @@ bool Lowering::as_object(Passed &p, bool by_microsoft)
     }
     decline("an object of this scalar as an argument");
     return false;
+}
+
+void Lowering::pass_variadic(Passed &p) const
+{
+    if (p.is_object)
+        p.passing = rules().variadic(p.passing);
+    else
+        p.is_bits = target == vir::Target::A64Windows &&
+                    codegen::gen::scalar_is_float(p.scalar);
+}
+
+void Lowering::set_convention(codegen::gen::Signature &signature,
+                              FunctionAbi convention)
+{
+    if (convention == FunctionAbi::Ms)
+        signature.microsoft();
+    else if (convention == FunctionAbi::Sysv)
+        signature.system_v();
+    else if (convention == FunctionAbi::PreserveNone)
+        signature.preserve_none();
 }
 
 /* whether `callee` takes, or gives back, a t as p says: a wide vector's registers depend on the target features, and
@@ -299,7 +327,7 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed,
     uint32_t group = 0;
     for (const Passed &p : passed) {
         if (!p.is_object)
-            incoming.push_back(b->parameter(group++, p.scalar));
+            incoming.push_back(b->parameter(group++, p.piece()));
         else if (p.passing.kind != Passing::Kind::Registers)
             incoming.push_back(b->parameter(group++, Scalar::Ptr));
         else {
@@ -336,7 +364,9 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed,
             at += p.passing.pieces;
         } else {
             home = slot(type_of(t).size, align);
-            Value given = b->from_piece(incoming[at++], p.scalar);
+            Value given = b->from_piece(incoming[at++], p.piece());
+            if (p.is_bits)
+                given = b->bitcast(given, codegen::gen::scalar_type(p.scalar));
             const Scalar declared = scalar(t);
             if (is_promoted)
                 given = b->convert(given, p.scalar, declared);
@@ -423,9 +453,12 @@ void Lowering::return_zero()
 void Lowering::argument(Tree e, const Passed &p, common::vector<Value> &out)
 {
     if (!p.is_object) {
-        const Value v = value(e);
-        if (!is_declined())
-            out.push_back(b->to_piece(v, p.scalar));
+        Value v = value(e);
+        if (is_declined())
+            return;
+        if (p.is_bits)
+            v = b->bitcast(v, codegen::gen::scalar_type(p.piece()));
+        out.push_back(b->to_piece(v, p.piece()));
         return;
     }
     const Value from = object(e);
@@ -480,6 +513,15 @@ bool Lowering::memory_call(TreeList arguments, LibraryKind kind, Value &out)
     }
     b->copy(out, 1, from, 1, bytes);
     return true;
+}
+
+bool Lowering::is_underscore_setjmp(SymbolId callee) const
+{
+    const Sym &y = symbol(callee);
+    const port::Vident &name = port::intern_ents[y.name];
+    return !y.body && y.sc != AstStorageClass::Static &&
+           (std::string_view(name.s, name.len) == "_setjmp" ||
+            std::string_view(name.s, name.len) == "_setjmpex");
 }
 
 /* the function that a call names, if it does */
@@ -624,7 +666,8 @@ Value Lowering::call(CallTree e, Value into)
     bool is_variadic = type.flags & AstTypeFlagVariadic;
     /* (one without a prototype may be of a variadic function: x86-64's %al counts for it) */
     if (type.flags & AstTypeFlagNoPrototype)
-        is_variadic = !named || !symbol(*named).body;
+        is_variadic =
+            !vir::target_is_wasm(target) && (!named || !symbol(*named).body);
     if (named) {
         const Sym &y = symbol(*named);
         is_noreturn = y.flags & AstSymbolFlagNoreturn;
@@ -681,10 +724,7 @@ Value Lowering::call(CallTree e, Value into)
         !passed_alike(type.base, true, result, *named))
         return {};
     codegen::gen::Signature signature;
-    if (by_microsoft)
-        signature.microsoft();
-    if (convention == FunctionAbi::PreserveNone)
-        signature.preserve_none();
+    set_convention(signature, convention);
     if (result.is_object)
         signature.result(result.passing);
     else if (!is_void)
@@ -709,20 +749,29 @@ Value Lowering::call(CallTree e, Value into)
         if (named && !is_variadic && !by_microsoft &&
             !passed_alike(a.type(), false, p, *named))
             return {};
+        if (unnamed && p.is_object)
+            p.passing = PassingRules::unnamed(p.passing);
         if (unnamed && p.is_object && p.passing.is_arguments()) {
             decline("a vector of bool whose lanes are apart, through ...");
             return {};
         }
-        if (unnamed && p.is_object)
-            p.passing = PassingRules::unnamed(p.passing);
+        if (type.flags & AstTypeFlagVariadic)
+            pass_variadic(p);
         if (p.is_object)
             signature.parameter(p.passing, unnamed);
         else
-            signature.parameter(p.scalar, unnamed);
+            signature.parameter(p.piece(), unnamed);
         in_frame |= p.is_object && p.passing.kind != Passing::Kind::Registers;
         argument(a, p, pieces);
         if (is_declined())
             return {};
+    }
+    /* Windows' _setjmp(buffer) is told its caller's frame too, which longjmp unwinds to, as cl and clang do (MinGW's
+       header passes it itself: two arguments) */
+    if (is_windows && named && count == 1 && !e.is_musttail() &&
+        is_underscore_setjmp(*named)) {
+        signature.parameter(Scalar::Ptr);
+        pieces.push_back(b->to_piece(b->jump_frame(), Scalar::Ptr));
     }
     if (e.is_musttail()) {
         /* (a copy is in the frame that goes) */
@@ -795,11 +844,11 @@ Value Lowering::variadic_argument(OperandTree e)
         how = held.passing;
         how.stack_unit = 8;
     }
+    how = rules().variadic(PassingRules::unnamed(how));
     if (how.is_arguments()) {
         decline("va_arg of a vector of bool whose lanes are apart");
         return {};
     }
-    how = PassingRules::unnamed(how);
     const Value list = list_address(e.operand());
     if (is_declined())
         return {};

@@ -21,6 +21,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include <algorithm>
 #include <array>
 
@@ -80,6 +81,8 @@ bool check_passes(const vir::Function *f, const uint32_t *list, bool has_length)
     int64_t bytes = 0, room = 0;
     if (!vir::alias::integer_constant(f, list[list[0]], &room))
         return false;
+    if (vir::target_traits(f).pointer_bytes == 4)
+        room = static_cast<int32_t>(room);
     /* (what does not fit is the library's to report) */
     return room == -1 ||
            (has_length &&
