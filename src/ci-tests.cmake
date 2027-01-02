@@ -187,10 +187,10 @@ ci_test(generic fuzz-regress "" [=[cd src && cmake --build --preset vcc --target
 ci_test(generic runtime-oracle-harness "" [=[python3 src/scripts/test-vcc-ctests.py OracleTests]=])
 ci_test(x86 x86-intrinsics-cxx "" [=["$BUILD/vtest" x86-intrinsics-cxx -j "$J" -O 0]=])
 # vcc built by v++, then that compiler over the programs that take the most stack: the code v++ makes for itself
-# nests as deep as clang's.  (The arm64 job runs the x86 tests too,
+# nests as deep as clang's.  With vroom's own C++ library (-stdlib=vroom).  (The arm64 job runs the x86 tests too,
 # and has no libvcc.a: v++ building vcc on arm64 Linux has not been tried)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  ci_test(x86 self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vcc" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/vcc" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && cmake --build "$D/tree" -j "$J" --target v++ vlink vtest && "$D/out/vtest" vcc -j "$J" && "$D/out/vtest" diag -j "$J" && "$D/out/vtest" cxx-run -O 0 -j "$J"]=])
+  ci_test(x86 self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vcc" "$BUILD/vlink" "$BUILD/libvcc.a" "$BUILD/libv++.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/vcc" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF -DCMAKE_CXX_FLAGS=-stdlib=vroom) && cmake --build "$D/tree" -j "$J" --target v++ vlink vtest && "$D/out/vtest" vcc -j "$J" && "$D/out/vtest" diag -j "$J" && "$D/out/vtest" cxx-run -O 0 -j "$J"]=])
 endif()
 ci_test(x86 abi-x86 "" [=["$BUILD/vtest" abi -j "$J"]=])
 ci_test(x86 abi-cxx-x86 "" [=["$BUILD/vtest" cxx-abi -j "$J"]=])

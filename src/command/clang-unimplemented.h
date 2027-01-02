@@ -12,6 +12,7 @@
 #ifndef VCC_COMMAND_CLANG_UNIMPLEMENTED_H
 #define VCC_COMMAND_CLANG_UNIMPLEMENTED_H
 
+#include <cstddef>
 #include <array>
 #include <stdint.h>
 #include <string_view>

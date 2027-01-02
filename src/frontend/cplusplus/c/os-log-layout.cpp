@@ -1,6 +1,7 @@
 /*
  * os-log-layout.cpp: frontend/cplusplus/c/os-log.h's reader of a format.
  */
+#include <cstddef>
 #include "frontend/cplusplus/c/os-log.h"
 
 namespace cc

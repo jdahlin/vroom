@@ -1045,7 +1045,12 @@ void module_text_enter(pp::Context *p, const char *path, const char *text,
     for (uint32_t i = 0; i < f->ntok; i++)
         if (tokens[i].kind == lex::LexTokenIdentifier)
             tokens[i].flags |= lex::LexTokenFlagNoExpand;
+    /* (what it names came with it: a header that waits is not for it, and here
+       would not see what the importer has included) */
+    const bool contained = p->contained.on;
+    p->contained.on = false;
     pp::file_enter(p, f, name, -1);
+    p->contained.on = contained;
     p->files[p->contexts[p->context_depth - 1].file_index].module_file = true;
     p->contexts[p->context_depth - 1].barrier = 1;
 }

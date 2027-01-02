@@ -190,6 +190,9 @@ CPU time on one core, the whole compile to objects, best of two or three on a sh
 | Stockfish, `-O0` | 1.59 s | 4.67 s | 4.64 s | 8.84 s |
 | Stockfish, `-O2` | 2.15 s | 4.68 s | 4.37 s | 13.90 s |
 
+vroom itself (`v++`, `vlink` and `vtest`, 820 steps, `-O2`, six cores, 2027-01-02) is built by `v++` in 250 s of CPU with
+this library and in 402 s with libstdc++; the two compilers run equally fast.  CI's `self-host` uses this library.
+
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
 
 ### What an image saves

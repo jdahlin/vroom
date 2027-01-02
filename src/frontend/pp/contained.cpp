@@ -208,7 +208,8 @@ void contained_pragma_run(pp::Context *p, const char *s, const char *e)
             if (i == p->main_file_index &&
                 is_of_library(all, file.spelled_path))
                 all.everything = true;
-            else if (file.lex_file && file.spelled_path && file.is_system != 2)
+            else if (file.lex_file && file.spelled_path &&
+                     file.is_system != 2 && !file.module_file)
                 file_look(p, file.lex_file, file.spelled_path, -1, false);
         }
     }

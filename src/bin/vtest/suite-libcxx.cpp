@@ -35,11 +35,18 @@ namespace vtest_suite
 namespace
 {
 
+/* (the tests that look for a lost wakeup switch threads millions of times: 18 s with libc++ on two cores) */
+constexpr int run_milliseconds = 120000;
+
 constexpr std::array<const char *, 2> Editions = {"17", "20"};
 
 /* whether the system has a locale (LOCPATH=DIR adds those that localedef has made there) */
 bool has_locale(std::string_view name)
 {
+#ifdef _WIN32
+    static_cast<void>(name);
+    return false; /* (no test runs there) */
+#else
     std::array<char, 64> text = {};
     if (name.size() >= text.size())
         return false;
@@ -48,6 +55,7 @@ bool has_locale(std::string_view name)
     if (l)
         freelocale(l);
     return l != nullptr;
+#endif
 }
 
 /* what holds here, beside the edition */
@@ -303,7 +311,10 @@ char *failure_of(const LibcxxTest &test, char *directory)
     port::file_close(fd);
     if (!started)
         return text_dup("run: it did not start");
-    if (!port::process_wait(&child, suite.options.timeout_milliseconds, &end)) {
+    if (!port::process_wait(
+            &child,
+            std::max(suite.options.timeout_milliseconds, run_milliseconds),
+            &end)) {
         port::process_kill(&child);
         port::process_wait(&child, -1, &end);
         return text_dup("run: it did not end");

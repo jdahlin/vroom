@@ -2,6 +2,7 @@
 #ifndef VCC_FRONTEND_EDIT_DISTANCE_H
 #define VCC_FRONTEND_EDIT_DISTANCE_H
 
+#include <cstddef>
 #include <string_view>
 
 #include "host/cpu.h"

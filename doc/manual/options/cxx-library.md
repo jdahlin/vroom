@@ -32,7 +32,7 @@ What it has so far:
 | Time and threads | `<atomic>`, `<barrier>`, `<chrono>`, `<condition_variable>`, `<future>`, `<latch>`, `<mutex>`, `<semaphore>`, `<shared_mutex>`, `<stop_token>`, `<thread>` |
 | From C | `<cassert>`, `<cctype>`, `<cerrno>`, `<cfenv>`, `<cfloat>`, `<cinttypes>`, `<climits>`, `<clocale>`, `<cmath>`, `<csetjmp>`, `<csignal>`, `<cstdarg>`, `<cstddef>`, `<cstdint>`, `<cstdio>`, `<cstdlib>`, `<cstring>`, `<ctime>`, `<cuchar>`, `<cwchar>`, `<cwctype>` |
 
-The ranges that C++23 added aren't there yet. An algorithm with an execution policy, such as `std::execution::par`, runs in the thread that calls it. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
+Of the ranges that C++23 added, only `std::views::zip` and `std::ranges::contains` are there. An algorithm with an execution policy, such as `std::execution::par`, runs in the thread that calls it. Streams take `char` and `wchar_t` with `std::char_traits`, and no character type of your own.
 
 The iterators of `vector`, `string`, `span`, and `array` are pointers. In other libraries they're classes of `std`, and many programs count on that, so with this library `v++` accepts two things that the standard doesn't:
 
