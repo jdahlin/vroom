@@ -42,6 +42,17 @@ vcpkg_execute_required_process(
     LOGNAME "gclient-${TARGET_TRIPLET}")
 set(SOURCE_PATH "${checkout}/v8")
 
+# (metagen's libclang is for x86-64 whatever the host is: LLVM's own in its place, which makes the same headers)
+if(HOST_TRIPLET MATCHES "^arm64-linux")
+    file(GLOB libclang /usr/lib/llvm-23/lib/libclang-23.so.* /usr/lib/llvm-23/lib/libclang.so.*)
+    if(NOT libclang)
+        message(FATAL_ERROR "V8's metagen needs LLVM 23's libclang (Debian's libclang-23-dev)")
+    endif()
+    list(GET libclang 0 libclang)
+    file(REMOVE "${SOURCE_PATH}/third_party/llvm-libclang/lib/libclang.so")
+    file(CREATE_LINK "${libclang}" "${SOURCE_PATH}/third_party/llvm-libclang/lib/libclang.so" SYMBOLIC)
+endif()
+
 # the toolchain directory GN's clang_base_path names: LLVM's bin, with the compiler replaced
 set(llvm /usr/lib/llvm-23)
 set(toolchain "${CURRENT_BUILDTREES_DIR}/toolchain-${TARGET_TRIPLET}")

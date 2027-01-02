@@ -1,0 +1,12 @@
+--- a/Source/JavaScriptCore/runtime/JSObject.cpp
++++ b/Source/JavaScriptCore/runtime/JSObject.cpp
+@@ -61,6 +61,9 @@
+ STATIC_ASSERT_IS_TRIVIALLY_DESTRUCTIBLE(JSObject);
+ STATIC_ASSERT_IS_TRIVIALLY_DESTRUCTIBLE(JSObjectWithButterfly);
+ STATIC_ASSERT_IS_TRIVIALLY_DESTRUCTIBLE(JSFinalObject);
++
++// JSObject.h calls it from translation units that do not include JSObjectInlines.h.
++template ASCIILiteral JSObject::putDirectInternal<JSObject::PutModeDefineOwnProperty>(VM&, PropertyName, JSValue, unsigned, PutPropertySlot&);
+ 
+ const ASCIILiteral NonExtensibleObjectPropertyDefineError { "Attempting to define property on object that is not extensible."_s };
+ const ASCIILiteral ReadonlyPropertyWriteError { "Attempted to assign to readonly property."_s };
