@@ -24,8 +24,8 @@ constants, 6 memory model, 7 instructions, 8 control flow, 9 ABI signatures,
 
 ## 1. Scope
 
-1.1 VIR is a per-function SSA representation between the front ends (C through
-the AST walker, `codegen/walk/`; C++ through `codegen/gen/`) and a CPU's lowering
+1.1 VIR is a per-function SSA representation between the front ends (C, C++ and Rust,
+through the library `codegen/gen/`) and a CPU's lowering
 (`arch/*/vir/`), used at every optimization level.
 
 1.2 A VIR function is built **for one target**: the ABI classification, the
@@ -41,8 +41,8 @@ has since been added, among it `alloca` and VLAs, `setjmp`, `__int128`, x87
 `long double`, inline assembly, `musttail` and exceptions.
 
 1.3.1 `__int128` (x86-64 SysV and arm64): VIR has no 128-bit type.  The
-builder splits each value into two `i64` halves (`virbuild_wide_*` in
-`codegen/vir/lower-value.cpp`): `add`/`sub` with the carry or borrow as an
+builder splits each value into two `i64` halves (`WideValues`,
+`codegen/gen/wide-values.cpp`): `add`/`sub` with the carry or borrow as an
 `icmp` of the low halves, `*` as `mul` + `umulhi` + the two cross products,
 shifts by a constant as shift/or of the halves, by a variable count with
 `select`s on `count < 64` and `count & 63 != 0`, compares from the halves;
@@ -90,7 +90,7 @@ Inside the compiler the same information comes from `cc` and the emitter.
 
 2.6 The **builder form** is what `vir_const` and `vir_ins_add` produce before
 `vir_canon`: constants and block instructions are created in the order the
-walker needs them, so a constant may lie inside the range of the block that
+front end needs them, so a constant may lie inside the range of the block that
 was open when it was created (the block's `n` counts it); blocks may be in
 any order, there may be `nop`s and unreachable blocks, and `nconst` is 0.
 `vir_canon` takes either form to the canonical one. The verifier requires the
@@ -745,8 +745,8 @@ instruction's results, in order (`void` for none, one result directly for one,
 operand is a memory operand, C without the "may not return" part; otherwise P
 with respect to memory but never removed or duplicated.
 
-In the compiler (arm64 and x86-64) the template id is the AST's asm statement and
-the builder resolves the constraints itself (codegen/vir/lower-asm.cpp,
+In the compiler (arm64 and x86-64) the template id is the front end's asm statement and
+the library resolves the constraints itself (codegen/vir/assembly-code.cpp,
 the words in codegen/vir/builder.cppm): a descriptor also holds the register it
 fixed the operand to and the operand's kind (register, vector register,
 memory, immediate, zero), immediates and zero are constant inputs that need
@@ -1365,8 +1365,8 @@ the same block, may be folded into that instruction by the target (an
 immediate, an addressing mode, a compare into a branch). The target then runs
 its existing record passes, frame layout and output.
 
-15.4 `switch` is lowered by the shared strategy in `codegen/opt/switch.c` (the
-1.0 builder does not produce it, X5).
+15.4 `switch` is lowered by the target (`arch/<cpu>/vir/switch.cpp`): a jump table, tests of bits or a
+tree of comparisons.
 `trap` is the target's trapping instruction. A block that consists of one `br`
 without moves produces no code.
 
@@ -1713,32 +1713,28 @@ units and requires that `virtest` never crashes.
 | Source locations | 2^24 |
 | Debug values | 2^22 per function; beyond: it compiles, and its variables have no values |
 | Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
-| `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
+| `switch` cases | 2^20 |
 | Loop depth | Saturates at 65,535 |
 
 ## 19. Who builds VIR
 
-19.1 **C**: the AST walker (`codegen/walk/`) calls its target through one
-interface (`codegen/walk/proto.h`, `target.h`), and the VIR builder
-(`codegen/vir/`, functions `virbuild_*`) is the only target there is.
+19.1 **C, C++ and Rust** call `codegen::gen::FunctionBuilder` (`codegen/gen/`), each from a walk over its own
+tree (`frontend/cplusplus/c/lower/`, `frontend/cplusplus/sema/lower/`, `frontend/rust/`): operations on
+`codegen::Value{id, type}`, labels, places.  The library knows no front end's types and no tree.
 
-19.2 **X3, locals as variables.**  A scalar local whose address is not taken is
-a variable of the builder (an lvalue kind of its own, no address); the others are
-slots.  `promote` later turns slots into values.
+19.2 **Locals are slots.**  `promote` turns those whose address is not taken into values.
 
-19.3 **C++**: the front ends call `codegen::gen::FunctionBuilder`
-(`codegen/gen/`) directly: operations on `codegen::Value{id, type}`, labels,
-places.  There is no AST in between.
+19.3 C's functions are built one at a time: at `-O0` when each is emitted, from `-O1` all before any is, so
+that they can be inlined.  C++ and Rust build theirs first at every level.
 
-19.4 Both build into the same per-thread arrays; what VIR cannot express makes
-the attempt fail with a reason (`codegen/vir/failure.h`), it is tried once more
-with fewer locals promoted, and then it is an error.
+19.4 What the library or a lowering cannot express makes the function an error with a reason
+(`codegen/vir/failure.h`).
 
 ## 20. Open issues
 
 | # | Issue | Proposed answer |
 |---|---|---|
-| O1 | Should `VC_INT` pieces carry `i32` values, leaving the upper bits to the ABI? | No in 1.0: the builder extends, as the walker does today |
+| O1 | Should `VC_INT` pieces carry `i32` values, leaving the upper bits to the ABI? | No in 1.0: the builder extends |
 | O2 | Two distinct symbols are treated as possibly the same object (aliases, weak symbols). Is a "distinct definition" flag worth it? | Later, with measurements from `mem` |
 | O3 | `f2s`/`f2u` out of range as immediate UB differs from "defined by default" | Keep: no build flag defines it in C either |
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
@@ -1775,7 +1771,7 @@ now than after more passes rely on it.
 | R10 block parameters, not phi nodes | 3.2, 8.2 |
 | R11 source locations in a side array | 3.4, 11.7, 22.7 |
 | R12 two levels: VIR and the machine records | 15.3 |
-| R13 SSA is built on the fly | 19 |
+| R13 a front end builds slots, and `promote` makes SSA of them | 19 |
 | R14 a fixed pass list; no pass manager | 10.4, 14 |
 | R15 calls carry the function type; the target classifies | 9 |
 | R16 inline asm keeps its constraints until register allocation | 8.6, 15.2 |
@@ -1794,7 +1790,7 @@ in instructions (`perf stat`), not results.
 
 | Quantity | Budget | Reference today |
 |---|---|---|
-| Calls to `malloc`, `mmap`, `free` per function | 0 after the thread's first function | The walker and x86 lowering already work this way |
+| Calls to `malloc`, `mmap`, `free` per function | 0 after the thread's first function | The x86 lowering already works this way |
 | Bytes cleared per function | Proportional to what the function used, never to capacity | — |
 | Building, per VIR instruction (the `vir_*` operations only) | 30 ns | The arm64 emitter spends 103 ns per machine instruction in total (measured 2026-11-08) |
 | Register allocation, sweeps 5 and 6 together, per VIR instruction | 200 ns for now; the target is 60 ns, after code quality | 177 ns on an interpreter-shaped function, 81–83 ns on random functions |
@@ -1821,8 +1817,8 @@ in instructions (`perf stat`), not results.
 
 ### 22.3 Nothing is cleared
 
-Every per-function table is validated by a generation number, the scheme the
-walker uses for `sgen`/`kgen`: an entry carries the generation it was written
+Every per-function table is validated by a generation number, so that
+an entry carries the generation it was written
 in and is empty if that is not the current one. Bumping one counter resets the
 table. This applies to the constant table, the per-block CSE table, the
 variable definitions, the frame-range tables and `tmp`. No `memset` of a
@@ -1832,33 +1828,19 @@ table, ever; arrays indexed by value are written before they are read.
 
 | Table | Shape | Cost per use |
 |---|---|---|
-| Current SSA value of a walker register name (X9) | `uint32_t cur[255]` plus the block it was set in | One load or store. `treg` gives a fresh instance, so nothing is searched |
-| Definitions of an `L_VAR` local per block (X3) | Per variable, the newest (block, value) pair inline; older pairs in a bump-allocated chain | One compare when the read is in the block of the last write, the common case; otherwise a walk up single predecessors |
 | Constants | Open-addressed table of value ids keyed by (op, ty, a, b, c), generation-stamped | One probe |
 | Local CSE of pure instructions | The same table, with the block generation in the key | One probe; cleared by entering a block |
-| Frame offset to slot (X2) | Array indexed by offset / 8, generation-stamped | One load |
-| Last value stored to a frame range (X4) | Per slot: value and block generation | One load; this is what makes argument slots free |
-| Label to block | Array indexed by the walker's label number | One load |
-
-Braun's algorithm needs a block **sealed** (all predecessors known) before a
-read in it can be answered without a provisional parameter. A label that is
-jumped to only from above is sealed when it is placed. A label that may still
-get a jump from below (a loop head, a user label with `LR_BACK`) stays open
-until the function ends, and every variable read in it gets a provisional
-block parameter. The finalizing sweep removes the ones that turn out to carry
-a single value. If measurement shows the provisional parameters matter, the
-walker can say when a loop is complete (one call at the end of each loop
-statement); the format does not change.
+| Label to block | The label is the block | None |
 
 ### 22.5 From built to canonical in one sweep
 
-The builder appends in the walker's order with a few `nop`s and provisional
+The builder appends in the front end's order with a few `nop`s and provisional
 parameters. One finalizing sweep (`vir_canon`) does all of the following
 while copying to the second array (after a read-only loop over the operands
 that finds the constants in order of first use and so how many there are): drops `nop`s and unreachable blocks,
 resolves the alias table (a removed parameter becomes its value), writes
 `br` argument lists, renumbers values, and orders constants by first use. When
-the walker's order already has every block after its immediate dominator (true
+that order already has every block after its immediate dominator (true
 for structured code that does not rotate loops) the block order is kept;
 otherwise blocks are emitted in reverse postorder (the depth-first search
 visits a block's successors last to first, so that the first successor comes

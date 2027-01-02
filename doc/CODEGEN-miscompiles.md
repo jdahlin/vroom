@@ -73,6 +73,18 @@ Template:
 
 ## Entries
 
+### 2027-01-02 A register variable in another register: arm64's `asm("r0")`
+- **Symptom**: C, arm64, every level.  The operand of an `asm` that is a variable of `r0` to `r30` is in any register.
+- **Reduced**: `register long r asm("r3") = x; asm volatile("hvc %0" :: "r"(r));` used `x0`.
+- **Root cause**: the walker read the number of `x` and `w` names alone; another name that the front end had accepted was
+  an operand without a register of its own, which any will do for.
+- **Why nothing caught it**: clang's test that has these names (`CodeGen/AArch64/inline-asm.c` of suite `asm-clang`) is
+  compared for being accepted, and it was.
+- **Fix and test**: C's lowering (#2158 L10) makes a name it does not know an error, and knows these.
+  `asm-shape/a64-asm-register-variable-names.c`.
+- **Class**: D.
+- **Structure**: a request that is not understood is an error, never ignored.
+
 ### 2027-01-02 A cleanup runs twice: a jump inside a statement expression
 - **Symptom**: C, every level and target.  A `goto` to a label in the same statement
   expression runs the cleanups of every scope around the expression, which run again where
@@ -86,7 +98,7 @@ Template:
   label in a statement expression with a guard around it.
 - **Fix and test**: C's lowering (`c/lower/scopes.cpp`, #2158 L9) has the scope of a label
   from where the label is placed; a jump made before that goes through a block made after the
-  body.  `vcc/cleanup_jumps.c`, which fails with `-fvir-c-functions=walker`.
+  body.  `vcc/cleanup_jumps.c`, which failed with the walker.
 - **Class**: A.
 - **Structure**: nothing is assumed of a label without a scope: the jump waits for it.
 

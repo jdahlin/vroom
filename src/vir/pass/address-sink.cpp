@@ -1,6 +1,6 @@
 /*
  * address-sink (-O0, -O1; x86-64): the address computation of a load or store, built where the
- * walker evaluated the lvalue, is moved to right before its access, so the lowering sees base,
+ * front end evaluated the lvalue, is moved to right before its access, so the lowering sees base,
  * scaled index, displacement and access next to each other and makes them one operand
  * (arch/x64/vir/folds.cpp: movl %eax, (%rcx,%rdx,4)).  As LLVM's CodeGenPrepare sinks
  * addressing into the block of its memory use, here within the block.

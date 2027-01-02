@@ -222,7 +222,7 @@ things, which have nothing to do with each other:
 | What | Who makes it | Who reads it |
 |---|---|---|
 | The unit: types, records, symbols, attributes, data, assembly, options | C, C++, Rust | all of `codegen/` and `arch/` |
-| The tree: `Node`, `AstNodeKind` | C | the walker, `opt/`, `prepass.cpp`, 30 files in all |
+| The tree: `Node`, `AstNodeKind` | C | `data-objects.cpp`, `psabi-warnings.cpp`, 11 files in all |
 | Answers about the tree: constant evaluation first | C | 46 calls of `eval`, five calls of four others |
 
 **The unit becomes a module of its own, `unit`, below the code generator and every front
@@ -242,10 +242,10 @@ lex, diag, pp  <  unit  <  codegen  <  cplusplus (with C), rust  <  driver
 
 Each is a pull request.  U1 and U3 do not need each other; U2 comes after U1, U4 last.
 
-**The tree's header.**  The walker reads nodes as long as it is there, so `Node` and
-`AstNodeKind` go to `unit/c-tree.h`, included only by C and by the files that read
-them.  When C's walker is gone (L10 of PLAN-c-lowering.md), that header, `UnitQueries` and the
-30 readers are C's or gone.
+**The tree's readers.**  C's walker is gone (L10 of PLAN-c-lowering.md).  What is left in the code generator that reads
+nodes: `data-objects.cpp`, `psabi-warnings.cpp`, and a few lines each in `link-unit`, `unit-facts`, `unwritten-statics`,
+`symbol-name`, `debug-frame` and the targets' inline assembly.  They become C's or ask through `UnitQueries`; then `Node`
+and `AstNodeKind` are in a header of C's alone.
 
 **Not chosen:**
 

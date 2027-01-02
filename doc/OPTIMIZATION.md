@@ -1,8 +1,7 @@
 # Optimization levels
 
-vcc has one code generator, **VIR** (`SPEC-vir.md`).  C goes from its AST
-through the walker (`codegen/walk/`) and the VIR builder (`codegen/vir/`);
-C++ builds VIR directly through `codegen/gen/`.  From there both take the
+vcc has one code generator, **VIR** (`SPEC-vir.md`).  C, C++ and Rust
+each build it through one library, `codegen/gen/`.  From there all take the
 same way: the pass table (`codegen/vir/pass-table.cpp`), register allocation
 (checked on every compile), the target's lowering to machine records, and the
 clean-ups on those records.  A function VIR cannot compile is an error naming
@@ -72,10 +71,6 @@ Most passes start here ("The passes" below).  Besides them:
 
 - **Front end** (C): constant folding across a function body
   (`frontend/cplusplus/c/function-body-fold.cpp`), library calls known by their arguments.
-- **The C walker's choices on the AST** (`codegen/opt/`): division by
-  powers of two as shifts (`divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
-  unused initializers; `switch` as a jump table, a bit set or a balanced
-  compare tree.
 - **Variables that do not change**: a `static` scalar that nothing in the unit writes, and a `const`
   one defined with an initializer, are their initial value (`codegen/unwritten-statics.cpp`).
 - **Inlining**, see `-O2`.
@@ -114,11 +109,10 @@ Most passes start here ("The passes" below).  Besides them:
 
 ### Inlining
 
-- **C and C++**, on VIR (`vir/inline.cpp`, limits in `codegen/vir/build-attempt.cpp`), from `-O1`.  C's functions are walked to VIR
-  before any code is made (`codegen_functions_save`).  What `__builtin_constant_p`, `__builtin_object_size` and an
+- **C and C++**, on VIR (`vir/inline.cpp`, limits in `codegen/vir/build-attempt.cpp`), from `-O1`.  C's functions are made as VIR
+  before any code is (`codegen_functions_save`).  What `__builtin_constant_p`, `__builtin_object_size` and an
   asm's `i` operand ask of a parameter is answered behind the inliner (the row `constant-questions`), and a call of a
-  function declared with `error` is reported where it is left (`late-errors`), so nothing is inlined on C's tree for
-  them; C's walker still inlines static functions that pass 32-byte vectors.
+  function declared with `error` is reported where it is left (`late-errors`).
   Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
   Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
@@ -407,7 +401,6 @@ by v++ and vcc alike.  They work at every level.
 | `-fvir-passes=ITEMS` | leave out (`-NAME`), select (`only=A+B`), add (`+NAME`), check (`verify`, `verify=A+B`, `analyses`) or time (`time`, printed with `-fvir-stats`) the builder's passes; `codegen/vir/pass-table.cpp` |
 | `-fvir-bisect-limit=N`, `-f[no-]vir-bisect-print`, `-fvir-bisect-function=NAME` | clang's `-opt-bisect-limit` for wrong code: a pass that offers items (slot promotion: each slot) transforms only the first N of a function, `-fvir-bisect-print` names each (`BISECT: running #k pass=P ...`), `-fvir-bisect-function` limits the count to one function; binary search N for the first bad item |
 | `-fvir-vectorize-report` | a line per innermost loop the vectorizer looked at: vectorized, or why not |
-| `-fvir-c-functions=library\|walker\|alternate` | who makes VIR of C's functions: C's lowering and the walk for what it declines (default), the walk, or the two by turns; `-fvir-report` says what was declined (PLAN-c-lowering.md) |
 | `-fvir-ccmp=select\|all\|none` | which compare pairs the condition merge joins: where if-conversion follows (default), every pair, none |
 | `-fvir-probe=MASK` | a `nop` after each allocator edit of the kinds in MASK (bits 0-7 on both targets; x86-64 adds 8 definition store, 9 lowering, 10 edge exchange), to count them by instructions retired (`arch/a64/vir/moves.cpp`, `arch/x64/vir/moves.cpp`) |
 | `-fvir-map` | x86-64: each allocator edit between `# vl-site` and `# vl-end` comments in the assembly, and the allocator's decisions (`vl-function`, `vl-entry`, `vl-slot`) on stderr |

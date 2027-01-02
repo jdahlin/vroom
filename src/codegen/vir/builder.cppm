@@ -79,7 +79,7 @@ inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
  * VIR_REGISTER_NONE for an immediate), its kind (16-23: A64_ASM_OPERAND_*),
  * and VIR_ASM_INOUT for the input that carries an in-out output's value.  The
  * list ends with two words: the integer and the float registers it
- * clobbers, its outputs' among them.  lower-asm.cpp
+ * clobbers, its outputs' among them.  assembly-code.cpp
  * (virbuild_asm_operands_append) makes the list from the descriptors and values it
  * collects.
  */
@@ -227,7 +227,7 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
  * (VIR's block order, loops rotated, empty blocks chased), and in each block the
  * allocator's edits by position and the instructions with their operand registers
  * and result register; it defines labels and emits an edge's block (label, moves).
- * It knows no registers, no records and no walker: a target is its callbacks.
+ * It knows no registers, no records and no front end: a target is its callbacks.
  *
  * Differences between the two targets that are kept as they are (identical output
  * is the rule) are fields of the table with today's value per target.  They are

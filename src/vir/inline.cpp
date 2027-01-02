@@ -225,7 +225,7 @@ bool is_same_word(vir::Type x, vir::Type y)
 }
 
 /* the call's signature passes what the callee's expects: the same, but for a value in one integer register, whose
-   alignment says nothing (C's walker and C++'s lowering write different ones) and which as an argument may be a larger
+   alignment says nothing (front ends write different ones) and which as an argument may be a larger
    one, as C's calls through a declaration without parameters have it (an `int` for a `char`, which the callee
    narrows) */
 bool signature_fits(const uint32_t *call, const uint32_t *callee,
@@ -1604,7 +1604,7 @@ class SiteConstants
     }
 
   private:
-    /* What v, an argument, was stored as: C's walker parks each argument in a slot until the call, and the
+    /* What v, an argument, was stored as: a front end may park each argument in a slot until the call, and the
        caller is not optimized yet.  Read for an estimate alone, so nothing is asked of what is between */
     static uint32_t parked_value(const vir::Function *f, uint32_t v)
     {

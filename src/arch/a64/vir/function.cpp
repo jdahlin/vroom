@@ -611,7 +611,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
             if (context->allocation.slot_sizes[k] == want)
                 a64_vir_context.spill_offsets[k] =
                     a64_frame_slot_allocate(e, want, want);
-    /* an asm's clobbers of d8-d15 (lower-asm.cpp): the prologue saves q8-q15,
+    /* an asm's clobbers of d8-d15 (asm-constraints.cpp): the prologue saves q8-q15,
        with their unwind rules (a64_function_finish) */
     std::array<uint64_t, 2> asm_clobbers = {0, 0}; /* (integer, float) */
     for (const auto &in : common::vspan(f->insns, f->insn_count))

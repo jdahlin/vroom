@@ -1,4 +1,3 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: cannot compile function 'test_gcc_registers': VIR: no code for a register variable not in a general register
+vcc: accept
+verdict: agree

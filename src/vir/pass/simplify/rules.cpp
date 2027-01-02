@@ -2515,7 +2515,7 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
 }
 
 /* two integer constants of an operation (vir/integer-fold.h): what became constant only here (an
-   inlined argument, a directly built function's constant expression; the walker folded the rest) */
+   inlined argument, a directly built function's constant expression) */
 bool integer_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     int64_t k = 0, k2 = 0, result = 0;

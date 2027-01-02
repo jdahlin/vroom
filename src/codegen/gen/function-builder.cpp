@@ -258,14 +258,6 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     open_block();
 }
 
-FunctionBuilder::FunctionBuilder(vir::Function *function, bool windows)
-    : f(function)
-{
-    microsoft = windows;
-    x86_64 = f->target == vir::Target::X8664linux;
-    aapcs_list = f->target == vir::Target::A64Linux;
-}
-
 void FunctionBuilder::variadic()
 {
     f->flags |= vir::VirFunctionFlagVariadic;
@@ -2854,11 +2846,6 @@ bool FunctionBuilder::labels_resolve()
             return false;
     }
     return true;
-}
-
-bool FunctionBuilder::finish_fragment()
-{
-    return !terminated && labels_resolve();
 }
 
 void FunctionBuilder::join_returns()

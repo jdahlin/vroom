@@ -1083,7 +1083,7 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
     } else if (from_i32 && state->ity == vir::Type::I32 &&
                (info_is_lane(o[0]) || o[0]->kind == Kind::Mask)) {
         r->kind = Kind::
-            W32; /* (the walker selects int values as i64 and truncates) */
+            W32; /* (a front end may select int values as i64 and truncates) */
     } else {
         r->kind = Kind::Bad;
     }

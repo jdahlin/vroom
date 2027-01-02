@@ -8,7 +8,7 @@
  *     y = load f+1 (folded)        f1 = ptradd f, 3
  *     br loop(f1)                  br loop(f1)
  *
- * The walker makes a post-increment's new value before the access that reads the old one
+ * A front end makes a post-increment's new value before the access that reads the old one
  * (zlib's inflate_fast: `*out++ = *from++` three times a round), so the old value and the sum
  * are both live and need two registers.  Behind the old value's last use, the sum can take its
  * register (one add on x86-64 instead of an lea and a copy), and a loop's back edge carries no

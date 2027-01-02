@@ -60,7 +60,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
         return;
     k = virbuild_failure_find(why);
     if (k <
-        0) { /* a diagnostic of the shared walker or emitter: its format (a literal) is the detail */
+        0) { /* a diagnostic of the emitter: its format (a literal) is the detail */
         k = other;
         if (e->vir_failure_message[0]) {
             detail = e->vir_failure_message;

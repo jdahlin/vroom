@@ -1,11 +1,11 @@
 /*
- * gen.h: building VIR directly, the front-end-neutral library of
+ * gen.h: the library that every front end builds VIR with.
  * A front end describes a function in terms of
  * values, places (addresses with a memory type) and labels; the builder
  * writes VIR's builder form (SPEC-vir.md 2) and canonicalises it at the end.
  * It knows VIR's types and the target's signatures, never a front end's
- * AST: the C++ front end (frontend/cplusplus/sema/lower/) is its first client,
- * the C walker its second (CV9).
+ * AST: its clients are frontend/cplusplus/c/lower/, frontend/cplusplus/sema/lower/
+ * and frontend/rust/.
  *
  * Blocks: instructions go to the last block VIR has (vir::insn_add), so a
  * label is placed once, in emission order; branches name labels, which
@@ -81,7 +81,7 @@ enum class AliasTag : uint8_t {
     Double,
     LongDouble,
     Pointer,
-    /* C's walker alone: C++ has Anything for them */
+    /* C's alone: C++ has Anything for them */
     Int128,
     Bfloat16,
     Float16,
@@ -559,11 +559,6 @@ class FunctionBuilder
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
                     Signature &signature, bool windows = false,
                     bool wraps = false, bool signals = false);
-    /* for a fragment of a function another builder is making (the C walker's):
-       instructions go on in f's last block; finish_fragment() ends it, with
-       the last block open for the caller to go on in */
-    FunctionBuilder(vir::Function *f, bool windows);
-    bool finish_fragment();
     uint32_t pointer_size() const
     {
         return pointer_bytes(f->target);

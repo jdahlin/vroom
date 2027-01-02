@@ -32,7 +32,7 @@ Lines are source lines without tests.
 | `frontend/cplusplus/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
 | `frontend/cplusplus/sema` | 180,500 | C++ analysis and its lowering to VIR; written for C++20 and later | in use |
-| `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
+| `codegen` | 28,900 | the library that every front end builds VIR with (`gen/`), the pass pipeline, data objects, debug information | in use |
 | `vir` | 48,400 | VIR: format, verifier, interpreter, passes, register allocator | in use |
 | `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
 | `as`, `obj`, `ld` | 24,500 | GNU assembler syntax, objects, the ELF linker | in use |
@@ -149,7 +149,7 @@ the issue says "read in the source".  The tree is about 680,000 lines, and most 
 | Area | Read | Only searched or probed |
 |---|---|---|
 | VIR format, verifier, alias analysis, inliner, slot colouring, pass pipeline, about half the passes | yes | vectorizer, unrolling, slot promotion, vector elements, aggregate copies: headers only |
-| register allocator, C's walker, `codegen/opt` and `rec`, arm64 and x86-64 lowering | function lists; x86-64's `function.cpp` | the rest |
+| register allocator, `codegen/rec`, arm64 and x86-64 lowering | function lists; x86-64's `function.cpp` | the rest |
 | `sema`, C front end, preprocessor, driver, diagnostics | the core files and what findings led to | the rest of each module |
 | C++: driver, pragmas, lexer, parser core | yes | parser for expressions, classes and templates |
 | C++: the first analysis (`vir-build`, `abi/itanium`, `emit`), since deleted | little | refusals, callers and behaviour on small programs |

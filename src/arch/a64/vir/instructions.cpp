@@ -164,7 +164,7 @@ static void a64_vir_compare_and_swap_lower(A64VirContext *context,
         a64_record_emit_move(e, 1, a64_vir_general_register(res), RX17);
 }
 
-/* the computed gotos' dispatch (lower-call.cpp): br to the address.  What &&label and data initializers name is
+/* the computed gotos' dispatch: br to the address.  What &&label and data initializers name is
    where each edge leads (virbuild_labels_place): the edges with moves need their blocks, behind this one */
 static void a64_vir_indirect_branch_lower(A64VirContext *context, uint32_t b,
                                           const vir::Insn *in)

@@ -74,14 +74,15 @@ asm_numbered_register(const char *name, const char *prefix, uint32_t count)
     return number;
 }
 
-/* the general register a clobber names (x0-x30, w0-w30, fp, lr), -1 none;
+/* the general register a clobber names (x0-x30, w0-w30, r0-r30, fp, lr), -1 none;
    *bad when it names sp.  x18 is left as clang leaves it; lr makes the frame
    save it (the record of the asm writes it); fp as clang: a function that
    needs no frame record saves it as a callee-saved register
    (a64_vir_function_lower) */
 int asm_clobber_integer(const char *s, bool *bad)
 {
-    if ((s[0] == 'x' || s[0] == 'w') && s[1] >= '0' && s[1] <= '9') {
+    if ((s[0] == 'x' || s[0] == 'w' || s[0] == 'r') && s[1] >= '0' &&
+        s[1] <= '9') {
         int r = atoi(s + 1);
 
         if (r > 30) {

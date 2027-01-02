@@ -148,9 +148,9 @@ void places_write(const cc::Unit *c, common::Buffer *out)
 class LinkSymbols
 {
   public:
-    /* walker: C's functions are saved as VIR as they are found (codegen_functions_save) */
-    explicit LinkSymbols(cc::Unit *unit, CodegenContext *walker = nullptr)
-        : c(unit), saves(walker)
+    /* saver: C's functions are saved as VIR as they are found (codegen_functions_save) */
+    explicit LinkSymbols(cc::Unit *unit, CodegenContext *saver = nullptr)
+        : c(unit), saves(saver)
     {
         seen.resize(codegen_symbol_count(c) + 1);
     }

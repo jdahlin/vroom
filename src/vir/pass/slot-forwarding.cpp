@@ -1,7 +1,6 @@
 /*
  * slot-forwarding (doc/PLAN-vir-passes.md P5): a load of a frame slot's bytes that the last store
- * to them wrote is that store's value.  On vir/alias.cpp's rules, at every level: it replaces the
- * builder's store table, which answered such loads while the walker emitted them.
+ * to them wrote is that store's value.  On vir/alias.cpp's rules, at every level.
  *
  * One forward sweep over the blocks in canon's order with a table of the stores still known:
  * (slot range, value).  A block with a single predecessor that comes before it starts with that
@@ -36,7 +35,7 @@
  *
  * The slot's own stores stay when its address escapes (to the call that makes the vector larger).
  *
- * A p2i whose value is only call arguments is its pointer too: the walker's call words are i64,
+ * A p2i whose value is only call arguments is its pointer too: a call's words may be i64,
  * and promotion reads a stored pointer back as one.
  *
  * The loads that became values are renamed in every operand, then vir::function_compact.

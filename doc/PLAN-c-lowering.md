@@ -3,7 +3,8 @@
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
 to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
-L0 to L3 are done: L1 holds its limits (section 4).**
+L0 to L10 are done.  Left: the ports and the arm64 kernel of "Checks of each piece", last built with L3.**
+The text below is the plan as it was; each piece's result is beside it.
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
 C's walker (`codegen/walk/`) and what only it uses are gone.  Nothing gets slower: not
@@ -270,7 +271,7 @@ instruction where it was a loop, and has `_Atomic` vectors, which were an error.
 same one of a type without `_Atomic`, as gcc does it: clang 23 computes some of them wrong.  On arm64 an `_Atomic` vector
 is now passed as clang passes it.  SQLite's run and text are the same; only the functions that had atomics are new to
 the library.  Objects of more than 8 bytes are still calls that the front end writes as a tree (`c/atomic-wide.cpp`), which the
-walker needs: it goes with that in L10, as the library has them already.
+walker needs (gone with it in L10, but for `x op= y` of a complex object: `c/atomic-complex.cpp`).
 
 **L8, done.**  Inline assembly is `AssemblyCode` (`codegen/assembly-code.h`, `codegen/vir/assembly-code.cpp`): a front end
 describes the operands, is told for each whether its value, its place or its object is asked for, and gives that.
@@ -287,6 +288,14 @@ L10 has to move.  The library learnt from it how Windows x64 passes vectors wide
 their parts, and back in several registers) and MinGW's `long double`, in C++ as well; checked by linking with clang's objects.
 Compiling SQLite takes 0.15 % more instructions at `-O0` and 0.03 % more at `-O2` than after L8; its run and zlib's
 are the same.  The ports of "Checks of each piece" and the arm64 kernel are still to be built, with L10.
+
+**L10, done.**  What C's lowering has no code for is an error.  The walker went, with `opt/`, `flow/`, the prepass, the
+builder's part of `codegen/vir/`, arm64's and x86-64's classes of C types, and `c/atomic-wide.cpp`: 33,500 lines less and
+1,700 more, by the linker's count of what nothing calls.  SQLite and zlib are as large and run as before; compiling SQLite takes 2.0 % fewer
+instructions at `-O0` (3,439 to 3,370 M) and 0.3 % fewer at `-O2`.  Found by the last tests: `__builtin_classify_type` of an
+operand with an effect was the walker's alone (glibc's `<tgmath.h>`), and the library gave libatomic the strongest memory
+order whatever was asked.
+A register variable of arm64 named `r0` to `r30`, as the kernel's firmware calls have, is that register: the walker took any.
 
 ## 6. U1
 

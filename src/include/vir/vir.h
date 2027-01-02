@@ -499,7 +499,7 @@ inline constexpr int
        source does (no promotion, forwarding or dead-store removal) */
     VirSlotFlagPinned = 4,
     /* written before its frame range was handed out (a copy into it was retargeted,
-       aggregate-copy): it does not take its walker distance as its own object (6.4b) */
+       aggregate-copy): it does not take its hint as its own object (6.4b) */
     VirSlotFlagEarly = 8,
     /* what the object's type holds, for the stack protector (SPEC-vir.md 6.4c): an array of eight
        characters or more; any array */

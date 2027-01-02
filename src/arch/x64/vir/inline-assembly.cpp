@@ -1,5 +1,5 @@
 /* x86-64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
-   builder fixed every register operand (codegen/vir/lower-asm.cpp, the
+   builder fixed every register operand (codegen/vir/assembly-code.cpp, the
    descriptors in builder.cppm); the allocator put the values there, and the
    template is printed by x64_asm_template_append. */
 module;
@@ -309,7 +309,7 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < nstand; k++)
         x64_vir_stand_in_move(rb, true, stand_ins[k]);
     /* asm goto with outputs: the template's labels are trampolines in the
-       text that store the outputs (lower-asm.cpp), as the fallthrough does */
+       text that store the outputs (assembly-code.cpp), as the fallthrough does */
     bool leaves = nslot || (go && keeps_base);
     uint32_t *trampolines = labels;
     if (leaves) {

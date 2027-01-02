@@ -723,7 +723,7 @@ struct CodegenContext {
                            name when the function's calls had been inlined */
     bool retries; /* the function is compiled again after a failure, without inlining */
     char vir_failure_message
-        [128]; /* a walker or emitter diagnostic's text, when that is why */
+        [128]; /* an emitter's diagnostic's text, when that is why */
     bool function_is_preserve_none; /* arm64: the function being lowered is */
     common::vector<uint32_t>
         function_data; /* function-data.cpp: the constant words behind the function */
@@ -1402,7 +1402,7 @@ inline uint32_t a64_word_fmov_high_from_vector(int r, int vr);
 void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off);
 I128 ld_of_d(double x);
 /* expr.c */
-/* known-bits.c */
+/* arch/a64/codegen/constraint-immediates.cpp */
 bool codegen_constraint_immediate_fits(int ch, I128 v);
 /* stmt.c */
 /* arch/a64/codegen/eh.cpp: exceptions */
@@ -1506,7 +1506,7 @@ enum {
     A64AsmOperandZero,
     A64AsmOperandVectorRegister,
     /* VIR's asm goto: the address of the slot an output's register is
-       stored to on every way out (codegen/vir/lower-asm.cpp) */
+       stored to on every way out (codegen/vir/assembly-code.cpp) */
     A64AsmOperandOutputSlot,
     A64AsmOperandSve, /* VIR: an SVE value's address; z/p in the descriptor */
     A64AsmOperandX87, /* VIR, x86-64: an x87 operand's address ("t", "u") */
