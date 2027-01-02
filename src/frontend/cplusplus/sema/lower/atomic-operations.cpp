@@ -10,6 +10,7 @@ module;
 
 #include <algorithm>
 #include <optional>
+#include <stddef.h>
 #include <stdint.h>
 #include <string_view>
 #include "common/fail.h"
