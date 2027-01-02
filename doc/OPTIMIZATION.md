@@ -287,7 +287,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   constant strides become 128-bit vector loops (x86-64, 32- and 64-bit elements side by side: up to
   256 bits with AVX2, 512 for Zen 5, or as `-mprefer-vector-width=` says) in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
+  sums (also of 4-byte elements in 8 bytes, of elements of 1 and 2 bytes, and of how far bytes are apart; a sum
+  that only 16 bits are read of is one of 16-bit lanes, as `s += (short)(a[i] * v)`),
   and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose

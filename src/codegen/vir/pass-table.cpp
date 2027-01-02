@@ -1420,6 +1420,9 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
             if (bytes <= wanted &&
                 virbuild_wide_type(e, bytes) != vir::Type::Void)
                 ctx.loop_vector_bytes = bytes;
+    } else if (pp::target_is_arm64(e->compile_context->o->target)) {
+        ctx.sum_accumulators =
+            4; /* (two to four additions start each cycle, done two later) */
     }
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {

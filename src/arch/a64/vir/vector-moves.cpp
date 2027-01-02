@@ -749,6 +749,114 @@ static void splat_prepare(const vir::Function *f, vir::Insn &in)
     in.c = 0x4e000400u | imm5 << 16 | vir::NeonUnary;
 }
 
+/* the i32 that v, lanes of such a type, was made from */
+static bool lanes_splat(const vir::Function *f, uint32_t v, vir::Type lanes,
+                        uint32_t *number)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if (in.op != vir::Op::Vsplat || in.type != lanes ||
+        !a64_vir_value_is_number(f, in.a))
+        return false;
+    *number = f->insns[in.a].b;
+    return true;
+}
+
+/* v is x's lanes of 32 bits shifted by op, 16 bits */
+static bool moves_half(const vir::Function *f, uint32_t v, vir::Op op,
+                       uint32_t *x)
+{
+    const vir::Insn &in = f->insns[v];
+
+    *x = in.a;
+    return in.op == op && in.type == vir::Type::I32x4 &&
+           a64_vir_value_is_number(f, in.b) && f->insns[in.b].b == 16;
+}
+
+/* x where `low` is the lower halves of its lanes of 32 bits and `high` the upper ones, both with the
+   sign or without it, and what adds them up in pairs: uaddlp or saddlp of lanes of 16 bits; 0: not so */
+static uint32_t pairs_word(const vir::Function *f, uint32_t low, uint32_t high,
+                           uint32_t *x)
+{
+    const vir::Insn &even = f->insns[low];
+    uint32_t y = 0, z = 0, mask = 0;
+
+    if (even.type != vir::Type::I32x4)
+        return 0;
+    if (moves_half(f, high, vir::Op::Lshr, x) && even.op == vir::Op::And &&
+        ((even.a == *x && lanes_splat(f, even.b, even.type, &mask)) ||
+         (even.b == *x && lanes_splat(f, even.a, even.type, &mask))) &&
+        mask == 0xffff)
+        return 0x6e602800u | vir::NeonUnary;
+    if (moves_half(f, high, vir::Op::Ashr, x) &&
+        moves_half(f, low, vir::Op::Ashr, &y) &&
+        moves_half(f, y, vir::Op::Shl, &z) && z == *x)
+        return 0x4e602800u | vir::NeonUnary;
+    return 0;
+}
+
+/* the halves of each lane added to each other, and maybe to a sum: by one instruction */
+static void pairs_prepare(vir::Function *f, vir::Insn &in)
+{
+    if (in.type != vir::Type::I32x4)
+        return;
+    for (const auto &[first, last] :
+         {std::pair{in.a, in.b}, std::pair{in.b, in.a}}) {
+        uint32_t x = 0;
+        if (const uint32_t word = pairs_word(f, first, last, &x)) {
+            in = {.op = vir::Op::Neon,
+                  .type = vir::Type::I32x4,
+                  .a = x,
+                  .b = x,
+                  .c = word};
+            return;
+        }
+        /* (sum + one) + other */
+        vir::Insn &inner = f->insns[first];
+        if (inner.op != vir::Op::Add || f->scratch[first] != 1)
+            continue;
+        for (const auto &[sum, one] :
+             {std::pair{inner.a, inner.b}, std::pair{inner.b, inner.a}}) {
+            uint32_t word = pairs_word(f, one, last, &x);
+            if (!word)
+                word = pairs_word(f, last, one, &x);
+            if (!word)
+                continue;
+            /* (x is in front of both halves, one of which the inner sum reads) */
+            const uint32_t total = sum;
+            inner = {.op = vir::Op::Neon,
+                     .type = vir::Type::I32x4,
+                     .a = x,
+                     .b = x,
+                     .c = word};
+            in.flags = 0;
+            in.a = total;
+            in.b = first;
+            return;
+        }
+    }
+}
+
+/* bytes widened without their sign, which (x ^ 0x80) - 0x80 brings in: widened with it (sshll) */
+static void widened_prepare(const vir::Function *f, vir::Insn &in)
+{
+    const vir::Insn &turned = f->insns[in.a];
+    uint32_t sign = 0, flipped = 0;
+
+    if (in.type != vir::Type::I16x8 || turned.op != vir::Op::Xor ||
+        f->insns[turned.a].op != vir::Op::Vwiden ||
+        !lanes_splat(f, in.b, in.type, &sign) ||
+        !lanes_splat(f, turned.b, in.type, &flipped) ||
+        (sign & 0xffff) != 0x80 || (flipped & 0xffff) != 0x80)
+        return;
+    const uint32_t bytes = f->insns[turned.a].a;
+    in = {.op = vir::Op::Neon,
+          .type = vir::Type::I16x8,
+          .a = bytes,
+          .b = bytes,
+          .c = 0x0f08a400u | vir::NeonUnary};
+}
+
 void a64_vir_lanes_prepare(vir::Function *f)
 {
     vir::uses_count(f, f->scratch);
@@ -765,6 +873,10 @@ void a64_vir_lanes_prepare(vir::Function *f)
             splat_prepare(f, in);
         else if (in.op == vir::Op::And || in.op == vir::Op::Or)
             complement_prepare(f, in);
+        else if (in.op == vir::Op::Add)
+            pairs_prepare(f, in);
+        else if (in.op == vir::Op::Sub)
+            widened_prepare(f, in);
         if (in.op != vir::Op::Vinsert || in.type != vir::Type::F64x2 ||
             in.c != 1 || !a64_vir_value_is_zero(f, in.b))
             continue;
