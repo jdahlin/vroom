@@ -1,6 +1,7 @@
 /* Parser and evaluator for the builtin tables' TableGen subset. */
 #include "reader.h"
 
+#include <cstddef>
 #include <cctype>
 #include <fstream>
 #include <iterator>

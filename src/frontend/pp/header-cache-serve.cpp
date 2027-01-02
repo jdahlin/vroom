@@ -308,7 +308,8 @@ bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
 
     p->child_verdict_generation++; /* (child entry verdicts are for one state) */
     for (const pp::HeaderCacheEntry *e = h; e; e = e->next_variant)
-        if (pp::header_cache_entry_is_valid(p, e)) {
+        if (pp::header_cache_entry_is_valid(p, e) &&
+            (!p->contained.on || pp::contained_cached_is_valid(p, e))) {
             pp::header_cache_entry_apply(p, e);
             return true;
         }

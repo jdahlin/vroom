@@ -1,0 +1,78 @@
+// -*- C++ -*-
+// <semaphore> [thread.sema] (C++20).
+#pragma once
+#include <__v/chrono.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// twice the count, and 1 when somebody may wait
+class __semaphore
+{
+    unsigned long __w;
+    void __wait() noexcept;
+    bool __wait_for(long __ns) noexcept;
+
+  protected:
+    constexpr explicit __semaphore(ptrdiff_t __n) noexcept
+        : __w(static_cast<unsigned long>(__n) * 2)
+    {
+    }
+
+  public:
+    __semaphore(const __semaphore &) = delete;
+    __semaphore &operator=(const __semaphore &) = delete;
+    void release(ptrdiff_t __n = 1);
+    bool try_acquire() noexcept
+    {
+        unsigned long __x = __atomic_load_n(&__w, __ATOMIC_RELAXED);
+        while (__x > 1)
+            if (__atomic_compare_exchange_n(&__w, &__x, __x - 2, true,
+                                            __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+                return true;
+        return false;
+    }
+    void acquire()
+    {
+        if (!try_acquire())
+            __wait();
+    }
+    template <class _Rep, class _Period>
+    bool try_acquire_for(const chrono::duration<_Rep, _Period> &__d)
+    {
+        return try_acquire_until(chrono::steady_clock::now() +
+                                 chrono::ceil<chrono::nanoseconds>(__d));
+    }
+    template <class _Clock, class _Dur>
+    bool try_acquire_until(const chrono::time_point<_Clock, _Dur> &__t)
+    {
+        while (!try_acquire()) {
+            const long __ns = chrono::__left_until(__t);
+            if (!__ns)
+                return false;
+            if (__wait_for(__ns))
+                return true;
+        }
+        return true;
+    }
+};
+template <ptrdiff_t __least = __PTRDIFF_MAX__>
+class counting_semaphore : public __semaphore
+{
+    static_assert(__least >= 0, "a count is not negative [thread.sema.cnt]/2");
+
+  public:
+    static constexpr ptrdiff_t max() noexcept
+    {
+        return __least;
+    }
+    constexpr explicit counting_semaphore(ptrdiff_t __n) : __semaphore(__n)
+    {
+    }
+};
+using binary_semaphore = counting_semaphore<1>;
+
+} // namespace __v1
+} // namespace std

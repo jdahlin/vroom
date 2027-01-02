@@ -281,7 +281,6 @@ class system_error : public runtime_error
         return __c;
     }
 };
-[[noreturn]] void __throw_system_error(int, const char *);
 
 // [syserr.errcode.nonmembers]/2
 template <class _Ch, class _Tr>

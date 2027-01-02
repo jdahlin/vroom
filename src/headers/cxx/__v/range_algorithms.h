@@ -437,6 +437,29 @@ struct __find {
                        static_cast<_Proj &&>(__j));
     }
 };
+#if __cplusplus > 202002L
+// [alg.contains]
+struct __contains {
+    template <input_iterator _It, sentinel_for<_It> _Sp, class _Tp,
+              class _Proj = identity>
+        requires __finds<_It, _Tp, _Proj>
+    constexpr bool operator()(_It __f, _Sp __l, const _Tp &__v,
+                              _Proj __j = {}) const
+    {
+        for (; __f != __l; ++__f)
+            if (__builtin_invoke(__j, *__f) == __v)
+                return true;
+        return false;
+    }
+    template <input_range _Rng, class _Tp, class _Proj = identity>
+        requires __finds<iterator_t<_Rng>, _Tp, _Proj>
+    constexpr bool operator()(_Rng &&__r, const _Tp &__v, _Proj __j = {}) const
+    {
+        return (*this)(ranges::begin(__r), ranges::end(__r), __v,
+                       static_cast<_Proj &&>(__j));
+    }
+};
+#endif
 struct __count {
     template <input_iterator _It, sentinel_for<_It> _Sp, class _Tp,
               class _Proj = identity>
@@ -464,6 +487,9 @@ inline namespace __objects
 inline constexpr __for_each for_each{};
 inline constexpr __for_each_n for_each_n{};
 inline constexpr __find find{};
+#if __cplusplus > 202002L
+inline constexpr __contains contains{};
+#endif
 inline constexpr __count count{};
 } // namespace __objects
 

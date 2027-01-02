@@ -3,6 +3,7 @@ module;
 
 #include "frontend/builtin-fold.h"
 #include "port/cpu.h"
+#include <time.h>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>

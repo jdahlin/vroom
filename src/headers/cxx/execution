@@ -1,0 +1,165 @@
+// -*- C++ -*-
+// <execution> [execution.syn] (C++17), and the algorithms with a policy [algorithms.parallel].
+//
+// A policy says what an algorithm may do, not what it has to: here every one runs in the thread that calls it
+// ([algorithms.parallel.exec]/3-6 leave that to us).
+#pragma once
+#include <algorithm>
+#include <memory>
+#include <numeric>
+
+#if __cplusplus >= 201703L
+namespace std
+{
+inline namespace __v1
+{
+namespace execution
+{
+class sequenced_policy
+{
+};
+class parallel_policy
+{
+};
+class parallel_unsequenced_policy
+{
+};
+inline constexpr sequenced_policy seq{};
+inline constexpr parallel_policy par{};
+inline constexpr parallel_unsequenced_policy par_unseq{};
+#if __cplusplus >= 202002L
+class unsequenced_policy
+{
+};
+inline constexpr unsequenced_policy unseq{};
+#endif
+} // namespace execution
+
+template <class _Tp> struct is_execution_policy : false_type {};
+template <>
+struct is_execution_policy<execution::sequenced_policy> : true_type {};
+template <> struct is_execution_policy<execution::parallel_policy> : true_type {
+};
+template <>
+struct is_execution_policy<execution::parallel_unsequenced_policy> : true_type {
+};
+#if __cplusplus >= 202002L
+template <>
+struct is_execution_policy<execution::unsequenced_policy> : true_type {};
+#endif
+template <class _Tp>
+inline constexpr bool is_execution_policy_v = is_execution_policy<_Tp>::value;
+template <class _Tp>
+using __if_policy =
+    enable_if_t<is_execution_policy_v<__remove_cvref(_Tp)>, int>;
+
+// (noexcept: an exception ends the program, [algorithms.parallel.exceptions]/2)
+#define _VXX_WITH_POLICY(__name)                                               \
+    template <class _Policy, class _It, class... _Args,                        \
+              __if_policy<_Policy> = 0>                                        \
+    auto __name(_Policy &&, _It __f, _Args &&...__a) noexcept                  \
+        ->decltype(__v1::__name(static_cast<_It &&>(__f),                      \
+                                static_cast<_Args &&>(__a)...))                \
+    {                                                                          \
+        return __v1::__name(static_cast<_It &&>(__f),                          \
+                            static_cast<_Args &&>(__a)...);                    \
+    }
+_VXX_WITH_POLICY(adjacent_find)
+_VXX_WITH_POLICY(all_of)
+_VXX_WITH_POLICY(any_of)
+_VXX_WITH_POLICY(copy)
+_VXX_WITH_POLICY(copy_if)
+_VXX_WITH_POLICY(copy_n)
+_VXX_WITH_POLICY(count)
+_VXX_WITH_POLICY(count_if)
+_VXX_WITH_POLICY(equal)
+_VXX_WITH_POLICY(fill)
+_VXX_WITH_POLICY(fill_n)
+_VXX_WITH_POLICY(find)
+_VXX_WITH_POLICY(find_end)
+_VXX_WITH_POLICY(find_first_of)
+_VXX_WITH_POLICY(find_if)
+_VXX_WITH_POLICY(find_if_not)
+_VXX_WITH_POLICY(for_each_n)
+_VXX_WITH_POLICY(generate)
+_VXX_WITH_POLICY(generate_n)
+_VXX_WITH_POLICY(includes)
+_VXX_WITH_POLICY(inplace_merge)
+_VXX_WITH_POLICY(is_heap)
+_VXX_WITH_POLICY(is_heap_until)
+_VXX_WITH_POLICY(is_partitioned)
+_VXX_WITH_POLICY(is_sorted)
+_VXX_WITH_POLICY(is_sorted_until)
+_VXX_WITH_POLICY(lexicographical_compare)
+_VXX_WITH_POLICY(max_element)
+_VXX_WITH_POLICY(merge)
+_VXX_WITH_POLICY(min_element)
+_VXX_WITH_POLICY(minmax_element)
+_VXX_WITH_POLICY(mismatch)
+_VXX_WITH_POLICY(move)
+_VXX_WITH_POLICY(none_of)
+_VXX_WITH_POLICY(nth_element)
+_VXX_WITH_POLICY(partial_sort)
+_VXX_WITH_POLICY(partial_sort_copy)
+_VXX_WITH_POLICY(partition)
+_VXX_WITH_POLICY(partition_copy)
+_VXX_WITH_POLICY(remove)
+_VXX_WITH_POLICY(remove_copy)
+_VXX_WITH_POLICY(remove_copy_if)
+_VXX_WITH_POLICY(remove_if)
+_VXX_WITH_POLICY(replace)
+_VXX_WITH_POLICY(replace_copy)
+_VXX_WITH_POLICY(replace_copy_if)
+_VXX_WITH_POLICY(replace_if)
+_VXX_WITH_POLICY(reverse)
+_VXX_WITH_POLICY(reverse_copy)
+_VXX_WITH_POLICY(rotate)
+_VXX_WITH_POLICY(rotate_copy)
+_VXX_WITH_POLICY(search)
+_VXX_WITH_POLICY(search_n)
+_VXX_WITH_POLICY(set_difference)
+_VXX_WITH_POLICY(set_intersection)
+_VXX_WITH_POLICY(set_symmetric_difference)
+_VXX_WITH_POLICY(set_union)
+_VXX_WITH_POLICY(sort)
+_VXX_WITH_POLICY(stable_partition)
+_VXX_WITH_POLICY(stable_sort)
+_VXX_WITH_POLICY(swap_ranges)
+_VXX_WITH_POLICY(transform)
+_VXX_WITH_POLICY(unique)
+_VXX_WITH_POLICY(unique_copy)
+#if __cplusplus >= 202002L
+_VXX_WITH_POLICY(shift_left)
+_VXX_WITH_POLICY(shift_right)
+#endif
+_VXX_WITH_POLICY(adjacent_difference)
+_VXX_WITH_POLICY(exclusive_scan)
+_VXX_WITH_POLICY(inclusive_scan)
+_VXX_WITH_POLICY(reduce)
+_VXX_WITH_POLICY(transform_exclusive_scan)
+_VXX_WITH_POLICY(transform_inclusive_scan)
+_VXX_WITH_POLICY(transform_reduce)
+_VXX_WITH_POLICY(destroy)
+_VXX_WITH_POLICY(destroy_n)
+_VXX_WITH_POLICY(uninitialized_copy)
+_VXX_WITH_POLICY(uninitialized_copy_n)
+_VXX_WITH_POLICY(uninitialized_default_construct)
+_VXX_WITH_POLICY(uninitialized_default_construct_n)
+_VXX_WITH_POLICY(uninitialized_fill)
+_VXX_WITH_POLICY(uninitialized_fill_n)
+_VXX_WITH_POLICY(uninitialized_move)
+_VXX_WITH_POLICY(uninitialized_move_n)
+_VXX_WITH_POLICY(uninitialized_value_construct)
+_VXX_WITH_POLICY(uninitialized_value_construct_n)
+#undef _VXX_WITH_POLICY
+// (it gives no function back [alg.foreach]/8)
+template <class _Policy, class _It, class _Fn, __if_policy<_Policy> = 0>
+void for_each(_Policy &&, _It __f, _It __l, _Fn __fn) noexcept
+{
+    for (; __f != __l; ++__f)
+        __fn(*__f);
+}
+
+} // namespace __v1
+} // namespace std
+#endif

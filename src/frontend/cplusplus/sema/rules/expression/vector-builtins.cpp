@@ -6,6 +6,7 @@
  */
 module;
 
+#include <cstddef>
 #include <array>
 #include <bit>
 #include <stdint.h>

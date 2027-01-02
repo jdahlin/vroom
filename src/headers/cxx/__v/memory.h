@@ -207,6 +207,15 @@ template <class _Al, class = void> inline constexpr bool __is_plain = false;
 template <class _Tp>
 inline constexpr bool
     __is_plain<allocator<_Tp>, typename allocator<_Tp>::__primary> = true;
+// An extension of ours, for an allocator of a program: T *reallocate(T *p, size_t old, size_t n) gives p's n objects of old
+// places n places, where they are or elsewhere (null: none yet).  An arena makes its last array longer so.  A container
+// then asks no construct() or destroy() of it.  Another library does not ask for it, and allocates and copies
+template <class _Al, class = void> inline constexpr bool __extends = false;
+template <class _Al>
+inline constexpr bool
+    __extends<_Al, void_t<decltype(declval<_Al &>().reallocate(
+                       static_cast<typename _Al::value_type *>(nullptr),
+                       size_t(), size_t()))>> = true;
 
 // [allocator.traits].  __member_X<A, D>: A::X, or D where there is none
 #define _VXX_MEMBER(__name)                                                    \

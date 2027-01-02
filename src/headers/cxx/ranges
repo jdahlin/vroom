@@ -1,7 +1,7 @@
 // -*- C++ -*-
 // <ranges> [ranges.syn].
 //
-// Not here yet: what C++23 added, but range_adaptor_closure.
+// Of C++23 there are range_adaptor_closure and zip (__v/zip.h); the rest is not here yet.
 #pragma once
 #if __cplusplus >= 202002L // (and empty before)
 #include <__v/memory.h>
@@ -2831,4 +2831,10 @@ namespace views = ranges::views;
 
 } // namespace __v1
 } // namespace std
+#if __cplusplus > 202002L
+#pragma vroom contains views: zip
+#include <__v/zip.h>
+#pragma vroom contains ranges: zip_view
+#include <__v/zip.h>
+#endif
 #endif

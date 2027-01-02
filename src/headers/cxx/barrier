@@ -1,0 +1,102 @@
+// -*- C++ -*-
+// <barrier> [thread.barrier] (C++20).
+#pragma once
+#include <__v/utility.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+// the count, without what is called when a phase is complete
+class __barrier
+{
+    unsigned __all;       // who arrives in the next phase
+    unsigned __left;      // who has yet to arrive in this one
+    unsigned __phase = 0; // changes when one is complete
+
+  protected:
+    constexpr explicit __barrier(ptrdiff_t __n) noexcept
+        : __all(static_cast<unsigned>(__n)), __left(__all)
+    {
+    }
+    unsigned __now() const noexcept
+    {
+        return __atomic_load_n(&__phase, __ATOMIC_RELAXED);
+    }
+    // true for the last, who calls __next when it has done what completes the phase
+    bool __arrive(ptrdiff_t __n) noexcept
+    {
+        return __atomic_sub_fetch(&__left, static_cast<unsigned>(__n),
+                                  __ATOMIC_ACQ_REL) == 0;
+    }
+    void __leave() noexcept
+    {
+        __atomic_fetch_sub(&__all, 1, __ATOMIC_RELAXED);
+    }
+    void __next() noexcept;
+    void __wait(unsigned __phase) const noexcept;
+};
+struct __nothing_completes {
+    void operator()() const noexcept
+    {
+    }
+};
+template <class _Done = __nothing_completes> class barrier : __barrier
+{
+    [[__no_unique_address__]] _Done __done;
+    void __come(ptrdiff_t __n) noexcept
+    {
+        if (__n && __arrive(__n)) {
+            __done();
+            __next();
+        }
+    }
+
+  public:
+    // the phase that somebody arrived in
+    class arrival_token
+    {
+        unsigned __p;
+        friend class barrier;
+        explicit arrival_token(unsigned __x) noexcept : __p(__x)
+        {
+        }
+
+      public:
+        arrival_token(arrival_token &&) noexcept = default;
+        arrival_token &operator=(arrival_token &&) noexcept = default;
+    };
+    static constexpr ptrdiff_t max() noexcept
+    {
+        return __INT_MAX__;
+    }
+    constexpr explicit barrier(ptrdiff_t __n, _Done __f = _Done())
+        : __barrier(__n), __done(static_cast<_Done &&>(__f))
+    {
+    }
+    barrier(const barrier &) = delete;
+    barrier &operator=(const barrier &) = delete;
+    [[nodiscard]] arrival_token arrive(ptrdiff_t __n = 1)
+    {
+        const unsigned __p = __now();
+        __come(__n);
+        return arrival_token(__p);
+    }
+    void wait(arrival_token &&__t) const
+    {
+        __wait(__t.__p);
+    }
+    void arrive_and_wait()
+    {
+        wait(arrive());
+    }
+    void arrive_and_drop()
+    {
+        __leave();
+        __come(1);
+    }
+};
+
+} // namespace __v1
+} // namespace std

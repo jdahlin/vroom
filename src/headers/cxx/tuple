@@ -315,12 +315,80 @@ class tuple : __leaves<index_sequence_for<_Tp...>, _Tp...>
         return *this;
     }
 
+#if __cplusplus > 202002L
+    // (of references: what an iterator of a zip_view gives is made from a tuple of values, and assigned to)
+    template <
+        class... _Up,
+        enable_if_t<sizeof...(_Up) == __size && __size != 0, int> = 0,
+        enable_if_t<(__is_constructible(_Tp, _Up &) && ...), int> = 0,
+        enable_if_t<tuple::template __is_by_element<tuple<_Up...> &, _Up...>(),
+                    int> = 0>
+    constexpr explicit(!(__is_convertible(_Up &, _Tp) && ...))
+        tuple(tuple<_Up...> &__other)
+        : _Base(__as<_Up &...>{}, __other)
+    {
+    }
+    constexpr const tuple &operator=(const tuple &__t) const
+        requires(__is_assignable(const _Tp &, const _Tp &) && ...)
+    {
+        return __assign_to(__t, index_sequence_for<_Tp...>{});
+    }
+    constexpr const tuple &operator=(tuple &&__t) const
+        requires(__is_assignable(const _Tp &, _Tp) && ...)
+    {
+        return __assign_to(static_cast<tuple &&>(__t),
+                           index_sequence_for<_Tp...>{});
+    }
+    template <class... _Up>
+        requires(sizeof...(_Up) == __size &&
+                 (__is_assignable(const _Tp &, const _Up &) && ...))
+    constexpr const tuple &operator=(const tuple<_Up...> &__t) const
+    {
+        return __assign_to(__t, index_sequence_for<_Tp...>{});
+    }
+    template <class... _Up>
+        requires(sizeof...(_Up) == __size &&
+                 (__is_assignable(const _Tp &, _Up) && ...))
+    constexpr const tuple &operator=(tuple<_Up...> &&__t) const
+    {
+        return __assign_to(static_cast<tuple<_Up...> &&>(__t),
+                           index_sequence_for<_Tp...>{});
+    }
+
+  private:
+    template <class _Other, size_t... __k>
+    constexpr const tuple &__assign_to(_Other &&__t,
+                                       index_sequence<__k...>) const
+    {
+        ((__at<__k>() = get<__k>(static_cast<_Other &&>(__t))), ...);
+        return *this;
+    }
+
+  public:
+#endif
     constexpr void swap(tuple &__t) noexcept((is_nothrow_swappable_v<_Tp> &&
                                               ...))
     {
         this->__swap_with(__t);
     }
 };
+
+#if __cplusplus > 202002L
+// [tuple.common.ref]
+template <class... _Tp, class... _Up, template <class> class _TQual,
+          template <class> class _UQual>
+    requires requires {
+        typename tuple<common_reference_t<_TQual<_Tp>, _UQual<_Up>>...>;
+    }
+struct basic_common_reference<tuple<_Tp...>, tuple<_Up...>, _TQual, _UQual> {
+    using type = tuple<common_reference_t<_TQual<_Tp>, _UQual<_Up>>...>;
+};
+template <class... _Tp, class... _Up>
+    requires requires { typename tuple<common_type_t<_Tp, _Up>...>; }
+struct common_type<tuple<_Tp...>, tuple<_Up...>> {
+    using type = tuple<common_type_t<_Tp, _Up>...>;
+};
+#endif
 
 template <class... _Up> tuple(_Up...) -> tuple<_Up...>;
 template <class _T1, class _T2> tuple(pair<_T1, _T2>) -> tuple<_T1, _T2>;

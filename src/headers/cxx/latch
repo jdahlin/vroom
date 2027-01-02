@@ -1,0 +1,50 @@
+// -*- C++ -*-
+// <latch> [thread.latch] (C++20).
+#pragma once
+#include <__v/traits.h>
+
+namespace std
+{
+inline namespace __v1
+{
+
+class latch
+{
+    unsigned __n;
+    void __wait() const noexcept;
+    void __open() noexcept;
+
+  public:
+    static constexpr ptrdiff_t max() noexcept
+    {
+        return __INT_MAX__;
+    }
+    constexpr explicit latch(ptrdiff_t __x) : __n(static_cast<unsigned>(__x))
+    {
+    }
+    latch(const latch &) = delete;
+    latch &operator=(const latch &) = delete;
+    void count_down(ptrdiff_t __x = 1)
+    {
+        const auto __by = static_cast<unsigned>(__x);
+        if (__by && __atomic_sub_fetch(&__n, __by, __ATOMIC_RELEASE) == 0)
+            __open();
+    }
+    bool try_wait() const noexcept
+    {
+        return __atomic_load_n(&__n, __ATOMIC_ACQUIRE) == 0;
+    }
+    void wait() const
+    {
+        if (!try_wait())
+            __wait();
+    }
+    void arrive_and_wait(ptrdiff_t __x = 1)
+    {
+        count_down(__x);
+        wait();
+    }
+};
+
+} // namespace __v1
+} // namespace std

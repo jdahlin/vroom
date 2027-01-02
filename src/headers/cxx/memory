@@ -1,5 +1,6 @@
 #pragma once
 #include <__v/shared_ptr.h>
 #if __cplusplus >= 202002L
+#pragma vroom contains ranges: *
 #include <__v/range_memory.h>
 #endif

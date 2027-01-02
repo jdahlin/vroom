@@ -163,9 +163,9 @@ written is measured.
 | Boost | `<complex>`, `<any>`, `<typeindex>`, `<charconv>`, `<memory_resource>`, `<coroutine>`, `<ranges>` and others | each of 3,611 headers (`boost/*.hpp`, `boost/*/*.hpp`) alone: in C++17 and in C++20 none fails that does not fail with libc++ too.  Its own tests, with the library: #2333 |
 | Ports | a port and its dependencies built with the library, so that the projects' own tests run | #2336 |
 | A tenth of libc++'s cost | extensions for what the types cost most in | #2334 |
-| libc++'s tests | `vtest libcxx`: 6284 of its tests of the standard are in the tree (`src/test/libcxx`), 11,357 cases in C++17 and C++20, of which 1,281 are `xfail`.  By area: atomics #2355, `codecvt` #2356, containers #2357, strings #2358, ranges #2359, utilities and threads #2360, numbers #2361, algorithms #2362, streams #2363, language support #2364.  Not written: `<format>` #2348, calendars #2350, `<execution>` #2351, `jthread` and its kin #2352, `<syncstream>` #2353, C++23 and later #2354 | #2335 |
+| libc++'s tests | `vtest libcxx`: 6667 of its tests of the standard are in the tree (`src/test/libcxx`), 11,964 cases in C++17 and C++20, of which about 1,020 are `xfail`.  By area: atomics #2355, `codecvt` #2356, containers #2357, strings #2358, ranges #2359, utilities and threads #2360, numbers #2361, algorithms #2362, streams #2363, language support #2364.  Not written: `<strstream>` #2353, C++23 and later #2354 | #2335 |
 | The image | the library analysed when vroom is built, mapped at the first `#include`; needs SI1 to SI3 of `doc/PLAN-std-image.md` on `hack/fast-sema` | a prototype was measured ("What an image saves") |
-| The rest | `<format>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, `<execution>`, calendars and time zones, the ranges of C++23, `import std`; our own C++ ABI run time | not begun |
+| The rest | written: `<format>`, `<stop_token>`, `<semaphore>`, `<latch>`, `<barrier>`, calendars and time zones, `<syncstream>`, and `<execution>` in one thread.  Not: the ranges of C++23, `import std`; our own C++ ABI run time | begun |
 | The default | where nothing prebuilt is in the way | the owner decides |
 
 ### Where it stands
@@ -179,6 +179,26 @@ User instructions, one core, x86-64, C++17, commit 0f5541ee28 (libc++ 23, libstd
 | index-cpp, memory of `-O0 -c` | 210 MB | 398 MB | 378 MB |
 | Stockfish, front end of 23 files | 12.22 G | 40.03 G | 37.91 G |
 | Stockfish, instructions of `bench 16 1 10` | 20.83 G | 20.75 G | 20.13 G |
+
+CPU time on one core, the whole compile to objects, best of two or three on a shared machine, 2027-01-01 (branch
+`library/complete`; Stockfish is 23 files without its AVX2 flags; clang++ is the installed 23.1.6, with libstdc++):
+
+| | v++, vroom | v++, libc++ | v++, libstdc++ | clang++ |
+|---|---|---|---|---|
+| index-cpp, `-O0` | 1.04 s | 2.66 s | 3.09 s | 8.72 s |
+| index-cpp, `-O2` | 2.96 s | 4.76 s | 4.83 s | |
+| Stockfish, `-O0` | 1.59 s | 4.67 s | 4.64 s | 8.84 s |
+| Stockfish, `-O2` | 2.15 s | 4.68 s | 4.37 s | 13.90 s |
+
+vroom itself (`v++`, `vlink` and `vtest`, 820 steps, `-O2`, six cores, 2027-01-02) is built by `v++` in 250 s of CPU with
+this library and in 402 s with libstdc++; the two compilers run equally fast.  CI's `self-host` uses this library.
+
+vroom's own containers stay (tried 2027-01-02, `std::vector` for `common::vector`).  Growing a million elements of 16 bytes
+four times, on malloc's memory: 1.7 ms with `common::vector`; with `std::vector` and an allocator on `realloc`, 2.0 ms with this
+library and 24 ms with libstdc++.  On a `BlockArena`, a million vectors of four: 30 ms, and 18 and 31 ms.  A hundred element types
+take 1.4 G instructions to compile with `common::vector`, and with `std::vector` 2.5 G (7.3 G with libstdc++), and twice the
+code.  And vroom's programs link no C++ library, which a `std::vector` that grows needs.  So it can pay only once vroom is always
+built with this library; its 64-bit counts and the functions that take a `common::vector &` are then the work.
 
 index-cpp's own part is about 3.5 G, so the library costs 2.4 G where libc++'s costs 11.7 G: a fifth.
 

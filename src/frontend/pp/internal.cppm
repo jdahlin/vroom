@@ -20,6 +20,7 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 #include <time.h>
 #include <type_traits>
 #include <utility>
@@ -953,6 +954,31 @@ struct PrefixState {
     uint8_t included_system;
     bool unbalanced; /* pp::prefix_unbalanced */
 };
+/* a header that waits for a name (contained.cpp) */
+struct ContainedHeader {
+    const lex::File *file;
+    const char *path;
+    int32_t directory;
+    uint32_t space;      /* the namespace its names are in */
+    uint32_t first, end; /* of Contained::names */
+    uint32_t letters;    /* that integer literals of its end with, a bit each */
+    bool whole;          /* all of the namespace */
+    bool waits;
+};
+struct Contained {
+    bool on;         /* there has been a #pragma vroom contains */
+    bool next;       /* ... the last, and the #include behind it comes */
+    bool everything; /* a file may name anything */
+    std::string_view library; /* its directory */
+    pp::PermanentVector<pp::ContainedHeader> headers;
+    pp::PermanentVector<uint32_t> names;
+    /* what the program's files have: by identifier, in bits; the
+       name::name pairs; and as ContainedHeader::letters */
+    pp::PermanentVector<uint8_t> identifiers;
+    common::unordered_set<uint64_t> qualified;
+    common::unordered_set<const lex::File *> looked;
+    uint32_t letters;
+};
 struct Context {
     pp::PrefixState *prefix;  /* null: no shared prefix */
     port::JobRegion *regions; /* pp_open's, pp_close's */
@@ -969,6 +995,7 @@ struct Context {
        do (identifier_hooks_run), and so for the files of a prefix_track;
        one test for the others */
     bool identifier_hooks;
+    pp::Contained contained;
     /* cxx_token_next's look ahead */
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
@@ -1396,6 +1423,14 @@ const lex::File *text_file_share(pp::Context *p, const char *name,
                                        const char *text, size_t n);
 void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                          const char *text, size_t n);
+/* contained.cpp */
+void contained_pragma_run(pp::Context *p, const char *s, const char *e);
+bool contained_enters(pp::Context *p, const lex::File *f, const char *path,
+                      int32_t directory);
+bool contained_file_names(pp::Context *p, const lex::File *f, const char *path,
+                          int32_t directory, uint8_t system);
+void contained_enter(pp::Context *p);
+bool contained_cached_is_valid(pp::Context *p, const pp::HeaderCacheEntry *e);
 int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
                      pp::Ptok *out, uint32_t sloc);
 int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
