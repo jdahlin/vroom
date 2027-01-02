@@ -376,9 +376,10 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     for (uint32_t i = 0; i < body.parameter_count() && !is_naked; i++)
         capture_lengths(symbol(body.parameter(i)).ty);
     codegen::gen::Signature nothing;
+    const Value none;
     if (is_windows && !o.microsoft_abi && is_main())
         b->call(b->symbol_address(codegen::gen::mingw_main_reference()),
-                nothing, nullptr, 0, Scalar::I32, false);
+                nothing, &none, 0, Scalar::I32, false);
     statement(body);
     for (const SymbolId passed_parameter : passed_on)
         for (const SymbolId s : written)
