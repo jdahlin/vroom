@@ -89,17 +89,20 @@ void slots_escaping(const vir::Function *f, uint8_t *escaped,
     memset(escaped, 0, f->slot_count);
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn *in = &g->insns[i];
-        bool address_only = in->op == vir::Op::Load ||
-                            in->op == vir::Op::Store ||
-                            vir::alias::memset_zero_length(f, in, &length);
-        const bool copy =
-            copies_followed && vir::alias::memcpy_length(f, in, &length);
 
         vir::value_operands_each(g, in, [&](uint32_t v, uint32_t position) {
-            if (v < f->insn_count && f->insns[v].op == vir::Op::Slotaddr &&
-                f->insns[v].a < f->slot_count &&
-                !(address_only && position == 0) && !(copy && position <= 1))
-                escaped[f->insns[v].a] = 1;
+            if (v >= f->insn_count || f->insns[v].op != vir::Op::Slotaddr ||
+                f->insns[v].a >= f->slot_count)
+                return;
+            /* (asked of the few that name a slot) */
+            if (position == 0 &&
+                (in->op == vir::Op::Load || in->op == vir::Op::Store ||
+                 vir::alias::memset_zero_length(f, in, &length)))
+                return;
+            if (copies_followed && position <= 1 &&
+                vir::alias::memcpy_length(f, in, &length))
+                return;
+            escaped[f->insns[v].a] = 1;
         });
     }
 }
@@ -186,27 +189,26 @@ Pointers pointers_describe(const vir::Function *f,
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         bool asked = false, fills = false;
 
-        vir::OperandIterator it = vir::operand_iterator(g, &g->insns[i], false);
-        for (const uint32_t *p = nullptr;
-             (p = vir::operand_iterator_next(&it));) {
-            if (f->insns[*p].type != vir::Type::Ptr ||
-                address_is_kept(f->insns[i], it.pos))
-                continue;
-            const uint32_t base = pointer_base(f, *p);
-            const bool is_slot = f->insns[base].op == vir::Op::Slotaddr;
-            if (base && base != result && !is_slot)
-                continue;
-            if (!asked)
-                fills = is_library_fill(f, context, f->insns[i]);
-            asked = true;
-            if (fills)
-                continue;
-            if (!base)
-                memset(exposed, 1, f->slot_count);
-            else if (is_slot)
-                exposed[f->insns[base].a] = 1;
-            result_escapes = result_escapes || !is_slot || !base;
-        }
+        vir::value_operands_each(
+            g, &g->insns[i], [&](uint32_t v, uint32_t position) {
+                if (f->insns[v].type != vir::Type::Ptr ||
+                    address_is_kept(f->insns[i], position))
+                    return;
+                const uint32_t base = pointer_base(f, v);
+                const bool is_slot = f->insns[base].op == vir::Op::Slotaddr;
+                if (base && base != result && !is_slot)
+                    return;
+                if (!asked)
+                    fills = is_library_fill(f, context, f->insns[i]);
+                asked = true;
+                if (fills)
+                    return;
+                if (!base)
+                    memset(exposed, 1, f->slot_count);
+                else if (is_slot)
+                    exposed[f->insns[base].a] = 1;
+                result_escapes = result_escapes || !is_slot || !base;
+            });
     }
     if (!result_escapes)
         pointers.result = result;

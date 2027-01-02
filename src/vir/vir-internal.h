@@ -62,10 +62,6 @@ struct Context {
     vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
 };
 
-uint32_t block_terminator(
-    const vir::Function *f,
-    uint32_t
-        b); /* index of block b's terminator (its last real instruction), or 0 */
 bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */

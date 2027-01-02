@@ -1094,7 +1094,7 @@ constexpr bool opcode_is_constant(vir::Op op)
 {
     return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
 }
-inline bool opcode_is_terminator(vir::Op op)
+constexpr bool opcode_is_terminator(vir::Op op)
 {
     return (op >= vir::Op::Br && op <= vir::Op::Trap &&
             vir::opcode_info(op).name) ||
@@ -1263,15 +1263,30 @@ struct OperandIterator {
  * block id (successors of a terminator, in operand order; labeladdr's) */
 vir::OperandIterator operand_iterator_lists(vir::Function *f, vir::Insn *in,
                                             bool blocks);
-/* per generic opcode: the fields that hold values (bits 0-2), blocks (bits 3-5), and
+/* index of the last real instruction of block b: what is in its range that is not a constant created inside it */
+inline uint32_t block_terminator(const vir::Function *f, uint32_t b)
+{
+    const vir::Block *k = &f->blocks[b];
+
+    for (uint32_t i = k->first + k->insn_count; i > k->first; i--)
+        if (!vir::opcode_is_constant(f->insns[i - 1].op))
+            return i - 1;
+    return 0;
+}
+/* per opcode (a target's own shows no operand here): the fields that hold values (bits 0-2), blocks (bits 3-5), and
    OperandFieldsOnly when it has no list of extra words (made from the opcode table at compile time) */
 inline constexpr uint8_t OperandFieldsOnly = 0x40;
-constexpr std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
-operand_field_masks_make()
+/* ... and when it has no list of blocks */
+inline constexpr uint8_t BlockFieldsOnly = 0x80;
+constexpr std::array<uint8_t, 256> operand_field_masks_make()
 {
-    std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)> m = {};
+    std::array<uint8_t, 256> m = {};
 
     for (uint32_t op = 0; op < m.size(); op++) {
+        if (op >= std::to_underlying(vir::Op::TargetFirst)) {
+            m[op] = OperandFieldsOnly | BlockFieldsOnly;
+            continue;
+        }
         for (int k = 0; k < 3; k++) {
             uint32_t kind = vir::opcode_table[op].operand_kinds[k];
 
@@ -1286,8 +1301,12 @@ operand_field_masks_make()
                      o == vir::Op::Invoke || o == vir::Op::Br ||
                      o == vir::Op::Asm || o == vir::Op::Asmgoto ||
                      o == vir::Op::Switch || o == vir::Op::Ibr;
+        bool block_lists = o == vir::Op::Invoke || o == vir::Op::Asmgoto ||
+                           o == vir::Op::Switch || o == vir::Op::Ibr;
         if (vir::opcode_table[op].name && !lists)
             m[op] |= OperandFieldsOnly;
+        if (vir::opcode_table[op].name && !block_lists)
+            m[op] |= BlockFieldsOnly;
     }
     return m;
 }
@@ -1303,16 +1322,14 @@ inline uint32_t *operand_fields(vir::Insn *in)
 inline vir::OperandIterator operand_iterator(vir::Function *f, vir::Insn *in,
                                              bool blocks)
 {
-    if (in->op < vir::Op::TargetFirst) {
-        uint8_t mask = vir::operand_field_masks[std::to_underlying(in->op)];
+    uint8_t mask = vir::operand_field_masks[std::to_underlying(in->op)];
 
-        if (mask & vir::OperandFieldsOnly) {
-            if (blocks)
-                mask >>= 3;
-            return {.function = f,
-                    .fields = vir::operand_fields(in),
-                    .field_mask = mask & 7u};
-        }
+    if (mask & (blocks ? vir::BlockFieldsOnly : vir::OperandFieldsOnly)) {
+        if (blocks)
+            mask >>= 3;
+        return {.function = f,
+                .fields = vir::operand_fields(in),
+                .field_mask = mask & 7u};
     }
     return vir::operand_iterator_lists(f, in, blocks);
 }
@@ -1351,19 +1368,16 @@ inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
 template <typename Fn>
 inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
 {
-    if (in->op < vir::Op::TargetFirst) {
-        const uint8_t mask =
-            vir::operand_field_masks[std::to_underlying(in->op)];
+    const uint8_t mask = vir::operand_field_masks[std::to_underlying(in->op)];
 
-        if (mask & vir::OperandFieldsOnly) {
-            if (mask & 1u)
-                fn(in->a, 0u);
-            if (mask & 2u)
-                fn(in->b, 1u);
-            if (mask & 4u)
-                fn(in->c, 2u);
-            return;
-        }
+    if (mask & vir::OperandFieldsOnly) {
+        if (mask & 1u)
+            fn(in->a, 0u);
+        if (mask & 2u)
+            fn(in->b, 1u);
+        if (mask & 4u)
+            fn(in->c, 2u);
+        return;
     }
     vir::OperandIterator it = vir::operand_iterator_lists(f, in, false);
     while (uint32_t *word = vir::operand_iterator_next(&it))
