@@ -13,7 +13,7 @@
  * NO-MATCH: widened: rsp|movzbl
  * MATCH: least: vpminuw
  * NO-MATCH: least: rsp|movzwl|vpxor
- * MATCH: below: vpcmpgtw
+ * MATCH: below: vpcmpuw
  * NO-MATCH: below: rsp|movzwl
  */
 #include <immintrin.h>

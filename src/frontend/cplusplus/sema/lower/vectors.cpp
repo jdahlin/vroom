@@ -1132,8 +1132,10 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         if (e.compound_operator()) {
             old_left = temporary(object.type(), b);
             if (object.type().is_volatile())
-                code.volatile_copy(*old_left, layout.alignment, left, alignment,
-                                   layout.size);
+                code.volatile_copy(
+                    {.address = *old_left, .align = layout.alignment},
+                    {.address = left, .align = alignment, .is_volatile = true},
+                    layout.size);
             else
                 code.copy(*old_left, layout.alignment, left, alignment,
                           layout.size);
@@ -1146,8 +1148,9 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         assigned = expression(e.assigned_value(), b);
     }
     if (object.type().is_volatile())
-        code.volatile_copy(left, alignment, assigned, layout.alignment,
-                           layout.size);
+        code.volatile_copy(
+            {.address = left, .align = alignment, .is_volatile = true},
+            {.address = assigned, .align = layout.alignment}, layout.size);
     else
         code.copy(left, alignment, assigned, layout.alignment, layout.size);
     return left;

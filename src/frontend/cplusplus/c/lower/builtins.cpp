@@ -583,6 +583,17 @@ Value Lowering::builtin(BuiltinTree e)
         return overflow(e);
     case BuiltinId::Fpclassify:
         return classification(e);
+    case BuiltinId::Shufflevector:
+        return vector_shuffle(e);
+    case BuiltinId::Convertvector:
+        return vector_converted(e);
+    case BuiltinId::X86Instruction:
+    case BuiltinId::X86Stencil:
+    case BuiltinId::X86Crc32:
+    case BuiltinId::X86Blendvb:
+        if (const auto made = processor_builtin(e))
+            return *made;
+        break;
     case BuiltinId::Isgreater:
     case BuiltinId::Isgreaterequal:
     case BuiltinId::Isless:

@@ -155,6 +155,7 @@ void small_arm64_result(const VectorShape &of, Passing &out)
 {
     if (of.lanes == 3) {
         out.pieces = 3;
+        out.size = 3; /* (not the padding) */
         out.classes = {vir::VirClassInt, vir::VirClassInt, vir::VirClassInt};
         out.offsets = {0, 1, 2};
         return;

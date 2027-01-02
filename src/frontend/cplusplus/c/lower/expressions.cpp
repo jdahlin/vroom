@@ -575,6 +575,12 @@ Value Lowering::cast(CastTree e)
             return v;
         return converted(v, *from, *to);
     }
+    /* (a vector's value is where it is) */
+    case AstCastKind::VectorAddress:
+        return object(operand);
+    case AstCastKind::VectorBits:
+    case AstCastKind::BitCast:
+        return bit_cast(e);
     default:
         break;
     }
@@ -783,6 +789,8 @@ Value Lowering::assignment(AssignTree e, bool is_used)
             l && r && l->scalar != Scalar::Ptr &&
             (l->is_wide() || r->is_wide() || l->width || r->width))
             return wide_compound(e, *l, *r);
+    if (is_vector(t) && e.is_compound())
+        return vector_compound(e);
     if (!scalar_of(t)) {
         if (!is_object(t) || e.is_compound()) {
             decline("an assignment of this type");
@@ -794,58 +802,116 @@ Value Lowering::assignment(AssignTree e, bool is_used)
             return {};
         if (const auto n = number_of(t))
             return wide_stored(to, from.address, *n);
-        if (to.is_volatile || from.is_volatile) {
-            decline("a volatile record");
-            return {};
-        }
-        b->copy(to.address, to.align, from.address, from.align,
-                type_of(t).size);
+        copy_object(to, {.address = from.address, .align = from.align}, t);
+        if (to.is_volatile || (is_vector(t) && to.align < type_of(t).align))
+            return aligned_object(
+                {.address = from.address, .align = from.align}, t);
         return to.address;
     }
     const Scalar s = scalar(t);
     /* (as clang: the right side, then the left's address and value) */
     Value v = value(right);
+    if (left.kind() == Kind::Index && as<IndexTree>(left).is_bit()) {
+        const BitLane to = bit_lane(as<IndexTree>(left));
+        if (!is_declined() && e.is_compound())
+            v = compound(e, s, 0, load_bit(to), v);
+        if (!is_declined())
+            store_bit(to, v);
+        return v;
+    }
     const Place to = lvalue(left);
     if (is_declined())
         return {};
     if (e.is_compound()) {
-        const Scalar from =
-            s == Scalar::Ptr ? Scalar::I64 : scalar(right.type());
+        v = compound(e, s, to.width, b->load(to), v);
         if (is_declined())
             return {};
-        const Value old = b->load(to);
-        if (s == from && codegen::gen::scalar_is_float(s)) {
-            v = sum_or_other(e.token(), s, old, false, v, is_product(right));
-        } else if (s == Scalar::Ptr) {
-            v = moved_pointer(old, v, right.type(), element_size(t),
-                              e.token() == lex::LexTokenMinus);
-        } else {
-            Scalar in = common_scalar(s, from);
-            /* C11 6.5.7p3: a shift is in the promoted left operand's type */
-            if (is_shift(e.token()))
-                in = common_scalar(s, Scalar::I32);
-            /* (a bit-field of fewer bits than int is promoted to int: unsigned overflow is not seen in them) */
-            if (to.width && to.width < 32 && codegen::gen::scalar_size(s) <= 4)
-                in = is_shift(e.token()) ? Scalar::I32
-                                         : common_scalar(Scalar::I32, from);
-            Scalar count = in;
-            if (is_shift(e.token()) && codegen::gen::scalar_size(in) == 8)
-                count = Scalar::I64;
-            else if (is_shift(e.token()))
-                count = Scalar::I32;
-            v = b->convert(v, from, count);
-            v = arithmetic(e.token(), in, b->convert(old, s, in), v);
-            if (s == Scalar::Bool)
-                v = is_nonzero(v, in);
-            else
-                v = b->convert(v, in, s);
-        }
     }
     if (!is_used) {
         b->store(to, v);
         return v;
     }
     return stored(to, v);
+}
+
+Value Lowering::compound(AssignTree e, Scalar s, uint32_t bits, Value old,
+                         Value v)
+{
+    const Tree right = e.right();
+    const Scalar from = s == Scalar::Ptr ? Scalar::I64 : scalar(right.type());
+    if (is_declined())
+        return {};
+    if (s == from && codegen::gen::scalar_is_float(s)) {
+        v = sum_or_other(e.token(), s, old, false, v, is_product(right));
+    } else if (s == Scalar::Ptr) {
+        v = moved_pointer(old, v, right.type(), element_size(e.left().type()),
+                          e.token() == lex::LexTokenMinus);
+    } else {
+        Scalar in = common_scalar(s, from);
+        /* C11 6.5.7p3: a shift is in the promoted left operand's type */
+        if (is_shift(e.token()))
+            in = common_scalar(s, Scalar::I32);
+        /* (a bit-field of fewer bits than int is promoted to int: unsigned overflow is not seen in them) */
+        if (bits && bits < 32 && codegen::gen::scalar_size(s) <= 4)
+            in = is_shift(e.token()) ? Scalar::I32
+                                     : common_scalar(Scalar::I32, from);
+        Scalar count = in;
+        if (is_shift(e.token()) && codegen::gen::scalar_size(in) == 8)
+            count = Scalar::I64;
+        else if (is_shift(e.token()))
+            count = Scalar::I32;
+        v = b->convert(v, from, count);
+        v = arithmetic(e.token(), in, b->convert(old, s, in), v);
+        if (s == Scalar::Bool)
+            v = is_nonzero(v, in);
+        else
+            v = b->convert(v, in, s);
+    }
+    return v;
+}
+
+/* an object's bytes as another type's (__builtin_bit_cast, a vector's as a scalar), or at the start of a union or a
+   vector: GNU's cast to it */
+Value Lowering::bit_cast(CastTree e)
+{
+    const Tree operand = e.operand();
+    const AstQualifiedType from = operand.type(), t = e.type();
+    Place held = {.align = std::max<uint32_t>(type_of(from).align, 1)};
+    if (type_of(from).kind == AstTypeKind::Array) {
+        held = lvalue(operand);
+    } else if (is_object(from)) {
+        held.address = object(operand);
+    } else if (!is_declined()) {
+        /* (one that is read as another type is as large as both) */
+        held.align = std::max(held.align, type_of(t).align);
+        const uint64_t size = std::max(type_of(from).size, type_of(t).size);
+        const uint32_t align = held.align;
+        held = pointed_to(slot(size, align), from);
+        held.align = align;
+        if (size > type_of(from).size)
+            b->fill(held.address, held.align, 0, size);
+        initialize_parts(operand, from, held, InitializedAs::Whole);
+    }
+    if (is_declined())
+        return {};
+    held.is_volatile = false;
+    held.tag = codegen::gen::AliasTag::Anything;
+    if (const auto s = scalar_of(t)) {
+        held.scalar = *s;
+        return b->load(held);
+    }
+    if (!is_object(t)) {
+        decline("a cast of the bits of this type");
+        return {};
+    }
+    if (type_of(from).size < type_of(t).size && is_object(from)) {
+        const Value whole = slot(type_of(t).size, type_of(t).align);
+        b->fill(whole, type_of(t).align, 0, type_of(t).size);
+        b->copy(whole, type_of(t).align, held.address, held.align,
+                type_of(from).size);
+        return whole;
+    }
+    return aligned_object(held, t);
 }
 
 Value Lowering::increment(OperandTree e, bool is_used)
@@ -1001,6 +1067,12 @@ Value Lowering::scalar_value(Tree e)
     case Kind::CompoundLiteral:
         if (!scalar_of(e.type()))
             break;
+        if (e.kind() == Kind::Index && as<IndexTree>(e).is_bit()) {
+            const BitLane lane = bit_lane(as<IndexTree>(e));
+            if (is_declined())
+                return {};
+            return load_bit(lane);
+        }
         return load(lvalue(e));
     case Kind::Address: {
         Tree operand = as<OperandTree>(e).operand();
@@ -1088,14 +1160,38 @@ Value Lowering::object(Tree e)
             return {};
         if (n.is_wide())
             return wide_load(p, n);
-        /* (C11 6.7.3p7: all of it is read, here) */
-        if (p.is_volatile)
-            decline("a volatile record");
+        if (is_vector(e.type()) || p.is_volatile)
+            return aligned_object(p, e.type());
         return p.address;
     }
     case Kind::Cast:
-        if (as<CastTree>(e).cast() == AstCastKind::Nop && !n.is_wide())
-            return object(as<CastTree>(e).operand());
+        if (as<CastTree>(e).cast() == AstCastKind::Nop && !n.is_wide()) {
+            const Tree operand = as<CastTree>(e).operand();
+            const Value v = object(operand);
+            if (is_declined() || !is_vector(e.type()))
+                return v;
+            return aligned_object(
+                {.address = v, .align = type_of(operand.type()).align},
+                e.type());
+        }
+        if (as<CastTree>(e).cast() == AstCastKind::BitCast ||
+            as<CastTree>(e).cast() == AstCastKind::VectorBits ||
+            as<CastTree>(e).cast() == AstCastKind::Union)
+            return bit_cast(as<CastTree>(e));
+        if (is_vector(e.type()))
+            return vector_cast(as<CastTree>(e));
+        break;
+    case Kind::Unary:
+        if (is_vector(e.type()))
+            return vector_unary(as<UnaryTree>(e));
+        break;
+    case Kind::Binary:
+        if (is_vector(e.type()))
+            return vector_binary(as<BinaryTree>(e));
+        break;
+    case Kind::Builtin:
+        if (!n.is_wide())
+            return builtin(as<BuiltinTree>(e));
         break;
     case Kind::Assign:
         return assignment(as<AssignTree>(e), true);
@@ -1118,11 +1214,13 @@ Value Lowering::object(Tree e)
         const Place made = pointed_to(record_slot(e.type()), e.type());
         const auto parts = as<PairTree>(e);
         initialize_parts(parts.left(), record.f[0].ty,
-                         field(made, false, record, record.f[0]), false);
+                         field(made, false, record, record.f[0]),
+                         InitializedAs::Whole);
         if (is_declined())
             return {};
         initialize_parts(parts.right(), record.f[1].ty,
-                         field(made, false, record, record.f[1]), false);
+                         field(made, false, record, record.f[1]),
+                         InitializedAs::Whole);
         return made.address;
     }
     case Kind::Conditional: {
@@ -1146,13 +1244,18 @@ Value Lowering::object(Tree e)
             x = object(chosen.yes());
         if (is_declined())
             return {};
-        b->copy(made, t.align, x, t.align, t.size);
+        const Place to = {.address = made, .align = t.align};
+        const Tree first = chosen.yes() ? chosen.yes() : chosen.condition();
+        copy_object(to, {.address = x, .align = type_of(first.type()).align},
+                    e.type());
         b->branch(done);
         b->place(no);
         const Value y = object(chosen.no());
         if (is_declined())
             return {};
-        b->copy(made, t.align, y, t.align, t.size);
+        copy_object(to,
+                    {.address = y, .align = type_of(chosen.no().type()).align},
+                    e.type());
         b->branch(done);
         b->place(done);
         return made;
@@ -1230,7 +1333,8 @@ void Lowering::discard(Tree e)
             return;
         }
         if (!scalar_of(e.type())) {
-            decline("a volatile record");
+            if (is_object(e.type()))
+                (void)aligned_object(p, e.type());
             return;
         }
         (void)b->load(p);
@@ -1268,33 +1372,45 @@ void Lowering::initialize(Tree from, AstQualifiedType t, const Place &to)
         return;
     const Kind kind = from.kind();
     const Ctype &type = type_of(t);
+    bool is_rewritten = false;
+    if (kind == Kind::Initializer && type.kind == AstTypeKind::Vector &&
+        !to.is_volatile && !is_volatile(t)) {
+        vector_list(as<InitializerTree>(from), t, to, false);
+        return;
+    }
     if (kind == Kind::Initializer || kind == Kind::Zero ||
         (kind == Kind::String && type.kind == AstTypeKind::Array)) {
-        if (to.is_volatile || is_volatile(t)) {
-            decline("a volatile object's initializer");
-            return;
-        }
+        is_rewritten = to.is_volatile || is_volatile(t);
         if (kind != Kind::String ||
             uint64_t{unit->strs[as<StringTree>(from).string()].n} *
                     unit->strs[as<StringTree>(from).string()].esz <
                 type.size)
             b->fill(to.address, to.align, 0, type.size);
     }
-    initialize_parts(from, t, to, false);
+    if (!is_rewritten) {
+        initialize_parts(from, t, to, InitializedAs::Whole);
+        return;
+    }
+    Place plain = to;
+    plain.is_volatile = false;
+    initialize_parts(from, t, plain, InitializedAs::Rewritten);
+    b->write_volatile(to.address, to.align, type.size);
 }
 
-/* is_part: `to` is in an object that was filled with zeros */
 void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
-                                bool is_part)
+                                InitializedAs how)
 {
     if (is_declined() || !from || from.kind() == Kind::Zero)
         return;
     const Ctype &type = type_of(t);
     if (from.kind() == Kind::Initializer) {
         const auto list = as<InitializerTree>(from);
+        InitializedAs part = how;
+        if (how == InitializedAs::Whole)
+            part = InitializedAs::Part;
         if (list.of() == InitializerTree::Of::Array) {
             if (type.kind != AstTypeKind::Array) {
-                decline("a vector's initializer");
+                vector_list(list, t, to, how != InitializedAs::Whole);
                 return;
             }
             const uint64_t size = type_of(type.base).size;
@@ -1306,7 +1422,9 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
                         b->offset(to.address, static_cast<int64_t>(at * size)),
                         type.base);
                     p.align = alignment_at(to.align, at * size);
-                    initialize_parts(of.value, type.base, p, true);
+                    p.is_volatile =
+                        p.is_volatile && part != InitializedAs::Rewritten;
+                    initialize_parts(of.value, type.base, p, part);
                 }
             }
             return;
@@ -1321,9 +1439,9 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
             const Field &f = record.f[i];
             if (!v)
                 continue;
-            const Place p =
-                field(to, type.kind == AstTypeKind::Union, record, f);
-            initialize_parts(v, f.ty, p, true);
+            Place p = field(to, type.kind == AstTypeKind::Union, record, f);
+            p.is_volatile = p.is_volatile && part != InitializedAs::Rewritten;
+            initialize_parts(v, f.ty, p, part);
         }
         return;
     }
@@ -1341,7 +1459,8 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
         const Value v = value(from);
         /* (a part of what is zero already) */
         uint64_t bits = 1;
-        if (is_part && !is_declined() && b->constant_bits(v, bits) && !bits)
+        if (how != InitializedAs::Whole && !is_declined() &&
+            b->constant_bits(v, bits) && !bits)
             return;
         if (!is_declined())
             b->store(to, v);
@@ -1364,11 +1483,7 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
         wide_copy(to, {.address = made, .align = type.align}, *n);
         return;
     }
-    if (to.is_volatile || is_volatile(from.type())) {
-        decline("a volatile record");
-        return;
-    }
-    b->copy(to.address, to.align, made, type.align, type.size);
+    copy_object(to, {.address = made, .align = type_of(from.type()).align}, t);
 }
 
 } // namespace cc::lower

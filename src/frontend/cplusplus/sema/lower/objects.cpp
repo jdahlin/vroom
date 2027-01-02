@@ -684,8 +684,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
             Expression from = initializer.operand();
             Value source = accessed_address(from, b);
             if (from.type().is_volatile()) {
-                code.volatile_copy(at, alignment, source,
-                                   alignment_of(from, alignment),
+                code.volatile_copy({.address = at, .align = alignment},
+                                   {.address = source,
+                                    .align = alignment_of(from, alignment),
+                                    .is_volatile = true},
                                    context.layout(type)->size);
                 return;
             }

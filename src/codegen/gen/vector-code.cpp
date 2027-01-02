@@ -81,18 +81,22 @@ void VectorCode::copy(Value to, uint32_t to_align, Value from,
 {
     /* (a long one is memcpy's) */
     if (to_align >= 8 && from_align >= 8 &&
-        size <= uint64_t{4} * registers.bytes &&
+        size <= uint64_t{16} * registers.bytes &&
         operations().copy({.address = to, .align = to_align},
                           {.address = from, .align = from_align}, size))
         return;
     b.copy(to, to_align, from, from_align, size);
 }
 
-/* by volatile accesses of the widest word the size is a multiple of (a
-   4-byte vector must not touch what follows it) */
-void VectorCode::volatile_copy(Value to, uint32_t to_align, Value from,
-                               uint32_t from_align, uint64_t size)
+/* by accesses of the widest word the size is a multiple of (a 4-byte vector must not touch what follows it), volatile
+   where the object is */
+void VectorCode::volatile_copy(const Place &to, const Place &from,
+                               uint64_t size)
 {
+    if (size > vir::VOLATILE_COPY_BYTES) {
+        b.copy(to.address, to.align, from.address, from.align, size, true);
+        return;
+    }
     Scalar word = Scalar::U64;
     uint32_t bytes = 8;
     if (size % 8 != 0) {
@@ -109,14 +113,14 @@ void VectorCode::volatile_copy(Value to, uint32_t to_align, Value from,
     }
     for (uint64_t at = 0; at < size; at += bytes) {
         auto offset = static_cast<int64_t>(at);
-        Value v = b.load({.address = b.offset(from, offset),
+        Value v = b.load({.address = b.offset(from.address, offset),
                           .scalar = word,
-                          .align = alignment_past(from_align, at),
-                          .is_volatile = true});
-        b.store({.address = b.offset(to, offset),
+                          .align = alignment_past(from.align, at),
+                          .is_volatile = from.is_volatile});
+        b.store({.address = b.offset(to.address, offset),
                  .scalar = word,
-                 .align = alignment_past(to_align, at),
-                 .is_volatile = true},
+                 .align = alignment_past(to.align, at),
+                 .is_volatile = to.is_volatile},
                 v);
     }
 }
@@ -360,7 +364,7 @@ bool VectorCode::binary(LaneOperator which, const Vector &out, const Vector &x,
 bool VectorCode::in_sixteens(Binary which, const Vector &out, const Vector &x,
                              const Vector &y)
 {
-    if (out.size % 16)
+    if (out.size % 16 || !registers.integer_bytes)
         return false;
     bool floating = scalar_is_float(out.lane);
     bool built = false;
@@ -610,7 +614,7 @@ bool VectorCode::unary(LaneUnary which, const Vector &out, const Vector &x)
 /* ---- conversions and shuffles ---- */
 
 /* to or from half lanes */
-bool VectorCode::half_convert(const Vector &out, const Vector &from)
+void VectorCode::half_convert(const Vector &out, const Vector &from)
 {
     for (uint32_t i = 0; i < out.lanes; i++) {
         Value at = b.offset(from.at,
@@ -619,9 +623,16 @@ bool VectorCode::half_convert(const Vector &out, const Vector &from)
             b.offset(out.at, b.integer(vir::Type::I64, int64_t{i} * out.step));
         if (from.half != WideKind::None && out.half == from.half) {
             store(out, i, load(from, i));
+        } else if (from.half != WideKind::None && out.half != WideKind::None) {
+            /* (a float has every value of both) */
+            wide().half_from_float(
+                to, out.half, wide().half_to_float(at, from.half, Scalar::F32),
+                Scalar::F32);
+        } else if (from.half != WideKind::None && !scalar_is_float(out.lane)) {
+            store(out, i,
+                  b.convert(wide().half_to_float(at, from.half, Scalar::F32),
+                            Scalar::F32, out.lane));
         } else if (from.half != WideKind::None) {
-            if (out.half != WideKind::None || !scalar_is_float(out.lane))
-                return false;
             store(out, i, wide().half_to_float(at, from.half, out.lane));
         } else if (scalar_is_float(from.lane)) {
             wide().half_from_float(to, out.half, load(from, i), from.lane);
@@ -629,7 +640,6 @@ bool VectorCode::half_convert(const Vector &out, const Vector &from)
             wide().half_from_integer(to, out.half, load(from, i), from.lane);
         }
     }
-    return true;
 }
 
 bool VectorCode::convert(const Vector &out, const Vector &from)
@@ -650,8 +660,10 @@ bool VectorCode::convert(const Vector &out, const Vector &from)
         words_convert(out, from);
         return true;
     }
-    if (from.half != WideKind::None || out.half != WideKind::None)
-        return half_convert(out, from);
+    if (from.half != WideKind::None || out.half != WideKind::None) {
+        half_convert(out, from);
+        return true;
+    }
     if (out.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * out.step) &&
         from.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * from.step) &&
         operations().convert(out.lane_operand(), out.lane, out.lanes,
@@ -675,11 +687,42 @@ bool VectorCode::convert(const Vector &out, const Vector &from)
     return true;
 }
 
+/* of packed bits, a byte at a time; a lane of any value is 0 */
+void VectorCode::shuffle_bits(const Vector &out, const Pair &from,
+                              common::VspanRange<const int64_t> lanes)
+{
+    for (uint32_t i = 0; i < out.size; i++) {
+        Value byte = b.integer(vir::Type::I32, 0);
+        for (uint32_t k = 0; k < 8 && i * 8 + k < lanes.size(); k++) {
+            int64_t lane = lanes.begin()[i * 8 + k];
+            if (lane < 0)
+                continue;
+            size_t side = 0;
+            if (lane >= from[0].lanes) {
+                lane -= from[0].lanes;
+                side = 1;
+            }
+            const auto at = static_cast<uint32_t>(lane);
+            Value bit = op(Binary::And,
+                           op(Binary::Shr, load(from[side], at / 8),
+                              b.integer(vir::Type::I32, at % 8)),
+                           b.integer(vir::Type::I32, 1));
+            byte = op(Binary::Or, byte,
+                      op(Binary::Shl, bit, b.integer(vir::Type::I32, k)));
+        }
+        store(out, i, byte);
+    }
+}
+
 bool VectorCode::shuffle(const Vector &out, const Pair &from,
                          common::VspanRange<const int64_t> lanes)
 {
-    if (out.packed || from[0].packed || from[1].packed)
+    if (out.packed != from[0].packed || out.packed != from[1].packed)
         return false;
+    if (out.packed) {
+        shuffle_bits(out, from, lanes);
+        return true;
+    }
     const auto count = static_cast<uint32_t>(lanes.size());
     bool in_order = count <= from[0].lanes;
     for (uint32_t i = 0; i < count; i++)

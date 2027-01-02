@@ -288,6 +288,7 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
         contracts &= x86_feature_has(
             x86_features_get(unit, static_cast<uint32_t>(function)),
             X86_FEATURE_FMA);
+    registers = registers_of(function);
     result_type = type.base;
     const bool is_void = type_of(result_type).kind == AstTypeKind::Void;
     if (!is_void && !passed_as(result_type, true, returned))
@@ -314,6 +315,8 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     FunctionBuilder &builder =
         b.emplace(built, target, static_cast<uint32_t>(function), signature,
                   false, o.wrapv, o.fp_environment != 0);
+    if (target == vir::Target::X8664linux && !o.opt)
+        builder.offsets_into_symbols(unit);
     if (is_variadic)
         builder.variadic();
     if (!parameters(body, passed))

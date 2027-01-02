@@ -54,6 +54,8 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
         out.push_back({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
+    if (is_vector(t))
+        return vector_fields(t, base, out);
     const Ctype &type = type_of(t);
     if (type.flags & AstTypeFlagAtomic)
         return false;
@@ -62,6 +64,10 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
         /* (psABI 3.2.3: what has an unaligned field is passed in memory, one without elements too) */
         if (!type.n && base % std::max(type_of(type.base).align, 1U))
             return fields_of(type.base, base, out);
+        /* ([impl.clang], SysV: over 16 bytes, of several elements, it gives its record's class nothing: a union's vector
+           may still be in a register) */
+        if (target == vir::Target::X8664linux && type.size > 16 && type.n != 1)
+            return true;
         for (uint64_t i = 0; i < type.n; i++)
             if (!fields_of(type.base, base + i * size, out))
                 return false;
@@ -69,6 +75,11 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
     }
     if (!is_record(t))
         return false;
+    if (target == vir::Target::X8664linux && sysv_in_memory(t)) {
+        out.push_back({.offset = base, .memory = true});
+        return true;
+    }
+    const uint32_t first = out.size();
     for (const Field &f : unit->types.tags[type.aux].fields_range()) {
         if (!f.bitfield) {
             if (!fields_of(f.ty, base + f.off / 8, out))
@@ -82,10 +93,33 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
              byte++)
             out.push_back({.offset = base + byte, .scalar = Scalar::U8});
     }
+    /* (SysV 3.2.3, "post merger cleanup": over 16 bytes, SSE and SSEUPs (a vector at its start), or in memory, a
+       member's class too) */
+    bool memory = target == vir::Target::X8664linux && type.size > 16;
+    for (uint32_t i = first; i < out.size(); i++)
+        memory = memory && (out[i].vector < 16 || out[i].offset != base);
+    if (memory)
+        out.push_back({.offset = base, .memory = true});
     return true;
 }
 
-/* [impl.clang], SysV: such a record is of class MEMORY whatever its size, and one that holds it */
+/* [impl.clang], SysV: a record of class MEMORY for its form alone: one that ends in a flexible array; one of over 16
+   bytes, no union, with a member of another size, an empty one too */
+bool Lowering::sysv_in_memory(AstQualifiedType t) const
+{
+    const Ctype &type = type_of(t);
+    if (ends_in_flexible_array(t))
+        return true;
+    if (type.size <= 16 || type.kind == AstTypeKind::Union)
+        return false;
+    for (const Field &f : unit->types.tags[type.aux].fields_range())
+        if ((!f.bitfield || f.name) &&
+            (f.bitfield || type_of(f.ty).size != type.size))
+            return true;
+    return false;
+}
+
+/* (one that holds such a record does too) */
 bool Lowering::ends_in_flexible_array(AstQualifiedType t) const
 {
     const Ctype &type = type_of(t);
@@ -111,9 +145,15 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
     if (const WideKind kind = wide_kind(t);
         kind != WideKind::None && kind != WideKind::Big) {
         out.is_object = true;
-        out.passing =
-            codegen::gen::wide_passing({.target = target}, kind, result);
+        out.passing = codegen::gen::wide_passing(rules(), kind, result);
         return true;
+    }
+    if (is_vector(t)) {
+        out.is_object = true;
+        if (vector_passed_as(t, result, out.passing))
+            return true;
+        decline("a vector passed so");
+        return false;
     }
     const Ctype &type = type_of(t);
     if (wide_kind(t) == WideKind::Big) {
@@ -122,8 +162,7 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
                                             .natural_align = type.align};
         codegen::gen::Field field = {.memory = true};
         out.is_object = true;
-        if (PassingRules{.target = target}.aggregate(&field, 1, whole, result,
-                                                     out.passing))
+        if (rules().aggregate(&field, 1, whole, result, out.passing))
             return true;
     }
     if (!is_record(t) || !type.size ||
@@ -136,27 +175,46 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         .align = type.align,
         .natural_align =
             std::max<uint32_t>(unit->types.tags[type.aux].ualign, 1)};
-    const PassingRules rules = {.target = target};
+    const PassingRules how = rules();
     out.is_object = true;
     /* (psABI 3.2.3: class COMPLEX_X87) */
     const Tag &tag = unit->types.tags[type.aux];
     if ((tag.flags & AstRecordFlagComplex) &&
         wide_kind(tag.f[0].ty) == WideKind::X87) {
-        out.passing =
-            rules.extended(codegen::gen::Extended::X87Complex, result);
+        out.passing = how.extended(codegen::gen::Extended::X87Complex, result);
         return true;
     }
     if (target == vir::Target::X8664linux && ends_in_flexible_array(t)) {
         out.passing = PassingRules::in_memory(extent, result);
         return true;
     }
-    if (rules.aggregate_by_size(extent, result, out.passing))
+    if (how.aggregate_by_size(extent, result, out.passing))
         return true;
     common::Owned<common::vector<codegen::gen::Field>> fields;
-    if (fields_of(t, 0, fields) && rules.aggregate(fields.data(), fields.size(),
-                                                   extent, result, out.passing))
+    if (fields_of(t, 0, fields) && how.aggregate(fields.data(), fields.size(),
+                                                 extent, result, out.passing))
         return true;
     decline("a record passed in registers that are not scalars'");
+    return false;
+}
+
+/* whether `callee` takes, or gives back, a t as p says: a wide vector's registers depend on the target features, and
+   those of a function called may not be the caller's */
+bool Lowering::passed_alike(AstQualifiedType t, bool result, const Passed &p,
+                            SymbolId callee)
+{
+    const uint32_t bytes = registers_of(callee).bytes;
+    if (!p.is_object || bytes == registers.bytes)
+        return true;
+    const uint32_t ours = std::exchange(registers.bytes, bytes);
+    Passed theirs;
+    const bool known = passed_as(t, result, theirs);
+    registers.bytes = ours;
+    if (known && theirs.passing.kind == p.passing.kind &&
+        theirs.passing.pieces == p.passing.pieces &&
+        theirs.passing.classes == p.passing.classes)
+        return true;
+    decline("an AVX vector that caller and callee pass differently");
     return false;
 }
 
@@ -239,11 +297,14 @@ void Lowering::return_statement(ValueTree s)
     if (is_declined())
         return;
     const Ctype &type = type_of(result_type);
+    /* (a typedef of the type may say another) */
+    const uint32_t align = type_of(v.type()).align;
     std::array<Value, 4> pieces{};
     if (returned.passing.kind == Passing::Kind::Registers)
-        b->load_pieces(returned.passing, from, type.align, pieces.data());
+        b->load_pieces(returned.passing, from, align, pieces.data());
     else
-        b->copy(result_object, type.align, from, type.align, type.size);
+        copy_object({.address = result_object, .align = type.align},
+                    {.address = from, .align = align}, result_type);
     b->return_pieces(returned.passing, pieces.data());
 }
 
@@ -289,7 +350,8 @@ void Lowering::argument(Tree e, const Passed &p, common::vector<Value> &out)
     /* (the callee's to write, and the arguments after it may write the original) */
     const uint32_t align = std::max(type.align, p.passing.align);
     const Value copy = slot(type.size, align);
-    b->copy(copy, align, from, type.align, type.size);
+    copy_object({.address = copy, .align = align},
+                {.address = from, .align = type.align}, e.type());
     out.push_back(copy);
 }
 
@@ -465,6 +527,8 @@ Value Lowering::call(CallTree e, Value into)
     const bool is_void = type_of(type.base).kind == AstTypeKind::Void;
     if (!is_void && !passed_as(type.base, true, result))
         return {};
+    if (!is_void && named && !passed_alike(type.base, true, result, *named))
+        return {};
     codegen::gen::Signature signature;
     if (result.is_object)
         signature.result(result.passing);
@@ -485,6 +549,8 @@ Value Lowering::call(CallTree e, Value into)
         if (!passed_as(a.type(), false, p))
             return {};
         const bool unnamed = (type.flags & AstTypeFlagVariadic) && i >= type.n;
+        if (named && !is_variadic && !passed_alike(a.type(), false, p, *named))
+            return {};
         if (unnamed && p.is_object)
             p.passing = PassingRules::unnamed(p.passing);
         if (p.is_object)
@@ -550,12 +616,12 @@ Value Lowering::variadic_argument(OperandTree e)
         const codegen::gen::Extent extent = {
             .size = size, .align = size, .natural_align = size};
         codegen::gen::Field whole = {.scalar = p.scalar};
-        if (!PassingRules{.target = target}.aggregate(&whole, 1, extent, false,
-                                                      how)) {
+        if (!rules().aggregate(&whole, 1, extent, false, how)) {
             decline("va_arg of this type");
             return {};
         }
     }
+    how = PassingRules::unnamed(how);
     const Value list = list_address(e.operand());
     if (is_declined())
         return {};

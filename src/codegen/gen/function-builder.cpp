@@ -1649,7 +1649,7 @@ static uint32_t access_alignment(uint32_t align)
 }
 
 void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
-                           uint32_t src_align, uint64_t size)
+                           uint32_t src_align, uint64_t size, bool is_volatile)
 {
     if (!size) /* (an empty class) */
         return;
@@ -1667,6 +1667,8 @@ void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
     }
     uint32_t flags =
         access_alignment(dst_align) << 4 | access_alignment(src_align) << 8;
+    if (is_volatile)
+        flags |= vir::VirInsnFlagCopyVolatile;
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
     emit<vir::Op::Memcpy>(flags, dst, src, n);
 }
@@ -1675,11 +1677,7 @@ void FunctionBuilder::write_volatile(Value object, uint32_t align,
                                      uint64_t size)
 {
     if (size > vir::VOLATILE_COPY_BYTES) {
-        uint32_t flags = access_alignment(align) << 4 |
-                         access_alignment(align) << 8 |
-                         vir::VirInsnFlagCopyVolatile;
-        Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
-        emit<vir::Op::Memcpy>(flags, object, object, n);
+        copy(object, align, object, align, size, true);
         return;
     }
     Place word = {.scalar = Scalar::U64, .align = std::min(align, 8U)};
@@ -1728,13 +1726,18 @@ Value FunctionBuilder::offset(Value p, int64_t bytes)
     const vir::Insn at = f->insns[p.id];
     /* (a slot's address, or a number: &((T *)0)->member.  A symbol's may have to be loaded, and is then best
        loaded once for all its offsets: the targets add one where they can) */
-    if (at.op == vir::Op::Slotaddr || at.op == vir::Op::Iconst) {
+    const bool in_symbol = at.op == vir::Op::Symaddr && symbols &&
+                           (this->*is_direct)(symbols, p, false);
+    if (at.op == vir::Op::Slotaddr || at.op == vir::Op::Iconst || in_symbol) {
         const uint64_t sum = (static_cast<uint64_t>(at.c) << 32 | at.b) +
                              static_cast<uint64_t>(bytes);
         /* (an instruction has 32 bits for what is added to a slot) */
         const auto displacement = static_cast<int64_t>(sum);
+        /* (16 MB: how far from a symbol the small code model may reach, clang's limit too) */
+        constexpr int64_t SYMBOL_END = int64_t{16} << 20;
         if (at.op == vir::Op::Iconst ||
-            displacement == static_cast<int32_t>(displacement))
+            (in_symbol ? displacement >= 0 && displacement < SYMBOL_END
+                       : displacement == static_cast<int32_t>(displacement)))
             return {vir::constant_add(f, at.op, vir::Type::Ptr, at.a,
                                       static_cast<uint32_t>(sum),
                                       static_cast<uint32_t>(sum >> 32)),

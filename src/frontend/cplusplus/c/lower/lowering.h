@@ -17,6 +17,7 @@
 #include "common/vector.h"
 
 #include "codegen/big-integers.h"
+#include "codegen/vector-code.h"
 #include "codegen/wide-values.h"
 #include "tree.h"
 
@@ -74,9 +75,17 @@ class Lowering
         Passing passing;
     };
     bool ends_in_flexible_array(AstQualifiedType t) const;
+    bool sysv_in_memory(AstQualifiedType t) const;
     bool passed_as(AstQualifiedType t, bool result, Passed &out);
+    bool passed_alike(AstQualifiedType t, bool result, const Passed &p,
+                      SymbolId callee);
     bool fields_of(AstQualifiedType t, uint64_t base,
                    common::vector<codegen::gen::Field> &out) const;
+    /* how the function passes what is no scalar */
+    codegen::gen::PassingRules rules() const;
+    bool vector_passed_as(AstQualifiedType t, bool result, Passing &out) const;
+    bool vector_fields(AstQualifiedType t, uint64_t base,
+                       common::vector<codegen::gen::Field> &out) const;
     bool parameters(BodyTree body, const common::vector<Passed> &passed);
     /* into: where a result that is an object is made; none: in a new one */
     Value call(CallTree e, Value into = {});
@@ -91,7 +100,7 @@ class Lowering
     /* ---- expressions (expressions.cpp) ---- */
     Value value(Tree e);
     Value scalar_value(Tree e);
-    /* of a record, or of a wide type: the address of an object that has the value */
+    /* of what is_object: the address of an object that has the value */
     Value object(Tree e);
     void discard(Tree e);
     Place lvalue(Tree e);
@@ -110,6 +119,9 @@ class Lowering
     Value moved_pointer(Value pointer, Value count, AstQualifiedType of_count,
                         int64_t size, bool back);
     Value assignment(AssignTree e, bool is_used);
+    /* E1 op= E2's value: old op v, where `bits` is a bit-field's width */
+    Value compound(AssignTree e, Scalar s, uint32_t bits, Value old, Value v);
+    Value bit_cast(CastTree e);
     Value increment(OperandTree e, bool is_used);
     Value stored(const Place &p, Value v);
     Value conditional(ConditionalTree e);
@@ -130,8 +142,11 @@ class Lowering
     Value integer(I128 v, Scalar s);
     /* the object at `to` made, of type t, over what was there */
     void initialize(Tree from, AstQualifiedType t, const Place &to);
+    /* an initializer's object: a whole one, a part of one that was filled with zeros, or one that is volatile, which is
+       written once more by volatile stores when it is made */
+    enum class InitializedAs : uint8_t { Whole, Part, Rewritten };
     void initialize_parts(Tree from, AstQualifiedType t, const Place &to,
-                          bool is_part);
+                          InitializedAs how);
 
     /* ---- the types VIR has no scalar of (wide.cpp) ---- */
     /* a type of numbers: a scalar, or wide */
@@ -150,14 +165,14 @@ class Lowering
         bool has_padding() const;
     };
     WideKind wide_kind(AstQualifiedType t) const;
-    /* a record, or wide */
+    /* a record, a vector, or wide */
     bool is_object(AstQualifiedType t) const
     {
         const AstTypeKind kind = type_of(t).kind;
         return kind > AstTypeKind::UnsignedLongLong &&
                kind != AstTypeKind::Float && kind != AstTypeKind::Double &&
                kind != AstTypeKind::Pointer &&
-               (is_record(t) || wide_kind(t) != WideKind::None);
+               (is_record(t) || is_vector(t) || wide_kind(t) != WideKind::None);
     }
     std::optional<Number> number_of(AstQualifiedType t) const;
     /* a _BitInt's of at most 64 bits; 0: another type */
@@ -195,7 +210,50 @@ class Lowering
     Value wide_increment(OperandTree e, Number n);
     std::optional<Value> wide_value(Tree e, Number n);
 
-    /* ---- builtins (builtins.cpp) ---- */
+    /* ---- vectors (vectors.cpp) ---- */
+    bool is_vector(AstQualifiedType t) const
+    {
+        const Ctype &type = type_of(t);
+        return type.kind == AstTypeKind::Vector &&
+               !(type.flags & AstTypeFlagAtomic);
+    }
+    /* a lane of a vector of bool */
+    struct BitLane {
+        Value vector;
+        Value index;
+    };
+    codegen::gen::VectorRegisters registers_of(SymbolId of) const;
+    codegen::gen::VectorCode vectors();
+    uint32_t lanes_of(AstQualifiedType t) const;
+    codegen::gen::Vector vector_at(AstQualifiedType t, Value at);
+    void copy_object(const Place &to, const Place &from, AstQualifiedType t);
+    Value aligned_object(const Place &p, AstQualifiedType t);
+    Value object_before(Tree e, Tree before);
+    Value lane_of(Tree e, AstQualifiedType element,
+                  const codegen::gen::Vector &of);
+    codegen::gen::Vector vector_operand(Tree e, AstQualifiedType t,
+                                        Tree before);
+    Value vector_operation(int token, AstQualifiedType t,
+                           codegen::gen::Vector x, codegen::gen::Vector y);
+    Value vector_floats(Tree e, AstQualifiedType t, Tree before);
+    std::optional<Value> vector_choice(BinaryTree e);
+    Value vector_binary(BinaryTree e);
+    Value vector_unary(UnaryTree e);
+    Value vector_cast(CastTree e);
+    Value vector_shuffle(BuiltinTree e);
+    Value vector_converted(BuiltinTree e);
+    void vector_list(InitializerTree list, AstQualifiedType t, const Place &to,
+                     bool is_filled);
+    void bit_list(InitializerTree list, const codegen::gen::Vector &out);
+    BitLane bit_lane(IndexTree e);
+    Value load_bit(const BitLane &lane);
+    void store_bit(const BitLane &lane, Value v);
+    Value vector_compound(AssignTree e);
+
+    /* ---- builtins (builtins.cpp, processor-builtins.cpp) ---- */
+    class CalledBuiltin;
+    std::optional<Value> processor_builtin(BuiltinTree e);
+    std::optional<Value> table_builtin(BuiltinTree e);
     struct NumberValue {
         Number type;
         Value value;
@@ -257,6 +315,7 @@ class Lowering
     Unit *unit;
     SymbolId function;
     vir::Target target;
+    codegen::gen::VectorRegisters registers;
     AstQualifiedType result_type = 0;
     Passed returned;
     Value result_object;

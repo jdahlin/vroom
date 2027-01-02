@@ -252,6 +252,17 @@ The results of 15 widths and of every builtin over 42,800 lines are clang's.  Fo
 `bool` result of an overflow check of wide operands was "not zero", a local written after `__builtin_setjmp` lost its
 value, and an invalid encoding of an x87 number was a finite one.
 
+**L6, done.**  The code of vectors (`VectorCode`, `FloatLanes`, the target's `LaneOperations`) and of the processors'
+builtins (`BuiltinCall`, `X86BuiltinCode`) is in the library, moved from C++'s lowering; a shuffle's table is now a
+constant of the function.  C's calls it from `c/lower/vectors.cpp` and `c/lower/processor-builtins.cpp`, and reads volatile
+records and writes volatile initializers with the same routines.  SQLite and zlib are the same bytes from `-O1` on; compiling
+them costs 0.1 % more at `-O2` and 0.2 % at `-O0`.  Every operator on 32 vector types at four levels and three instruction
+sets gives clang's bytes.  The walker's did not: it rounded each step of an expression of halves, and read the left operand
+of a sum of vectors after a call in the right one.  The builder now also computes lanes without SSE2, whose 16-byte
+operations it made all the same, and a broadcast of a loaded integer reads memory itself.  Left for L9: vectors of 65 to
+128 `bool`s as arguments, WebAssembly's builtins in C, and the errors about processors' builtins that the walker still
+reports.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)

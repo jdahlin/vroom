@@ -176,8 +176,9 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         ObjectLayout layout = *context.layout(type);
         Value made = temporary(type, b);
         initialize_object(initializer, made, extended, b);
-        VectorLowering(*this, b).volatile_copy(at, layout.alignment, made,
-                                               layout.alignment, layout.size);
+        VectorLowering(*this, b).volatile_copy(
+            {.address = at, .align = layout.alignment, .is_volatile = true},
+            {.address = made, .align = layout.alignment}, layout.size);
         return;
     }
     if (held_in_memory(type) || type.as_array()) {

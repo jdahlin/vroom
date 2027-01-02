@@ -653,6 +653,25 @@ bool float_broadcast(Operators &operators, uint32_t q)
     return true;
 }
 
+/* a broadcast of the low bits of a wider integer: of the integer, whose load may then be its memory operand */
+bool truncated_broadcast(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    const vir::Insn &low = f->insns[in.a];
+
+    if (low.op != vir::Op::Trunc || in.a != in.b ||
+        (!x64_x86_operator_is(in.c, "pbroadcastd") &&
+         !x64_x86_operator_is(in.c, "pbroadcastw") &&
+         !x64_x86_operator_is(in.c, "pbroadcastb")))
+        return false;
+    const uint32_t value = low.a;
+    use_moved(operators, in.a, value);
+    use_moved(operators, in.b, value);
+    in.a = in.b = value;
+    return true;
+}
+
 /* movq of a vextract of lane 0, through bitcasts: the vector itself */
 bool low_lane_reenter(Operators &operators, uint32_t q)
 {
@@ -1566,7 +1585,9 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
                     shift_immediate(operators, q) || half_shift(operators, q) ||
                     immediate_decides(operators, q) ||
                     low_lane_reenter(operators, q) ||
-                    lanes_again(operators, q) || float_broadcast(operators, q)))
+                    lanes_again(operators, q) ||
+                    float_broadcast(operators, q) ||
+                    truncated_broadcast(operators, q)))
             changed++;
     if (!vir::cfg_build(
             f)) /* (commutative_swap asks who goes to a loop's header) */

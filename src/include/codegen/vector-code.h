@@ -150,8 +150,7 @@ class VectorCode
     /* an object of vector type copied, as one value where a register holds it */
     void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
               uint64_t size);
-    void volatile_copy(Value to, uint32_t to_align, Value from,
-                       uint32_t from_align, uint64_t size);
+    void volatile_copy(const Place &to, const Place &from, uint64_t size);
     /* `size` bytes copied through whole registers; false: they are not */
     bool copy_bytes(Value to, Value from, uint64_t size)
     {
@@ -227,7 +226,9 @@ class VectorCode
     void pack(const Vector &out, const Vector &from);
     void unpack(const Vector &out, const Vector &from);
     void words_convert(const Vector &out, const Vector &from);
-    bool half_convert(const Vector &out, const Vector &from);
+    void half_convert(const Vector &out, const Vector &from);
+    void shuffle_bits(const Vector &out, const Pair &from,
+                      common::VspanRange<const int64_t> lanes);
     bool words_unary(LaneUnary which, const Vector &out, const Vector &x);
     bool words_binary(LaneOperator which, const Vector &out, const Vector &x,
                       const Vector &y);

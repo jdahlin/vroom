@@ -555,6 +555,13 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
+    /* x86-64 without optimization, where no pass does it: an offset goes into the address of a symbol that needs no
+       load */
+    void offsets_into_symbols(cc::Unit *of)
+    {
+        symbols = of;
+        is_direct = &FunctionBuilder::asm_address_is_direct;
+    }
     /* bytes (an i64) taken from the stack, 16-byte aligned; given back by a
        stack_restore to a stack_save from before, or at the return
        (SPEC-vir.md alloca) */
@@ -653,9 +660,9 @@ class FunctionBuilder
        bytes that hold them, which may be nine at any address, and no others */
     Value load_bits(Value at, BitSpan bits, bool is_volatile);
     void store_bits(Value at, BitSpan bits, Value value, bool is_volatile);
-    /* size bytes (a constant) from src to dst: the same or disjoint */
+    /* size bytes (a constant) from src to dst: the same or disjoint; a volatile copy is never dropped */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
-              uint64_t size);
+              uint64_t size, bool is_volatile = false);
     /* the size bytes at object, just made, written once more, by volatile stores: a volatile
        object's initialization, which nothing drops */
     void write_volatile(Value object, uint32_t align, uint64_t size);
@@ -974,6 +981,9 @@ class FunctionBuilder
     /* Windows x64: every signature, the function's and its calls', is Microsoft's */
     bool microsoft = false;
     bool signed_wraps = false; /* -fwrapv */
+    /* offsets_into_symbols' (the question is the code generator's, which not every program with a builder has) */
+    cc::Unit *symbols = nullptr;
+    bool (FunctionBuilder::*is_direct)(cc::Unit *, Value, bool) const = nullptr;
     bool comparisons_signal = false;
 };
 

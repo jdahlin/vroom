@@ -232,7 +232,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   C's functions are made as VIR in `frontend/cplusplus/c/lower/` with the library that C++'s are made with
   (`codegen/gen/`), and what it declines by the walker over C's tree (`codegen/walk/`, doc/PLAN-c-lowering.md):
   `tree.h` is typed views of the nodes, `lowering.cpp` types, slots and the function, and `expressions.cpp`,
-  `calls.cpp` and `statements.cpp` the rest.
+  `calls.cpp`, `statements.cpp`, `wide.cpp`, `vectors.cpp`, `builtins.cpp` and `processor-builtins.cpp` the rest.
   What code generation is given of a C unit is `cc::Unit`
   (`include/frontend/cplusplus/c/unit.h`); the parser's `cc::Context` stays in `frontend/cplusplus/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
