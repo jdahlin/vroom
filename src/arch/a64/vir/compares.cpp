@@ -35,7 +35,7 @@ int a64_vir_integer_compare_lower(
         in) /* the flags for an icmp; its code (swapped if the operands were) */
 {
     CodegenContext *e = context->context;
-    int x = a64_vir_value_is_64_bit(context->function, in->a), a = 0;
+    int x = a64_vir_compare_is_64_bit(context->function, *in), a = 0;
 
     if (context->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(context->function, in->a) &&
@@ -124,7 +124,7 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
         4, 0, 2, 0, 8, 0, 1, 0,
         2, 0, 0, 8, 0, 4, 0, 0}; /* nzcv satisfying a condition */
     CodegenContext *e = context->context;
-    int x = a64_vir_value_is_64_bit(context->function, in->a),
+    int x = a64_vir_compare_is_64_bit(context->function, *in),
         code = in->flags & 15, condition = 0, rn = 0, rm = -1;
     int64_t k = 0;
     bool imm = false;
@@ -302,8 +302,11 @@ bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b, uint32_t i)
     if (f->insns[j].op == vir::Op::Icmp && (f->insns[j].flags & 15) <= 1 &&
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         !a64_vir_constant_integer(&f->insns[f->insns[j].b]) &&
-        a64_vir_value_is_used_by_next(context, b, j))
+        a64_vir_value_is_used_by_next(context, b, j)) {
+        if (f->insns[j].flags & vir::VirInsnFlagLowHalf)
+            tm = 0xffffffffull;
         cc = f->insns[j].flags & 15 ? A64ConditionNe : A64ConditionEq, j++;
+    }
     if (f->insns[j].op != vir::Op::Brif || f->insns[j].a != j - 1)
         return false;
     m &= tm;

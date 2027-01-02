@@ -1,5 +1,5 @@
 /*
- * widen-counters (-O1 and up, x86-64): an `int` that a loop counts with and extends to 64 bits
+ * widen-counters (-O1 and up, x86-64 and arm64): an `int` that a loop counts with and extends to 64 bits
  * each round, to index with it, is counted in 64 bits.
  *
  *     b1(i:i32):                           b1(w:i64):
@@ -11,8 +11,8 @@
  *       brif c, b1(n), out                   brif c, b1(n1), out
  *
  * The add (or sub, for one that counts down) is nsw, so w is i's value on every round (an overflow would have been undefined).  What
- * reads i otherwise reads the low half of w, which on x86-64 is no instruction
- * (x64_vir_copies_bypass).  An extension of a sum, difference or product (nsw) of i and values from
+ * reads i otherwise reads the low half of w, which is no instruction
+ * (vir/copies.cpp).  An extension of a sum, difference or product (nsw) of i and values from
  * outside the loop is made in 64 bits as well: what does not change then leaves the loop
  * (hoist-loop-values).
  *

@@ -347,8 +347,8 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `loop-bases` | [`loop-bases`](passes/loop-bases.md) |  | yes | yes | yes | yes |  |
 | `induction-offsets` | [`induction-offsets`](passes/induction-offsets.md) |  | yes | yes | yes | yes |  |
 | `dead-params-again` | [`dead-params`](passes/dead-params.md) |  | yes | yes | yes | yes | if needed |
-| `widen-counters` | [`widen-counters`](passes/widen-counters.md) |  | yes | yes | yes | yes | x86-64 |
-| `common-values` | [`common-values`](passes/common-values.md) |  | yes | yes | yes | yes | x86-64 |
+| `widen-counters` | [`widen-counters`](passes/widen-counters.md) |  | yes | yes | yes | yes | x86-64, arm64 |
+| `common-values` | [`common-values`](passes/common-values.md) |  | yes | yes | yes | yes | x86-64, arm64 |
 | `unroll-two` | [`unroll-two`](passes/unroll-two.md) |  |  | yes | yes | yes |  |
 | `unroll-counted` | [`unroll-counted`](passes/unroll-counted.md) |  |  | yes |  |  |  |
 | `simplify-counted` | [`simplify`](passes/simplify.md) |  |  | yes |  |  | if needed |

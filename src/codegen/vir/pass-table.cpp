@@ -856,16 +856,17 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("dead-params", 11)},
-    /* the counters that are left and still extended each round (vir/pass/widen-counters.cpp); arm64's
-       addresses extend an index themselves */
+    /* the counters that are left and still extended each round (vir/pass/widen-counters.cpp) */
     {.name = "widen-counters",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("widen-counters", 14)},
     /* the parts of addresses that the rows above made more than once (vir/pass/common-values.cpp) */
     {.name = "common-values",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("common-values", 13)},
     /* a small vector loop of an even constant trip count runs its body twice a round, as
        clang's partial unrolling does (vir/pass/unroll-two.cpp) */

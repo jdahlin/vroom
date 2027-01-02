@@ -222,6 +222,20 @@ inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
     return f->insns[v].type != vir::Type::I32;
 } /* 64-bit */
 
+/* in is a constant plus 0: one made in front of a loop (hoist-small-constants, loop-bases) */
+inline bool a64_vir_insn_is_constant(const vir::Function *f, const vir::Insn &in)
+{
+    return (in.op == vir::Op::Ptradd || in.op == vir::Op::Add) &&
+           a64_vir_value_is_constant(f, in.a) && a64_vir_value_is_zero(f, in.b);
+}
+
+/* the icmp in compares 64 bits */
+inline int a64_vir_compare_is_64_bit(const vir::Function *f, const vir::Insn &in)
+{
+    return !(in.flags & vir::VirInsnFlagLowHalf) &&
+           a64_vir_value_is_64_bit(f, in.a);
+}
+
 /* log2 of the bytes that the load or store m takes */
 inline int a64_vir_access_size_log2(const vir::Function *f, const vir::Insn *m)
 {

@@ -627,6 +627,8 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Ashr:
         if (a64_vir_value_is_integer_constant(f, in->b))
             x->mem |= 2;
+        if (a64_vir_insn_is_constant(f, *in))
+            x->mem |= 1;
         return;
     case vir::Op::
         Mul: /* by a power of two: a shift; by a constant fmulk folds: next to the madd */

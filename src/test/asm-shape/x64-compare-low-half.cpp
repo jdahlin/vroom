@@ -1,5 +1,5 @@
 /* The low half of a 64-bit number is compared where the number is, not copied to a register of its
- * own first (arch/x64/vir/folds.cpp: x64_vir_copies_bypass).
+ * own first (vir/copies.cpp: copies_bypass).
  *
  * Why: an int argument arrives in a 64-bit register, and Skia's blitters compare each one with a
  * member: a copy more for every compare.  The number is read whole as well, and the compare stays

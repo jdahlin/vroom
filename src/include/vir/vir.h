@@ -366,7 +366,7 @@ inline constexpr int
     VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
     VirInsnFlagNz = 8,       /* clz ctz */
     VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
-    VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
+    VirInsnFlagLowHalf = 16, /* icmp behind copies_bypass: of the low 32 bits */
     VirInsnFlagSignals =
         16,            /* fcmp: olt ole ogt oge raise "invalid" for any NaN */
     VirInsnFlagMs = 4, /* load, ext: sign-extend */
@@ -1216,6 +1216,10 @@ inline bool block_dominates(const vir::Function *f, uint32_t a,
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+/* what reads a conversion that is no instruction (i2p, p2i, the low half of a number; with `vectors` a
+   cast between vectors and a low lane too) reads what it converts: right in front of a lowering, whose
+   icmp and store then look at VirInsnFlagLowHalf and VirInsnFlagLowLane (vir/copies.cpp) */
+void copies_bypass(vir::Function *f, bool vectors);
 /* argument k of a call is an integer of at most 4 bytes in a register, whose upper half is not
    specified (false where the size is not known: `int` without one in the text form) */
 bool argument_is_word(const vir::Function *f, const vir::Insn &call,

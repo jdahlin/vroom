@@ -1,5 +1,5 @@
 /* A cast between vector types and the low lane of a vector are no values of their own to the
- * register allocator (x64_vir_copies_bypass).
+ * register allocator (vir/copies.cpp).
  *
  * Why: the cast is no instruction, but where it and its source both lived on it had a second
  * register and a movaps, and Skia's stages, which see the same lanes as floats and as integers,

@@ -97,7 +97,7 @@ bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
         w = static_cast<uint32_t>(a64_vir_access_size_log2(f, m));
     *x = VCC_LITERAL(A64VirChain, c, j, (uint8_t)(mem ? A64VirChainMem : 0), 3,
                      0, 0);
-    if (j + 1 == c && j > lo && a64_vir_value_is_folded(context, j) &&
+    if (j + 1 == c && j >= lo && a64_vir_value_is_folded(context, j) &&
         !a64_vir_value_is_constant(f, f->insns[j].a) &&
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         (f->insns[j].op == vir::Op::Mul || f->insns[j].op == vir::Op::Shl)) {

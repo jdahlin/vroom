@@ -345,6 +345,24 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
     return hit;
 }
 
+/* x28 is the base of the frame: a local is aligned to more than sp is, and sp moves */
+static bool frame_base_is_needed(const cc::Unit *c, const CodegenContext *e,
+                                 const vir::Function *f)
+{
+    bool is_aligned = false;
+    for (const auto &slot : common::vspan(f->slot, f->slot_count))
+        is_aligned = is_aligned || slot.align > 16;
+    if (!is_aligned)
+        return false;
+    if (target_is_winarm64(c) && e->eh_function)
+        return true;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Alloca ||
+            f->insns[i].op == vir::Op::Stackrestore)
+            return true;
+    return false;
+}
+
 /* lower V->f (allocated in V->ao) for function s; false: why in *why, nothing emitted */
 bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
 {
@@ -379,25 +397,16 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     }
     if (none)
         regs.callee[0] = regs.callee[1] = 0;
+    if (frame_base_is_needed(c, e, f)) {
+        regs.alloc[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
+        regs.callee[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
+    }
     e->function_is_preserve_none = none;
+    vir::copies_bypass(f, false);
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }
-    /* i2p and p2i are copies here: their users read the operand (a load's address an add,
-	 * to fold), and they go unemitted */
-    for (uint32_t b = 0; b < f->block_count; b++)
-        for (uint32_t i = f->blocks[b].first;
-             i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            uint32_t *p = nullptr;
-
-            vir::OperandIterator it =
-                vir::operand_iterator(f, &f->insns[i], false);
-            while ((p = vir::operand_iterator_next(&it)))
-                while (f->insns[*p].op == vir::Op::I2p ||
-                       f->insns[*p].op == vir::Op::P2i)
-                    *p = f->insns[*p].a;
-        }
     /* shrink-wrapping (SPEC-vir.md 15.12): the allocator is told which calls will be sibling
 	 * calls, which need no frame.  Not with unwind tables (the rows would have to follow the
 	 * prologue into the body).  -fno-shrink-wrap: off */

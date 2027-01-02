@@ -40,7 +40,8 @@ static bool a64_vir_carry_follows(A64VirContext *context, uint32_t b,
         (in->type != vir::Type::I32 && in->type != vir::Type::I64))
         return false;
     k = &f->insns[i + 1];
-    if (k->op != vir::Op::Icmp)
+    if (k->op != vir::Op::Icmp ||
+        (k->flags & vir::VirInsnFlagLowHalf && in->type != vir::Type::I32))
         return false;
     kind = vir::carry_compare_kind(in->op, i, in->a, in->b, k->flags & 15, k->a,
                                    k->b);
@@ -373,6 +374,12 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                  {std::to_underlying(vir::Op::Or), A64OpOrri},
                  {std::to_underlying(vir::Op::Xor), A64OpEori},
                  {std::to_underlying(vir::Op::Ptradd), A64OpAddi}});
+        if (a64_vir_insn_is_constant(f, *in) &&
+            context->operand_registers[0] == vir::VirRegisterNone &&
+            res != vir::VirRegisterNone) {
+            a64_vir_register_load(context, res, in->a, RX16);
+            return;
+        }
         int a = a64_vir_operand_general_register(context, 0, RX16);
 
         if (context->operand_registers[1] == vir::VirRegisterNone &&
@@ -625,7 +632,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 context->zero_test_register =
                     a64_vir_general_register(context->operand_registers[0]);
                 context->zero_test_is_64_bit =
-                    a64_vir_value_is_64_bit(f, in->a);
+                    a64_vir_compare_is_64_bit(f, *in);
                 if (cb >= 0) {
                     if (context->zero_test_is_64_bit) {
                         context->test_bit = 63;
