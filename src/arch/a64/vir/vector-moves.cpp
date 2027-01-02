@@ -866,6 +866,9 @@ static void pairs_prepare(vir::Function *f, vir::Insn &in)
     }
 }
 
+/* sshll of 8 bytes by 0 */
+static constexpr uint32_t BYTES_WIDENED_SIGNED = 0x0f08a400u | vir::NeonUnary;
+
 /* bytes widened without their sign, which (x ^ 0x80) - 0x80 brings in: widened with it (sshll) */
 static void widened_prepare(const vir::Function *f, vir::Insn &in)
 {
@@ -883,7 +886,64 @@ static void widened_prepare(const vir::Function *f, vir::Insn &in)
           .type = vir::Type::I16x8,
           .a = bytes,
           .b = bytes,
-          .c = 0x0f08a400u | vir::NeonUnary};
+          .c = BYTES_WIDENED_SIGNED};
+}
+
+/* the 8 bytes that v is, widened, with their sign or without it; 0: not so */
+static uint32_t widened_bytes(const vir::Function *f, uint32_t v,
+                              bool *is_signed)
+{
+    const vir::Insn &in = f->insns[v];
+
+    *is_signed = in.op == vir::Op::Neon;
+    if (in.type != vir::Type::I16x8 ||
+        (in.op != vir::Op::Vwiden &&
+         (in.op != vir::Op::Neon || in.c != BYTES_WIDENED_SIGNED)))
+        return 0;
+    return in.a;
+}
+
+/* a product of widened bytes, in one instruction: smull or umull */
+static void product_prepare(const vir::Function *f, vir::Insn &in)
+{
+    constexpr uint32_t SMULL = 0x0e20c000, UMULL = 0x2e20c000;
+    bool is_signed = false, is_other_signed = false;
+    const uint32_t x = widened_bytes(f, in.a, &is_signed),
+                   y = widened_bytes(f, in.b, &is_other_signed);
+
+    if (in.type != vir::Type::I16x8 || !x || !y || is_signed != is_other_signed)
+        return;
+    in = {.op = vir::Op::Neon,
+          .type = vir::Type::I16x8,
+          .a = x,
+          .b = y,
+          .c = is_signed ? SMULL : UMULL};
+}
+
+/* how far widened bytes x and y are apart, `((x - y) ^ m) - m` of m, whether x < y: uabdl */
+static void distance_prepare(const vir::Function *f, vir::Insn &in)
+{
+    constexpr uint32_t UABDL = 0x2e207000, LESS_UNSIGNED = 6;
+    const vir::Insn &turned = f->insns[in.a], &less = f->insns[in.b];
+
+    if (in.type != vir::Type::I16x8 || turned.op != vir::Op::Xor ||
+        less.op != vir::Op::Vicmp || less.type != vir::Type::I16x8 ||
+        less.flags != LESS_UNSIGNED || turned.b != in.b)
+        return;
+    const vir::Insn &difference = f->insns[turned.a];
+    if (difference.op != vir::Op::Sub || difference.a != less.a ||
+        difference.b != less.b)
+        return;
+    bool is_signed = false, is_other_signed = false;
+    const uint32_t x = widened_bytes(f, less.a, &is_signed),
+                   y = widened_bytes(f, less.b, &is_other_signed);
+    if (!x || !y || is_signed || is_other_signed)
+        return;
+    in = {.op = vir::Op::Neon,
+          .type = vir::Type::I16x8,
+          .a = x,
+          .b = y,
+          .c = UABDL};
 }
 
 void a64_vir_lanes_prepare(vir::Function *f)
@@ -905,7 +965,9 @@ void a64_vir_lanes_prepare(vir::Function *f)
         else if (in.op == vir::Op::Add)
             pairs_prepare(f, in);
         else if (in.op == vir::Op::Sub)
-            widened_prepare(f, in);
+            widened_prepare(f, in), distance_prepare(f, in);
+        else if (in.op == vir::Op::Mul)
+            product_prepare(f, in);
         if (in.op != vir::Op::Vinsert || in.type != vir::Type::F64x2 ||
             in.c != 1 || !a64_vir_value_is_zero(f, in.b))
             continue;

@@ -227,7 +227,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
 | `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
-| `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions |
+| `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions, and of a vector loop of one round |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `simplify-counted`* | `-O2` | the rounds of a constant count; in front of `hoist-loop-constants-again`, whose addresses the simplifier would fold back |
@@ -288,7 +288,7 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   constant strides become 128-bit vector loops (x86-64, 32- and 64-bit elements side by side: up to
   256 bits with AVX2, 512 for Zen 5, or as `-mprefer-vector-width=` says) in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums (also of 4-byte elements in 8 bytes, of elements of 1 and 2 bytes, and of how far bytes are apart; a sum
+  sums (also of 4-byte elements in 8 bytes, of elements of 1 and 2 bytes, of products of two of those, and of how far bytes are apart; a sum
   that only 16 bits are read of is one of 16-bit lanes, as `s += (short)(a[i] * v)`),
   and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the

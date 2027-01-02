@@ -108,7 +108,7 @@ b0:
 
 ## Notes
 
-The loop may have at most 16 rounds and 640 instructions in all, or 8 rounds when [`vectorize`](vectorize.md) may want it. Its body can't branch or call; [`unroll-branches`](unroll-branches.md) takes those.
+The loop may have at most 16 rounds and 640 instructions in all, or 8 rounds when [`vectorize`](vectorize.md) may want it. After `vectorize`, a loop on vectors that runs only once is written out too. Its body can't branch or call; [`unroll-branches`](unroll-branches.md) takes those.
 
 ## When it runs
 

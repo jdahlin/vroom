@@ -34,7 +34,8 @@
  * smallest or largest.  Sums and and, or, xor may have up to four terms a round (`r = r ^ i ^ a[i]`).
  * A counter whose lanes are read is a vector of its own that each trip adds to, for two of them.
  * A loop that only sums bytes, or how far two bytes are apart, does 16 a
- * round (psadbw; 8 through 2-byte lanes where there is none).
+ * round (psadbw; 8 through 2-byte lanes where there is none).  One that sums products of two bytes, or
+ * of two 2-byte elements where there is no pmaddwd, does 8.
  *
  * What it builds, in front of the loop, which stays as it is and runs what is left:
  *
@@ -142,7 +143,8 @@ constexpr uint32_t RECORDS_MAX = 16;
 enum class Join : uint8_t {
     Sum,
     WideSum,   /* i32 lanes added to i64 ones */
-    NarrowSum, /* elements of 1 or 2 bytes, or how far two bytes are apart, added in wider lanes */
+    NarrowSum, /* elements of 1 or 2 bytes, products of two, or how far two bytes are apart, added in
+                  wider lanes */
     Bits,      /* and, or, xor */
     Extremum   /* the smallest or the largest */
 };
@@ -162,7 +164,9 @@ struct Reduction {
     vir::Op bits = vir::Op::Or; /* Bits: which */
     uint32_t picks = 0;         /* Extremum: x is taken when `x picks y` */
     bool is_signed = false;     /* WideSum: the lanes are sign-extended */
-    uint32_t other = 0;         /* NarrowSum: the byte subtracted, 0 none */
+    uint32_t other =
+        0; /* NarrowSum: the byte subtracted, or the other factor; 0 none */
+    bool is_product = false;           /* ... which of them */
     vir::Type lanes = vir::Type::Void; /* of the accumulators */
     uint32_t start = 0;                /* what those start from (in VPH) */
     /* sums_split: the accumulators of the second round and those behind it, and what they are next */
@@ -3902,7 +3906,22 @@ bool is_byte_read(const State *state, uint32_t v)
            !(in.flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol));
 }
 
-/* nx is p and an element of 1 or 2 bytes, or p and how far two bytes are apart */
+/* v is the product of two elements of 1 byte, or of 2 where no pmaddwd makes the 32-bit lanes of `words` better */
+bool narrow_product_match(const State *state, uint32_t v, uint32_t *x,
+                          uint32_t *y)
+{
+    const vir::Insn &in = state->insn(v);
+
+    if (in.op != vir::Op::Mul || in.type != vir::Type::I32 ||
+        !is_narrow_read(state, in.a) || !is_narrow_read(state, in.b))
+        return false;
+    const uint32_t width = vir::insn_width_log2(state->insn(in.a).flags);
+    *x = in.a, *y = in.b;
+    return width == vir::insn_width_log2(state->insn(in.b).flags) &&
+           (!width || !state->ctx->x86_operator_code);
+}
+
+/* nx is p and an element of 1 or 2 bytes, p and a product of two, or p and how far two bytes are apart */
 bool narrow_sum_match(const State *state, uint32_t p, uint32_t nx,
                       Reduction *reduction)
 {
@@ -3923,7 +3942,9 @@ bool narrow_sum_match(const State *state, uint32_t p, uint32_t nx,
         (!state->ctx->x86_operator_code ||
          (is_narrow_read(state, x) && !is_byte_read(state, x))))
         return false;
-    if (!is_byte_read(state, x) && !is_narrow_read(state, x) &&
+    const bool is_product =
+        in.type == vir::Type::I32 && narrow_product_match(state, x, &x, &y);
+    if (!is_product && !is_byte_read(state, x) && !is_narrow_read(state, x) &&
         !(byte_distance_match(state, x, &x, &y) && is_byte_read(state, x) &&
           is_byte_read(state, y)))
         return false;
@@ -3931,12 +3952,13 @@ bool narrow_sum_match(const State *state, uint32_t p, uint32_t nx,
                            .update = nx,
                            .operand = x,
                            .join = Join::NarrowSum,
-                           .other = y};
+                           .other = y,
+                           .is_product = is_product};
     return true;
 }
 
 /* the loop, which stores nothing and reads nothing wider that varies, only adds up elements of 1 or 2
-   bytes, all as wide */
+   bytes, or products of them, all as wide */
 bool narrow_sums_match(State *state)
 {
     const vir::Function *f = state->f;
@@ -3955,10 +3977,10 @@ bool narrow_sums_match(State *state)
         if (!narrow_sum_match(state, p, nx, &reduction))
             return false;
         uint32_t width = 0;
-        if (!reduction.other) {
+        if (!reduction.other || reduction.is_product) {
             width = vir::insn_width_log2(f->insns[reduction.operand].flags);
-            state->byte_sums =
-                state->byte_sums && is_byte_read(state, reduction.operand);
+            state->byte_sums = state->byte_sums && !reduction.is_product &&
+                               is_byte_read(state, reduction.operand);
         }
         if (found && width != state->lg)
             return false;
@@ -4496,8 +4518,8 @@ void condition_and(State *state, uint32_t b, uint32_t *more, uint32_t m)
     }
 }
 
-/* A count that is known here: no more rounds of the wide vector a trip than there are, and
-   narrower registers where not even one is full */
+/* A count that is known here: no more rounds of the vector a trip than there are, and
+   narrower registers where not even one of the wide is full */
 bool rounds_fit(State *state, const ExitTest &test, uint32_t from, uint32_t to)
 {
     int64_t first = 0, last = 0;
@@ -4513,7 +4535,7 @@ bool rounds_fit(State *state, const ExitTest &test, uint32_t from, uint32_t to)
         state->unroll /= 2;
         state->chunk /= 2;
     }
-    if (rounds >= state->chunk)
+    if (rounds >= state->chunk || state->vector_bytes == 16)
         return true;
     wide_refuse(state);
     return false;
@@ -4535,7 +4557,7 @@ bool preheader_build(State *state, const ExitTest &test, uint32_t *d,
     }
     if (!u0 || !n0)
         return false;
-    if (state->vector_bytes > 16 && !rounds_fit(state, test, u0, n0))
+    if (!rounds_fit(state, test, u0, n0))
         return false;
     vir::Type ut = f->insns[test.u].type;
     bool ptr = ut == vir::Type::Ptr;
@@ -4826,6 +4848,32 @@ uint32_t byte_lanes(State *state, uint32_t v)
     return lanes;
 }
 
+/* the even and the odd ones of x's eight lanes of 16 bits, in lanes of 32 */
+struct HalfPairs {
+    uint32_t even, odd;
+};
+HalfPairs half_pairs(State *state, uint32_t x, bool is_signed)
+{
+    constexpr vir::Type words = vir::Type::I32x4;
+    const uint32_t vb = state->vector_body_block;
+    const uint32_t half = constant_integer(state, vb, vir::Type::I32, 16);
+    uint32_t even = 0;
+    vir::Op shift = vir::Op::Lshr;
+
+    x = insn_append(state, vb, vir::Op::Bitcast, words, 0, x, 0, 0);
+    if (is_signed) {
+        shift = vir::Op::Ashr;
+        even = insn_append(state, vb, vir::Op::Shl, words, 0, x, half, 0);
+        even = insn_append(state, vb, shift, words, 0, even, half, 0);
+    } else {
+        even = insn_append(state, vb, vir::Op::And, words, 0, x,
+                           constant_lanes(state, words, 0xffff), 0);
+    }
+    return HalfPairs{.even = even,
+                     .odd =
+                         insn_append(state, vb, shift, words, 0, x, half, 0)};
+}
+
 /* what a vector of bytes, or of elements of 2, adds to its accumulator */
 uint32_t narrow_sum_lanes(State *state, const Reduction &reduction)
 {
@@ -4843,29 +4891,41 @@ uint32_t narrow_sum_lanes(State *state, const Reduction &reduction)
                            state->ctx->x86_operator_code("psadbw"));
     }
     constexpr vir::Type halves = vir::Type::I16x8, words = vir::Type::I32x4;
-    if (y) { /* (x - y, turned over where it is below 0) */
+    const auto reads_signed = [&](uint32_t v) {
+        return (state->insn(v).flags & vir::VirInsnFlagMs) != 0;
+    };
+    bool is_signed = !reduction.other && reads_signed(reduction.operand);
+    if (reduction.is_product) {
+        if (state
+                ->lg) { /* (a product of 2-byte elements takes a lane of 32 bits) */
+            const HalfPairs a = half_pairs(state, x,
+                                           reads_signed(reduction.operand)),
+                            b = half_pairs(state, y,
+                                           reads_signed(reduction.other));
+            const uint32_t even = insn_append(state, vb, vir::Op::Mul, words, 0,
+                                              a.even, b.even, 0),
+                           odd = insn_append(state, vb, vir::Op::Mul, words, 0,
+                                             a.odd, b.odd, 0);
+            return insn_append(state, vb, vir::Op::Add, words, 0, even, odd, 0);
+        }
+        /* (bytes in lanes of 16 bits are numbers with a sign, and so is their product but of two
+           without one) */
+        if (state->ctx->x86_operator_code)
+            return insn_append(state, vb, vir::Op::X86, words, 0, x, y,
+                               state->ctx->x86_operator_code("pmaddwd"));
+        x = insn_append(state, vb, vir::Op::Mul, halves, 0, x, y, 0);
+        is_signed =
+            reads_signed(reduction.operand) || reads_signed(reduction.other);
+    } else if (y) { /* (x - y, turned over where it is below 0) */
         const uint32_t below = insn_append(state, vb, vir::Op::Vicmp, halves,
                                            6 /* ult */, x, y, 0);
         x = insn_append(state, vb, vir::Op::Sub, halves, 0, x, y, 0);
         x = insn_append(state, vb, vir::Op::Xor, halves, 0, x, below, 0);
         x = insn_append(state, vb, vir::Op::Sub, halves, 0, x, below, 0);
     }
-    const vir::Insn &read = state->insn(reduction.operand);
-    const bool is_signed = !reduction.other && read.flags & vir::VirInsnFlagMs;
-    const uint32_t half = constant_integer(state, vb, vir::Type::I32, 16);
-    x = insn_append(state, vb, vir::Op::Bitcast, words, 0, x, 0, 0);
-    uint32_t even = 0;
-    vir::Op shift = vir::Op::Lshr;
-    if (is_signed) {
-        shift = vir::Op::Ashr;
-        even = insn_append(state, vb, vir::Op::Shl, words, 0, x, half, 0);
-        even = insn_append(state, vb, shift, words, 0, even, half, 0);
-    } else {
-        even = insn_append(state, vb, vir::Op::And, words, 0, x,
-                           constant_lanes(state, words, 0xffff), 0);
-    }
-    const uint32_t odd = insn_append(state, vb, shift, words, 0, x, half, 0);
-    return insn_append(state, vb, vir::Op::Add, words, 0, even, odd, 0);
+    const HalfPairs pairs = half_pairs(state, x, is_signed);
+    return insn_append(state, vb, vir::Op::Add, words, 0, pairs.even, pairs.odd,
+                       0);
 }
 
 /* the accumulators' halves joined until they are 128 bits (vector_bytes is 16 then) */
