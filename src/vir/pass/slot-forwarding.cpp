@@ -287,21 +287,22 @@ void copies_replace(vir::Function *f, uint32_t copy_count)
             const Copy &copy = copies[next++];
             const vir::Insn in = f->insns[i];
             for (uint32_t k = 0; k < copy.count; k++) {
-                const uint32_t value = ed.resolve(resolve(copy.value[k]));
-                /* (a vector's width is its lanes') */
-                uint32_t width = copy.width_log2[k];
-                const vir::Type type = f->insns[value].type;
-                if (vir::type_is_vector(type))
-                    width = static_cast<uint32_t>(
-                        std::countr_zero(vir::type_lane_size(type)));
                 uint32_t align = vir::insn_align_log2(in.flags);
                 if (copy.offset[k])
                     align = std::min<uint32_t>(
                         align, static_cast<uint32_t>(
                                    std::countr_zero(copy.offset[k])));
+                const uint32_t value = ed.resolve(resolve(copy.value[k]));
+                const vir::Type type = f->insns[value].type;
+                /* (a vector's width is its lanes') */
+                const uint32_t width_log2 =
+                    vir::type_is_vector(type)
+                        ? static_cast<uint32_t>(
+                              std::countr_zero(vir::type_lane_size(type)))
+                        : copy.width_log2[k];
                 ed.insert(vir::Insn{.op = vir::Op::Store,
                                     .type = vir::Type::Void,
-                                    .flags = static_cast<uint16_t>(width |
+                                    .flags = static_cast<uint16_t>(width_log2 |
                                                                    align << 4),
                                     .a = vir::address_past(ed, ed.resolve(in.a),
                                                            copy.offset[k], i),
