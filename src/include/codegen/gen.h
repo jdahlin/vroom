@@ -132,6 +132,12 @@ struct SwitchArm {
     Label target;
 };
 
+/* [ext:gnu_labels_as_values] the code generator's reference to label number `label` of C's front end */
+constexpr uint32_t label_reference(uint32_t label)
+{
+    return 2U << 28 | label;
+}
+
 /* [ext:gnu_labels_as_values] the labels of a built function whose address
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */
@@ -334,6 +340,10 @@ class Signature
     void microsoft()
     {
         is_microsoft = true;
+    }
+    bool is_of_microsoft() const
+    {
+        return is_microsoft;
     }
     /* clang's preserve_none (x86-64 and arm64) */
     void preserve_none()
@@ -580,6 +590,8 @@ class FunctionBuilder
        stack_restore to a stack_save from before, or at the return
        (SPEC-vir.md alloca) */
     Value stack_allocate(Value bytes);
+    /* the next address aligned so, pointer or above */
+    Value align_up(Value pointer, uint32_t align);
     Value stack_save();
     /* __builtin_setjmp and __builtin_longjmp of a five-word buffer: the
        first returns twice, the second ends the block */
@@ -865,8 +877,10 @@ class FunctionBuilder
     /* the address of the next argument of the va_list at list, passed as p,
        which the list moves past: va_arg as clang expands it, for AAPCS64's
        va_list (not Apple's) and SysV x86-64's __va_list_tag (3.5.7); none
-       on another target */
-    Value next_argument(Value list, const Passing &p);
+       on another target.  microsoft_list: Windows x64's, in a System V
+       function too */
+    Value next_argument(Value list, const Passing &p,
+                        bool microsoft_list = false);
 
     /* __builtin_constant_p of a number: 1 where a is a constant once this is
        inlined and simplified, else 0 */
@@ -969,7 +983,6 @@ class FunctionBuilder
     Value next_argument_x64(Value list, const Passing &p);
     /* a va_list's field of 4 or 8 bytes */
     Place list_field(Value list, int64_t at, Scalar s);
-    Value align_up(Value pointer, uint32_t align);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
     Value call_instruction(vir::Type t, Value callee, Signature &signature,
@@ -995,6 +1008,8 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    /* (its convention may be Microsoft's where the target's is not) */
+    bool parameters_extended = false;
     bool returns_again = false; /* it calls __builtin_setjmp */
     bool allocation = false;
     uint32_t exit_hook = 0, hooked = 0;

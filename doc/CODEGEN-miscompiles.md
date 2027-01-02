@@ -73,6 +73,23 @@ Template:
 
 ## Entries
 
+### 2027-01-02 A cleanup runs twice: a jump inside a statement expression
+- **Symptom**: C, every level and target.  A `goto` to a label in the same statement
+  expression runs the cleanups of every scope around the expression, which run again where
+  those scopes end: `note(&a)` twice, a lock given back twice.
+- **Reduced**: `int a __attribute__((cleanup(f))) = 1; int v = ({ int r = 0; if (n) goto
+  skip; r = 1; skip: r; });`
+- **Root cause**: the walker finds the scope of each label in one pass over the statements
+  before it makes code, which does not enter expressions.  A label it has not seen counted as
+  one outside every scope.
+- **Why nothing caught it**: each `cleanup` test jumps between statements, and Linux has no
+  label in a statement expression with a guard around it.
+- **Fix and test**: C's lowering (`c/lower/scopes.cpp`, #2158 L9) has the scope of a label
+  from where the label is placed; a jump made before that goes through a block made after the
+  body.  `vcc/cleanup_jumps.c`, which fails with `-fvir-c-functions=walker`.
+- **Class**: B.
+- **Structure**: nothing is assumed of a label without a scope: the jump waits for it.
+
 ### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
 - **Symptom**: a program sets a variable of a shared library, and the library's own functions read the old value.  x86-64 and
   arm64, every level, with `-fPIC -fno-semantic-interposition` (CPython's `--enable-shared`).

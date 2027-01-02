@@ -319,6 +319,11 @@ struct BlockTree : Tree {
     }
 };
 struct DeclarationTree : Tree {
+    /* the initializer evaluates the sizes in the variable's type */
+    bool has_lengths_from_initializer() const
+    {
+        return node().aux == 1;
+    }
     SymbolId symbol() const
     {
         return SymbolId{node().a};
@@ -467,6 +472,22 @@ class AssemblyTree : public Tree
     }
 };
 /* Expression, Return: none where a return has no value */
+/* sizeof of a variable length array, or of its type */
+struct SizeofTree : Tree {
+    Tree operand() const
+    {
+        return at(node().a);
+    }
+    AstQualifiedType of() const
+    {
+        return node().b;
+    }
+    /* the sizes in the type's name are evaluated here */
+    bool captures() const
+    {
+        return node().aux == 1;
+    }
+};
 struct ValueTree : Tree {
     Tree value() const
     {

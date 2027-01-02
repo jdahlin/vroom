@@ -158,18 +158,24 @@ AliasTag Lowering::alias_tag(AstQualifiedType t) const
     }
 }
 
-int64_t Lowering::element_size(AstQualifiedType pointer)
+Value Lowering::counted(const Stride &s)
 {
-    const Ctype &element = type_of(type_of(pointer).base);
-    for (const Ctype *t = &element; t->kind == AstTypeKind::Array;
-         t = &type_of(t->base))
-        if (t->flags & AstTypeFlagVla)
-            decline("a pointer to a VLA");
+    if (s.counted.id)
+        return s.counted;
+    return b->integer(vir::Type::I64, s.bytes);
+}
+
+Lowering::Stride Lowering::stride(AstQualifiedType pointer)
+{
+    const AstQualifiedType of = type_of(pointer).base;
+    const Ctype &element = type_of(of);
+    if (is_variable_array(of))
+        return {.counted = extent(of)};
     /* (GCC manual 6.24: of void and of a function, bytes) */
     if (element.kind == AstTypeKind::Void ||
         element.kind == AstTypeKind::Function)
-        return 1;
-    return static_cast<int64_t>(element.size);
+        return {.bytes = 1};
+    return {.bytes = static_cast<int64_t>(element.size)};
 }
 
 /* ---------------- symbols and slots ---------------- */
@@ -206,17 +212,36 @@ bool Lowering::is_local(SymbolId s) const
              !(y.flags & AstSymbolFlagGlobal)));
 }
 
-Value Lowering::slot(uint64_t size, uint32_t align)
+uint32_t Lowering::arrays_held(AstQualifiedType t, bool is_member) const
+{
+    const Ctype &type = type_of(t);
+    if (type.kind == AstTypeKind::Array) {
+        const Ctype &element = type_of(type.base);
+        const bool characters = element.size == 1 && !is_record(type.base) &&
+                                element.kind != AstTypeKind::Array;
+        return vir::slot_holds_array(
+            type.size,
+            characters || (target == vir::Target::A64Darwin && !is_member));
+    }
+    if (!is_record(t))
+        return 0;
+    uint32_t held = 0;
+    for (const Field &member : unit->types.tags[type.aux].fields_range())
+        held |= arrays_held(member.ty, true);
+    return held;
+}
+
+Value Lowering::slot(uint64_t size, uint32_t align, uint32_t holds)
 {
     const uint64_t at = valign_up(block_bytes, align);
     block_bytes = at + size;
-    return b->slot(size, align, static_cast<int64_t>(at));
+    return b->slot(size, align, static_cast<int64_t>(at), holds);
 }
 
 Value Lowering::record_slot(AstQualifiedType t)
 {
     const Ctype &type = type_of(t);
-    return slot(type.size, std::max(type.align, 1U));
+    return slot(type.size, std::max(type.align, 1U), slot_holds(t));
 }
 
 void Lowering::place_local(SymbolId s, Value at)
@@ -235,7 +260,10 @@ void Lowering::place_local(SymbolId s, Value at)
     uint32_t described = 0;
     if (unit->o->debug)
         described = number;
-    b->describe(at, described, !unit->o->opt);
+    const bool is_by_address = is_variable_array(symbol(s).ty);
+    if (is_by_address && unit->o->opt)
+        described = 0;
+    b->describe(at, described, !unit->o->opt, is_by_address);
     if (described && unit->o->opt)
         in_scope.push_back(s);
 }
@@ -247,11 +275,12 @@ Value Lowering::local(SymbolId s)
     if (number < first_symbol || number - first_symbol >= slots.size() ||
         !slots[number - first_symbol].id) {
         const Ctype &type = type_of(symbol(s).ty);
-        if (!type.size) {
-            decline("a variable of no size");
-            return {};
-        }
-        place_local(s, b->slot(type.size, object_alignment(s)));
+        /* (an array's address) */
+        if (is_variable_array(symbol(s).ty))
+            place_local(s, b->slot(8, 8));
+        else
+            place_local(s, b->slot(type.size, object_alignment(s), INT64_MIN,
+                                   slot_holds(symbol(s).ty)));
         if (is_declined())
             return {};
     }
@@ -267,24 +296,21 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     const Ctype &type = type_of(y.ty);
     if (target != vir::Target::X8664linux && target != vir::Target::A64Linux)
         decline("a target without this lowering");
-    if (o.sprot || o.instrument || o.autozero || o.eh)
-        decline("an option that the lowering does not obey yet");
-    if (type.ext || (type.flags & AstTypeFlagNoPrototype) ||
-        unit->floating_environment)
-        decline("a function of another convention or without a prototype");
+    if (is_declined())
+        return false;
+    uint32_t asked = 0;
     if (y.attrs) {
-        const Attrs &asked = unit->attr[y.attrs];
-        if (asked.interrupt || asked.x86_target || asked.flags ||
-            asked.preserve != AstPreserve{})
-            decline("a function with an attribute its code obeys");
+        asked = unit->attr[y.attrs].flags;
+        preserves_registers =
+            unit->attr[y.attrs].preserve != AstPreserve::Nothing;
     }
-    if (is_declined())
-        return false;
+    /* (its assembly finds the parameters where the caller left them, and returns) */
+    const bool is_naked = asked & CcAttributeFlagNaked;
+    const bool is_promoted = type.flags & AstTypeFlagNoPrototype;
     const auto body = as<BodyTree>(Tree(unit, y.body));
-    if (body.flags() & AstBodyFlagFenvAccess)
-        decline("a function that reads the floating-point environment");
-    if (is_declined())
-        return false;
+    const bool reads_environment = o.fp_environment ||
+                                   unit->floating_environment ||
+                                   (body.flags() & AstBodyFlagFenvAccess);
     contracts =
         (body.flags() & AstBodyFlagContraction) ||
         (!(body.flags() & AstBodyFlagNoContraction) && !o.no_fp_contract);
@@ -295,9 +321,15 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     registers = registers_of(function);
     result_type = type.base;
     const bool is_void = type_of(result_type).kind == AstTypeKind::Void;
-    if (!is_void && !passed_as(result_type, true, returned))
+    const FunctionAbi convention = func_abi(unit, y.ty);
+    const bool by_microsoft = convention == FunctionAbi::Ms;
+    if (!is_void && !passed_as(result_type, true, by_microsoft, returned))
         return false;
     codegen::gen::Signature signature;
+    if (by_microsoft)
+        signature.microsoft();
+    if (convention == FunctionAbi::PreserveNone)
+        signature.preserve_none();
     if (returned.is_object)
         signature.result(returned.passing);
     else if (!is_void)
@@ -306,10 +338,13 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     if (is_variadic)
         signature.variadic();
     common::Owned<common::vector<Passed>> passed;
-    for (uint32_t i = 0; i < body.parameter_count(); i++) {
+    for (uint32_t i = 0; i < body.parameter_count() && !is_naked; i++) {
         Passed p;
-        if (!passed_as(symbol(body.parameter(i)).ty, false, p))
+        if (!passed_as(symbol(body.parameter(i)).ty, false, by_microsoft, p))
             return false;
+        /* (C11 6.5.2.2p6: without a prototype the caller promotes) */
+        if (is_promoted && !p.is_object && p.scalar == Scalar::F32)
+            p.scalar = Scalar::F64;
         if (p.is_object)
             signature.parameter(p.passing);
         else
@@ -318,18 +353,32 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     }
     FunctionBuilder &builder =
         b.emplace(built, target, static_cast<uint32_t>(function), signature,
-                  false, o.wrapv, o.fp_environment != 0);
+                  false, o.wrapv, reads_environment);
     if (target == vir::Target::X8664linux && !o.opt)
         builder.offsets_into_symbols(unit);
     if (is_variadic)
         builder.variadic();
-    if (!parameters(body, passed))
+    if (!is_naked && !parameters(body, passed, is_promoted))
         return false;
+    for (uint32_t i = 0; i < body.parameter_count() && !is_naked; i++)
+        capture_lengths(symbol(body.parameter(i)).ty);
     statement(body);
+    for (const SymbolId passed_parameter : passed_on)
+        for (const SymbolId s : written)
+            if (s == passed_parameter)
+                decline("a musttail call of a preserve_most function with a "
+                        "parameter that is assigned to");
     if (is_declined())
         return false;
-    if (!builder.is_terminated())
-        return_zero();
+    if (!builder.is_terminated()) {
+        if (is_naked)
+            builder.trap();
+        else
+            return_zero();
+    }
+    finish_scopes();
+    if (is_declined())
+        return false;
     if (o.opt)
         builder.join_returns();
     if (!builder.finish()) {
@@ -339,6 +388,9 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     if (o.opt)
         builder.mark_cold_blocks();
     builder.take_named_blocks(named);
+    /* (a copy of its body would have no such names) */
+    named.stays = !named.references.empty();
+    named.unprotected = asked & CcAttributeFlagNoStackProtector;
     return true;
 }
 

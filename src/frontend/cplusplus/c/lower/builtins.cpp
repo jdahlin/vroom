@@ -519,7 +519,12 @@ Value Lowering::builtin(BuiltinTree e)
         const Value from = list_address(arguments[1]);
         if (is_declined())
             return {};
-        const Ctype &list = type_of(unit->t_valist);
+        /* (Windows x64's is a pointer, whatever the target's own is) */
+        AstQualifiedType of = unit->t_valist;
+        if (is_pointer(arguments[0].type()) &&
+            !is_record(type_of(arguments[0].type()).base))
+            of = arguments[0].type();
+        const Ctype &list = type_of(of);
         b->copy(to, list.align, from, list.align, list.size);
         return none;
     }
@@ -547,7 +552,10 @@ Value Lowering::builtin(BuiltinTree e)
         const Value bytes = value(arguments[0]);
         if (!n || is_declined())
             break;
-        return b->stack_allocate(converted(bytes, *n, {.scalar = Scalar::I64}));
+        const Value at =
+            b->stack_allocate(converted(bytes, *n, {.scalar = Scalar::I64}));
+        keep_allocation();
+        return at;
     }
     case BuiltinId::Setjmp: {
         const Value buffer = value(arguments[0]);

@@ -125,9 +125,9 @@ Value Lowering::atomic_assignment(AssignTree e)
         Value operand = v;
         Scalar passed = r->scalar;
         if (l->scalar == Scalar::Ptr) {
-            operand = b->binary(
-                Binary::Mul, b->convert(operand, passed, Scalar::I64),
-                b->integer(vir::Type::I64, element_size(t)), false, false);
+            operand =
+                b->binary(Binary::Mul, b->convert(operand, passed, Scalar::I64),
+                          counted(stride(t)), false, false);
             passed = Scalar::I64;
         }
         return code.fetch({.kind = *kind, .after = true}, object, type, operand,
@@ -174,14 +174,13 @@ Value Lowering::atomic_increment(OperandTree e)
     AtomicCode code = atomics();
     if (type.scalar && !scalar_is_float(n->scalar) &&
         n->scalar != Scalar::Bool) {
-        int64_t by = 1;
+        Stride by = {.bytes = 1};
         if (n->scalar == Scalar::Ptr)
-            by = element_size(t);
+            by = stride(t);
         return code.fetch({.kind = back ? AtomicOperation::Kind::Sub
                                         : AtomicOperation::Kind::Add,
                            .after = !is_post},
-                          object, type, b->integer(vir::Type::I64, by),
-                          Scalar::I64, {});
+                          object, type, counted(by), Scalar::I64, {});
     }
     const Value expected = b->slot(object.size, object.align);
     code.load(object, expected);

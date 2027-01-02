@@ -69,6 +69,16 @@ bool is_shift(int token)
            token == lex::LexTokenGreaterGreater;
 }
 
+/* the value of e, which is_only_its_value: without asking that again, which would double the work at each level of a
+   nested expression */
+std::optional<I128> Lowering::evaluated(Tree e) const
+{
+    cc::Value v{};
+    if (!eval(unit, e.number(), &v) || v.kind != ValueKind::Integer)
+        return {};
+    return v.i;
+}
+
 /* whether e, which has a constant value, is no more than that: nothing in it is to be done, and no question in it
    has a better answer after inlining */
 bool Lowering::is_only_its_value(Tree e) const
@@ -108,9 +118,10 @@ bool Lowering::is_only_its_value(Tree e) const
         const auto pair = as<PairTree>(e);
         if (!is_only_its_value(pair.left()))
             return false;
-        const auto left = constant(pair.left());
-        return (left && (*left != 0) == (e.kind() == Kind::LogicalOr)) ||
-               is_only_its_value(pair.right());
+        if (is_only_its_value(pair.right()))
+            return true;
+        const auto left = evaluated(pair.left());
+        return left && (*left != 0) == (e.kind() == Kind::LogicalOr);
     }
     case Kind::Comma:
         return is_only_its_value(as<PairTree>(e).left()) &&
@@ -119,11 +130,12 @@ bool Lowering::is_only_its_value(Tree e) const
         const auto chosen = as<ConditionalTree>(e);
         if (!is_only_its_value(chosen.condition()))
             return false;
-        if (const auto known = constant(chosen.condition());
-            known && chosen.yes())
-            return is_only_its_value(*known != 0 ? chosen.yes() : chosen.no());
-        return (!chosen.yes() || is_only_its_value(chosen.yes())) &&
-               is_only_its_value(chosen.no());
+        const bool yes = !chosen.yes() || is_only_its_value(chosen.yes());
+        const bool no = is_only_its_value(chosen.no());
+        if (yes == no || !chosen.yes())
+            return yes && no;
+        const auto known = evaluated(chosen.condition());
+        return known && (*known != 0 ? yes : no);
     }
     case Kind::Builtin: {
         const auto call = as<BuiltinTree>(e);
@@ -220,12 +232,12 @@ Place Lowering::variable(VariableTree e)
 {
     const SymbolId s = e.symbol();
     const Sym &y = symbol(s);
-    if (type_of(y.ty).flags & AstTypeFlagVla) {
-        decline("a VLA");
-        return {};
-    }
     Place p;
-    if (is_local(s)) {
+    if (is_variable_array(y.ty)) {
+        p = pointed_to(
+            b->load({.address = local(s), .scalar = Scalar::Ptr, .align = 8}),
+            e.type());
+    } else if (is_local(s)) {
         p = pointed_to(local(s), e.type());
     } else {
         const SymbolId named = canonical(s);
@@ -335,7 +347,7 @@ Place Lowering::element(IndexTree e)
         return {};
     }
     Tree subscript = e.subscript();
-    const int64_t size = element_size(e.pointer().type());
+    const Stride size = stride(e.pointer().type());
     Value pointer = value(e.pointer());
     if (is_declined())
         return {};
@@ -666,7 +678,7 @@ Value Lowering::sum_or_other(int token, Scalar s, Value x, bool x_is_product,
 
 /* pointer + count * size, or - */
 Value Lowering::moved_pointer(Value pointer, Value count,
-                              AstQualifiedType of_count, int64_t size,
+                              AstQualifiedType of_count, const Stride &by,
                               bool back)
 {
     const auto n = number_of(of_count);
@@ -676,16 +688,17 @@ Value Lowering::moved_pointer(Value pointer, Value count,
         return pointer;
     count = converted(count, *n, {.scalar = Scalar::I64});
     uint64_t known = 0;
-    if (b->constant_bits(count, known)) {
-        auto bytes = static_cast<int64_t>(known * static_cast<uint64_t>(size));
+    if (!by.counted.id && b->constant_bits(count, known)) {
+        auto bytes =
+            static_cast<int64_t>(known * static_cast<uint64_t>(by.bytes));
         if (back)
             bytes = static_cast<int64_t>(0 - static_cast<uint64_t>(bytes));
         return b->offset(pointer, bytes);
     }
     /* (C11 6.5.6p8: the sum is in the object, so nothing wraps) */
-    if (size != 1)
-        count = b->binary(Binary::Mul, count, b->integer(vir::Type::I64, size),
-                          true, !unit->o->pointers_wrap);
+    if (by.bytes != 1)
+        count = b->binary(Binary::Mul, count, counted(by), true,
+                          !unit->o->pointers_wrap);
     if (back)
         count = b->binary(Binary::Sub, b->integer(vir::Type::I64, 0), count,
                           true, !unit->o->pointers_wrap);
@@ -728,19 +741,17 @@ Value Lowering::binary(BinaryTree e)
     }
     if (s == Scalar::Ptr && t == Scalar::Ptr) {
         /* C11 6.5.6p9: "the result is the difference of the subscripts" */
-        const int64_t size = element_size(left.type());
+        const Stride size = stride(left.type());
         const Value bytes = b->difference(x, y);
-        if (is_declined() || size == 1)
+        if (is_declined() || size.bytes == 1)
             return bytes;
-        return b->exact_quotient(bytes, b->integer(vir::Type::I64, size));
+        return b->exact_quotient(bytes, counted(size));
     }
     const bool back = e.token() == lex::LexTokenMinus;
     if (s == Scalar::Ptr)
-        return moved_pointer(x, y, right.type(), element_size(left.type()),
-                             back);
+        return moved_pointer(x, y, right.type(), stride(left.type()), back);
     if (t == Scalar::Ptr)
-        return moved_pointer(y, x, left.type(), element_size(right.type()),
-                             false);
+        return moved_pointer(y, x, left.type(), stride(right.type()), false);
     if (is_shift(e.token())) {
         Scalar count = Scalar::I32;
         if (x.type == vir::Type::I64)
@@ -783,6 +794,7 @@ Value Lowering::assignment(AssignTree e, bool is_used)
 {
     Tree left = e.left();
     Tree right = e.right();
+    note_written(left);
     const AstQualifiedType t = left.type();
     if (is_atomic(t))
         return atomic_assignment(e);
@@ -846,7 +858,7 @@ Value Lowering::compound(AssignTree e, Scalar s, uint32_t bits, Value old,
     if (s == from && codegen::gen::scalar_is_float(s)) {
         v = sum_or_other(e.token(), s, old, false, v, is_product(right));
     } else if (s == Scalar::Ptr) {
-        v = moved_pointer(old, v, right.type(), element_size(e.left().type()),
+        v = moved_pointer(old, v, right.type(), stride(e.left().type()),
                           e.token() == lex::LexTokenMinus);
     } else {
         Scalar in = common_scalar(s, from);
@@ -922,7 +934,8 @@ Value Lowering::incremented(Value old, AstQualifiedType t, bool back)
     const Scalar s = n.scalar;
     Value made;
     if (s == Scalar::Ptr) {
-        made = b->offset(old, back ? -element_size(t) : element_size(t));
+        made = moved_pointer(old, b->integer(vir::Type::I64, 1),
+                             unit->t_ptrdiff, stride(t), back);
     } else if (s == Scalar::Bool) {
         /* (6.5.3.1p2: E += 1, which is true; E -= 1 is !E) */
         made = b->integer(vir::Type::I32, 1);
@@ -945,6 +958,7 @@ Value Lowering::incremented(Value old, AstQualifiedType t, bool back)
 Value Lowering::increment(OperandTree e, bool is_used)
 {
     Tree operand = e.operand();
+    note_written(operand);
     const AstQualifiedType t = operand.type();
     if (is_atomic(t))
         return atomic_increment(e);
@@ -1088,8 +1102,15 @@ Value Lowering::scalar_value(Tree e)
         if (is_atomic(e.type()))
             return atomic_read(lvalue(e), e.type());
         return load(lvalue(e));
+    case Kind::SizeofVla:
+        return size_of(as<SizeofTree>(e));
+    case Kind::LabelAddress:
+        return b->symbol_address(codegen::gen::label_reference(
+            static_cast<uint32_t>(as<GotoTree>(e).label())));
     case Kind::Address: {
         Tree operand = as<OperandTree>(e).operand();
+        if (operand.kind() == Kind::LabelAddress)
+            return value(operand);
         if (type_of(operand.type()).kind == AstTypeKind::Function) {
             if (operand.kind() != Kind::Variable)
                 break;
@@ -1372,6 +1393,7 @@ Value Lowering::statement_expression(OperandTree e)
 {
     const auto body = as<BlockTree>(e.operand());
     const TreeList statements = body.statements();
+    const uint32_t outer = innermost;
     Value last = b->integer(vir::Type::I32, 0);
     /* (the slots of its variables stay its own: what it gives is used in the expression around it) */
     for (uint32_t i = 0; i < statements.size() && !is_declined(); i++) {
@@ -1382,6 +1404,17 @@ Value Lowering::statement_expression(OperandTree e)
         else
             statement(s);
     }
+    if (innermost != outer && is_object(e.type()) && !b->is_terminated() &&
+        !is_declined()) {
+        /* (the value is from before the cleanups) */
+        const Value kept = record_slot(e.type());
+        const uint32_t align = type_of(e.type()).align;
+        copy_object({.address = kept, .align = align},
+                    {.address = last, .align = align}, e.type());
+        last = kept;
+    }
+    if (!is_declined())
+        close_scopes(outer);
     return last;
 }
 

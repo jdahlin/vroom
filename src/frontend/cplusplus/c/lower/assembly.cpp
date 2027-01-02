@@ -116,6 +116,8 @@ void Lowering::assembly_statement(AssemblyTree s)
     }
     for (uint32_t i = 0; i < operands.size() && !is_declined(); i++) {
         const Tree e = s.operand(i);
+        if (s.is_output(i))
+            note_written(e);
         switch (code.needs(i)) {
         case AssemblyCode::Needs::Nothing:
             break;
@@ -154,7 +156,7 @@ void Lowering::assembly_statement(AssemblyTree s)
     }
     for (uint32_t i = 0; i < s.label_count(); i++) {
         code.enter(i + 1);
-        const Label to = label(s.label(i));
+        const Label to = jump_target(s.label(i));
         if (is_declined())
             return;
         b->branch(to);

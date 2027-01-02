@@ -241,8 +241,11 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     if (windows)
         signature.microsoft();
     x86_64 = target == vir::Target::X8664linux;
+    parameters_extended = x86_64 && !signature.is_of_microsoft();
     aapcs_list = target == vir::Target::A64Linux;
     vir::function_begin(f, target, symbol, 0);
+    if (signals)
+        f->flags |= vir::VirFunctionFlagFenv;
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n, pointer_bytes(target));
     f->signature = vir::extra_add(f, w, n);
@@ -282,11 +285,12 @@ Value FunctionBuilder::align_up(Value pointer, uint32_t align)
                                   false, false));
 }
 
-Value FunctionBuilder::next_argument(Value list, const Passing &p)
+Value FunctionBuilder::next_argument(Value list, const Passing &p,
+                                     bool microsoft_list)
 {
     /* Windows x64's va_list is a pointer to the next eight-byte word, as
        Apple's arm64 (a class not in one register is there by address) */
-    if (microsoft)
+    if (microsoft || microsoft_list)
         return next_argument_darwin(list, p);
     if (x86_64)
         return next_argument_x64(list, p);
@@ -708,7 +712,7 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
     uint16_t flags = 0;
     /* (x86-64 System V does not say so, but GCC's and clang's callers extend, and clang's callees
        read it; Microsoft's callers do not) */
-    if (x86_64 && !microsoft && scalar_size(s) < 4) {
+    if (parameters_extended && scalar_size(s) < 4) {
         flags = static_cast<uint16_t>(scalar_size(s));
         if (scalar_is_signed(s))
             flags |= vir::VirInsnFlagMs;

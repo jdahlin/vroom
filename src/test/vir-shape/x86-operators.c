@@ -1,14 +1,14 @@
 // x86-operators (arch/x64/vir/operators.cpp), x86-64's own VIR pass: the elementwise max (pcmpgtw,
 // pxor, pand, pxor) becomes one pmaxsw (operator code 67), what it read goes; x + (y - z) is
-// (x + y) - z (paddw 1 then psubw 5) with z's load behind the sum, next to its one user.
+// (x + y) - z, as the operators of a builtin (paddw 1 then psubw 5) with z's load behind the sum, next to its one
+// user, and as VIR's own sum and difference, which the intrinsics' definitions are made of.
 // ROW: x86-operators
 // TARGETS: x64
 // STAGE: x86-operators
 // COUNT: maximum: = x86 : 1
 // CHECK: maximum: = x86 v\d+, v\d+, 67$
-// CHECK: update: = x86 v0, v\d+, 1$
-// CHECK-NEXT: update: = load
-// CHECK-NEXT: update: = x86 v\d+, v\d+, 5$
+// CHECK: update: = add
+// CHECK-NEXT: update: = sub
 // CHECK: joined: = x86 v0, v1, 177$
 #include <emmintrin.h>
 typedef short v8s __attribute__((vector_size(16)));

@@ -446,6 +446,19 @@ static void virbuild_made_begin(CodegenContext *e, uint32_t s,
     context->editor = nullptr;
 }
 
+/* [ext:gnu_labels_as_values] the labels that the function in the context names, in the order of its dispatch's targets */
+static void named_blocks_take(CodegenContext *e, bool dispatches,
+                              const uint32_t *references, uint32_t count)
+{
+    VirbuildContext *context = e->vir_builder;
+    context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
+    if (dispatches)
+        context->indirect_dispatch = 0;
+    context->indirect_targets.clear();
+    for (uint32_t k = 0; k < count; k++)
+        indirect_target_add(e, references[k], 0);
+}
+
 /* s's function as the front end built it, and the state the walker would set;
    false: it built none */
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
@@ -826,7 +839,7 @@ static void virbuild_made_keep(CodegenContext *e, uint32_t s,
     cc::Unit *c = e->compile_context;
     vir::Function *f = &e->vir_builder->f;
     auto *functions = codegen_prebuilt_functions(c, f->target);
-    named.stays = codegen_function_stays(e->unit, c, s);
+    named.stays |= codegen_function_stays(e->unit, c, s);
     noreturn_calls_mark(c, f);
     functions->add(s, f, named);
     if (SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagAlwaysInline)
@@ -914,9 +927,8 @@ static bool virbuild_lowered_function(CodegenContext *e, uint32_t s)
     gen::NamedBlocks named;
     if (!virbuild_lowering_build(e, s, named))
         return false;
-    VirbuildContext *context = e->vir_builder;
-    context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
-    context->indirect_targets.clear();
+    named_blocks_take(e, named.dispatches, named.references.data(),
+                      named.references.size());
     virbuild_made_begin(e, s, named.unprotected);
     codegen::debug_prebuilt_locals(e, s);
     virbuild_made_emit(e);

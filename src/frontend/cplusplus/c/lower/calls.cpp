@@ -139,6 +139,15 @@ bool Lowering::ends_in_flexible_array(AstQualifiedType t) const
     return false;
 }
 
+bool Lowering::passed_as(AstQualifiedType t, bool result, bool by_microsoft,
+                         Passed &out)
+{
+    const bool outer = std::exchange(microsoft, by_microsoft);
+    const bool made = passed_as(t, result, out);
+    microsoft = outer;
+    return made;
+}
+
 bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
 {
     if (const auto s = scalar_of(t)) {
@@ -183,12 +192,13 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         return true;
     /* (psABI 3.2.3: class COMPLEX_X87) */
     const Tag &tag = unit->types.tags[type.aux];
-    if ((tag.flags & AstRecordFlagComplex) &&
+    if (!microsoft && (tag.flags & AstRecordFlagComplex) &&
         wide_kind(tag.f[0].ty) == WideKind::X87) {
         out.passing = how.extended(codegen::gen::Extended::X87Complex, result);
         return true;
     }
-    if (target == vir::Target::X8664linux && ends_in_flexible_array(t)) {
+    if (target == vir::Target::X8664linux && !microsoft &&
+        ends_in_flexible_array(t)) {
         out.passing = PassingRules::in_memory(extent, result);
         return true;
     }
@@ -223,7 +233,8 @@ bool Lowering::passed_alike(AstQualifiedType t, bool result, const Passed &p,
 }
 
 /* every parameter is read before any other instruction; then each has its slot */
-bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
+bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed,
+                          bool is_promoted)
 {
     Values incoming;
     for (uint32_t i = 0; i < passed.size(); i++) {
@@ -259,16 +270,20 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
                          home);
             }
         } else if (p.is_object) {
-            home = slot(type_of(t).size, align);
+            home = slot(type_of(t).size, align, slot_holds(t));
             b->store_pieces(p.passing, home, align, &incoming[at]);
             at += p.passing.pieces;
         } else {
             home = slot(type_of(t).size, align);
+            Value given = b->from_piece(incoming[at++], p.scalar);
+            const Scalar declared = scalar(t);
+            if (is_promoted)
+                given = b->convert(given, p.scalar, declared);
             b->store({.address = home,
-                      .scalar = p.scalar,
+                      .scalar = declared,
                       .align = align,
                       .tag = alias_tag(t)},
-                     b->from_piece(incoming[at++], p.scalar));
+                     given);
         }
         place_local(s, home);
     }
@@ -281,18 +296,21 @@ void Lowering::return_statement(ValueTree s)
     if (!v || type_of(v.type()).kind == AstTypeKind::Void) {
         if (v)
             discard(v);
+        leave_scopes(innermost, 0, true);
         if (!is_declined())
             return_zero();
         return;
     }
     if (type_of(result_type).kind == AstTypeKind::Void) {
         discard(v);
+        leave_scopes(innermost, 0, true);
         if (!is_declined())
             b->return_void();
         return;
     }
     if (!returned.is_object) {
         const Value made = value(v);
+        leave_scopes(innermost, 0, true);
         if (!is_declined())
             b->return_scalar(made, returned.scalar);
         return;
@@ -300,6 +318,12 @@ void Lowering::return_statement(ValueTree s)
     const Value from = object(v);
     if (is_declined())
         return;
+    /* (a local is its own result, as clang's: the cleanups' changes of it are seen) */
+    const bool is_own = v.kind() == Kind::Variable &&
+                        is_local(as<VariableTree>(v).symbol()) &&
+                        !is_volatile(v.type());
+    if (is_own)
+        leave_scopes(innermost, 0, true);
     const Ctype &type = type_of(result_type);
     /* (a typedef of the type may say another) */
     const uint32_t align = type_of(v.type()).align;
@@ -309,7 +333,10 @@ void Lowering::return_statement(ValueTree s)
     else
         copy_object({.address = result_object, .align = type.align},
                     {.address = from, .align = align}, result_type);
-    b->return_pieces(returned.passing, pieces.data());
+    if (!is_own)
+        leave_scopes(innermost, 0, true);
+    if (!is_declined())
+        b->return_pieces(returned.passing, pieces.data());
 }
 
 /* a return without a value: C11 6.9.1p12 leaves it to the caller not to read one, and 5.1.2.2.3 has main give 0 */
@@ -455,6 +482,65 @@ std::optional<I128> Lowering::literals_compared(CallTree e) const
     return (order > 0) - (order < 0);
 }
 
+void Lowering::note_written(Tree e)
+{
+    if (preserves_registers && e.kind() == Kind::Variable)
+        written.push_back(as<VariableTree>(e).symbol());
+}
+
+/* [ext:gnu_attributes] The callee of a preserve_most or preserve_all caller has the same convention.  On x86-64 the
+   caller also gives its own caller back the registers it entered with, before the jump, and the arguments' are among
+   them (not on arm64): every argument is the caller's parameter at that place, never written.  (clang 23 overwrites any
+   other argument) */
+std::string_view Lowering::preserved_frame(CallTree e,
+                                           std::optional<SymbolId> named)
+{
+    AstPreserve theirs = AstPreserve::Nothing;
+    if (named && symbol(*named).attrs)
+        theirs = unit->attr[symbol(*named).attrs].preserve;
+    if (theirs != unit->attr[symbol(function).attrs].preserve)
+        return "a musttail call of another convention than preserve_most's";
+    if (target != vir::Target::X8664linux)
+        return {};
+    const auto body = as<BodyTree>(Tree(unit, symbol(function).body));
+    const TreeList arguments = e.arguments();
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        Tree a = arguments[i];
+        while (a.kind() == Kind::Cast)
+            a = as<CastTree>(a).operand();
+        if (i >= body.parameter_count() || a.kind() != Kind::Variable ||
+            as<VariableTree>(a).symbol() != body.parameter(i) ||
+            (symbol(body.parameter(i)).flags & AstSymbolFlagAddressTaken) ||
+            is_volatile(a.type()))
+            return "a musttail call of a preserve_most function with another "
+                   "argument than the parameter at its place";
+        passed_on.push_back(body.parameter(i));
+    }
+    return {};
+}
+
+std::string_view Lowering::kept_frame(CallTree e, std::optional<SymbolId> named)
+{
+    for (uint32_t n = innermost; n; n = scopes[n - 1].parent)
+        if (!scopes[n - 1].stack.id)
+            return "a musttail call with a cleanup to do after it";
+    const Sym &own = symbol(function);
+    AstPreserve preserve = AstPreserve::Nothing;
+    bool is_instrumented = unit->o->instrument;
+    if (own.attrs) {
+        const Attrs &asked = unit->attr[own.attrs];
+        preserve = asked.preserve;
+        is_instrumented &= !asked.noinstr;
+    }
+    if (is_instrumented)
+        return "a musttail call with -finstrument-functions";
+    if (named && symbol(*named).kind == AstSymbolKind::Builtin)
+        return "a musttail call of a builtin function";
+    if (preserve == AstPreserve::Nothing)
+        return {};
+    return preserved_frame(e, named);
+}
+
 Value Lowering::call(CallTree e, Value into)
 {
     Tree callee = e.callee();
@@ -464,11 +550,14 @@ Value Lowering::call(CallTree e, Value into)
     if (is_pointer(function_type))
         function_type = type_of(function_type).base;
     const Ctype &type = type_of(function_type);
-    if (type.kind != AstTypeKind::Function || type.ext || e.is_musttail()) {
-        decline("a musttail call, or one of another convention");
-        return {};
-    }
     const std::optional<SymbolId> named = called(e);
+    if (e.is_musttail())
+        if (const std::string_view why = kept_frame(e, named); !why.empty()) {
+            decline(why);
+            return {};
+        }
+    const FunctionAbi convention = func_abi(unit, function_type);
+    const bool by_microsoft = convention == FunctionAbi::Ms;
     Value to;
     bool is_noreturn = false;
     bool is_variadic = type.flags & AstTypeFlagVariadic;
@@ -478,10 +567,6 @@ Value Lowering::call(CallTree e, Value into)
     if (named) {
         const Sym &y = symbol(*named);
         is_noreturn = y.flags & AstSymbolFlagNoreturn;
-        if (y.attrs && unit->attr[y.attrs].preserve != AstPreserve{}) {
-            decline("a function with an attribute that its calls obey");
-            return {};
-        }
         if (y.body && (y.flags & AstSymbolFlagAlwaysInline) &&
             !x86_features_subset(
                 x86_features_get(unit, static_cast<uint32_t>(*named)),
@@ -529,11 +614,16 @@ Value Lowering::call(CallTree e, Value into)
         return {};
     Passed result;
     const bool is_void = type_of(type.base).kind == AstTypeKind::Void;
-    if (!is_void && !passed_as(type.base, true, result))
+    if (!is_void && !passed_as(type.base, true, by_microsoft, result))
         return {};
-    if (!is_void && named && !passed_alike(type.base, true, result, *named))
+    if (!is_void && !by_microsoft && named &&
+        !passed_alike(type.base, true, result, *named))
         return {};
     codegen::gen::Signature signature;
+    if (by_microsoft)
+        signature.microsoft();
+    if (convention == FunctionAbi::PreserveNone)
+        signature.preserve_none();
     if (result.is_object)
         signature.result(result.passing);
     else if (!is_void)
@@ -542,6 +632,8 @@ Value Lowering::call(CallTree e, Value into)
         signature.variadic();
     Values pieces;
     Value made;
+    bool in_frame =
+        result.is_object && result.passing.kind != Passing::Kind::Registers;
     if (result.is_object) {
         made = into.id ? into : record_slot(type.base);
         if (result.passing.kind == Passing::Kind::Result)
@@ -550,10 +642,11 @@ Value Lowering::call(CallTree e, Value into)
     for (uint32_t i = 0; i < count; i++) {
         const Tree a = arguments[i];
         Passed p;
-        if (!passed_as(a.type(), false, p))
+        if (!passed_as(a.type(), false, by_microsoft, p))
             return {};
         const bool unnamed = (type.flags & AstTypeFlagVariadic) && i >= type.n;
-        if (named && !is_variadic && !passed_alike(a.type(), false, p, *named))
+        if (named && !is_variadic && !by_microsoft &&
+            !passed_alike(a.type(), false, p, *named))
             return {};
         if (unnamed && p.is_object)
             p.passing = PassingRules::unnamed(p.passing);
@@ -561,12 +654,24 @@ Value Lowering::call(CallTree e, Value into)
             signature.parameter(p.passing, unnamed);
         else
             signature.parameter(p.scalar, unnamed);
+        in_frame |= p.is_object && p.passing.kind != Passing::Kind::Registers;
         argument(a, p, pieces);
         if (is_declined())
             return {};
     }
+    if (e.is_musttail()) {
+        /* (a copy is in the frame that goes) */
+        if (in_frame) {
+            decline("a musttail call with an argument or a result in memory");
+            return {};
+        }
+        b->musttail_next();
+    }
     /* (at the name called, as clang's: the call's own place is its parenthesis) */
     b->location(e.callee().location() ? e.callee().location() : e.location());
+    if (innermost && !e.is_musttail() &&
+        !(named && (symbol(*named).flags & AstSymbolFlagNothrow)))
+        b->unwind_to(landing_pad(innermost));
     Value given;
     if (result.is_object) {
         std::array<Value, 4> back{};
@@ -582,6 +687,7 @@ Value Lowering::call(CallTree e, Value into)
         if (!is_void)
             given = b->from_piece(given, result.scalar);
     }
+    b->unwind_to({});
     if (is_noreturn) {
         b->trap();
         if (is_void || !result.is_object)
@@ -599,10 +705,9 @@ Value Lowering::call(CallTree e, Value into)
 Value Lowering::list_address(Tree list)
 {
     if (is_pointer(list.type())) {
-        if (!is_record(type_of(list.type()).base)) {
-            decline("a va_list of Windows'");
-            return {};
-        }
+        /* (Windows x64's is a pointer to the next argument) */
+        if (!is_record(type_of(list.type()).base))
+            return lvalue(list).address;
         return value(list);
     }
     return lvalue(list).address;
@@ -610,8 +715,12 @@ Value Lowering::list_address(Tree list)
 
 Value Lowering::variadic_argument(OperandTree e)
 {
+    const AstQualifiedType list_type = e.operand().type();
+    const bool by_microsoft = target == vir::Target::X8664linux &&
+                              is_pointer(list_type) &&
+                              !is_record(type_of(list_type).base);
     Passed p;
-    if (!passed_as(e.type(), false, p))
+    if (!passed_as(e.type(), false, by_microsoft, p))
         return {};
     Passing how = p.passing;
     if (!p.is_object) {
@@ -620,7 +729,10 @@ Value Lowering::variadic_argument(OperandTree e)
         const codegen::gen::Extent extent = {
             .size = size, .align = size, .natural_align = size};
         codegen::gen::Field whole = {.scalar = p.scalar};
-        if (!rules().aggregate(&whole, 1, extent, false, how)) {
+        PassingRules its = rules();
+        its.microsoft = by_microsoft;
+        if (!its.aggregate_by_size(extent, false, how) &&
+            !its.aggregate(&whole, 1, extent, false, how)) {
             decline("va_arg of this type");
             return {};
         }
@@ -629,7 +741,7 @@ Value Lowering::variadic_argument(OperandTree e)
     const Value list = list_address(e.operand());
     if (is_declined())
         return {};
-    const Value at = b->next_argument(list, how);
+    const Value at = b->next_argument(list, how, by_microsoft);
     if (!at.id) {
         decline("va_arg on this target");
         return {};

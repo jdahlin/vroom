@@ -70,7 +70,13 @@ class Lowering
     bool is_signed(AstQualifiedType t) const;
     codegen::gen::AliasTag alias_tag(AstQualifiedType t) const;
     /* what an index or an increment of a pointer to it counts in */
-    int64_t element_size(AstQualifiedType pointer);
+    /* the bytes from one element to the next: a number, or of a variable length array's a value */
+    struct Stride {
+        int64_t bytes = 0;
+        Value counted;
+    };
+    Stride stride(AstQualifiedType pointer);
+    Value counted(const Stride &s);
     uint32_t object_alignment(SymbolId s) const;
     const Sym &symbol(SymbolId s) const;
     SymbolId canonical(SymbolId s) const;
@@ -85,6 +91,9 @@ class Lowering
     bool ends_in_flexible_array(AstQualifiedType t) const;
     bool sysv_in_memory(AstQualifiedType t) const;
     bool passed_as(AstQualifiedType t, bool result, Passed &out);
+    /* ... by a function of Windows x64's convention, or not */
+    bool passed_as(AstQualifiedType t, bool result, bool by_microsoft,
+                   Passed &out);
     bool passed_alike(AstQualifiedType t, bool result, const Passed &p,
                       SymbolId callee);
     bool fields_of(AstQualifiedType t, uint64_t base,
@@ -94,7 +103,13 @@ class Lowering
     bool vector_passed_as(AstQualifiedType t, bool result, Passing &out) const;
     bool vector_fields(AstQualifiedType t, uint64_t base,
                        common::vector<codegen::gen::Field> &out) const;
-    bool parameters(BodyTree body, const common::vector<Passed> &passed);
+    bool parameters(BodyTree body, const common::vector<Passed> &passed,
+                    bool is_promoted);
+    /* why the frame cannot go before this musttail call; null: it can */
+    std::string_view kept_frame(CallTree e, std::optional<SymbolId> named);
+    std::string_view preserved_frame(CallTree e, std::optional<SymbolId> named);
+    /* an assignment to the variable that `e` may be */
+    void note_written(Tree e);
     /* into: where a result that is an object is made; none: in a new one */
     Value call(CallTree e, Value into = {});
     void argument(Tree e, const Passed &p, common::vector<Value> &out);
@@ -125,7 +140,7 @@ class Lowering
     Value binary(BinaryTree e);
     Value arithmetic(int token, Scalar s, Value x, Value y);
     Value moved_pointer(Value pointer, Value count, AstQualifiedType of_count,
-                        int64_t size, bool back);
+                        const Stride &by, bool back);
     Value assignment(AssignTree e, bool is_used);
     /* E1 op= E2's value: old op v, where `bits` is a bit-field's width */
     Value compound(AssignTree e, Scalar s, uint32_t bits, Value old, Value v);
@@ -143,6 +158,7 @@ class Lowering
     Value statement_expression(OperandTree e);
     std::optional<I128> constant(Tree e) const;
     bool is_only_its_value(Tree e) const;
+    std::optional<I128> evaluated(Tree e) const;
     std::optional<I128> literals_compared(CallTree e) const;
     std::optional<SymbolId> called(CallTree e) const;
     LibraryKind memory_function(SymbolId callee) const;
@@ -327,7 +343,47 @@ class Lowering
     bool is_entered(Tree s) const;
     Label label(LabelId l);
 
-    Value slot(uint64_t size, uint32_t align);
+    /* ---- scopes (scopes.cpp) ---- */
+    struct Length {
+        uint32_t size = 0; /* the expression */
+        Value slot;
+    };
+    /* of a cleanup variable, or of an array: the slot of the stack's address before it */
+    struct Scope {
+        SymbolId variable{};
+        Value stack;
+        uint32_t parent = 0;
+        Label pad, run;
+    };
+    struct Jump {
+        Label at;
+        LabelId to{};
+        uint32_t from = 0;
+        uint32_t location = 0;
+    };
+    bool is_variable_array(AstQualifiedType t) const;
+    void capture_lengths(AstQualifiedType t);
+    Value length(Tree size);
+    Value extent(AstQualifiedType t);
+    Value size_of(SizeofTree e);
+    void variable_array(SymbolId s, bool is_zero);
+    void keep_allocation();
+    void open_scope(Scope s);
+    void clean_up(const Scope &s, Label pad);
+    void leave_scopes(uint32_t from, uint32_t to, bool returns);
+    void close_scopes(uint32_t outer);
+    Label jump_target(LabelId l);
+    void jump(Label to, uint32_t scope);
+    Label landing_pad(uint32_t scope);
+    void finish_scopes();
+
+    Value slot(uint64_t size, uint32_t align, uint32_t holds = 0);
+    /* -fstack-protector: what an object of type t is guarded for */
+    uint32_t slot_holds(AstQualifiedType t) const
+    {
+        return unit->o->sprot ? arrays_held(t, false) : 0;
+    }
+    uint32_t arrays_held(AstQualifiedType t, bool is_member) const;
     void place_local(SymbolId s, Value at);
     Value local(SymbolId s);
     Value record_slot(AstQualifiedType t);
@@ -349,6 +405,12 @@ class Lowering
     codegen::gen::VectorRegisters registers;
     AstQualifiedType result_type = 0;
     Passed returned;
+    /* in a preserve_most or preserve_all function: the variables assigned to, and the parameters that a musttail call
+       passes on */
+    common::Owned<common::vector<SymbolId>> written, passed_on;
+    bool preserves_registers = false;
+    /* what passed_as classifies for */
+    bool microsoft = false;
     Value result_object;
     /* a * b + c may be one operation (-ffp-contract, #pragma STDC FP_CONTRACT), which the target has */
     bool contracts = false;
@@ -361,7 +423,18 @@ class Lowering
     uint32_t first_symbol = 0;
     /* the first label's number; of the cases, the first not placed yet */
     uint32_t first_label = 0, first_case = 0;
-    common::Owned<common::vector<Label>> labels;
+    struct UserLabel {
+        Label at;
+        uint32_t scope = 0;
+    };
+    common::Owned<common::vector<UserLabel>> labels;
+    common::Owned<common::vector<Length>> lengths;
+    /* numbered from 1; the innermost open one, and those that a break and a continue go to */
+    common::Owned<common::vector<Scope>> scopes;
+    uint32_t innermost = 0, leave_scope = 0, next_scope = 0;
+    common::Owned<common::vector<Jump>> jumps;
+    /* the statement's */
+    uint32_t location = 0;
     common::Owned<common::vector<Case>> cases;
     common::Owned<common::vector<codegen::gen::SwitchArm>> arms;
     Label fallback;

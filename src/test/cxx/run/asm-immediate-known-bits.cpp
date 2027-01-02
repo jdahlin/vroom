@@ -1,5 +1,5 @@
 /* cxx-run-requires: cpu=aarch64 */
-/* cxx-run-flags: -O1 */
+/*% skip when=opt:0 why=no bits are known there (clang: an error too) */
 // [ext:gnu_asm_statements] an "i" operand that is no constant, but each of whose bits is known (clang: from -O1)
 extern "C" void abort();
 volatile bool flag = true;

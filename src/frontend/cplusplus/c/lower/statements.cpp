@@ -15,15 +15,23 @@ using Kind = AstNodeKind;
 Label Lowering::label(LabelId l)
 {
     const auto at = static_cast<uint32_t>(l);
-    if (at < first_label) {
-        decline("a label before the function's first");
-        return {};
-    }
     if (labels.empty())
         first_label = at;
+    /* (a label whose address a static variable has is numbered where that is) */
+    if (at < first_label) {
+        const uint32_t before = first_label - at;
+        const uint32_t count = labels.size();
+        for (uint32_t i = 0; i < before; i++)
+            labels.push_back({});
+        for (uint32_t i = count; i--;)
+            labels[i + before] = labels[i];
+        for (uint32_t i = 0; i < before; i++)
+            labels[i] = {};
+        first_label = at;
+    }
     while (labels.size() <= at - first_label)
         labels.push_back({});
-    Label &made = labels[at - first_label];
+    Label &made = labels[at - first_label].at;
     if (!made.id)
         made = b->label();
     return made;
@@ -67,7 +75,8 @@ void Lowering::statement(Tree s)
         return;
     if (b->is_terminated() && !is_entered(s))
         return;
-    b->location(s.location());
+    location = s.location();
+    b->location(location);
     /* a statement's temporaries share their places with the next one's; a block's variables with the next block's */
     const uint64_t open = block_bytes;
     const uint32_t described = in_scope.size();
@@ -76,8 +85,11 @@ void Lowering::statement(Tree s)
         break;
     case Kind::Block: {
         const TreeList statements = as<BlockTree>(s).statements();
+        const uint32_t outer = innermost;
         for (uint32_t i = 0; i < statements.size() && !is_declined(); i++)
             statement(statements[i]);
+        if (!is_declined())
+            close_scopes(outer);
         break;
     }
     case Kind::Expression:
@@ -110,26 +122,34 @@ void Lowering::statement(Tree s)
         return;
     case Kind::Label: {
         const LabelId named = as<LabelledTree>(s).label();
-        if (unit->labels[static_cast<uint32_t>(named)].addr_taken)
-            decline("a label whose address is taken");
         const Label at = label(named);
         if (is_declined())
             return;
+        const auto number = static_cast<uint32_t>(named);
+        if (unit->labels[number].addr_taken)
+            b->named_label(at, codegen::gen::label_reference(number));
+        labels[number - first_label].scope = innermost;
         b->place(at);
         statement(as<LabelledTree>(s).statement());
         return;
     }
     case Kind::Goto: {
-        const Label to = label(as<GotoTree>(s).label());
+        const Label to = jump_target(as<GotoTree>(s).label());
         if (!is_declined())
             b->branch(to);
         break;
     }
+    case Kind::GotoIndirect: {
+        const Value to = value(as<ValueTree>(s).value());
+        if (!is_declined())
+            b->indirect_branch(to);
+        break;
+    }
     case Kind::Break:
-        b->branch(leave);
+        jump(leave, leave_scope);
         break;
     case Kind::Continue:
-        b->branch(next);
+        jump(next, next_scope);
         break;
     case Kind::Return:
         return_statement(as<ValueTree>(s));
@@ -152,12 +172,23 @@ void Lowering::declaration(DeclarationTree d)
 {
     const SymbolId s = d.symbol();
     const Sym &y = symbol(s);
-    if (!is_local(s))
+    if (!d.has_lengths_from_initializer())
+        capture_lengths(y.ty);
+    if (!is_local(s) || is_declined())
         return;
+    const bool has_cleanup = y.attrs && unit->attr[y.attrs].cleanup;
+    if (has_cleanup && unit->attr[y.attrs].catch_count) {
+        decline("a catch scope");
+        return;
+    }
     const Ctype &type = type_of(y.ty);
-    if ((type.flags & AstTypeFlagVla) ||
-        (y.attrs && unit->attr[y.attrs].cleanup) ||
-        (!scalar_of(y.ty) && !is_object(y.ty) &&
+    if (is_variable_array(y.ty)) {
+        variable_array(s, static_cast<bool>(d.initializer()));
+        if (has_cleanup && !is_declined())
+            open_scope({.variable = s});
+        return;
+    }
+    if ((!scalar_of(y.ty) && !is_object(y.ty) &&
          type.kind != AstTypeKind::Array)) {
         decline("a variable of this type");
         return;
@@ -168,14 +199,26 @@ void Lowering::declaration(DeclarationTree d)
         at < slots.size())
         home = slots[at];
     if (!home.id) {
-        home = slot(type.size, align);
+        home = slot(type.size, align, slot_holds(y.ty));
         place_local(s, home);
     }
-    if (!d.initializer() || is_declined())
+    if (is_declined())
         return;
     Place to = pointed_to(home, y.ty);
     to.align = align;
-    initialize(d.initializer(), y.ty, to);
+    /* -ftrivial-auto-var-init=zero */
+    if (!d.initializer() && unit->o->autozero && type.size &&
+        !(y.sc == AstStorageClass::Register && y.attrs &&
+          unit->attr[y.attrs].asmname)) {
+        if (const auto s_of = scalar_of(y.ty); s_of && !is_atomic(y.ty))
+            b->store(to, integer(0, *s_of));
+        else
+            b->fill(home, align, 0, type.size);
+    }
+    if (d.initializer())
+        initialize(d.initializer(), y.ty, to);
+    if (has_cleanup && !is_declined())
+        open_scope({.variable = s});
 }
 
 void Lowering::if_statement(IfTree s)
@@ -228,11 +271,19 @@ void Lowering::loop_back(Label to, Tree condition)
 void Lowering::loop_body(Tree body, Label to_leave, Label to_next)
 {
     const Label outer_leave = leave, outer_next = next;
+    const uint32_t outer_leave_scope = leave_scope,
+                   outer_next_scope = next_scope;
+    /* (a switch leaves `continue` to the loop around it) */
+    if (to_next.id != next.id)
+        next_scope = innermost;
+    leave_scope = innermost;
     leave = to_leave;
     next = to_next;
     statement(body);
     leave = outer_leave;
     next = outer_next;
+    leave_scope = outer_leave_scope;
+    next_scope = outer_next_scope;
 }
 
 void Lowering::while_statement(ConditionBodyTree s)
@@ -281,6 +332,7 @@ void Lowering::for_statement(ForTree s)
 {
     const Label test = b->label(), body = b->label(), step = b->label(),
                 done = b->label();
+    const uint32_t outer = innermost;
     if (const Tree first = s.initialization()) {
         /* (its variables are the loop's) */
         if (first.kind() == Kind::Block) {
@@ -319,6 +371,7 @@ void Lowering::for_statement(ForTree s)
         return;
     loop_back(test, s.condition());
     b->place(done);
+    close_scopes(outer);
 }
 
 /* goes to `at` where the selector is in the case's range */

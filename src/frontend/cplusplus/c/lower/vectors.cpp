@@ -41,7 +41,9 @@ codegen::gen::VectorRegisters Lowering::registers_of(SymbolId of) const
 
 PassingRules Lowering::rules() const
 {
-    return {.target = target, .vector_bytes = registers.bytes};
+    return {.target = target,
+            .vector_bytes = registers.bytes,
+            .microsoft = microsoft};
 }
 
 VectorCode Lowering::vectors()
