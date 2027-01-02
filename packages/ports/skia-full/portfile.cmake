@@ -83,8 +83,10 @@ vcpkg_configure_gn(SOURCE_PATH "${SOURCE_PATH}" OPTIONS_RELEASE "${options}")
 vcpkg_build_ninja(TARGETS all)
 
 set(dm "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/dm")
+# (left out: a test that wants a Vulkan device whatever --nogpu says)
 vcpkg_execute_required_process(
     COMMAND "${dm}" --src tests gm --config 8888 --nogpu --resourcePath "${SOURCE_PATH}/resources"
+        --match "~^VkProtectedContext_CreateNonprotectedContext_Graphite$"
     WORKING_DIRECTORY "${SOURCE_PATH}"
     LOGNAME test-${TARGET_TRIPLET})
 file(INSTALL "${dm}" DESTINATION "${CURRENT_PACKAGES_DIR}/tools/${PORT}" USE_SOURCE_PERMISSIONS)
