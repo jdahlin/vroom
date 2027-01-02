@@ -181,6 +181,7 @@ struct NewTerminator {
 
 constexpr uint32_t MAX_NEW_PARAMETERS = 160;
 constexpr uint32_t MAX_REPLACEMENTS = 1024;
+constexpr uint32_t MIN_CHECKS = 8, MAX_CHECKS = 48; /* pairs of ranges */
 
 /* the pass's arrays, kept from one function to the next on the thread (a pass does not allocate) */
 struct Arrays {
@@ -301,7 +302,7 @@ struct State {
         bool
             strict; /* they may not start at one element either: a load passes the store */
     };
-    std::array<Check, 8> chk{};
+    std::array<Check, MAX_CHECKS> chk{};
     uint32_t nchk{}; /* pairs whose ranges must not meet (run time) */
     struct Wrap {
         uint32_t value;
@@ -1550,8 +1551,8 @@ bool side_widen(State *state, State::Side *side, uint32_t x)
                info_get(state, state->insn(state->accesses[x].insn).a)->step;
 }
 
-/* the ranges of x and y must be checked apart when the loop is entered (at most 8 pairs, as LLVM; the
-   fields of one record are one range) */
+/* the ranges of x and y must be checked apart when the loop is entered (at most 8 pairs, and in a long
+   loop one for each 4 instructions, which a few rounds pay for; the fields of one record are one range) */
 bool range_pair_add(State *state, uint32_t x, uint32_t y)
 {
     for (auto &entry : common::vspan(state->chk.data(), state->nchk)) {
@@ -1561,9 +1562,9 @@ bool range_pair_add(State *state, uint32_t x, uint32_t y)
             return true;
         }
     }
-    if (state->nchk == 8)
+    if (state->nchk == std::clamp(state->pos / 4, MIN_CHECKS, MAX_CHECKS))
         return vectorize_reject(
-            state, "more than 8 pairs of accesses to tell apart at run time");
+            state, "too many pairs of accesses to tell apart at run time");
     state->chk[state->nchk++] = {
         .a = {.access = x}, .b = {.access = y}, .strict = false};
     return true;
@@ -1597,12 +1598,15 @@ bool symbols_distinct(const State *state, uint32_t a, uint32_t b)
            ctx->symbol_owns_storage(ctx->symbol_data, b);
 }
 
-/* no byte that access p reaches is one that access q does, whatever the round */
+/* no byte that access p reaches is one that access q does, whatever the round: the types that they are
+   accessed as, two symbols, or what the pointers are based on */
 bool accesses_distinct(const State *state, uint32_t p, uint32_t q)
 {
-    const uint32_t a = state->f->insns[p].a, b = state->f->insns[q].a;
+    const vir::Insn &x = state->f->insns[p], &y = state->f->insns[q];
+    const uint32_t a = x.a, b = y.a;
 
-    return symbols_distinct(state, address_symbol(state, a),
+    return !vir::may_alias(vir::access_tag(&x), vir::access_tag(&y)) ||
+           symbols_distinct(state, address_symbol(state, a),
                             address_symbol(state, b)) ||
            vir::alias::pointers_distinct(state->pointers, a, b);
 }
@@ -4186,7 +4190,7 @@ bool header_parameter_classify(State *state, uint32_t p)
                update_depends_on_parameter(state, nx, p, &budget) &&
                (insn.op == vir::Op::Select || insn.op == vir::Op::Fadd ||
                 insn.op == vir::Op::Fsub || insn.op == vir::Op::Fmul ||
-                insn.op == vir::Op::Fdiv)) {
+                insn.op == vir::Op::Fdiv || insn.op == vir::Op::Fma)) {
         state->fold[state->nfold].p = p;
         state->fold[state->nfold++].next = nx;
         r.kind = Kind::Fold;

@@ -296,7 +296,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   more to put together and take apart than its lanes save.  On x86-64, elements that are every
   field of an array's records (two fields of 4 or 8 bytes, four of 4: points, boxes, complex
   numbers) are whole vectors and shuffles, and the records of two arrays are told apart by one
-  test at run time.  Comparisons joined by `&&` and `||` are lanes, and are counted.  Loops over 1- and
+  test at run time.  Arrays that may be the same memory are told apart when the loop is entered, unless
+  the types they are accessed as do it: up to 8 pairs, in a long loop one for each 4 instructions.  Comparisons joined by `&&` and `||` are lanes, and are counted.  Loops over 1- and
   2-byte elements become eight lanes (`i16x8`) when the stored values need only
   add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
   constant too where the value is known to fit 16 bits (`a * b + 128` of two bytes),
