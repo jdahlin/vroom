@@ -423,6 +423,20 @@ struct Pass {
         }
     }
 
+    /* v is computed from x by arithmetic alone */
+    bool is_computed_from(uint32_t v, uint32_t x) const;
+
+    /* A binary search: one way moves an end and keeps the other, the other way does the opposite, and each
+       new end is between the two.  No branch foretells which. */
+    bool is_bisection(uint32_t low_moved, uint32_t low, uint32_t high,
+                      uint32_t high_moved) const
+    {
+        return is_computed_from(low_moved, low) &&
+               is_computed_from(low_moved, high) &&
+               is_computed_from(high_moved, low) &&
+               is_computed_from(high_moved, high);
+    }
+
     /* the conversion at b, if it qualifies */
     bool convert(uint32_t b);
     /* ... of a choice between x and -x by a bit */
@@ -487,6 +501,47 @@ bool Pass::comes_back(uint32_t v, uint32_t p) const
                 resolve(br_argument(f, t, seen[i] - blocks[b].first));
             if (from == p || !add(from))
                 return true;
+        }
+    }
+    return false;
+}
+
+bool Pass::is_computed_from(uint32_t v, uint32_t x) const
+{
+    std::array<uint32_t, 16> seen = {v};
+    uint32_t count = 1;
+
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[seen[i]];
+
+        switch (in.op) {
+        case vir::Op::Add:
+        case vir::Op::Sub:
+        case vir::Op::Lshr:
+        case vir::Op::Ashr:
+        case vir::Op::Shl:
+        case vir::Op::And:
+        case vir::Op::Sdiv:
+        case vir::Op::Udiv:
+        case vir::Op::Ptradd:
+        case vir::Op::Psub:
+        case vir::Op::Ext:
+        case vir::Op::Trunc:
+            break;
+        default:
+            continue;
+        }
+        vir::Insn copy = in;
+        vir::OperandIterator it = vir::operand_iterator(f, &copy, false);
+        for (const uint32_t *o = nullptr;
+             (o = vir::operand_iterator_next(&it));) {
+            const uint32_t from = resolve(*o);
+            if (from == x)
+                return true;
+            if (count < seen.size() &&
+                !std::ranges::contains(seen.begin(), seen.begin() + count,
+                                       from))
+                seen[count++] = from;
         }
     }
     return false;
@@ -816,16 +871,20 @@ bool Pass::convert(uint32_t b)
        index, in a search loop) stay a branch on arm64: as selects every round waits for the one
        before, and such a branch is mostly not taken (TSVC s314-s316, s3110).  x86-64 keeps the
        selects, which its vectorizer takes as ordered reductions. */
+    bool halves = false;
     if (nsel && !vir::target_traits(f).chained_selects) {
         bool all = true;
 
         for (uint32_t k = 0; k < nsel; k++)
             all &= is_replaced(tv[k], fv[k], jb->first + sel[k]) ||
                    is_replaced(fv[k], tv[k], jb->first + sel[k]);
-        if (all)
+        halves = all && nsel == 2 &&
+                 (is_bisection(tv[0], fv[0], tv[1], fv[1]) ||
+                  is_bisection(tv[1], fv[1], tv[0], fv[0]));
+        if (all && !halves)
             return false;
     }
-    for (uint32_t k = 0; k < nsel; k++)
+    for (uint32_t k = 0; k < nsel && !halves; k++)
         if (loads_from_choice(cond, jb->first + sel[k]))
             return false;
     uint32_t work = 0;

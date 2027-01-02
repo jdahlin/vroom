@@ -150,6 +150,7 @@ static void a64_vir_carry_lower(A64VirContext *context, uint32_t b, uint32_t i,
             next.a == i) {
             context->flag_condition = condition;
             context->flag_value = i;
+            context->flag_uses = 1;
             context->zero_test_register = -1;
             context->test_bit = -1;
             virbuild_value_unwritten(&context->drv, i);
@@ -342,8 +343,8 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 context->chain_high) { /* a chain's and/or: the flags hold it */
             if (i == context->chain_high) {
                 context->flag_condition = context->chain_condition,
-                context->flag_value = i, context->zero_test_register = -1,
-                context->test_bit = -1;
+                context->flag_value = i, context->flag_uses = 1;
+                context->zero_test_register = -1, context->test_bit = -1;
                 context->chain_high = 0;
             }
             return;
@@ -587,12 +588,8 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             virbuild_value_unwritten(&context->drv, i);
             return;
         }
-        bool fuse = context->uses[i] == 1 &&
-                    context->allocation->slot[i] == vir::BLOCK_NONE &&
-                    i + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
-                    (f->insns[i + 1].op == vir::Op::Brif ||
-                     f->insns[i + 1].op == vir::Op::Select) &&
-                    f->insns[i + 1].a == i;
+        const uint32_t readers = a64_vir_flag_readers(context, b, i);
+        const bool fuse = readers != 0;
 
         /* against 0 for a branch: x == 0, x != 0, x <=u 0, x >u 0 as cbz, cbnz; x < 0, x >= 0 as
 		 * tbnz, tbz of the sign bit; x <= -1, x > -1 too (when no edit in between writes x) */
@@ -629,6 +626,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                     context->flag_condition = cb;
                 }
                 context->flag_value = i;
+                context->flag_uses = 1;
                 context->zero_test_register =
                     a64_vir_general_register(context->operand_registers[0]);
                 context->zero_test_is_64_bit =
@@ -655,6 +653,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         if (cc >= 0 && fuse) {
             context->flag_condition = cc;
             context->flag_value = i;
+            context->flag_uses = readers;
             context->zero_test_register = -1, context->test_bit = -1;
             virbuild_value_unwritten(&context->drv, i);
             return;

@@ -63,6 +63,7 @@ struct A64VirContext {
     uint32_t operand_count{};
     int flag_condition{}; /* a compare's condition the next instruction reads from the flags, -1 none */
     uint32_t flag_value{}; /* ... that compare */
+    uint32_t flag_uses{}; /* ... and how many selects in a row read them, with the brif behind */
     int zero_test_register{},
         zero_test_is_64_bit{}; /* ... a test of register fzr (fzx: 64-bit) against 0 instead: cbz, cbnz (-1 none) */
     int test_bit{}; /* ... of its bit fbit instead (fzr's register): tbz, tbnz (-1 none) */
@@ -365,6 +366,8 @@ bool a64_vir_compare_chain_lower(A64VirContext *context8, uint32_t b,
                                        uint32_t i);
 void a64_vir_compare_chained_lower(A64VirContext *context9,
                                          const vir::Insn *in, bool isor);
+uint32_t a64_vir_flag_readers(const A64VirContext *context, uint32_t b,
+                              uint32_t i);
 int a64_vir_condition_flags_get(A64VirContext *context10,
                                       const vir::Insn *in);
 A64VirCondition a64_vir_branch_condition_get(A64VirContext *context11,

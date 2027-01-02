@@ -182,13 +182,36 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
     context->chain_condition = condition;
 }
 
+/* how many instructions behind the compare i in block b read its flags: selects, csel each, which leave
+ * them alone, and a brif; 0: another reader needs the value */
+uint32_t a64_vir_flag_readers(const A64VirContext *context, uint32_t b,
+                              uint32_t i)
+{
+    const vir::Function *f = context->function;
+    const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+    uint32_t j = i + 1;
+
+    if (context->allocation->slot[i] != vir::BLOCK_NONE)
+        return 0;
+    while (j < end && f->insns[j].op == vir::Op::Select && f->insns[j].a == i &&
+           f->insns[j].b != i && f->insns[j].c != i &&
+           (j == i + 1 || !vir::type_is_vector(f->insns[j].type)))
+        j++;
+    if (j < end && f->insns[j].op == vir::Op::Brif && f->insns[j].a == i)
+        j++;
+    if (j - i - 1 != context->uses[i])
+        return 0;
+    return context->uses[i];
+}
+
 /* the flags of a condition value (operand 0): the fused compare's, else `cmp w, #0` and NE */
 int a64_vir_condition_flags_get(A64VirContext *context, const vir::Insn *in)
 {
     if (context->flag_condition >= 0 && context->flag_value == in->a) {
         int c = context->flag_condition;
 
-        context->flag_condition = -1;
+        if (!--context->flag_uses)
+            context->flag_condition = -1;
         return c;
     }
     a64_record_emit_immediate(
@@ -317,6 +340,7 @@ bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b, uint32_t i)
         return false;
     context->flag_condition = cc;
     context->flag_value = j - 1;
+    context->flag_uses = 1;
     context->zero_test_register = -1, context->test_bit = -1;
     context->folded_low = i, context->folded_high = j;
     if (std::has_single_bit(m) &&
