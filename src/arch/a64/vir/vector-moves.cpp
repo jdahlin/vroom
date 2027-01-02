@@ -946,6 +946,66 @@ static void distance_prepare(const vir::Function *f, vir::Insn &in)
           .c = UABDL};
 }
 
+/* the word of mla, or of mls, on lanes of this type; 0: there is none */
+static uint32_t joined_product_word(vir::Type lanes, bool is_less)
+{
+    uint32_t word = 0;
+    if (lanes == vir::Type::I32x4)
+        word = 0x4ea09400u;
+    else if (lanes == vir::Type::I16x8)
+        word = 0x4e609400u;
+    if (word && is_less)
+        word |= 1u << 29;
+    return word;
+}
+
+/* x * y + sum in one instruction, mla, where nothing else reads the product.  Not when the sum is one that a
+   loop carries: mla waits for it a cycle longer than add does (Apple's M4: 3 cycles and 2), and the products
+   of such a loop are done side by side */
+static void products_join(vir::Function *f)
+{
+    constexpr uint32_t CARRIED = 1u << 31;
+    uint32_t *uses = f->scratch;
+
+    vir::uses_count(f, uses);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &block = f->blocks[b];
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            vir::Insn &in = f->insns[i];
+            if (i < block.first + block.parameter_count) {
+                uses[i] |= CARRIED;
+                continue;
+            }
+            if ((in.op != vir::Op::Add && in.op != vir::Op::Sub) ||
+                !vir::type_is_vector(in.type))
+                continue;
+            if ((uses[in.a] | uses[in.b]) & CARRIED) {
+                uses[i] |= CARRIED;
+                continue;
+            }
+            const uint32_t word =
+                joined_product_word(in.type, in.op == vir::Op::Sub);
+            auto is_product = [&](uint32_t v) {
+                return v >= block.first && v < i && uses[v] == 1 &&
+                       f->insns[v].op == vir::Op::Mul &&
+                       f->insns[v].type == in.type;
+            };
+            uint32_t sum = in.a, product = in.b;
+            if (!is_product(product) && in.op == vir::Op::Add)
+                std::swap(sum, product);
+            if (!word || !is_product(product))
+                continue;
+            in = {.op = vir::Op::Neoninto,
+                  .type = in.type,
+                  .flags = vir::neon_into_flags(word),
+                  .a = sum,
+                  .b = f->insns[product].a,
+                  .c = f->insns[product].b};
+        }
+    }
+}
+
 void a64_vir_lanes_prepare(vir::Function *f)
 {
     vir::uses_count(f, f->scratch);
@@ -982,6 +1042,7 @@ void a64_vir_lanes_prepare(vir::Function *f)
               .a = splat.a};
     }
     zeros_drop(f);
+    products_join(f);
     vir::dead_values_remove(f);
 }
 

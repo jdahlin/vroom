@@ -129,12 +129,14 @@ struct Access {
 constexpr uint32_t MAX_ROUNDS = 4; /* vector iterations in one trip */
 
 /* loads, or stores, of every field of an array's records, one of each field a round: whole vectors
-   and shuffles between those and the fields' lanes */
+   and shuffles between those and the fields' lanes.  Four elements side by side of a longer row
+   (`m[i][0]` to `m[i][3]`) are such a record, with a vector of each round's row */
 struct Record {
     std::array<uint32_t, 4> fields =
         {}; /* the accesses' instructions, by address */
     uint32_t count = 0;
     uint32_t made_at = 0; /* the first of the loads, the last of the stores */
+    int64_t apart = 16;   /* the bytes from one vector to the next */
 };
 constexpr uint32_t RECORDS_MAX = 16;
 
@@ -342,9 +344,11 @@ struct State {
     bool
         half_sums{}; /* what the loop adds up is read for its low 16 bits (half_sums_match) */
     uint32_t vf{}, esz{},
-        lg{};      /* lanes; an element's bytes in memory, their log2 */
-    bool words{};  /* 32-bit lanes, of elements of 2 bytes */
-    bool halves{}; /* 16-bit lanes, of elements of 2 bytes or 1 */
+        lg{};     /* lanes; an element's bytes in memory, their log2 */
+    bool words{}; /* 32-bit lanes, of elements of 2 bytes */
+    bool
+        narrow_stores{}; /* 32-bit lanes, and stores of 2 bytes, each of a lane by itself */
+    bool halves{};           /* 16-bit lanes, of elements of 2 bytes or 1 */
     uint32_t vector_bytes{}; /* of the registers: 16, 32 or 64 */
     bool too_wide{};         /* the loop may do on narrower ones */
     bool wide_rest{};        /* the rest of a loop on wide registers */
@@ -1158,10 +1162,17 @@ bool classify_store(State *state, const vir::Insn &in, uint32_t q,
                 state, "a store with a stride other than its size");
         return vectorize_reject(state, "a store to one address");
     }
-    if (vir::insn_width_log2(in.flags) != state->lg ||
-        (vt != state->fty && !is_integer_lane(state, vt)))
+    const uint32_t width = vir::insn_width_log2(in.flags);
+    const bool is_narrow =
+        state->narrow_stores && width == 1 && vt == vir::Type::I32;
+    if (!is_narrow && (width != state->lg ||
+                       (vt != state->fty && !is_integer_lane(state, vt))))
         return vectorize_reject(
             state, "a store of another width than the loop's lanes");
+    /* (a step of a lane is that of a vector's store, which would write between them) */
+    if (is_narrow && (o[0]->step == int64_t{state->esz} ||
+                      o[0]->step == -int64_t{state->esz}))
+        return vectorize_reject(state, "stores of 2 bytes, a lane apart");
     if (!info_is_lane(o[1]))
         return vectorize_reject(state,
                                 "a stored value that cannot be vectorized");
@@ -1733,11 +1744,16 @@ void records_find(State *state)
     for (uint32_t i = 0; i < state->access_count; i++) {
         const Access like = state->accesses[i];
         const Info *address = info_get(state, state->insn(like.insn).a);
-        const int64_t count = address->step / size;
+        const int64_t elements = address->step / size;
+        const bool is_row = state->vf == 4 && elements > 4;
+        int64_t count = elements, width = address->step;
+        if (is_row)
+            count = 4, width = 4 * size;
 
         if ((count != 2 && (count != 4 || state->vf != 4)) ||
             address->step % size || state->record_count == RECORDS_MAX ||
-            (!like.store && state->infos[like.insn].kind != Kind::Vec))
+            (!like.store && state->infos[like.insn].kind != Kind::Vec) ||
+            (state->narrow_stores && like.store))
             continue;
         /* (the first record is where the lowest field is) */
         int64_t lowest = address->constant;
@@ -1748,19 +1764,21 @@ void records_find(State *state)
                     info_get(state, state->insn(state->accesses[k].insn).a)
                         ->constant);
         const int64_t start =
-            address->constant - (address->constant - lowest) % address->step;
+            address->constant - (address->constant - lowest) % width;
         if (address->constant != start)
             continue; /* (found from its first field) */
         Record record = {.count = static_cast<uint32_t>(count)};
         uint32_t found = 0, at = like.position;
         record.made_at = like.insn;
+        if (is_row)
+            record.apart = address->step;
         for (uint32_t k = 0; k < state->access_count; k++) {
             const Access &access = state->accesses[k];
             if (!is_of_record(state, like, k))
                 continue;
             const int64_t offset =
                 info_get(state, state->insn(access.insn).a)->constant - start;
-            if (offset < 0 || offset >= address->step)
+            if (offset < 0 || offset >= width)
                 continue;
             found++; /* (one twice: more than there are fields, or one is missing) */
             if (offset % size == 0)
@@ -2776,7 +2794,19 @@ uint32_t record_address(State *state, const Record &record, uint32_t k)
         return a;
     return address_advance(
         state, vb, vb, state->insn(first).a, a,
-        constant_integer(state, vb, vir::Type::I64, int64_t{k} * 16));
+        constant_integer(state, vb, vir::Type::I64, k * record.apart));
+}
+
+/* the alias tag of the vectors that hold `record`: that of its fields, 0 where they have several */
+uint32_t record_tag(const State *state, const Record &record)
+{
+    const uint32_t tag = vir::access_tag(&state->insn(record.fields[0]));
+
+    for (const uint32_t field :
+         common::vspan(record.fields.data(), record.count))
+        if (vir::access_tag(&state->insn(field)) != tag)
+            return 0;
+    return tag;
 }
 
 /* the lanes of every load of `record` */
@@ -2790,7 +2820,8 @@ bool record_load(State *state, const Record &record)
         if (!a)
             return false;
         x[k] = insn_append(state, state->vector_body_block, vir::Op::Load,
-                           vector_type(state, in.type), in.flags, a, 0, 0);
+                           vector_type(state, in.type), in.flags, a,
+                           record_tag(state, record), 0);
     }
     record_turn(state, x, record.count, true);
     for (uint32_t k = 0; k < record.count; k++)
@@ -2813,7 +2844,8 @@ bool record_store(State *state, const Record &record)
         if (!a)
             return false;
         insn_append(state, state->vector_body_block, vir::Op::Store,
-                    vir::Type::Void, in.flags, a, x[k], 0);
+                    vir::Type::Void, in.flags, a, x[k],
+                    record_tag(state, record));
     }
     return !state->why;
 }
@@ -2924,8 +2956,8 @@ uint32_t recurrence_load_lanes(State *state, uint32_t v, const vir::Insn &in,
     if (!(a = address_make(state, v, &rev)))
         return 0;
     r = insn_append(state, state->vector_body_block, vir::Op::Load, vt,
-                    in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs), a, 0,
-                    0); /* a vector access has tag 0 (M2) */
+                    in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs), a,
+                    in.b, 0);
     if (rev)
         r = insn_append(state, state->vector_body_block, vir::Op::Vrev, vt, 0,
                         r, 0, 0);
@@ -4136,11 +4168,18 @@ bool lanes_choose(State *state)
         state->ity = vir::Type::I32, state->fty = vir::Type::F32;
         return true;
     }
-    state->narrow_sums = !found && !state->rest && narrow_sums_match(state);
+    if (state->narrow_stores) { /* (the lanes are of what it loads) */
+        if (!found || state->lg != 1)
+            return false;
+        found = false;
+        state->lg = 2;
+    }
+    state->narrow_sums = !found && !state->narrow_stores && !state->rest &&
+                         narrow_sums_match(state);
     if (!found && !state->narrow_sums)
         state->lg = 2;
-    state->half_sums =
-        !found && !state->rest && !state->narrow_sums && half_sums_match(state);
+    state->half_sums = !found && !state->narrow_stores && !state->rest &&
+                       !state->narrow_sums && half_sums_match(state);
     state->halves = state->lg < 2;
     state->esz = 1u << state->lg, state->vf = 16 / state->esz;
     if (state->lg < 2) /* (bytes and 16-bit lanes are done 128 bits a time) */
@@ -5143,7 +5182,7 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
             return false;
         x = insn_append(state, vb, vir::Op::Load, vir::Type::I32x4,
                         in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs),
-                        a, 0, 0); /* vector: tag 0 (M2) */
+                        a, in.b, 0);
         if (rev)
             x = insn_append(state, vb, vir::Op::Vrev, vir::Type::I32x4, 0, x, 0,
                             0);
@@ -5193,7 +5232,7 @@ bool load_build(State *state, uint32_t q, const vir::Insn &in)
     } else
         x = insn_append(state, vb, vir::Op::Load, vector_type(state, in.type),
                         in.flags & ~static_cast<uint32_t>(vir::VirInsnFlagMs),
-                        a, 0, 0); /* vector: tag 0 (M2) */
+                        a, in.b, 0);
     if (rev && !state->halves)
         x = insn_append(state, vb, vir::Op::Vrev, vector_type(state, in.type),
                         0, x, 0, 0);
@@ -5249,7 +5288,7 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
             uint32_t val = insn_append(state, vb, vir::Op::Vextract,
                                        state->insn(in.b).type, 0, x, lane, 0);
             insn_append(state, vb, vir::Op::Store, vir::Type::Void, in.flags,
-                        addr, val, 0);
+                        addr, val, in.c);
         }
     } else if (state->lg == 0) {
         /* (a lane keeps its low byte: vnarrow clamps, so no other may be there) */
@@ -5261,7 +5300,7 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
         bytes_store(state, a, x);
     } else {
         insn_append(state, vb, vir::Op::Store, vir::Type::Void, in.flags, a, x,
-                    0);
+                    in.c);
     }
     return !state->why;
 }
@@ -6688,6 +6727,18 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
                 state.vector_bytes = 16;
                 done = loop_vectorize(&state);
                 state.words = false;
+                if (!done)
+                    state.why = refused;
+            }
+            /* (stores of 2 bytes that are apart take the lanes out of any vector) */
+            if (!done && !ctx->no_vectorize && !rest &&
+                state.traits->integer_lanes) {
+                const char *refused = state.why;
+                mark.restore(&state);
+                state.why = nullptr, state.narrow_stores = true;
+                state.vector_bytes = 16;
+                done = loop_vectorize(&state);
+                state.narrow_stores = false;
                 if (!done)
                     state.why = refused;
             }

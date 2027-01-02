@@ -48,11 +48,11 @@ b3:
   br b4(v5, 0, v6, 0)
 b4(v8:i64, v9:i64, v10:i64x2, v11:i64):
   v12:ptr = ptradd v0, v11
-  v13:i64x2 = load.8 v12 align 8
+  v13:i64x2 = load.8 v12 align 8 tag 4
   v14:i64x2 = add v10, v13
   v15:i64 = add v11, 16
   v16:ptr = ptradd v0, v15
-  v17:i64x2 = load.8 v16 align 8
+  v17:i64x2 = load.8 v16 align 8 tag 4
   v18:i64x2 = add v14, v17
   v19:i64 = add v11, 32
   v20:i32 = icmp.ne v19, v7

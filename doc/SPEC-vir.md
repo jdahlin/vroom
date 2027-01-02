@@ -398,7 +398,8 @@ one with tag 0 may.  `vir::may_alias(a, b)` is that rule, and a pass that
 reorders, moves or drops an access consults it only (R5).  A tag has no further
 meaning: its number says nothing about the type, and a pass that makes a new
 access (a merged load, a copy) gives it tag 0 unless every access it replaces
-has the same tag.  A volatile access or one of a vector has tag 0 (M2).  Without
+has the same tag.  The tag of a vector's access is that of every lane: `vectorize` keeps the one
+of the accesses it joins.  A volatile access has tag 0 (M2).  Without
 `-fstrict-aliasing` every tag is 0.  `hoist-loop-loads` is the first pass to use
 tags: a store of another nonzero tag does not stop a load from moving out of a loop.
 
@@ -1133,7 +1134,7 @@ internal compiler error with a dump.
 | F1 | `VF_NOFP`: no `f32`/`f64` value and no `fconst` |
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |
-| M2 | A `load` or `store` with an alias tag (7.2) is not volatile and not of a vector |
+| M2 | A `load` or `store` with an alias tag (7.2) is not volatile |
 | M3 | A `load` with zero bits (7.2) is not volatile, of i32, i64 or ptr, and has fewer than the type's bits |
 | N1 | Canonical form (2.4): no `nop` in blocks, no unused constant, constants in first-use order |
 

@@ -49,7 +49,7 @@ b3:
   br b4(v5, 0, v6, 0)
 b4(v9:i64, v10:i64, v11:i64x2, v12:i64):
   v13:ptr = ptradd v0, v12
-  v14:i32x4 = load.4 v13 align 4
+  v14:i32x4 = load.4 v13 align 4 tag 3
   v15:i32x4 = vrev v14
   v16:i64x2 = bitcast v14
   v17:i64x2 = bitcast v15
@@ -59,7 +59,7 @@ b4(v9:i64, v10:i64, v11:i64x2, v12:i64):
   v21:i64x2 = add v11, v20
   v22:i64 = add v12, 16
   v23:ptr = ptradd v0, v22
-  v24:i32x4 = load.4 v23 align 4
+  v24:i32x4 = load.4 v23 align 4 tag 3
   v25:i32x4 = vrev v24
   v26:i64x2 = bitcast v24
   v27:i64x2 = bitcast v25

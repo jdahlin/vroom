@@ -61,10 +61,10 @@ b5:
   br b6(v6, 0, 0x0p+0, 0)
 b6(v14:i64, v15:i64, v16:f32, v17:i64):
   v18:ptr = ptradd v0, v17
-  v19:f32x4 = load.4 v18 align 4
+  v19:f32x4 = load.4 v18 align 4 tag 6
   v20:f32x4 = fmul v19, v19
   v21:ptr = ptradd v1, v17
-  store.4 v21, v20 align 4
+  store.4 v21, v20 align 4 tag 6
   v22:f32 = vextract v20, 0
   v23:f32 = vextract v20, 0
   v24:f32 = fma v22, v23, v16 contracted

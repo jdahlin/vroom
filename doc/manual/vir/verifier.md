@@ -69,7 +69,7 @@ This is instruction 3 of block `b2` in `@f`, counted from 0, and it breaks rule 
 | Rule | Says |
 |---|---|
 | `M1` | A slot's alignment is a power of 2, and its size fits. With `exposure`, the `exposed` flags are right |
-| `M2` | A volatile access or a vector access has no alias tag |
+| `M2` | A volatile access has no alias tag |
 | `M3` | `zeros` and `bits` are only on loads that can have them |
 | `F1` | There's no floating point in a function marked `nofp` |
 | `F2` | `va_start` is only in a function with variable arguments |

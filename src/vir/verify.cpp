@@ -721,23 +721,12 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
         }
     }
-    /* M2: an alias tag (SPEC 7.2) is on a plain scalar access */
+    /* M2: an alias tag (SPEC 7.2) is on a plain access */
     if ((op == vir::Op::Load || op == vir::Op::Store) &&
-        vir::access_tag(in) != 0) {
-        vir::Type vt = opty[1];
-
-        if (op == vir::Op::Load)
-            vt = in->type;
-        if (in->flags & vir::VirInsnFlagVol) {
-            vir::verify_fail(v, "M2", b, i, "%s: a volatile access has no tag",
-                             oi->name);
-            return;
-        }
-        if (vir::type_is_vector(vt)) {
-            vir::verify_fail(v, "M2", b, i, "%s: a vector access has no tag",
-                             oi->name);
-            return;
-        }
+        vir::access_tag(in) != 0 && (in->flags & vir::VirInsnFlagVol)) {
+        vir::verify_fail(v, "M2", b, i, "%s: a volatile access has no tag",
+                         oi->name);
+        return;
     }
     /* M3: the zero bits of a load (SPEC 7.2) are some of those of a whole number, and the bits it is of fewer than are
        loaded */

@@ -301,10 +301,12 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
   a search (a maximum and its index), and one whose elements at a stride cost
-  more to put together and take apart than its lanes save.  On x86-64, elements that are every
+  more to put together and take apart than its lanes save.  Elements that are every
   field of an array's records (two fields of 4 or 8 bytes, four of 4: points, boxes, complex
-  numbers) are whole vectors and shuffles, and the records of two arrays are told apart by one
-  test at run time.  Arrays that may be the same memory are told apart when the loop is entered, unless
+  numbers), or four side by side of a longer row (`m[i][0]` to `m[i][3]`), are whole vectors and
+  shuffles, and the records of two arrays are told apart by one
+  test at run time.  On arm64, stores of 2 bytes that are apart (`out[i * 8] = x`) take their lanes
+  out of 32-bit ones.  Arrays that may be the same memory are told apart when the loop is entered, unless
   the types they are accessed as do it: up to 8 pairs, in a long loop one for each 4 instructions.  Comparisons joined by `&&` and `||` are lanes, and are counted.  Loops over 1- and
   2-byte elements become eight lanes (`i16x8`) when the stored values need only
   add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
