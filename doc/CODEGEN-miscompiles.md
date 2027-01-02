@@ -3535,3 +3535,11 @@ Template:
   to fail without it.
 - **Class**: new: a conversion where the operation truncates.
 - **Structure**: none known.
+
+### 2027-01-02 A copy of a record with a vector at an odd offset is made with a store of the wrong width
+- **Seen**: `vir-equiv` on `vcc/vector_values.c`: "store: width 1 does not fit i32x4" behind `slot-forwarding`.
+- **Cause**: a copy whose bytes are known becomes their stores, and the width was the value's size, 16 bytes, whose logarithm
+  does not fit in the flags' two bits: it became 1 byte and another alignment.  A vector's width is its lanes'.
+- **Why nothing found it**: the verifier runs between passes only with `-fvir-verify` and in `vir-equiv`, and no test copied a
+  packed record with a vector that had just been stored.
+- **Test**: `vir/pass/slot-forwarding/change-copy-with-vector.vir`.
