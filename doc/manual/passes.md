@@ -293,6 +293,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `thread-branches` | [`thread-branches`](passes/thread-branches.md) |  | yes | yes | yes | yes |  |
 | `condition-merge` | [`condition-merge`](passes/condition-merge.md) |  | yes | yes | yes | yes |  |
 | `unread-stores` | [`unread-stores`](passes/unread-stores.md) |  | yes | yes | yes | yes |  |
+| `redundant-extensions-early` | [`redundant-extensions`](passes/redundant-extensions.md) |  | yes | yes | yes | yes | arm64 |
 | `if-conversion` | [`if-conversion`](passes/if-conversion.md) |  | yes | yes | yes | yes |  |
 | `unroll-converted` | [`unroll`](passes/unroll.md) |  | yes | yes | yes | yes |  |
 | `simplify-unrolled` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |

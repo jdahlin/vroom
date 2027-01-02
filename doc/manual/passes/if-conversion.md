@@ -62,6 +62,8 @@ b1:
 
 Each way may hold at most two cheap instructions (four on arm64, where the negation of a float is one of them), and none that could fail, such as a load from an unknown address. If both ways only load, from the same object at two fixed offsets, as in `bit ? n->right : n->left`, one load remains, and only its offset is selected. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early. On arm64, a binary search is the exception: each step moves one end or the other, which the processor can't guess, so both ends become selects.
 
+On arm64, a loop that adds to a sum only under a condition, as in `if (v) set |= 1 << v`, selects what it adds, or 0, and then always adds. Each round then waits for one operation of the round before, and [`vectorize`](vectorize.md) can take the sum. This also works for a difference, an `or` and a `xor` of integers.
+
 ## When it runs
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.

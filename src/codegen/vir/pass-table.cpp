@@ -540,6 +540,13 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("unread-stores", 13)},
+    /* the extensions of a narrow variable that fits already (`set |= (uint16_t)(1u << v)`), which if-conversion
+       would count as work of an arm: its limit is of instructions that stay */
+    {.name = "redundant-extensions-early",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
+     .vir = vir::pass_find("redundant-extensions", 20),
+     .option = &cc::Optimizations::redundant_extensions},
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,

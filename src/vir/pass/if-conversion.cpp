@@ -24,6 +24,11 @@
  * Two arms that each only load, from one object at two constant offsets (`bit ? n->right : n->left`), are
  * one load at an offset that is selected: one of the two loads runs either way.
  *
+ * A sum, a difference, an `or` or a `xor` that a loop carries and one way goes on with: what is joined to it
+ * is selected, `s + (c ? x : 0)`, where the target asks for it (selects_operands).  Each round then waits
+ * for one operation of the round before, not for a select too, and the vectorizer has a plain sum.  Such an
+ * arm may also read the condition (`if (v) set |= 1 << v`).
+ *
  * The last test of `p && q`, whose 0 the tests before it pass on too, is the value itself.
  *
  * A choice between x and -x by a bit is no select but the bit xor'ed into x's sign.
@@ -251,9 +256,12 @@ struct Pass {
                 return false;
             }
             /* (resolved: arm_values_reuse may have made an operand cond, and the hoist puts the
-               arm before cond) */
-            if (resolve(f->insns[q].a) == cond ||
-                resolve(f->insns[q].b) == cond)
+               arm before a compare) */
+            if ((!vir::target_traits(f).selects_operands ||
+                 f->insns[cond].op == vir::Op::Icmp ||
+                 f->insns[cond].op == vir::Op::Fcmp) &&
+                (resolve(f->insns[q].a) == cond ||
+                 resolve(f->insns[q].b) == cond))
                 return false;
             if (op != vir::Op::Trunc &&
                 ++*n > vir::target_traits(f).arm_instructions)
@@ -317,12 +325,52 @@ struct Pass {
         }
     }
 
+    /* an instruction of arm a reads v */
+    bool arm_reads(uint32_t a, uint32_t v) const
+    {
+        uint32_t begin = 0, end = 0;
+
+        block_body(f, a, &begin, &end);
+        for (uint32_t q = begin; q < end; q++)
+            if (resolve(q) == q &&
+                (resolve(f->insns[q].a) == v || resolve(f->insns[q].b) == v ||
+                 third_value_is(f->insns[q], v)))
+                return true;
+        return false;
+    }
+
+    /* the way that goes on with the loop's value `kept` joins x to it, by *op: x; 0: not so.  (A constant is
+       no work to select: `n + 1` or n is one instruction) */
+    uint32_t joined_operand(uint32_t changed, uint32_t kept, uint32_t p,
+                            vir::Op *op) const
+    {
+        const vir::Insn &in = f->insns[changed];
+
+        if (!vir::target_traits(f).selects_operands ||
+            (in.type != vir::Type::I32 && in.type != vir::Type::I64) ||
+            f->insns[kept].op != vir::Op::Bparam || !comes_back(kept, p))
+            return 0;
+        *op = in.op;
+        if (in.op != vir::Op::Add && in.op != vir::Op::Sub &&
+            in.op != vir::Op::Or && in.op != vir::Op::Xor)
+            return 0;
+        uint32_t x = 0;
+        if (resolve(in.a) == kept)
+            x = resolve(in.b);
+        else if (in.op != vir::Op::Sub && resolve(in.b) == kept)
+            x = resolve(in.a);
+        return x < f->constant_count || x == kept ? 0 : x;
+    }
+
     /* where arm instructions go in b: before `*last` (0: at the end) */
     uint32_t hoist_point(uint32_t b, uint32_t cond, const uint32_t *arms,
                          uint32_t narms) const
     {
         uint32_t begin = 0, end = 0;
 
+        for (uint32_t i = 0; i < narms; i++)
+            if (arm_reads(arms[i], cond))
+                return 0;
         block_body(f, b, &begin, &end);
         if (end == begin || end - 1 != cond)
             return 0;
@@ -1031,6 +1079,16 @@ bool Pass::convert(uint32_t b)
     inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
     /* (before the edit: resolve(cond) is then the copy, which block_of does not know) */
     bool cond_is_boolean = value_is_boolean(cond, 4);
+    std::array<uint32_t, SELECTS_MAX> joined = {};
+    std::array<vir::Op, SELECTS_MAX> joins = {};
+    std::array<bool, SELECTS_MAX> joined_if_true = {};
+    for (uint32_t k = 0; k < nsel; k++) {
+        joined[k] = joined_operand(tv[k], fv[k], jb->first + sel[k], &joins[k]);
+        joined_if_true[k] = joined[k] != 0;
+        if (!joined[k])
+            joined[k] =
+                joined_operand(fv[k], tv[k], jb->first + sel[k], &joins[k]);
+    }
     ed->block_restart(b);
     rebuilt[b] = 1;
     for (uint32_t i = 0; i < narms; i++)
@@ -1100,6 +1158,21 @@ bool Pass::convert(uint32_t b)
             s = ed->insert(
                 vir::Insn{
                     .op = f->insns[tv[k]].op, .type = ty, .a = fv[k], .b = bit},
+                t);
+        } else if (joined[k]) {
+            const uint32_t none =
+                ed->insert(vir::Insn{.op = vir::Op::Iconst, .type = ty}, t);
+            uint32_t if_true = none, if_false = joined[k], kept = tv[k];
+            if (joined_if_true[k])
+                std::swap(if_true, if_false), kept = fv[k];
+            const uint32_t chosen = ed->insert(vir::Insn{.op = vir::Op::Select,
+                                                         .type = ty,
+                                                         .a = cond,
+                                                         .b = if_true,
+                                                         .c = if_false},
+                                               t);
+            s = ed->insert(
+                vir::Insn{.op = joins[k], .type = ty, .a = kept, .b = chosen},
                 t);
         } else {
             s = ed->insert(vir::Insn{.op = vir::Op::Select,

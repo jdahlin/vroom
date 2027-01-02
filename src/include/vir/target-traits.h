@@ -32,6 +32,8 @@ struct TargetTraits {
     bool joins_doubles = false;
     /* a choice each round is no slower than the branch that is mostly not taken */
     bool chained_selects = false;
+    /* a value that a loop carries and joins x to on a condition: the x is selected, or 0, not the value */
+    bool selects_operands = false;
     /* (x > y) - (x < y) is shorter than a choice of 1, 0 and -1 */
     bool orders_by_difference = false;
     /* a bit of an integer turns a float's sign for less than a choice of the float and its negative */
@@ -109,6 +111,7 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .slp = true};
 
 inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
+                                            .selects_operands = true,
                                             .selects_floats = true,
                                             .arm_instructions = 4,
                                             .number_extremes = true,

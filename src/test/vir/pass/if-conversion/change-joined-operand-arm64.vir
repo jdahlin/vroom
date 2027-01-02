@@ -1,0 +1,61 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; EQUIV: @f 3 0 ; @f 3 1 ; @f 3 9
+; what is joined to the value that the loop carries is selected, and may be made of the condition
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  br b1(0:i32, 0:i64)
+b1(v3:i32, v4:i64):
+  v5:i32 = icmp.slt v4, v2
+  brif v5, b2, b6
+b2:
+  v6:ptr = ptradd v1, v4
+  v7:i32 = load.1u v6
+  brif v7, b3, b4
+b3:
+  v10:i32 = shl 1, v7
+  v11:i32 = or v3, v10
+  br b5(v11)
+b4:
+  br b5(v3)
+b5(v12:i32):
+  v13:i64 = add v4, 1
+  br b1(v12, v13)
+b6:
+  v20:i64 = ext.4u v3
+  ret v20
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  br b1(0, 0)
+b1(v3:i32, v4:i64):
+  v5:i32 = icmp.slt v4, v2
+  brif v5, b2, b3
+b2:
+  v6:ptr = ptradd v1, v4
+  v7:i32 = load.1u v6
+  v8:i32 = shl 1, v7
+  v9:i32 = or v3, v8
+  v10:i32 = select v7, v8, 0
+  v11:i32 = or v3, v10
+  v12:i64 = add v4, 1
+  br b1(v11, v12)
+b3:
+  v13:i64 = ext.4u v3
+  ret v13
+}
+; pass if-conversion @f: changed, 19 instructions
