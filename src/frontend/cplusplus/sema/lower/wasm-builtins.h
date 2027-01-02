@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "vectors.h"
+#include "called-builtin.h"
 
 namespace cplusplus::sema
 {
@@ -15,7 +15,7 @@ class WasmBuiltins
     using Value = codegen::gen::Value;
 
     WasmBuiltins(Lowering &lowering, codegen::gen::FunctionBuilder &b)
-        : lowering(lowering), b(b), vectors(lowering, b)
+        : lowering(lowering), b(b)
     {
     }
     /* a call of one: its value, or the address of the vector it returns
@@ -25,7 +25,6 @@ class WasmBuiltins
   private:
     Lowering &lowering;
     codegen::gen::FunctionBuilder &b;
-    VectorLowering vectors;
 };
 
 } // namespace cplusplus::sema

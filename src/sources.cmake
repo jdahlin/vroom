@@ -95,7 +95,8 @@ list(REMOVE_ITEM gen_SRC codegen/gen/big-integers.cpp codegen/gen/vector-code.cp
 # C's lowering, above the code generator
 vcc_glob(c_lower_SRC frontend/cplusplus/c/lower/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
-set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
+set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/builtin-code.cpp
+  arch/x64/codegen/lane-operations.cpp
   arch/x64/codegen/lane-shuffles.cpp codegen/gen/big-integers.cpp codegen/gen/vector-code.cpp
   codegen/gen/wide-values.cpp)
 set(cplusplus_SRC "")

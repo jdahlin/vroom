@@ -13,7 +13,9 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
+#include "codegen/builtin-call.h"
 #include "codegen/gen.h"
 #include "codegen/x86-stencil.h"
 #include "frontend/wasm-builtins.h"
@@ -323,9 +325,11 @@ class WasmLaneOperations final : public LaneOperations
                       uint32_t lane = 0);
     /* the null __externref_t */
     Value null_reference();
-    /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
-       vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
-       vector it returns is an i64x2 value too */
+    /* a call of one of clang's __builtin_wasm_ functions: its value, or the address of the vector it returns; none:
+       an argument that has to be a constant is none, or is out of range */
+    std::optional<Value> call(const frontend::WasmBuiltin &row, BuiltinCall &e);
+    /* ... on its arguments, a vector's as an i64x2 value; `bytes` are a shuffle's constants.  A vector it returns is
+       an i64x2 value too */
     Value builtin(const frontend::WasmBuiltin &row, const Value *arguments,
                   uint32_t count, const std::array<uint8_t, 16> &bytes);
 

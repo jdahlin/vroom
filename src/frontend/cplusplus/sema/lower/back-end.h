@@ -152,33 +152,17 @@ class BackEnd final : public codegen::gen::LaneTables
         int value;
     };
     Optional<CpuQuery> x86_cpu_query(const char *name, bool is);
-    /* a builtin that is x86-64 code of the back end's: the code
-       FunctionBuilder::stencil() takes, the operands it reads from its
-       block (the others are constants in it), and the one operator it
-       is, if it is one; none: the back end has no such builtin */
-    struct Stencil {
-        const char *name = "";
-        ::codegen::X86StencilCode code;
-        uint32_t in_block = 0;
-        ::codegen::X86Operator op;
-    };
-    /* a vector of `lanes`, or 0, a scalar; none: void */
-    struct InstructionType {
-        Optional<codegen::gen::Scalar> lane;
-        uint32_t lanes = 0;
-        /* the lanes are _Float16s (`lane` their size's) */
-        bool half = false;
-    };
-    struct InstructionOperand {
-        InstructionType type;
-        Optional<int64_t> constant;
-    };
-    Optional<Stencil> stencil(const char *name, InstructionType result,
-                              const OwnedArray<InstructionOperand> &operands,
-                              Symbol function);
-    /* ... of an elementwise builtin of `count` operands, the first of `type` */
-    Optional<Stencil> generic_stencil(const char *name, InstructionType type,
-                                      uint32_t count, Symbol function);
+    /* a builtin that is x86-64 code of the back end's; none: it has no such
+       builtin */
+    Optional<codegen::gen::X86BuiltinMeaning>
+    x86_builtin(const char *name, codegen::gen::BuiltinCall &call,
+                Symbol function);
+    /* ... an elementwise one, by its first operand's type: `lane`s,
+       integers or not */
+    Optional<codegen::gen::X86BuiltinMeaning>
+    x86_elementwise(const char *name, ::codegen::X86Shape shape,
+                    uint32_t lane_bytes, bool integers, uint32_t count,
+                    Symbol function);
     bool windows() const;
     /* Windows x64's calling convention (arm64's is AAPCS64) */
     bool microsoft_convention() const;
@@ -401,8 +385,8 @@ class BackEnd final : public codegen::gen::LaneTables
                            codegen::gen::Scalar scalar);
 
   private:
-    Optional<Stencil> coded(const ::codegen::X86BuiltinCall &call,
-                            Symbol function);
+    Optional<codegen::gen::X86BuiltinMeaning>
+    meaning(const ::codegen::X86BuiltinCall &call, Symbol function);
     friend class DebugInformation;
     void raw_data(uint32_t symbol, CheckedSpan<const uint8_t> bytes,
                   CheckedSpan<const StoredAddress> addresses,

@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "called-builtin.h"
 #include "vectors.h"
 
 namespace cplusplus::sema
@@ -33,49 +34,16 @@ class X86Builtins
   private:
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
-    using Vector = VectorLowering::Vector;
-
-    enum class MaskOperation : uint8_t {
-        Copy,
-        Not,
-        AndNot,
-        And,
-        Or,
-        ExclusiveOr,
-        ExclusiveNor,
-        Add,
-        NoneOfEither, /* 1 when neither has a bit */
-        AllOfEither,  /* ... when each bit is in one of them */
-        NoneOfBoth,
-        NoneBeyond, /* ... when the first has each bit of the second */
-        ShiftLeft,
-        ShiftRight,
-        LeadingZeros,
-        TrailingZeros,
-        ZeroHigh,
-        Gather,
-        Scatter,
-    };
 
     Value refuse(Expression e, const char *what);
-    Scalar mask_scalar(Expression e) const;
-    Optional<Value> mask_operator(const char *name, Expression e);
-    Value checksum(Expression e);
     Value add_carry(Expression e);
     Value destination(Expression e, Optional<Value> into);
-    BackEnd::InstructionType type_of(Type type) const;
-    bool is_possible(Expression e, const BackEnd::Stencil &stencil);
-    Value stencil(Expression e, const BackEnd::Stencil &stencil,
-                  Optional<Value> into);
-    Value mask_memory(Expression e, const ::codegen::X86Operator &op,
-                      Optional<Value> into);
-    Value dot_operator(Expression e, const ::codegen::X86Operator &op,
-                       Optional<Value> into);
-    Value mixed_operator(Expression e, const ::codegen::X86Operator &op,
-                         Optional<Value> into);
-    Value machine_operator(Expression e, const ::codegen::X86Operator &op,
-                           Optional<Value> into);
-    bool blend_bytes(Expression e, Value to);
+    codegen::gen::X86BuiltinCode code()
+    {
+        return {b, vectors};
+    }
+    Value made(Expression e, const codegen::gen::X86BuiltinMeaning &meaning,
+               CalledBuiltin &call);
     /* the pcmpistr and pcmpestr functions */
     Value string_compare(const char *flag, Expression e, Optional<Value> into);
     Value lanes(X86Operation operation, Expression e, Optional<Value> into);

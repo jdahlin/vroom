@@ -518,57 +518,46 @@ BackEnd::wasm_feature_missing(const frontend::WasmBuiltin &row) const
     }
 }
 
-/* (a half's lane is told by its size alone) */
-static ::codegen::X86Shape shape_of(BackEnd::InstructionType type)
-{
-    if (!type.lane)
-        return {};
-    return {.bytes = codegen::gen::scalar_size(*type.lane) *
-                     std::max<uint32_t>(type.lanes, 1),
-            .is_vector = type.lanes != 0};
-}
-
-Optional<BackEnd::Stencil> BackEnd::coded(const ::codegen::X86BuiltinCall &call,
-                                          Symbol function)
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::meaning(const ::codegen::X86BuiltinCall &call, Symbol function)
 {
     if (!call.is_known())
         return none_value;
-    const X86Features features =
-        cc::ast_builder_x86_features(&unit, function.reference());
-    return Stencil{.name = ::codegen::x64_builtin_name(call),
-                   .code = ::codegen::x64_stencil_code(call, features),
-                   .in_block = ::codegen::x64_arguments_in_block(call),
-                   .op = ::codegen::x64_operator_of(call, features)};
+    return codegen::gen::x86_builtin_meaning(
+        call, cc::ast_builder_x86_features(&unit, function.reference()));
 }
 
-Optional<BackEnd::Stencil>
-BackEnd::stencil(const char *name, InstructionType result,
-                 const OwnedArray<InstructionOperand> &operands,
-                 Symbol function)
+static ::codegen::X86Shape shape_of(const codegen::gen::BuiltinCall::Shape &of)
+{
+    return {.bytes = static_cast<uint32_t>(of.size),
+            .is_vector = of.is_vector()};
+}
+
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::x86_builtin(const char *name, codegen::gen::BuiltinCall &call,
+                     Symbol function)
 {
     OwnedArray<::codegen::X86BuiltinCall::Argument> given;
-    for (const InstructionOperand &operand : operands)
-        given.append({.shape = shape_of(operand.type),
-                      .is_constant = operand.constant.has_value(),
-                      .value = operand.constant.value_or(0)});
-    return coded(cc::ast_builder_x86_call(&unit, name, strlen(name),
-                                          shape_of(result), given.data(),
-                                          given.size()),
-                 function);
+    for (uint32_t i = 0; i < call.count(); i++) {
+        auto constant = call.constant(i);
+        given.append({.shape = shape_of(call.shape(i)),
+                      .is_constant = constant.has_value(),
+                      .value = constant.value_or(0)});
+    }
+    return meaning(cc::ast_builder_x86_call(&unit, name, strlen(name),
+                                            shape_of(call.result()),
+                                            given.data(), given.size()),
+                   function);
 }
 
-Optional<BackEnd::Stencil> BackEnd::generic_stencil(const char *name,
-                                                    InstructionType type,
-                                                    uint32_t count,
-                                                    Symbol function)
+Optional<codegen::gen::X86BuiltinMeaning>
+BackEnd::x86_elementwise(const char *name, ::codegen::X86Shape shape,
+                         uint32_t lane_bytes, bool integers, uint32_t count,
+                         Symbol function)
 {
-    if (!type.lane)
-        return none_value;
-    return coded(
-        cc::ast_builder_x86_generic_call(
-            &unit, name, shape_of(type), codegen::gen::scalar_size(*type.lane),
-            !type.half && !codegen::gen::scalar_is_float(*type.lane), count),
-        function);
+    return meaning(cc::ast_builder_x86_generic_call(
+                       &unit, name, shape, lane_bytes, integers, count),
+                   function);
 }
 
 void BackEnd::variant_pcs(Symbol symbol)

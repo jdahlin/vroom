@@ -199,6 +199,7 @@ class Lowering
     friend class TwoWordBuiltin;
     friend class BigIntegerLowering;
     friend class ComplexLowering;
+    friend class CalledBuiltin;
     friend class X86Builtins;
     friend class WasmBuiltins;
     /* the function whose code is made */
