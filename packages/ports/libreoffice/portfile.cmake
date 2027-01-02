@@ -64,9 +64,15 @@ set(ENV{PKG_CONFIG_PATH} "${system}/lib/pkgconfig")
 set(ENV{CPATH} "${system}/include")
 set(ENV{LIBRARY_PATH} "${system}/lib")
 
+set(cxx "${vcc_bin}/v++")
+if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+    # TODO: #2074 Highway chooses SVE at run time where the CPU has it, and vroom's <arm_sve.h> has few of the intrinsics
+    string(APPEND cxx " -DHWY_DISABLED_TARGETS=HWY_ALL_SVE")
+endif()
+
 vcpkg_execute_required_process(
     COMMAND "${SOURCE_PATH}/autogen.sh" "--srcdir=${SOURCE_PATH}"
-        "CC=${vcc_bin}/vcc" "CXX=${vcc_bin}/v++" "CPPFLAGS=-isystem ${system}/include" "LDFLAGS=-L${system}/lib"
+        "CC=${vcc_bin}/vcc" "CXX=${cxx}" "CPPFLAGS=-isystem ${system}/include" "LDFLAGS=-L${system}/lib"
         --enable-option-checking=fatal --with-parallelism=${VCPKG_CONCURRENCY}
         "--with-external-tar=${DOWNLOADS}/libreoffice" --enable-fetch-external
         --without-java --without-help --without-doxygen --without-myspell-dicts --without-junit
