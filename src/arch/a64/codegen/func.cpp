@@ -54,6 +54,88 @@ static inline int64_t a64_frame_save_offset(int32_t csave, int k)
            csave + a64_frame_shape.vector_save_bytes + 8 * k;
 }
 
+/* a callee-saved register in the prologue's list: its number, d8-d15 from here on.  They are whole
+   pairs at the front of the list, so that the one left over, if any, is an x register */
+static constexpr int FloatSave = 64;
+
+/* registers k and k + 1 of the list, stored or loaded as a pair */
+static A64Record a64_frame_pair_record(bool load, const int *cs, int k,
+                                       int32_t csave)
+{
+    const int64_t offset = a64_frame_save_offset(csave, k);
+    const auto base = static_cast<uint32_t>(a64_frame_save_base());
+
+    if (cs[k] >= FloatSave) { /* stp, ldp d, d, [base, #offset] */
+        const uint32_t scaled = static_cast<uint32_t>(offset / 8) & 0x7f;
+        uint32_t word = 0x6d000000u, number = base;
+        if (base ==
+            Sp) /* (which records number apart from the zero register) */
+            number = 31;
+        if (load)
+            word = 0x6d400000u;
+        return {.opcode = A64OpWord,
+                .immediate = static_cast<int64_t>(
+                    word | scaled << 15 |
+                    static_cast<uint32_t>(cs[k + 1] - FloatSave) << 10 |
+                    number << 5 | static_cast<uint32_t>(cs[k] - FloatSave))};
+    }
+    uint8_t opcode = A64OpStp;
+    if (load)
+        opcode = A64OpLdp;
+    return {.opcode = opcode,
+            .size = 1,
+            .rd = static_cast<uint8_t>(cs[k]),
+            .rn = static_cast<uint8_t>(base),
+            .ra = static_cast<uint8_t>(cs[k + 1]),
+            .immediate = offset};
+}
+
+/* ... as text */
+static void a64_frame_pair_append(common::Buffer *b, bool load, const int *cs,
+                                  int k, int32_t csave)
+{
+    char letter = 'x';
+    int first = cs[k], second = cs[k + 1];
+    const char *name = "stp", *base = "x29";
+
+    if (first >= FloatSave) {
+        letter = 'd';
+        first -= FloatSave;
+        second -= FloatSave;
+    }
+    if (load)
+        name = "ldp";
+    if (a64_frame_shape.is_stack_pointer_leaf)
+        base = "sp";
+    common::buffer_format_append(
+        b, "\t%s\t%c%d, %c%d, [%s, #%d]\n", name, letter, first, letter, second,
+        base, static_cast<int>(a64_frame_save_offset(csave, k)));
+}
+
+/* its name in a .cfi directive, as clang writes it */
+static void a64_frame_register_append(common::Buffer *b, int saved)
+{
+    if (saved >= FloatSave)
+        common::buffer_format_append(b, "b%d", saved - FloatSave);
+    else
+        common::buffer_format_append(b, "w%d", saved);
+}
+
+/* the first n records, in front of a prologue that is moved down, name none of d8-d15.  (A word that
+   is no vector instruction may look as if it did: then the prologue stays where it is) */
+static bool a64_records_keep_floats(const CodegenContext *e, uint32_t n)
+{
+    for (const auto &entry : common::vspan(e->records, n)) {
+        if (entry.opcode != A64OpWord)
+            continue;
+        const auto word = static_cast<uint32_t>(entry.immediate);
+        for (const int shift : {0, 5, 10, 16})
+            if ((word >> shift & 0x18) == 8)
+                return false;
+    }
+    return true;
+}
+
 /* [ext:gnu_attributes] preserve_all saves q8-q31 as twelve pairs, a
    thread_local variable's wrapper q0-q31 as sixteen: stp or ldp q(n+2p),
    q(n+1+2p), [x29, #-csave+32p] */
@@ -125,9 +207,7 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
         }
     }
     for (int k = 0; k + 1 < ncs; k += 2)
-        PUT(.opcode = A64OpStp, .size = 1, .rd = (uint8_t)cs[k],
-            .rn = (uint8_t)a64_frame_save_base(), .ra = (uint8_t)cs[k + 1],
-            .immediate = a64_frame_save_offset(csave, k));
+        in[n++] = a64_frame_pair_record(false, cs, k, csave);
     if (ncs & 1)
         PUT(.opcode = A64OpSt, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
@@ -145,9 +225,7 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
         PUT(.opcode = A64OpWord,
             .immediate = a64_preserved_pair_word(true, p, csave));
     for (int k = 0; k + 1 < ncs; k += 2)
-        PUT(.opcode = A64OpLdp, .size = 1, .rd = (uint8_t)cs[k],
-            .rn = (uint8_t)a64_frame_save_base(), .ra = (uint8_t)cs[k + 1],
-            .immediate = a64_frame_save_offset(csave, k));
+        in[n++] = a64_frame_pair_record(true, cs, k, csave);
     if (ncs & 1)
         PUT(.opcode = A64OpLd, .size = 3, .rd = (uint8_t)cs[ncs - 1],
             .rn = (uint8_t)a64_frame_save_base(),
@@ -319,33 +397,44 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
 }
 
 /*
- * tbz/tbnz reach +-32 KB: one whose label may be farther (word offsets from a64_record_word_count, with
- * room for the printer's and the object writer's own relaxation of b.cond) becomes the
- * inverted test over a b, as LLVM's BranchRelaxation does.
+ * tbz/tbnz reach +-32 KB: one whose label may be farther becomes the inverted test over a b, as LLVM's
+ * BranchRelaxation does.  Offsets are in words from a64_record_word_count, with a word more for each branch
+ * that may grow: these, and in a function of 512 KB or more those that the printer and the object writer relax
+ * (b.cond, cbz; 1 MB).  An asm statement, whose size is not known, counts as 4 MB: only what goes across it is far.
  */
 static void a64_test_branch_relax(CodegenContext *e)
 {
     constexpr int Near = 6000; /* words, of the 8191 tbz reaches */
-    uint32_t m = 0, n = e->record_count, *at = nullptr, total = 0;
+    constexpr uint64_t Large = 1u << 17;
+    const uint32_t n = e->record_count;
+    uint32_t m = 0;
+    uint64_t total = 0;
 
-    for (const auto &entry : common::vspan(e->records, n))
+    for (const auto &entry : common::vspan(e->records, n)) {
         m += entry.opcode == A64OpTbz || entry.opcode == A64OpTbnz;
+        total += a64_record_word_count(&entry);
+    }
     if (!m)
         return;
-    at = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(n) + 1 + e->label_count) * sizeof *at));
+    auto *at = static_cast<uint64_t *>(
+        malloc((static_cast<size_t>(n) + e->label_count) * sizeof(uint64_t)));
     if (!at)
         common::out_of_memory();
-    uint32_t *lat = at + n + 1;
+    uint64_t *lat = at + n;
+    const bool is_large = total >= Large;
 
+    total = 0;
     for (uint32_t k = 0; k < n; k++) {
+        const A64Record &in = e->records[k];
         at[k] = total;
-        if (e->records[k].opcode == A64OpLabel)
-            lat[e->records[k].label] = total;
-        total += a64_record_word_count(&e->records[k]);
-        common::keep_min(total, 1u << 30);
+        if (in.opcode == A64OpLabel)
+            lat[in.label] = total;
+        total += a64_record_word_count(&in);
+        if (in.opcode == A64OpTbz || in.opcode == A64OpTbnz ||
+            (is_large && (in.opcode == A64OpBc || in.opcode == A64OpCbz ||
+                          in.opcode == A64OpCbnz)))
+            total++;
     }
-    at[n] = total;
     if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
         common::job_fail("function too large");
     }
@@ -359,8 +448,8 @@ static void a64_test_branch_relax(CodegenContext *e)
             e->records[--w] = t;
             continue;
         }
-        d = static_cast<int64_t>(lat[t.label]) - at[k];
-        if (total < (1u << 17) && d > -Near && d < Near) {
+        d = static_cast<int64_t>(lat[t.label] - at[k]);
+        if (d > -Near && d < Near) {
             e->records[--w] = t;
             continue;
         }
@@ -425,8 +514,8 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
 
     for (uint32_t k = e->record_count; k-- > 0;) {
         A64Record t = e->records[k];
-        /* (ten x registers and at most thirteen kept, the vector pairs, the seven others) */
-        std::array<A64Record, 12 + A64PreservedVectorPairs + 7> seq;
+        /* (ten x registers and at most thirteen kept, d8-d15, the vector pairs, the seven others) */
+        std::array<A64Record, 12 + 4 + A64PreservedVectorPairs + 7> seq;
         uint32_t q = 0;
 
         if (t.opcode != A64OpTail || t.condition < 2) {
@@ -477,11 +566,7 @@ static void a64_tail_expand(CodegenContext *e, const int *cs, int ncs,
                     A64Record, .opcode = A64OpWord,
                     .immediate = a64_preserved_pair_word(true, p, csave));
             for (int j = 0; j + 1 < ncs; j += 2)
-                seq[q++] = VCC_LITERAL(
-                    A64Record, .opcode = A64OpLdp, .size = 1,
-                    .rd = (uint8_t)cs[j], .rn = (uint8_t)a64_frame_save_base(),
-                    .ra = (uint8_t)cs[j + 1],
-                    .immediate = a64_frame_save_offset(csave, j));
+                seq[q++] = a64_frame_pair_record(true, cs, j, csave);
             if (ncs & 1)
                 seq[q++] = VCC_LITERAL(
                     A64Record, .opcode = A64OpLd, .size = 3,
@@ -529,12 +614,15 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     cc::Unit *c = e->compile_context;
     common::Buffer *b = &e->out;
     size_t start = b->n;
-    std::array<int, 24> cs;
+    std::array<int, 40> cs;
     int ncs = 0;
     int32_t csave = 0;
     int64_t locals = 0, outs = 0, total = 0;
     const Attrs *a = codegen_symbol_attributes(c, s);
-    uint32_t align = 4;
+    /* (a short loop's speed depends on where its first instructions are in a line) */
+    uint32_t align = 16;
+    if (!e->unit->options->opt || e->unit->options->for_size)
+        align = 4;
 
     bool bp = e->frame_alignment > 16 && e->dynamic_frame, leaf = false;
     const bool windows = target_is_winarm64(c);
@@ -570,7 +658,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             leaf = !(fl & (OpfCall | OpfFrame)) && !e->dynamic_frame && !bp &&
                    e->frame_alignment <= 16 &&
                    !e->outgoing_argument_bytes_max &&
-                   !(e->callee_saved_used & csm) &&
+                   !(e->callee_saved_used & csm) && !e->callee_saved_floats &&
                    !(u & ((1ull << 29) | (1ull << 30)));
             a64_frame_shape.is_stack_pointer_leaf =
                 !leaf && !(fl & OpfCall) && !e->dynamic_frame && !bp &&
@@ -583,7 +671,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     if (codegen_function_is_naked(c, s)) {
         leaf = true;
         a64_frame_shape.is_stack_pointer_leaf = false;
-        e->callee_saved_used = 0;
+        e->callee_saved_used = e->callee_saved_floats = 0;
         e->saves_d8_d15 = false;
     }
 
@@ -605,6 +693,17 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                 "needs every temporary register");
         e->callee_saved_used |= 1u << A64_REGISTER_FRAME_BASE;
     }
+    AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
+    /* d8-d15 in whole pairs, d8 and d9 next to the x registers (their place in compact unwind
+       information), where nothing else saves them */
+    const bool saves_vectors = e->saves_d8_d15 ||
+                               preserve == AstPreserve::All ||
+                               preserve == AstPreserve::Thread;
+    for (int r = 14; !saves_vectors && r >= 8; r -= 2)
+        if (e->callee_saved_floats & (3u << r)) {
+            cs[static_cast<size_t>(ncs++)] = FloatSave + r + 1;
+            cs[static_cast<size_t>(ncs++)] = FloatSave + r;
+        }
     /* Darwin: whole pairs, x19 and x20 at the top, the one order that compact
        unwind information describes */
     for (int r = 27; target_is_darwin(c) && r >= 19; r -= 2)
@@ -617,8 +716,6 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             cs[static_cast<size_t>(ncs++)] = r;
     /* [ext:gnu_attributes] x9-x15, and for preserve_all q8-q31, saved
        whatever the body writes: a callee of the C convention writes them */
-    AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
-
     a64_frame_shape.vector_save_bytes = 0;
     a64_frame_shape.first_saved_vector = 8;
     if (preserve != AstPreserve::Nothing) {
@@ -684,7 +781,8 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             if (!leaf && !bp && !e->dynamic_frame && e->frame_alignment <= 16 &&
                 preserve == AstPreserve::Nothing &&
                 !(e->unit->options->cfi && !target_is_darwin(c)) && !windows &&
-                a64_function_is_frameless(e, k))
+                a64_function_is_frameless(e, k) &&
+                (!e->callee_saved_floats || a64_records_keep_floats(e, k)))
                 kpro = k;
             else
                 e->records[k].condition = 0;
@@ -722,7 +820,8 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         if (i->rn != A64RegisterFrame)
             continue;
         i->rm = i->ra = 0; /* slot tags */
-        if (i->opcode != A64OpLd && i->opcode != A64OpSt)
+        if (i->opcode != A64OpLd && i->opcode != A64OpSt &&
+            i->opcode != A64OpLdf && i->opcode != A64OpStf)
             i->condition = i->shift = 0;
         if (bp) {
             i->rn = A64_REGISTER_FRAME_BASE;
@@ -735,6 +834,8 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             i->immediate = i->immediate - csave + (total - 16);
         }
     }
+    if (e->unit->options->opt)
+        a64_accesses_join(e);
     common::keep_max(align, a->aligned);
     common::keep_max(align, SymbolInfo::of(c, s, false).align);
     a64_test_branch_relax(e);
@@ -874,11 +975,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                 a64_record_print(c, b, &i, s, e->raw.p);
             }
             for (int j = 0; !windows && j + 1 < ncs; j += 2)
-                common::buffer_format_append(
-                    b, "\tstp\tx%d, x%d, [%s, #%d]\n",
-                    cs[static_cast<size_t>(j)], cs[static_cast<size_t>(j + 1)],
-                    a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
-                    static_cast<int>(a64_frame_save_offset(csave, j)));
+                a64_frame_pair_append(b, false, cs.data(), j, csave);
             if (!windows && (ncs & 1))
                 common::buffer_format_append(
                     b, "\tstr\tx%d, [%s, #%d]\n",
@@ -905,9 +1002,10 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                     int j = n;
                     if (darwin) /* (x19 first) */
                         j = ncs - 1 - n;
+                    common::vtext_string_append(b, "\t.cfi_offset ");
+                    a64_frame_register_append(b, cs[static_cast<size_t>(j)]);
                     common::buffer_format_append(
-                        b, "\t.cfi_offset w%d, %d\n",
-                        cs[static_cast<size_t>(j)],
+                        b, ", %d\n",
                         -csave + a64_frame_shape.vector_save_bytes + 8 * j -
                             (a64_frame_shape.is_stack_pointer_leaf ? 0 : 16));
                 }
@@ -962,9 +1060,11 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             } else if (i->condition == A64NopCfiRestore) {
                 common::vtext_string_append(b, "\t.cfi_restore_state\n");
             } else {
-                for (auto entry : common::vspan(cs.data(), ncs))
-                    common::buffer_format_append(b, "\t.cfi_restore w%d\n",
-                                                 entry);
+                for (auto entry : common::vspan(cs.data(), ncs)) {
+                    common::vtext_string_append(b, "\t.cfi_restore ");
+                    a64_frame_register_append(b, entry);
+                    common::vtext_char_append(b, '\n');
+                }
                 if (!leaf && !a64_frame_shape.is_stack_pointer_leaf)
                     common::vtext_string_append(
                         b, "\t.cfi_restore w29\n\t.cfi_restore w30\n");
@@ -985,11 +1085,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
                                          2 * p,
                                      32 * p - static_cast<int>(csave));
     for (int k = 0; !windows && k + 1 < ncs; k += 2)
-        common::buffer_format_append(
-            b, "\tldp\tx%d, x%d, [%s, #%d]\n", cs[static_cast<size_t>(k)],
-            cs[static_cast<size_t>(k + 1)],
-            a64_frame_shape.is_stack_pointer_leaf ? "sp" : "x29",
-            static_cast<int>(a64_frame_save_offset(csave, k)));
+        a64_frame_pair_append(b, true, cs.data(), k, csave);
     if (!windows && (ncs & 1))
         common::buffer_format_append(
             b, "\tldr\tx%d, [%s, #%d]\n", cs[static_cast<size_t>(ncs - 1)],

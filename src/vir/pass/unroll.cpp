@@ -710,6 +710,8 @@ bool indexes_small_slot(const vir::Function *f, const Loop *loop)
 /* whether a loop of these rounds is this row's to unroll, or the vectorizer's */
 bool trips_fit(const vir::Function *f, const Loop *loop)
 {
+    if (loop->vectorized && loop->trips == 1) /* (a vector loop of one) */
+        return true;
     if (loop->vectorized)
         return !loop->has_vector &&
                loop->size * (loop->trips + 1) <= UNROLL_LEFT_SIZE;

@@ -41,6 +41,7 @@ enum class LibraryFunction : uint8_t {
     MemcpyChecked,
     MemmoveChecked,
     MemsetChecked,
+    StrcpyChecked,
     Calloc,
     Free,
     /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */
@@ -63,6 +64,14 @@ enum class LibraryFunction : uint8_t {
     Ceilf,
     Trunc,
     Truncf,
+    Round,
+    Roundf,
+    Roundeven,
+    Roundevenf,
+    Rint,
+    Rintf,
+    Nearbyint,
+    Nearbyintf,
     Pow,
     Powf,
     Powi, /* the run-time library's: a power of an int */
@@ -90,17 +99,17 @@ bool math_call_fits(const vir::Function *f, const vir::Insn &call,
                     const vir::MathFunction &m);
 /* a function of the C library that rounds a number to an integer (const-calls) */
 struct RoundingFunction {
-    enum class Direction : uint8_t { Down, Up, Zero };
     const char *name;
     vir::LibraryFunction function;
-    Direction direction;
+    vir::RoundingMode mode;
     vir::Type type;
 };
 /* the one named name[0..length), nullptr if none */
 const vir::RoundingFunction *rounding_function_find(const char *name,
                                                     size_t length);
-/* x rounded to an integer in the direction; every float is a double, and so is its result */
-double number_round(double x, vir::RoundingFunction::Direction direction);
+/* x rounded to an integer (Current: to the nearest, as a program starts); every float is a double, and
+   so is its result */
+double number_round(double x, vir::RoundingMode mode);
 /* the function of the C library by that name, None: no pass knows it */
 vir::LibraryFunction library_function_find(const char *name, size_t length);
 /* SimplifyHost::library_symbol: there is none */
@@ -385,6 +394,10 @@ bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
 /* a sum of more than one word takes the carry of the word before from the flags (carry-chains.cpp) */
 bool sum_order_run(vir::Function *f, vir::PassContext *ctx);
+/* a sum that goes on with a term or without it adds the term or 0 (chosen-operands.cpp) */
+bool chosen_operands_run(vir::Function *f, vir::PassContext *ctx);
+/* whether one bit is set is a shift and the lowest bit (bit-tests.cpp) */
+bool bit_tests_run(vir::Function *f, vir::PassContext *ctx);
 /* a copied record of two fields is read and written by field (copied-fields.cpp) */
 bool copied_fields_run(vir::Function *f, vir::PassContext *ctx);
 /* a float constant that a block reads more than once is loaded once */
@@ -410,6 +423,9 @@ bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
+bool hoist_small_constants_run(vir::Function *f, vir::PassContext *ctx);
+/* accesses through one index share the sum of base and index, each with an offset of its own */
+bool shared_bases_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* a counter that only its loop's test reads counts down to zero */
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);

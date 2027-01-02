@@ -1,0 +1,45 @@
+; PASSES: canon,if-conversion
+; CHANGES: no
+; a volatile load is done where it is written
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:i32 = trunc v2
+  brif v3, b1, b2
+b1:
+  v5:ptr = ptradd v1, 16
+  v6:i64 = load.8 v5
+  br b3(v6)
+b2:
+  v8:i64 = load.8 v1 volatile
+  br b3(v8)
+b3(v9:i64):
+  ret v9
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:i32 = trunc v2
+  brif v3, b1, b2
+b1:
+  v4:ptr = ptradd v1, 16
+  v5:i64 = load.8u v4
+  br b3(v5)
+b2:
+  v6:i64 = load.8u v1 volatile
+  br b3(v6)
+b3(v7:i64):
+  ret v7
+}

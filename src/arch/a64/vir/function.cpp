@@ -55,6 +55,7 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
     l->chain_high = 0;
     l->carry_value = vir::BLOCK_NONE;
     l->folded_low = l->folded_high = 0;
+    l->flag_end = 0;
     l->pointer_value = 0, l->index_value = 0,
     l->chain_consumer = vir::BLOCK_NONE;
     l->edit_first = o->block_offsets[l->function->block_count + 1 + b],
@@ -88,7 +89,7 @@ static void vl_target_instruction(void *ctx, uint32_t b, uint32_t i,
     (void)opr; /* (the driver filled L->ov and L->opr) */
     l->operand_count = nopr;
     if (l->flag_condition >= 0 && l->flag_value != l->function->insns[i].a &&
-        !(i > l->folded_low && i < l->folded_high))
+        !(i > l->folded_low && i < l->folded_high) && i > l->flag_end)
         l->flag_condition = -1;
     if (!e->is_reachable)
         a64_label_define_forced(
@@ -168,8 +169,8 @@ static void vl_target_block_end(void *ctx, uint32_t b)
 
 static void vl_target_body_begin(void *ctx)
 {
-    a64_vir_callee_saved_float_save(static_cast<A64VirContext *>(ctx), false,
-                                    RX16);
+    a64_vir_scalable_callee_saved(static_cast<A64VirContext *>(ctx), false,
+                                  RX16);
 }
 
 static void vl_target_after_blocks(void *ctx)
@@ -345,6 +346,24 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
     return hit;
 }
 
+/* x28 is the base of the frame: a local is aligned to more than sp is, and sp moves */
+static bool frame_base_is_needed(const cc::Unit *c, const CodegenContext *e,
+                                 const vir::Function *f)
+{
+    bool is_aligned = false;
+    for (const auto &slot : common::vspan(f->slot, f->slot_count))
+        is_aligned = is_aligned || slot.align > 16;
+    if (!is_aligned)
+        return false;
+    if (target_is_winarm64(c) && e->eh_function)
+        return true;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Alloca ||
+            f->insns[i].op == vir::Op::Stackrestore)
+            return true;
+    return false;
+}
+
 /* lower V->f (allocated in V->ao) for function s; false: why in *why, nothing emitted */
 bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
 {
@@ -359,13 +378,13 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     const bool scalable =
         a64_vir_signature_is_scalable(&f->extra[f->signature]);
     *why = nullptr;
-    /* Keep the allocation policy the same with and without CFI at -O0 and
-     * -O1. The unwinder cannot yet describe saved d registers. */
-    a64_vir_registers_describe(
-        &regs,
-        e->unit->options->opt >= 2 && !e->unit->options->cfi &&
-            !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f),
-        scalable);
+    /* (the allocation is the same with and without unwind tables, which describe d8-d15 but on
+       Windows) */
+    a64_vir_registers_describe(&regs,
+                               e->unit->options->opt >= 1 &&
+                                   !target_is_winarm64(c) &&
+                                   !a64_vir_vectors_cross_call(f),
+                               scalable);
     const PreserveNoneUse preserve_none =
         virbuild_preserve_none_use(f, a64_vir_preserve_none_fits);
     const bool none = preserve_none.is_function;
@@ -379,25 +398,18 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     }
     if (none)
         regs.callee[0] = regs.callee[1] = 0;
+    if (frame_base_is_needed(c, e, f)) {
+        regs.alloc[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
+        regs.callee[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
+    }
     e->function_is_preserve_none = none;
+    if (e->unit->options->opt)
+        a64_vir_lanes_prepare(f);
+    vir::copies_bypass(f, true);
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
     }
-    /* i2p and p2i are copies here: their users read the operand (a load's address an add,
-	 * to fold), and they go unemitted */
-    for (uint32_t b = 0; b < f->block_count; b++)
-        for (uint32_t i = f->blocks[b].first;
-             i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
-            uint32_t *p = nullptr;
-
-            vir::OperandIterator it =
-                vir::operand_iterator(f, &f->insns[i], false);
-            while ((p = vir::operand_iterator_next(&it)))
-                while (f->insns[*p].op == vir::Op::I2p ||
-                       f->insns[*p].op == vir::Op::P2i)
-                    *p = f->insns[*p].a;
-        }
     /* shrink-wrapping (SPEC-vir.md 15.12): the allocator is told which calls will be sibling
 	 * calls, which need no frame.  Not with unwind tables (the rows would have to follow the
 	 * prologue into the body).  -fno-shrink-wrap: off */
@@ -553,7 +565,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->frame_alignment = 16;
     e->dynamic_frame = e->has_calls = false;
     e->temporaries_in_use = 0;
-    e->callee_saved_used = 0;
+    e->callee_saved_used = e->callee_saved_floats = 0;
     e->saves_d8_d15 = false;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
     e->eh_site_count = e->eh_node_count = 0;
@@ -623,10 +635,6 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         }
     if (asm_clobbers[1] & 0xff00u)
         e->saves_d8_d15 = true;
-    for (int r = 8; r < 16; r++)
-        if (context->allocation.callee[1] >> r & 1)
-            a64_vir_context.callee_saved_float_offsets[r - 8] =
-                a64_frame_slot_allocate(e, 8, 8);
     for (uint32_t b = 0; b < f->block_count; b++) {
         a64_vir_context.labels[b] = a64_label_new(e);
         /* a landing pad: entered by the unwinder, kept by the record passes */
@@ -665,6 +673,11 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         if ((context->allocation.callee[0] >> r & 1) ||
             (preserve_none.is_used && !none))
             e->callee_saved_used |= 1u << r;
+    e->callee_saved_floats =
+        static_cast<uint32_t>(context->allocation.callee[1]) & 0xff00u;
+    /* (the one form that Windows' unwind codes are made for) */
+    if (target_is_winarm64(c) && e->callee_saved_floats)
+        e->saves_d8_d15 = true;
     /* (a preserve_none callee writes d8-d15 too, as clang's) */
     e->saves_d8_d15 |= preserve_none.is_used && !none;
     a64_function_finish(e, s);

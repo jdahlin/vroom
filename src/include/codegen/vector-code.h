@@ -30,6 +30,8 @@ struct VectorRegisters {
     bool byte_shuffle = false;
     /* WebAssembly with simd128 */
     bool is_wasm = false;
+    /* arm64 with its vector registers */
+    bool is_arm64 = false;
 };
 
 /* a vector in memory */
@@ -128,7 +130,7 @@ class VectorCode
                const PassingRules &passing_rules, bool is_optimized)
         : b(builder), target(vir_target), registers(vector_registers),
           rules(passing_rules), x64_lanes(x64_operations(is_optimized)),
-          wasm_lanes(builder)
+          wasm_lanes(builder), arm64_lanes(builder)
     {
     }
 
@@ -139,6 +141,8 @@ class VectorCode
     {
         if (registers.is_wasm)
             return wasm_lanes;
+        if (registers.is_arm64)
+            return arm64_lanes;
         return x64_lanes;
     }
     /* the x86 register type that holds `bytes`, or Void: the function has none so wide */
@@ -242,6 +246,7 @@ class VectorCode
 
     X64LaneOperations x64_lanes;
     WasmLaneOperations wasm_lanes;
+    Arm64LaneOperations arm64_lanes;
 };
 
 } // namespace codegen::gen

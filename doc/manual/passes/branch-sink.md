@@ -58,6 +58,10 @@ b2:
 }
 ```
 
+## Notes
+
+On arm64, a comparison that only the branch of its own block reads also moves, to right before the branch. With a store between the two, it would otherwise become a number that the branch compares again. For the same reason, a comparison moves to right before the first select that it decides if there's another comparison or select between the two. `std::clamp` starts with both of its comparisons. Two comparisons that are joined with `and` or `or` move next to each other, so that the second can depend on the first.
+
 ## When it runs
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.

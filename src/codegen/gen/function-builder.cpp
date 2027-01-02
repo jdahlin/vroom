@@ -715,7 +715,7 @@ Value FunctionBuilder::parameter(uint32_t g, Scalar s)
         if (scalar_is_signed(s))
             flags |= vir::VirInsnFlagMs;
     }
-    return emit<vir::Op::Param>(t, flags, g, 0);
+    return emit<vir::Op::Param>(t, flags, g, 0, 0);
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -1142,6 +1142,11 @@ Value FunctionBuilder::wasm(vir::Type t, Value x, Value y, uint32_t code)
     return emit<vir::Op::Wasm>(t, 0, x, y, code);
 }
 
+Value FunctionBuilder::neon(vir::Type t, Value x, Value y, uint32_t word)
+{
+    return emit<vir::Op::Neon>(t, 0, x, y, word);
+}
+
 Value FunctionBuilder::wasm_effect(vir::Type t, Value x, Value y, Value z,
                                    uint32_t row)
 {
@@ -1557,7 +1562,8 @@ Value FunctionBuilder::exact_quotient(Value a, Value b)
 Value FunctionBuilder::negate(Value a)
 {
     vir::Op o = vir::Op::Neg;
-    if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
+    if (a.type == vir::Type::F32 || a.type == vir::Type::F64 ||
+        a.type == vir::Type::F32x4 || a.type == vir::Type::F64x2)
         o = vir::Op::Fneg;
     else if (const auto known = folded({.op = o, .type = a.type, .a = a.id}))
         return *known;
@@ -1828,6 +1834,20 @@ Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
          f->insns[a.id].op == vir::Op::Fcmp))
         return a;
     return emit<vir::Op::Icmp>(code, a, b);
+}
+
+Value FunctionBuilder::compare_lanes(Compare c, Value x, Value y,
+                                     bool is_signed)
+{
+    auto code = static_cast<uint32_t>(c);
+
+    if (x.type == vir::Type::F32x4)
+        return emit<vir::Op::Vfcmp>(vir::Type::I32x4, code, x, y);
+    if (x.type == vir::Type::F64x2)
+        return emit<vir::Op::Vfcmp>(vir::Type::I64x2, code, x, y);
+    if (c != Compare::Eq && c != Compare::Ne && !is_signed)
+        code += 4;
+    return emit<vir::Op::Vicmp>(x.type, code, x, y);
 }
 
 Value FunctionBuilder::opposite(Value condition)
@@ -2414,11 +2434,19 @@ void FunctionBuilder::parameter_is_reference(Value parameter,
     in.flags |= static_cast<uint16_t>(vir::VirInsnFlagNonnull | log2 << 4);
 }
 
+void FunctionBuilder::parameter_is_readable(Value parameter, uint64_t bytes)
+{
+    vir::Insn &in = f->insns[parameter.id];
+
+    if (in.op == vir::Op::Param && in.type == vir::Type::Ptr)
+        in.c = static_cast<uint32_t>(std::min<uint64_t>(bytes, UINT32_MAX));
+}
+
 Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
                                        uint8_t piece_class)
 {
     vir::Type t = class_type(piece_class);
-    return emit<vir::Op::Param>(t, 0, g, p);
+    return emit<vir::Op::Param>(t, 0, g, p, 0);
 }
 
 uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
@@ -2434,7 +2462,7 @@ uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
 
 Value FunctionBuilder::result_pointer()
 {
-    return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0);
+    return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0, 0);
 }
 
 /* piece i's bytes: up to the next piece, the end of the object, or 8 */

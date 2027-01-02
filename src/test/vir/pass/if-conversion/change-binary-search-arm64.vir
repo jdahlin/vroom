@@ -1,0 +1,66 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; a binary search moves one end or the other, which no branch foretells: two selects, though the next round loads from there
+vir 1
+target arm64-linux
+sig %s = (int, int, f64) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:f64 = param 2.0
+  br b1(0:i64, v2)
+b1(v4:i64, v5:i64):
+  v6:i32 = icmp.ult v4, v5
+  brif v6, b2, b6
+b2:
+  v7:i64 = sub v5, v4
+  v8:i64 = lshr v7, 1
+  v9:i64 = add v4, v8
+  v10:i64 = shl v9, 3
+  v11:ptr = ptradd v1, v10
+  v12:f64 = load.8 v11
+  v13:i32 = fcmp.olt v12, v3
+  brif v13, b3, b4
+b3:
+  v14:i64 = add v9, 1
+  br b5(v14, v5)
+b4:
+  br b5(v4, v9)
+b5(v15:i64, v16:i64):
+  br b1(v15, v16)
+b6:
+  ret v4
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, f64) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = param 1.0
+  v3:f64 = param 2.0
+  br b1(0, v2)
+b1(v4:i64, v5:i64):
+  v6:i32 = icmp.ult v4, v5
+  brif v6, b2, b3
+b2:
+  v7:i64 = sub v5, v4
+  v8:i64 = lshr v7, 1
+  v9:i64 = add v4, v8
+  v10:i64 = shl v9, 3
+  v11:ptr = ptradd v1, v10
+  v12:f64 = load.8 v11
+  v13:i64 = add v9, 1
+  v14:i32 = fcmp.olt v12, v3
+  v15:i64 = select v14, v13, v4
+  v16:i64 = select v14, v5, v9
+  br b1(v15, v16)
+b3:
+  ret v4
+}
+; pass if-conversion @f: changed, 26 instructions

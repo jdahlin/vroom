@@ -328,6 +328,26 @@ static bool is_magnitude_below_zero(const State *state,
 
 /* two float constants: their result (round to nearest, as the instruction; a NaN is left to
    it) */
+/* a constant rounded, by a mode that the program cannot change */
+void float_round_fold(State *state, const vir::Insn &in, uint32_t *r)
+{
+    const auto mode = static_cast<vir::RoundingMode>(in.flags);
+    double x = 0;
+
+    if ((state->f->flags & vir::VirFunctionFlagFenv) &&
+        (mode == vir::RoundingMode::Current ||
+         mode == vir::RoundingMode::Quiet))
+        return;
+    if (!state->is_constant(in.a) || !vir::float_constant(state->f, in.a, &x) ||
+        x != x)
+        return;
+    x = vir::number_round(x, mode);
+    auto bits = std::bit_cast<uint64_t>(x);
+    if (in.type == vir::Type::F32)
+        bits = std::bit_cast<uint32_t>(static_cast<float>(x));
+    *r = constant_float(state, in.type, bits);
+}
+
 void float_arithmetic_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -2635,6 +2655,23 @@ static uint32_t other_operand(const State *state, const vir::Insn &in,
     return a == v ? b : 0;
 }
 
+/* x is ~y, or y is ~x */
+static bool are_complements(const State *state, uint32_t x, uint32_t y)
+{
+    const auto is_complement_of = [state](uint32_t v, uint32_t of) {
+        const vir::Insn &in = state->f->insns[v];
+        int64_t k = 0;
+        if (state->resolve(in.a) != of)
+            return false;
+        return in.op == vir::Op::Not ||
+               (in.op == vir::Op::Xor &&
+                value_integer_constant(state, state->resolve(in.b), &k) &&
+                (in.type == vir::Type::I32 ? static_cast<int32_t>(k) : k) ==
+                    -1);
+    };
+    return is_complement_of(x, y) || is_complement_of(y, x);
+}
+
 /* what is left where the second of two operations undoes the first, or adds nothing to it: 0 if neither.
    one and other: operand and the other of an operation that has no order, asked both ways */
 static uint32_t pair_identity(const State *state, vir::Op op, uint32_t one,
@@ -2688,6 +2725,10 @@ static uint32_t integer_identity(State *state, const vir::Insn &in)
     const bool by_constant = value_integer_constant(state, in.b, &right);
     if (in.type == vir::Type::I32)
         right = static_cast<int32_t>(right);
+    if ((in.op == vir::Op::And || in.op == vir::Op::Or ||
+         in.op == vir::Op::Xor) &&
+        are_complements(state, in.a, in.b))
+        return constant_integer(state, in.type, in.op == vir::Op::And ? 0 : -1);
     if (const uint32_t v = pair_identity(state, in.op, in.a, in.b))
         return v;
     if (const uint32_t v = pair_identity(state, in.op, in.b, in.a))
@@ -2737,6 +2778,50 @@ static uint32_t integer_identity(State *state, const vir::Insn &in)
     if (value_integer_constant(state, in.a, &left) && !left)
         return in.a; /* 0 / x, 0 % x */
     return 0;
+}
+
+/* c ? ext x : ext y is ext (c ? x : y): one extension, which the choice of two words may do itself.  Either way
+   may be a constant.  The choice goes where the later extension is, which nothing else reads */
+static bool choice_of_extended(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+
+    if (in.type != vir::Type::I64)
+        return false;
+    const uint32_t last = std::max(in.b, in.c), other = std::min(in.b, in.c);
+    const vir::Insn extension = f->insns[last], first = f->insns[other];
+    const bool is_signed = (extension.flags & vir::VirInsnFlagMs) != 0;
+    int64_t k = 0;
+    if (extension.op != vir::Op::Ext || state->use_counts[last] != 1 ||
+        vir::insn_width_log2(extension.flags) != 2 ||
+        f->insns[extension.a].type != vir::Type::I32 ||
+        state->block_of[last] != state->block_of[q] || in.a >= last)
+        return false;
+    uint32_t word = 0;
+    if (first.op == vir::Op::Ext && first.flags == extension.flags &&
+        f->insns[first.a].type == vir::Type::I32)
+        word = state->resolve(first.a);
+    else if (value_integer_constant(state, other, &k) &&
+             k == (is_signed ? int64_t{static_cast<int32_t>(k)}
+                             : int64_t{static_cast<uint32_t>(k)}))
+        word = constant_integer(state, vir::Type::I32, k);
+    if (!word)
+        return false;
+    const uint32_t x = state->resolve(extension.a);
+    debug_values_forget(state, last);
+    use_count_increment(state, word), use_count_increment(state, in.a);
+    use_count_decrement(state, in.a), use_count_decrement(state, other);
+    f->insns[last] = vir::Insn{.op = vir::Op::Select,
+                               .type = vir::Type::I32,
+                               .a = in.a,
+                               .b = last == in.b ? x : word,
+                               .c = last == in.b ? word : x};
+    f->insns[q] = vir::Insn{.op = vir::Op::Ext,
+                            .type = vir::Type::I64,
+                            .flags = extension.flags,
+                            .a = last};
+    return true;
 }
 
 /* (x - y) == 0 and (x ^ y) == 0 are x == y, when nothing else reads the difference (whose instruction has
@@ -2965,6 +3050,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::X86:
         rewritten = mask_choice_simplify(state, q, r);
         break;
+    case vir::Op::Neon:
+    case vir::Op::Neoninto:
+        rewritten = neon_operands_simplify(state, q);
+        break;
     case vir::Op::Vjoin:
     case vir::Op::Vhalf:
         rewritten = halves_simplify(state, q, r);
@@ -3007,7 +3096,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             *r = same;
             break;
         }
-        if (order_simplify(state, q)) {
+        if (order_simplify(state, q) || choice_of_extended(state, q)) {
             rewritten = true;
             break;
         }
@@ -3095,6 +3184,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             float_compare_fold(state, in, r);
         if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))
             rewritten = float_compare_narrow(state, q);
+        break;
+    case vir::Op::Fround:
+        float_round_fold(state, in, r);
         break;
     case vir::Op::Fext:
     case vir::Op::Ftrunc:

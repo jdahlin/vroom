@@ -1171,6 +1171,16 @@ double fused(double a, double b, double c)
     return fma(a, b, c);
 }
 
+/* C's fmin or fmax of a and b: `better` when a is the one, `first` when it is among two zeros */
+template <class F> F number_extreme(F a, F b, bool better, bool first)
+{
+    if (isnan(b) || better)
+        return a;
+    if (a == b && first)
+        return a;
+    return b;
+}
+
 /* one float operation in the precision of t */
 template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
 {
@@ -1184,10 +1194,14 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
     case vir::Op::Fdiv:
         return a / b;
     case vir::Op::Fmin:
+        if (flags & vir::VirInsnFlagNumber)
+            return number_extreme(a, b, a < b, signbit(a));
         if (a < b)
             return a;
         return b;
     case vir::Op::Fmax:
+        if (flags & vir::VirInsnFlagNumber)
+            return number_extreme(a, b, a > b, !signbit(a));
         if (a > b)
             return a;
         return b;
@@ -1197,6 +1211,9 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
         return magnitude(a);
     case vir::Op::Fsqrt:
         return square_root(a);
+    case vir::Op::Fround:
+        return static_cast<F>(vir::number_round(
+            static_cast<double>(a), static_cast<vir::RoundingMode>(flags)));
     default: /* fma */
         if (flags & vir::VirInsnFlagNegp)
             a = -a;
@@ -1220,12 +1237,17 @@ F math_value(vir::MathFunction::Operation operation, F x, F y)
         return y;
     return x;
 }
-/* x and y are zeros of different signs: which one fmin and fmax give is open (C11 F.10.9.2) */
-bool are_opposite_zeros(vir::Type t, uint64_t x, uint64_t y)
+/* x and y are zeros of different signs, or two NaNs that are not the same: which one fmin and fmax give is open
+   (C11 F.10.9.2, IEEE 754 6.2.3) */
+template <class F> bool is_extreme_open(F x, F y)
+{
+    return (x == 0 && y == 0) || (isnan(x) && isnan(y));
+}
+bool is_extreme_open(vir::Type t, uint64_t x, uint64_t y)
 {
     if (t == vir::Type::F32)
-        return x != y && as_f32(x) == 0 && as_f32(y) == 0;
-    return x != y && as_f64(x) == 0 && as_f64(y) == 0;
+        return x != y && is_extreme_open(as_f32(x), as_f32(y));
+    return x != y && is_extreme_open(as_f64(x), as_f64(y));
 }
 
 Value math_result(const vir::MathFunction &m, Value x, Value y)
@@ -1605,10 +1627,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             if (options_.one_nan &&
                 (m->operation == vir::MathFunction::Operation::Minimum ||
                  m->operation == vir::MathFunction::Operation::Maximum) &&
-                are_opposite_zeros(m->type, values_[args[0]].lo,
-                                   values_[args[1]].lo)) {
+                is_extreme_open(m->type, values_[args[0]].lo,
+                                values_[args[1]].lo)) {
                 fail(vir::RunStatus::Unsupported,
-                     "fmin or fmax of zeros of different signs");
+                     "fmin or fmax of two zeros or two NaNs that differ");
                 return false;
             }
             values_[id] =
@@ -1626,10 +1648,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             if (r->type == vir::Type::F32)
                 values_[id] = {
                     .lo = from_f32(static_cast<float>(vir::number_round(
-                        as_f32(values_[args[0]].lo), r->direction)))};
+                        as_f32(values_[args[0]].lo), r->mode)))};
             else
                 values_[id] = {.lo = from_f64(vir::number_round(
-                                   as_f64(values_[args[0]].lo), r->direction))};
+                                   as_f64(values_[args[0]].lo), r->mode))};
             return true;
         }
     }
@@ -1922,6 +1944,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Fneg:
     case vir::Op::Fabs:
     case vir::Op::Fsqrt:
+    case vir::Op::Fround:
     case vir::Op::Fma:
         if (vir::type_is_vector(in->type)) {
             if (!vector(in, a, b, c, &r))

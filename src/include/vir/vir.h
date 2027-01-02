@@ -269,8 +269,9 @@ enum class Op : uint8_t {
         112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
     Vhalf =
         113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
-    Fmin = 114, /* x86-64: a < b ? a : b (b where equal or unordered) */
-    Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
+    /* x86-64: a < b ? a : b (b where equal or unordered); arm64: with VirInsnFlagNumber */
+    Fmin = 114,
+    Fmax = 115, /* ... a > b ? a : b */
     Umulwide =
         116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
     Vf2s = 117,   /* float lanes to signed i32 ones, toward zero */
@@ -301,6 +302,12 @@ enum class Op : uint8_t {
         131, /* __builtin_constant_p of a: 1 where it is a constant when constant-questions looks */
     Objsize =
         132, /* the bytes from a to the end of its object; b: OBJECT_SIZE_LEAST */
+    Neon =
+        133, /* arm64: the vector instruction c, its word without registers, on a and b (NeonUnary: a) */
+    Neoninto =
+        134, /* arm64: the vector instruction the flags name on b and c, which changes a (neon_into_word) */
+    Fround =
+        135, /* a rounded to an integral number as the flags say (RoundingMode) */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -314,6 +321,33 @@ constexpr uint8_t data_byte(const uint32_t *list, uint64_t at)
 constexpr void data_byte_set(uint32_t *list, uint64_t at, uint8_t byte)
 {
     list[1 + at / 4] |= uint32_t{byte} << (at % 4 * 8); /* (it was 0) */
+}
+
+/* `fround`'s flags */
+enum class RoundingMode : uint8_t {
+    Even = 0, /* to the nearest, the even one of two */
+    Up = 1,
+    Down = 2,
+    Zero = 3,
+    Away = 4, /* to the nearest, the one of two that is further from 0 */
+    Current =
+        5, /* in the rounding mode, which says Even unless the program changed it; C's rint */
+    Quiet =
+        6 /* the same, and says to nobody that it was inexact: C's nearbyint */
+};
+inline constexpr std::array<const char *, 7> rounding_mode_names = {
+    "even", "up", "down", "zero", "away", "current", "quiet"};
+
+/* in `neon`'s c, where no such word has a bit: the instruction reads one register */
+inline constexpr uint32_t NeonUnary = 1u << 31;
+/* `neoninto`'s flags: bits 10-15 and 21-30 of the word, all that are no register's but bit 31, which is 0 */
+constexpr uint16_t neon_into_flags(uint32_t word)
+{
+    return static_cast<uint16_t>((word >> 21 & 0x3ff) << 6 | (word >> 10 & 63));
+}
+constexpr uint32_t neon_into_word(uint16_t flags)
+{
+    return uint32_t{flags} >> 6 << 21 | (flags & 63u) << 10;
 }
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
@@ -373,15 +407,16 @@ inline constexpr int
     VirInsnFlagExact = 4,    /* sdiv udiv lshr ashr */
     VirInsnFlagNz = 8,       /* clz ctz */
     VirInsnFlagInb = 16,     /* ptradd: reserved, 0 */
-    VirInsnFlagLowHalf = 16, /* icmp in x86-64's lowering: of the low 32 bits */
+    VirInsnFlagLowHalf = 16, /* icmp behind copies_bypass: of the low 32 bits */
     VirInsnFlagSignals =
         16,            /* fcmp: olt ole ogt oge raise "invalid" for any NaN */
     VirInsnFlagMs = 4, /* load, ext: sign-extend */
     VirInsnFlagLowLane =
-        4, /* store in x86-64's lowering: of a vector's low lane, as wide as the flags say */
+        4, /* store behind copies_bypass: of a vector's low lane, as wide as the flags say */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
+    VirInsnFlagInto = 1, /* neon: it changes a, its other operand is b */
     VirInsnFlagDotBlend =
         2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
     /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:
@@ -436,7 +471,9 @@ inline constexpr int
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
     /* fma: of a product and a sum of the source, which may be computed apart again */
-    VirInsnFlagContracted = 4;
+    VirInsnFlagContracted = 4,
+    /* fmin fmax: C's fmin and fmax, where a NaN gives way to the number and -0.0 is less than 0.0 */
+    VirInsnFlagNumber = 1;
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
 /* a load's operand c (SPEC-vir 7.2): how many low bits of the value are 0, and
    how many low bits it is of, those above being 0 (0: not said) */
@@ -1223,6 +1260,10 @@ inline bool block_dominates(const vir::Function *f, uint32_t a,
 /* low32 has nins bytes: nonzero if every use needs only the low 32 bits.
  * ret32: the target ABI ignores the integer return value's high half. */
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32);
+/* what reads a conversion that is no instruction (i2p, p2i, the low half of a number; with `vectors` a
+   cast between vectors and a low lane too) reads what it converts: right in front of a lowering, whose
+   icmp and store then look at VirInsnFlagLowHalf and VirInsnFlagLowLane (vir/copies.cpp) */
+void copies_bypass(vir::Function *f, bool vectors);
 /* argument k of a call is an integer of at most 4 bytes in a register, whose upper half is not
    specified (false where the size is not known: `int` without one in the text form) */
 bool argument_is_word(const vir::Function *f, const vir::Insn &call,

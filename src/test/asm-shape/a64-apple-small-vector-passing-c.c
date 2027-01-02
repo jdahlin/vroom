@@ -6,24 +6,24 @@
  * TARGET: arm64-apple-macos11
  * LEVEL: -O0 -O1 -O2 -O3
  * FLAGS: -std=c11 -fvir-verify
- * TEXT: _chars_take: \tldr\tw\d+, \[x29, #20\]\n
- * TEXT: _chars_take: \tldr\tw\d+, \[x29, #28\]\n
- * TEXT: _chars_take: \tldr\tw\d+, \[x29, #32\]\n
- * TEXT: _chars_give: \tstr\tw\d+, \[sp, #4\]\n
- * TEXT: _chars_give: \tstr\tw\d+, \[sp, #12\]\n
- * TEXT: _chars_give: \tstr\tw\d+, \[sp, #16\]\n
- * TEXT: _triple_take: \tldr\tw\d+, \[x29, #20\]\n
- * TEXT: _triple_take: \tldr\tw\d+, \[x29, #28\]\n
- * TEXT: _triple_take: \tldr\tw\d+, \[x29, #32\]\n
- * TEXT: _triple_give: \tstr\tw\d+, \[sp, #4\]\n
- * TEXT: _triple_give: \tstr\tw\d+, \[sp, #12\]\n
- * TEXT: _triple_give: \tstr\tw\d+, \[sp, #16\]\n
- * TEXT: _bits_take: \tldr\tw\d+, \[x29, #20\]\n
- * TEXT: _bits_take: \tldr\tw\d+, \[x29, #28\]\n
- * TEXT: _bits_take: \tldr\tw\d+, \[x29, #32\]\n
- * TEXT: _bits_give: \tstr\tw\d+, \[sp, #4\]\n
- * TEXT: _bits_give: \tstr\tw\d+, \[sp, #12\]\n
- * TEXT: _bits_give: \tstr\tw\d+, \[sp, #16\]\n
+ * TEXT: _chars_take: \tld(r\tw\d+, \[x29, #20|p\tw\d+, w\d+, \[x29, #16)\]\n
+ * TEXT: _chars_take: \tld(r|p\tw\d+,)\t? ?w\d+, \[x29, #28\]\n
+ * TEXT: _chars_take: \tld(r\tw\d+, \[x29, #32|p\tw\d+, w\d+, \[x29, #28)\]\n
+ * TEXT: _chars_give: \tst(r\tw\d+, \[sp, #4|p\tw\d+, w\d+, \[sp)\]\n
+ * TEXT: _chars_give: \tst(r|p\tw\d+,)\t? ?w\d+, \[sp, #12\]\n
+ * TEXT: _chars_give: \tst(r\tw\d+, \[sp, #16|p\tw\d+, w\d+, \[sp, #12)\]\n
+ * TEXT: _triple_take: \tld(r\tw\d+, \[x29, #20|p\tw\d+, w\d+, \[x29, #16)\]\n
+ * TEXT: _triple_take: \tld(r|p\tw\d+,)\t? ?w\d+, \[x29, #28\]\n
+ * TEXT: _triple_take: \tld(r\tw\d+, \[x29, #32|p\tw\d+, w\d+, \[x29, #28)\]\n
+ * TEXT: _triple_give: \tst(r\tw\d+, \[sp, #4|p\tw\d+, w\d+, \[sp)\]\n
+ * TEXT: _triple_give: \tst(r|p\tw\d+,)\t? ?w\d+, \[sp, #12\]\n
+ * TEXT: _triple_give: \tst(r\tw\d+, \[sp, #16|p\tw\d+, w\d+, \[sp, #12)\]\n
+ * TEXT: _bits_take: \tld(r\tw\d+, \[x29, #20|p\tw\d+, w\d+, \[x29, #16)\]\n
+ * TEXT: _bits_take: \tld(r|p\tw\d+,)\t? ?w\d+, \[x29, #28\]\n
+ * TEXT: _bits_take: \tld(r\tw\d+, \[x29, #32|p\tw\d+, w\d+, \[x29, #28)\]\n
+ * TEXT: _bits_give: \tst(r\tw\d+, \[sp, #4|p\tw\d+, w\d+, \[sp)\]\n
+ * TEXT: _bits_give: \tst(r|p\tw\d+,)\t? ?w\d+, \[sp, #12\]\n
+ * TEXT: _bits_give: \tst(r\tw\d+, \[sp, #16|p\tw\d+, w\d+, \[sp, #12)\]\n
  */
 typedef signed char Chars __attribute__((ext_vector_type(1)));
 typedef unsigned char Triple __attribute__((ext_vector_type(3)));

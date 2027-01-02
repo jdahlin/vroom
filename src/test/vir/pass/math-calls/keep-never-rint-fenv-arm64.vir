@@ -1,0 +1,25 @@
+; PASSES: canon,math-calls
+; CHANGES: no
+; the program may have changed the rounding mode
+vir 1
+target arm64-linux
+extern @rint
+sig %d = (f64) -> f64
+func @f %d fenv {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = call @rint %d (v0)
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+extern @rint
+sig %s0 = (f64) -> f64
+
+func @f %s0 fenv {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = call @rint %s0 (v0)
+  ret v1
+}

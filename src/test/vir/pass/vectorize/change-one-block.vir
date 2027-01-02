@@ -56,21 +56,21 @@ b3:
   br b4(v8, v3, v0, 0)
 b4(v14:i64, v15:i32, v16:ptr, v17:i64):
   v18:ptr = ptradd v0, v17
-  v19:i16x8 = load.2 v18 align 2
+  v19:i16x8 = load.2 v18 align 2 tag 2
   v20:i16x8 = vicmp.uge v19, v9
   v21:i16x8 = and v20, v12
   v22:i16x8 = sub v19, v9
   v23:i16x8 = and v22, v21
-  store.2 v18, v23 align 2
+  store.2 v18, v23 align 2 tag 2
   v24:i64 = add v17, 16
   v25:ptr = ptradd v16, 16
   v26:ptr = ptradd v0, v24
-  v27:i16x8 = load.2 v26 align 2
+  v27:i16x8 = load.2 v26 align 2 tag 2
   v28:i16x8 = vicmp.uge v27, v9
   v29:i16x8 = and v28, v12
   v30:i16x8 = sub v27, v9
   v31:i16x8 = and v30, v29
-  store.2 v26, v31 align 2
+  store.2 v26, v31 align 2 tag 2
   v32:ptr = ptradd v16, 32
   v33:i64 = add v17, 32
   v34:i32 = icmp.ne v33, v13

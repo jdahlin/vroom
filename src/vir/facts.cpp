@@ -32,6 +32,27 @@ bool argument_is_word(const vir::Function *f, const vir::Insn &call, uint32_t k)
            vir::group_class(group, 0) == vir::VirClassInt && size && size <= 4;
 }
 
+/* an operation on i32, or a compare of the low halves (copies_bypass) */
+static bool reads_low_half(const vir::Insn &in)
+{
+    switch (in.op) {
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        return in.type == vir::Type::I32;
+    case vir::Op::Icmp:
+        return in.flags & vir::VirInsnFlagLowHalf;
+    default:
+        return false;
+    }
+}
+
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
 {
     vir::Context *context = vir::context_get();
@@ -87,9 +108,12 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                         low32[x.a] = 0, ch = true;
                     continue;
                 }
+                /* (an i64 that an operation on i32 reads: copies_bypass) */
+                const bool is_low = reads_low_half(x);
                 it = vir::operand_iterator(f, &x, false);
                 while ((p = vir::operand_iterator_next(&it)))
-                    if (low32[*p])
+                    if (low32[*p] &&
+                        (!is_low || f->insns[*p].type == vir::Type::I32))
                         low32[*p] = 0, ch = true;
             }
     }

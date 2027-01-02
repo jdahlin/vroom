@@ -415,8 +415,9 @@ enum {
                   something: rows that clean up for one simplifier */
     VirbuildPassFlagTargetWasmSimd =
         32768, /* as TargetX64, for WebAssembly with simd128; with both, for either */
+    VirbuildPassFlagTargetArm64 = 65536, /* as TargetX64, for arm64; with others, for each */
     VirbuildPassFlagsTarget = VirbuildPassFlagTargetX64 |
-        VirbuildPassFlagTargetWasmSimd,
+        VirbuildPassFlagTargetWasmSimd | VirbuildPassFlagTargetArm64,
 };
 
 struct VirbuildPass {
@@ -424,7 +425,7 @@ struct VirbuildPass {
     bool (*run)(
         CodegenContext *
             e); /* returns whether it changed anything; a failure is virbuild_fail */
-    uint16_t flags; /* PASS_* */
+    uint32_t flags; /* PASS_* */
     const vir::PassInfo
         *vir; /* a VIR pass's row: its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */
@@ -464,6 +465,8 @@ bool x64_wide_operation(const vir::LaneRequest &request,
                         vir::WideOperation *out);
 /* arch/x64/vir/population.cpp: the x86-population row; whether it changed f */
 bool x64_vir_population_expand(vir::Function *f);
+/* arch/a64/vir/assembly-instructions.cpp */
+bool a64_vir_assembly_instructions(CodegenContext *e);
 /* arch/wasm/vir/operators.cpp: the wasm-operators row; whether it changed f */
 bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes);
 } // namespace codegen

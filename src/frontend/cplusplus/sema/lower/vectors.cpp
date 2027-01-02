@@ -192,7 +192,8 @@ bool VectorLowering::list(Expression e, const Vector &out)
     /* (four or two lanes are put together in a register, for the same
        reason) */
     if (out.size == 16 && out.step >= 4 &&
-        (registers.is_wasm || integer_register(16) != vir::Type::Void)) {
+        (registers.is_wasm || registers.is_arm64 ||
+         integer_register(16) != vir::Type::Void)) {
         vir::Type type = vir::Type::I32x4;
         if (out.lane == Scalar::F32)
             type = vir::Type::F32x4;

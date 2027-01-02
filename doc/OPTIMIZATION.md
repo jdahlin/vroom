@@ -101,6 +101,10 @@ Most passes start here ("The passes" below).  Besides them:
   each function's machine records: liveness, copies, slots, extensions, dead
   records, folds, flags, unreachable code and fall-throughs, a frame only when
   needed, branch relaxation.
+- **arm64**: loads and stores side by side are one `ldp` or `stp` once the frame is laid out
+  (`arch/a64/codegen/pairs.cpp`), also with others between them that leave the registers and the
+  memory alone; volatile ones never.  A copy of 16 to 128 bytes goes through q registers, 32
+  bytes at a time, but with `-mgeneral-regs-only` and `-mstrict-align`.
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
 - **x86-64**: a function that reads `__builtin_frame_address(0)` only to compare it, or to make a
@@ -153,11 +157,12 @@ example before and after it ([Optimization passes](manual/passes.md)).
 |---|---|---|
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
+| `arm64-asm` | `-O1` | arm64: an `asm` statement that is one instruction on vector registers, as most intrinsics of `<arm_neon.h>` are, is `neon` or `neoninto`: the passes move, number and copy it, and its operands stay in their registers. Behind the inliner, as an intrinsic is a function (`arch/a64/vir/assembly-instructions.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop, also with up to four operations on its result that come to one (`f(x) + 1 + f(y)`) (today also with `-fno-optimize-sibling-calls`: #1871) |
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again`, `memory-calls-answered`* | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |
-| `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
+| `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place (arm64: `fminnm`, `fmaxnm`, and `floor`, `ceil`, `trunc`, `round`, `rint` and their like as `frint`); `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there; from `-O1` a copy of up to 64 bytes out of a slot whose bytes are all known is up to eight stores |
 | `slots-around-calls` | `-O1`, not for size | a variable of up to 64 bytes whose address only seldom made calls have, of functions that are seen not to keep it (`kept-addresses.cpp`), is a slot of its own between them, which `promote` makes values: a `std::vector` and the element that is pushed on it |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
@@ -171,20 +176,20 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product; a pointer that runs to `p != end` is `end` behind it |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
-| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, `x % 8 == 0` of a signed `x` tests the low bits, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  Behind `n > 3`, `n - 3 > n` is false (the check in `string_view::substr`); a compare of a block parameter is decided when all the constants passed for it answer alike; a `bool` read from memory is 0 or 1 (`bits 1`, `SPEC-vir.md` 7.2), as with clang's `-fstrict-bool`.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x & ~x` is 0 and `x \| ~x` all ones, `c ? ext x : ext y` is one extension of the choice, `x + 1 > y` is `x >= y`, `x % 8 == 0` of a signed `x` tests the low bits, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  Behind `n > 3`, `n - 3 > n` is false (the check in `string_view::substr`); a compare of a block parameter is decided when all the constants passed for it answer alike; a `bool` read from memory is 0 or 1 (`bits 1`, `SPEC-vir.md` 7.2), as with clang's `-fstrict-bool`.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `scaled-tests` | `-O1` | a loop's test of a multiple of its counter (`4 * k < 128`) is of the counter, which the loop passes read |
 | `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to, and a `switch` has no case for one it was found unequal to |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
 | `join-blocks-inlined`, `promote-simplified` | `-O1` | the block chains of inlined calls joined, then promotion of the slots whose addresses the simplifier found |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
-| `vector-constants` | `-O1` | x86-64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data |
+| `vector-constants` | `-O1` | x86-64, arm64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data (arm64: made by `movi`, `mvni`, `fmov` or through `x16`) |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
 | `overwritten-stores-early` | `-O1` | a store to a slot that the next one overwrites goes, on the joined blocks |
 | `merge-slot-stores` | `-O1` | a private slot filled in pieces and read whole is filled at once; `promote-again` divides the copies of what fills it |
-| `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
+| `lane-moves` | `-O1` | x86-64, arm64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table, one passed to an inlined function) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
-| `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
+| `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64, arm64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
@@ -192,7 +197,8 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `loop-states`, `simplify-states`* | `-O2` | a loop that keeps a flag, which every round leaves or sets to one of two numbers, is a loop for each and does not test it (a reader that pairs up what it reads); up to 48 instructions without a call, not for size |
 | `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) or by an earlier branch, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`), and two compares of an integer with constants that hold for one interval as one (`c >= '0' && c <= '9'`: `c - '0' < 10`) |
 | `unread-stores` | `-O1` | a store to a frame slot whose bytes no path from it reads goes; slots of at most 64 bytes |
-| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; the last test of `p && q` is the value itself, no branch to a 1 and a 0; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
+| `redundant-extensions-early` | `-O1` | arm64: as `redundant-extensions`, so that `if-conversion` does not count them as an arm's work |
+| `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; the last test of `p && q` is the value itself, no branch to a 1 and a 0; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64) or a `fcsel` (arm64, where an arm of four instructions goes too); `c ? p->x : p->y` one load at a selected offset; arm64: one load of bytes that can be read anyhow (`is_long ? data : this`), two beside what was loaded (the second of two keys); arm64: `if (p && q) x = y` is one choice by both conditions (`ccmp`); `if (c) s += x` in a loop adds `c ? x : 0` (also `-`, `or`, `xor`), and a minimum or maximum that a loop carries is a select where it is of integers, not of floats; not a choice of where the next round of a loop loads from, except (arm64) the two ends of a binary search |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a divisor that is a power of two on every way to it is a shift; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
@@ -200,7 +206,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `simplify-vectorized`* | `-O2`, not `-Oz` | a constant count folded: no rest behind a vector loop that leaves none |
-| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few |
+| `hoist-loop-constants` | `-O1` | constants that cost instructions made once in front of an innermost loop, or of a nest that has few; arm64: the address of the table that an interpreter's blocks jump through, once in the function |
 | `dead-params`, `join-blocks` | `-O1` | unused block parameters; blocks with one way in |
 | `lane-moves-late`, `simplify-moved`*, `dead-stores-moved` | `-O1` | `lane-moves` again and what it leaves |
 | `vector-scalars` | `-O1` | a number that only goes between memory and vectors is a float |
@@ -224,7 +230,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `sink-loop-stores`, `promote-sunk`*, `trivial-sunk`*, `if-conversion-sunk`*, `simplify-sunk`* | `-O1` | a variable in memory that every round of a loop stores is a value in the loop, stored once at each way out; not where a round may store nothing, or another access may touch the bytes |
 | `steady-parameters`, `simplify-steady`* | `-O1` | a loop's variables that every round leaves with the constant they entered with, alone or together, are those constants (Misc/whetstone's integer module) |
 | `delete-loops-hoisted`, `simplify-hoisted`* | `-O1` | `delete-loops` again, for a loop whose work was hoisted in front of it whole |
-| `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions |
+| `unroll-left`, `simplify-left`* | `-O2`, not `-Os`, `-Oz` | full unrolling of the scalar loops of 9 to 16 rounds that the vectorizer did not take, up to 256 instructions, and of a vector loop of one round |
 | `unroll-two` | `-O2` | vector loops unrolled by two |
 | `unroll-counted` | `-O2`, not `-Os`, `-Oz` | several rounds at a time of a small loop whose count is known when it starts (options below); shares `loop-rounds.h` with `unroll-two` |
 | `simplify-counted`* | `-O2` | the rounds of a constant count; in front of `hoist-loop-constants-again`, whose addresses the simplifier would fold back |
@@ -238,29 +244,34 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `address-clone-unrolled` | `-O2` | x86-64: the load and the store of an unrolled round each have an address of their own again, behind `simplify-counted`, which shares it, and behind the hoisters |
 | `joined-loads` | `-O1` | a load whose bytes every way to it has just stored or loaded takes that value along in a register; a loop's first load of a global moves in front of the loop when each round hands on what it stored |
 | `address-sink-late` | `-O1` only | x86-64 |
+| `address-sink-indexes` | `-O1`.. | arm64: base + index, by 1 or the size of the access, in each access; a base that is a sum is made once |
 | `count-down` | `-O1` | a counter that only its loop's test reads counts the rounds left down to 0: the step's flags are the test, and the bound needs no register.  Not yet (`src/test/vir/pass/count-down/keep-todo-*`): `<=`, a bound divided by a step, a loop without a guard |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
-| `slp` | `-O2` | x86-64: what straight code computes several times alike (the re and im of a butterfly, the elements of a small matrix, two terms of a sum) is computed once, in lanes: two doubles or longs, four floats or ints, or two floats (an x and a y, also when joined to one number of 8 bytes) in half a vector, also two numbers that a loop carries round (the smallest x and y of points), and two compares of floats in a chain, which become one and one branch, and the terms of a sum of integers, eight neighbours in memory or more or what is computed alike of such (`-fslp-vectorize`).  Not yet (`src/test/vir/pass/slp/keep-todo-*`): bytes and shorts, the terms of a sum of floats, vectors of 32 bytes |
-| `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
+| `slp` | `-O2` | x86-64, arm64: what straight code computes several times alike (the re and im of a butterfly, the elements of a small matrix, two terms of a sum) is computed once, in lanes: two doubles or longs, four floats or ints, or two floats (an x and a y, also when joined to one number of 8 bytes) in half a vector, also two numbers that a loop carries round (the smallest x and y of points), and two compares of floats in a chain, which become one and one branch, and the terms of a sum of integers, eight neighbours in memory or more or what is computed alike of such (`-fslp-vectorize`).  Not yet (`src/test/vir/pass/slp/keep-todo-*`): bytes and shorts, the terms of a sum of floats, vectors of 32 bytes |
+| `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way; arm64: a compare moves over a store to the branch that reads it, and over another compare to its select, or to the `and` or `or` that joins the two.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
+| `chosen-operands` | `-O1` | arm64: `c ? s + x : s`, in a sum whose term before was chosen too, is `s + (c ? x : 0)`, also with `-`, `or` and `xor`: each term waits for one operation of the one before |
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
-| `carry-chains` | `-O1` | x86-64: a sum or difference of more than one word is `adc` or `sbb`, with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
+| `carry-chains` | `-O1` | x86-64 and arm64: a sum or difference of more than one word is `adc` or `sbb` (`sbc`), with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
+| `hoist-small-constants` | `-O1` | arm64: the small numbers that are no immediate (a factor, what is stored, a mask that is no run of ones), made once in front of a loop (`-fno-hoist-loop-constants`: off) |
+| `shared-bases` | `-O1` | arm64: loads and stores near each other through one index (the rounds of an unrolled loop) share the sum of base and index, and each has an offset |
 | `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
 | `byte-order` | `-O1` | shifts, masks and ors that put a number together from another's bytes are that number, its `bswap`, or a product that repeats a byte |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
-| `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
+| `shift-counts` | `-O1` | a shift reads its count from in front of an extension, or of a mask that keeps all the bits it reads |
+| `bit-tests` | `-O1` | arm64: `x & (1 << k)`, of which only its being zero is asked, is `(x >> k) & 1`: no register for the 1, and a branch is a `tbz` |
 | `late-errors` | `-O0`, required | changes nothing but with `-fvcc-kernel`: reports what is an error only now, a call that is left of a function declared with `error` (`warning`: a warning) and an operand of assembly that is still no constant (`codegen/vir/late-errors.cpp`) |
 | `compact` | off | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | `-O1` | see the options below |
 | `demanded-bytes` | `-O1` | an extension or mask that changes only bytes nobody reads is its operand; x86-64 System V narrow parameters come extended.  Not done: a variable shift's range, bits instead of bytes, `bswap` |
-| `widen-counters` | `-O1` | x86-64: an `int` counter that its loop extends to index with is counted in 64 bits, and an inner one that is extended behind its loop |
+| `widen-counters` | `-O1` | x86-64 and arm64: an `int` counter that its loop extends to index with is counted in 64 bits, and an inner one that is extended behind its loop |
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
-| `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
+| `common-values` | `-O1` | x86-64 and arm64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
 | `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it; what it says of the low bits of a value just loaded stays with the load |
 | `switch-tree` | `-O0` | a `switch` that no one jump table does is a search by halves over tables and rows of three compares; neighbouring cases that go to one place are one; from `-O1`, three compares and more that go to one place within a word are a bit of a constant |
@@ -283,16 +294,20 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   constant strides become 128-bit vector loops (x86-64, 32- and 64-bit elements side by side: up to
   256 bits with AVX2, 512 for Zen 5, or as `-mprefer-vector-width=` says) in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
-  sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
+  sums (also of 4-byte elements in 8 bytes, of elements of 1 and 2 bytes, of products of two of those, and of how far bytes are apart; a sum
+  that only 16 bits are read of is one of 16-bit lanes, as `s += (short)(a[i] * v)`),
   and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
   reductions (no reassociation); shifts by a constant, `int` from `float` and the
   smaller or larger of two floats have lane forms.  A loop whose
   accesses it cannot prove separate stays scalar; so does a loop that is only
   a search (a maximum and its index), and one whose elements at a stride cost
-  more to put together and take apart than its lanes save.  On x86-64, elements that are every
+  more to put together and take apart than its lanes save.  Elements that are every
   field of an array's records (two fields of 4 or 8 bytes, four of 4: points, boxes, complex
-  numbers) are whole vectors and shuffles, and the records of two arrays are told apart by one
-  test at run time.  Comparisons joined by `&&` and `||` are lanes, and are counted.  Loops over 1- and
+  numbers), or four side by side of a longer row (`m[i][0]` to `m[i][3]`), are whole vectors and
+  shuffles, and the records of two arrays are told apart by one
+  test at run time.  On arm64, stores of 2 bytes that are apart (`out[i * 8] = x`) take their lanes
+  out of 32-bit ones.  Arrays that may be the same memory are told apart when the loop is entered, unless
+  the types they are accessed as do it: up to 8 pairs, in a long loop one for each 4 instructions.  Comparisons joined by `&&` and `||` are lanes, and are counted.  Loops over 1- and
   2-byte elements become eight lanes (`i16x8`) when the stored values need only
   add, subtract, multiply, and, or and xor, at unit strides; a right shift by a
   constant too where the value is known to fit 16 bits (`a * b + 128` of two bytes),
@@ -346,6 +361,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   symbol's address, a floating-point constant, an operand of a compare or of integer
   arithmetic that is not an immediate, as a hash's multiplier) are made once in front of the loop.
   A nest with at most four of them in general registers has them made in front of all of it.
+  arm64 has the registers for twelve and eight, and keeps up to four floating-point ones in d8-d15 in
+  a loop with calls (`TargetTraits`, `include/vir/target-traits.h`).
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 

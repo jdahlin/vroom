@@ -1,6 +1,7 @@
 /* arm64 lowering of VIR: vector instructions (NEON as encoded words). */
 module;
 
+#include <array>
 #include <stdint.h>
 #include <utility>
 
@@ -51,7 +52,6 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                           uint8_t res)
 {
     CodegenContext *e = context->context;
-    vir::Function *f = context->function;
     int vd = 0;
     if (res == vir::VirRegisterNone) {
         vd = 31;
@@ -61,8 +61,7 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     /* two 64-bit lanes: the size bit of every lane-wise instruction used here */
     uint32_t d_value = 0;
     if (in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2 ||
-        (in->op == vir::Op::Vreduce &&
-         f->insns[in->a].type == vir::Type::I64x2)) {
+        (in->op == vir::Op::Vreduce && in->type == vir::Type::I64)) {
         d_value = 0x00400000u;
     } else {
         d_value = 0;
@@ -72,24 +71,13 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     case vir::Op::Bitcast:
         if (!vir::type_is_vector(in->type))
             return false;
-        if (a64_vir_operand_float_register(context, 0) != vd)
+        if (in->flags & A64_VIR_CLEARS_ABOVE) /* fmov d, d */
+            A64_VIR_VECTOR_WORD2(
+                0x1e604000u, a64_vir_operand_float_register(context, 0), vd);
+        else if (a64_vir_operand_float_register(context, 0) != vd)
             A64_VIR_VECTOR_WORD3(
                 0x4ea01c00u, a64_vir_operand_float_register(context, 0),
                 a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
-        return true;
-    case vir::Op::Load:
-        if (!vir::type_is_vector(in->type))
-            return false;
-        A64_VIR_VECTOR_WORD2(0x3dc00000u,
-                             a64_vir_operand_general_register(context, 0, RX16),
-                             vd); /* ldr q, [x] */
-        return true;
-    case vir::Op::Store:
-        if (!vir::type_is_vector(f->insns[in->b].type))
-            return false;
-        A64_VIR_VECTOR_WORD2(
-            0x3d800000u, a64_vir_operand_general_register(context, 0, RX16),
-            a64_vir_operand_float_register(context, 1)); /* str q, [x] */
         return true;
     case vir::Op::Fadd:
     case vir::Op::Fsub:
@@ -105,6 +93,25 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                 d_value,
             a64_vir_operand_float_register(context, 1),
             a64_vir_operand_float_register(context, 0), vd);
+        return true;
+    }
+    case vir::Op::Fmin:
+    case vir::Op::Fmax: {
+        if (!vir::type_is_vector(in->type))
+            return false;
+        const bool is_smaller = in->op == vir::Op::Fmin;
+        const int a = a64_vir_operand_float_register(context, 0),
+                  b = a64_vir_operand_float_register(context, 1);
+        if (in->flags & vir::VirInsnFlagNumber) { /* fminnm, fmaxnm */
+            A64_VIR_VECTOR_WORD3(
+                (is_smaller ? 0x4ea0c400u : 0x4e20c400u) | d_value, b, a, vd);
+            return true;
+        }
+        /* fcmgt v31: a is the one; bsl */
+        A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, is_smaller ? a : b,
+                             is_smaller ? b : a, 31);
+        A64_VIR_VECTOR_WORD3(0x6e601c00u, b, a, 31);
+        A64_VIR_VECTOR_WORD3(0x4ea01c00u, 31, 31, vd);
         return true;
     }
     case vir::Op::
@@ -130,12 +137,11 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, c, c, t);
         if (in->flags & vir::VirInsnFlagNegc)
             A64_VIR_VECTOR_WORD2(0x6ea0f800u | d_value, t, t);
-        A64_VIR_VECTOR_WORD3((!(in->flags & vir::VirInsnFlagNegp) !=
-                                      !(in->flags & vir::VirInsnFlagNegc)
-                                  ? 0x4ea0cc00u
-                                  : 0x4e20cc00u) |
-                                 d_value,
-                             b, a, t);
+        /* (t is the addend as it is added: what is left is the product's sign) */
+        A64_VIR_VECTOR_WORD3(
+            ((in->flags & vir::VirInsnFlagNegp) ? 0x4ea0cc00u : 0x4e20cc00u) |
+                d_value,
+            b, a, t);
         if (t != vd)
             A64_VIR_VECTOR_WORD3(0x4ea01c00u, t, t, vd);
         return true;
@@ -151,6 +157,16 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                                  d_value,
                              a64_vir_operand_float_register(context, 0), vd);
         return true;
+    case vir::Op::Fround: {
+        static constexpr std::array<uint32_t, 7> words = {
+            0x4e218800, 0x4ea18800, 0x4e219800, 0x4ea19800,
+            0x6e218800, 0x6e219800, 0x6ea19800};
+        if (!vir::type_is_vector(in->type))
+            return false;
+        A64_VIR_VECTOR_WORD2(words[in->flags] | d_value,
+                             a64_vir_operand_float_register(context, 0), vd);
+        return true;
+    }
     case vir::Op::Add:
     case vir::Op::Sub:
     case vir::Op::Mul:
@@ -218,6 +234,18 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         a64_vir_vector_select(context, in, vd);
         return true;
     case vir::Op::Vsplat:
+        if (context->operand_registers[0] == vir::VirRegisterNone &&
+            a64_vir_value_is_number(context->function,
+                                    context->operand_values[0])) {
+            auto bits = static_cast<uint64_t>(a64_vir_constant_bits(
+                &context->function->insns[context->operand_values[0]]));
+            if (in->type == vir::Type::I16x8)
+                bits = (bits & 0xffff) * 0x0001000100010001u;
+            else if (!d_value)
+                bits = (bits & 0xffffffffu) * 0x0000000100000001u;
+            a64_vir_vector_constant(e, bits, bits, vd);
+            return true;
+        }
         if (in->type == vir::Type::I16x8) {
             if (context->operand_registers[0] != vir::VirRegisterNone &&
                 a64_vir_register_is_float(context->operand_registers[0]))
@@ -243,6 +271,19 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                 d_value ? 0x4e080c00u : 0x4e040c00u,
                 a64_vir_operand_general_register(context, 0, RX16),
                 vd); /* dup v.4s, w (.2d, x) */
+        return true;
+    case vir::Op::Vconst: {
+        const uint32_t *words = context->function->extra + in->a;
+        a64_vir_vector_constant(e, words[0] | uint64_t{words[1]} << 32,
+                                words[2] | uint64_t{words[3]} << 32, vd);
+        return true;
+    }
+    case vir::Op::Neon:
+    case vir::Op::Neoninto:
+        a64_vir_neon_lower(context, *in, vd);
+        return true;
+    case vir::Op::Vshuffle:
+        a64_vir_shuffle_lower(context, *in, vd);
         return true;
     case vir::Op::Vseries: {
         int64_t selected = 0;
@@ -398,6 +439,9 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         return true;
     }
     case vir::Op::Vextract: {
+        if (!in->b && vir::register_class(in->type) &&
+            a64_vir_operand_float_register(context, 0) == vd)
+            return true;
         uint32_t wide =
             in->type == vir::Type::F64 || in->type == vir::Type::I64;
         uint32_t imm5 = (wide ? 8u : 4u) | (in->b << (wide ? 4 : 3));

@@ -538,7 +538,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     vir::Function *f = &context->f;
     if (e->unit->options->opt) {
         x64::x64_vir_atomics_plain(f);
-        x64::x64_vir_copies_bypass(f);
+        vir::copies_bypass(f, true);
     }
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */

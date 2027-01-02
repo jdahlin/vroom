@@ -63,6 +63,8 @@ struct A64VirContext {
     uint32_t operand_count{};
     int flag_condition{}; /* a compare's condition the next instruction reads from the flags, -1 none */
     uint32_t flag_value{}; /* ... that compare */
+    uint32_t flag_uses{}; /* ... and how many selects in a row read them, with the brif behind */
+    uint32_t flag_end{}; /* ... the last of those */
     int zero_test_register{},
         zero_test_is_64_bit{}; /* ... a test of register fzr (fzx: 64-bit) against 0 instead: cbz, cbnz (-1 none) */
     int test_bit{}; /* ... of its bit fbit instead (fzr's register): tbz, tbnz (-1 none) */
@@ -95,8 +97,6 @@ struct A64VirContext {
         tail{}; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool
         ret32{}; /* the function returns a 32-bit integer: the upper half of x0 is unspecified */
-    int64_t callee_saved_float_offsets
-        [8]; /* the A64_REGISTER_FRAME offsets where d8-d15 are kept (those in o->callee[1]) */
     /* SVE parameters and the SVE result: where each operand word's object is
        in the frame (a64_vir_scalable_parameters_store) */
     common::vector<int64_t> scalable_offsets;
@@ -130,6 +130,14 @@ struct A64VirThreadState {
 inline bool a64_vir_value_is_constant(const vir::Function *f, uint32_t v)
 {
     return v && v < f->constant_count;
+}
+
+/* ... whose bits are known here: not the address of a symbol */
+inline bool a64_vir_value_is_number(const vir::Function *f, uint32_t v)
+{
+    return a64_vir_value_is_constant(f, v) &&
+           (f->insns[v].op == vir::Op::Iconst ||
+            f->insns[v].op == vir::Op::Fconst);
 }
 
 inline int64_t a64_vir_constant_bits(const vir::Insn *k)
@@ -210,6 +218,15 @@ inline bool a64_vir_value_is_zero(const vir::Function *f, uint32_t v)
            !f->insns[v].b && !f->insns[v].c;
 }
 
+/* x ^ -1, a complement: mvn.  (No logical immediate is all ones) */
+inline bool a64_vir_is_complement(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Xor || !a64_vir_value_is_integer_constant(f, in.b))
+        return false;
+    const int64_t k = a64_vir_constant_integer(&f->insns[in.b]);
+    return (in.type == vir::Type::I32 ? static_cast<int32_t>(k) : k) == -1;
+}
+
 inline bool a64_vir_value_is_memory_address(
     const vir::Function *f,
     uint32_t v) /* an address a load or store uses directly */
@@ -224,19 +241,30 @@ inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
     return f->insns[v].type != vir::Type::I32;
 } /* 64-bit */
 
-/* a load or store of a vector: 16 bytes through a base register, no folded address */
-inline bool a64_vir_access_is_vector(const vir::Function *f,
-                                            const vir::Insn *m)
+/* in is a constant plus 0: one made in front of a loop (hoist-small-constants, loop-bases) */
+inline bool a64_vir_insn_is_constant(const vir::Function *f, const vir::Insn &in)
 {
-    vir::Type selected{};
-    if (m->op == vir::Op::Load) {
-        selected = m->type;
-    } else if (m->op == vir::Op::Store) {
-        selected = f->insns[m->b].type;
-    } else {
-        selected = vir::Type::Void;
-    }
-    return vir::type_is_vector(selected);
+    return (in.op == vir::Op::Ptradd || in.op == vir::Op::Add) &&
+           a64_vir_value_is_constant(f, in.a) && a64_vir_value_is_zero(f, in.b);
+}
+
+/* the icmp in compares 64 bits */
+inline int a64_vir_compare_is_64_bit(const vir::Function *f, const vir::Insn &in)
+{
+    return !(in.flags & vir::VirInsnFlagLowHalf) &&
+           a64_vir_value_is_64_bit(f, in.a);
+}
+
+/* log2 of the bytes that the load or store m takes */
+inline int a64_vir_access_size_log2(const vir::Function *f, const vir::Insn *m)
+{
+    vir::Type type = m->type;
+    if (m->op == vir::Op::Store)
+        type = f->insns[m->b].type;
+    if (vir::type_is_vector(type) &&
+        !(m->op == vir::Op::Store && m->flags & vir::VirInsnFlagLowLane))
+        return 4;
+    return vir::insn_width_log2(m->flags);
 }
 
 inline int a64_vir_general_register(uint8_t r)
@@ -319,6 +347,8 @@ bool a64_vir_insn_is_big_memory(const vir::Function *f,
 /* scalable: for a function of the SVE procedure call standard */
 void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs,
                                 bool scalable);
+void a64_vir_float_bits_materialize(CodegenContext *e, uint64_t bits,
+                                    bool is_double, int vd, int t);
 int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
                                            int t);
 int a64_vir_operand_float_register(A64VirContext *a64_vir_context,
@@ -346,6 +376,8 @@ bool a64_vir_compare_chain_lower(A64VirContext *context8, uint32_t b,
                                        uint32_t i);
 void a64_vir_compare_chained_lower(A64VirContext *context9,
                                          const vir::Insn *in, bool isor);
+uint32_t a64_vir_flag_readers(const A64VirContext *context, uint32_t b,
+                              uint32_t i, uint32_t *last);
 int a64_vir_condition_flags_get(A64VirContext *context10,
                                       const vir::Insn *in);
 A64VirCondition a64_vir_branch_condition_get(A64VirContext *context11,
@@ -384,8 +416,6 @@ void a64_vir_scalable_parameters_store(A64VirContext *context);
 void a64_vir_scalable_result_load(A64VirContext *context);
 void a64_vir_scalable_callee_saved(A64VirContext *context, bool restore, int t);
 bool a64_vir_scalable_must_save(const cc::Unit *c, const vir::Function *f);
-void a64_vir_callee_saved_float_save(A64VirContext *context25,
-                                           bool restore, int t);
 void a64_vir_return_lower(A64VirContext *context26);
 /* the general registers the returns leave the result in (bit r: xr) */
 uint32_t a64_vir_result_registers(const vir::Function *f);
@@ -394,6 +424,15 @@ bool a64_vir_call_is_sibling_candidate(A64VirContext *context28,
                                              uint32_t b, uint32_t i);
 bool a64_vir_vector_lower(A64VirContext *context29, const vir::Insn *in,
                                 uint8_t res);
+/* vector-moves.cpp: vd = the 16 bytes (through x16); vd = the vshuffle in (through x16 and v31) */
+void a64_vir_vector_constant(CodegenContext *e, uint64_t low, uint64_t high,
+                             int vd);
+void a64_vir_neon_lower(A64VirContext *context, const vir::Insn &in, int vd);
+void a64_vir_shuffle_lower(A64VirContext *context, const vir::Insn &in, int vd);
+/* a float with zeros above it, a vinsert into a vsplat, is a bitcast of the float: in its register.  With
+   A64_VIR_CLEARS_ABOVE an fmov that makes the zeros.  The types no longer fit: behind every pass */
+inline constexpr uint16_t A64_VIR_CLEARS_ABOVE = 1;
+void a64_vir_lanes_prepare(vir::Function *f);
 void a64_vir_insn_lower(A64VirContext *context30, uint32_t b, uint32_t i,
                               uint8_t res);
 void a64_vir_function_body_lower(A64VirContext *context31);

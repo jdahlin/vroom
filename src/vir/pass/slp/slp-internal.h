@@ -204,6 +204,10 @@ struct LaneBuilder {
        anyway, and a loop that carries them, or a compare, would take the time to make a copy */
     uint32_t lower(uint32_t v, vir::Type type) const
     {
+        const vir::Insn &low = ed->f->insns[v];
+        if (!goes_round && low.op == vir::Op::Vextract && !low.b &&
+            vir::target_traits(ed->f).scalars_are_lanes)
+            return as(low.a, type);
         uint32_t both = insn(vir::Op::Vsplat, vir::Type::F64x2, v);
         const vir::Insn &from = ed->f->insns[v];
         if ((goes_round && !is_constant(from)) || from.op == vir::Op::Load) {

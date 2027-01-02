@@ -31,6 +31,9 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
     if ((p->flags & VirbuildPassFlagTargetX64) &&
         target_is_x64(e->compile_context))
         return true;
+    if ((p->flags & VirbuildPassFlagTargetArm64) &&
+        pp::target_is_arm64(e->compile_context->o->target))
+        return true;
     return (p->flags & VirbuildPassFlagTargetWasmSimd) &&
            virbuild_has_wasm_simd(e);
 }

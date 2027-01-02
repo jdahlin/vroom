@@ -23,13 +23,6 @@ vir::Type register_type(uint32_t bytes)
     return vir::Type::I64x2;
 }
 
-uint32_t align_at(uint32_t align, uint64_t offset)
-{
-    if (!offset)
-        return align;
-    return std::min(align, uint32_t{1} << std::countr_zero(offset));
-}
-
 /* names by lane width: 1, 2, 4, 8 bytes; "" where there is none */
 using ByWidth = std::array<const char *, 4>;
 

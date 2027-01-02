@@ -60,7 +60,11 @@ b1:
 
 ## Notes
 
-Each way may hold at most two cheap instructions, and none that could fail, such as a load from an unknown address. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early.
+Each way may hold at most two cheap instructions (four on arm64, where the negation of a float is one of them), and none that could fail, such as a load from an unknown address. On arm64, one load is allowed if its address can always be read, as in an object that the function has by reference: `std::string` loads its pointer whether it's long or not, and selects. Two loads are allowed right beside something that's already been loaded: a comparison of two keys loads the second ones along with the first. `if (p && q) x = y` becomes one select there, and the processor makes the second comparison depend on the first. If both ways only load, from the same object at two fixed offsets, as in `bit ? n->right : n->left`, one load remains, and only its offset is selected. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early. On arm64, a binary search is the exception: each step moves one end or the other, which the processor can't guess, so both ends become selects. A search by two keys that keeps a start and a count, as `std::lower_bound` does, becomes selects too. By one key it stays a branch.
+
+On arm64, a loop that adds to a sum only under a condition, as in `if (v) set |= 1 << v`, selects what it adds, or 0, and then always adds. Each round then waits for one operation of the round before, and [`vectorize`](vectorize.md) can take the sum. This also works for a difference, an `or` and a `xor` of integers.
+
+A value that each round of a loop keeps or replaces, such as a running minimum, becomes a select on arm64 when it's an integer. It stays a branch when it's a floating-point number, because each round would then wait four cycles or more for the round before, or when the branch chooses more than two such values.
 
 ## When it runs
 

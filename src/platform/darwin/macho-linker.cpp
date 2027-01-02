@@ -225,6 +225,7 @@ struct MachoContext {
     uint32_t file_type; /* MhExecute, MhDylib or MhBundle */
     uint64_t image_base;
     const char *install_name; /* a library's; null: its path */
+    uint64_t stack_size{};    /* of a program's first thread, 0: the system's */
     uint32_t library_version, compatibility_version;
     const MachoLibrary
         *bundle_loader; /* the program a bundle is for, or null */
@@ -1928,6 +1929,18 @@ static void macho_name_list_read(MachoContext *ctx, const char *path,
         names->push_back("");
 }
 
+/* -stack_size's value, in hexadecimal with or without 0x, in whole pages */
+static uint64_t macho_stack_size_parse(MachoContext *ctx, const char *text)
+{
+    char *end = nullptr;
+    const uint64_t size = strtoull(text, &end, 16);
+
+    if (end == text || *end)
+        macho_error_report(ctx, "-stack_size %s is not a hexadecimal number",
+                           text);
+    return common::align_up_power(size, MACHO_PAGE_SIZE);
+}
+
 /* the option at argv[*I] when it is about the image as another image sees it:
    its name, its versions, what it exports and what it leaves to dyld */
 static bool macho_image_option(MachoContext *ctx, int argc, char **argv, int *i,
@@ -1953,6 +1966,8 @@ static bool macho_image_option(MachoContext *ctx, int argc, char **argv, int *i,
     } else if (is("-compatibility_version") ||
                is("-dylib_compatibility_version")) {
         ctx->compatibility_version = ld::macho_version_parse(value);
+    } else if (is("-stack_size")) {
+        ctx->stack_size = macho_stack_size_parse(ctx, value);
     } else if (is("-bundle_loader")) {
         *bundle_loader = value;
     } else if (is("-headerpad")) {
@@ -2345,6 +2360,9 @@ static void macho_options_apply(MachoContext *ctx, const MachLinkOptions &from,
     if (!from.compatibility_version.empty())
         ctx->compatibility_version = ld::macho_version_parse(
             macho_text_keep(ctx, from.compatibility_version));
+    if (!from.stack_size.empty())
+        ctx->stack_size =
+            macho_stack_size_parse(ctx, macho_text_keep(ctx, from.stack_size));
     if (!from.bundle_loader.empty())
         asked->bundle_loader = macho_text_keep(ctx, from.bundle_loader);
     macho_texts_keep(ctx, from.framework_directories,
@@ -2920,7 +2938,9 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
             common::buffer_align(&cf, 4);
             auto info_off = static_cast<uint32_t>(cf.n - starts_off);
             memcpy(cf.p + seginfo_at + 4 * segidx[s], &info_off, 4);
-            auto pages = static_cast<uint16_t>((hi - lo) / MACHO_PAGE_SIZE);
+            /* (the pages that the file holds: dyld has the kernel map as many as this says from the file, and those
+               behind them are zeros) */
+            auto pages = static_cast<uint16_t>(segfilesz[s] / MACHO_PAGE_SIZE);
             uint32_t sz = 22 + 2 * pages;
             common::buffer_value_append<uint32_t>(&cf, sz);
             common::buffer_value_append<uint16_t>(
@@ -3229,7 +3249,7 @@ static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
         common::buffer_value_append<uint32_t>(&lc, 24);
         common::buffer_value_append<uint64_t>(&lc, ctx->globals[gmain].address -
                                                        ctx->image_base);
-        common::buffer_value_append<uint64_t>(&lc, 0);
+        common::buffer_value_append<uint64_t>(&lc, ctx->stack_size);
     }
     for (const MachoLibrary *library : ctx->libraries)
         macho_dylib_command_append(&lc, ld::LcLoadDylib, library->install,

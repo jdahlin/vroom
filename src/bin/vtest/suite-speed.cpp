@@ -1,7 +1,7 @@
 // The speed suite: the standard set of generated-code speed benchmarks (doc/TESTING.md, "Generated-code speed").
 // The programs are rows of PROGRAMS, in groups by the kind of work.  Their sources are in work/testsuites, fetched by
 // src/scripts/fetch-testsuites.sh; a library has its driver, the program
-// around it, in src/test/speed.  v++ compiles and links each at -O0, -O1 and -O2 (or at the one level of -O), it runs
+// around it, in src/test/speed.  v++ and vcc compile and link each at -O0, -O1 and -O2 (or at the one level of -O), it runs
 // under `perf stat`, and it is judged twice: what it prints is what clang's build prints, and the instructions it
 // retires (user mode) are at most LIMIT times those of clang's build at the same level.  The limits are a ratchet: a
 // gap that closes gets its row lowered in the same change.  Cycles are reported and not judged, since other work on
@@ -10,12 +10,20 @@
 // clang's side is REFERENCES (suite-speed-references.h), and gcc's, which is reported and not judged: `--bless`
 // measures both again and writes them, the one mode that runs either.  `--vflags=-fvir-passes=-NAME` shows what the pass NAME is worth.
 //
-// The suite is not in CI: it needs work/ and perf, and fails without them.
+// The references are of one machine for each CPU: x86-64 Linux, and arm64 macOS, whose `time -l` has the counters that
+// `perf stat` has on Linux (the kernel's part of them included).  The limits are x86-64's: on arm64 a program only has
+// to print what clang's build prints.
+//
+// The suite is not in CI: it needs work/ and the counters, and fails without them.
 #include "check.h"
 #include "collector.h"
 #include "common/digest.h"
 #include "port/tree.h"
+#if defined(__aarch64__)
+#include "suite-speed-references-arm64.h"
+#else
 #include "suite-speed-references.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <host/posix.h>
@@ -33,6 +41,30 @@ namespace
 {
 
 constexpr int LEVELS = speed_reference::LEVELS;
+
+#if defined(__aarch64__)
+constexpr bool ARM64 = true;
+constexpr const char *REFERENCES_FILE = "suite-speed-references-arm64.h";
+constexpr const char *SSE41_FLAGS = "-I../include";
+#else
+constexpr bool ARM64 = false;
+constexpr const char *REFERENCES_FILE = "suite-speed-references.h";
+constexpr const char *SSE41_FLAGS = "-msse4.1 -I../include";
+#endif
+
+#if defined(__APPLE__)
+/* (there is no gcc: its name is clang's) */
+constexpr bool HAS_GCC = false;
+constexpr const char *COUNT_COMMAND = "/usr/bin/time -l -o ../perf";
+constexpr const char *INSTRUCTIONS = "instructions retired";
+constexpr const char *CYCLES = "cycles elapsed";
+#else
+constexpr bool HAS_GCC = true;
+constexpr const char *COUNT_COMMAND =
+    "perf stat -x, -e instructions:u,cycles:u -o ../perf --";
+constexpr const char *INSTRUCTIONS = "instructions:u";
+constexpr const char *CYCLES = "cycles:u";
+#endif
 
 struct Program {
     const char *group = nullptr;
@@ -167,7 +199,7 @@ const auto PROGRAMS = std::to_array<Program>({
      .limits = {0.89, 1.11, 1.31}},
     {.group = "simd",
      .path = "streamvbyte/src",
-     .flags = "-msse4.1 -I../include",
+     .flags = SSE41_FLAGS,
      .only = "streamvbyte_encode.c streamvbyte_decode.c "
              "streamvbytedelta_encode.c streamvbytedelta_decode.c",
      .driver = "streamvbyte.c",
@@ -175,7 +207,7 @@ const auto PROGRAMS = std::to_array<Program>({
      .limits = {1.06, 1.08, 1.08}},
     {.group = "simd",
      .path = "simdcomp/src",
-     .flags = "-msse4.1 -I../include",
+     .flags = SSE41_FLAGS,
      .only = "simdbitpacking.c simdintegratedbitpacking.c simdcomputil.c "
              "simdpackedselect.c",
      .driver = "simdcomp.c",
@@ -259,7 +291,7 @@ struct SpeedContext {
     char *sources = nullptr;       /* work/testsuites */
     const char *drivers = nullptr; /* src/test/speed */
     char *scratch = nullptr;       /* a directory per case below it */
-    char *compiler = nullptr;      /* v++ */
+    char *tools = nullptr;         /* the directory of v++ and vcc */
     const char *vflags = "";
 };
 
@@ -335,7 +367,7 @@ bool program_sources(const Program &program, char **directory,
     return program.driver || !names->empty();
 }
 
-/* the counter EVENT of a `perf stat -x,` file */
+/* the counter EVENT of a `perf stat -x,` or `time -l` file */
 double perf_counter(const char *text, const char *event)
 {
     const char *at = strstr(text, event);
@@ -398,10 +430,9 @@ char *program_measure(const Program &program, const Compiler &with, int level,
     const char *input = "/dev/null";
     if (program.input)
         input = program.input;
-    command = text_format(
-        "cd '%s/run' && perf stat -x, -e instructions:u,cycles:u -o ../perf "
-        "-- ../program %s < '%s' > ../out 2> ../err",
-        work, program.arguments, input);
+    command =
+        text_format("cd '%s/run' && %s ../program %s < '%s' > ../out 2> ../err",
+                    work, COUNT_COMMAND, program.arguments, input);
     if (system(command))
         return text_format("exits with a failure status: %s/err", work);
     command = text_format("cd '%s' && cat out err > output && rm -r run", work);
@@ -417,17 +448,17 @@ char *program_measure(const Program &program, const Compiler &with, int level,
     common::digest_md5(output, length, digest);
     for (size_t i = 0; i < digest.size(); i++)
         snprintf(&result->output[2 * i], 3, "%02x", digest[i]);
-    result->instructions = perf_counter(counters, "instructions:u");
-    result->cycles = perf_counter(counters, "cycles:u");
+    result->instructions = perf_counter(counters, INSTRUCTIONS);
+    result->cycles = perf_counter(counters, CYCLES);
     if (result->instructions <= 0 || result->cycles <= 0)
-        return text_format("perf counted nothing: %s/perf", work);
+        return text_format("nothing was counted: %s/perf", work);
     return nullptr;
 }
 
 const speed_reference::Reference *reference_find(const char *name)
 {
     for (const speed_reference::Reference &r : speed_reference::REFERENCES)
-        if (!strcmp(r.name, name))
+        if (r.name && !strcmp(r.name, name))
             return &r;
     return nullptr;
 }
@@ -450,10 +481,11 @@ char *judge_speed(void *, const Instance &instance)
         reference_find(program_name(program));
     if (!reference)
         return text_format("%s has no reference: --bless", instance.test);
-    char *compiler = text_format("%s %s", speed.compiler, speed.vflags);
     Measurement ours;
-    const Compiler own = {.c = compiler,
-                          .cxx = text_format("%s -stdlib=libc++", compiler)};
+    const Compiler own = {
+        .c = text_format("'%s/vcc' %s", speed.tools, speed.vflags),
+        .cxx = text_format("'%s/v++' -stdlib=libc++ %s", speed.tools,
+                           speed.vflags)};
     if (char *why = program_measure(program, own, level, instance.index, &ours))
         return why;
     if (strcmp(ours.output.data(), reference->output))
@@ -467,13 +499,16 @@ char *judge_speed(void *, const Instance &instance)
     FILE *f = fopen(ratio_path(number, level), "w");
     if (!f)
         return text_format("cannot write %s", ratio_path(number, level));
+    double gcc_instructions = 0, gcc_cycles = 0;
+    if (gcc.cycles[column] > 0) {
+        gcc_instructions = ours.instructions / gcc.instructions[column];
+        gcc_cycles = ours.cycles / gcc.cycles[column];
+    }
     fprintf(f, "%f %f %f %f\n", instructions,
-            ours.cycles / clang.cycles[column],
-            ours.instructions / gcc.instructions[column],
-            ours.cycles / gcc.cycles[column]);
+            ours.cycles / clang.cycles[column], gcc_instructions, gcc_cycles);
     fclose(f);
     double limit = program.limits[column];
-    if (instructions > limit)
+    if (!ARM64 && instructions > limit)
         return text_format("%.3f times clang's instructions, over its limit "
                            "%.2f",
                            instructions, limit);
@@ -489,13 +524,17 @@ using Row = std::array<Ratios, LEVELS>;
 struct Mean {
     Row sum = {};
     std::array<int, LEVELS> count = {};
+    std::array<bool, RATIOS> absent = {}; /* no reference of that compiler */
     void add(const Row &row)
     {
         for (size_t i = 0; i < row.size(); i++) {
             if (row[i][0] <= 0)
                 continue;
             for (size_t k = 0; k < RATIOS; k++)
-                sum[i][k] += log(row[i][k]);
+                if (row[i][k] > 0)
+                    sum[i][k] += log(row[i][k]);
+                else
+                    absent[k] = true;
             count[i]++;
         }
     }
@@ -504,7 +543,8 @@ struct Mean {
         Row result = {};
         for (size_t i = 0; i < result.size(); i++)
             for (size_t k = 0; count[i] && k < RATIOS; k++)
-                result[i][k] = exp(sum[i][k] / count[i]);
+                if (!absent[k])
+                    result[i][k] = exp(sum[i][k] / count[i]);
         return result;
     }
 };
@@ -597,13 +637,15 @@ char *side_measure(size_t program, const Compiler &with, char *output)
 int references_write(const Host &h)
 {
     char *path =
-        text_format("%s/src/bin/vtest/suite-speed-references.h", h.source_root);
+        text_format("%s/src/bin/vtest/%s", h.source_root, REFERENCES_FILE);
     char *text = text_dup("");
     for (size_t i = 0; i < PROGRAMS.size(); i++) {
         const char *name = program_name(PROGRAMS[i]);
         Measurement printed;
         const char *clang = side_measure(i, CLANG, printed.output.data());
-        const char *gcc = side_measure(i, GCC, printed.output.data());
+        const char *gcc = "{}";
+        if (HAS_GCC)
+            gcc = side_measure(i, GCC, printed.output.data());
         if (!clang || !gcc)
             return 1;
         fprintf(stderr, "%s\n", name);
@@ -669,12 +711,12 @@ int run_speed(const Host &h, const Options &o)
     if (o.bless)
         return references_write(h);
 
-    /* (the v++ beside this vtest) */
+    /* (the v++ and vcc beside this vtest) */
     char *tools = own_executable();
     if (!tools)
         return 1;
     *strrchr(tools, '/') = 0;
-    speed.compiler = text_format("'%s/v++'", tools);
+    speed.tools = tools;
     for (const char *flag : o.vflags)
         speed.vflags = text_format("%s '%s'", speed.vflags, flag);
     for (size_t i = 0; i < PROGRAMS.size(); i++)

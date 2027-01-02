@@ -22,6 +22,7 @@
 #   $b       the bits of an element; $c one less; $h half; $B its bytes
 #   $ld $lq $lv   the last lane of $D, $Q and $V
 #   $splat   the vector with `value` in every lane
+#   $same    `lane` once for each lane, a shuffle's order
 #
 # and before t, e, V, D, Q or l: w an element twice as wide, n half as wide, 4 a quarter, u s f that kind, b a
 # bfloat16_t.  `TYPES<OTHERS/SHAPES` pairs the types with others, which are $o ($oV ...).
@@ -103,8 +104,9 @@ __VCC_MEMORY(16) __VCC_MEMORY(24) __VCC_MEMORY(32) __VCC_MEMORY(48) __VCC_MEMORY
 @end
 
 @target -
-s8-s32,u8-u32/dq s64,u64/dq1: $V vadd$q_$t($V a, $V b) = add r, a, b
-f32,f64/dq f16!/dq1: $V vadd$q_$t($V a, $V b) = fadd r, a, b
+s8-s64,u8-u64/dq s64,u64/1: $V vadd$q_$t($V a, $V b) = (($V)(($uV)a + ($uV)b))
+f32,f64/dq: $V vadd$q_$t($V a, $V b) = (a + b)
+f16!/dq1: $V vadd$q_$t($V a, $V b) = fadd r, a, b
 s8-s32,u8-u32/-: $wQ vaddl_$t($D a, $D b) = $iaddl r, a, b
 s8-s32,u8-u32/-: $wQ vaddl_high_$t($Q a, $Q b) = $iaddl2 r, a, b
 s8-s32,u8-u32/-: $wQ vaddw_$t($wQ a, $D b) = $iaddw r, a, b
@@ -118,13 +120,15 @@ s16-s64,u16-u64/-: $nD vaddhn_$t($Q a, $Q b) = addhn r, a, b
 s16-s64,u16-u64/-: $nQ vaddhn_high_$t($nD r, $Q a, $Q b) = addhn2 r=r, a, b
 s16-s64,u16-u64/-: $nD vraddhn_$t($Q a, $Q b) = raddhn r, a, b
 s16-s64,u16-u64/-: $nQ vraddhn_high_$t($nD r, $Q a, $Q b) = raddhn2 r=r, a, b
-s8-s32,u8-u32/dq: $V vmul$q_$t($V a, $V b) = mul r, a, b
-f32,f64/dq f16!/dq1: $V vmul$q_$t($V a, $V b) = fmul r, a, b
+s8-s32,u8-u32/dq: $V vmul$q_$t($V a, $V b) = (($V)(($uV)a * ($uV)b))
+f32,f64/dq: $V vmul$q_$t($V a, $V b) = (a * b)
+f16!/dq1: $V vmul$q_$t($V a, $V b) = fmul r, a, b
 p8/dq: $V vmul$q_$t($V a, $V b) = pmul r, a, b
 f32,f64,f16!/dq1: $V vmulx$q_$t($V a, $V b) = fmulx r, a, b
 f32,f64,f16!/dq1: $V vmulx$q_lane_$t($V a, $D v, [0:$ld] lane) = fmulx r, a, v.$l[lane]
 f32,f64,f16!/dq1: $V vmulx$q_laneq_$t($V a, $Q v, [0:$lq] lane) = fmulx r, a, v.$l[lane]
-f32,f64/dq f16!/dq1: $V vdiv$q_$t($V a, $V b) = fdiv r, a, b
+f32,f64/dq: $V vdiv$q_$t($V a, $V b) = (a / b)
+f16!/dq1: $V vdiv$q_$t($V a, $V b) = fdiv r, a, b
 s8-s32,u8-u32/dq: $V vmla$q_$t($V a, $V b, $V c) = mla r=a, b, c
 s8-s32,u8-u32/-: $wQ vmlal_$t($wQ a, $D b, $D c) = $imlal r=a, b, c
 s8-s32,u8-u32/-: $wQ vmlal_high_$t($wQ a, $Q b, $Q c) = $imlal2 r=a, b, c
@@ -154,8 +158,9 @@ p8/-: $wQ vmull_high_$t($Q a, $Q b) = pmull2 r, a, b
 s16,s32/-: $wQ vqdmull_$t($D a, $D b) = sqdmull r, a, b
 s16,s32/1: $wV vqdmull$q_$t($V a, $V b) = sqdmull r, a, b
 s16,s32/-: $wQ vqdmull_high_$t($Q a, $Q b) = sqdmull2 r, a, b
-s8-s32,u8-u32/dq s64,u64/dq1: $V vsub$q_$t($V a, $V b) = sub r, a, b
-f32,f64/dq f16!/dq1: $V vsub$q_$t($V a, $V b) = fsub r, a, b
+s8-s64,u8-u64/dq s64,u64/1: $V vsub$q_$t($V a, $V b) = (($V)(($uV)a - ($uV)b))
+f32,f64/dq: $V vsub$q_$t($V a, $V b) = (a - b)
+f16!/dq1: $V vsub$q_$t($V a, $V b) = fsub r, a, b
 s8-s32,u8-u32/-: $wQ vsubl_$t($D a, $D b) = $isubl r, a, b
 s8-s32,u8-u32/-: $wQ vsubl_high_$t($Q a, $Q b) = $isubl2 r, a, b
 s8-s32,u8-u32/-: $wQ vsubw_$t($wQ a, $D b) = $isubw r, a, b
@@ -166,17 +171,23 @@ s16-s64,u16-u64/-: $nD vsubhn_$t($Q a, $Q b) = subhn r, a, b
 s16-s64,u16-u64/-: $nQ vsubhn_high_$t($nD r, $Q a, $Q b) = subhn2 r=r, a, b
 s16-s64,u16-u64/-: $nD vrsubhn_$t($Q a, $Q b) = rsubhn r, a, b
 s16-s64,u16-u64/-: $nQ vrsubhn_high_$t($nD r, $Q a, $Q b) = rsubhn2 r=r, a, b
-s8-s32,p8,p64/dq s64/dq1: $uV vceq$q_$t($V a, $V b) = cmeq r, a, b
-u8-u32/dq u64/dq1: $V vceq$q_$t($V a, $V b) = cmeq r, a, b
-f32,f64,f16!/dq1: $uV vceq$q_$t($V a, $V b) = fcmeq r, a, b
+s8-s64,p8,p64/dq: $uV vceq$q_$t($V a, $V b) = (($uV)(a == b))
+s64/1: $uV vceq$q_$t($V a, $V b) = cmeq r, a, b
+u8-u64/dq: $V vceq$q_$t($V a, $V b) = (($V)(a == b))
+u64/1: $V vceq$q_$t($V a, $V b) = cmeq r, a, b
+f32,f64/dq: $uV vceq$q_$t($V a, $V b) = (($uV)(a == b))
+f32,f64/1 f16!/dq1: $uV vceq$q_$t($V a, $V b) = fcmeq r, a, b
 s8-s32,p8,p64/dq s64/dq1: $uV vceqz$q_$t($V a) = cmeq r, a, #0
 u8-u32/dq u64/dq1: $V vceqz$q_$t($V a) = cmeq r, a, #0
 f32,f64,f16!/dq1: $uV vceqz$q_$t($V a) = fcmeq r, a, #0
 s8-s32/dq s64/dq1: $uV vcgez$q_$t($V a) = cmge r, a, #0
 f32,f64,f16!/dq1: $uV vcgez$q_$t($V a) = fcmge r, a, #0
-s8-s32/dq s64/dq1: $uV vcgt$q_$t($V a, $V b) = cmgt r, a, b
-u8-u32/dq u64/dq1: $V vcgt$q_$t($V a, $V b) = cmhi r, a, b
-f32,f64,f16!/dq1: $uV vcgt$q_$t($V a, $V b) = fcmgt r, a, b
+s8-s64/dq: $uV vcgt$q_$t($V a, $V b) = (($uV)(a > b))
+s64/1: $uV vcgt$q_$t($V a, $V b) = cmgt r, a, b
+u8-u64/dq: $V vcgt$q_$t($V a, $V b) = (($V)(a > b))
+u64/1: $V vcgt$q_$t($V a, $V b) = cmhi r, a, b
+f32,f64/dq: $uV vcgt$q_$t($V a, $V b) = (($uV)(a > b))
+f32,f64/1 f16!/dq1: $uV vcgt$q_$t($V a, $V b) = fcmgt r, a, b
 s8-s32/dq s64/dq1: $uV vcgtz$q_$t($V a) = cmgt r, a, #0
 f32,f64,f16!/dq1: $uV vcgtz$q_$t($V a) = fcmgt r, a, #0
 s8-s32/dq s64/dq1: $uV vcltz$q_$t($V a) = cmlt r, a, #0
@@ -206,8 +217,9 @@ s8-s32/dq s64/dq1: $V vrshl$q_$t($V a, $V b) = srshl r, a, b
 u8-u32/dq u64/dq1: $V vrshl$q_$t($V a, $sV b) = urshl r, a, b
 s8-s64/dq1: $V vqrshl$q_$t($V a, $V b) = sqrshl r, a, b
 u8-u64/dq1: $V vqrshl$q_$t($V a, $sV b) = uqrshl r, a, b
-s8-s32,u8-u32/dq s64,u64/dq1: $V vshr$q_n_$t($V a, [1:$b] n) = $ishr r, a, #n
-s8-s32,u8-u32/dq s64,u64/dq1: $V vshl$q_n_$t($V a, [0:$c] n) = shl r, a, #n
+s8-s64/dq s64/1: $V vshr$q_n_$t($V a, [1:$b] n) = (a >> (n == $b ? $c : n))
+u8-u64/dq u64/1: $V vshr$q_n_$t($V a, [1:$b] n) = (n == $b ? a ^ a : ($V)(a >> (n & $c)))
+s8-s64,u8-u64/dq s64,u64/1: $V vshl$q_n_$t($V a, [0:$c] n) = (($V)(($uV)a << n))
 s8-s32,u8-u32/dq s64,u64/dq1: $V vrshr$q_n_$t($V a, [1:$b] n) = $irshr r, a, #n
 s8-s32,u8-u32/dq s64,u64/dq1: $V vsra$q_n_$t($V a, $V b, [1:$b] n) = $isra r=a, b, #n
 s8-s32,u8-u32/dq s64,u64/dq1: $V vrsra$q_n_$t($V a, $V b, [1:$b] n) = $irsra r=a, b, #n
@@ -321,8 +333,9 @@ s16,s32/-: $wQ vqdmlsl_high_n_$t($wQ a, $Q b, $e c) = sqdmlsl2 r=a, b, c.$l[0]
 s8-s32/dq s64/dq1: $V vabs$q_$t($V a) = abs r, a
 f32,f64/dq f16!/dq1: $V vabs$q_$t($V a) = fabs r, a
 s8-s64/dq1: $V vqabs$q_$t($V a) = sqabs r, a
-s8-s32/dq s64/dq1: $V vneg$q_$t($V a) = neg r, a
-f32,f64/dq f16!/dq1: $V vneg$q_$t($V a) = fneg r, a
+s8-s64/dq s64/1: $V vneg$q_$t($V a) = (($V)-($uV)a)
+f32,f64/dq: $V vneg$q_$t($V a) = (-a)
+f16!/dq1: $V vneg$q_$t($V a) = fneg r, a
 s8-s64/dq1: $V vqneg$q_$t($V a) = sqneg r, a
 s8-s32/dq: $V vcls$q_$t($V a) = cls r, a
 u8-u32/dq: $sV vcls$q_$t($V a) = cls r, a
@@ -336,9 +349,14 @@ u32/dq: $V vrsqrte$q_$t($V a) = ursqrte r, a
 f32,f64,f16!/dq1: $V vrsqrte$q_$t($V a) = frsqrte r, a
 f32,f64,f16!/dq1: $V vrsqrts$q_$t($V a, $V b) = frsqrts r, a, b
 s8,u8,p8/dq: $V vrbit$q_$t($V a) = rbit r, a
-s8,u8,p8/dq1: $V vdup$q_lane_$t($D vec, [0:$c] lane) = dup r, vec.$l[lane]
-s16-s64,u16-u64,f32,p16,f64,f16,bf16/dq1 p64/dq: $V vdup$q_lane_$t($D vec, [0:$ld] lane) = dup r, vec.$l[lane]
-s8-s64,u8-u64,f32,p8,p16,f64,f16,bf16/dq1 p64/dq: $V vdup$q_laneq_$t($Q vec, [0:$lq] lane) = dup r, vec.$l[lane]
+s8,u8,p8/dq: $V vdup$q_lane_$t($D vec, [0:$c] lane) = (__builtin_shufflevector(vec, vec, $same))
+s8,u8,p8/1: $V vdup$q_lane_$t($D vec, [0:$c] lane) = (vec[lane])
+s16-s64,u16-u64,f32,p16,f64,p64/dq: $V vdup$q_lane_$t($D vec, [0:$ld] lane) = (__builtin_shufflevector(vec, vec, $same))
+s16-s64,u16-u64,f32,p16,f64/1: $V vdup$q_lane_$t($D vec, [0:$ld] lane) = (vec[lane])
+f16,bf16/dq1: $V vdup$q_lane_$t($D vec, [0:$ld] lane) = dup r, vec.$l[lane]
+s8-s64,u8-u64,f32,p8-p64,f64/dq: $V vdup$q_laneq_$t($Q vec, [0:$lq] lane) = (__builtin_shufflevector(vec, vec, $same))
+s8-s64,u8-u64,f32,p8,p16,f64/1: $V vdup$q_laneq_$t($Q vec, [0:$lq] lane) = (vec[lane])
+f16,bf16/dq1: $V vdup$q_laneq_$t($Q vec, [0:$lq] lane) = dup r, vec.$l[lane]
 s8-s32,u8-u32/dq s64,u64/q: $V vpadd$q_$t($V a, $V b) = addp r, a, b
 f32,f16!/dq f64/q: $V vpadd$q_$t($V a, $V b) = faddp r, a, b
 s8,s16,u8,u16/dq s32,u32/q: $wV vpaddl$q_$t($V a) = $iaddlp r, a
@@ -385,30 +403,39 @@ f64/-: $D vfms_n_$t($D a, $D b, $e n) = fmsub r, b, n, a
 f16!/dq: $V vmul$q_n_$t($V a, $e n) = fmul r, a, n.$l[0]
 f16!/dq: $V vmulx$q_n_$t($V a, $e n) = fmulx r, a, n.$l[0]
 # comparisons whose operands are the other way round
-s8-s32/dq s64/dq1: $uV vcge$q_$t($V a, $V b) = cmge r, a, b
-u8-u32/dq u64/dq1: $V vcge$q_$t($V a, $V b) = cmhs r, a, b
-f32,f64,f16!/dq1: $uV vcge$q_$t($V a, $V b) = fcmge r, a, b
-s8-s32/dq s64/dq1: $uV vcle$q_$t($V a, $V b) = cmge r, b, a
-u8-u32/dq u64/dq1: $V vcle$q_$t($V a, $V b) = cmhs r, b, a
-f32,f64,f16!/dq1: $uV vcle$q_$t($V a, $V b) = fcmge r, b, a
+s8-s64/dq: $uV vcge$q_$t($V a, $V b) = (($uV)(a >= b))
+s64/1: $uV vcge$q_$t($V a, $V b) = cmge r, a, b
+u8-u64/dq: $V vcge$q_$t($V a, $V b) = (($V)(a >= b))
+u64/1: $V vcge$q_$t($V a, $V b) = cmhs r, a, b
+f32,f64/dq: $uV vcge$q_$t($V a, $V b) = (($uV)(a >= b))
+f32,f64/1 f16!/dq1: $uV vcge$q_$t($V a, $V b) = fcmge r, a, b
+s8-s64/dq: $uV vcle$q_$t($V a, $V b) = (($uV)(a <= b))
+s64/1: $uV vcle$q_$t($V a, $V b) = cmge r, b, a
+u8-u64/dq: $V vcle$q_$t($V a, $V b) = (($V)(a <= b))
+u64/1: $V vcle$q_$t($V a, $V b) = cmhs r, b, a
+f32,f64/dq: $uV vcle$q_$t($V a, $V b) = (($uV)(a <= b))
+f32,f64/1 f16!/dq1: $uV vcle$q_$t($V a, $V b) = fcmge r, b, a
 s8-s32/dq s64/dq1: $uV vclez$q_$t($V a) = cmle r, a, #0
 f32,f64,f16!/dq1: $uV vclez$q_$t($V a) = fcmle r, a, #0
-s8-s32/dq s64/dq1: $uV vclt$q_$t($V a, $V b) = cmgt r, b, a
-u8-u32/dq u64/dq1: $V vclt$q_$t($V a, $V b) = cmhi r, b, a
-f32,f64,f16!/dq1: $uV vclt$q_$t($V a, $V b) = fcmgt r, b, a
+s8-s64/dq: $uV vclt$q_$t($V a, $V b) = (($uV)(a < b))
+s64/1: $uV vclt$q_$t($V a, $V b) = cmgt r, b, a
+u8-u64/dq: $V vclt$q_$t($V a, $V b) = (($V)(a < b))
+u64/1: $V vclt$q_$t($V a, $V b) = cmhi r, b, a
+f32,f64/dq: $uV vclt$q_$t($V a, $V b) = (($uV)(a < b))
+f32,f64/1 f16!/dq1: $uV vclt$q_$t($V a, $V b) = fcmgt r, b, a
 f32,f64,f16!/dq1: $uV vcale$q_$t($V a, $V b) = facge r, b, a
 f32,f64,f16!/dq1: $uV vcalt$q_$t($V a, $V b) = facgt r, b, a
 
 # bits
-s8-s64,u8-u64/dq: $V vand$q_$t($V a, $V b) = and r.$y, a.$y, b.$y
-s8-s64,u8-u64/dq: $V vorr$q_$t($V a, $V b) = orr r.$y, a.$y, b.$y
-s8-s64,u8-u64/dq: $V veor$q_$t($V a, $V b) = eor r.$y, a.$y, b.$y
-s8-s64,u8-u64/dq: $V vbic$q_$t($V a, $V b) = bic r.$y, a.$y, b.$y
-s8-s64,u8-u64/dq: $V vorn$q_$t($V a, $V b) = orn r.$y, a.$y, b.$y
-s8-s32,u8-u32,p8/dq: $V vmvn$q_$t($V a) = mvn r.$y, a.$y
+s8-s64,u8-u64/dq: $V vand$q_$t($V a, $V b) = (a & b)
+s8-s64,u8-u64/dq: $V vorr$q_$t($V a, $V b) = (a | b)
+s8-s64,u8-u64/dq: $V veor$q_$t($V a, $V b) = (a ^ b)
+s8-s64,u8-u64/dq: $V vbic$q_$t($V a, $V b) = (a & ~b)
+s8-s64,u8-u64/dq: $V vorn$q_$t($V a, $V b) = (a | ~b)
+s8-s32,u8-u32,p8/dq: $V vmvn$q_$t($V a) = (~a)
 s8-s64,p8-p64,f16-f64/dq: $V vbsl$q_$t($uV a, $V b, $V c) = bsl r.$y=a, b.$y, c.$y
 u8-u64/dq: $V vbsl$q_$t($V a, $V b, $V c) = bsl r.$y=a, b.$y, c.$y
-p8-p64/dq: $V vadd$q_$t($V a, $V b) = eor r.$y, a.$y, b.$y
+p8-p64/dq: $V vadd$q_$t($V a, $V b) = (a ^ b)
 p128/-: poly128_t vaddq_$t(poly128_t a, poly128_t b) = (a ^ b)
 
 # conversions between integers and floating point of the same size
@@ -486,15 +513,11 @@ s8-s64,u8-u64,p8-p64,f16-f64,bf16/-: $D vcreate_$t(uint64_t a) = fmov r.d, a.x
 s8-s64,u8-u64,p8-p64,f16-f64,bf16/-: $D vget_low_$t($Q a) = (__builtin_shufflevector((uint64x2_t)a, (uint64x2_t)a, 0))
 s8-s64,u8-u64,p8-p64,f16-f64,bf16/-: $D vget_high_$t($Q a) = (__builtin_shufflevector((uint64x2_t)a, (uint64x2_t)a, 1))
 f32/-: $e vaddvq_$t($Q a) = (vpadds_$t(vget_low_$t(vpaddq_$t(a, a))))
-s8-s64,u8-u64,p8-p64,f16-f64,bf16/-: $Q vcombine_$t($D low, $D high) = ins r.d[1]=low, high.d[0]
-u8-u32,p8,p16/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = umov r.w, v.$l[lane]
-s8,s16/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = smov r.w, v.$l[lane]
-s32/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = umov r.w, v.$l[lane]
-s64,u64,p64/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = umov r.x, v.$l[lane]
-f16-f64,bf16/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = dup r, v.$l[lane]
-s8-s32,u8-u32,p8,p16/dq: $V vset$q_lane_$t($e a, $V v, [0:$lv] lane) = ins r.$l[lane]=v, a.w
-s64,u64,p64/dq: $V vset$q_lane_$t($e a, $V v, [0:$lv] lane) = ins r.$l[lane]=v, a.x
-f16-f64,bf16/dq: $V vset$q_lane_$t($e a, $V v, [0:$lv] lane) = ins r.$l[lane]=v, a.$l[0]
+s8-s64,u8-u64,p8-p64,f16-f64,bf16/-: $Q vcombine_$t($D low, $D high) = (__builtin_shufflevector((uint64x1_t)low, (uint64x1_t)high, 0, 1))
+s8-s64,u8-u64,p8-p64,f32,f64/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = (v[lane])
+f16,bf16/dq: $e vget$q_lane_$t($V v, [0:$lv] lane) = dup r, v.$l[lane]
+s8-s64,u8-u64,p8-p64,f32,f64/dq: $V vset$q_lane_$t($e a, $V v, [0:$lv] lane) = ({ $V __r = v; __r[lane] = a; __r; })
+f16,bf16/dq: $V vset$q_lane_$t($e a, $V v, [0:$lv] lane) = ins r.$l[lane]=v, a.$l[0]
 s8-s64,u8-u64,p8-p64,f32,f64,bf16/dq: $V vcopy$q_lane_$t($V a, [0:$lv] lane1, $D b, [0:$ld] lane2) = ins r.$l[lane1]=a, b.$l[lane2]
 s8-s64,u8-u64,p8-p64,f32,f64,bf16/dq: $V vcopy$q_laneq_$t($V a, [0:$lv] lane1, $Q b, [0:$lq] lane2) = ins r.$l[lane1]=a, b.$l[lane2]
 s8-s64,u8-u64,p8-p64,f16-f64/dq: $V vext$q_$t($V a, $V b, [0:$lv] n) = ext r.$y, a.$y, b.$y, #n*$B

@@ -54,13 +54,27 @@ inline uint32_t pinnable_operands(const vir::Insn &in)
     }
 }
 
+/* arm64's and, orr and eor take u: a run of ones, rotated, repeated in each 2, 4, ... 64 bits */
+inline bool is_repeated_run(uint64_t u, bool is_word)
+{
+    if (is_word)
+        u = (u & UINT32_MAX) | u << 32;
+    int period = 64;
+    while (period > 2 && u == std::rotl(u, period / 2))
+        period /= 2;
+    /* (each run has two ends) */
+    return std::popcount(u ^ std::rotl(u, 1)) == 2 * (64 / period);
+}
+
 /* constant c, read by user, is worth a register: a symbol's address, a float but +0, a number that
    is no immediate of user (x86-64: a 32-bit one,
    and 2^31 where it is added or subtracted.  arm64: compares, additions and subtractions
-   take 12 bits, or 12 shifted by 12; a multiplier is made by movz, so one of more than 16 bits
-   costs two; the bitwise ones' immediates are repeated runs of ones, not looked at here) */
+   take 12 bits, or 12 shifted by 12, the bitwise ones repeated runs of ones; a multiplier and
+   what is stored are made in a register each time.  Of these, one that a single movz makes, what is
+   stored and the bitwise ones only with `small`: the passes in front look for such a constant as
+   an operand) */
 inline bool constant_is_pinned(const vir::Function *f, const vir::Insn &user,
-                               const vir::Insn &c)
+                               const vir::Insn &c, bool small = false)
 {
     if (c.op == vir::Op::Iconst) {
         const bool is_wide = vir::target_traits(f).wide_immediates;
@@ -85,7 +99,13 @@ inline bool constant_is_pinned(const vir::Function *f, const vir::Insn &user,
         if (is_wide)
             return u != static_cast<uint64_t>(static_cast<int32_t>(u));
         if (user.op == vir::Op::Mul)
-            return u & ~0xffffull && !std::has_single_bit(u);
+            return (small || u & ~0xffffull) && !std::has_single_bit(u) &&
+                   a > 1;
+        if (small && user.op == vir::Op::Store)
+            return u != 0;
+        if (small && (user.op == vir::Op::And || user.op == vir::Op::Or ||
+                      user.op == vir::Op::Xor))
+            return a > 1 && !vir::is_repeated_run(u, c.type == vir::Type::I32);
         return (user.op == vir::Op::Icmp || user.op == vir::Op::Add ||
                 user.op == vir::Op::Sub) &&
                (a & ~0xfffull) && (a & ~0xfff000ull);

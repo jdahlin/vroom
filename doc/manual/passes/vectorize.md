@@ -72,18 +72,18 @@ b5:
   br b6(v6, 0, 0)
 b6(v14:i64, v15:i32, v16:i64):
   v17:ptr = ptradd v1, v16
-  v18:i32x4 = load.4 v17 align 4
+  v18:i32x4 = load.4 v17 align 4 tag 3
   v19:ptr = ptradd v0, v16
-  v20:i32x4 = load.4 v19 align 4
+  v20:i32x4 = load.4 v19 align 4 tag 3
   v21:i32x4 = add v20, v18
-  store.4 v19, v21 align 4
+  store.4 v19, v21 align 4 tag 3
   v22:i64 = add v16, 16
   v23:ptr = ptradd v1, v22
-  v24:i32x4 = load.4 v23 align 4
+  v24:i32x4 = load.4 v23 align 4 tag 3
   v25:ptr = ptradd v0, v22
-  v26:i32x4 = load.4 v25 align 4
+  v26:i32x4 = load.4 v25 align 4 tag 3
   v27:i32x4 = add v26, v24
-  store.4 v25, v27 align 4
+  store.4 v25, v27 align 4 tag 3
   v28:i64 = add v16, 32
   v29:i32 = icmp.ne v28, v7
   brif v29, b7, b8

@@ -398,7 +398,8 @@ one with tag 0 may.  `vir::may_alias(a, b)` is that rule, and a pass that
 reorders, moves or drops an access consults it only (R5).  A tag has no further
 meaning: its number says nothing about the type, and a pass that makes a new
 access (a merged load, a copy) gives it tag 0 unless every access it replaces
-has the same tag.  A volatile access or one of a vector has tag 0 (M2).  Without
+has the same tag.  The tag of a vector's access is that of every lane: `vectorize` keeps the one
+of the accesses it joins.  A volatile access has tag 0 (M2).  Without
 `-fstrict-aliasing` every tag is 0.  `hoist-loop-loads` is the first pass to use
 tags: a store of another nonzero tag does not stop a load from moving out of a loop.
 
@@ -423,7 +424,7 @@ other than to equal values, must clear its UB flags (R2).
 | 0 | `nop` | void | - | - | - | P | Nothing; only at index 0 and transiently inside passes |
 | 1-5 | constants | | | | | P | Section 5 |
 | 6 | `bparam` | any but void, multi | - | - | - | P | Block parameter; value supplied by each `br` to the block |
-| 7 | `param` | i64 f32 f64 ptr | # group | # piece | - | P | Incoming argument piece, or for a memory group the address of its bytes (section 9); only in block 0 |
+| 7 | `param` | i64 f32 f64 ptr | # group | # piece | # readable | P | Incoming argument piece, or for a memory group the address of its bytes (section 9); only in block 0.  `c`, written `readable N` behind the flags, is how many bytes from a pointer on can be read anywhere in the function, whether the program reads them or not: what a C++ reference or `this` leads to (clang's `dereferenceable`); 0: nothing is known |
 | 8 | `proj` | per producer | v producer (`multi`) | # index | - | P | Result number `b` of a call or asm |
 | 9 | `fma` | f32 f64 | v:T | v:T | v:T | P/F | `a * b + c` rounded once (IEEE fusedMultiplyAdd). Flags: `negp` the product is negated, `negc` the addend is negated, both exact; `contracted` made of a product and a sum of the source, so a pass may take it apart again (`fused-chains`) |
 | 10 | `add` | i32 i64 | v:T | v:T | - | P,U* | Sum modulo 2^n |
@@ -506,7 +507,7 @@ other than to equal values, must clear its UB flags (R2).
 
 A shift's count (`b`) may be `i32` or `i64` whatever `T` is: only its low 5 or 6
 bits are read. The builder's rewrites keep it `T`; the `shift-counts` pass, behind
-them, drops a conversion in front of a count.
+them, drops a conversion in front of a count, and a mask that keeps those bits.
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is
@@ -581,6 +582,17 @@ one that takes a lane.  A vector operand or result is any vector type, the same
 three operands: its flags are its row in the same header's `effect_operators`.
 An operand the instruction does not have is any value.
 
+7.5.1f `neon` is an arm64 instruction on vector registers that computes from its
+operands alone: bits 0-30 of `c` are its word with 0 for every register (bit 31
+of the words used is 0), and bit 31 says that it has one operand, `a`.  The
+registers are put in bits 0-4 (the result), 5-9 (`a`) and 16-20 (`b`).  One on
+8 bytes clears the upper half of its result.  An operand or a result may be an
+`f32` or an `f64`: nothing is said of the register's bits above it.  One that
+changes its destination has what it starts as in `a`, of the result's type:
+`neon into` has its other operand in `b` (`sadalp`, `sqshrn2`), and `neoninto`
+its two in `b` and `c` (`bsl`, `mla`, `smlal`), with bits 10-15 and 21-30 of the
+word as its flags, lowest first (`form N` in the text).
+
 7.5.1b `bitcast` of a vector type takes any vector type: the same 128 bits.
 
 7.5.2 These operations take a vector type as their result type, lane by lane:
@@ -613,12 +625,12 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 87 | `vinsert` | V | V | lane type | lane immediate | P | Replace lane `c` of `a` with `b` |
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
-| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64, WebAssembly with simd128: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered on x86-64; the `lane-moves` pass makes no other |
+| 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64, arm64, WebAssembly with simd128: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered on x86-64, where the `lane-moves` pass makes no other; arm64 and WebAssembly lower any |
 | 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  `promote` makes it |
 | 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
-| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
-| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise |
-| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64, WebAssembly with simd128: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data; the `vector-constants` pass makes it |
+| 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | Every target but WebAssembly without simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it.  Flag: `number`, C's `fmin` (arm64): a NaN gives way to the other value, and -0.0 is less than 0.0; the `math-calls` pass makes it |
+| 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise; with `number`, C's `fmax` |
+| 110 | `vconst` | V, `i64x4`, `i64x8` | list | - | - | P | x86-64, arm64, WebAssembly with simd128: a constant vector, `vconst w0, w1, ...`: its 32-bit words, low first, 4, 8 or 16 of them in `extra` from `a`.  Loaded from read-only data (arm64: made in the register); the `vector-constants` pass makes it |
 | 127 | `addc` | i32 i64 | v:T | v:T | v:i32 | P | x86-64: `a + b + c`, `c` 0 or 1, the carry of the word before.  `carry-chains` makes it, and the two below |
 | 128 | `subb` | i32 i64 | v:T | v:T | v:i32 | P | x86-64: `a - b - c`, `c` 0 or 1, the borrow of the word before |
 | 129 | `carry` | i32 | v:I | - | - | P | x86-64: 1 when the unsigned `add` or `addc` `a` carried, or the `sub` or `subb` `a` borrowed, else 0.  Right behind `a` (T6): the flags have it |
@@ -629,6 +641,9 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
 | 131 | `isconst` | i32 | v:any | - | - | P | `__builtin_constant_p`: 1 when `a` is a constant.  The simplifier makes it 1 as soon as it is; the row `constant-questions` makes what is left 0.  Not in a function that is lowered |
 | 132 | `objsize` | i64 | v:ptr | imm | - | P | `__builtin_object_size`: the bytes from `a` to the end of its object.  `b` is 1 for the least of several objects, and 0 where none is known; else it is the largest, and -1.  Answered as `isconst` is.  Neither lets `a` escape |
+| 133 | `neon` | V | v | v | code | P | arm64: the vector instruction `c`, its word without registers, on `a` and `b` (one of a single operand reads `a`); flag `into`: it changes `a` and reads `b`: 7.5.1f |
+| 134 | `neoninto` | V | v:T | v | v | P | arm64: the vector instruction that the flags name, which changes `a`, on `b` and `c`: 7.5.1f |
+| 135 | `fround` | f32 f64 f32x4 f64x2 | v:T | - | - | P/F | arm64: `a` rounded to an integral number, its sign kept; the flags are the mode (`RoundingMode`): to the nearest `even`, `up`, `down`, to `zero`, to the nearest `away` from zero, in the `current` mode, and that without the inexact flag (`quiet`) |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract
@@ -1119,7 +1134,7 @@ internal compiler error with a dump.
 | F1 | `VF_NOFP`: no `f32`/`f64` value and no `fconst` |
 | F2 | Not `VF_VARIADIC`: no `va_start` |
 | M1 | Slot `align` is a power of two; `size` fits; `VS_EXPOSED` equals the result of 6.4 when the function claims it is computed |
-| M2 | A `load` or `store` with an alias tag (7.2) is not volatile and not of a vector |
+| M2 | A `load` or `store` with an alias tag (7.2) is not volatile |
 | M3 | A `load` with zero bits (7.2) is not volatile, of i32, i64 or ptr, and has fewer than the type's bits |
 | N1 | Canonical form (2.4): no `nop` in blocks, no unused constant, constants in first-use order |
 

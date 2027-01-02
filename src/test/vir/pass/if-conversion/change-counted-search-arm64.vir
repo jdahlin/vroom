@@ -1,0 +1,72 @@
+; PASSES: canon,if-conversion
+; CHANGES: yes
+; std::lower_bound: by two keys: a start and a count, which is halved on both ways
+vir 1
+target arm64-linux
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  br b1(v0, v1)
+b1(v3:ptr, v4:i64):
+  v5:i32 = icmp.ne v4, 0
+  brif v5, b2, b6
+b2:
+  v6:i64 = lshr v4, 1
+  v7:i64 = shl v6, 3
+  v8:ptr = ptradd v3, v7
+  v9:i64 = load.8 v8 align 8
+  v10:i32 = icmp.slt v9, v2
+  v11:i32 = icmp.eq v9, v2
+  v12:i32 = icmp.slt v9, v1
+  v13:i32 = select v11, v12, v10
+  brif v13, b3, b4
+b3:
+  v14:ptr = ptradd v8, 8
+  v15:i64 = add v6, 1
+  v16:i64 = sub v4, v15
+  br b5(v14, v16)
+b4:
+  br b5(v3, v6)
+b5(v17:ptr, v18:i64):
+  br b1(v17, v18)
+b6:
+  v19:i64 = p2i v3
+  ret v19
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  br b1(v0, v1)
+b1(v3:ptr, v4:i64):
+  v5:i32 = icmp.ne v4, 0
+  brif v5, b2, b3
+b2:
+  v6:i64 = lshr v4, 1
+  v7:i64 = shl v6, 3
+  v8:ptr = ptradd v3, v7
+  v9:i64 = load.8u v8 align 8
+  v10:i32 = icmp.slt v9, v2
+  v11:i32 = icmp.eq v9, v2
+  v12:i32 = icmp.slt v9, v1
+  v13:ptr = ptradd v8, 8
+  v14:i64 = add v6, 1
+  v15:i64 = sub v4, v14
+  v16:i32 = select v11, v12, v10
+  v17:ptr = select v16, v13, v3
+  v18:i64 = select v16, v15, v6
+  br b1(v17, v18)
+b3:
+  v19:i64 = p2i v3
+  ret v19
+}
+; pass if-conversion @f: changed, 32 instructions

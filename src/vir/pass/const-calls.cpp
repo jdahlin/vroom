@@ -44,32 +44,62 @@ namespace vir
 namespace
 {
 
-using Direction = vir::RoundingFunction::Direction;
-
 constexpr auto rounding_functions = std::to_array<vir::RoundingFunction>(
     {{.name = "floor",
       .function = vir::LibraryFunction::Floor,
-      .direction = Direction::Down,
+      .mode = vir::RoundingMode::Down,
       .type = vir::Type::F64},
      {.name = "floorf",
       .function = vir::LibraryFunction::Floorf,
-      .direction = Direction::Down,
+      .mode = vir::RoundingMode::Down,
       .type = vir::Type::F32},
      {.name = "ceil",
       .function = vir::LibraryFunction::Ceil,
-      .direction = Direction::Up,
+      .mode = vir::RoundingMode::Up,
       .type = vir::Type::F64},
      {.name = "ceilf",
       .function = vir::LibraryFunction::Ceilf,
-      .direction = Direction::Up,
+      .mode = vir::RoundingMode::Up,
       .type = vir::Type::F32},
      {.name = "trunc",
       .function = vir::LibraryFunction::Trunc,
-      .direction = Direction::Zero,
+      .mode = vir::RoundingMode::Zero,
       .type = vir::Type::F64},
      {.name = "truncf",
       .function = vir::LibraryFunction::Truncf,
-      .direction = Direction::Zero,
+      .mode = vir::RoundingMode::Zero,
+      .type = vir::Type::F32},
+     {.name = "round",
+      .function = vir::LibraryFunction::Round,
+      .mode = vir::RoundingMode::Away,
+      .type = vir::Type::F64},
+     {.name = "roundf",
+      .function = vir::LibraryFunction::Roundf,
+      .mode = vir::RoundingMode::Away,
+      .type = vir::Type::F32},
+     {.name = "roundeven",
+      .function = vir::LibraryFunction::Roundeven,
+      .mode = vir::RoundingMode::Even,
+      .type = vir::Type::F64},
+     {.name = "roundevenf",
+      .function = vir::LibraryFunction::Roundevenf,
+      .mode = vir::RoundingMode::Even,
+      .type = vir::Type::F32},
+     {.name = "rint",
+      .function = vir::LibraryFunction::Rint,
+      .mode = vir::RoundingMode::Current,
+      .type = vir::Type::F64},
+     {.name = "rintf",
+      .function = vir::LibraryFunction::Rintf,
+      .mode = vir::RoundingMode::Current,
+      .type = vir::Type::F32},
+     {.name = "nearbyint",
+      .function = vir::LibraryFunction::Nearbyint,
+      .mode = vir::RoundingMode::Quiet,
+      .type = vir::Type::F64},
+     {.name = "nearbyintf",
+      .function = vir::LibraryFunction::Nearbyintf,
+      .mode = vir::RoundingMode::Quiet,
       .type = vir::Type::F32}});
 
 struct Calls {
@@ -133,7 +163,7 @@ bool Calls::constant_make(uint32_t q) const
 
     if (!r || !vir::float_constant(f, same[f->extra[in.c + 1]], &x) || x != x)
         return false;
-    x = vir::number_round(x, r->direction);
+    x = vir::number_round(x, r->mode);
     auto bits = std::bit_cast<uint64_t>(x);
     if (in.type == vir::Type::F32)
         bits = std::bit_cast<uint32_t>(static_cast<float>(x));
@@ -315,7 +345,7 @@ bool Calls::call_simplify(uint32_t q, uint32_t b)
 
 } // namespace
 
-double number_round(double x, vir::RoundingFunction::Direction direction)
+double number_round(double x, vir::RoundingMode mode)
 {
     constexpr uint32_t FRACTION = 52, BIAS = 1023;
     const auto bits = std::bit_cast<uint64_t>(x);
@@ -328,8 +358,32 @@ double number_round(double x, vir::RoundingFunction::Direction direction)
     if (exponent >= BIAS)
         toward_zero = std::bit_cast<double>(
             bits & ~((UINT64_C(1) << (FRACTION - (exponent - BIAS))) - 1));
-    if (toward_zero == x || direction == Direction::Zero ||
-        (direction == Direction::Down) != (sign != 0))
+    if (toward_zero == x)
+        return toward_zero;
+    /* (exact, as is the half of an odd number) */
+    double left = x - toward_zero, half = toward_zero / 2;
+    if (sign)
+        left = -left;
+    bool further = false;
+    switch (mode) {
+    case vir::RoundingMode::Zero:
+        break;
+    case vir::RoundingMode::Up:
+        further = !sign;
+        break;
+    case vir::RoundingMode::Down:
+        further = sign != 0;
+        break;
+    case vir::RoundingMode::Away:
+        further = left >= 0.5;
+        break;
+    default:
+        further =
+            left > 0.5 || (left == 0.5 &&
+                           number_round(half, vir::RoundingMode::Zero) != half);
+        break;
+    }
+    if (!further)
         return toward_zero;
     if (sign)
         return toward_zero - 1;
@@ -370,6 +424,11 @@ const vir::RoundingFunction *rounding_call(const vir::Function *f,
     }
     if (!made || call.type != made->type || f->extra[call.c] != 1 ||
         f->insns[f->extra[call.c + 1]].type != made->type)
+        return nullptr;
+    /* (the mode may be another than a program starts in) */
+    if ((f->flags & vir::VirFunctionFlagFenv) &&
+        (made->mode == vir::RoundingMode::Current ||
+         made->mode == vir::RoundingMode::Quiet))
         return nullptr;
     return made;
 }

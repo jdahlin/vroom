@@ -46,6 +46,7 @@ This list has every instruction that you can see in a printed function, in alpha
 | [`fpcontrol`](instructions/system.md#fpcontrol) | Read the floating-point control register |
 | [`frameaddr`](instructions/system.md#frameaddr-and-retaddr) | The address of a stack frame |
 | [`fsqrt`](instructions/floating-point.md#fsqrt) | Square root |
+| [`fround`](instructions/floating-point.md#fround) | Rounding to an integral number |
 | [`fsub`](instructions/floating-point.md#fadd-fsub-fmul-and-fdiv) | Floating-point subtraction |
 | [`ftrunc`](instructions/conversions.md#ftrunc) | `f64` to `f32` |
 | [`hext`](instructions/conversions.md#hext) | `_Float16` to `f32` or `f64` |
@@ -121,6 +122,8 @@ This list has every instruction that you can see in a printed function, in alpha
 | [`vshuffle`](instructions/vectors.md#vshuffle) | Rearrange bytes |
 | [`vsplat`](instructions/vectors.md#vsplat) | One number in every lane |
 | [`vwiden`](instructions/vectors.md#vwiden-and-vnarrow) | Bytes to 16-bit lanes |
+| [`neon`](instructions/targets.md#neon) | An arm64 vector instruction |
+| [`neoninto`](instructions/targets.md#neoninto) | An arm64 vector instruction that changes its destination |
 | [`wasm`](instructions/targets.md#wasm) | A WebAssembly instruction |
 | [`wasmeffect`](instructions/targets.md#wasmeffect) | A WebAssembly instruction with an effect |
 | [`x86`](instructions/targets.md#x86) | An x86 instruction |

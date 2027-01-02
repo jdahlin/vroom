@@ -77,7 +77,7 @@ b0:
 
 ## When it runs
 
-It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.
+It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64 and arm64.
 
 No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-common-values`.
 

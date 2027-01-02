@@ -1,0 +1,42 @@
+; PASSES: canon,chosen-operands
+; CHANGES: yes
+; a difference: what is taken away is chosen; the other way around (x - s) there is no such term
+vir 1
+target arm64-linux
+sig %s = (int, int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+  v4:i64 = sub v0, v1
+  v5:i64 = sub v4, v2
+  v6:i32 = icmp.slt v2, v3
+  v7:i64 = select v6, v5, v4
+  v8:i64 = sub v3, v7
+  v9:i32 = icmp.slt v1, v3
+  v10:i64 = select v9, v8, v7
+  ret v10
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = param 3.0
+  v4:i64 = sub v0, v1
+  v5:i32 = icmp.slt v2, v3
+  v6:i64 = select v5, v2, 0
+  v7:i64 = sub v4, v6
+  v8:i64 = sub v3, v7
+  v9:i32 = icmp.slt v1, v3
+  v10:i64 = select v9, v8, v7
+  ret v10
+}
+; pass chosen-operands @f: changed, 15 instructions

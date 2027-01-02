@@ -4,10 +4,9 @@
  *
  * TARGET: aarch64-linux-gnu
  * LEVEL: -O2
- * (str q0, [x16] and ldr q0, [x0])
- * MATCH: take: 0x3d800200
+ * MATCH: take: \tstr\tq0, \[sp\]
  * NO-MATCH: take: str\tx2
- * MATCH: give: 0x3dc00000
+ * MATCH: give: \tldr\tq0, \[x0\]
  */
 typedef float four __attribute__((vector_size(16)));
 void take(four *to, _Atomic four x)

@@ -134,6 +134,11 @@ const char *variable_append(common::Buffer *out, const char *at, const Row &row)
         buffer_string_append(out, "}");
         return at + 5;
     }
+    if (!strncmp(at, "same", 4)) {
+        for (int i = 0; i < own * 8 / lane; i++)
+            buffer_format_append(out, "%slane", i ? ", " : "");
+        return at + 4;
+    }
     if (at[0] == 'l' && at[1] && strchr("dqv", at[1])) {
         int bytes = own;
         if (at[1] != 'v')
@@ -701,6 +706,16 @@ void arm_intrinsic_append(common::Buffer *out, const Intrinsic &intrinsic)
             if (!parameter.constant)
                 buffer_format_append(out, "%s %s%s = (%s); ", parameter.type,
                                      prefix, parameter.name, parameter.name);
+        /* (the assembler looks at an instruction's) */
+        for (const IntrinsicParameter &parameter : intrinsic.parameters)
+            if (parameter.constant && in_c)
+                buffer_format_append(
+                    out,
+                    "_Static_assert((%s) >= %d && (%s) <= %d, \"%s must be %d "
+                    "to %d\"); ",
+                    parameter.name, parameter.first, parameter.name,
+                    parameter.last, parameter.name, parameter.first,
+                    parameter.last);
     } else {
         buffer_string_append(out, " { ");
     }

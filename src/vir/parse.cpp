@@ -1293,6 +1293,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
         {.n = "contracted", .bit = vir::VirInsnFlagContracted, .low = true},
+        {.n = "number", .bit = vir::VirInsnFlagNumber, .low = true},
     };
     int nalign = 0;
 
@@ -1302,6 +1303,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
 
         if (t->kind != vir::VirParseTokenId)
             return;
+        if (in->op == vir::Op::Param &&
+            vir::parse_token_is_identifier(t, "readable")) {
+            p->position++;
+            in->c = vir::parse_unsigned_expect(p, "how many bytes", UINT32_MAX);
+            continue;
+        }
         if (vir::parse_token_is_identifier(t, "align")) {
             vir::ParseToken *at = nullptr;
             uint32_t l = 0;
@@ -1360,6 +1367,32 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             if (row > 0xff)
                 VIR_PARSE_ERROR(p, at, "no such row");
             in->flags = static_cast<uint16_t>(row);
+            continue;
+        }
+        if (in->op == vir::Op::Fround) {
+            bool named = false;
+            for (uint32_t k = 0; k < vir::rounding_mode_names.size(); k++)
+                if (vir::parse_token_is_identifier(
+                        t, vir::rounding_mode_names[k])) {
+                    in->flags = static_cast<uint16_t>(k);
+                    named = true;
+                }
+            if (named) {
+                p->position++;
+                continue;
+            }
+        }
+        if (in->op == vir::Op::Neon &&
+            vir::parse_token_is_identifier(t, "into")) {
+            p->position++;
+            in->flags = vir::VirInsnFlagInto;
+            continue;
+        }
+        if (in->op == vir::Op::Neoninto &&
+            vir::parse_token_is_identifier(t, "form")) {
+            p->position++;
+            in->flags = static_cast<uint16_t>(
+                vir::parse_unsigned_expect(p, "the form", UINT16_MAX));
             continue;
         }
         if (vir::parse_token_is_identifier(t, "tag")) {

@@ -35,7 +35,7 @@ int a64_vir_integer_compare_lower(
         in) /* the flags for an icmp; its code (swapped if the operands were) */
 {
     CodegenContext *e = context->context;
-    int x = a64_vir_value_is_64_bit(context->function, in->a), a = 0;
+    int x = a64_vir_compare_is_64_bit(context->function, *in), a = 0;
 
     if (context->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(context->function, in->a) &&
@@ -79,7 +79,7 @@ void a64_vir_float_compare_lower(A64VirContext *context, const vir::Insn *in)
 
 /*
  * Compares joined into one condition: icmp, then (icmp, and/or of the value so far and
- * that compare) once or more, then the brif or select reading the last and/or; every
+ * that compare) once or more, then the brif or the selects reading the last and/or; every other
  * value read once, nothing in between (the builder's virbuild_conditions_merge lays `a && b` out so).
  * One cmp, then a ccmp per further compare: no register holds a truth value.
  */
@@ -100,15 +100,18 @@ bool a64_vir_compare_chain_lower(A64VirContext *context, uint32_t b, uint32_t i)
         c = &f->insns[j], k = &f->insns[j + 1];
         if (c->op != vir::Op::Icmp ||
             (k->op != vir::Op::And && k->op != vir::Op::Or) ||
-            k->type != vir::Type::I32 || k->a != v || k->b != j)
+            k->type != vir::Type::I32 ||
+            !((k->a == v && k->b == j) || (k->a == j && k->b == v)))
             return false;
         v = j + 1, j += 2;
         if (f->insns[j].op == vir::Op::Icmp)
             continue;
         if ((f->insns[j].op != vir::Op::Brif &&
              f->insns[j].op != vir::Op::Select) ||
-            f->insns[j].a != v || context->uses[v] != 1 ||
-            context->allocation->slot[v] != vir::BLOCK_NONE)
+            f->insns[j].a != v)
+            return false;
+        uint32_t last = 0;
+        if (!a64_vir_flag_readers(context, b, v, &last))
             return false;
         context->chain_low = i, context->chain_high = v;
         return true;
@@ -124,7 +127,7 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
         4, 0, 2, 0, 8, 0, 1, 0,
         2, 0, 0, 8, 0, 4, 0, 0}; /* nzcv satisfying a condition */
     CodegenContext *e = context->context;
-    int x = a64_vir_value_is_64_bit(context->function, in->a),
+    int x = a64_vir_compare_is_64_bit(context->function, *in),
         code = in->flags & 15, condition = 0, rn = 0, rm = -1;
     int64_t k = 0;
     bool imm = false;
@@ -182,13 +185,74 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
     context->chain_condition = condition;
 }
 
+/* the lowering of in leaves the flags alone, whatever its operands are */
+static bool a64_vir_keeps_flags(const vir::Insn &in)
+{
+    if (vir::type_is_vector(in.type))
+        return false;
+    switch (in.op) {
+    case vir::Op::
+        Add: /* (adds and subs are for a compare or a carry behind them, which end the search) */
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Mul:
+    case vir::Op::Ptradd:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+    case vir::Op::I2p:
+    case vir::Op::P2i:
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fma:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* how many instructions behind the compare i in block b read its flags: selects, csel each, and a brif, with
+ * nothing between that changes them; 0: another reader needs the value.  *last: the last of them */
+uint32_t a64_vir_flag_readers(const A64VirContext *context, uint32_t b,
+                              uint32_t i, uint32_t *last)
+{
+    const vir::Function *f = context->function;
+    const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+    uint32_t count = 0;
+
+    if (context->allocation->slot[i] != vir::BLOCK_NONE)
+        return 0;
+    for (uint32_t j = i + 1; j < end && count < context->uses[i]; j++) {
+        const vir::Insn &in = f->insns[j];
+        if (in.a == i && (in.op == vir::Op::Brif ||
+                          (in.op == vir::Op::Select && in.b != i && in.c != i &&
+                           (j == i + 1 || !vir::type_is_vector(in.type))))) {
+            count++;
+            *last = j;
+        } else if (!a64_vir_keeps_flags(in)) {
+            break;
+        }
+    }
+    if (count != context->uses[i])
+        return 0;
+    return count;
+}
+
 /* the flags of a condition value (operand 0): the fused compare's, else `cmp w, #0` and NE */
 int a64_vir_condition_flags_get(A64VirContext *context, const vir::Insn *in)
 {
     if (context->flag_condition >= 0 && context->flag_value == in->a) {
         int c = context->flag_condition;
 
-        context->flag_condition = -1;
+        if (!--context->flag_uses)
+            context->flag_condition = -1;
         return c;
     }
     a64_record_emit_immediate(
@@ -302,8 +366,11 @@ bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b, uint32_t i)
     if (f->insns[j].op == vir::Op::Icmp && (f->insns[j].flags & 15) <= 1 &&
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         !a64_vir_constant_integer(&f->insns[f->insns[j].b]) &&
-        a64_vir_value_is_used_by_next(context, b, j))
+        a64_vir_value_is_used_by_next(context, b, j)) {
+        if (f->insns[j].flags & vir::VirInsnFlagLowHalf)
+            tm = 0xffffffffull;
         cc = f->insns[j].flags & 15 ? A64ConditionNe : A64ConditionEq, j++;
+    }
     if (f->insns[j].op != vir::Op::Brif || f->insns[j].a != j - 1)
         return false;
     m &= tm;
@@ -314,6 +381,7 @@ bool a64_vir_test_branch_fold(A64VirContext *context, uint32_t b, uint32_t i)
         return false;
     context->flag_condition = cc;
     context->flag_value = j - 1;
+    context->flag_uses = 1;
     context->zero_test_register = -1, context->test_bit = -1;
     context->folded_low = i, context->folded_high = j;
     if (std::has_single_bit(m) &&

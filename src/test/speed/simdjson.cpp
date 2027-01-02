@@ -1,5 +1,5 @@
 // The driver of the `speed` suite's simdjson: a document parsed many times by both of its interfaces, DOM and
-// on-demand, with the AVX2 kernels (never the best ones of the machine, whose instruction count would differ).
+// on-demand, with the AVX2 kernels (never the best ones of the machine, whose instruction count would differ), NEON's on arm64.
 #include "simdjson.h"
 #include <cstdint>
 #include <cstdio>
@@ -35,7 +35,12 @@ int main(int argc, char **argv)
 {
     if (argc != 3)
         return 2;
-    const implementation *kernels = get_available_implementations()["haswell"];
+#if defined(__aarch64__)
+    const char *name = "arm64";
+#else
+    const char *name = "haswell";
+#endif
+    const implementation *kernels = get_available_implementations()[name];
     if (!kernels || !kernels->supported_by_runtime_system())
         return 3;
     get_active_implementation() = kernels;

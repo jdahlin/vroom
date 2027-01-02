@@ -1,0 +1,158 @@
+; PASSES: canon,vectorize
+; CHANGES: yes
+; EQUIV: @f 3 4 9 ; @f 3 4 4 ; @f 3 4 3
+; four elements side by side of rows of eight: a vector of each row, turned
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1(0)
+b1(v3:i64):
+  v4:i32 = icmp.sge v3, v2
+  brif v4, b3, b2
+b2:
+  v5:i64 = mul v3, 32
+  v6:ptr = ptradd v1, v5
+  v7:i32 = load.4u v6 align 4 tag 3
+  v8:ptr = ptradd v6, 4
+  v9:i32 = load.4u v8 align 4 tag 3
+  v10:ptr = ptradd v6, 8
+  v11:i32 = load.4u v10 align 4 tag 3
+  v12:ptr = ptradd v6, 12
+  v13:i32 = load.4u v12 align 4 tag 3
+  v14:i32 = mul v7, v9
+  v15:i32 = mul v11, v13
+  v16:i32 = add v14, v15
+  v17:i32 = mul v16, 5
+  v18:i64 = mul v3, 4
+  v19:ptr = ptradd v0, v18
+  store.4 v19, v17 align 4 tag 3
+  v20:i64 = add v3, 1 nsw
+  br b1(v20) finite
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1
+b1:
+  v3:i32 = icmp.slt 0, v2
+  v4:i32 = icmp.sge v2, 8
+  v5:i32 = and v4, v3
+  brif v5, b3, b2
+b2:
+  br b9(0)
+b3:
+  v6:i64 = and v2, -8
+  v7:i32x4 = vsplat 5
+  v8:i64 = shl v6, 2
+  v9:i64 = shl v6, 2
+  v10:ptr = ptradd v0, v9
+  v11:i64 = lshr v9, 2
+  v12:i64 = sub v11, 1
+  v13:i64 = mul v12, 32
+  v14:i64 = add v13, 4
+  v15:i64 = add v14, 12
+  v16:ptr = ptradd v1, v15
+  v17:i32 = icmp.ult v0, v16
+  v18:i32 = icmp.ult v1, v10
+  v19:i32 = and v17, v18
+  brif v19, b4, b5
+b4:
+  br b9(0)
+b5:
+  br b6(v6, 0, v1, 0)
+b6(v20:i64, v21:i64, v22:ptr, v23:i64):
+  v24:i32x4 = load.4 v22 align 4 tag 3
+  v25:ptr = ptradd v22, 32
+  v26:i32x4 = load.4 v25 align 4 tag 3
+  v27:ptr = ptradd v22, 64
+  v28:i32x4 = load.4 v27 align 4 tag 3
+  v29:ptr = ptradd v22, 96
+  v30:i32x4 = load.4 v29 align 4 tag 3
+  v31:i32x4 = vshuffle v24, v26, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v32:i32x4 = vshuffle v24, v26, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  v33:i32x4 = vshuffle v28, v30, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v34:i32x4 = vshuffle v28, v30, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  v35:i32x4 = vshuffle v31, v33, 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23
+  v36:i32x4 = vshuffle v31, v33, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31
+  v37:i32x4 = vshuffle v32, v34, 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23
+  v38:i32x4 = vshuffle v32, v34, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31
+  v39:i32x4 = mul v35, v36
+  v40:i32x4 = mul v37, v38
+  v41:i32x4 = add v39, v40
+  v42:i32x4 = mul v41, v7
+  v43:ptr = ptradd v0, v23
+  store.4 v43, v42 align 4 tag 3
+  v44:i64 = add v23, 16
+  v45:ptr = ptradd v22, 128
+  v46:i32x4 = load.4 v45 align 4 tag 3
+  v47:ptr = ptradd v45, 32
+  v48:i32x4 = load.4 v47 align 4 tag 3
+  v49:ptr = ptradd v45, 64
+  v50:i32x4 = load.4 v49 align 4 tag 3
+  v51:ptr = ptradd v45, 96
+  v52:i32x4 = load.4 v51 align 4 tag 3
+  v53:i32x4 = vshuffle v46, v48, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v54:i32x4 = vshuffle v46, v48, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  v55:i32x4 = vshuffle v50, v52, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v56:i32x4 = vshuffle v50, v52, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  v57:i32x4 = vshuffle v53, v55, 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23
+  v58:i32x4 = vshuffle v53, v55, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31
+  v59:i32x4 = vshuffle v54, v56, 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23
+  v60:i32x4 = vshuffle v54, v56, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31
+  v61:i32x4 = mul v57, v58
+  v62:i32x4 = mul v59, v60
+  v63:i32x4 = add v61, v62
+  v64:i32x4 = mul v63, v7
+  v65:ptr = ptradd v0, v44
+  store.4 v65, v64 align 4 tag 3
+  v66:ptr = ptradd v22, 256
+  v67:i64 = add v23, 32
+  v68:i32 = icmp.ne v67, v8
+  brif v68, b7, b8
+b7:
+  br b6(v20, v21, v66, v67)
+b8:
+  br b9(v6)
+b9(v69:i64):
+  br b10(v69)
+b10(v70:i64) short:
+  v71:i32 = icmp.sge v70, v2
+  brif v71, b12, b11
+b11:
+  v72:i64 = mul v70, 32
+  v73:ptr = ptradd v1, v72
+  v74:i32 = load.4u v73 align 4 tag 3
+  v75:ptr = ptradd v73, 4
+  v76:i32 = load.4u v75 align 4 tag 3
+  v77:ptr = ptradd v73, 8
+  v78:i32 = load.4u v77 align 4 tag 3
+  v79:ptr = ptradd v73, 12
+  v80:i32 = load.4u v79 align 4 tag 3
+  v81:i32 = mul v74, v76
+  v82:i32 = mul v78, v80
+  v83:i32 = add v81, v82
+  v84:i32 = mul v83, 5
+  v85:i64 = mul v70, 4
+  v86:ptr = ptradd v0, v85
+  store.4 v86, v84 align 4 tag 3
+  v87:i64 = add v70, 1 nsw
+  br b10(v87) finite
+b12:
+  ret
+}
+; pass vectorize @f: changed, 104 instructions

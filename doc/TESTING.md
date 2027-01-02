@@ -59,7 +59,7 @@ exit.  (`vtest SUITE` by itself writes below `build/`.)
 
 `vtest speed` is the standard benchmark set: 45 programs in eight groups, each built and linked by `v++`, run under
 `perf stat` and compared with clang's and gcc's builds at the same level: the aim is to beat both.  All three levels take a few minutes on one core.  It
-is not in CI: it needs perf and `src/scripts/fetch-testsuites.sh llvm-test-suite simdjson streamvbyte simdcomp`.
+is not in CI: it needs perf (on macOS `/usr/bin/time -l` does) and `src/scripts/fetch-testsuites.sh llvm-test-suite simdjson streamvbyte simdcomp`.
 ```
 build/linux/src/vtest speed -O all -j 1       # or -O 0, 1, 2; -k memory: one group; -k lua: one program
 build/linux/src/vtest speed -O 2 --vflags=-fvir-passes=-if-conversion   # without one pass: what it is worth
@@ -89,8 +89,11 @@ higher: slower), and the geometric mean of each group, so that a gain in one doe
   the set says nothing about them: `address-sink` and `fold-constants` (only below `-O2`), `wide-stores` and
   `fused-chains` (AVX, FMA), `tail-recursion`, `sorted-table`, `unused-allocations`, `loop-entry-fold`,
   `vectorize-rest`. A pass with rows of several names (`simplify-again`) was left out in its first row alone.
-- The references are x86-64's.  The `simd` programs fix their instruction set (AVX2, SSE4.1), so the counts do not
+- The references are x86-64's, and arm64's in a table of their own, measured on a Mac with an M4 (no gcc there).  The
+  `simd` programs fix their instruction set (AVX2, SSE4.1; NEON), so the counts do not
   depend on the machine; a C library that picks its `memcpy` by CPU still moves them a little.
+- On macOS the counters are those of `/usr/bin/time -l`, which has the kernel's part in them.  There are no limits for
+  arm64 yet: a case fails only when its output differs.
 
 ## Code of large programs
 

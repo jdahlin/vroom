@@ -66,7 +66,9 @@ b3:
 
 ## Notes
 
-Each constant takes a register for the whole loop, so the pass hoists only a few.
+Each constant takes a register for the whole loop, so the pass hoists only a few: 12 on arm64 and 6 elsewhere. In a loop that calls functions, it hoists floating-point constants on arm64, at most 4, and nothing elsewhere, because a call can overwrite the registers.
+
+On arm64, where the address of a symbol takes two instructions, an interpreter that jumps through a table of labels gets the table's address once, at the start of the function, if 8 blocks or more read it.
 
 ## When it runs
 

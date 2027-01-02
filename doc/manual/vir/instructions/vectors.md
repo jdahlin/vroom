@@ -11,7 +11,7 @@ Many instructions also take vectors, and do the same thing in each lane:
 | Type | Instructions |
 |---|---|
 | All 128-bit types | [`load`](memory.md#load), [`store`](memory.md#store), [`select`](comparison.md#select), [`bitcast`](conversions.md#bitcast) |
-| `f32x4`, `f64x2` | `fadd`, `fsub`, `fmul`, `fdiv`, `fneg`, `fabs`, `fsqrt`, `fma`, `fmin`, `fmax` |
+| `f32x4`, `f64x2` | `fadd`, `fsub`, `fmul`, `fdiv`, `fneg`, `fabs`, `fsqrt`, `fround`, `fma`, `fmin`, `fmax` |
 | `i32x4`, `i64x2` | `add`, `sub`, `and`, `or`, `xor`, `neg`, `not`, `shl`, `lshr`, `ashr` |
 | `i32x4` | `mul` |
 | `i16x8` | `add`, `sub`, `mul`, `udiv`, `umulhi`, `and`, `or`, `xor`, `lshr` |

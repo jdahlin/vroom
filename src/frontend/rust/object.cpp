@@ -3,6 +3,7 @@
  */
 module;
 
+#include <algorithm>
 #include <stdint.h>
 #include <string_view>
 

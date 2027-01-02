@@ -106,6 +106,22 @@ static NI int overflows(word a, word b, word *r)
     return __builtin_add_overflow(a, b, r) + 2 * __builtin_sub_overflow(a, b, r + 1);
 }
 
+/* a borrow is added, and a carry taken away: arm64's flags hold them the other way round */
+static NI word borrow_added(word *r, word a, word b, word c, word d)
+{
+    word low = a - b, borrow = a < b, sum = c + d, total = sum + borrow;
+    r[0] = low;
+    r[1] = total;
+    return (sum < c) | (total < sum);
+}
+static NI word carry_taken(word *r, word a, word b, word c, word d)
+{
+    word low = a + b, carry = low < a, difference = c - d, total = difference - carry;
+    r[0] = low;
+    r[1] = total;
+    return (c < d) | (difference < carry);
+}
+
 static const word values[] = {0, 1, 2, ~0ul, ~0ul - 1, 1ull << 63, (1ull << 63) - 1, 0xffffffff, 0x100000000, 0x123456789abcdef0};
 enum { VALUES = sizeof values / sizeof *values };
 
@@ -134,6 +150,10 @@ int main(void)
                 for (int i = 0; i < WORDS; i++)
                     bad += r[i] != want[i];
             }
+            c = slow(a[0], b[0], 0, subtracts, 64, &want[3]);
+            c = slow(a[1], b[1], c, !subtracts, 64, &want[4]);
+            word last = subtracts ? borrow_added(r, a[0], b[0], a[1], b[1]) : carry_taken(r, a[0], b[0], a[1], b[1]);
+            bad += last != (word)c || r[0] != want[3] || r[1] != want[4];
             wide x = (wide)a[1] << 64 | a[0], y = (wide)b[1] << 64 | b[0];
             wide z = subtracts ? wide_sub(x, y) : wide_add(x, y);
             bad += (word)z != want[0] || (word)(z >> 64) != want[1];

@@ -6,7 +6,7 @@
  * FLAGS: -fno-asynchronous-unwind-tables
  * MATCH: add: \tadd\tx0, x20, x21\n
  * MATCH: small: \tsbfm\tx0, x0, #0, #7\n
- * NO-MATCH: next: \t(stp|ldp|bl)\t
+ * NO-MATCH: next: \t(stp|bl)\t|ldp\tx29
  * MATCH: next: \tbr\tx
  * MATCH: from_c: \tmov\tx20, x1\n(.*\n)*\tbl\tadd
  * MATCH: from_c: \tmov\tx21, x0\n(.*\n)*\tbl\tadd

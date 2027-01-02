@@ -468,6 +468,11 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (fl & vir::VirInsnFlagContracted)
             vir::print_append(p, " contracted");
         break;
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
+        if (fl & vir::VirInsnFlagNumber)
+            vir::print_append(p, " number");
+        break;
     case vir::Op::Load:
     case vir::Op::Store:
     case vir::Op::Aload:
@@ -498,6 +503,17 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         break;
     case vir::Op::Wasmeffect:
         vir::print_append_format(p, " row %u", fl);
+        break;
+    case vir::Op::Fround:
+        if (fl < vir::rounding_mode_names.size())
+            vir::print_append_format(p, " %s", vir::rounding_mode_names[fl]);
+        break;
+    case vir::Op::Neon:
+        if (fl & vir::VirInsnFlagInto)
+            vir::print_append(p, " into");
+        break;
+    case vir::Op::Neoninto:
+        vir::print_append_format(p, " form %u", fl);
         break;
     case vir::Op::Memcpy:
     case vir::Op::Memset:
@@ -675,6 +691,8 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         else
             vir::print_append_format(p, "param %u.%u", in->a, in->b);
         vir::print_flags_append(p, in);
+        if (in->c)
+            vir::print_append_format(p, " readable %u", in->c);
         return;
     case vir::VirFormVshuffle:
         vir::print_append(p, "vshuffle ");

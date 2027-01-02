@@ -1,5 +1,5 @@
 /* A pointer as a number and back is the same register, also where the values
- * of both types live on: no copy (x64_vir_copies_bypass).
+ * of both types live on: no copy (vir/copies.cpp).
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2

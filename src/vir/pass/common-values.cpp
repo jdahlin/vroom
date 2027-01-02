@@ -1,5 +1,5 @@
 /*
- * common-values (from -O1, x86-64): an integer that a dominating instruction has made already is
+ * common-values (from -O1, x86-64 and arm64): an integer that a dominating instruction has made already is
  * that one's.
  *
  *     v1 = ext.4s i          v1 = ext.4s i

@@ -69,6 +69,8 @@ A loop is a good candidate if it:
 
 There's an exception to the last one. A loop that searches for a value and stops when it finds it uses vector instructions too. [`search-loops`](../passes/search-loops.md) describes which.
 
+A sum of small integers, of the products of two arrays of them, or of the differences between two arrays of bytes, as in `total += a[i] * b[i]` with `signed char` arrays, takes eight elements at a time or more.
+
 A sum of `float` or `double` values is added in the order you wrote, one after the other, because another order could round differently. Only the rest of such a loop gets faster.
 
 [`-fvectorize`](../options/vectorize.md) has the options, also for wider vectors.

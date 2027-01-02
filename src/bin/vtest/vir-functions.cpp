@@ -107,6 +107,9 @@ constexpr std::array integer_computations = {
     "l:select %i, %l, %l",
     "i:icmp.eq %l, 0|l:select @1, %l, ~1",
     "i:icmp.slt %i, 0|i:icmp.ne @1, 0|i:xor @2, 1",
+    /* a sum that goes on with a term or without it */
+    "i:or %i, %i|i:or @1, %i|i:select %i, @2, @1",
+    "l:sub %l, %l|l:sub @1, %l|l:select %i, @1, @2",
     /* divisions that cannot fail */
     "i:udiv %i, 7",
     "i:sdiv %i, 10",
@@ -751,8 +754,32 @@ struct Writer {
                 ways[0], ways[1], dead, after);
         values->add(I32, v + 1);
     }
+    /* `if (p && q) x = y`: two compares, and three ways to where they meet, two of them with the same value */
+    void joined_tests(Values *values)
+    {
+        const int first = next_block, v = next_value;
+        next_block += 5;
+        next_value += 3;
+        std::array<Operand, 6> x = {};
+        for (Operand &each : x)
+            each = operand(I32, *values);
+        fprintf(out,
+                "  v%d:i32 = icmp.slt %s, %s\n  brif v%d, b%d, b%d\n"
+                "b%d:\n  v%d:i32 = icmp.ult %s, %s\n  brif v%d, b%d, b%d\n",
+                v, x[0].data(), x[1].data(), v, first, first + 1, first, v + 1,
+                x[2].data(), x[3].data(), v + 1, first + 2, first + 3);
+        for (const int k : {1, 2, 3})
+            fprintf(out, "b%d:\n  br b%d(%s)\n", first + k, first + 4,
+                    x[k == 2 ? 4 : 5].data());
+        fprintf(out, "b%d(v%d:i32):\n", first + 4, v + 2);
+        values->add(I32, v + 2);
+    }
     void branch(int depth, Values *values)
     {
+        if (chance(10)) {
+            joined_tests(values);
+            return;
+        }
         const std::array<size_t, 3> of = {type_any(), type_any(), type_any()};
         const size_t count = random.below(4);
         const int one = block_make(), other = block_make(), meet = block_make();

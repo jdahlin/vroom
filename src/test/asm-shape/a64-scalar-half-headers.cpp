@@ -3,8 +3,9 @@
  *
  * TARGET: aarch64-unknown-linux-gnu
  * FLAGS: -march=armv8.6-a+fp16 -ffreestanding -nostdinc -Isrc/headers -Isrc/headers/freestanding
- * MATCH: _Z4halfDh: (.*\n)*\t?fabs h
- * MATCH: _Z5brainf: (.*\n)*\t?bfcvt h
+ * (the two words: fabs h0, h0 and bfcvt h0, s0)
+ * MATCH: _Z4halfDh: 0x1ee0c[0-9a-f]+\b
+ * MATCH: _Z5brainf: 0x1e634[0-9a-f]+\b
  */
 #if !defined __ARM_FEATURE_FP16_SCALAR_ARITHMETIC || !defined __ARM_FEATURE_BF16
 #error "the macros follow -march="

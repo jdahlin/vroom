@@ -571,6 +571,8 @@ class FunctionBuilder
     Value parameter(uint32_t g, Scalar s);
     /* the parameter is a reference: not null, and to an object of this alignment */
     void parameter_is_reference(Value parameter, uint32_t alignment);
+    /* it points to this many bytes that can be read, wherever the function is */
+    void parameter_is_readable(Value parameter, uint64_t bytes);
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);
@@ -675,6 +677,11 @@ class FunctionBuilder
     /* ... WebAssembly's (vir::Op::Wasm, arch/wasm/vector-operators.h), y x
        again for an instruction of one operand */
     Value wasm(vir::Type t, Value x, Value y, uint32_t code);
+    /* ... arm64's (vir::Op::Neon): its word without registers; y x again, and
+       vir::NeonUnary in the word, for one that reads one register */
+    Value neon(vir::Type t, Value x, Value y, uint32_t word);
+    /* the lanes of x and y, of their type, all ones where x c y, else zero */
+    Value compare_lanes(Compare c, Value x, Value y, bool is_signed);
     /* ... row `row` of wasm::effect_operators, on as many of the operands as
        it has (vir::Op::Wasmeffect) */
     Value wasm_effect(vir::Type t, Value x, Value y, Value z, uint32_t row);

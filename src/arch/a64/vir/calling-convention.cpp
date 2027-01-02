@@ -430,14 +430,17 @@ static constexpr auto A64_VIR_CALLER_SAVED_INTEGER =
 #define A64_VIR_CALLEE_SAVED_FLOAT_LOW                                         \
     0xff00ull /* v8-v15: a call keeps their low 64 bits */
 
+/* the bytes of a memcpy or memset, all ones where no constant says it */
+static uint64_t a64_vir_memory_size(const vir::Function *f, const vir::Insn *in)
+{
+    if (!a64_vir_value_is_constant(f, in->c))
+        return UINT64_MAX;
+    return static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
+}
+
 bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 {
-    uint64_t n = 0;
-    if (a64_vir_value_is_constant(f, in->c)) {
-        n = static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
-    } else {
-        n = ~0ull;
-    }
+    const uint64_t n = a64_vir_memory_size(f, in);
 
     if (in->op == vir::Op::Memcpy) {
         return n > 128;
@@ -568,6 +571,9 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (in->op == vir::Op::Memset && a64_vir_value_is_constant(f, in->b))
             x->mem |= 2;
         x->mem |= 4;
+        /* (v31 and v30 hold 32 bytes: a64_vir_memory_block_lower) */
+        if (in->op == vir::Op::Memcpy && a64_vir_memory_size(f, in) >= 32)
+            x->clobbered[1] = 1ull << 30;
         return;
     case vir::Op::Load:
     case vir::Op::VaStart:
@@ -591,10 +597,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor: /* (a record's logical immediate must be encodable) */
-        if (a64_vir_value_is_integer_constant(f, in->b) &&
-            a64_logical_immediate_is_encodable(
-                a64_vir_constant_logical_immediate(&f->insns[in->b]),
-                in->type != vir::Type::I32))
+        if (a64_vir_is_complement(f, *in) ||
+            (a64_vir_value_is_integer_constant(f, in->b) &&
+             a64_logical_immediate_is_encodable(
+                 a64_vir_constant_logical_immediate(&f->insns[in->b]),
+                 in->type != vir::Type::I32)))
             x->mem |= 2;
         return;
     case vir::Op::Icmp:
@@ -603,14 +610,30 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (a64_vir_value_is_integer_constant(f, in->a))
             x->mem |= 1; /* (compared the other way round) */
         return;
+    case vir::Op::Addc:
+    case vir::Op::Subb: /* (+ 0: the zero register) */
+        if (a64_vir_value_is_integer_constant(f, in->b) &&
+            !a64_vir_constant_integer(&f->insns[in->b]))
+            x->mem |= 2;
+        return;
     case vir::Op::Add:
     case vir::Op::Sub:
+        /* (x + k may be emitted as x - -k, whose carry is another) */
+        if (v + 1 < f->insn_count && f->insns[v + 1].op == vir::Op::Carry)
+            return;
+        if (in->op == vir::Op::Sub && !vir::type_is_vector(in->type) &&
+            a64_vir_value_is_zero(f, in->a) &&
+            !a64_vir_value_is_constant(f, in->b)) /* (neg) */
+            x->mem |= 1;
+        [[fallthrough]];
     case vir::Op::Ptradd:
     case vir::Op::Shl:
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         if (a64_vir_value_is_integer_constant(f, in->b))
             x->mem |= 2;
+        if (a64_vir_insn_is_constant(f, *in))
+            x->mem |= 1;
         return;
     case vir::Op::
         Mul: /* by a power of two: a shift; by a constant fmulk folds: next to the madd */
@@ -619,10 +642,34 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
              a64_vir_constant_is_multiplier(&f->insns[in->b])))
             x->mem |= 2;
         return;
+    case vir::Op::Vsplat: /* (movi and its like: vector-moves.cpp) */
+        if (a64_vir_value_is_number(f, in->a))
+            x->mem |= 1;
+        return;
+    case vir::Op::Neon: /* (a dup of a number) */
+        if (!vir::register_class(f->insns[in->a].type) &&
+            a64_vir_value_is_number(f, in->a))
+            x->mem |= 3;
+        if (in->flags & vir::VirInsnFlagInto)
+            x->flags |= vir::VirConstraintFlagTied;
+        return;
+    case vir::Op::Neoninto:
+        x->flags |= vir::VirConstraintFlagTied;
+        return;
+    case vir::Op::Vextract: /* (a float in lane 0 is the register) */
+        if (!in->b && vir::register_class(in->type))
+            x->flags |= vir::VirConstraintFlagTied;
+        return;
     case vir::Op::Bitcast: /* (vectors: the same register, no copy) */
         if (vir::register_class(f->insns[in->a].type) ==
             vir::register_class(in->type))
             x->flags |= vir::VirConstraintFlagTied;
+        else if (a64_vir_value_is_integer_constant(f, in->a)) /* (fmov) */
+            x->mem |= 1;
+        return;
+    case vir::Op::Fma: /* (fmla adds to a register) */
+        if (vir::type_is_vector(in->type))
+            x->flags |= vir::VirConstraintFlagOverThird;
         return;
     case vir::Op::I2p:
     case vir::Op::P2i:
@@ -659,6 +706,8 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Store), 1},
          {std::to_underlying(vir::Op::Add), 1},
          {std::to_underlying(vir::Op::Sub), 1},
+         {std::to_underlying(vir::Op::Addc), 1},
+         {std::to_underlying(vir::Op::Subb), 1},
          {std::to_underlying(vir::Op::And), 1},
          {std::to_underlying(vir::Op::Or), 1},
          {std::to_underlying(vir::Op::Xor), 1},
@@ -673,6 +722,11 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Trunc), 1},
          {std::to_underlying(vir::Op::Ext), 1},
          {std::to_underlying(vir::Op::Bitcast), 1},
+         {std::to_underlying(vir::Op::Fma), 1},
+         {std::to_underlying(vir::Op::Vsplat), 1},
+         {std::to_underlying(vir::Op::Neon), 1},
+         {std::to_underlying(vir::Op::Neoninto), 1},
+         {std::to_underlying(vir::Op::Vextract), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
          {std::to_underlying(vir::Op::Setjmp), 1},

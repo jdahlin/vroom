@@ -677,6 +677,7 @@ struct CodegenContext {
     uint32_t temporaries_in_use; /* bit i: tempregs[i] in use */
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
+    uint32_t callee_saved_floats; /* arm64: of d8-d15, bit = d number */
     bool
         saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */
@@ -1004,6 +1005,8 @@ int codegen_frame_sizes_warn(cc::Unit *c);
 /* unit-emit.cpp: the unit's machine and format on obj; an error of the assembler over its text */
 void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj);
 VFORMAT(2, 3) void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...);
+/* b's text from `from` on, an asm statement's in Apple's dialect, in the one that the assembler reads */
+void codegen_apple_assembly_translate(common::Buffer *b, size_t from);
 /* type.c */
 
 inline cc::AstQualifiedType codegen_type_primitive(cc::AstTypeKind k);
@@ -1392,6 +1395,16 @@ void opt_function(CodegenContext *e);
 void a64_unreachable_remove(CodegenContext *e);
 enum { OpfAll = 1, OpfCall = 2, OpfFrame = 4 };
 uint64_t a64_registers_used(CodegenContext *e, unsigned *fl);
+/* the general registers that a record reads and writes, a bit each */
+struct RecordRegisters {
+    uint64_t read = 0, written = 0;
+};
+/* ... of record i added to registers; false for a label, a branch, a call and what may touch any */
+bool a64_record_registers(const A64Record &i, RecordRegisters *registers);
+/* the general registers an encoded instruction may name; false when it may do more than that */
+bool a64_word_registers(uint32_t w, uint64_t *m);
+/* loads and stores side by side as ldp and stp, once the frame is laid out */
+void a64_accesses_join(CodegenContext *e);
 bool a64_function_is_frameless(CodegenContext *e, uint32_t n);
 /* fp.c */
 inline void a64_record_emit_word(CodegenContext *e, uint32_t w);

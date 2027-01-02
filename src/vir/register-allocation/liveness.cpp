@@ -374,6 +374,10 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                         if (!vir::alloc_value_is_constant(f, choice) &&
                             !ax.hint[choice])
                             ax.hint[choice] = ax.hint[i];
+                if ((fx.flags & vir::VirConstraintFlagOverThird) &&
+                    ax.hint[i] && !vir::alloc_value_is_constant(f, in->c) &&
+                    !ax.hint[in->c])
+                    ax.hint[in->c] = ax.hint[i];
                 if (fx.result != vir::VirRegisterNone && !ax.hint[i])
                     ax.hint[i] = VIR_ALLOC_HINT_REGISTER | fx.result;
             }

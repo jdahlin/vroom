@@ -91,9 +91,12 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 
 | Pass | What it does |
 | --- | --- |
+| [`arm64-asm`](passes/arm64-asm.md) | Turns an `asm` statement that's one vector instruction, such as an intrinsic of `<arm_neon.h>`, into that instruction. |
+| [`bit-tests`](passes/bit-tests.md) | Tests a bit whose number isn't a constant by shifting it down to the lowest place. |
 | [`byte-order`](passes/byte-order.md) | Recognizes shifts and masks that reverse a number's bytes, and uses the processor's own instruction for it. |
 | [`carry-chains`](passes/carry-chains.md) | Adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. |
 | [`carry-placement`](passes/carry-placement.md) | Moves the test for a carry to right behind the addition that made it. |
+| [`chosen-operands`](passes/chosen-operands.md) | Adds a term or 0 to a sum that goes on with the term or without it. |
 | [`common-values`](passes/common-values.md) | Reuses an integer that the function has already computed. |
 | [`constant-division`](passes/constant-division.md) | Replaces a division or remainder by a constant with a multiplication and shifts. |
 | [`constant-questions`](passes/constant-questions.md) | Answers what `__builtin_constant_p` and `__builtin_object_size` still ask after inlining. |
@@ -145,6 +148,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`hoist-loop-constants`](passes/hoist-loop-constants.md) | Computes a loop's constants once in front of it. |
 | [`hoist-loop-loads`](passes/hoist-loop-loads.md) | Loads a value once in front of a loop when nothing in the loop can change it. |
 | [`hoist-loop-values`](passes/hoist-loop-values.md) | Computes a value once in front of a loop when the loop computes the same value every round. |
+| [`hoist-small-constants`](passes/hoist-small-constants.md) | Makes a small number once in front of a loop where it costs an instruction each time. |
 | [`induction-offsets`](passes/induction-offsets.md) | Counts in bytes instead of in elements when a loop uses its counter to index with. |
 | [`loop-bases`](passes/loop-bases.md) | Adds the part of an index that a loop doesn't change to the address in front of the loop. |
 | [`loop-carried-loads`](passes/loop-carried-loads.md) | Keeps in a register what one round of a loop stores and the next one loads. |
@@ -196,6 +200,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`integer-addresses`](passes/integer-addresses.md) | Turns an address that was computed as an integer back into a pointer plus an offset. |
 | [`row-offsets`](passes/row-offsets.md) | Moves the constant in an address behind the index, where x86-64 can make it part of the instruction. |
 | [`scaled-indexes`](passes/scaled-indexes.md) | Scales an index inside each address that uses it. |
+| [`shared-bases`](passes/shared-bases.md) | Adds a base and an index once for several loads and stores that are close together. |
 
 ### Calls
 
@@ -230,6 +235,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `canon` | [`canon`](passes/canon.md) | yes | yes | yes | yes | yes |  |
 | `x86-population` | [`x86-population`](passes/x86-population.md) | yes | yes | yes | yes | yes | x86-64 |
+| `arm64-asm` | [`arm64-asm`](passes/arm64-asm.md) |  | yes | yes | yes | yes | arm64 |
 | `tail-recursion` | [`tail-recursion`](passes/tail-recursion.md) |  | yes | yes | yes | yes |  |
 | `default-cases` | [`default-cases`](passes/default-cases.md) |  | yes | yes | yes | yes |  |
 | `memory-calls` | [`memory-calls`](passes/memory-calls.md) |  | yes | yes | yes | yes |  |
@@ -258,7 +264,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `slots-around-calls` | [`slots-around-calls`](passes/slots-around-calls.md) |  | yes | yes |  |  |  |
 | `promote-simplified` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes |  |
 | `aggregate-copy` | [`aggregate-copy`](passes/aggregate-copy.md) |  |  | yes | yes | yes |  |
-| `vector-constants` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `vector-constants` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `vector-elements` | [`vector-elements`](passes/vector-elements.md) |  |  | yes | yes | yes |  |
 | `x86-vector-elements-below-o2` | [`x86-vector-elements`](passes/x86-vector-elements.md) | yes | yes |  |  |  | x86-64 |
 | `x86-vector-elements` | [`x86-vector-elements`](passes/x86-vector-elements.md) |  |  | yes | yes | yes | x86-64 |
@@ -266,7 +272,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `overwritten-stores-early` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
 | `merge-slot-stores` | [`merge-slot-stores`](passes/merge-slot-stores.md) |  | yes | yes | yes | yes |  |
 | `inline-found` | [`inline-found`](passes/inline-found.md) |  | yes | yes | yes | yes |  |
-| `lane-moves` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `lane-moves` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `promote-again` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes |  |
 | `float-parameters` | [`float-parameters`](passes/float-parameters.md) |  | yes | yes | yes | yes |  |
 | `trivial-again` | [`trivial`](passes/trivial.md) |  | yes | yes | yes | yes | if needed |
@@ -284,7 +290,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `delete-loops-again` | [`delete-loops`](passes/delete-loops.md) |  | yes | yes | yes | yes |  |
 | `simplify-emptied` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `unused-allocations-again` | [`unused-allocations`](passes/unused-allocations.md) |  | yes | yes | yes | yes |  |
-| `vector-constants-again` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `vector-constants-again` | [`vector-constants`](passes/vector-constants.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `dead-stores-again` | [`dead-stores`](passes/dead-stores.md) |  | yes | yes | yes | yes |  |
 | `null-checks` | [`null-checks`](passes/null-checks.md) |  | yes | yes | yes | yes |  |
 | `narrow-parameters` | [`narrow-parameters`](passes/narrow-parameters.md) |  | yes | yes | yes | yes |  |
@@ -295,6 +301,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `thread-branches` | [`thread-branches`](passes/thread-branches.md) |  | yes | yes | yes | yes |  |
 | `condition-merge` | [`condition-merge`](passes/condition-merge.md) |  | yes | yes | yes | yes |  |
 | `unread-stores` | [`unread-stores`](passes/unread-stores.md) |  | yes | yes | yes | yes |  |
+| `redundant-extensions-early` | [`redundant-extensions`](passes/redundant-extensions.md) |  | yes | yes | yes | yes | arm64 |
 | `if-conversion` | [`if-conversion`](passes/if-conversion.md) |  | yes | yes | yes | yes |  |
 | `unroll-converted` | [`unroll`](passes/unroll.md) |  | yes | yes | yes | yes |  |
 | `simplify-unrolled` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
@@ -313,7 +320,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `hoist-loop-constants` | [`hoist-loop-constants`](passes/hoist-loop-constants.md) |  | yes | yes | yes | yes |  |
 | `dead-params` | [`dead-params`](passes/dead-params.md) |  | yes | yes | yes | yes |  |
 | `join-blocks` | [`join-blocks`](passes/join-blocks.md) |  | yes | yes | yes | yes |  |
-| `lane-moves-late` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64 and WebAssembly |
+| `lane-moves-late` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | x86-64, arm64, and WebAssembly |
 | `simplify-moved` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `dead-stores-moved` | [`dead-stores`](passes/dead-stores.md) |  | yes | yes | yes | yes |  |
 | `vector-scalars` | [`vector-scalars`](passes/vector-scalars.md) |  | yes | yes | yes | yes |  |
@@ -324,11 +331,11 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `overwritten-stores` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
 | `factor-sums` | [`factor-sums`](passes/factor-sums.md) |  | yes | yes | yes | yes |  |
 | `simplify-factored` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
-| `slp` | [`slp`](passes/slp.md) |  |  | yes | yes | yes | x86-64 |
+| `slp` | [`slp`](passes/slp.md) |  |  | yes | yes | yes | x86-64, arm64 |
 | `pair-stores` | [`pair-stores`](passes/pair-stores.md) |  | yes | yes | yes | yes |  |
 | `x86-operators` | [`x86-operators`](passes/x86-operators.md) |  | yes | yes | yes | yes | x86-64 |
 | `wasm-operators` | [`wasm-operators`](passes/wasm-operators.md) |  | yes | yes | yes | yes | WebAssembly |
-| `lane-moves-joined` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | if needed, x86-64 |
+| `lane-moves-joined` | [`lane-moves`](passes/lane-moves.md) |  | yes | yes | yes | yes | if needed, x86-64, arm64 |
 | `lane-division` | [`lane-division`](passes/lane-division.md) |  | yes | yes | yes | yes | x86-64 |
 | `address-clone` | [`address-clone`](passes/address-clone.md) |  | yes | yes | yes | yes | x86-64 |
 | `row-offsets` | [`row-offsets`](passes/row-offsets.md) |  | yes | yes | yes | yes | x86-64 |
@@ -353,8 +360,8 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `loop-bases` | [`loop-bases`](passes/loop-bases.md) |  | yes | yes | yes | yes |  |
 | `induction-offsets` | [`induction-offsets`](passes/induction-offsets.md) |  | yes | yes | yes | yes |  |
 | `dead-params-again` | [`dead-params`](passes/dead-params.md) |  | yes | yes | yes | yes | if needed |
-| `widen-counters` | [`widen-counters`](passes/widen-counters.md) |  | yes | yes | yes | yes | x86-64 |
-| `common-values` | [`common-values`](passes/common-values.md) |  | yes | yes | yes | yes | x86-64 |
+| `widen-counters` | [`widen-counters`](passes/widen-counters.md) |  | yes | yes | yes | yes | x86-64, arm64 |
+| `common-values` | [`common-values`](passes/common-values.md) |  | yes | yes | yes | yes | x86-64, arm64 |
 | `unroll-two` | [`unroll-two`](passes/unroll-two.md) |  |  | yes | yes | yes |  |
 | `unroll-counted` | [`unroll-counted`](passes/unroll-counted.md) |  |  | yes |  |  |  |
 | `simplify-counted` | [`simplify`](passes/simplify.md) |  |  | yes |  |  | if needed |
@@ -368,11 +375,13 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `falling-indexes` | [`falling-indexes`](passes/falling-indexes.md) |  | yes | yes | yes | yes | x86-64 |
 | `loop-carried-loads` | [`loop-carried-loads`](passes/loop-carried-loads.md) |  | yes | yes | yes | yes |  |
 | `address-clone-unrolled` | [`address-clone`](passes/address-clone.md) |  |  | yes | yes | yes | x86-64 |
+| `shared-bases` | [`shared-bases`](passes/shared-bases.md) |  | yes | yes | yes | yes | arm64 |
 | `joined-loads` | [`joined-loads`](passes/joined-loads.md) |  | yes | yes | yes | yes |  |
 | `trivial-joined` | [`trivial`](passes/trivial.md) |  | yes | yes | yes | yes | if needed |
 | `strided-indexes` | [`strided-indexes`](passes/strided-indexes.md) |  | yes | yes | yes | yes |  |
 | `count-down` | [`count-down`](passes/count-down.md) |  | yes | yes | yes | yes |  |
 | `address-sink-late` | [`address-sink`](passes/address-sink.md) |  | yes |  |  |  | x86-64 |
+| `address-sink-indexes` | [`address-sink`](passes/address-sink.md) |  | yes | yes | yes | yes | arm64 |
 | `step-compare` | [`step-compare`](passes/step-compare.md) |  | yes | yes | yes | yes |  |
 | `increment-sink` | [`increment-sink`](passes/increment-sink.md) |  | yes | yes | yes | yes |  |
 | `float-extremes-below` | [`float-extremes`](passes/float-extremes.md) | yes | yes |  |  |  | x86-64 |
@@ -384,8 +393,11 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `scaled-indexes` | [`scaled-indexes`](passes/scaled-indexes.md) |  | yes | yes | yes | yes | x86-64 |
 | `wide-products` | [`wide-products`](passes/wide-products.md) |  | yes | yes | yes | yes | x86-64 |
 | `shift-counts` | [`shift-counts`](passes/shift-counts.md) |  | yes | yes | yes | yes |  |
+| `bit-tests` | [`bit-tests`](passes/bit-tests.md) |  | yes | yes | yes | yes | arm64 |
+| `chosen-operands` | [`chosen-operands`](passes/chosen-operands.md) |  | yes | yes | yes | yes | arm64 |
 | `sum-order` | [`sum-order`](passes/sum-order.md) |  | yes | yes | yes | yes |  |
-| `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64 |
+| `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64, arm64 |
+| `hoist-small-constants` | [`hoist-small-constants`](passes/hoist-small-constants.md) |  | yes | yes | yes | yes | arm64 |
 | `shared-constants` | [`shared-constants`](passes/shared-constants.md) |  | yes | yes | yes | yes |  |
 | `compact` | [`compact`](passes/compact.md) |  |  |  |  |  | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | [`redundant-extensions`](passes/redundant-extensions.md) |  | yes | yes | yes | yes |  |

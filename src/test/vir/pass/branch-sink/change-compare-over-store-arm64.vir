@@ -1,0 +1,40 @@
+; PASSES: canon,branch-sink
+; CHANGES: yes
+; a compare moves over the store to the branch that reads it, the value it tests being made before both
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i32 = load.4u v1
+  v3:i32 = sub v2, 1
+  v4:i32 = icmp.ne v3, 0
+  store.4 v1, v3
+  brif v4, b1, b2
+b1:
+  ret 1:i64
+b2:
+  ret 2:i64
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i32 = load.4u v1
+  v3:i32 = sub v2, 1
+  store.4 v1, v3
+  v4:i32 = icmp.ne v3, 0
+  brif v4, b1, b2
+b1:
+  ret 1:i64
+b2:
+  ret 2:i64
+}
+; pass branch-sink @f: changed, 7 instructions

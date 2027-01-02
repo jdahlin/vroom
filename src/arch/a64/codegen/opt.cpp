@@ -86,6 +86,8 @@ static unsigned roles_sw(const A64Record *i)
     case A64OpAnds:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAdcs:
@@ -1254,6 +1256,8 @@ static bool pure(const A64Record *i)
     case A64OpEor:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAddi:
@@ -1336,12 +1340,12 @@ static void dead(CodegenContext *e)
  * OPF_CALL a call, OPF_FRAME a frame slot is referenced.
  */
 /*
- * The general registers an encoded instruction may name, for the frame decision: every
- * register field read as a general register (a vector register's number then counts as the
- * general one's: more is kept, never less).  False when the word may do more than that: a
+ * The general registers an encoded instruction may name, for the frame decision: of a load or a
+ * store, every register field read as a general register (a vector register's number then counts as
+ * the general one's: more is kept, never less).  False when the word may do more than that: a
  * branch, a call, an exception, or a field 31 that can mean sp.
  */
-static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
+bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
 {
     unsigned d = w & 31, n = w >> 5 & 31, a = w >> 10 & 31, x = w >> 16 & 31;
     bool fp = (w >> 25 & 7) ==
@@ -1366,10 +1370,38 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
         *m = RB(n);
         return true;
     }
-    if (!fp && (d == 31 || n == 31))
+    if (fp) {
+        /* between the two kinds of registers: fmov, scvtf, fcvtzs and their like, and dup, ins, umov
+           and smov; the others name vector registers alone */
+        const bool converts = (w & 0x7f20fc00u) == 0x1e200000u ||
+                              (w & 0x7f200000u) == 0x1e000000u;
+        const bool copies = (w & 0x9fe08400u) == 0x0e000400u;
+        if (converts || copies)
+            *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0);
+        return true;
+    }
+    /* ldr and str of one float or vector register: the base, and the index where there is one */
+    if ((w & 0x3c000000u) == 0x3c000000u && n != 31) {
+        *m = RB(n);
+        if ((w & 0x01200c00u) == 0x00200800u && x < 31)
+            *m |= RB(x);
+        return true;
+    }
+    if (d == 31 || n == 31)
         return false;
     *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0) | (a < 31 ? RB(a) : 0) |
          (x < 31 ? RB(x) : 0);
+    return true;
+}
+
+bool a64_record_registers(const A64Record &i, RecordRegisters *registers)
+{
+    const unsigned ro = roles(&i);
+
+    if ((ro & OP_SLOW) || brkind(&i) != BrNone || i.opcode == A64OpLabel)
+        return false;
+    registers->read |= reads(&i, ro);
+    registers->written |= writes(&i, ro);
     return true;
 }
 
@@ -1518,6 +1550,8 @@ static bool fplain(const A64Record *i)
     case A64OpAnds:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAdcs:
@@ -1648,6 +1682,23 @@ static inline bool fgpr(int r)
     return r < 31;
 }
 
+/* the instruction that is `opcode` with the complement of its second operand; A64OpLabel: there is none */
+static uint8_t with_complement(unsigned opcode)
+{
+    switch (opcode) {
+    case A64OpAnd:
+        return A64OpBic;
+    case A64OpOrr:
+        return A64OpOrn;
+    case A64OpEor:
+        return A64OpEon;
+    case A64OpAnds:
+        return A64OpBics;
+    default:
+        return A64OpLabel;
+    }
+}
+
 /* reader k: one fold, true if it changed (k is looked at again) */
 static bool fold1(CodegenContext *e, uint32_t k)
 {
@@ -1670,7 +1721,9 @@ static bool fold1(CodegenContext *e, uint32_t k)
     case A64OpEor:
     case A64OpAnds:
     case A64OpBic:
-    case A64OpOrn: {
+    case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics: {
         bool as = i->opcode <= A64OpSubs,
              comm = i->opcode == A64OpAdd || i->opcode == A64OpAdds ||
                     i->opcode == A64OpAnd || i->opcode == A64OpOrr ||
@@ -1693,6 +1746,22 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 continue;
             const A64Record *di = &in[d];
             Fdef f = fclass(di);
+
+            /* a complement: bic, orn, eon, bics, with its shift.  (Of a word, its upper half is zero: for a
+               reader of words alone) */
+            if (di->opcode == A64OpOrn && di->rn == Zr && fgpr(di->rm) &&
+                (di->size == i->size || (di->size && !di->shift)) &&
+                with_complement(i->opcode) != A64OpLabel &&
+                fkept(e, static_cast<uint32_t>(d), k, RB(di->rm))) {
+                if (side)
+                    i->rn = i->rm;
+                i->opcode = with_complement(i->opcode);
+                i->rm = di->rm;
+                i->condition = di->condition;
+                i->shift = di->shift;
+                fdone(e, static_cast<uint32_t>(d), k);
+                return true;
+            }
 
             /* madd/msub: the product's register read once */
             if ((di->opcode == A64OpMadd || di->opcode == A64OpSmaddl ||
@@ -2169,7 +2238,7 @@ static bool fbytes(CodegenContext *e, uint32_t j, int r, int s, int sz,
 
     ch[(*nch)++] = static_cast<uint32_t>(d);
     if (di->opcode == A64OpLd) {
-        if (di->size || di->rn >= 31 || di->ra == A64_LOAD_VOLATILE ||
+        if (di->size || di->rn >= 31 || di->shift == A64_ACCESS_VOLATILE ||
             *nb >= FB_MAX || (s & 7))
             return false;
         b[(*nb)++] = VCC_LITERAL(Fbyte, (uint32_t)d, di->rn, di->immediate, s,
@@ -2362,8 +2431,124 @@ static void fold(CodegenContext *e)
 static inline bool sets_flags(unsigned op)
 {
     return op == A64OpAdds || op == A64OpSubs || op == A64OpAnds ||
-           op == A64OpAdcs || op == A64OpSbcs || op == A64OpAddsi ||
-           op == A64OpSubsi || op == A64OpAndsi;
+           op == A64OpBics || op == A64OpAdcs || op == A64OpSbcs ||
+           op == A64OpAddsi || op == A64OpSubsi || op == A64OpAndsi;
+}
+
+/* what record i does with the flags: Unknown where it may be anything */
+enum class FlagUse : uint8_t { None, Read, Write, ReadWrite, Unknown };
+static FlagUse flag_use(const A64Record *i, unsigned *condition)
+{
+    *condition = i->condition;
+    switch (i->opcode) {
+    case A64OpCsel:
+    case A64OpCsinc:
+    case A64OpCsinv:
+    case A64OpCsneg:
+    case A64OpBc:
+        return FlagUse::Read;
+    case A64OpAdds:
+    case A64OpSubs:
+    case A64OpAnds:
+    case A64OpBics:
+    case A64OpAddsi:
+    case A64OpSubsi:
+    case A64OpAndsi:
+        return FlagUse::Write;
+    case A64OpAdc:
+    case A64OpSbc:
+    case A64OpAdcs:
+    case A64OpSbcs:
+    case A64OpMrs:
+        return FlagUse::Unknown;
+    case A64OpWord: {
+        const auto word = static_cast<uint32_t>(i->immediate);
+        *condition = word >> 12 & 15;
+        if ((word & 0xff200c00u) == 0x1e200c00u) /* fcsel */
+            return FlagUse::Read;
+        if ((word & 0x7fe00410u) == 0x7a400000u ||
+            (word & 0x7fe00410u) == 0x3a400000u) /* ccmp, ccmn */
+            return FlagUse::ReadWrite;
+        if ((word & 0xff20fc00u) == 0x1e202000u) /* fcmp */
+            return FlagUse::Write;
+        if ((word & 0xff200c00u) == 0x1e200800u || /* of two floats */
+            (word & 0xff207c00u) == 0x1e204000u)   /* of one */
+            return FlagUse::None;
+        return FlagUse::Unknown;
+    }
+    default:
+        if (i->opcode == DELETED)
+            return FlagUse::None;
+        if (roles(i) & OP_SLOW)
+            return FlagUse::Unknown;
+        return FlagUse::None;
+    }
+}
+
+/* and t, a, b; ...; cmp t, #0: ands.  N and Z are the same and V is 0 in both, C is not: nothing that reads
+   the flags may ask for it */
+static void tests_of_bits(CodegenContext *e)
+{
+    constexpr uint32_t farthest = 8;
+    A64Record *in = e->records;
+
+    for (uint32_t k = 0; k < e->record_count; k++) {
+        const A64Record &compare = in[k];
+        const unsigned t = compare.rn;
+        unsigned condition = 0;
+        uint32_t made = k;
+        bool is_read = false;
+
+        if (compare.opcode != A64OpSubsi || compare.rd != Zr ||
+            compare.immediate || t >= 31)
+            continue;
+        for (uint32_t j = k, distance = 0; j-- > 0 && distance < farthest;
+             distance++) {
+            A64Record *i = &in[j];
+            if (i->opcode == DELETED)
+                continue;
+            if (i->opcode == A64OpLabel || brkind(i) != BrNone ||
+                flag_use(i, &condition) != FlagUse::None)
+                break;
+            if (i->opcode == A64OpWord) /* (floats alone) */
+                continue;
+            if (writes(i, roles(i)) & RB(t)) {
+                if ((i->opcode == A64OpAnd || i->opcode == A64OpAndi ||
+                     i->opcode == A64OpBic) &&
+                    i->size == compare.size && i->rd == t)
+                    made = j;
+                break;
+            }
+            is_read = is_read || (reads(i, roles(i)) & RB(t));
+        }
+        if (made == k)
+            continue;
+        bool fits = true;
+        for (uint32_t j = k + 1; fits && j < e->record_count; j++) {
+            const A64Record *i = &in[j];
+            if (i->opcode == A64OpLabel)
+                break;
+            const FlagUse use = flag_use(i, &condition);
+            if (use == FlagUse::Unknown)
+                fits = (roles(i) & (OpCall | OpRet)) != 0;
+            if (use == FlagUse::Read || use == FlagUse::ReadWrite)
+                fits = condition < 2 || (condition >= 4 && condition < 6) ||
+                       (condition >= 10 && condition < 14);
+            if (use != FlagUse::None && use != FlagUse::Read)
+                break;
+        }
+        if (!fits)
+            continue;
+        if (in[made].opcode == A64OpAnd)
+            in[made].opcode = A64OpAnds;
+        else if (in[made].opcode == A64OpBic)
+            in[made].opcode = A64OpBics;
+        else
+            in[made].opcode = A64OpAndsi;
+        if (!is_read && !(opt_scratch.la[k] & RB(t)))
+            in[made].rd = Zr;
+        in[k].opcode = DELETED;
+    }
 }
 
 /*
@@ -2489,6 +2674,33 @@ static void flags(CodegenContext *e)
 #undef NOCMP
 #undef MIXED
 
+/* copy k, `mov a, b`, where the last write of both was `mov b, a` or the same copy: a has the value already (what
+   a call returned is kept in b, and passed on in a) */
+static bool copied_back(const CodegenContext *e, uint32_t k)
+{
+    constexpr uint32_t REACH = 16;
+    const A64Record *in = e->records;
+    const RecordRegisterMask a = RB(in[k].rd), b = RB(in[k].rn);
+
+    for (uint32_t j = k, seen = 0; j-- > 0 && seen < REACH; seen++) {
+        if (opt_scratch.blk[j] != opt_scratch.blk[k] ||
+            in[j].opcode == A64OpLabel || (opt_scratch.ro[j] & OpAll))
+            return false;
+        if (in[j].opcode == DELETED)
+            continue;
+        if (is_copy(&in[j]) &&
+            ((in[j].rd == in[k].rn && in[j].rn == in[k].rd) ||
+             (in[j].rd == in[k].rd && in[j].rn == in[k].rn))) {
+            for (uint32_t i = j; i < k; i++)
+                opt_scratch.la[i] |= a | b;
+            return true;
+        }
+        if (opt_scratch.ww[j] & (a | b))
+            return false;
+    }
+    return false;
+}
+
 /* copy propagation (forward, then backward) and dead copies */
 static void copies(CodegenContext *e)
 {
@@ -2515,8 +2727,9 @@ static void copies(CodegenContext *e)
             continue;
         }
         if (is_copy(&in[k])) {
-            if (!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
-                in[k].rd != 30)
+            if ((!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
+                 in[k].rd != 30) ||
+                copied_back(e, k))
                 in[k].opcode = DELETED; /* dead */
             else if (TEMPS & RB(in[k].rd))
                 record_copy_forward(&scan, k,
@@ -2545,6 +2758,7 @@ void opt_function(CodegenContext *e)
     copies(e);
     dead(e);
     fold(e);
+    tests_of_bits(e);
     flags(e);
     uint32_t dj = 0;
 

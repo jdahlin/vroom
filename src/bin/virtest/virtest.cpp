@@ -1058,9 +1058,9 @@ bool log_prefix(const common::Buffer &a, const common::Buffer &b)
    interpreter's stub returns something else, and a dump does not hold the string literals they read; and those
    that allocate, which unused-allocations leaves out with what is written there.  A change in the number of any
    cannot be compared (one gone, the program runs on to another) */
-constexpr std::array REPLACEABLE = {"strlen(", "strcpy(", "strcmp(", "memcmp(",
-                                    "malloc(", "calloc(", "free(",   "_Znw",
-                                    "_Zna",    "_Zdl",    "_Zda"};
+constexpr std::array REPLACEABLE = {
+    "strlen(", "strcpy(", "__strcpy_chk(", "strcmp(", "memcmp(", "malloc(",
+    "calloc(", "free(",   "_Znw",          "_Zna",    "_Zdl",    "_Zda"};
 using ReplaceableCalls = std::array<uint32_t, REPLACEABLE.size()>;
 
 /* a log's calls of the functions whose name and `(` begin so */

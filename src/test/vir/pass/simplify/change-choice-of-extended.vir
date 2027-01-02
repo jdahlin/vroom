@@ -1,0 +1,68 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; a choice of two extended words is the word chosen, extended; so is one of an extended word and a constant that fits.
+; A constant that is no extended word stays, and so do two that are extended differently
+vir 1
+target arm64-linux
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+  v4:i32 = trunc v1
+  v5:i32 = icmp.slt v3, v4
+  v6:i64 = ext.4s v3
+  v7:i64 = ext.4s v4
+  v8:i64 = select v5, v6, v7
+  v9:i32 = add v3, v4
+  v10:i32 = icmp.ne v9, 3
+  v11:i64 = ext.4u v9
+  v12:i64 = select v10, 5, v11
+  v13:i32 = xor v9, v4
+  v14:i64 = ext.4u v13
+  v15:i64 = select v10, -1, v14
+  v16:i32 = sub v3, v4
+  v17:i64 = ext.4s v16
+  v18:i32 = mul v3, v4
+  v19:i64 = ext.4u v18
+  v20:i64 = select v5, v17, v19
+  v21:i64 = add v8, v12
+  v22:i64 = xor v21, v15
+  v23:i64 = add v22, v20
+  ret v23
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v0
+  v4:i32 = trunc v1
+  v5:i32 = icmp.slt v3, v4
+  v6:i32 = select v5, v3, v4
+  v7:i64 = ext.4s v6
+  v8:i32 = add v3, v4
+  v9:i32 = icmp.ne v8, 3
+  v10:i32 = select v9, 5, v8
+  v11:i64 = ext.4u v10
+  v12:i32 = xor v8, v4
+  v13:i64 = ext.4u v12
+  v14:i64 = select v9, -1, v13
+  v15:i32 = sub v3, v4
+  v16:i64 = ext.4s v15
+  v17:i32 = mul v3, v4
+  v18:i64 = ext.4u v17
+  v19:i64 = select v5, v16, v18
+  v20:i64 = add v7, v11
+  v21:i64 = xor v20, v14
+  v22:i64 = add v21, v19
+  ret v22
+}
+; pass simplify @f: changed, 5 instructions

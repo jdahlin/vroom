@@ -52,12 +52,12 @@ b3:
   br b4(v6, 0, v7, 0)
 b4(v9:i64, v10:i64, v11:i32x4, v12:i64):
   v13:ptr = ptradd v0, v12
-  v14:i32x4 = load.4 v13 align 4
+  v14:i32x4 = load.4 v13 align 4 tag 3
   v15:i32x4 = vicmp.ult v14, v11
   v16:i32x4 = vbitsel v15, v14, v11
   v17:i64 = add v12, 16
   v18:ptr = ptradd v0, v17
-  v19:i32x4 = load.4 v18 align 4
+  v19:i32x4 = load.4 v18 align 4 tag 3
   v20:i32x4 = vicmp.ult v19, v16
   v21:i32x4 = vbitsel v20, v19, v16
   v22:i64 = add v12, 32

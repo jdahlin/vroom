@@ -1,0 +1,20 @@
+; FORMAT: diff
+-; PASSES: canon,shared-bases
+-; CHANGES: no
+-; one address read twice is one sum already
+vir 1
+target arm64-linux
+-sig %s = (int, int) -> none
++sig %s0 = (int, int) -> none
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, v1
+  v3:i32 = load.4u v2
+  v4:i32 = add v3, 1
+  store.4 v2, v4
+  ret
+}

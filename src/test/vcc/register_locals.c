@@ -144,7 +144,7 @@ NI long rl_fixed(long n)
 NI int rl_asm(int n)
 {
     int x = n + 3;
-    __asm__ volatile("mov x19, #123; mov x20, #456; mov x21, #789; mov x22, #321"
+    __asm__ volatile("mov x19, #123\n\tmov x20, #456\n\tmov x21, #789\n\tmov x22, #321"
                      : "+m"(x) : : "x19", "x20", "x21", "x22", "memory");
     return x + 7;
 }
@@ -169,7 +169,7 @@ NI long rl_asm_four(long n)
     __asm__ volatile("mov $123, %%rbx; mov $456, %%r13; mov $789, %%r14; mov $321, %%r15"
                      : : : "rbx", "r13", "r14", "r15");
 #elif defined(__aarch64__)
-    __asm__ volatile("mov x19, #123; mov x20, #456; mov x21, #789; mov x22, #321"
+    __asm__ volatile("mov x19, #123\n\tmov x20, #456\n\tmov x21, #789\n\tmov x22, #321"
                      : : : "x19", "x20", "x21", "x22");
 #endif
     return a + 2 * b + 3 * c + 4 * d;
@@ -187,7 +187,7 @@ NI long rl_asm_goto_four(long n, int take)
                  "test %0, %0; jne %l1"
                  : : "r"(take) : "rbx", "r13", "r14", "r15" : taken);
 #elif defined(__aarch64__)
-    __asm__ goto("mov x19, #123; mov x20, #456; mov x21, #789; mov x22, #321; "
+    __asm__ goto("mov x19, #123\n\tmov x20, #456\n\tmov x21, #789\n\tmov x22, #321\n\t"
                  "cbnz %w0, %l1"
                  : : "r"(take) : "x19", "x20", "x21", "x22" : taken);
 #else

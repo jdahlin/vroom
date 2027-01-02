@@ -268,8 +268,11 @@ void a64_vir_asm_lower(A64VirContext *context, uint32_t b, const vir::Insn *in,
             codegen::a64_vir_pair_access(rb, "ldp", pairs[k]);
     for (uint32_t k = 0; k < nstand; k++)
         a64_vir_stand_in_move(rb, true, stand_ins[k]);
+    const size_t written = rb->n;
     a64_asm_template_append(e, rb, a, codegen::instruction_location(e, *f, in),
                             op, trampolines);
+    if (target_is_darwin(e->compile_context))
+        codegen_apple_assembly_translate(rb, written);
     if (!leaves)
         a64_vir_flag_outputs(c, rb, a, op);
     for (uint32_t k = 0; k < no; k++) {

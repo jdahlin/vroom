@@ -48,4 +48,4 @@ The step is on at every level from `-O1`. Turn it off to find out whether it's t
 
 Only `v++` has this option, so don't leave it in a build that also uses other compilers.
 
-[`hoist-loop-constants`](../passes/hoist-loop-constants.md) shows what happens inside the optimizer.
+[`hoist-loop-constants`](../passes/hoist-loop-constants.md) shows what happens inside the optimizer. On arm64, the option also turns off [`hoist-small-constants`](../passes/hoist-small-constants.md).

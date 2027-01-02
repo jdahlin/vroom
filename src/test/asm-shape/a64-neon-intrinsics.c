@@ -7,11 +7,11 @@
  * TARGET: aarch64-linux-gnu
  * FLAGS: -ffreestanding
  * LEVEL: -O1 -O2 -O3
- * MATCH: table: and v[0-9]+\.16b(.|\n)*ushr v[0-9]+\.16b(.|\n)*tbl v[0-9]+\.16b(.|\n)*eor v0\.16b
+ * MATCH: table: 0x4e\w\w1c\w+\n\t\.inst\t0x6f0c0400\n(.|\n)*0x4e0\w0[0-3]\w\w\n(.|\n)*0x4e0\w0[0-3]\w\w\n(.|\n)*\.inst\t0x6e\w\w1c\w\w\n
  * NO-MATCH: table: mov
- * MATCH: accumulate: mla v0\.4s, v1\.4s, v2\.4s
+ * MATCH: accumulate: \.inst\t0x4ea29420\n
  * NO-MATCH: accumulate: mov
- * MATCH: accumulate_last: mla v2\.4s, v0\.4s, v1\.4s
+ * MATCH: accumulate_last: \.inst\t0x4ea19402\n
  */
 #include <arm_neon.h>
 uint8x16_t table(uint8x16_t a, uint8x16_t t, uint8x16_t m)

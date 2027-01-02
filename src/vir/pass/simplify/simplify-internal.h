@@ -189,6 +189,7 @@ bool insn_simplify(State *state3, uint32_t q, uint32_t *r);
 void constant_second(State *state4, uint32_t q);
 /* a bitcast, vextract or vinsert (lanes.cpp) */
 bool lanes_simplify(State *state, uint32_t q, uint32_t *r);
+bool neon_operands_simplify(State *state, uint32_t q);
 bool halves_simplify(State *state, uint32_t q, uint32_t *r);
 bool mask_choice_simplify(State *state, uint32_t q, uint32_t *r);
 bool opcode_is_commutative(vir::Op op);

@@ -42,6 +42,8 @@ b0:
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
+On arm64 it runs twice, and each place in the pipeline has a name of its own: `redundant-extensions-early`, in front of [`if-conversion`](if-conversion.md), and `redundant-extensions`. [The order of the passes](../passes.md#order) shows each of them in its place.
+
 To turn it off, use [`-fno-redundant-extensions`](../options/redundant-extensions.md).
 
 ## Source

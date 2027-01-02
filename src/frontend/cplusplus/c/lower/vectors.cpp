@@ -38,7 +38,10 @@ codegen::gen::VectorRegisters Lowering::registers_of(SymbolId of) const
             .integer_bytes = ast_builder_integer_vector_bytes(unit, s),
             .byte_shuffle = ast_builder_has_byte_shuffle(unit, s),
             .is_wasm =
-                ast_builder_has_wasm_feature(unit, ::wasm::FeatureSimd128)};
+                ast_builder_has_wasm_feature(unit, ::wasm::FeatureSimd128),
+            .is_arm64 = target != vir::Target::X8664linux &&
+                        !vir::target_is_wasm(target) &&
+                        !ast_builder_options(unit)->general_regs_only};
 }
 
 PassingRules Lowering::rules() const

@@ -1,0 +1,76 @@
+; PASSES: canon,math-calls
+; CHANGES: yes
+; EQUIV: @f 64
+; EQUIV: @g 64
+; a rounding by an instruction on arm64, in each mode
+vir 1
+target arm64-linux
+extern @floorf
+extern @ceilf
+extern @truncf
+extern @round
+extern @roundeven
+extern @rint
+extern @nearbyint
+sig %s = (f32) -> f32
+sig %d = (f64) -> f64
+func @f %s {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = call @floorf %s (v0)
+  v2:f32 = call @ceilf %s (v0)
+  v3:f32 = call @truncf %s (v0)
+  v4:f32 = fsub v1, v2
+  v5:f32 = fdiv v4, v3
+  ret v5
+}
+func @g %d {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = call @round %d (v0)
+  v2:f64 = call @roundeven %d (v0)
+  v3:f64 = call @rint %d (v0)
+  v4:f64 = call @nearbyint %d (v0)
+  v5:f64 = fsub v1, v2
+  v6:f64 = fsub v3, v4
+  v7:f64 = fsub v5, v6
+  ret v7
+}
+; ---
+vir 1
+target arm64-linux
+extern @floorf
+extern @ceilf
+extern @truncf
+extern @round
+extern @roundeven
+extern @rint
+extern @nearbyint
+sig %s0 = (f32) -> f32
+sig %s1 = (f64) -> f64
+
+func @f %s0 {
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = fround v0 down
+  v2:f32 = fround v0 up
+  v3:f32 = fround v0 zero
+  v4:f32 = fsub v1, v2
+  v5:f32 = fdiv v4, v3
+  ret v5
+}
+
+func @g %s1 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = fround v0 away
+  v2:f64 = fround v0 even
+  v3:f64 = fround v0 current
+  v4:f64 = fround v0 quiet
+  v5:f64 = fsub v1, v2
+  v6:f64 = fsub v3, v4
+  v7:f64 = fsub v5, v6
+  ret v7
+}
+; pass math-calls @f: changed, 3 instructions
+; pass math-calls @g: changed, 4 instructions

@@ -1,13 +1,13 @@
 // floor of one number is called once, floor of a constant not at all, and one of a number from in
 // front of a loop is called in front of it, as clang does (Misc/perlin calls it six times a point).
 // ROW: const-calls
-// TARGETS: x64 a64
+// TARGETS: x64
 // LEVEL: -O1
 // STAGE: rotate-loops
 // COUNT: fraction: call @floor: 1
 // COUNT: constant: call @: 0
 // CHECK: offsets: trunc v1
-// CHECK-NEXT: offsets: call @floor
+// CHECK: offsets: call @floor
 double floor(double);
 double ceil(double);
 

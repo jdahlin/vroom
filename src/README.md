@@ -148,8 +148,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   application and range-extension thunks (`ld/*.cpp`, parts of the
   linker's module);
   `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-  included by `codegen/internal.cppm`), inline asm, the record optimizer (`opt.cpp`), the
-  printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
+  included by `codegen/internal.cppm`), inline asm, the record optimizer (`opt.cpp`), `ldp` and
+  `stp` (`pairs.cpp`), the printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
   in the `codegen` module (`codegen_SRC`).
 - `codegen/rec/`: the machine records with their per-CPU op table (`record.h`);
   `arch/x64/codegen/`: x86-64's lowering
@@ -159,6 +159,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   operators, conversions and shuffles of vector types of any width in whole registers, for
   the front ends that build VIR through `gen.h`; what they plan no instruction for the
   caller does lane by lane.
+  `codegen/gen/lane-operations.cpp` is the same for a CPU that has an instruction for each
+  operator, and `arch/a64/codegen/` and `arch/wasm/codegen/` have the tables of theirs.
   `codegen/gen/wide-values.cpp` (`include/codegen/wide-values.h`): `__int128`, x87's `long double`, binary128 and the
   halves as objects, their operators, conversions and run-time calls, for those front ends too.
   `codegen/gen/atomic-code.cpp` is atomic objects; `codegen/vir/assembly-code.cpp` is inline assembly; `codegen/gen/vector-code.cpp` is a vector's object and its operators
