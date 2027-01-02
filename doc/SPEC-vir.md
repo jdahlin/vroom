@@ -1230,8 +1230,8 @@ change is inconclusive).
 - `virtest --equiv` takes every NaN that arithmetic makes for the same one
   (`RunOptions::one_nan`), since 7.4.2 leaves its sign and payload open.  Arithmetic
   on another NaN (of a `bitcast`, or from memory) ends the run as unsupported:
-  `x * 1` may be `x` or that one NaN.  So does `fmin` or `fmax` of `+0` and `-0`:
-  C leaves open which one it gives (F.10.9.2).
+  `x * 1` may be `x` or that one NaN.  So does `fmin` or `fmax` of `+0` and `-0`,
+  or of two NaNs whose bits differ: C leaves open which one it gives (F.10.9.2).
 - Memory is one 64-bit space of 4 KiB pages.  Each slot is an object of its
   own (an access outside `[0, size)` is UB; bytes nobody wrote are drawn from
   the seed), each `alloca` too (at most 1 MiB).  Everything else, symbols
