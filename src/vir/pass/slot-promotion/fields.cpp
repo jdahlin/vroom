@@ -19,7 +19,8 @@
  *   - but a vector of 16 bytes stays one value where halves or lanes of it are written (skvx's
  *     `v.lo = ...`, a float4 filled one member at a time): a store of a part inserts a lane.
  * What stays in memory: accesses that overlap in part; a vector that is written whole and
- * whose 4-byte integers are more than its lowest (Group::integers_cheap); a vector of
+ * whose 4-byte integers are more than its lowest (Group::integers_cheap; not on arm64, where any
+ * lane is read by one instruction, a byte of it with a shift more); a vector of
  * 32 or 64 bytes filled by less than 16 at a time (vector-elements finds what it is).
  */
 #include <algorithm>
@@ -97,6 +98,8 @@ struct Group {
     bool has_float = false, has_double = false, has_pointer = false,
          has_integer = false;
     bool has_narrow = false; /* an access of 1 or 2 bytes */
+    bool narrow_written = false;
+    bool integer_lanes = false; /* the target's (TargetTraits) */
     bool part_written = false;
 
     Field &at(uint32_t i) const
@@ -135,6 +138,7 @@ struct Group {
             has_pointer |= g.has_pointer;
             has_integer |= g.has_integer;
             has_narrow |= g.range.size < 4;
+            narrow_written |= g.written && g.range.size < 4;
         }
         range.size = static_cast<uint64_t>(
             high - static_cast<common::Int128>(range.offset));
@@ -177,6 +181,8 @@ struct Group {
        that was copied has there is cheaper loaded one by one */
     bool integers_cheap() const
     {
+        if (integer_lanes)
+            return true;
         for (uint32_t i = 0; i < count; i++)
             if (at(i).has_integer &&
                 (at(i).written || at(i).range.offset != range.offset))
@@ -292,7 +298,11 @@ struct Group {
             return;
         }
 
-        if (has_pointer || !is_nested(4) ||
+        /* (a byte that is read is shifted out of its lane; one that is written is not merged) */
+        uint64_t least = 4;
+        if (integer_lanes && range.size == 16 && !narrow_written)
+            least = 1;
+        if (has_pointer || !is_nested(least) ||
             (range.size >= 16 && at(0).written && !integers_cheap())) {
             keep();
             return;
@@ -348,7 +358,8 @@ void groups_settle(const vir::Function *f, uint32_t *field_count)
             continue;
         Group group = {.member = state.by_place + i,
                        .count = end - i,
-                       .field_count = field_count};
+                       .field_count = field_count,
+                       .integer_lanes = vir::target_traits(f).integer_lanes};
         group.settle(++groups);
     }
     if (!groups)

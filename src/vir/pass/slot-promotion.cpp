@@ -776,6 +776,27 @@ struct Reader {
         return ed.insert({.op = op, .type = in.type, .flags = flags, .a = sum},
                          at);
     }
+    /* load `in` of a byte or two: out of the 4 bytes that have them */
+    uint32_t narrow(const vir::Insn &in,
+                    const vir::alias::SlotRange &range) const
+    {
+        const uint32_t g = field_with(range);
+        vir::alias::SlotRange word = range;
+        const int64_t inside =
+            (range.offset - state.fields[g].range.offset) & 3;
+        word.offset -= inside;
+        word.size = 4;
+        uint32_t v = value(word, vir::Type::I32);
+        if (inside)
+            v = shift_insert(ed, vir::Op::Lshr, vir::Type::I32, v,
+                             static_cast<uint32_t>(8 * inside), at);
+        return ed.insert({.op = vir::Op::Ext,
+                          .type = in.type,
+                          .flags = static_cast<uint16_t>(
+                              in.flags & (3 | vir::VirInsnFlagMs)),
+                          .a = v},
+                         at);
+    }
     /* what load `in` of these bytes gives */
     uint32_t load(const vir::Insn &in, const vir::alias::SlotRange &range) const
     {
@@ -784,6 +805,8 @@ struct Reader {
 
         if (first != UINT32_MAX && state.fields[first].integers)
             return integer(in, range);
+        if (range.size < 4)
+            return narrow(in, range);
         if (range.size != 4 || in.type != vir::Type::I64)
             return value(range, in.type);
         return ed.insert({.op = vir::Op::Ext,

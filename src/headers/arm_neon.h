@@ -65,28 +65,28 @@ __VCC_MEMORY(16) __VCC_MEMORY(24) __VCC_MEMORY(32) __VCC_MEMORY(48) __VCC_MEMORY
 
 #define __VCC_INTRINSIC static __inline__ __attribute__((__always_inline__, __nodebug__))
 #define __VCC_INTRINSIC_HALF static __inline__ __attribute__((__always_inline__, __nodebug__, __target__("+fp16")))
-__VCC_INTRINSIC int8x8_t vadd_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("add %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vadd_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("add %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vadd_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("add %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vadd_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("add %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vadd_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("add %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vadd_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("add %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vaddq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("add %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vaddq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("add %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vaddq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("add %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vaddq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("add %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vaddq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("add %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vaddq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("add %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vadd_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("add %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vadd_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("add %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vaddq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("add %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vaddq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("add %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64_t vaddd_s64(int64_t __a, int64_t __b) { int64_t __ret; __asm__("add %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64_t vaddd_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("add %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x2_t vadd_f32(float32x2_t __a, float32x2_t __b) { float32x2_t __ret; __asm__("fadd %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x1_t vadd_f64(float64x1_t __a, float64x1_t __b) { float64x1_t __ret; __asm__("fadd %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x4_t vaddq_f32(float32x4_t __a, float32x4_t __b) { float32x4_t __ret; __asm__("fadd %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x2_t vaddq_f64(float64x2_t __a, float64x2_t __b) { float64x2_t __ret; __asm__("fadd %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC int8x8_t vadd_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)((int8x8_t)((uint8x8_t)__a + (uint8x8_t)__b)); }
+__VCC_INTRINSIC int16x4_t vadd_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)((int16x4_t)((uint16x4_t)__a + (uint16x4_t)__b)); }
+__VCC_INTRINSIC int32x2_t vadd_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)((int32x2_t)((uint32x2_t)__a + (uint32x2_t)__b)); }
+__VCC_INTRINSIC int64x1_t vadd_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)((int64x1_t)((uint64x1_t)__a + (uint64x1_t)__b)); }
+__VCC_INTRINSIC uint8x8_t vadd_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)((uint8x8_t)__a + (uint8x8_t)__b)); }
+__VCC_INTRINSIC uint16x4_t vadd_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)((uint16x4_t)__a + (uint16x4_t)__b)); }
+__VCC_INTRINSIC uint32x2_t vadd_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)((uint32x2_t)__a + (uint32x2_t)__b)); }
+__VCC_INTRINSIC uint64x1_t vadd_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)((uint64x1_t)__a + (uint64x1_t)__b)); }
+__VCC_INTRINSIC int8x16_t vaddq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)((int8x16_t)((uint8x16_t)__a + (uint8x16_t)__b)); }
+__VCC_INTRINSIC int16x8_t vaddq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)((int16x8_t)((uint16x8_t)__a + (uint16x8_t)__b)); }
+__VCC_INTRINSIC int32x4_t vaddq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)((int32x4_t)((uint32x4_t)__a + (uint32x4_t)__b)); }
+__VCC_INTRINSIC int64x2_t vaddq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)((int64x2_t)((uint64x2_t)__a + (uint64x2_t)__b)); }
+__VCC_INTRINSIC uint8x16_t vaddq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)((uint8x16_t)__a + (uint8x16_t)__b)); }
+__VCC_INTRINSIC uint16x8_t vaddq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)((uint16x8_t)__a + (uint16x8_t)__b)); }
+__VCC_INTRINSIC uint32x4_t vaddq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)((uint32x4_t)__a + (uint32x4_t)__b)); }
+__VCC_INTRINSIC uint64x2_t vaddq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)((uint64x2_t)__a + (uint64x2_t)__b)); }
+__VCC_INTRINSIC int64_t vaddd_s64(int64_t __a, int64_t __b) { return (int64_t)((int64_t)((uint64_t)__a + (uint64_t)__b)); }
+__VCC_INTRINSIC uint64_t vaddd_u64(uint64_t __a, uint64_t __b) { return (uint64_t)((uint64_t)((uint64_t)__a + (uint64_t)__b)); }
+__VCC_INTRINSIC float32x2_t vadd_f32(float32x2_t __a, float32x2_t __b) { return (float32x2_t)(__a + __b); }
+__VCC_INTRINSIC float64x1_t vadd_f64(float64x1_t __a, float64x1_t __b) { return (float64x1_t)(__a + __b); }
+__VCC_INTRINSIC float32x4_t vaddq_f32(float32x4_t __a, float32x4_t __b) { return (float32x4_t)(__a + __b); }
+__VCC_INTRINSIC float64x2_t vaddq_f64(float64x2_t __a, float64x2_t __b) { return (float64x2_t)(__a + __b); }
 __VCC_INTRINSIC_HALF float16x4_t vadd_f16(float16x4_t __a, float16x4_t __b) { float16x4_t __ret; __asm__("fadd %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vaddq_f16(float16x8_t __a, float16x8_t __b) { float16x8_t __ret; __asm__("fadd %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16_t vaddh_f16(float16_t __a, float16_t __b) { float16_t __ret; __asm__("fadd %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -210,22 +210,22 @@ __VCC_INTRINSIC int32x4_t vraddhn_high_s64(int32x2_t __r, int64x2_t __a, int64x2
 __VCC_INTRINSIC uint8x16_t vraddhn_high_u16(uint8x8_t __r, uint16x8_t __a, uint16x8_t __b) { uint8x16_t __ret = (uint8x16_t)__VCC_LOW_HALF(__r); __asm__("raddhn2 %0.16b, %1.8h, %2.8h" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint16x8_t vraddhn_high_u32(uint16x4_t __r, uint32x4_t __a, uint32x4_t __b) { uint16x8_t __ret = (uint16x8_t)__VCC_LOW_HALF(__r); __asm__("raddhn2 %0.8h, %1.4s, %2.4s" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint32x4_t vraddhn_high_u64(uint32x2_t __r, uint64x2_t __a, uint64x2_t __b) { uint32x4_t __ret = (uint32x4_t)__VCC_LOW_HALF(__r); __asm__("raddhn2 %0.4s, %1.2d, %2.2d" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vmul_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("mul %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vmul_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("mul %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vmul_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("mul %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vmul_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("mul %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vmul_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("mul %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vmul_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("mul %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vmulq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("mul %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vmulq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("mul %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vmulq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("mul %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vmulq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("mul %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vmulq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("mul %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vmulq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("mul %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x2_t vmul_f32(float32x2_t __a, float32x2_t __b) { float32x2_t __ret; __asm__("fmul %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x1_t vmul_f64(float64x1_t __a, float64x1_t __b) { float64x1_t __ret; __asm__("fmul %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x4_t vmulq_f32(float32x4_t __a, float32x4_t __b) { float32x4_t __ret; __asm__("fmul %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x2_t vmulq_f64(float64x2_t __a, float64x2_t __b) { float64x2_t __ret; __asm__("fmul %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC int8x8_t vmul_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)((int8x8_t)((uint8x8_t)__a * (uint8x8_t)__b)); }
+__VCC_INTRINSIC int16x4_t vmul_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)((int16x4_t)((uint16x4_t)__a * (uint16x4_t)__b)); }
+__VCC_INTRINSIC int32x2_t vmul_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)((int32x2_t)((uint32x2_t)__a * (uint32x2_t)__b)); }
+__VCC_INTRINSIC uint8x8_t vmul_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)((uint8x8_t)__a * (uint8x8_t)__b)); }
+__VCC_INTRINSIC uint16x4_t vmul_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)((uint16x4_t)__a * (uint16x4_t)__b)); }
+__VCC_INTRINSIC uint32x2_t vmul_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)((uint32x2_t)__a * (uint32x2_t)__b)); }
+__VCC_INTRINSIC int8x16_t vmulq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)((int8x16_t)((uint8x16_t)__a * (uint8x16_t)__b)); }
+__VCC_INTRINSIC int16x8_t vmulq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)((int16x8_t)((uint16x8_t)__a * (uint16x8_t)__b)); }
+__VCC_INTRINSIC int32x4_t vmulq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)((int32x4_t)((uint32x4_t)__a * (uint32x4_t)__b)); }
+__VCC_INTRINSIC uint8x16_t vmulq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)((uint8x16_t)__a * (uint8x16_t)__b)); }
+__VCC_INTRINSIC uint16x8_t vmulq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)((uint16x8_t)__a * (uint16x8_t)__b)); }
+__VCC_INTRINSIC uint32x4_t vmulq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)((uint32x4_t)__a * (uint32x4_t)__b)); }
+__VCC_INTRINSIC float32x2_t vmul_f32(float32x2_t __a, float32x2_t __b) { return (float32x2_t)(__a * __b); }
+__VCC_INTRINSIC float64x1_t vmul_f64(float64x1_t __a, float64x1_t __b) { return (float64x1_t)(__a * __b); }
+__VCC_INTRINSIC float32x4_t vmulq_f32(float32x4_t __a, float32x4_t __b) { return (float32x4_t)(__a * __b); }
+__VCC_INTRINSIC float64x2_t vmulq_f64(float64x2_t __a, float64x2_t __b) { return (float64x2_t)(__a * __b); }
 __VCC_INTRINSIC_HALF float16x4_t vmul_f16(float16x4_t __a, float16x4_t __b) { float16x4_t __ret; __asm__("fmul %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vmulq_f16(float16x8_t __a, float16x8_t __b) { float16x8_t __ret; __asm__("fmul %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16_t vmulh_f16(float16_t __a, float16_t __b) { float16_t __ret; __asm__("fmul %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -258,10 +258,10 @@ __VCC_INTRINSIC_HALF float16_t vmulxh_f16(float16_t __a, float16_t __b) { float1
 #define vmulxs_laneq_f32(a, v, lane) __extension__ ({ float32_t __v_a = (a); float32x4_t __v_v = (v); float32_t __ret; __asm__("fmulx %s0, %s1, %2.s[%3]" : "=w"(__ret) : "w"(__v_a), "w"(__v_v), "i"(lane)); __ret; })
 #define vmulxd_laneq_f64(a, v, lane) __extension__ ({ float64_t __v_a = (a); float64x2_t __v_v = (v); float64_t __ret; __asm__("fmulx %d0, %d1, %2.d[%3]" : "=w"(__ret) : "w"(__v_a), "w"(__v_v), "i"(lane)); __ret; })
 #define vmulxh_laneq_f16(a, v, lane) __extension__ ({ float16_t __v_a = (a); float16x8_t __v_v = (v); float16_t __ret; __asm__("fmulx %h0, %h1, %2.h[%3]" : "=w"(__ret) : "w"(__v_a), "x"(__v_v), "i"(lane)); __ret; })
-__VCC_INTRINSIC float32x2_t vdiv_f32(float32x2_t __a, float32x2_t __b) { float32x2_t __ret; __asm__("fdiv %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x1_t vdiv_f64(float64x1_t __a, float64x1_t __b) { float64x1_t __ret; __asm__("fdiv %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x4_t vdivq_f32(float32x4_t __a, float32x4_t __b) { float32x4_t __ret; __asm__("fdiv %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x2_t vdivq_f64(float64x2_t __a, float64x2_t __b) { float64x2_t __ret; __asm__("fdiv %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC float32x2_t vdiv_f32(float32x2_t __a, float32x2_t __b) { return (float32x2_t)(__a / __b); }
+__VCC_INTRINSIC float64x1_t vdiv_f64(float64x1_t __a, float64x1_t __b) { return (float64x1_t)(__a / __b); }
+__VCC_INTRINSIC float32x4_t vdivq_f32(float32x4_t __a, float32x4_t __b) { return (float32x4_t)(__a / __b); }
+__VCC_INTRINSIC float64x2_t vdivq_f64(float64x2_t __a, float64x2_t __b) { return (float64x2_t)(__a / __b); }
 __VCC_INTRINSIC_HALF float16x4_t vdiv_f16(float16x4_t __a, float16x4_t __b) { float16x4_t __ret; __asm__("fdiv %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vdivq_f16(float16x8_t __a, float16x8_t __b) { float16x8_t __ret; __asm__("fdiv %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16_t vdivh_f16(float16_t __a, float16_t __b) { float16_t __ret; __asm__("fdiv %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -407,28 +407,28 @@ __VCC_INTRINSIC int32_t vqdmullh_s16(int16_t __a, int16_t __b) { int32_t __ret; 
 __VCC_INTRINSIC int64_t vqdmulls_s32(int32_t __a, int32_t __b) { int64_t __ret; __asm__("sqdmull %d0, %s1, %s2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC int32x4_t vqdmull_high_s16(int16x8_t __a, int16x8_t __b) { int32x4_t __ret; __asm__("sqdmull2 %0.4s, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC int64x2_t vqdmull_high_s32(int32x4_t __a, int32x4_t __b) { int64x2_t __ret; __asm__("sqdmull2 %0.2d, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vsub_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("sub %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vsub_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("sub %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vsub_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("sub %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vsub_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("sub %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vsub_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("sub %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vsub_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("sub %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vsubq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("sub %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vsubq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("sub %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vsubq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("sub %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vsubq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("sub %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vsubq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("sub %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vsubq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("sub %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vsub_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("sub %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vsub_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("sub %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vsubq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("sub %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vsubq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("sub %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64_t vsubd_s64(int64_t __a, int64_t __b) { int64_t __ret; __asm__("sub %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64_t vsubd_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("sub %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x2_t vsub_f32(float32x2_t __a, float32x2_t __b) { float32x2_t __ret; __asm__("fsub %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x1_t vsub_f64(float64x1_t __a, float64x1_t __b) { float64x1_t __ret; __asm__("fsub %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float32x4_t vsubq_f32(float32x4_t __a, float32x4_t __b) { float32x4_t __ret; __asm__("fsub %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC float64x2_t vsubq_f64(float64x2_t __a, float64x2_t __b) { float64x2_t __ret; __asm__("fsub %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC int8x8_t vsub_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)((int8x8_t)((uint8x8_t)__a - (uint8x8_t)__b)); }
+__VCC_INTRINSIC int16x4_t vsub_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)((int16x4_t)((uint16x4_t)__a - (uint16x4_t)__b)); }
+__VCC_INTRINSIC int32x2_t vsub_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)((int32x2_t)((uint32x2_t)__a - (uint32x2_t)__b)); }
+__VCC_INTRINSIC int64x1_t vsub_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)((int64x1_t)((uint64x1_t)__a - (uint64x1_t)__b)); }
+__VCC_INTRINSIC uint8x8_t vsub_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)((uint8x8_t)__a - (uint8x8_t)__b)); }
+__VCC_INTRINSIC uint16x4_t vsub_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)((uint16x4_t)__a - (uint16x4_t)__b)); }
+__VCC_INTRINSIC uint32x2_t vsub_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)((uint32x2_t)__a - (uint32x2_t)__b)); }
+__VCC_INTRINSIC uint64x1_t vsub_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)((uint64x1_t)__a - (uint64x1_t)__b)); }
+__VCC_INTRINSIC int8x16_t vsubq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)((int8x16_t)((uint8x16_t)__a - (uint8x16_t)__b)); }
+__VCC_INTRINSIC int16x8_t vsubq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)((int16x8_t)((uint16x8_t)__a - (uint16x8_t)__b)); }
+__VCC_INTRINSIC int32x4_t vsubq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)((int32x4_t)((uint32x4_t)__a - (uint32x4_t)__b)); }
+__VCC_INTRINSIC int64x2_t vsubq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)((int64x2_t)((uint64x2_t)__a - (uint64x2_t)__b)); }
+__VCC_INTRINSIC uint8x16_t vsubq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)((uint8x16_t)__a - (uint8x16_t)__b)); }
+__VCC_INTRINSIC uint16x8_t vsubq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)((uint16x8_t)__a - (uint16x8_t)__b)); }
+__VCC_INTRINSIC uint32x4_t vsubq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)((uint32x4_t)__a - (uint32x4_t)__b)); }
+__VCC_INTRINSIC uint64x2_t vsubq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)((uint64x2_t)__a - (uint64x2_t)__b)); }
+__VCC_INTRINSIC int64_t vsubd_s64(int64_t __a, int64_t __b) { return (int64_t)((int64_t)((uint64_t)__a - (uint64_t)__b)); }
+__VCC_INTRINSIC uint64_t vsubd_u64(uint64_t __a, uint64_t __b) { return (uint64_t)((uint64_t)((uint64_t)__a - (uint64_t)__b)); }
+__VCC_INTRINSIC float32x2_t vsub_f32(float32x2_t __a, float32x2_t __b) { return (float32x2_t)(__a - __b); }
+__VCC_INTRINSIC float64x1_t vsub_f64(float64x1_t __a, float64x1_t __b) { return (float64x1_t)(__a - __b); }
+__VCC_INTRINSIC float32x4_t vsubq_f32(float32x4_t __a, float32x4_t __b) { return (float32x4_t)(__a - __b); }
+__VCC_INTRINSIC float64x2_t vsubq_f64(float64x2_t __a, float64x2_t __b) { return (float64x2_t)(__a - __b); }
 __VCC_INTRINSIC_HALF float16x4_t vsub_f16(float16x4_t __a, float16x4_t __b) { float16x4_t __ret; __asm__("fsub %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vsubq_f16(float16x8_t __a, float16x8_t __b) { float16x8_t __ret; __asm__("fsub %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF float16_t vsubh_f16(float16_t __a, float16_t __b) { float16_t __ret; __asm__("fsub %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -516,36 +516,36 @@ __VCC_INTRINSIC int32x4_t vrsubhn_high_s64(int32x2_t __r, int64x2_t __a, int64x2
 __VCC_INTRINSIC uint8x16_t vrsubhn_high_u16(uint8x8_t __r, uint16x8_t __a, uint16x8_t __b) { uint8x16_t __ret = (uint8x16_t)__VCC_LOW_HALF(__r); __asm__("rsubhn2 %0.16b, %1.8h, %2.8h" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint16x8_t vrsubhn_high_u32(uint16x4_t __r, uint32x4_t __a, uint32x4_t __b) { uint16x8_t __ret = (uint16x8_t)__VCC_LOW_HALF(__r); __asm__("rsubhn2 %0.8h, %1.4s, %2.4s" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint32x4_t vrsubhn_high_u64(uint32x2_t __r, uint64x2_t __a, uint64x2_t __b) { uint32x4_t __ret = (uint32x4_t)__VCC_LOW_HALF(__r); __asm__("rsubhn2 %0.4s, %1.2d, %2.2d" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vceq_s8(int8x8_t __a, int8x8_t __b) { uint8x8_t __ret; __asm__("cmeq %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vceq_s16(int16x4_t __a, int16x4_t __b) { uint16x4_t __ret; __asm__("cmeq %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vceq_s32(int32x2_t __a, int32x2_t __b) { uint32x2_t __ret; __asm__("cmeq %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vceq_p8(poly8x8_t __a, poly8x8_t __b) { uint8x8_t __ret; __asm__("cmeq %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vceq_p64(poly64x1_t __a, poly64x1_t __b) { uint64x1_t __ret; __asm__("cmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vceqq_s8(int8x16_t __a, int8x16_t __b) { uint8x16_t __ret; __asm__("cmeq %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vceqq_s16(int16x8_t __a, int16x8_t __b) { uint16x8_t __ret; __asm__("cmeq %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vceqq_s32(int32x4_t __a, int32x4_t __b) { uint32x4_t __ret; __asm__("cmeq %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vceqq_p8(poly8x16_t __a, poly8x16_t __b) { uint8x16_t __ret; __asm__("cmeq %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vceqq_p64(poly64x2_t __a, poly64x2_t __b) { uint64x2_t __ret; __asm__("cmeq %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vceq_s64(int64x1_t __a, int64x1_t __b) { uint64x1_t __ret; __asm__("cmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vceqq_s64(int64x2_t __a, int64x2_t __b) { uint64x2_t __ret; __asm__("cmeq %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vceq_s8(int8x8_t __a, int8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a == __b)); }
+__VCC_INTRINSIC uint16x4_t vceq_s16(int16x4_t __a, int16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a == __b)); }
+__VCC_INTRINSIC uint32x2_t vceq_s32(int32x2_t __a, int32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x1_t vceq_s64(int64x1_t __a, int64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a == __b)); }
+__VCC_INTRINSIC uint8x8_t vceq_p8(poly8x8_t __a, poly8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x1_t vceq_p64(poly64x1_t __a, poly64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a == __b)); }
+__VCC_INTRINSIC uint8x16_t vceqq_s8(int8x16_t __a, int8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a == __b)); }
+__VCC_INTRINSIC uint16x8_t vceqq_s16(int16x8_t __a, int16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a == __b)); }
+__VCC_INTRINSIC uint32x4_t vceqq_s32(int32x4_t __a, int32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x2_t vceqq_s64(int64x2_t __a, int64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a == __b)); }
+__VCC_INTRINSIC uint8x16_t vceqq_p8(poly8x16_t __a, poly8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x2_t vceqq_p64(poly64x2_t __a, poly64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a == __b)); }
 __VCC_INTRINSIC uint64_t vceqd_s64(int64_t __a, int64_t __b) { uint64_t __ret; __asm__("cmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vceq_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("cmeq %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vceq_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("cmeq %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vceq_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("cmeq %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vceqq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("cmeq %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vceqq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("cmeq %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vceqq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("cmeq %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vceq_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("cmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vceqq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("cmeq %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vceq_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a == __b)); }
+__VCC_INTRINSIC uint16x4_t vceq_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a == __b)); }
+__VCC_INTRINSIC uint32x2_t vceq_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x1_t vceq_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a == __b)); }
+__VCC_INTRINSIC uint8x16_t vceqq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a == __b)); }
+__VCC_INTRINSIC uint16x8_t vceqq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a == __b)); }
+__VCC_INTRINSIC uint32x4_t vceqq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x2_t vceqq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a == __b)); }
 __VCC_INTRINSIC uint64_t vceqd_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("cmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vceq_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("fcmeq %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vceq_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("fcmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x4_t vceq_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmeq %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vceqq_f32(float32x4_t __a, float32x4_t __b) { uint32x4_t __ret; __asm__("fcmeq %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vceqq_f64(float64x2_t __a, float64x2_t __b) { uint64x2_t __ret; __asm__("fcmeq %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x8_t vceqq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmeq %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint32x2_t vceq_f32(float32x2_t __a, float32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x1_t vceq_f64(float64x1_t __a, float64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a == __b)); }
+__VCC_INTRINSIC uint32x4_t vceqq_f32(float32x4_t __a, float32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a == __b)); }
+__VCC_INTRINSIC uint64x2_t vceqq_f64(float64x2_t __a, float64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a == __b)); }
 __VCC_INTRINSIC uint32_t vceqs_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("fcmeq %s0, %s1, %s2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vceqd_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("fcmeq %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x4_t vceq_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmeq %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x8_t vceqq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmeq %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vceqh_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("fcmeq %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint8x8_t vceqz_s8(int8x8_t __a) { uint8x8_t __ret; __asm__("cmeq %0.8b, %1.8b, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint16x4_t vceqz_s16(int16x4_t __a) { uint16x4_t __ret; __asm__("cmeq %0.4h, %1.4h, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -596,32 +596,32 @@ __VCC_INTRINSIC_HALF uint16x8_t vcgezq_f16(float16x8_t __a) { uint16x8_t __ret; 
 __VCC_INTRINSIC uint32_t vcgezs_f32(float32_t __a) { uint32_t __ret; __asm__("fcmge %s0, %s1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint64_t vcgezd_f64(float64_t __a) { uint64_t __ret; __asm__("fcmge %d0, %d1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vcgezh_f16(float16_t __a) { uint16_t __ret; __asm__("fcmge %h0, %h1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcgt_s8(int8x8_t __a, int8x8_t __b) { uint8x8_t __ret; __asm__("cmgt %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcgt_s16(int16x4_t __a, int16x4_t __b) { uint16x4_t __ret; __asm__("cmgt %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcgt_s32(int32x2_t __a, int32x2_t __b) { uint32x2_t __ret; __asm__("cmgt %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcgtq_s8(int8x16_t __a, int8x16_t __b) { uint8x16_t __ret; __asm__("cmgt %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcgtq_s16(int16x8_t __a, int16x8_t __b) { uint16x8_t __ret; __asm__("cmgt %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgtq_s32(int32x4_t __a, int32x4_t __b) { uint32x4_t __ret; __asm__("cmgt %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcgt_s64(int64x1_t __a, int64x1_t __b) { uint64x1_t __ret; __asm__("cmgt %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgtq_s64(int64x2_t __a, int64x2_t __b) { uint64x2_t __ret; __asm__("cmgt %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcgt_s8(int8x8_t __a, int8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a > __b)); }
+__VCC_INTRINSIC uint16x4_t vcgt_s16(int16x4_t __a, int16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a > __b)); }
+__VCC_INTRINSIC uint32x2_t vcgt_s32(int32x2_t __a, int32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x1_t vcgt_s64(int64x1_t __a, int64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a > __b)); }
+__VCC_INTRINSIC uint8x16_t vcgtq_s8(int8x16_t __a, int8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a > __b)); }
+__VCC_INTRINSIC uint16x8_t vcgtq_s16(int16x8_t __a, int16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a > __b)); }
+__VCC_INTRINSIC uint32x4_t vcgtq_s32(int32x4_t __a, int32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x2_t vcgtq_s64(int64x2_t __a, int64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a > __b)); }
 __VCC_INTRINSIC uint64_t vcgtd_s64(int64_t __a, int64_t __b) { uint64_t __ret; __asm__("cmgt %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcgt_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("cmhi %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcgt_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("cmhi %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcgt_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("cmhi %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcgtq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("cmhi %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcgtq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("cmhi %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgtq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("cmhi %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcgt_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("cmhi %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgtq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("cmhi %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcgt_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a > __b)); }
+__VCC_INTRINSIC uint16x4_t vcgt_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a > __b)); }
+__VCC_INTRINSIC uint32x2_t vcgt_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x1_t vcgt_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a > __b)); }
+__VCC_INTRINSIC uint8x16_t vcgtq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a > __b)); }
+__VCC_INTRINSIC uint16x8_t vcgtq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a > __b)); }
+__VCC_INTRINSIC uint32x4_t vcgtq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x2_t vcgtq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a > __b)); }
 __VCC_INTRINSIC uint64_t vcgtd_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("cmhi %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcgt_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("fcmgt %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcgt_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("fcmgt %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x4_t vcgt_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmgt %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgtq_f32(float32x4_t __a, float32x4_t __b) { uint32x4_t __ret; __asm__("fcmgt %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgtq_f64(float64x2_t __a, float64x2_t __b) { uint64x2_t __ret; __asm__("fcmgt %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x8_t vcgtq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmgt %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint32x2_t vcgt_f32(float32x2_t __a, float32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x1_t vcgt_f64(float64x1_t __a, float64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a > __b)); }
+__VCC_INTRINSIC uint32x4_t vcgtq_f32(float32x4_t __a, float32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a > __b)); }
+__VCC_INTRINSIC uint64x2_t vcgtq_f64(float64x2_t __a, float64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a > __b)); }
 __VCC_INTRINSIC uint32_t vcgts_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("fcmgt %s0, %s1, %s2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vcgtd_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("fcmgt %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x4_t vcgt_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmgt %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x8_t vcgtq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmgt %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vcgth_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("fcmgt %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint8x8_t vcgtz_s8(int8x8_t __a) { uint8x8_t __ret; __asm__("cmgt %0.8b, %1.8b, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint16x4_t vcgtz_s16(int16x4_t __a) { uint16x4_t __ret; __asm__("cmgt %0.4h, %1.4h, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -893,42 +893,42 @@ __VCC_INTRINSIC uint8_t vqrshlb_u8(uint8_t __a, int8_t __b) { uint8_t __ret; __a
 __VCC_INTRINSIC uint16_t vqrshlh_u16(uint16_t __a, int16_t __b) { uint16_t __ret; __asm__("uqrshl %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint32_t vqrshls_u32(uint32_t __a, int32_t __b) { uint32_t __ret; __asm__("uqrshl %s0, %s1, %s2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vqrshld_u64(uint64_t __a, int64_t __b) { uint64_t __ret; __asm__("uqrshl %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-#define vshr_n_s8(a, n) __extension__ ({ int8x8_t __v_a = (a); int8x8_t __ret; __asm__("sshr %0.8b, %1.8b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_s16(a, n) __extension__ ({ int16x4_t __v_a = (a); int16x4_t __ret; __asm__("sshr %0.4h, %1.4h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_s32(a, n) __extension__ ({ int32x2_t __v_a = (a); int32x2_t __ret; __asm__("sshr %0.2s, %1.2s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_u8(a, n) __extension__ ({ uint8x8_t __v_a = (a); uint8x8_t __ret; __asm__("ushr %0.8b, %1.8b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_u16(a, n) __extension__ ({ uint16x4_t __v_a = (a); uint16x4_t __ret; __asm__("ushr %0.4h, %1.4h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_u32(a, n) __extension__ ({ uint32x2_t __v_a = (a); uint32x2_t __ret; __asm__("ushr %0.2s, %1.2s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_s8(a, n) __extension__ ({ int8x16_t __v_a = (a); int8x16_t __ret; __asm__("sshr %0.16b, %1.16b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_s16(a, n) __extension__ ({ int16x8_t __v_a = (a); int16x8_t __ret; __asm__("sshr %0.8h, %1.8h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_s32(a, n) __extension__ ({ int32x4_t __v_a = (a); int32x4_t __ret; __asm__("sshr %0.4s, %1.4s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_u8(a, n) __extension__ ({ uint8x16_t __v_a = (a); uint8x16_t __ret; __asm__("ushr %0.16b, %1.16b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_u16(a, n) __extension__ ({ uint16x8_t __v_a = (a); uint16x8_t __ret; __asm__("ushr %0.8h, %1.8h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_u32(a, n) __extension__ ({ uint32x4_t __v_a = (a); uint32x4_t __ret; __asm__("ushr %0.4s, %1.4s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_s64(a, n) __extension__ ({ int64x1_t __v_a = (a); int64x1_t __ret; __asm__("sshr %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshr_n_u64(a, n) __extension__ ({ uint64x1_t __v_a = (a); uint64x1_t __ret; __asm__("ushr %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_s64(a, n) __extension__ ({ int64x2_t __v_a = (a); int64x2_t __ret; __asm__("sshr %0.2d, %1.2d, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrq_n_u64(a, n) __extension__ ({ uint64x2_t __v_a = (a); uint64x2_t __ret; __asm__("ushr %0.2d, %1.2d, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrd_n_s64(a, n) __extension__ ({ int64_t __v_a = (a); int64_t __ret; __asm__("sshr %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshrd_n_u64(a, n) __extension__ ({ uint64_t __v_a = (a); uint64_t __ret; __asm__("ushr %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_s8(a, n) __extension__ ({ int8x8_t __v_a = (a); int8x8_t __ret; __asm__("shl %0.8b, %1.8b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_s16(a, n) __extension__ ({ int16x4_t __v_a = (a); int16x4_t __ret; __asm__("shl %0.4h, %1.4h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_s32(a, n) __extension__ ({ int32x2_t __v_a = (a); int32x2_t __ret; __asm__("shl %0.2s, %1.2s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_u8(a, n) __extension__ ({ uint8x8_t __v_a = (a); uint8x8_t __ret; __asm__("shl %0.8b, %1.8b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_u16(a, n) __extension__ ({ uint16x4_t __v_a = (a); uint16x4_t __ret; __asm__("shl %0.4h, %1.4h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_u32(a, n) __extension__ ({ uint32x2_t __v_a = (a); uint32x2_t __ret; __asm__("shl %0.2s, %1.2s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_s8(a, n) __extension__ ({ int8x16_t __v_a = (a); int8x16_t __ret; __asm__("shl %0.16b, %1.16b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_s16(a, n) __extension__ ({ int16x8_t __v_a = (a); int16x8_t __ret; __asm__("shl %0.8h, %1.8h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_s32(a, n) __extension__ ({ int32x4_t __v_a = (a); int32x4_t __ret; __asm__("shl %0.4s, %1.4s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_u8(a, n) __extension__ ({ uint8x16_t __v_a = (a); uint8x16_t __ret; __asm__("shl %0.16b, %1.16b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_u16(a, n) __extension__ ({ uint16x8_t __v_a = (a); uint16x8_t __ret; __asm__("shl %0.8h, %1.8h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_u32(a, n) __extension__ ({ uint32x4_t __v_a = (a); uint32x4_t __ret; __asm__("shl %0.4s, %1.4s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_s64(a, n) __extension__ ({ int64x1_t __v_a = (a); int64x1_t __ret; __asm__("shl %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshl_n_u64(a, n) __extension__ ({ uint64x1_t __v_a = (a); uint64x1_t __ret; __asm__("shl %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_s64(a, n) __extension__ ({ int64x2_t __v_a = (a); int64x2_t __ret; __asm__("shl %0.2d, %1.2d, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshlq_n_u64(a, n) __extension__ ({ uint64x2_t __v_a = (a); uint64x2_t __ret; __asm__("shl %0.2d, %1.2d, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshld_n_s64(a, n) __extension__ ({ int64_t __v_a = (a); int64_t __ret; __asm__("shl %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
-#define vshld_n_u64(a, n) __extension__ ({ uint64_t __v_a = (a); uint64_t __ret; __asm__("shl %d0, %d1, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
+#define vshr_n_s8(a, n) __extension__ ({ int8x8_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 8, "n must be 1 to 8"); (int8x8_t)(__w_a >> (n == 8 ? 7 : n)); })
+#define vshr_n_s16(a, n) __extension__ ({ int16x4_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 16, "n must be 1 to 16"); (int16x4_t)(__w_a >> (n == 16 ? 15 : n)); })
+#define vshr_n_s32(a, n) __extension__ ({ int32x2_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 32, "n must be 1 to 32"); (int32x2_t)(__w_a >> (n == 32 ? 31 : n)); })
+#define vshr_n_s64(a, n) __extension__ ({ int64x1_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (int64x1_t)(__w_a >> (n == 64 ? 63 : n)); })
+#define vshrq_n_s8(a, n) __extension__ ({ int8x16_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 8, "n must be 1 to 8"); (int8x16_t)(__w_a >> (n == 8 ? 7 : n)); })
+#define vshrq_n_s16(a, n) __extension__ ({ int16x8_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 16, "n must be 1 to 16"); (int16x8_t)(__w_a >> (n == 16 ? 15 : n)); })
+#define vshrq_n_s32(a, n) __extension__ ({ int32x4_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 32, "n must be 1 to 32"); (int32x4_t)(__w_a >> (n == 32 ? 31 : n)); })
+#define vshrq_n_s64(a, n) __extension__ ({ int64x2_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (int64x2_t)(__w_a >> (n == 64 ? 63 : n)); })
+#define vshrd_n_s64(a, n) __extension__ ({ int64_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (int64_t)(__w_a >> (n == 64 ? 63 : n)); })
+#define vshr_n_u8(a, n) __extension__ ({ uint8x8_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 8, "n must be 1 to 8"); (uint8x8_t)(n == 8 ? __w_a ^ __w_a : (uint8x8_t)(__w_a >> (n & 7))); })
+#define vshr_n_u16(a, n) __extension__ ({ uint16x4_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 16, "n must be 1 to 16"); (uint16x4_t)(n == 16 ? __w_a ^ __w_a : (uint16x4_t)(__w_a >> (n & 15))); })
+#define vshr_n_u32(a, n) __extension__ ({ uint32x2_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 32, "n must be 1 to 32"); (uint32x2_t)(n == 32 ? __w_a ^ __w_a : (uint32x2_t)(__w_a >> (n & 31))); })
+#define vshr_n_u64(a, n) __extension__ ({ uint64x1_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (uint64x1_t)(n == 64 ? __w_a ^ __w_a : (uint64x1_t)(__w_a >> (n & 63))); })
+#define vshrq_n_u8(a, n) __extension__ ({ uint8x16_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 8, "n must be 1 to 8"); (uint8x16_t)(n == 8 ? __w_a ^ __w_a : (uint8x16_t)(__w_a >> (n & 7))); })
+#define vshrq_n_u16(a, n) __extension__ ({ uint16x8_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 16, "n must be 1 to 16"); (uint16x8_t)(n == 16 ? __w_a ^ __w_a : (uint16x8_t)(__w_a >> (n & 15))); })
+#define vshrq_n_u32(a, n) __extension__ ({ uint32x4_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 32, "n must be 1 to 32"); (uint32x4_t)(n == 32 ? __w_a ^ __w_a : (uint32x4_t)(__w_a >> (n & 31))); })
+#define vshrq_n_u64(a, n) __extension__ ({ uint64x2_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (uint64x2_t)(n == 64 ? __w_a ^ __w_a : (uint64x2_t)(__w_a >> (n & 63))); })
+#define vshrd_n_u64(a, n) __extension__ ({ uint64_t __w_a = (a); _Static_assert((n) >= 1 && (n) <= 64, "n must be 1 to 64"); (uint64_t)(n == 64 ? __w_a ^ __w_a : (uint64_t)(__w_a >> (n & 63))); })
+#define vshl_n_s8(a, n) __extension__ ({ int8x8_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 7, "n must be 0 to 7"); (int8x8_t)((int8x8_t)((uint8x8_t)__w_a << n)); })
+#define vshl_n_s16(a, n) __extension__ ({ int16x4_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 15, "n must be 0 to 15"); (int16x4_t)((int16x4_t)((uint16x4_t)__w_a << n)); })
+#define vshl_n_s32(a, n) __extension__ ({ int32x2_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 31, "n must be 0 to 31"); (int32x2_t)((int32x2_t)((uint32x2_t)__w_a << n)); })
+#define vshl_n_s64(a, n) __extension__ ({ int64x1_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (int64x1_t)((int64x1_t)((uint64x1_t)__w_a << n)); })
+#define vshl_n_u8(a, n) __extension__ ({ uint8x8_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 7, "n must be 0 to 7"); (uint8x8_t)((uint8x8_t)((uint8x8_t)__w_a << n)); })
+#define vshl_n_u16(a, n) __extension__ ({ uint16x4_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 15, "n must be 0 to 15"); (uint16x4_t)((uint16x4_t)((uint16x4_t)__w_a << n)); })
+#define vshl_n_u32(a, n) __extension__ ({ uint32x2_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 31, "n must be 0 to 31"); (uint32x2_t)((uint32x2_t)((uint32x2_t)__w_a << n)); })
+#define vshl_n_u64(a, n) __extension__ ({ uint64x1_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (uint64x1_t)((uint64x1_t)((uint64x1_t)__w_a << n)); })
+#define vshlq_n_s8(a, n) __extension__ ({ int8x16_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 7, "n must be 0 to 7"); (int8x16_t)((int8x16_t)((uint8x16_t)__w_a << n)); })
+#define vshlq_n_s16(a, n) __extension__ ({ int16x8_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 15, "n must be 0 to 15"); (int16x8_t)((int16x8_t)((uint16x8_t)__w_a << n)); })
+#define vshlq_n_s32(a, n) __extension__ ({ int32x4_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 31, "n must be 0 to 31"); (int32x4_t)((int32x4_t)((uint32x4_t)__w_a << n)); })
+#define vshlq_n_s64(a, n) __extension__ ({ int64x2_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (int64x2_t)((int64x2_t)((uint64x2_t)__w_a << n)); })
+#define vshlq_n_u8(a, n) __extension__ ({ uint8x16_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 7, "n must be 0 to 7"); (uint8x16_t)((uint8x16_t)((uint8x16_t)__w_a << n)); })
+#define vshlq_n_u16(a, n) __extension__ ({ uint16x8_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 15, "n must be 0 to 15"); (uint16x8_t)((uint16x8_t)((uint16x8_t)__w_a << n)); })
+#define vshlq_n_u32(a, n) __extension__ ({ uint32x4_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 31, "n must be 0 to 31"); (uint32x4_t)((uint32x4_t)((uint32x4_t)__w_a << n)); })
+#define vshlq_n_u64(a, n) __extension__ ({ uint64x2_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (uint64x2_t)((uint64x2_t)((uint64x2_t)__w_a << n)); })
+#define vshld_n_s64(a, n) __extension__ ({ int64_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (int64_t)((int64_t)((uint64_t)__w_a << n)); })
+#define vshld_n_u64(a, n) __extension__ ({ uint64_t __w_a = (a); _Static_assert((n) >= 0 && (n) <= 63, "n must be 0 to 63"); (uint64_t)((uint64_t)((uint64_t)__w_a << n)); })
 #define vrshr_n_s8(a, n) __extension__ ({ int8x8_t __v_a = (a); int8x8_t __ret; __asm__("srshr %0.8b, %1.8b, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
 #define vrshr_n_s16(a, n) __extension__ ({ int16x4_t __v_a = (a); int16x4_t __ret; __asm__("srshr %0.4h, %1.4h, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
 #define vrshr_n_s32(a, n) __extension__ ({ int32x2_t __v_a = (a); int32x2_t __ret; __asm__("srshr %0.2s, %1.2s, #%2" : "=w"(__ret) : "w"(__v_a), "i"(n)); __ret; })
@@ -1555,19 +1555,19 @@ __VCC_INTRINSIC int8_t vqabsb_s8(int8_t __a) { int8_t __ret; __asm__("sqabs %b0,
 __VCC_INTRINSIC int16_t vqabsh_s16(int16_t __a) { int16_t __ret; __asm__("sqabs %h0, %h1" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC int32_t vqabss_s32(int32_t __a) { int32_t __ret; __asm__("sqabs %s0, %s1" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC int64_t vqabsd_s64(int64_t __a) { int64_t __ret; __asm__("sqabs %d0, %d1" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int8x8_t vneg_s8(int8x8_t __a) { int8x8_t __ret; __asm__("neg %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int16x4_t vneg_s16(int16x4_t __a) { int16x4_t __ret; __asm__("neg %0.4h, %1.4h" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int32x2_t vneg_s32(int32x2_t __a) { int32x2_t __ret; __asm__("neg %0.2s, %1.2s" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int8x16_t vnegq_s8(int8x16_t __a) { int8x16_t __ret; __asm__("neg %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int16x8_t vnegq_s16(int16x8_t __a) { int16x8_t __ret; __asm__("neg %0.8h, %1.8h" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int32x4_t vnegq_s32(int32x4_t __a) { int32x4_t __ret; __asm__("neg %0.4s, %1.4s" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int64x1_t vneg_s64(int64x1_t __a) { int64x1_t __ret; __asm__("neg %d0, %d1" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int64x2_t vnegq_s64(int64x2_t __a) { int64x2_t __ret; __asm__("neg %0.2d, %1.2d" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int64_t vnegd_s64(int64_t __a) { int64_t __ret; __asm__("neg %d0, %d1" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC float32x2_t vneg_f32(float32x2_t __a) { float32x2_t __ret; __asm__("fneg %0.2s, %1.2s" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC float64x1_t vneg_f64(float64x1_t __a) { float64x1_t __ret; __asm__("fneg %d0, %d1" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC float32x4_t vnegq_f32(float32x4_t __a) { float32x4_t __ret; __asm__("fneg %0.4s, %1.4s" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC float64x2_t vnegq_f64(float64x2_t __a) { float64x2_t __ret; __asm__("fneg %0.2d, %1.2d" : "=w"(__ret) : "w"(__a)); return __ret; }
+__VCC_INTRINSIC int8x8_t vneg_s8(int8x8_t __a) { return (int8x8_t)((int8x8_t)-(uint8x8_t)__a); }
+__VCC_INTRINSIC int16x4_t vneg_s16(int16x4_t __a) { return (int16x4_t)((int16x4_t)-(uint16x4_t)__a); }
+__VCC_INTRINSIC int32x2_t vneg_s32(int32x2_t __a) { return (int32x2_t)((int32x2_t)-(uint32x2_t)__a); }
+__VCC_INTRINSIC int64x1_t vneg_s64(int64x1_t __a) { return (int64x1_t)((int64x1_t)-(uint64x1_t)__a); }
+__VCC_INTRINSIC int8x16_t vnegq_s8(int8x16_t __a) { return (int8x16_t)((int8x16_t)-(uint8x16_t)__a); }
+__VCC_INTRINSIC int16x8_t vnegq_s16(int16x8_t __a) { return (int16x8_t)((int16x8_t)-(uint16x8_t)__a); }
+__VCC_INTRINSIC int32x4_t vnegq_s32(int32x4_t __a) { return (int32x4_t)((int32x4_t)-(uint32x4_t)__a); }
+__VCC_INTRINSIC int64x2_t vnegq_s64(int64x2_t __a) { return (int64x2_t)((int64x2_t)-(uint64x2_t)__a); }
+__VCC_INTRINSIC int64_t vnegd_s64(int64_t __a) { return (int64_t)((int64_t)-(uint64_t)__a); }
+__VCC_INTRINSIC float32x2_t vneg_f32(float32x2_t __a) { return (float32x2_t)(-__a); }
+__VCC_INTRINSIC float64x1_t vneg_f64(float64x1_t __a) { return (float64x1_t)(-__a); }
+__VCC_INTRINSIC float32x4_t vnegq_f32(float32x4_t __a) { return (float32x4_t)(-__a); }
+__VCC_INTRINSIC float64x2_t vnegq_f64(float64x2_t __a) { return (float64x2_t)(-__a); }
 __VCC_INTRINSIC_HALF float16x4_t vneg_f16(float16x4_t __a) { float16x4_t __ret; __asm__("fneg %0.4h, %1.4h" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vnegq_f16(float16x8_t __a) { float16x8_t __ret; __asm__("fneg %0.8h, %1.8h" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC_HALF float16_t vnegh_f16(float16_t __a) { float16_t __ret; __asm__("fneg %h0, %h1" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -1666,94 +1666,94 @@ __VCC_INTRINSIC poly8x8_t vrbit_p8(poly8x8_t __a) { poly8x8_t __ret; __asm__("rb
 __VCC_INTRINSIC int8x16_t vrbitq_s8(int8x16_t __a) { int8x16_t __ret; __asm__("rbit %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint8x16_t vrbitq_u8(uint8x16_t __a) { uint8x16_t __ret; __asm__("rbit %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC poly8x16_t vrbitq_p8(poly8x16_t __a) { poly8x16_t __ret; __asm__("rbit %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-#define vdup_lane_s8(vec, lane) __extension__ ({ int8x8_t __v_vec = (vec); int8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_u8(vec, lane) __extension__ ({ uint8x8_t __v_vec = (vec); uint8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_p8(vec, lane) __extension__ ({ poly8x8_t __v_vec = (vec); poly8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_s8(vec, lane) __extension__ ({ int8x8_t __v_vec = (vec); int8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_u8(vec, lane) __extension__ ({ uint8x8_t __v_vec = (vec); uint8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_p8(vec, lane) __extension__ ({ poly8x8_t __v_vec = (vec); poly8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_lane_s8(vec, lane) __extension__ ({ int8x8_t __v_vec = (vec); int8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_lane_u8(vec, lane) __extension__ ({ uint8x8_t __v_vec = (vec); uint8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_lane_p8(vec, lane) __extension__ ({ poly8x8_t __v_vec = (vec); poly8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_s16(vec, lane) __extension__ ({ int16x4_t __v_vec = (vec); int16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_s32(vec, lane) __extension__ ({ int32x2_t __v_vec = (vec); int32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_s64(vec, lane) __extension__ ({ int64x1_t __v_vec = (vec); int64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_u16(vec, lane) __extension__ ({ uint16x4_t __v_vec = (vec); uint16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_u32(vec, lane) __extension__ ({ uint32x2_t __v_vec = (vec); uint32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_u64(vec, lane) __extension__ ({ uint64x1_t __v_vec = (vec); uint64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_f32(vec, lane) __extension__ ({ float32x2_t __v_vec = (vec); float32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_p16(vec, lane) __extension__ ({ poly16x4_t __v_vec = (vec); poly16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_f64(vec, lane) __extension__ ({ float64x1_t __v_vec = (vec); float64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
+#define vdup_lane_s8(vec, lane) __extension__ ({ int8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdup_lane_u8(vec, lane) __extension__ ({ uint8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdup_lane_p8(vec, lane) __extension__ ({ poly8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_s8(vec, lane) __extension__ ({ int8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_u8(vec, lane) __extension__ ({ uint8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_p8(vec, lane) __extension__ ({ poly8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupb_lane_s8(vec, lane) __extension__ ({ int8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int8_t)(__w_vec[lane]); })
+#define vdupb_lane_u8(vec, lane) __extension__ ({ uint8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint8_t)(__w_vec[lane]); })
+#define vdupb_lane_p8(vec, lane) __extension__ ({ poly8x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly8_t)(__w_vec[lane]); })
+#define vdup_lane_s16(vec, lane) __extension__ ({ int16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_lane_s32(vec, lane) __extension__ ({ int32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_lane_s64(vec, lane) __extension__ ({ int64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (int64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_lane_u16(vec, lane) __extension__ ({ uint16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_lane_u32(vec, lane) __extension__ ({ uint32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_lane_u64(vec, lane) __extension__ ({ uint64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (uint64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_lane_f32(vec, lane) __extension__ ({ float32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_lane_p16(vec, lane) __extension__ ({ poly16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (poly16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_lane_f64(vec, lane) __extension__ ({ float64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_lane_p64(vec, lane) __extension__ ({ poly64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (poly64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdupq_lane_s16(vec, lane) __extension__ ({ int16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_s32(vec, lane) __extension__ ({ int32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_lane_s64(vec, lane) __extension__ ({ int64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (int64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_lane_u16(vec, lane) __extension__ ({ uint16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_u32(vec, lane) __extension__ ({ uint32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_lane_u64(vec, lane) __extension__ ({ uint64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (uint64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_lane_f32(vec, lane) __extension__ ({ float32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_lane_p16(vec, lane) __extension__ ({ poly16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (poly16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_lane_f64(vec, lane) __extension__ ({ float64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_lane_p64(vec, lane) __extension__ ({ poly64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (poly64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vduph_lane_s16(vec, lane) __extension__ ({ int16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int16_t)(__w_vec[lane]); })
+#define vdups_lane_s32(vec, lane) __extension__ ({ int32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int32_t)(__w_vec[lane]); })
+#define vdupd_lane_s64(vec, lane) __extension__ ({ int64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (int64_t)(__w_vec[lane]); })
+#define vduph_lane_u16(vec, lane) __extension__ ({ uint16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint16_t)(__w_vec[lane]); })
+#define vdups_lane_u32(vec, lane) __extension__ ({ uint32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint32_t)(__w_vec[lane]); })
+#define vdupd_lane_u64(vec, lane) __extension__ ({ uint64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (uint64_t)(__w_vec[lane]); })
+#define vdups_lane_f32(vec, lane) __extension__ ({ float32x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32_t)(__w_vec[lane]); })
+#define vduph_lane_p16(vec, lane) __extension__ ({ poly16x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (poly16_t)(__w_vec[lane]); })
+#define vdupd_lane_f64(vec, lane) __extension__ ({ float64x1_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float64_t)(__w_vec[lane]); })
 #define vdup_lane_f16(vec, lane) __extension__ ({ float16x4_t __v_vec = (vec); float16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdup_lane_bf16(vec, lane) __extension__ ({ bfloat16x4_t __v_vec = (vec); bfloat16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_s16(vec, lane) __extension__ ({ int16x4_t __v_vec = (vec); int16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_s32(vec, lane) __extension__ ({ int32x2_t __v_vec = (vec); int32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_s64(vec, lane) __extension__ ({ int64x1_t __v_vec = (vec); int64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_u16(vec, lane) __extension__ ({ uint16x4_t __v_vec = (vec); uint16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_u32(vec, lane) __extension__ ({ uint32x2_t __v_vec = (vec); uint32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_u64(vec, lane) __extension__ ({ uint64x1_t __v_vec = (vec); uint64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_f32(vec, lane) __extension__ ({ float32x2_t __v_vec = (vec); float32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_p16(vec, lane) __extension__ ({ poly16x4_t __v_vec = (vec); poly16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_f64(vec, lane) __extension__ ({ float64x1_t __v_vec = (vec); float64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdupq_lane_f16(vec, lane) __extension__ ({ float16x4_t __v_vec = (vec); float16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdupq_lane_bf16(vec, lane) __extension__ ({ bfloat16x4_t __v_vec = (vec); bfloat16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_lane_s16(vec, lane) __extension__ ({ int16x4_t __v_vec = (vec); int16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_lane_s32(vec, lane) __extension__ ({ int32x2_t __v_vec = (vec); int32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_lane_s64(vec, lane) __extension__ ({ int64x1_t __v_vec = (vec); int64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_lane_u16(vec, lane) __extension__ ({ uint16x4_t __v_vec = (vec); uint16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_lane_u32(vec, lane) __extension__ ({ uint32x2_t __v_vec = (vec); uint32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_lane_u64(vec, lane) __extension__ ({ uint64x1_t __v_vec = (vec); uint64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_lane_f32(vec, lane) __extension__ ({ float32x2_t __v_vec = (vec); float32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_lane_p16(vec, lane) __extension__ ({ poly16x4_t __v_vec = (vec); poly16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_lane_f64(vec, lane) __extension__ ({ float64x1_t __v_vec = (vec); float64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vduph_lane_f16(vec, lane) __extension__ ({ float16x4_t __v_vec = (vec); float16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vduph_lane_bf16(vec, lane) __extension__ ({ bfloat16x4_t __v_vec = (vec); bfloat16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_lane_p64(vec, lane) __extension__ ({ poly64x1_t __v_vec = (vec); poly64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_lane_p64(vec, lane) __extension__ ({ poly64x1_t __v_vec = (vec); poly64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_s8(vec, lane) __extension__ ({ int8x16_t __v_vec = (vec); int8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_s16(vec, lane) __extension__ ({ int16x8_t __v_vec = (vec); int16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_s32(vec, lane) __extension__ ({ int32x4_t __v_vec = (vec); int32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_s64(vec, lane) __extension__ ({ int64x2_t __v_vec = (vec); int64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __v_vec = (vec); uint8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __v_vec = (vec); uint16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __v_vec = (vec); uint32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __v_vec = (vec); uint64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_f32(vec, lane) __extension__ ({ float32x4_t __v_vec = (vec); float32x2_t __ret; __asm__("dup %0.2s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __v_vec = (vec); poly8x8_t __ret; __asm__("dup %0.8b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __v_vec = (vec); poly16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_f64(vec, lane) __extension__ ({ float64x2_t __v_vec = (vec); float64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
+#define vdup_laneq_s8(vec, lane) __extension__ ({ int8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (int8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdup_laneq_s16(vec, lane) __extension__ ({ int16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_laneq_s32(vec, lane) __extension__ ({ int32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_laneq_s64(vec, lane) __extension__ ({ int64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (uint8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdup_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_laneq_f32(vec, lane) __extension__ ({ float32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdup_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (poly8x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdup_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly16x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdup_laneq_p64(vec, lane) __extension__ ({ poly64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (poly64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdup_laneq_f64(vec, lane) __extension__ ({ float64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float64x1_t)(__builtin_shufflevector(__w_vec, __w_vec, lane)); })
+#define vdupq_laneq_s8(vec, lane) __extension__ ({ int8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (int8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_s16(vec, lane) __extension__ ({ int16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_s32(vec, lane) __extension__ ({ int32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_laneq_s64(vec, lane) __extension__ ({ int64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (uint8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_laneq_f32(vec, lane) __extension__ ({ float32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x4_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane)); })
+#define vdupq_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (poly8x16_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly16x8_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane, lane, lane, lane, lane, lane, lane)); })
+#define vdupq_laneq_p64(vec, lane) __extension__ ({ poly64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (poly64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupq_laneq_f64(vec, lane) __extension__ ({ float64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float64x2_t)(__builtin_shufflevector(__w_vec, __w_vec, lane, lane)); })
+#define vdupb_laneq_s8(vec, lane) __extension__ ({ int8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (int8_t)(__w_vec[lane]); })
+#define vduph_laneq_s16(vec, lane) __extension__ ({ int16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int16_t)(__w_vec[lane]); })
+#define vdups_laneq_s32(vec, lane) __extension__ ({ int32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int32_t)(__w_vec[lane]); })
+#define vdupd_laneq_s64(vec, lane) __extension__ ({ int64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int64_t)(__w_vec[lane]); })
+#define vdupb_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (uint8_t)(__w_vec[lane]); })
+#define vduph_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint16_t)(__w_vec[lane]); })
+#define vdups_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint32_t)(__w_vec[lane]); })
+#define vdupd_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint64_t)(__w_vec[lane]); })
+#define vdups_laneq_f32(vec, lane) __extension__ ({ float32x4_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32_t)(__w_vec[lane]); })
+#define vdupb_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (poly8_t)(__w_vec[lane]); })
+#define vduph_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly16_t)(__w_vec[lane]); })
+#define vdupd_laneq_f64(vec, lane) __extension__ ({ float64x2_t __w_vec = (vec); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float64_t)(__w_vec[lane]); })
 #define vdup_laneq_f16(vec, lane) __extension__ ({ float16x8_t __v_vec = (vec); float16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdup_laneq_bf16(vec, lane) __extension__ ({ bfloat16x8_t __v_vec = (vec); bfloat16x4_t __ret; __asm__("dup %0.4h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_s8(vec, lane) __extension__ ({ int8x16_t __v_vec = (vec); int8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_s16(vec, lane) __extension__ ({ int16x8_t __v_vec = (vec); int16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_s32(vec, lane) __extension__ ({ int32x4_t __v_vec = (vec); int32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_s64(vec, lane) __extension__ ({ int64x2_t __v_vec = (vec); int64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __v_vec = (vec); uint8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __v_vec = (vec); uint16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __v_vec = (vec); uint32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __v_vec = (vec); uint64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_f32(vec, lane) __extension__ ({ float32x4_t __v_vec = (vec); float32x4_t __ret; __asm__("dup %0.4s, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __v_vec = (vec); poly8x16_t __ret; __asm__("dup %0.16b, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __v_vec = (vec); poly16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_f64(vec, lane) __extension__ ({ float64x2_t __v_vec = (vec); float64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdupq_laneq_f16(vec, lane) __extension__ ({ float16x8_t __v_vec = (vec); float16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vdupq_laneq_bf16(vec, lane) __extension__ ({ bfloat16x8_t __v_vec = (vec); bfloat16x8_t __ret; __asm__("dup %0.8h, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_laneq_s8(vec, lane) __extension__ ({ int8x16_t __v_vec = (vec); int8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_laneq_s16(vec, lane) __extension__ ({ int16x8_t __v_vec = (vec); int16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_laneq_s32(vec, lane) __extension__ ({ int32x4_t __v_vec = (vec); int32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_laneq_s64(vec, lane) __extension__ ({ int64x2_t __v_vec = (vec); int64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_laneq_u8(vec, lane) __extension__ ({ uint8x16_t __v_vec = (vec); uint8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_laneq_u16(vec, lane) __extension__ ({ uint16x8_t __v_vec = (vec); uint16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_laneq_u32(vec, lane) __extension__ ({ uint32x4_t __v_vec = (vec); uint32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_laneq_u64(vec, lane) __extension__ ({ uint64x2_t __v_vec = (vec); uint64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdups_laneq_f32(vec, lane) __extension__ ({ float32x4_t __v_vec = (vec); float32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupb_laneq_p8(vec, lane) __extension__ ({ poly8x16_t __v_vec = (vec); poly8_t __ret; __asm__("dup %b0, %1.b[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vduph_laneq_p16(vec, lane) __extension__ ({ poly16x8_t __v_vec = (vec); poly16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupd_laneq_f64(vec, lane) __extension__ ({ float64x2_t __v_vec = (vec); float64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vduph_laneq_f16(vec, lane) __extension__ ({ float16x8_t __v_vec = (vec); float16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 #define vduph_laneq_bf16(vec, lane) __extension__ ({ bfloat16x8_t __v_vec = (vec); bfloat16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdup_laneq_p64(vec, lane) __extension__ ({ poly64x2_t __v_vec = (vec); poly64x1_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
-#define vdupq_laneq_p64(vec, lane) __extension__ ({ poly64x2_t __v_vec = (vec); poly64x2_t __ret; __asm__("dup %0.2d, %1.d[%2]" : "=w"(__ret) : "w"(__v_vec), "i"(lane)); __ret; })
 __VCC_INTRINSIC int8x8_t vpadd_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("addp %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC int16x4_t vpadd_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("addp %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC int32x2_t vpadd_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("addp %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -2082,59 +2082,59 @@ __VCC_INTRINSIC_HALF float16x4_t vmul_n_f16(float16x4_t __a, float16_t __n) { fl
 __VCC_INTRINSIC_HALF float16x8_t vmulq_n_f16(float16x8_t __a, float16_t __n) { float16x8_t __ret; __asm__("fmul %0.8h, %1.8h, %2.h[0]" : "=w"(__ret) : "w"(__a), "x"(__n)); return __ret; }
 __VCC_INTRINSIC_HALF float16x4_t vmulx_n_f16(float16x4_t __a, float16_t __n) { float16x4_t __ret; __asm__("fmulx %0.4h, %1.4h, %2.h[0]" : "=w"(__ret) : "w"(__a), "x"(__n)); return __ret; }
 __VCC_INTRINSIC_HALF float16x8_t vmulxq_n_f16(float16x8_t __a, float16_t __n) { float16x8_t __ret; __asm__("fmulx %0.8h, %1.8h, %2.h[0]" : "=w"(__ret) : "w"(__a), "x"(__n)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcge_s8(int8x8_t __a, int8x8_t __b) { uint8x8_t __ret; __asm__("cmge %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcge_s16(int16x4_t __a, int16x4_t __b) { uint16x4_t __ret; __asm__("cmge %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcge_s32(int32x2_t __a, int32x2_t __b) { uint32x2_t __ret; __asm__("cmge %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcgeq_s8(int8x16_t __a, int8x16_t __b) { uint8x16_t __ret; __asm__("cmge %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcgeq_s16(int16x8_t __a, int16x8_t __b) { uint16x8_t __ret; __asm__("cmge %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgeq_s32(int32x4_t __a, int32x4_t __b) { uint32x4_t __ret; __asm__("cmge %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcge_s64(int64x1_t __a, int64x1_t __b) { uint64x1_t __ret; __asm__("cmge %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgeq_s64(int64x2_t __a, int64x2_t __b) { uint64x2_t __ret; __asm__("cmge %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcge_s8(int8x8_t __a, int8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a >= __b)); }
+__VCC_INTRINSIC uint16x4_t vcge_s16(int16x4_t __a, int16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a >= __b)); }
+__VCC_INTRINSIC uint32x2_t vcge_s32(int32x2_t __a, int32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x1_t vcge_s64(int64x1_t __a, int64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a >= __b)); }
+__VCC_INTRINSIC uint8x16_t vcgeq_s8(int8x16_t __a, int8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a >= __b)); }
+__VCC_INTRINSIC uint16x8_t vcgeq_s16(int16x8_t __a, int16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a >= __b)); }
+__VCC_INTRINSIC uint32x4_t vcgeq_s32(int32x4_t __a, int32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x2_t vcgeq_s64(int64x2_t __a, int64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a >= __b)); }
 __VCC_INTRINSIC uint64_t vcged_s64(int64_t __a, int64_t __b) { uint64_t __ret; __asm__("cmge %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcge_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("cmhs %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcge_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("cmhs %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcge_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("cmhs %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcgeq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("cmhs %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcgeq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("cmhs %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgeq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("cmhs %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcge_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("cmhs %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgeq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("cmhs %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcge_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a >= __b)); }
+__VCC_INTRINSIC uint16x4_t vcge_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a >= __b)); }
+__VCC_INTRINSIC uint32x2_t vcge_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x1_t vcge_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a >= __b)); }
+__VCC_INTRINSIC uint8x16_t vcgeq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a >= __b)); }
+__VCC_INTRINSIC uint16x8_t vcgeq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a >= __b)); }
+__VCC_INTRINSIC uint32x4_t vcgeq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x2_t vcgeq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a >= __b)); }
 __VCC_INTRINSIC uint64_t vcged_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("cmhs %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcge_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("fcmge %0.2s, %1.2s, %2.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcge_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("fcmge %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x4_t vcge_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmge %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcgeq_f32(float32x4_t __a, float32x4_t __b) { uint32x4_t __ret; __asm__("fcmge %0.4s, %1.4s, %2.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcgeq_f64(float64x2_t __a, float64x2_t __b) { uint64x2_t __ret; __asm__("fcmge %0.2d, %1.2d, %2.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x8_t vcgeq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmge %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint32x2_t vcge_f32(float32x2_t __a, float32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x1_t vcge_f64(float64x1_t __a, float64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a >= __b)); }
+__VCC_INTRINSIC uint32x4_t vcgeq_f32(float32x4_t __a, float32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a >= __b)); }
+__VCC_INTRINSIC uint64x2_t vcgeq_f64(float64x2_t __a, float64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a >= __b)); }
 __VCC_INTRINSIC uint32_t vcges_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("fcmge %s0, %s1, %s2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vcged_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("fcmge %d0, %d1, %d2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x4_t vcge_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmge %0.4h, %1.4h, %2.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x8_t vcgeq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmge %0.8h, %1.8h, %2.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vcgeh_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("fcmge %h0, %h1, %h2" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcle_s8(int8x8_t __a, int8x8_t __b) { uint8x8_t __ret; __asm__("cmge %0.8b, %2.8b, %1.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcle_s16(int16x4_t __a, int16x4_t __b) { uint16x4_t __ret; __asm__("cmge %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcle_s32(int32x2_t __a, int32x2_t __b) { uint32x2_t __ret; __asm__("cmge %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcleq_s8(int8x16_t __a, int8x16_t __b) { uint8x16_t __ret; __asm__("cmge %0.16b, %2.16b, %1.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcleq_s16(int16x8_t __a, int16x8_t __b) { uint16x8_t __ret; __asm__("cmge %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcleq_s32(int32x4_t __a, int32x4_t __b) { uint32x4_t __ret; __asm__("cmge %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcle_s64(int64x1_t __a, int64x1_t __b) { uint64x1_t __ret; __asm__("cmge %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcleq_s64(int64x2_t __a, int64x2_t __b) { uint64x2_t __ret; __asm__("cmge %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcle_s8(int8x8_t __a, int8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a <= __b)); }
+__VCC_INTRINSIC uint16x4_t vcle_s16(int16x4_t __a, int16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a <= __b)); }
+__VCC_INTRINSIC uint32x2_t vcle_s32(int32x2_t __a, int32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x1_t vcle_s64(int64x1_t __a, int64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a <= __b)); }
+__VCC_INTRINSIC uint8x16_t vcleq_s8(int8x16_t __a, int8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a <= __b)); }
+__VCC_INTRINSIC uint16x8_t vcleq_s16(int16x8_t __a, int16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a <= __b)); }
+__VCC_INTRINSIC uint32x4_t vcleq_s32(int32x4_t __a, int32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x2_t vcleq_s64(int64x2_t __a, int64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a <= __b)); }
 __VCC_INTRINSIC uint64_t vcled_s64(int64_t __a, int64_t __b) { uint64_t __ret; __asm__("cmge %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vcle_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("cmhs %0.8b, %2.8b, %1.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vcle_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("cmhs %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcle_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("cmhs %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcleq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("cmhs %0.16b, %2.16b, %1.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcleq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("cmhs %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcleq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("cmhs %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcle_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("cmhs %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcleq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("cmhs %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vcle_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a <= __b)); }
+__VCC_INTRINSIC uint16x4_t vcle_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a <= __b)); }
+__VCC_INTRINSIC uint32x2_t vcle_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x1_t vcle_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a <= __b)); }
+__VCC_INTRINSIC uint8x16_t vcleq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a <= __b)); }
+__VCC_INTRINSIC uint16x8_t vcleq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a <= __b)); }
+__VCC_INTRINSIC uint32x4_t vcleq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x2_t vcleq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a <= __b)); }
 __VCC_INTRINSIC uint64_t vcled_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("cmhs %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vcle_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("fcmge %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vcle_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("fcmge %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x4_t vcle_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmge %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcleq_f32(float32x4_t __a, float32x4_t __b) { uint32x4_t __ret; __asm__("fcmge %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcleq_f64(float64x2_t __a, float64x2_t __b) { uint64x2_t __ret; __asm__("fcmge %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x8_t vcleq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmge %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint32x2_t vcle_f32(float32x2_t __a, float32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x1_t vcle_f64(float64x1_t __a, float64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a <= __b)); }
+__VCC_INTRINSIC uint32x4_t vcleq_f32(float32x4_t __a, float32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a <= __b)); }
+__VCC_INTRINSIC uint64x2_t vcleq_f64(float64x2_t __a, float64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a <= __b)); }
 __VCC_INTRINSIC uint32_t vcles_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("fcmge %s0, %s2, %s1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vcled_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("fcmge %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x4_t vcle_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmge %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x8_t vcleq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmge %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vcleh_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("fcmge %h0, %h2, %h1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint8x8_t vclez_s8(int8x8_t __a) { uint8x8_t __ret; __asm__("cmle %0.8b, %1.8b, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint16x4_t vclez_s16(int16x4_t __a) { uint16x4_t __ret; __asm__("cmle %0.4h, %1.4h, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -2154,32 +2154,32 @@ __VCC_INTRINSIC_HALF uint16x8_t vclezq_f16(float16x8_t __a) { uint16x8_t __ret; 
 __VCC_INTRINSIC uint32_t vclezs_f32(float32_t __a) { uint32_t __ret; __asm__("fcmle %s0, %s1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint64_t vclezd_f64(float64_t __a) { uint64_t __ret; __asm__("fcmle %d0, %d1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vclezh_f16(float16_t __a) { uint16_t __ret; __asm__("fcmle %h0, %h1, #0" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vclt_s8(int8x8_t __a, int8x8_t __b) { uint8x8_t __ret; __asm__("cmgt %0.8b, %2.8b, %1.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vclt_s16(int16x4_t __a, int16x4_t __b) { uint16x4_t __ret; __asm__("cmgt %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vclt_s32(int32x2_t __a, int32x2_t __b) { uint32x2_t __ret; __asm__("cmgt %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcltq_s8(int8x16_t __a, int8x16_t __b) { uint8x16_t __ret; __asm__("cmgt %0.16b, %2.16b, %1.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcltq_s16(int16x8_t __a, int16x8_t __b) { uint16x8_t __ret; __asm__("cmgt %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcltq_s32(int32x4_t __a, int32x4_t __b) { uint32x4_t __ret; __asm__("cmgt %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vclt_s64(int64x1_t __a, int64x1_t __b) { uint64x1_t __ret; __asm__("cmgt %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcltq_s64(int64x2_t __a, int64x2_t __b) { uint64x2_t __ret; __asm__("cmgt %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vclt_s8(int8x8_t __a, int8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a < __b)); }
+__VCC_INTRINSIC uint16x4_t vclt_s16(int16x4_t __a, int16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a < __b)); }
+__VCC_INTRINSIC uint32x2_t vclt_s32(int32x2_t __a, int32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x1_t vclt_s64(int64x1_t __a, int64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a < __b)); }
+__VCC_INTRINSIC uint8x16_t vcltq_s8(int8x16_t __a, int8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a < __b)); }
+__VCC_INTRINSIC uint16x8_t vcltq_s16(int16x8_t __a, int16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a < __b)); }
+__VCC_INTRINSIC uint32x4_t vcltq_s32(int32x4_t __a, int32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x2_t vcltq_s64(int64x2_t __a, int64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a < __b)); }
 __VCC_INTRINSIC uint64_t vcltd_s64(int64_t __a, int64_t __b) { uint64_t __ret; __asm__("cmgt %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vclt_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("cmhi %0.8b, %2.8b, %1.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vclt_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("cmhi %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vclt_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("cmhi %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcltq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("cmhi %0.16b, %2.16b, %1.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcltq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("cmhi %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcltq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("cmhi %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vclt_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("cmhi %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcltq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("cmhi %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint8x8_t vclt_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)((uint8x8_t)(__a < __b)); }
+__VCC_INTRINSIC uint16x4_t vclt_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)((uint16x4_t)(__a < __b)); }
+__VCC_INTRINSIC uint32x2_t vclt_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x1_t vclt_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a < __b)); }
+__VCC_INTRINSIC uint8x16_t vcltq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)((uint8x16_t)(__a < __b)); }
+__VCC_INTRINSIC uint16x8_t vcltq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)((uint16x8_t)(__a < __b)); }
+__VCC_INTRINSIC uint32x4_t vcltq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x2_t vcltq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a < __b)); }
 __VCC_INTRINSIC uint64_t vcltd_u64(uint64_t __a, uint64_t __b) { uint64_t __ret; __asm__("cmhi %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vclt_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("fcmgt %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vclt_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("fcmgt %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x4_t vclt_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmgt %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcltq_f32(float32x4_t __a, float32x4_t __b) { uint32x4_t __ret; __asm__("fcmgt %0.4s, %2.4s, %1.4s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcltq_f64(float64x2_t __a, float64x2_t __b) { uint64x2_t __ret; __asm__("fcmgt %0.2d, %2.2d, %1.2d" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC_HALF uint16x8_t vcltq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmgt %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC uint32x2_t vclt_f32(float32x2_t __a, float32x2_t __b) { return (uint32x2_t)((uint32x2_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x1_t vclt_f64(float64x1_t __a, float64x1_t __b) { return (uint64x1_t)((uint64x1_t)(__a < __b)); }
+__VCC_INTRINSIC uint32x4_t vcltq_f32(float32x4_t __a, float32x4_t __b) { return (uint32x4_t)((uint32x4_t)(__a < __b)); }
+__VCC_INTRINSIC uint64x2_t vcltq_f64(float64x2_t __a, float64x2_t __b) { return (uint64x2_t)((uint64x2_t)(__a < __b)); }
 __VCC_INTRINSIC uint32_t vclts_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("fcmgt %s0, %s2, %s1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vcltd_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("fcmgt %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x4_t vclt_f16(float16x4_t __a, float16x4_t __b) { uint16x4_t __ret; __asm__("fcmgt %0.4h, %2.4h, %1.4h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC_HALF uint16x8_t vcltq_f16(float16x8_t __a, float16x8_t __b) { uint16x8_t __ret; __asm__("fcmgt %0.8h, %2.8h, %1.8h" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vclth_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("fcmgt %h0, %h2, %h1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint32x2_t vcale_f32(float32x2_t __a, float32x2_t __b) { uint32x2_t __ret; __asm__("facge %0.2s, %2.2s, %1.2s" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64x1_t vcale_f64(float64x1_t __a, float64x1_t __b) { uint64x1_t __ret; __asm__("facge %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -2199,100 +2199,100 @@ __VCC_INTRINSIC_HALF uint16x8_t vcaltq_f16(float16x8_t __a, float16x8_t __b) { u
 __VCC_INTRINSIC uint32_t vcalts_f32(float32_t __a, float32_t __b) { uint32_t __ret; __asm__("facgt %s0, %s2, %s1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC uint64_t vcaltd_f64(float64_t __a, float64_t __b) { uint64_t __ret; __asm__("facgt %d0, %d2, %d1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
 __VCC_INTRINSIC_HALF uint16_t vcalth_f16(float16_t __a, float16_t __b) { uint16_t __ret; __asm__("facgt %h0, %h2, %h1" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vand_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vand_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vand_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vand_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vand_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vand_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vand_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vand_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("and %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vandq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vandq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vandq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vandq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vandq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vandq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vandq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vandq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("and %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vorr_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vorr_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vorr_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vorr_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vorr_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vorr_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vorr_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vorr_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("orr %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vorrq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vorrq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vorrq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vorrq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vorrq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vorrq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vorrq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vorrq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("orr %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t veor_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t veor_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t veor_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t veor_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t veor_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t veor_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t veor_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t veor_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t veorq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t veorq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t veorq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t veorq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t veorq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t veorq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t veorq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t veorq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vbic_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vbic_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vbic_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vbic_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vbic_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vbic_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vbic_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vbic_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("bic %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vbicq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vbicq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vbicq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vbicq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vbicq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vbicq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vbicq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vbicq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("bic %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vorn_s8(int8x8_t __a, int8x8_t __b) { int8x8_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x4_t vorn_s16(int16x4_t __a, int16x4_t __b) { int16x4_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x2_t vorn_s32(int32x2_t __a, int32x2_t __b) { int32x2_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x1_t vorn_s64(int64x1_t __a, int64x1_t __b) { int64x1_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vorn_u8(uint8x8_t __a, uint8x8_t __b) { uint8x8_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vorn_u16(uint16x4_t __a, uint16x4_t __b) { uint16x4_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vorn_u32(uint32x2_t __a, uint32x2_t __b) { uint32x2_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x1_t vorn_u64(uint64x1_t __a, uint64x1_t __b) { uint64x1_t __ret; __asm__("orn %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x16_t vornq_s8(int8x16_t __a, int8x16_t __b) { int8x16_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int16x8_t vornq_s16(int16x8_t __a, int16x8_t __b) { int16x8_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int32x4_t vornq_s32(int32x4_t __a, int32x4_t __b) { int32x4_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int64x2_t vornq_s64(int64x2_t __a, int64x2_t __b) { int64x2_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vornq_u8(uint8x16_t __a, uint8x16_t __b) { uint8x16_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vornq_u16(uint16x8_t __a, uint16x8_t __b) { uint16x8_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vornq_u32(uint32x4_t __a, uint32x4_t __b) { uint32x4_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vornq_u64(uint64x2_t __a, uint64x2_t __b) { uint64x2_t __ret; __asm__("orn %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC int8x8_t vmvn_s8(int8x8_t __a) { int8x8_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int16x4_t vmvn_s16(int16x4_t __a) { int16x4_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int32x2_t vmvn_s32(int32x2_t __a) { int32x2_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint8x8_t vmvn_u8(uint8x8_t __a) { uint8x8_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint16x4_t vmvn_u16(uint16x4_t __a) { uint16x4_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint32x2_t vmvn_u32(uint32x2_t __a) { uint32x2_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC poly8x8_t vmvn_p8(poly8x8_t __a) { poly8x8_t __ret; __asm__("mvn %0.8b, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int8x16_t vmvnq_s8(int8x16_t __a) { int8x16_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int16x8_t vmvnq_s16(int16x8_t __a) { int16x8_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC int32x4_t vmvnq_s32(int32x4_t __a) { int32x4_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vmvnq_u8(uint8x16_t __a) { uint8x16_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vmvnq_u16(uint16x8_t __a) { uint16x8_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vmvnq_u32(uint32x4_t __a) { uint32x4_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
-__VCC_INTRINSIC poly8x16_t vmvnq_p8(poly8x16_t __a) { poly8x16_t __ret; __asm__("mvn %0.16b, %1.16b" : "=w"(__ret) : "w"(__a)); return __ret; }
+__VCC_INTRINSIC int8x8_t vand_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)(__a & __b); }
+__VCC_INTRINSIC int16x4_t vand_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)(__a & __b); }
+__VCC_INTRINSIC int32x2_t vand_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)(__a & __b); }
+__VCC_INTRINSIC int64x1_t vand_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)(__a & __b); }
+__VCC_INTRINSIC uint8x8_t vand_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)(__a & __b); }
+__VCC_INTRINSIC uint16x4_t vand_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)(__a & __b); }
+__VCC_INTRINSIC uint32x2_t vand_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)(__a & __b); }
+__VCC_INTRINSIC uint64x1_t vand_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)(__a & __b); }
+__VCC_INTRINSIC int8x16_t vandq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)(__a & __b); }
+__VCC_INTRINSIC int16x8_t vandq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)(__a & __b); }
+__VCC_INTRINSIC int32x4_t vandq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)(__a & __b); }
+__VCC_INTRINSIC int64x2_t vandq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)(__a & __b); }
+__VCC_INTRINSIC uint8x16_t vandq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)(__a & __b); }
+__VCC_INTRINSIC uint16x8_t vandq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)(__a & __b); }
+__VCC_INTRINSIC uint32x4_t vandq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)(__a & __b); }
+__VCC_INTRINSIC uint64x2_t vandq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)(__a & __b); }
+__VCC_INTRINSIC int8x8_t vorr_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)(__a | __b); }
+__VCC_INTRINSIC int16x4_t vorr_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)(__a | __b); }
+__VCC_INTRINSIC int32x2_t vorr_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)(__a | __b); }
+__VCC_INTRINSIC int64x1_t vorr_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)(__a | __b); }
+__VCC_INTRINSIC uint8x8_t vorr_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)(__a | __b); }
+__VCC_INTRINSIC uint16x4_t vorr_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)(__a | __b); }
+__VCC_INTRINSIC uint32x2_t vorr_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)(__a | __b); }
+__VCC_INTRINSIC uint64x1_t vorr_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)(__a | __b); }
+__VCC_INTRINSIC int8x16_t vorrq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)(__a | __b); }
+__VCC_INTRINSIC int16x8_t vorrq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)(__a | __b); }
+__VCC_INTRINSIC int32x4_t vorrq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)(__a | __b); }
+__VCC_INTRINSIC int64x2_t vorrq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)(__a | __b); }
+__VCC_INTRINSIC uint8x16_t vorrq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)(__a | __b); }
+__VCC_INTRINSIC uint16x8_t vorrq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)(__a | __b); }
+__VCC_INTRINSIC uint32x4_t vorrq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)(__a | __b); }
+__VCC_INTRINSIC uint64x2_t vorrq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)(__a | __b); }
+__VCC_INTRINSIC int8x8_t veor_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)(__a ^ __b); }
+__VCC_INTRINSIC int16x4_t veor_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)(__a ^ __b); }
+__VCC_INTRINSIC int32x2_t veor_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)(__a ^ __b); }
+__VCC_INTRINSIC int64x1_t veor_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)(__a ^ __b); }
+__VCC_INTRINSIC uint8x8_t veor_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)(__a ^ __b); }
+__VCC_INTRINSIC uint16x4_t veor_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)(__a ^ __b); }
+__VCC_INTRINSIC uint32x2_t veor_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)(__a ^ __b); }
+__VCC_INTRINSIC uint64x1_t veor_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)(__a ^ __b); }
+__VCC_INTRINSIC int8x16_t veorq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)(__a ^ __b); }
+__VCC_INTRINSIC int16x8_t veorq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)(__a ^ __b); }
+__VCC_INTRINSIC int32x4_t veorq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)(__a ^ __b); }
+__VCC_INTRINSIC int64x2_t veorq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)(__a ^ __b); }
+__VCC_INTRINSIC uint8x16_t veorq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)(__a ^ __b); }
+__VCC_INTRINSIC uint16x8_t veorq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)(__a ^ __b); }
+__VCC_INTRINSIC uint32x4_t veorq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)(__a ^ __b); }
+__VCC_INTRINSIC uint64x2_t veorq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)(__a ^ __b); }
+__VCC_INTRINSIC int8x8_t vbic_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)(__a & ~__b); }
+__VCC_INTRINSIC int16x4_t vbic_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)(__a & ~__b); }
+__VCC_INTRINSIC int32x2_t vbic_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)(__a & ~__b); }
+__VCC_INTRINSIC int64x1_t vbic_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)(__a & ~__b); }
+__VCC_INTRINSIC uint8x8_t vbic_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)(__a & ~__b); }
+__VCC_INTRINSIC uint16x4_t vbic_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)(__a & ~__b); }
+__VCC_INTRINSIC uint32x2_t vbic_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)(__a & ~__b); }
+__VCC_INTRINSIC uint64x1_t vbic_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)(__a & ~__b); }
+__VCC_INTRINSIC int8x16_t vbicq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)(__a & ~__b); }
+__VCC_INTRINSIC int16x8_t vbicq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)(__a & ~__b); }
+__VCC_INTRINSIC int32x4_t vbicq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)(__a & ~__b); }
+__VCC_INTRINSIC int64x2_t vbicq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)(__a & ~__b); }
+__VCC_INTRINSIC uint8x16_t vbicq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)(__a & ~__b); }
+__VCC_INTRINSIC uint16x8_t vbicq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)(__a & ~__b); }
+__VCC_INTRINSIC uint32x4_t vbicq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)(__a & ~__b); }
+__VCC_INTRINSIC uint64x2_t vbicq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)(__a & ~__b); }
+__VCC_INTRINSIC int8x8_t vorn_s8(int8x8_t __a, int8x8_t __b) { return (int8x8_t)(__a | ~__b); }
+__VCC_INTRINSIC int16x4_t vorn_s16(int16x4_t __a, int16x4_t __b) { return (int16x4_t)(__a | ~__b); }
+__VCC_INTRINSIC int32x2_t vorn_s32(int32x2_t __a, int32x2_t __b) { return (int32x2_t)(__a | ~__b); }
+__VCC_INTRINSIC int64x1_t vorn_s64(int64x1_t __a, int64x1_t __b) { return (int64x1_t)(__a | ~__b); }
+__VCC_INTRINSIC uint8x8_t vorn_u8(uint8x8_t __a, uint8x8_t __b) { return (uint8x8_t)(__a | ~__b); }
+__VCC_INTRINSIC uint16x4_t vorn_u16(uint16x4_t __a, uint16x4_t __b) { return (uint16x4_t)(__a | ~__b); }
+__VCC_INTRINSIC uint32x2_t vorn_u32(uint32x2_t __a, uint32x2_t __b) { return (uint32x2_t)(__a | ~__b); }
+__VCC_INTRINSIC uint64x1_t vorn_u64(uint64x1_t __a, uint64x1_t __b) { return (uint64x1_t)(__a | ~__b); }
+__VCC_INTRINSIC int8x16_t vornq_s8(int8x16_t __a, int8x16_t __b) { return (int8x16_t)(__a | ~__b); }
+__VCC_INTRINSIC int16x8_t vornq_s16(int16x8_t __a, int16x8_t __b) { return (int16x8_t)(__a | ~__b); }
+__VCC_INTRINSIC int32x4_t vornq_s32(int32x4_t __a, int32x4_t __b) { return (int32x4_t)(__a | ~__b); }
+__VCC_INTRINSIC int64x2_t vornq_s64(int64x2_t __a, int64x2_t __b) { return (int64x2_t)(__a | ~__b); }
+__VCC_INTRINSIC uint8x16_t vornq_u8(uint8x16_t __a, uint8x16_t __b) { return (uint8x16_t)(__a | ~__b); }
+__VCC_INTRINSIC uint16x8_t vornq_u16(uint16x8_t __a, uint16x8_t __b) { return (uint16x8_t)(__a | ~__b); }
+__VCC_INTRINSIC uint32x4_t vornq_u32(uint32x4_t __a, uint32x4_t __b) { return (uint32x4_t)(__a | ~__b); }
+__VCC_INTRINSIC uint64x2_t vornq_u64(uint64x2_t __a, uint64x2_t __b) { return (uint64x2_t)(__a | ~__b); }
+__VCC_INTRINSIC int8x8_t vmvn_s8(int8x8_t __a) { return (int8x8_t)(~__a); }
+__VCC_INTRINSIC int16x4_t vmvn_s16(int16x4_t __a) { return (int16x4_t)(~__a); }
+__VCC_INTRINSIC int32x2_t vmvn_s32(int32x2_t __a) { return (int32x2_t)(~__a); }
+__VCC_INTRINSIC uint8x8_t vmvn_u8(uint8x8_t __a) { return (uint8x8_t)(~__a); }
+__VCC_INTRINSIC uint16x4_t vmvn_u16(uint16x4_t __a) { return (uint16x4_t)(~__a); }
+__VCC_INTRINSIC uint32x2_t vmvn_u32(uint32x2_t __a) { return (uint32x2_t)(~__a); }
+__VCC_INTRINSIC poly8x8_t vmvn_p8(poly8x8_t __a) { return (poly8x8_t)(~__a); }
+__VCC_INTRINSIC int8x16_t vmvnq_s8(int8x16_t __a) { return (int8x16_t)(~__a); }
+__VCC_INTRINSIC int16x8_t vmvnq_s16(int16x8_t __a) { return (int16x8_t)(~__a); }
+__VCC_INTRINSIC int32x4_t vmvnq_s32(int32x4_t __a) { return (int32x4_t)(~__a); }
+__VCC_INTRINSIC uint8x16_t vmvnq_u8(uint8x16_t __a) { return (uint8x16_t)(~__a); }
+__VCC_INTRINSIC uint16x8_t vmvnq_u16(uint16x8_t __a) { return (uint16x8_t)(~__a); }
+__VCC_INTRINSIC uint32x4_t vmvnq_u32(uint32x4_t __a) { return (uint32x4_t)(~__a); }
+__VCC_INTRINSIC poly8x16_t vmvnq_p8(poly8x16_t __a) { return (poly8x16_t)(~__a); }
 __VCC_INTRINSIC int8x8_t vbsl_s8(uint8x8_t __a, int8x8_t __b, int8x8_t __c) { int8x8_t __ret = (int8x8_t)__a; __asm__("bsl %0.8b, %1.8b, %2.8b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
 __VCC_INTRINSIC int16x4_t vbsl_s16(uint16x4_t __a, int16x4_t __b, int16x4_t __c) { int16x4_t __ret = (int16x4_t)__a; __asm__("bsl %0.8b, %1.8b, %2.8b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
 __VCC_INTRINSIC int32x2_t vbsl_s32(uint32x2_t __a, int32x2_t __b, int32x2_t __c) { int32x2_t __ret = (int32x2_t)__a; __asm__("bsl %0.8b, %1.8b, %2.8b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
@@ -2321,12 +2321,12 @@ __VCC_INTRINSIC uint8x16_t vbslq_u8(uint8x16_t __a, uint8x16_t __b, uint8x16_t _
 __VCC_INTRINSIC uint16x8_t vbslq_u16(uint16x8_t __a, uint16x8_t __b, uint16x8_t __c) { uint16x8_t __ret = (uint16x8_t)__a; __asm__("bsl %0.16b, %1.16b, %2.16b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
 __VCC_INTRINSIC uint32x4_t vbslq_u32(uint32x4_t __a, uint32x4_t __b, uint32x4_t __c) { uint32x4_t __ret = (uint32x4_t)__a; __asm__("bsl %0.16b, %1.16b, %2.16b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
 __VCC_INTRINSIC uint64x2_t vbslq_u64(uint64x2_t __a, uint64x2_t __b, uint64x2_t __c) { uint64x2_t __ret = (uint64x2_t)__a; __asm__("bsl %0.16b, %1.16b, %2.16b" : "+w"(__ret) : "w"(__b), "w"(__c)); return __ret; }
-__VCC_INTRINSIC poly8x8_t vadd_p8(poly8x8_t __a, poly8x8_t __b) { poly8x8_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC poly16x4_t vadd_p16(poly16x4_t __a, poly16x4_t __b) { poly16x4_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC poly64x1_t vadd_p64(poly64x1_t __a, poly64x1_t __b) { poly64x1_t __ret; __asm__("eor %0.8b, %1.8b, %2.8b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC poly8x16_t vaddq_p8(poly8x16_t __a, poly8x16_t __b) { poly8x16_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC poly16x8_t vaddq_p16(poly16x8_t __a, poly16x8_t __b) { poly16x8_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
-__VCC_INTRINSIC poly64x2_t vaddq_p64(poly64x2_t __a, poly64x2_t __b) { poly64x2_t __ret; __asm__("eor %0.16b, %1.16b, %2.16b" : "=w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
+__VCC_INTRINSIC poly8x8_t vadd_p8(poly8x8_t __a, poly8x8_t __b) { return (poly8x8_t)(__a ^ __b); }
+__VCC_INTRINSIC poly16x4_t vadd_p16(poly16x4_t __a, poly16x4_t __b) { return (poly16x4_t)(__a ^ __b); }
+__VCC_INTRINSIC poly64x1_t vadd_p64(poly64x1_t __a, poly64x1_t __b) { return (poly64x1_t)(__a ^ __b); }
+__VCC_INTRINSIC poly8x16_t vaddq_p8(poly8x16_t __a, poly8x16_t __b) { return (poly8x16_t)(__a ^ __b); }
+__VCC_INTRINSIC poly16x8_t vaddq_p16(poly16x8_t __a, poly16x8_t __b) { return (poly16x8_t)(__a ^ __b); }
+__VCC_INTRINSIC poly64x2_t vaddq_p64(poly64x2_t __a, poly64x2_t __b) { return (poly64x2_t)(__a ^ __b); }
 __VCC_INTRINSIC poly128_t vaddq_p128(poly128_t __a, poly128_t __b) { return (poly128_t)(__a ^ __b); }
 __VCC_INTRINSIC int32x2_t vcvt_s32_f32(float32x2_t __a) { int32x2_t __ret; __asm__("fcvtzs %0.2s, %1.2s" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC int64x1_t vcvt_s64_f64(float64x1_t __a) { int64x1_t __ret; __asm__("fcvtzs %d0, %d1" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -2525,14 +2525,14 @@ __VCC_INTRINSIC float32x2_t vmla_n_f32(float32x2_t __a, float32x2_t __b, float32
 __VCC_INTRINSIC float32x4_t vmlaq_n_f32(float32x4_t __a, float32x4_t __b, float32_t __c) { return (float32x4_t)(vaddq_f32(__a, vmulq_n_f32(__b, __c))); }
 __VCC_INTRINSIC float32x2_t vmls_n_f32(float32x2_t __a, float32x2_t __b, float32_t __c) { return (float32x2_t)(vsub_f32(__a, vmul_n_f32(__b, __c))); }
 __VCC_INTRINSIC float32x4_t vmlsq_n_f32(float32x4_t __a, float32x4_t __b, float32_t __c) { return (float32x4_t)(vsubq_f32(__a, vmulq_n_f32(__b, __c))); }
-#define vmla_lane_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x2_t __w_v = (v); (float32x2_t)(vadd_f32(__w_a, vmul_lane_f32(__w_b, __w_v, lane))); })
-#define vmlaq_lane_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x2_t __w_v = (v); (float32x4_t)(vaddq_f32(__w_a, vmulq_lane_f32(__w_b, __w_v, lane))); })
-#define vmls_lane_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x2_t __w_v = (v); (float32x2_t)(vsub_f32(__w_a, vmul_lane_f32(__w_b, __w_v, lane))); })
-#define vmlsq_lane_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x2_t __w_v = (v); (float32x4_t)(vsubq_f32(__w_a, vmulq_lane_f32(__w_b, __w_v, lane))); })
-#define vmla_laneq_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x4_t __w_v = (v); (float32x2_t)(vadd_f32(__w_a, vmul_laneq_f32(__w_b, __w_v, lane))); })
-#define vmlaq_laneq_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x4_t __w_v = (v); (float32x4_t)(vaddq_f32(__w_a, vmulq_laneq_f32(__w_b, __w_v, lane))); })
-#define vmls_laneq_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x4_t __w_v = (v); (float32x2_t)(vsub_f32(__w_a, vmul_laneq_f32(__w_b, __w_v, lane))); })
-#define vmlsq_laneq_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x4_t __w_v = (v); (float32x4_t)(vsubq_f32(__w_a, vmulq_laneq_f32(__w_b, __w_v, lane))); })
+#define vmla_lane_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vadd_f32(__w_a, vmul_lane_f32(__w_b, __w_v, lane))); })
+#define vmlaq_lane_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x4_t)(vaddq_f32(__w_a, vmulq_lane_f32(__w_b, __w_v, lane))); })
+#define vmls_lane_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vsub_f32(__w_a, vmul_lane_f32(__w_b, __w_v, lane))); })
+#define vmlsq_lane_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x4_t)(vsubq_f32(__w_a, vmulq_lane_f32(__w_b, __w_v, lane))); })
+#define vmla_laneq_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x2_t)(vadd_f32(__w_a, vmul_laneq_f32(__w_b, __w_v, lane))); })
+#define vmlaq_laneq_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x4_t)(vaddq_f32(__w_a, vmulq_laneq_f32(__w_b, __w_v, lane))); })
+#define vmls_laneq_f32(a, b, v, lane) __extension__ ({ float32x2_t __w_a = (a); float32x2_t __w_b = (b); float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x2_t)(vsub_f32(__w_a, vmul_laneq_f32(__w_b, __w_v, lane))); })
+#define vmlsq_laneq_f32(a, b, v, lane) __extension__ ({ float32x4_t __w_a = (a); float32x4_t __w_b = (b); float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x4_t)(vsubq_f32(__w_a, vmulq_laneq_f32(__w_b, __w_v, lane))); })
 __VCC_INTRINSIC int8_t vmaxv_s8(int8x8_t __a) { int8_t __ret; __asm__("smaxv %b0, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC int16_t vmaxv_s16(int16x4_t __a) { int16_t __ret; __asm__("smaxv %h0, %1.4h" : "=w"(__ret) : "w"(__a)); return __ret; }
 __VCC_INTRINSIC uint8_t vmaxv_u8(uint8x8_t __a) { uint8_t __ret; __asm__("umaxv %b0, %1.8b" : "=w"(__ret) : "w"(__a)); return __ret; }
@@ -2681,80 +2681,80 @@ __VCC_INTRINSIC float32x2_t vget_high_f32(float32x4_t __a) { return (float32x2_t
 __VCC_INTRINSIC float64x1_t vget_high_f64(float64x2_t __a) { return (float64x1_t)(__builtin_shufflevector((uint64x2_t)__a, (uint64x2_t)__a, 1)); }
 __VCC_INTRINSIC bfloat16x4_t vget_high_bf16(bfloat16x8_t __a) { return (bfloat16x4_t)(__builtin_shufflevector((uint64x2_t)__a, (uint64x2_t)__a, 1)); }
 __VCC_INTRINSIC float32_t vaddvq_f32(float32x4_t __a) { return (float32_t)(vpadds_f32(vget_low_f32(vpaddq_f32(__a, __a)))); }
-__VCC_INTRINSIC int8x16_t vcombine_s8(int8x8_t __low, int8x8_t __high) { int8x16_t __ret = (int8x16_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC int16x8_t vcombine_s16(int16x4_t __low, int16x4_t __high) { int16x8_t __ret = (int16x8_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC int32x4_t vcombine_s32(int32x2_t __low, int32x2_t __high) { int32x4_t __ret = (int32x4_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC int64x2_t vcombine_s64(int64x1_t __low, int64x1_t __high) { int64x2_t __ret = (int64x2_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC uint8x16_t vcombine_u8(uint8x8_t __low, uint8x8_t __high) { uint8x16_t __ret = (uint8x16_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC uint16x8_t vcombine_u16(uint16x4_t __low, uint16x4_t __high) { uint16x8_t __ret = (uint16x8_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC uint32x4_t vcombine_u32(uint32x2_t __low, uint32x2_t __high) { uint32x4_t __ret = (uint32x4_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC uint64x2_t vcombine_u64(uint64x1_t __low, uint64x1_t __high) { uint64x2_t __ret = (uint64x2_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC poly8x16_t vcombine_p8(poly8x8_t __low, poly8x8_t __high) { poly8x16_t __ret = (poly8x16_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC poly16x8_t vcombine_p16(poly16x4_t __low, poly16x4_t __high) { poly16x8_t __ret = (poly16x8_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC poly64x2_t vcombine_p64(poly64x1_t __low, poly64x1_t __high) { poly64x2_t __ret = (poly64x2_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC float16x8_t vcombine_f16(float16x4_t __low, float16x4_t __high) { float16x8_t __ret = (float16x8_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC float32x4_t vcombine_f32(float32x2_t __low, float32x2_t __high) { float32x4_t __ret = (float32x4_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC float64x2_t vcombine_f64(float64x1_t __low, float64x1_t __high) { float64x2_t __ret = (float64x2_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-__VCC_INTRINSIC bfloat16x8_t vcombine_bf16(bfloat16x4_t __low, bfloat16x4_t __high) { bfloat16x8_t __ret = (bfloat16x8_t)__VCC_LOW_HALF(__low); __asm__("ins %0.d[1], %1.d[0]" : "+w"(__ret) : "w"(__high)); return __ret; }
-#define vget_lane_u8(v, lane) __extension__ ({ uint8x8_t __v_v = (v); uint8_t __ret; __asm__("umov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_u16(v, lane) __extension__ ({ uint16x4_t __v_v = (v); uint16_t __ret; __asm__("umov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_u32(v, lane) __extension__ ({ uint32x2_t __v_v = (v); uint32_t __ret; __asm__("umov %w0, %1.s[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_p8(v, lane) __extension__ ({ poly8x8_t __v_v = (v); poly8_t __ret; __asm__("umov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_p16(v, lane) __extension__ ({ poly16x4_t __v_v = (v); poly16_t __ret; __asm__("umov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_u8(v, lane) __extension__ ({ uint8x16_t __v_v = (v); uint8_t __ret; __asm__("umov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_u16(v, lane) __extension__ ({ uint16x8_t __v_v = (v); uint16_t __ret; __asm__("umov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_u32(v, lane) __extension__ ({ uint32x4_t __v_v = (v); uint32_t __ret; __asm__("umov %w0, %1.s[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_p8(v, lane) __extension__ ({ poly8x16_t __v_v = (v); poly8_t __ret; __asm__("umov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_p16(v, lane) __extension__ ({ poly16x8_t __v_v = (v); poly16_t __ret; __asm__("umov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_s8(v, lane) __extension__ ({ int8x8_t __v_v = (v); int8_t __ret; __asm__("smov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_s16(v, lane) __extension__ ({ int16x4_t __v_v = (v); int16_t __ret; __asm__("smov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_s8(v, lane) __extension__ ({ int8x16_t __v_v = (v); int8_t __ret; __asm__("smov %w0, %1.b[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_s16(v, lane) __extension__ ({ int16x8_t __v_v = (v); int16_t __ret; __asm__("smov %w0, %1.h[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_s32(v, lane) __extension__ ({ int32x2_t __v_v = (v); int32_t __ret; __asm__("umov %w0, %1.s[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_s32(v, lane) __extension__ ({ int32x4_t __v_v = (v); int32_t __ret; __asm__("umov %w0, %1.s[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_s64(v, lane) __extension__ ({ int64x1_t __v_v = (v); int64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_u64(v, lane) __extension__ ({ uint64x1_t __v_v = (v); uint64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_p64(v, lane) __extension__ ({ poly64x1_t __v_v = (v); poly64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_s64(v, lane) __extension__ ({ int64x2_t __v_v = (v); int64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_u64(v, lane) __extension__ ({ uint64x2_t __v_v = (v); uint64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_p64(v, lane) __extension__ ({ poly64x2_t __v_v = (v); poly64_t __ret; __asm__("umov %x0, %1.d[%2]" : "=r"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
+__VCC_INTRINSIC int8x16_t vcombine_s8(int8x8_t __low, int8x8_t __high) { return (int8x16_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC int16x8_t vcombine_s16(int16x4_t __low, int16x4_t __high) { return (int16x8_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC int32x4_t vcombine_s32(int32x2_t __low, int32x2_t __high) { return (int32x4_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC int64x2_t vcombine_s64(int64x1_t __low, int64x1_t __high) { return (int64x2_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC uint8x16_t vcombine_u8(uint8x8_t __low, uint8x8_t __high) { return (uint8x16_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC uint16x8_t vcombine_u16(uint16x4_t __low, uint16x4_t __high) { return (uint16x8_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC uint32x4_t vcombine_u32(uint32x2_t __low, uint32x2_t __high) { return (uint32x4_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC uint64x2_t vcombine_u64(uint64x1_t __low, uint64x1_t __high) { return (uint64x2_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC poly8x16_t vcombine_p8(poly8x8_t __low, poly8x8_t __high) { return (poly8x16_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC poly16x8_t vcombine_p16(poly16x4_t __low, poly16x4_t __high) { return (poly16x8_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC poly64x2_t vcombine_p64(poly64x1_t __low, poly64x1_t __high) { return (poly64x2_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC float16x8_t vcombine_f16(float16x4_t __low, float16x4_t __high) { return (float16x8_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC float32x4_t vcombine_f32(float32x2_t __low, float32x2_t __high) { return (float32x4_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC float64x2_t vcombine_f64(float64x1_t __low, float64x1_t __high) { return (float64x2_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+__VCC_INTRINSIC bfloat16x8_t vcombine_bf16(bfloat16x4_t __low, bfloat16x4_t __high) { return (bfloat16x8_t)(__builtin_shufflevector((uint64x1_t)__low, (uint64x1_t)__high, 0, 1)); }
+#define vget_lane_s8(v, lane) __extension__ ({ int8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int8_t)(__w_v[lane]); })
+#define vget_lane_s16(v, lane) __extension__ ({ int16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int16_t)(__w_v[lane]); })
+#define vget_lane_s32(v, lane) __extension__ ({ int32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int32_t)(__w_v[lane]); })
+#define vget_lane_s64(v, lane) __extension__ ({ int64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (int64_t)(__w_v[lane]); })
+#define vget_lane_u8(v, lane) __extension__ ({ uint8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint8_t)(__w_v[lane]); })
+#define vget_lane_u16(v, lane) __extension__ ({ uint16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint16_t)(__w_v[lane]); })
+#define vget_lane_u32(v, lane) __extension__ ({ uint32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint32_t)(__w_v[lane]); })
+#define vget_lane_u64(v, lane) __extension__ ({ uint64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (uint64_t)(__w_v[lane]); })
+#define vget_lane_p8(v, lane) __extension__ ({ poly8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly8_t)(__w_v[lane]); })
+#define vget_lane_p16(v, lane) __extension__ ({ poly16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (poly16_t)(__w_v[lane]); })
+#define vget_lane_p64(v, lane) __extension__ ({ poly64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (poly64_t)(__w_v[lane]); })
+#define vget_lane_f32(v, lane) __extension__ ({ float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32_t)(__w_v[lane]); })
+#define vget_lane_f64(v, lane) __extension__ ({ float64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float64_t)(__w_v[lane]); })
+#define vgetq_lane_s8(v, lane) __extension__ ({ int8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (int8_t)(__w_v[lane]); })
+#define vgetq_lane_s16(v, lane) __extension__ ({ int16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int16_t)(__w_v[lane]); })
+#define vgetq_lane_s32(v, lane) __extension__ ({ int32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int32_t)(__w_v[lane]); })
+#define vgetq_lane_s64(v, lane) __extension__ ({ int64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int64_t)(__w_v[lane]); })
+#define vgetq_lane_u8(v, lane) __extension__ ({ uint8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (uint8_t)(__w_v[lane]); })
+#define vgetq_lane_u16(v, lane) __extension__ ({ uint16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint16_t)(__w_v[lane]); })
+#define vgetq_lane_u32(v, lane) __extension__ ({ uint32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint32_t)(__w_v[lane]); })
+#define vgetq_lane_u64(v, lane) __extension__ ({ uint64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint64_t)(__w_v[lane]); })
+#define vgetq_lane_p8(v, lane) __extension__ ({ poly8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (poly8_t)(__w_v[lane]); })
+#define vgetq_lane_p16(v, lane) __extension__ ({ poly16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly16_t)(__w_v[lane]); })
+#define vgetq_lane_p64(v, lane) __extension__ ({ poly64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (poly64_t)(__w_v[lane]); })
+#define vgetq_lane_f32(v, lane) __extension__ ({ float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32_t)(__w_v[lane]); })
+#define vgetq_lane_f64(v, lane) __extension__ ({ float64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float64_t)(__w_v[lane]); })
 #define vget_lane_f16(v, lane) __extension__ ({ float16x4_t __v_v = (v); float16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_f32(v, lane) __extension__ ({ float32x2_t __v_v = (v); float32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vget_lane_f64(v, lane) __extension__ ({ float64x1_t __v_v = (v); float64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
 #define vget_lane_bf16(v, lane) __extension__ ({ bfloat16x4_t __v_v = (v); bfloat16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
 #define vgetq_lane_f16(v, lane) __extension__ ({ float16x8_t __v_v = (v); float16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_f32(v, lane) __extension__ ({ float32x4_t __v_v = (v); float32_t __ret; __asm__("dup %s0, %1.s[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vgetq_lane_f64(v, lane) __extension__ ({ float64x2_t __v_v = (v); float64_t __ret; __asm__("dup %d0, %1.d[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
 #define vgetq_lane_bf16(v, lane) __extension__ ({ bfloat16x8_t __v_v = (v); bfloat16_t __ret; __asm__("dup %h0, %1.h[%2]" : "=w"(__ret) : "w"(__v_v), "i"(lane)); __ret; })
-#define vset_lane_s8(a, v, lane) __extension__ ({ int8_t __v_a = (a); int8x8_t __v_v = (v); int8x8_t __ret = (int8x8_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_s16(a, v, lane) __extension__ ({ int16_t __v_a = (a); int16x4_t __v_v = (v); int16x4_t __ret = (int16x4_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_s32(a, v, lane) __extension__ ({ int32_t __v_a = (a); int32x2_t __v_v = (v); int32x2_t __ret = (int32x2_t)__v_v; __asm__("ins %0.s[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_u8(a, v, lane) __extension__ ({ uint8_t __v_a = (a); uint8x8_t __v_v = (v); uint8x8_t __ret = (uint8x8_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_u16(a, v, lane) __extension__ ({ uint16_t __v_a = (a); uint16x4_t __v_v = (v); uint16x4_t __ret = (uint16x4_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_u32(a, v, lane) __extension__ ({ uint32_t __v_a = (a); uint32x2_t __v_v = (v); uint32x2_t __ret = (uint32x2_t)__v_v; __asm__("ins %0.s[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_p8(a, v, lane) __extension__ ({ poly8_t __v_a = (a); poly8x8_t __v_v = (v); poly8x8_t __ret = (poly8x8_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_p16(a, v, lane) __extension__ ({ poly16_t __v_a = (a); poly16x4_t __v_v = (v); poly16x4_t __ret = (poly16x4_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_s8(a, v, lane) __extension__ ({ int8_t __v_a = (a); int8x16_t __v_v = (v); int8x16_t __ret = (int8x16_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_s16(a, v, lane) __extension__ ({ int16_t __v_a = (a); int16x8_t __v_v = (v); int16x8_t __ret = (int16x8_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_s32(a, v, lane) __extension__ ({ int32_t __v_a = (a); int32x4_t __v_v = (v); int32x4_t __ret = (int32x4_t)__v_v; __asm__("ins %0.s[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_u8(a, v, lane) __extension__ ({ uint8_t __v_a = (a); uint8x16_t __v_v = (v); uint8x16_t __ret = (uint8x16_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_u16(a, v, lane) __extension__ ({ uint16_t __v_a = (a); uint16x8_t __v_v = (v); uint16x8_t __ret = (uint16x8_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_u32(a, v, lane) __extension__ ({ uint32_t __v_a = (a); uint32x4_t __v_v = (v); uint32x4_t __ret = (uint32x4_t)__v_v; __asm__("ins %0.s[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_p8(a, v, lane) __extension__ ({ poly8_t __v_a = (a); poly8x16_t __v_v = (v); poly8x16_t __ret = (poly8x16_t)__v_v; __asm__("ins %0.b[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_p16(a, v, lane) __extension__ ({ poly16_t __v_a = (a); poly16x8_t __v_v = (v); poly16x8_t __ret = (poly16x8_t)__v_v; __asm__("ins %0.h[%2], %w1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_s64(a, v, lane) __extension__ ({ int64_t __v_a = (a); int64x1_t __v_v = (v); int64x1_t __ret = (int64x1_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_u64(a, v, lane) __extension__ ({ uint64_t __v_a = (a); uint64x1_t __v_v = (v); uint64x1_t __ret = (uint64x1_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_p64(a, v, lane) __extension__ ({ poly64_t __v_a = (a); poly64x1_t __v_v = (v); poly64x1_t __ret = (poly64x1_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_s64(a, v, lane) __extension__ ({ int64_t __v_a = (a); int64x2_t __v_v = (v); int64x2_t __ret = (int64x2_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_u64(a, v, lane) __extension__ ({ uint64_t __v_a = (a); uint64x2_t __v_v = (v); uint64x2_t __ret = (uint64x2_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_p64(a, v, lane) __extension__ ({ poly64_t __v_a = (a); poly64x2_t __v_v = (v); poly64x2_t __ret = (poly64x2_t)__v_v; __asm__("ins %0.d[%2], %x1" : "+w"(__ret) : "r"(__v_a), "i"(lane)); __ret; })
+#define vset_lane_s8(a, v, lane) __extension__ ({ int8_t __w_a = (a); int8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int8x8_t)({ int8x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_s16(a, v, lane) __extension__ ({ int16_t __w_a = (a); int16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int16x4_t)({ int16x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_s32(a, v, lane) __extension__ ({ int32_t __w_a = (a); int32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int32x2_t)({ int32x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_s64(a, v, lane) __extension__ ({ int64_t __w_a = (a); int64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (int64x1_t)({ int64x1_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_u8(a, v, lane) __extension__ ({ uint8_t __w_a = (a); uint8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint8x8_t)({ uint8x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_u16(a, v, lane) __extension__ ({ uint16_t __w_a = (a); uint16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint16x4_t)({ uint16x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_u32(a, v, lane) __extension__ ({ uint32_t __w_a = (a); uint32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint32x2_t)({ uint32x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_u64(a, v, lane) __extension__ ({ uint64_t __w_a = (a); uint64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (uint64x1_t)({ uint64x1_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_p8(a, v, lane) __extension__ ({ poly8_t __w_a = (a); poly8x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly8x8_t)({ poly8x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_p16(a, v, lane) __extension__ ({ poly16_t __w_a = (a); poly16x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (poly16x4_t)({ poly16x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_p64(a, v, lane) __extension__ ({ poly64_t __w_a = (a); poly64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (poly64x1_t)({ poly64x1_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_f32(a, v, lane) __extension__ ({ float32_t __w_a = (a); float32x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)({ float32x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vset_lane_f64(a, v, lane) __extension__ ({ float64_t __w_a = (a); float64x1_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float64x1_t)({ float64x1_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_s8(a, v, lane) __extension__ ({ int8_t __w_a = (a); int8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (int8x16_t)({ int8x16_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_s16(a, v, lane) __extension__ ({ int16_t __w_a = (a); int16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (int16x8_t)({ int16x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_s32(a, v, lane) __extension__ ({ int32_t __w_a = (a); int32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (int32x4_t)({ int32x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_s64(a, v, lane) __extension__ ({ int64_t __w_a = (a); int64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (int64x2_t)({ int64x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_u8(a, v, lane) __extension__ ({ uint8_t __w_a = (a); uint8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (uint8x16_t)({ uint8x16_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_u16(a, v, lane) __extension__ ({ uint16_t __w_a = (a); uint16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (uint16x8_t)({ uint16x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_u32(a, v, lane) __extension__ ({ uint32_t __w_a = (a); uint32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (uint32x4_t)({ uint32x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_u64(a, v, lane) __extension__ ({ uint64_t __w_a = (a); uint64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (uint64x2_t)({ uint64x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_p8(a, v, lane) __extension__ ({ poly8_t __w_a = (a); poly8x16_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 15, "lane must be 0 to 15"); (poly8x16_t)({ poly8x16_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_p16(a, v, lane) __extension__ ({ poly16_t __w_a = (a); poly16x8_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 7, "lane must be 0 to 7"); (poly16x8_t)({ poly16x8_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_p64(a, v, lane) __extension__ ({ poly64_t __w_a = (a); poly64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (poly64x2_t)({ poly64x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_f32(a, v, lane) __extension__ ({ float32_t __w_a = (a); float32x4_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 3, "lane must be 0 to 3"); (float32x4_t)({ float32x4_t __r = __w_v; __r[lane] = __w_a; __r; }); })
+#define vsetq_lane_f64(a, v, lane) __extension__ ({ float64_t __w_a = (a); float64x2_t __w_v = (v); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float64x2_t)({ float64x2_t __r = __w_v; __r[lane] = __w_a; __r; }); })
 #define vset_lane_f16(a, v, lane) __extension__ ({ float16_t __v_a = (a); float16x4_t __v_v = (v); float16x4_t __ret = (float16x4_t)__v_v; __asm__("ins %0.h[%2], %1.h[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_f32(a, v, lane) __extension__ ({ float32_t __v_a = (a); float32x2_t __v_v = (v); float32x2_t __ret = (float32x2_t)__v_v; __asm__("ins %0.s[%2], %1.s[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
-#define vset_lane_f64(a, v, lane) __extension__ ({ float64_t __v_a = (a); float64x1_t __v_v = (v); float64x1_t __ret = (float64x1_t)__v_v; __asm__("ins %0.d[%2], %1.d[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
 #define vset_lane_bf16(a, v, lane) __extension__ ({ bfloat16_t __v_a = (a); bfloat16x4_t __v_v = (v); bfloat16x4_t __ret = (bfloat16x4_t)__v_v; __asm__("ins %0.h[%2], %1.h[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
 #define vsetq_lane_f16(a, v, lane) __extension__ ({ float16_t __v_a = (a); float16x8_t __v_v = (v); float16x8_t __ret = (float16x8_t)__v_v; __asm__("ins %0.h[%2], %1.h[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_f32(a, v, lane) __extension__ ({ float32_t __v_a = (a); float32x4_t __v_v = (v); float32x4_t __ret = (float32x4_t)__v_v; __asm__("ins %0.s[%2], %1.s[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
-#define vsetq_lane_f64(a, v, lane) __extension__ ({ float64_t __v_a = (a); float64x2_t __v_v = (v); float64x2_t __ret = (float64x2_t)__v_v; __asm__("ins %0.d[%2], %1.d[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
 #define vsetq_lane_bf16(a, v, lane) __extension__ ({ bfloat16_t __v_a = (a); bfloat16x8_t __v_v = (v); bfloat16x8_t __ret = (bfloat16x8_t)__v_v; __asm__("ins %0.h[%2], %1.h[0]" : "+w"(__ret) : "w"(__v_a), "i"(lane)); __ret; })
 #define vcopy_lane_s8(a, lane1, b, lane2) __extension__ ({ int8x8_t __v_a = (a); int8x8_t __v_b = (b); int8x8_t __ret = (int8x8_t)__v_a; __asm__("ins %0.b[%1], %2.b[%3]" : "+w"(__ret) : "i"(lane1), "w"(__v_b), "i"(lane2)); __ret; })
 #define vcopy_lane_s16(a, lane1, b, lane2) __extension__ ({ int16x4_t __v_a = (a); int16x4_t __v_b = (b); int16x4_t __ret = (int16x4_t)__v_a; __asm__("ins %0.h[%1], %2.h[%3]" : "+w"(__ret) : "i"(lane1), "w"(__v_b), "i"(lane2)); __ret; })
@@ -4382,8 +4382,8 @@ __VCC_INTRINSIC float64x2_t vcmlaq_f64(float64x2_t __r, float64x2_t __a, float64
 #define vcmlaq_lane_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x4_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #0" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmla_laneq_f16(r, a, b, lane) __extension__ ({ float16x4_t __v_r = (r); float16x4_t __v_a = (a); float16x8_t __v_b = (b); float16x4_t __ret = (float16x4_t)__v_r; __asm__("fcmla %0.4h, %1.4h, %2.h[%3], #0" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_laneq_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x8_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #0" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
-#define vcmla_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); (float32x2_t)(vcmla_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
-#define vcmla_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); (float32x2_t)(vcmla_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
+#define vcmla_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float32x2_t)(vcmla_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
+#define vcmla_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vcmla_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
 #define vcmlaq_lane_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x2_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #0" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_laneq_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x4_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #0" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 __VCC_INTRINSIC_HALF float16x4_t vcmla_rot90_f16(float16x4_t __r, float16x4_t __a, float16x4_t __b) { float16x4_t __ret = (float16x4_t)__r; __asm__("fcmla %0.4h, %1.4h, %2.4h, #90" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -4395,8 +4395,8 @@ __VCC_INTRINSIC float64x2_t vcmlaq_rot90_f64(float64x2_t __r, float64x2_t __a, f
 #define vcmlaq_rot90_lane_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x4_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #90" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmla_rot90_laneq_f16(r, a, b, lane) __extension__ ({ float16x4_t __v_r = (r); float16x4_t __v_a = (a); float16x8_t __v_b = (b); float16x4_t __ret = (float16x4_t)__v_r; __asm__("fcmla %0.4h, %1.4h, %2.h[%3], #90" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot90_laneq_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x8_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #90" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
-#define vcmla_rot90_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); (float32x2_t)(vcmla_rot90_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
-#define vcmla_rot90_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); (float32x2_t)(vcmla_rot90_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
+#define vcmla_rot90_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float32x2_t)(vcmla_rot90_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
+#define vcmla_rot90_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vcmla_rot90_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
 #define vcmlaq_rot90_lane_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x2_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #90" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot90_laneq_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x4_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #90" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 __VCC_INTRINSIC_HALF float16x4_t vcmla_rot180_f16(float16x4_t __r, float16x4_t __a, float16x4_t __b) { float16x4_t __ret = (float16x4_t)__r; __asm__("fcmla %0.4h, %1.4h, %2.4h, #180" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -4408,8 +4408,8 @@ __VCC_INTRINSIC float64x2_t vcmlaq_rot180_f64(float64x2_t __r, float64x2_t __a, 
 #define vcmlaq_rot180_lane_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x4_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #180" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmla_rot180_laneq_f16(r, a, b, lane) __extension__ ({ float16x4_t __v_r = (r); float16x4_t __v_a = (a); float16x8_t __v_b = (b); float16x4_t __ret = (float16x4_t)__v_r; __asm__("fcmla %0.4h, %1.4h, %2.h[%3], #180" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot180_laneq_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x8_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #180" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
-#define vcmla_rot180_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); (float32x2_t)(vcmla_rot180_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
-#define vcmla_rot180_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); (float32x2_t)(vcmla_rot180_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
+#define vcmla_rot180_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float32x2_t)(vcmla_rot180_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
+#define vcmla_rot180_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vcmla_rot180_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
 #define vcmlaq_rot180_lane_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x2_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #180" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot180_laneq_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x4_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #180" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 __VCC_INTRINSIC_HALF float16x4_t vcmla_rot270_f16(float16x4_t __r, float16x4_t __a, float16x4_t __b) { float16x4_t __ret = (float16x4_t)__r; __asm__("fcmla %0.4h, %1.4h, %2.4h, #270" : "+w"(__ret) : "w"(__a), "w"(__b)); return __ret; }
@@ -4421,8 +4421,8 @@ __VCC_INTRINSIC float64x2_t vcmlaq_rot270_f64(float64x2_t __r, float64x2_t __a, 
 #define vcmlaq_rot270_lane_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x4_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #270" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmla_rot270_laneq_f16(r, a, b, lane) __extension__ ({ float16x4_t __v_r = (r); float16x4_t __v_a = (a); float16x8_t __v_b = (b); float16x4_t __ret = (float16x4_t)__v_r; __asm__("fcmla %0.4h, %1.4h, %2.h[%3], #270" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot270_laneq_f16(r, a, b, lane) __extension__ ({ float16x8_t __v_r = (r); float16x8_t __v_a = (a); float16x8_t __v_b = (b); float16x8_t __ret = (float16x8_t)__v_r; __asm__("fcmla %0.8h, %1.8h, %2.h[%3], #270" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
-#define vcmla_rot270_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); (float32x2_t)(vcmla_rot270_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
-#define vcmla_rot270_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); (float32x2_t)(vcmla_rot270_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
+#define vcmla_rot270_lane_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x2_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 0, "lane must be 0 to 0"); (float32x2_t)(vcmla_rot270_f32(__w_r, __w_a, (float32x2_t)vdup_lane_u64((uint64x1_t)__w_b, lane))); })
+#define vcmla_rot270_laneq_f32(r, a, b, lane) __extension__ ({ float32x2_t __w_r = (r); float32x2_t __w_a = (a); float32x4_t __w_b = (b); _Static_assert((lane) >= 0 && (lane) <= 1, "lane must be 0 to 1"); (float32x2_t)(vcmla_rot270_f32(__w_r, __w_a, (float32x2_t)vdup_laneq_u64((uint64x2_t)__w_b, lane))); })
 #define vcmlaq_rot270_lane_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x2_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #270" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #define vcmlaq_rot270_laneq_f32(r, a, b, lane) __extension__ ({ float32x4_t __v_r = (r); float32x4_t __v_a = (a); float32x4_t __v_b = (b); float32x4_t __ret = (float32x4_t)__v_r; __asm__("fcmla %0.4s, %1.4s, %2.s[%3], #270" : "+w"(__ret) : "w"(__v_a), "w"(__v_b), "i"(lane)); __ret; })
 #undef __VCC_INTRINSIC

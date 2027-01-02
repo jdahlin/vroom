@@ -730,6 +730,25 @@ static void zeros_drop(vir::Function *f)
     }
 }
 
+/* a lane of a vector in every lane: dup, from the vector itself */
+static void splat_prepare(const vir::Function *f, vir::Insn &in)
+{
+    if (in.a < f->constant_count || vir::type_size(in.type) != 16)
+        return;
+    const vir::Insn &lane = f->insns[in.a];
+    if (lane.op != vir::Op::Vextract ||
+        vir::type_size(lane.type) != vir::type_lane_size(in.type))
+        return;
+    uint32_t imm5 = lane.b << 3 | 4;
+    if (vir::type_size(lane.type) == 8)
+        imm5 = lane.b << 4 | 8;
+    in.op = vir::Op::Neon;
+    in.flags = 0;
+    in.a = lane.a;
+    in.b = lane.a;
+    in.c = 0x4e000400u | imm5 << 16 | vir::NeonUnary;
+}
+
 void a64_vir_lanes_prepare(vir::Function *f)
 {
     vir::uses_count(f, f->scratch);
@@ -742,6 +761,8 @@ void a64_vir_lanes_prepare(vir::Function *f)
             cast_prepare(f, in);
         else if (in.op == vir::Op::Neon)
             shift_prepare(f, in);
+        else if (in.op == vir::Op::Vsplat)
+            splat_prepare(f, in);
         else if (in.op == vir::Op::And || in.op == vir::Op::Or)
             complement_prepare(f, in);
         if (in.op != vir::Op::Vinsert || in.type != vir::Type::F64x2 ||

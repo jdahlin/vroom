@@ -1,0 +1,44 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 3
+; arm64 reads any lane of a vector in one instruction, and shifts a byte out of it
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+  slot $0 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64x2 = vsplat v0
+  v3:i64x2 = vinsert v2, v1, 1
+  store.8 $0, v3
+  v4:i32 = load.4 $0+12
+  v5:i32 = load.1s $0+9
+  v6:i32 = add v4, v5
+  v7:i64 = ext.4u v6
+  ret v7
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64x2 = vsplat v0
+  v3:i64x2 = vinsert v2, v1, 1
+  v4:i32x4 = bitcast v3
+  v5:i32 = vextract v4, 3
+  v6:i32x4 = bitcast v3
+  v7:i32 = vextract v6, 2
+  v8:i32 = lshr v7, 8
+  v9:i32 = ext.1s v8
+  v10:i32 = add v5, v9
+  v11:i64 = ext.4u v10
+  ret v11
+}
+; pass promote @f: changed, 3 instructions

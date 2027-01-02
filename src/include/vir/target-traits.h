@@ -69,6 +69,8 @@ struct TargetTraits {
     /* a scalar float is the low lane of a vector register to every instruction (not SSE's, some of which
        read or keep the rest) */
     bool scalars_are_lanes = false;
+    /* any of four integers in a vector is moved to or from a register by one instruction */
+    bool integer_lanes = false;
     /* the costs that slp has are this target's */
     bool slp = false;
 };
@@ -101,6 +103,7 @@ inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
                                             .scalars_are_lanes = true,
+                                            .integer_lanes = true,
                                             .slp = true};
 
 /* by vir::Target */
