@@ -3,12 +3,13 @@
  * changes them, for every pass there is: each alone, all of them in the order of the code generator's table
  * (codegen/pass-order.h), and in random orders.
  * vir-slots does the same for the passes on stack slots, with functions that have little else.
- * A failure names the unit or the pass, which rerun it.  --full runs more units; VTEST_SEED=N begins at unit N.
+ * A failure names the unit or the pass, which rerun it.  --full runs more units; --set vir-random.seed=N begins at unit N.
  * A pass that changes none of the functions fails too, as does a unit most of which was not compared.
  */
 #include "check.h"
 #include "codegen/pass-order.h"
 #include "collector.h"
+#include "option.h"
 #include "random.h"
 #include "vir-functions.h"
 #include "virtest-text.h"
@@ -66,13 +67,12 @@ bool is_unreached(std::string_view pass)
            unreached.end();
 }
 
-/* the first unit's number: VTEST_SEED, so that a nightly run has functions of its own */
-long long first_unit()
-{
-    if (const char *e = getenv("VTEST_SEED"))
-        return atoll(e);
-    return 0;
-}
+OptionSpec seed_option = {.key = "vir-random.seed",
+                          .about = "the first unit's number",
+                          .minimum = 0,
+                          .maximum = 2147483647000000,
+                          .initial = "0"};
+OptionRegistration seed_option_registration(&seed_option);
 
 /* the number behind the first `label` of text */
 int number_behind(const char *text, const char *label)
@@ -196,8 +196,9 @@ char *judge_pass(void *, const Instance &instance)
     if (!failure && !changed)
         failure = text_format("%s changed none of %d functions", pass,
                               UNITS_MOST * FUNCTIONS);
-    for (int k = 0; !failure && first_unit() && k < 2; k++)
-        failure = unit_check(first_unit() + k, list, pass, &changed);
+    for (int k = 0; !failure && option_int("vir-random.seed") && k < 2; k++)
+        failure =
+            unit_check(option_int("vir-random.seed") + k, list, pass, &changed);
     free(list);
     return failure;
 }
@@ -219,7 +220,8 @@ int run_random(const Host &, const Options &o)
     uint32_t count = 0;
     const vir::PassInfo *passes = vir::pass_list(&count);
     for (int i = 0; i < units; i++)
-        numbers.push_back(text_format("%lld", first_unit() + i));
+        numbers.push_back(
+            text_format("%lld", option_int("vir-random.seed") + i));
     for (uint32_t k = 0; k < count; k++)
         if (!is_unreached(passes[k].name))
             names.push_back(passes[k].name);
@@ -237,7 +239,7 @@ Suite random_suite = {
     .name = "vir-random",
     .covers = "src/vir",
     .about = "random functions run the same before and after every pass "
-             "(--full: more of them; VTEST_SEED=N: others)",
+             "(--full: more of them; --set vir-random.seed=N: others)",
     .run = run_random};
 SuiteRegistration random_registration(&random_suite);
 

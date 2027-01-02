@@ -16,6 +16,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 	bc bison flex libssl-dev libelf-dev cpio kmod rsync \
 	qemu-system-arm ipxe-qemu \
 	&& rm -rf /var/lib/apt/lists/*
-ENV LLVM=/usr/lib/llvm-$LLVM
-ENV PATH=$LLVM/bin:$PATH
+ENV PATH=/usr/lib/llvm-$LLVM/bin:$PATH
 WORKDIR /vroom

@@ -1,6 +1,6 @@
 # V8's d8 shell through GN.  gclient fetches the source and its DEPS into the build tree (it is kept
 # between installs); GN's args name a toolchain directory whose clang and clang++ are v++ (the vcc
-# build in $VCC_BUILD, default build/linux/src of the checkout).  The install runs V8's `mjsunit` with the result.
+# build in VCC_BUILD, default build/linux/src of the checkout).  The install runs V8's `mjsunit` with the result.
 set(VCPKG_BUILD_TYPE release)
 vcpkg_find_acquire_program(GIT)
 vcpkg_find_acquire_program(PYTHON3)
@@ -69,8 +69,8 @@ if(EXISTS "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-aarch64.a")
     file(CREATE_LINK "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-aarch64.a"
          "${resource}/lib/aarch64-unknown-linux-gnu/libclang_rt.builtins.a" SYMBOLIC)
 endif()
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

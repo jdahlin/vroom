@@ -432,7 +432,7 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
             e, e->current_location,
             "internal error: x86-64 temporaries left live (%#x)",
             e->x64_context->temporaries_in_use);
-    if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
+    if (e->unit->options->opt >= 1)
         e->x64_context->record_count = record_unreachable_remove(
             e->x64_context->records, e->x64_context->record_count,
             sizeof(Record), offsetof(Record, opcode), x64_flow_table(),
@@ -445,10 +445,10 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,
         !e->debug_rows.empty() ? x64_compact_remap : nullptr, &d);
-    if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
+    if (e->unit->options->opt >= 1)
         x64_dead(e);
     x64_two_address_convert(e);
-    if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
+    if (e->unit->options->opt >= 1)
         x64_zero_idioms(e);
     if (e->unit->options->opt >= 1)
         x64_loops_align(e);
@@ -482,7 +482,6 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
             codegen_constructor_entry_append(e->compile_context, b, s, true);
     }
     codegen_item_close(e, text);
-    e->unit->function_total++;
     function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }

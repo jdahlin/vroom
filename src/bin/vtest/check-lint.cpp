@@ -471,14 +471,11 @@ int run_lint(Context &c)
     if (!root)
         return 2;
     char *src = vtest_suite::text_format("%s/src", root);
-    const char *build_env = getenv("VCC_BUILD");
 #ifdef __APPLE__
     char *build = vtest_suite::text_format("%s/build/src", root);
 #else
     char *build = vtest_suite::text_format("%s/build/linux/src", root);
 #endif
-    if (build_env)
-        build = vtest_suite::text_dup(build_env);
     common::vector<char *> paths;
     for (int i = 0; i < std::ssize(c.files); i++) {
         char *absolute = realpath(c.files[i], nullptr);

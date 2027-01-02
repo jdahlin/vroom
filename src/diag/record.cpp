@@ -60,7 +60,6 @@ const char *format_id_find(const char *fmt)
     return format_id_lookup(fmt);
 }
 
-thread_local const void *report_site_pc;
 thread_local const char *
     next_id; /* the next record's id when its format serves several (then NULL) */
 
@@ -149,8 +148,6 @@ diag::Record *record_begin_va(diag::Engine *engine, int level, uint32_t loc,
         d->id = format_id_lookup(fmt);
     }
     diag::next_id = nullptr;
-    d->track = diag::report_site_pc;
-    diag::report_site_pc = nullptr;
     unsigned long selected = 0;
     if (n < 0) {
         selected = 0;
@@ -166,7 +163,6 @@ diag::Record *record_begin_va(diag::Engine *engine, int level, uint32_t loc,
 diag::Record *record_begin(diag::Engine *engine, int level, uint32_t loc,
                            const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap;
     diag::Record *d = nullptr;
 
@@ -327,7 +323,6 @@ void record_note_insert(diag::Record *top, diag::Record *after, diag::Record *n)
 diag::Record *record_note_add(diag::Engine *engine, diag::Record *d,
                               uint32_t loc, const char *fmt, ...)
 {
-    diag::report_site_pc = port::return_address();
     va_list ap;
     diag::Record *k = nullptr;
 

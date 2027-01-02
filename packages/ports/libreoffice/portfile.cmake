@@ -1,4 +1,4 @@
-# LibreOffice's own configure and make, with v++ (the vcc build in $VCC_BUILD, default build/linux/src of the
+# LibreOffice's own configure and make, with v++ (the vcc build in VCC_BUILD, default build/linux/src of the
 # checkout) for everything: the office, the forty libraries it bundles, the generators it runs while it builds.
 # No desktop, Java or Python.  The install runs LibreOffice's unit and slow tests, and converts a document.
 # Needs autoconf, automake, bison, flex, gperf, nasm, perl and libxml2's and libxslt's programs.
@@ -11,8 +11,8 @@ vcpkg_from_github(
 )
 # (what bin/lo-pack-sources adds to the released archives: without it make takes the sources for a git checkout)
 file(WRITE "${SOURCE_PATH}/sources.ver" "lo_sources_ver=${VERSION}\n")
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

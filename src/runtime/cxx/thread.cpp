@@ -202,39 +202,98 @@ void once_flag::__end(bool done) noexcept
 
 // ---- condition_variable ----
 
-// A program can destroy it as soon as all who wait are notified
-// ([thread.condition.condvar]/5), so that a waiter does not touch it once it is
-// awake: who notifies counts it out.  One whose time ended, or that saw __w
-// change before it slept, stays counted, which costs a call to the kernel later.
-// __w is read before the waiter is counted: who counts it out changes __w after
-// that, so that nobody sleeps uncounted.
+// Each who waits is in a queue, with a word of its own to sleep on, so that
+// notify_one() lets go the one that came first and nobody else returns.
+struct condition_variable::__waiter {
+    __waiter *before = nullptr;
+    __waiter *after = nullptr;
+    unsigned notified = 0;
+};
+// The lock of a queue is not in the condition_variable: a program can destroy
+// that as soon as all who wait are notified ([thread.condition.condvar]/5), when
+// one whose time ended may still have to ask whether it was.
+namespace
+{
+struct alignas(64) QueueLock {
+    mutex held;
+};
+} // namespace
+static constinit QueueLock queue_locks[64];
+static mutex &queue_lock_of(const condition_variable *c)
+{
+    const size_t address = reinterpret_cast<size_t>(c);
+    return queue_locks[(address >> 3 ^ address >> 12) % 64].held;
+}
+void condition_variable::__add(__waiter &w) noexcept
+{
+    w.before = __last;
+    (__last ? __last->after : __first) = &w;
+    __last = &w;
+}
+void condition_variable::__remove(__waiter &w) noexcept
+{
+    (w.before ? w.before->after : __first) = w.after;
+    (w.after ? w.after->before : __last) = w.before;
+}
 bool condition_variable::__wait(mutex &m, long ns) noexcept
 {
-    const unsigned w = __atomic_load_n(&__w, __ATOMIC_SEQ_CST);
-    __atomic_fetch_add(&__waits, 1, __ATOMIC_SEQ_CST);
+    const long end = ns < 0 ? 0 : now(CLOCK_MONOTONIC) + ns;
+    mutex &queue = queue_lock_of(this);
+    __waiter w;
+    {
+        lock_guard<mutex> l(queue);
+        __add(w);
+    }
     m.unlock();
-    const bool in_time = __wait_word(&__w, w, ns);
+    bool in_time = true;
+    while (in_time && !__atomic_load_n(&w.notified, __ATOMIC_ACQUIRE)) {
+        const long left = ns < 0 ? -1 : end - now(CLOCK_MONOTONIC);
+        if (ns < 0 || left > 0) {
+            __wait_word(&w.notified, 0, left);
+            continue;
+        }
+        lock_guard<mutex> l(queue);
+        in_time = w.notified;
+        if (!in_time)
+            __remove(w);
+    }
     m.lock();
     return in_time;
 }
+// A waiter can return, and its __waiter be gone, as soon as `notified` is set:
+// only the word's address is used after that, and to wake nobody does no harm.
+// (Who is in the queue before the notification is seen without the lock: it was
+// put there before it unlocked the mutex that the notified change is made under.)
 void condition_variable::notify_one() noexcept
 {
-    unsigned long n = __atomic_load_n(&__waits, __ATOMIC_SEQ_CST);
-    do {
-        if (!n)
-            return;
-    } while (!__atomic_compare_exchange_n(&__waits, &n, n - 1, true,
-                                          __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
-    __atomic_fetch_add(&__w, 1, __ATOMIC_SEQ_CST);
-    __wake_word(&__w, false);
+    if (!__atomic_load_n(&__first, __ATOMIC_ACQUIRE))
+        return;
+    unsigned *word = nullptr;
+    {
+        lock_guard<mutex> l(queue_lock_of(this));
+        if (__waiter *const w = __first) {
+            __remove(*w);
+            word = &w->notified;
+            __atomic_store_n(word, 1, __ATOMIC_RELEASE);
+        }
+    }
+    if (word)
+        __wake_word(word, false);
 }
 void condition_variable::notify_all() noexcept
 {
-    if (!__atomic_load_n(&__waits, __ATOMIC_SEQ_CST))
+    if (!__atomic_load_n(&__first, __ATOMIC_ACQUIRE))
         return;
-    __atomic_store_n(&__waits, 0, __ATOMIC_SEQ_CST);
-    __atomic_fetch_add(&__w, 1, __ATOMIC_SEQ_CST);
-    __wake_word(&__w, true);
+    lock_guard<mutex> l(queue_lock_of(this));
+    __waiter *w = __first;
+    __first = __last = nullptr;
+    while (w) {
+        __waiter *const after = w->after;
+        unsigned *const word = &w->notified;
+        __atomic_store_n(word, 1, __ATOMIC_RELEASE);
+        __wake_word(word, false);
+        w = after;
+    }
 }
 
 // ---- threads ----

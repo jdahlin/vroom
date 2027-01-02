@@ -226,42 +226,4 @@ inline uint32_t a64_word_fmov_high_from_vector(int r, int vr)
            static_cast<unsigned>(r);
 }
 
-/*
- * VCC_REC_STATS: what each record clean-up pass of a64_function_finish does, per TU, for the
- * the functions VIR's lowering made (opt.cpp rp_snap, rp_count, rp_print).
- */
-enum {
-    A64RecordPassFunction, /* the functions that reached the clean-ups (-O1 and up) */
-    A64RecordPassUnreachable,
-    A64RecordPassFallthrough,
-    A64RecordPassLiveness,
-    A64RecordPassCopiesFirst,
-    A64RecordPassSlots,
-    A64RecordPassExtensions,
-    A64RecordPassCopiesSecond,
-    A64RecordPassDead,
-    A64RecordPassFold,
-    A64RecordPassFlags,
-    A64RecordPassRegistersUsed,
-    A64RecordPassJumpTablesExpand,
-    A64RecordPassFrameless,
-    A64RecordPassTailExpand,
-    A64RecordPassFrameRewrite,
-    A64RecordPassTestBranchRelax,
-    A64RecordPassCount
-};
-void rp_snap(CodegenContext *e);
-void rp_count(CodegenContext *e, int pass);
-void rp_print(CodegenUnit *unit);
-/* a counter increment behind the statistics flag: without the switch, one untaken branch */
-inline void record_pass_begin(CodegenContext *e)
-{
-    if (e->unit->record_statistics) [[unlikely]]
-        rp_snap(e);
-}
-inline void record_pass_end(CodegenContext *e, int pass)
-{
-    if (e->unit->record_statistics) [[unlikely]]
-        rp_count(e, pass);
-}
 } // namespace codegen

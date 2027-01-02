@@ -28,8 +28,7 @@ int em_repeated_integer(CodegenContext *e, uint32_t n)
     cc::AstQualifiedType t = 0;
     uint64_t size = 0;
 
-    if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeKind::Binary ||
+    if (!e->unit->options->opt || x->op != cc::AstNodeKind::Binary ||
         (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenCaret &&
          x->aux != lex::LexTokenAmpersand && x->aux != lex::LexTokenPipe &&
          x->aux != lex::LexTokenEqualEqual &&

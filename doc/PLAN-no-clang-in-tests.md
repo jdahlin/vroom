@@ -29,7 +29,7 @@ third), which is better: the whole tree then, not the staged files.
 that run clang: developer commands, never from `vtest --tests`.  Add a vtest check
 (`vtest --check no-clang-in-tests`) that fails when a `vcc_test()`/`ci_test()`
 body or a suite run by them names `clang`, `clang++`, `clang-tidy`,
-`clang-query` or `$LLVM/bin/clang*`, with the developer commands in an allowlist
+`clang-query` or `/usr/lib/llvm-N/bin/clang*`, with the developer commands in an allowlist
 file of reasons (not a baseline of known failures: a row names why that command
 is developer-only).  Done when: the check runs in `vtest --check all` and fails on
 a planted `clang++` in a test body (`--selftest`).

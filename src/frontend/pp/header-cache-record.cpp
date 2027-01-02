@@ -72,7 +72,7 @@ uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
     if (p->recording.counter_provenance_count >=
             PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX ||
         len > 0xffff) {
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         return 0;
     }
     p->recording.counter_provenance[++p->recording.counter_provenance_count] =
@@ -111,8 +111,7 @@ VNOINLINE void header_cache_counter_read_record(pp::Context *p,
         p->recording.counter_read_count >= PP_HEADER_CACHE_COUNTER_READ_MAX ||
         t->len > 4096) {
         pp::header_cache_region_reject(
-            p,
-            __LINE__); /* such a name defined as a macro, or two runs: give up */
+            p); /* such a name defined as a macro, or two runs: give up */
         return;
     }
     d = static_cast<char *>(
@@ -152,7 +151,7 @@ void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
         return;
     if (r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
         (t->loc && t->loc < level->location_base_at_start)) [[unlikely]] {
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         return;
     }
     d = &r->tokens[r->token_count++];
@@ -160,7 +159,7 @@ void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
     if (pp::memory_is_translation_unit(p, t->s)) {
         if (r->spelling_bytes + t->len + 16 >
             PP_HEADER_CACHE_SPELLING_BYTES_MAX) {
-            pp::header_cache_region_reject(p, __LINE__);
+            pp::header_cache_region_reject(p);
             return;
         }
         d->s = r->spellings + r->spelling_bytes;
@@ -170,7 +169,7 @@ void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
     }
     if (t->ctr) [[unlikely]] {
         if (t->flags & lex::LexTokenFlagSpliced)
-            pp::header_cache_region_reject(p, __LINE__);
+            pp::header_cache_region_reject(p);
         for (uint16_t q = t->ctr; q; q = r->counter_provenance[q].next_run) {
             const pp::HeaderCacheCounterProvenance *c =
                 &r->counter_provenance[q];
@@ -181,7 +180,7 @@ void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
                     pp::HeaderCacheCounterPosition, r->token_count - 1,
                     (uint32_t)c->offset << 16 | c->length, c->value);
             else
-                pp::header_cache_region_reject(p, __LINE__);
+                pp::header_cache_region_reject(p);
         }
     }
 }
@@ -235,7 +234,7 @@ static void header_cache_child_exclusions_collect(
                 PP_HEADER_CACHE_CHILD_EXCLUSION_MAX)                           \
                 r->child_exclusions[r->child_exclusion_count++] = id_;         \
             else                                                               \
-                pp::header_cache_region_reject(p, __LINE__);                   \
+                pp::header_cache_region_reject(p);                             \
         }                                                                      \
     } while (0)
     for (const pp::HeaderCacheRead *x :
@@ -279,7 +278,7 @@ void header_cache_child_attach(pp::Context *p, const pp::HeaderCacheEntry *e)
     uint32_t x0 = r->child_exclusion_count, n = 0, w = 0;
 
     if (r->child_count >= PP_HEADER_CACHE_CHILD_MAX) {
-        pp::header_cache_region_reject(p, __LINE__);
+        pp::header_cache_region_reject(p);
         return;
     }
     pp::header_cache_child_exclusions_collect(p, e, xs.data(), 0);

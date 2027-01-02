@@ -26,11 +26,10 @@
  * zeroed region gets fresh pages (one mmap) instead, so a huge job does not
  * leave the pool holding its memory.
  *
- * Debugging (environment, read once): VCC_VMREG_CHECK=1 verifies at every put
+ * job_regions_checked (vtest --set regions.check=1) verifies at every put
  * that no resident page past `used` holds a nonzero byte (a wrong hint) and
  * fills the resident pages of scratch regions with 0xa5 (a wrong scratch
- * claim then changes the output); VCC_VMREG_STATS=1 prints per region the
- * resident bytes handed back.  Both use mincore and are slow.
+ * claim then changes the output).  It uses mincore and is slow.
  */
 #ifndef VCC_PORT_JOB_REGIONS_H
 #define VCC_PORT_JOB_REGIONS_H
@@ -88,12 +87,11 @@ inline VUSE VRETNONNULL void *job_region_map(size_t n)
             why, sizeof why,
             "cannot map memory for a job region: %zu bytes, Windows "
             "error %lu (commit: this process %zu MB, free %llu of %llu MB; "
-            "lazy ranges taken %d; VCC_VMREG_CHECK %d)",
+            "lazy ranges taken %d; checked %d)",
             n, error, c.PrivateUsage >> 20,
             static_cast<unsigned long long>(m.ullAvailPageFile >> 20),
             static_cast<unsigned long long>(m.ullTotalPageFile >> 20),
-            port::detail::lazy_used.load(),
-            getenv("VCC_VMREG_CHECK") != nullptr);
+            port::detail::lazy_used.load(), port::job_regions_checked);
         common::job_fail(why);
 #else
         common::job_fail_errno("cannot map memory for a job region");
@@ -102,25 +100,7 @@ inline VUSE VRETNONNULL void *job_region_map(size_t n)
     return p;
 }
 
-/* ---- debugging: VCC_VMREG_CHECK / VCC_VMREG_STATS (job-regions.c) ---- */
-
-extern int
-    job_region_debug_mode; /* -1 until read from the environment; bit 0 check, bit 1 stats */
-int job_region_debug_init(); /* reads the environment (once), returns the mode */
 VNOINLINE VCOLD void job_region_debug_release(port::JobRegion *r, size_t used);
-
-inline int job_region_debug()
-{
-    int m =
-        std::atomic_ref(port::job_region_debug_mode)
-            .load(
-                std::
-                    memory_order_relaxed); /* (threads race to set it: same value) */
-
-    if (m < 0) [[unlikely]]
-        m = port::job_region_debug_init();
-    return m;
-}
 
 /* ---- the regions ---- */
 
@@ -163,7 +143,7 @@ inline void job_region_release(port::JobRegion *r, size_t used)
     if (port::process_shares_job)
         return;
     r->busy = 0;
-    if (port::job_region_debug()) [[unlikely]]
+    if (port::job_regions_checked) [[unlikely]]
         port::job_region_debug_release(r, used);
     if (used == VJOB_REGION_SCRATCH) {
         /* a process that runs many jobs and cares for its memory more than for

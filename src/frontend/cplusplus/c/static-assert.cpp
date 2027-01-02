@@ -217,7 +217,6 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
         if (literal)
             return;
     } else {
-        diag::report_site_pc = port::return_address();
         c->errors++, c->ndiag++;
         diag::Record *d = diag::record_begin(
             pp::diagnostics(c->p), diag::LevelError, r.b,

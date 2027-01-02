@@ -50,6 +50,7 @@ struct FrontEndOptions {
     bool parser_fallbacks = false; /* declarations kept as tokens are told */
     bool analysis_statistics = false;
     bool analysis_notes = false;
+    bool released_syntax_checked = false;      /* SyntaxRelease::check_reads */
     std::optional<uint32_t> speculation_limit; /* the parser's tries */
 };
 

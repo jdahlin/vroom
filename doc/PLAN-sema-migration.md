@@ -497,7 +497,7 @@ Each is to be implemented or refused.
 
 What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema gives them none.  Found so: variadic, the 32-bit result, arm64's
-result registers.  `VTEST_QEMU=1 vtest cxx-run` runs the programs as arm64.
+result registers.  `vtest cxx-run --qemu` runs the programs as arm64.
 
 ## Decisions repeated outside the rules
 

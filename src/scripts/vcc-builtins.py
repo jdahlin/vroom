@@ -414,8 +414,6 @@ def sample_calls(clang, vxx, tables):
     return results
 
 def default_tool(name):
-    if os.environ.get('VCC_BIN'):
-        return Path(os.environ['VCC_BIN']) / name
     for directory in ('build/linux/src', 'build/src'):
         path = ROOT / directory / name
         if path.is_file():
@@ -425,7 +423,7 @@ def default_tool(name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--clang', default=os.environ.get('CLANG') or shutil.which('clang'))
+    parser.add_argument('--clang', default=shutil.which('clang'))
     parser.add_argument('--vxx', default=default_tool('vcc'), type=Path)
     parser.add_argument('--clang-include', type=Path, action='append', default=[],
                         help='directory containing Clang Basic/Builtins*.inc')

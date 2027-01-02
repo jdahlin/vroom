@@ -3,14 +3,14 @@
 # container: macOS runners aren't containerized, so this installs with
 # Homebrew instead of building a pinned image).  The same clang major as
 # .github/ci/setup-debian.sh's apt.llvm.org package, kept out of the way of Xcode's
-# own clang (the harnesses read $LLVM, set below to Homebrew's llvm prefix).
+# own clang (src/scripts/work_dir.py names where it is).
 #
 #   .github/ci/setup-macos.sh    llvm (Homebrew), cmake, ninja, ccache, qemu
 #
 # Under Actions it also sets the step output `toolfp` (as setup-debian.sh:
 # a hash of tool versions for the cache keys in .github/workflows/macos.yml).
 set -eu
-LLVM_MAJOR=${LLVM_MAJOR:-23}
+LLVM_MAJOR=23
 
 # Homebrew is preinstalled on GitHub's macOS runners; llvm and the other
 # tools usually are too (the base image), so this mostly confirms versions
@@ -58,8 +58,7 @@ if [ -n "$baked" ] && [ "$baked" != "$real" ] && [ ! -e "$baked" ]; then
 	echo "setup-macos.sh: symlinked $baked -> $real"
 fi
 
-if [ -n "${GITHUB_ENV:-}" ]; then
-	echo "LLVM=$LLVM_PREFIX" >> "$GITHUB_ENV"
+if [ -n "${GITHUB_PATH:-}" ]; then
 	echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
 	echo "$LLD_PREFIX/bin" >> "$GITHUB_PATH"
 fi

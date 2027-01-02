@@ -393,7 +393,6 @@ struct CodegenInlineSearchState {
     bool running; /* true to one that takes the mutex: the last one failed */
 };
 
-inline constexpr auto CODEGEN_RECORD_PASS_MAX = 24;
 
 /* a set of the pass table's rows, a bit each */
 struct VirbuildRowSet {
@@ -594,7 +593,6 @@ struct CodegenUnit {
     /* this round's number among all rounds of the process: what
        em_argument_borrowed's per-thread answers were found in */
     uint64_t borrow_serial;
-    bool cleanups_disabled; /* VCC_NOOPT: no opt.c clean-ups (to compare) */
     I128 *constant_written_values;
     /* per CODEGEN_SYMBOL_CONSTANT_WRITTEN variable: the one constant it is assigned */ /* per function: prepass state (0 no, 1 running, 2 done) */
     uint8_t *symbol_flags; /* SA_* per sym */
@@ -619,15 +617,11 @@ struct CodegenUnit {
     std::atomic<int> errors;
     std::atomic<bool>
         internal_error; /* one of them is vcc's, not the program's */
-    std::atomic<uint64_t> record_total, function_total, object_total,
-        inline_total;
-    std::atomic<uint64_t> print_nanoseconds, walk_nanoseconds, walk_total;
     uint8_t *
         inline_everywhere; /* per sym: static function to inline everywhere (kept across rounds) */
     std::atomic<uint32_t> newly_marked_count; /* marked this round */
     const CodegenKeep
         *previous_keep; /* the previous round's functions, or NULL */
-    bool stats;
     /* -fvir-stats: functions through VIR and the reasons it gave up on one (codegen/vir/build-attempt.cpp) */
     bool vir_statistics;
     std::atomic<uint64_t> vir_attempted, vir_lowered;
@@ -642,11 +636,8 @@ struct CodegenUnit {
         uint32_t sym;    /* the first function that failed so (under emu) */
         char detail[96]; /* ... and what the reason leaves out */
     } vir_failures[VirbuildFailureCount];
-    /* VCC_REC_STATS: what each record clean-up pass did, [0 direct, 1 VIR][pass][runs, changed, removed, added] (func.c) */
-    bool record_statistics;
-    std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
-        object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
+        object_text; /* the object is made from the text of the assembly */
     port::Mutex debug_mutex;            /* -g: the file table */
     common::vector<char *> debug_files; /* .file N (1-based) names */
     port::Mutex diagnostic_mutex;       /* diagnostics */

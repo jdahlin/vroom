@@ -24,7 +24,6 @@ namespace cc
 static std::atomic<uint64_t> lazy_body_kept_functions, lazy_body_kept_tokens,
     lazy_body_parsed_functions, lazy_body_parsed_tokens,
     lazy_body_header_cache_functions;
-static int lazy_body_disabled = -1;
 
 void lazy_body_statistics(char *buf, size_t n)
 {
@@ -44,16 +43,10 @@ bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d)
     const Sym *y = &c->syms[s];
     const Attrs *a = symbol_attributes(c, y);
 
-    int off =
-        std::atomic_ref(lazy_body_disabled).load(std::memory_order_relaxed);
-
-    if (off < 0) [[unlikely]] /* (threads race to set it: same value) */
-        std::atomic_ref(lazy_body_disabled)
-            .store(off = !!getenv("VCC_EAGER"), std::memory_order_relaxed);
     if (!c->prototype_tags
              .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
-    if (off || y->kind != AstSymbolKind::Function ||
+    if (y->kind != AstSymbolKind::Function ||
         y->sc != AstStorageClass::Static ||
         (y->flags & (AstSymbolFlagDefined | AstSymbolFlagAttributeUsed |
                      AstSymbolFlagOverload)))

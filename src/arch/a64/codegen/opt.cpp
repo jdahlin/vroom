@@ -2529,97 +2529,6 @@ static void copies(CodegenContext *e)
             backward(e, k);
 }
 
-// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-/* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
-
-static constexpr auto rp_names =
-    common::indexed_table<const char *, A64RecordPassCount>(
-        {{A64RecordPassFunction, "functions"},
-         {A64RecordPassUnreachable, "unreachable"},
-         {A64RecordPassFallthrough, "fallthrough"},
-         {A64RecordPassLiveness, "liveness"},
-         {A64RecordPassCopiesFirst, "copies_1"},
-         {A64RecordPassSlots, "slots"},
-         {A64RecordPassExtensions, "exts"},
-         {A64RecordPassCopiesSecond, "copies_2"},
-         {A64RecordPassDead, "dead"},
-         {A64RecordPassFold, "fold"},
-         {A64RecordPassFlags, "flags"},
-         {A64RecordPassRegistersUsed, "opt_regs"},
-         {A64RecordPassJumpTablesExpand, "expand_tables"},
-         {A64RecordPassFrameless, "opt_noframe"},
-         {A64RecordPassTailExpand, "tail_expand"},
-         {A64RecordPassFrameRewrite, "frame_rewrite"},
-         {A64RecordPassTestBranchRelax, "tbz_relax"}});
-static thread_local A64Record *rp_buf;
-static thread_local uint32_t rp_cap, rp_n;
-
-/* the records before a pass (only with VCC_REC_STATS) */
-void rp_snap(CodegenContext *e)
-{
-    if (e->record_count > rp_cap) {
-        free(rp_buf);
-        rp_cap = e->record_count + 1024;
-        rp_buf = static_cast<A64Record *>(
-            malloc(static_cast<size_t>(rp_cap) * sizeof(A64Record)));
-        if (!rp_buf)
-            common::out_of_memory();
-    }
-    rp_n = e->record_count;
-    memcpy(rp_buf, e->records,
-           static_cast<size_t>(e->record_count) * sizeof(A64Record));
-}
-
-/*
- * One run of `pass`, compared with the snapshot: a record that became DELETED or that the
- * pass dropped (the count shrank) is removed, one whose bytes differ is changed, one the pass
- * inserted (the count grew) is added.  rp_count without a snapshot of the pass (A64_RECORD_PASS_FUNCTION)
- * counts the run only: callers pass rp_n = nin first.
- */
-void rp_count(CodegenContext *e, int pass)
-{
-    std::atomic<uint64_t> *c = e->unit->record_pass_counts[pass];
-    uint64_t ch = 0, rm = 0, ad = 0;
-
-    if (pass != A64RecordPassFunction) {
-        if (e->record_count == rp_n) {
-            for (uint32_t k = 0; k < rp_n; k++) {
-                if (rp_buf[k].opcode == DELETED)
-                    continue;
-                if (e->records[k].opcode == DELETED)
-                    rm++;
-                else if (memcmp(&rp_buf[k], &e->records[k], sizeof(A64Record)))
-                    ch++;
-            }
-        } else if (e->record_count < rp_n) {
-            rm = rp_n - e->record_count;
-        } else {
-            ad = e->record_count - rp_n;
-        }
-    }
-    std::atomic_fetch_add_explicit(&c[0], 1, std::memory_order_relaxed);
-    std::atomic_fetch_add_explicit(&c[1], ch, std::memory_order_relaxed);
-    std::atomic_fetch_add_explicit(&c[2], rm, std::memory_order_relaxed);
-    std::atomic_fetch_add_explicit(&c[3], ad, std::memory_order_relaxed);
-}
-
-/* one line per pass: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */
-void rp_print(CodegenUnit *unit)
-{
-    for (int p = 0; p < A64RecordPassCount; p++) {
-        unsigned long long r = unit->record_pass_counts[p][0],
-                           ch = unit->record_pass_counts[p][1],
-                           rm = unit->record_pass_counts[p][2],
-                           ad = unit->record_pass_counts[p][3];
-
-        if (r)
-            fprintf(stderr,
-                    "vcc rec-pass: path=vir pass=%s runs=%llu changed=%llu "
-                    "removed=%llu added=%llu\n",
-                    rp_names[static_cast<size_t>(p)], r, ch, rm, ad);
-    }
-}
-
 void opt_function(CodegenContext *e)
 {
     A64Record *in = e->records;
@@ -2627,34 +2536,16 @@ void opt_function(CodegenContext *e)
 
     rawp = e->raw.p;
     retreads = e->result_registers;
-    record_pass_begin(e);
-    bool lv = liveness(e);
-
-    record_pass_end(e, A64RecordPassLiveness);
-    if (!lv)
+    if (!liveness(e))
         return;
     /* copies first, so slots sees the registers values really stay in */
-    record_pass_begin(e);
     copies(e);
-    record_pass_end(e, A64RecordPassCopiesFirst);
-    record_pass_begin(e);
     slots(e);
-    record_pass_end(e, A64RecordPassSlots);
-    record_pass_begin(e);
     exts(e);
-    record_pass_end(e, A64RecordPassExtensions);
-    record_pass_begin(e);
     copies(e);
-    record_pass_end(e, A64RecordPassCopiesSecond);
-    record_pass_begin(e);
     dead(e);
-    record_pass_end(e, A64RecordPassDead);
-    record_pass_begin(e);
     fold(e);
-    record_pass_end(e, A64RecordPassFold);
-    record_pass_begin(e);
     flags(e);
-    record_pass_end(e, A64RecordPassFlags);
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {

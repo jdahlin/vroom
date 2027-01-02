@@ -1,4 +1,4 @@
-# Stockfish with its own Makefile, built by v++ (the vcc build in $VCC_BUILD, default
+# Stockfish with its own Makefile, built by v++ (the vcc build in VCC_BUILD, default
 # build/linux/src of the checkout).
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
@@ -23,8 +23,8 @@ if(VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")
 else()
     set(SF_ARCH armv8)
 endif()
-if(DEFINED ENV{VCC_BUILD})
-    set(vcc_bin "$ENV{VCC_BUILD}")
+if(VCC_BUILD)
+    set(vcc_bin "${VCC_BUILD}")
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()

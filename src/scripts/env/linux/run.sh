@@ -19,7 +19,7 @@
 #   src/scripts/env/linux/run.sh python3 src/scripts/vcc-diff.py ref -j 6     # -> work/ppref-linux
 set -e
 R=$(cd "$(dirname "$0")/../../../.." && pwd)
-W=${VROOM_WORK:-$(git -C "$R" rev-parse --path-format=absolute --git-common-dir | sed 's,/\.git$,,')/work}
+W=$(git -C "$R" rev-parse --path-format=absolute --git-common-dir | sed 's,/\.git$,,')/work
 IMG=vroom-linux
 docker image inspect $IMG >/dev/null 2>&1 || docker build -t $IMG "$R/src/scripts/env/linux"
 if [ "$1" = --seed-work ]; then

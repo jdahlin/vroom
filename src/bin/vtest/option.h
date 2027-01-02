@@ -17,10 +17,11 @@ namespace vtest_suite
 struct OptionSpec {
     const char *key = nullptr;
     const char *about = nullptr;
-    long minimum = 0; /* integers; a bool is 0 or 1 */
-    long maximum = 0;
+    long long minimum = 0; /* integers; a bool is 0 or 1 */
+    long long maximum = 0;
     const char *choices =
         nullptr; /* a choice option: the words, separated by spaces (then no bounds) */
+    bool is_text = false; /* any value */
     const char *initial = "";
     const char *value = nullptr; /* what --set gave */
     OptionSpec *next = nullptr;
@@ -33,7 +34,7 @@ struct OptionRegistration {
 const OptionSpec *option_first();
 /* validate and keep KEY=VALUE: null when it is accepted, else the reason */
 const char *option_set(const char *assignment);
-long option_int(const char *key);
+long long option_int(const char *key);
 const char *option_text(const char *key);
 /* every `--set KEY=VALUE` of an argument vector, validated and kept; false with the reason printed */
 bool options_apply(int argc, char **argv);

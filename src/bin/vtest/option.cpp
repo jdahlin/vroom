@@ -45,12 +45,14 @@ const char *refusal(const OptionSpec &spec, const char *value)
                                spec.choices, value);
         return nullptr;
     }
+    if (spec.is_text)
+        return nullptr;
     char *end = nullptr;
-    long number = strtol(value, &end, 10);
+    long long number = strtoll(value, &end, 10);
     if (end == value || *end)
         return text_format("%s takes an integer (not '%s')", spec.key, value);
     if (number < spec.minimum || number > spec.maximum)
-        return text_format("%s takes %ld to %ld (not %ld)", spec.key,
+        return text_format("%s takes %lld to %lld (not %lld)", spec.key,
                            spec.minimum, spec.maximum, number);
     return nullptr;
 }
@@ -96,9 +98,9 @@ const char *option_text(const char *key)
     return spec->initial;
 }
 
-long option_int(const char *key)
+long long option_int(const char *key)
 {
-    return atol(option_text(key));
+    return atoll(option_text(key));
 }
 
 bool options_apply(int argc, char **argv)
@@ -124,6 +126,21 @@ OptionSpec tail_lines = {
     .maximum = 200,
     .initial = "12"};
 OptionRegistration tail_lines_registration(&tail_lines);
+OptionSpec timeout_scale = {
+    .key = "case.timeout-scale",
+    .about = "a test's own time limit (vcc-timeout) is multiplied by it, for "
+             "a slow build of vcc",
+    .minimum = 1,
+    .maximum = 1000,
+    .initial = "1"};
+OptionRegistration timeout_scale_registration(&timeout_scale);
+OptionSpec regions_checked = {
+    .key = "regions.check",
+    .about = "1: check the memory one compile hands to the next, and fill "
+             "what it may not read with 0xa5",
+    .maximum = 1,
+    .initial = "0"};
+OptionRegistration regions_checked_registration(&regions_checked);
 } // namespace
 
 } // namespace vtest_suite

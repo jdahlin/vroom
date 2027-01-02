@@ -1,13 +1,14 @@
 /*
  * The vir-mutate suite: random mutants of the unit tests (src/test/vir) fed to virtest, which must exit 0 or 1
- * (never crash or hang), alone and with --no-verify.  VTEST_MUTANTS=N sets how many (default 400; run it
- * with the sanitizer build for the sanitizers' reports, as AGENTS.md says), VTEST_SEED the seed.  Each mutant
+ * (never crash or hang), alone and with --no-verify.  --set vir-mutate.mutants=N sets how many (default 400; run it
+ * with the sanitizer build for the sanitizers' reports, as AGENTS.md says), vir-mutate.seed the seed.  Each mutant
  * is a function of its number and the seed, so a failure names a case that reruns.
  */
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
 #include "collector.h"
+#include "option.h"
 #include "random.h"
 #include <array>
 #include <stdio.h>
@@ -248,20 +249,31 @@ int run_mutate(const Host &h, const Options &o)
                 break;
             }
     }
-    int count = 400;
-    if (const char *e = getenv("VTEST_MUTANTS"))
-        count = atoi(e);
-    if (const char *e = getenv("VTEST_SEED"))
-        seed = strtoull(e, nullptr, 10);
+    const long long count = option_int("vir-mutate.mutants");
+    seed = static_cast<unsigned long long>(option_int("vir-mutate.seed"));
     Collector collector;
     common::vector<const char *> numbers;
-    for (int i = 0; i < count; i++)
-        numbers.push_back(text_format("%d", i));
+    for (long long i = 0; i < count; i++)
+        numbers.push_back(text_format("%lld", i));
     collector.test("mutant").parametrize("n", numbers.data(),
                                          static_cast<int>(numbers.size()));
     return collector_run("vir-mutate", collector, judge_mutant, nullptr, o,
                          true);
 }
+
+OptionSpec mutants_option = {.key = "vir-mutate.mutants",
+                             .about = "mutants",
+                             .minimum = 1,
+                             .maximum = 100000000,
+                             .initial = "400"};
+OptionRegistration mutants_option_registration(&mutants_option);
+
+OptionSpec seed_option = {.key = "vir-mutate.seed",
+                          .about = "their seed",
+                          .minimum = 0,
+                          .maximum = 2147483647000000,
+                          .initial = "1"};
+OptionRegistration seed_option_registration(&seed_option);
 
 Suite mutate_suite = {
     .name = "vir-mutate",

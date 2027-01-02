@@ -60,8 +60,6 @@ SyntaxRelease::SyntaxRelease(SyntaxTree &tree) : SyntaxRelease(tree, Kept{})
 SyntaxRelease::SyntaxRelease(SyntaxTree &tree, Kept kept)
     : tree(tree), page_bytes(port::page_size())
 {
-    if (getenv("VCC_SYNTAX_RELEASE_CHECK"))
-        check_reads();
     /* room for the copies, half of what there is again: the arrays are
        that long from here on (what no copy fills is never touched), so
        that they do not move, which the readers of the tree count on

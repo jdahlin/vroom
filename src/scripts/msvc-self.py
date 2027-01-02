@@ -26,7 +26,7 @@ import tempfile
 
 
 def clang_include():
-    return os.environ.get('MSVC_CLANG_INCLUDE', '/usr/lib/llvm-23/lib/clang/23/include')
+    return '/usr/lib/llvm-23/lib/clang/23/include'
 
 
 def system_includes(root):
@@ -94,8 +94,7 @@ def compile_all(vxx, sources, directory, jobs, extra=()):
 
 
 def vccrt(vxx, directory):
-    env = dict(os.environ, CC=f'{vxx} --target=x86_64-pc-windows-msvc -resource-dir=/usr/lib/llvm-23/lib/clang/23',
-               VCC_BIN=os.path.dirname(vxx))
+    env = dict(os.environ, CC=f'{vxx} --target=x86_64-pc-windows-msvc -resource-dir=/usr/lib/llvm-23/lib/clang/23')
     subprocess.run(['sh', f'{SRC}/runtime/build.sh', f'{directory}/vccrt'], env=env, check=True)
     shutil.copy(f'{directory}/vccrt/libvccrt.a', directory)
 

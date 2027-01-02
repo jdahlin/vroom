@@ -502,7 +502,6 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
         !strcmp(f->name, "alloca"))
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     const char *t = tyname(c, fty);
-    diag::report_site_pc = port::return_address();
     diag::Record *record =
         c->o->std == 89
             ? report_warning_begin(

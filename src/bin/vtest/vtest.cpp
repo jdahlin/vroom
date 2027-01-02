@@ -57,6 +57,7 @@
 #include "vroom/link-time.h"
 #include "fpu-state.h"
 #include "named-run.h"
+#include "native.h"
 #include "test-list.h"
 #include "run-record.h"
 #include <host/posix.h>
@@ -105,7 +106,6 @@ struct Test {
 Test *tests;
 int test_count;
 const char *out_directory;
-std::atomic<long long> compile_nanoseconds, link_nanoseconds, scan_nanoseconds;
 int shared_devnull = -1;
 
 struct SharedObject {
@@ -388,7 +388,6 @@ void test_build_one(Test *t)
     int object_count = 0;
     int status = 0;
     const char *reason = nullptr;
-    long long t0 = 0;
     /* "--vtest-native" in the arguments: a program for the system's loader (C++ exceptions need libstdc++'s
        and the unwinder's run time); "--vtest-link FILE": a library it is linked with.  Both are ours: the
        compiler does not see them */
@@ -458,16 +457,12 @@ void test_build_one(Test *t)
         av[n++] = const_cast<char *>("-o");
         av[n++] = path;
         av[n] = nullptr;
-        t0 = clock_nanoseconds();
         status = vxx::words_run(
             n, av, {.directory = t->cwd, .output = devnull, .error = errfd});
-        compile_nanoseconds += clock_nanoseconds() - t0;
         free(av);
-        t0 = clock_nanoseconds();
         if (!status && !reason && !link_msvc &&
             !wasm_target) /* (an ELF scan) */
             reason = object_unsupported(path);
-        scan_nanoseconds += clock_nanoseconds() - t0;
         first = last + 1;
     }
     int n = 0;
@@ -558,7 +553,6 @@ void test_build_one(Test *t)
             lv[n++] = link_inputs[i];
     }
     lv[n] = nullptr;
-    t0 = clock_nanoseconds();
     port::Directory dir(out_directory);
     int dup_err = dup(errfd);
     FILE *err = nullptr;
@@ -573,7 +567,6 @@ void test_build_one(Test *t)
         else
             status = ld::ld_main(n, lv, dir.dir(), err);
     }
-    link_nanoseconds += clock_nanoseconds() - t0;
     if (err)
         fclose(err);
     else if (dup_err >= 0)
@@ -641,7 +634,7 @@ void test_run_native(Test *t)
             execvp(wine, av.data());
             _exit(127);
         }
-        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
+        if (const char *qemu = vtest_suite::native_qemu) {
             /* an arm64 image on another CPU: qemu-user against the cross sysroot */
             std::array<char *, 70> av{};
             size_t k = 0;
@@ -650,10 +643,7 @@ void test_run_native(Test *t)
             av[k++] = const_cast<char *>(
                 "max"); /* (SVE, SME, atomics: what the tests probe for) */
             av[k++] = const_cast<char *>("-L");
-            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
-            if (!sysroot)
-                sysroot = "/usr/aarch64-linux-gnu";
-            av[k++] = const_cast<char *>(sysroot);
+            av[k++] = const_cast<char *>(vtest_suite::native_sysroot);
             for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
                 av[k++] = settings.argv[i];
             execvp(qemu, av.data());
@@ -661,8 +651,7 @@ void test_run_native(Test *t)
         }
 #ifdef __APPLE__
         /* no exec: macOS checks every new file's signature at its first launch (30 ms and more) */
-        if (!getenv("VTEST_EXEC"))
-            vtest_macho::image_run(path.data(), settings.argv.data(), environ);
+        vtest_macho::image_run(path.data(), settings.argv.data(), environ);
 #endif
         execv(path.data(), settings.argv.data());
         _exit(127);
@@ -1318,9 +1307,6 @@ void next_test_build(void *context, size_t)
 
 int build_main(const char *manifest, int nthr)
 {
-    if (const char *kb = getenv("VTEST_KEEP_KB"))
-        port::job_region_keep_bytes =
-            ((static_cast<size_t>(atoi(kb)) << 10) + 4095) & ~size_t{4095};
     std::array<char, 4096> stale{};
     snprintf(stale.data(), stale.size(), "%s/results.tsv", out_directory);
     unlink(
@@ -1366,20 +1352,6 @@ int build_main(const char *manifest, int nthr)
     for (int s = 0; s < shared_object_count; s++)
         if (strcmp(build_results_name, "build.tsv"))
             unlink(shared_objects[static_cast<size_t>(s)].object_path.data());
-    if (getenv("VTEST_TIMES")) {
-        port::ResourceUsage ru = port::resource_usage();
-        fprintf(stderr,
-                "vtest build: resident at the end %llu MB, peak %llu MB\n",
-                static_cast<unsigned long long>(ru.resident_bytes >> 20),
-                static_cast<unsigned long long>(ru.peak_resident_bytes >> 20));
-    }
-    if (getenv("VTEST_TIMES"))
-        fprintf(stderr,
-                "vtest build: %d tests, compile %.2f s, link %.2f s, object "
-                "scan %.2f s (sums over threads)\n",
-                test_count, static_cast<double>(compile_nanoseconds) * 1e-9,
-                static_cast<double>(link_nanoseconds) * 1e-9,
-                static_cast<double>(scan_nanoseconds) * 1e-9);
     return 0;
 }
 
@@ -1885,6 +1857,8 @@ int main(int argc, char **argv)
         argv = translated;
         if (!vtest_suite::options_apply(argc, argv))
             return 4;
+        port::job_regions_checked =
+            vtest_suite::option_int("regions.check") != 0;
     }
     /* keep RSS bounded across all vtest modes (build, snapshot, check): trim scratch
        and zeroed job regions past 512 KB between compiles */
@@ -1896,12 +1870,9 @@ int main(int argc, char **argv)
         SIG_DFL); /* (an inherited SIG_IGN reaps children before wait can read their status) */
 #endif
     /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
-       run from the checkout, LLVM=DIR picks clang */
+       run from the checkout */
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
-        return system(
-                   "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "
-                   "sort -V | tail -1)} python3 src/scripts/clangdiag.py "
-                   "names") != 0;
+        return system("python3 src/scripts/clangdiag.py names") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
         return vtest_suite::eh_lsda_snapshot(".");
     if (argc > 1 && !strcmp(argv[1], "msvc-run"))
@@ -1963,8 +1934,7 @@ int main(int argc, char **argv)
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
         return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
-    int nthr =
-        port::task_jobs_from_environment(port::task_cpus_probe().granted);
+    int nthr = port::task_cpus_probe().granted;
     int only_count = 0;
     bool resume = false;
     char **only =
@@ -2021,6 +1991,12 @@ int main(int argc, char **argv)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_milliseconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--set") && i + 1 < argc)
+            i++; /* (options_apply) */
+        else if (!strcmp(argv[i], "--qemu") && i + 1 < argc)
+            vtest_suite::native_qemu = argv[++i];
+        else if (!strcmp(argv[i], "--qemu-sysroot") && i + 1 < argc)
+            vtest_suite::native_sysroot = argv[++i];
         else if (!strcmp(argv[i], "--wine") && i + 1 < argc)
             wine_program = argv[++i];
         else if (!strcmp(argv[i], "--isolate"))

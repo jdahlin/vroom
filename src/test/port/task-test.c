@@ -476,12 +476,6 @@ int main(void)
 	CHECK(c.performance >= 1 && c.performance <= c.granted);
 	CHECK(c.efficiency >= 0 && c.performance + c.efficiency <= c.granted + c.efficiency);
 	CHECK(port::task_worker_index() == -1);
-	setenv("VCC_JOBS", "5", 1);
-	CHECK(port::task_jobs_from_environment(2) == 5);
-	setenv("VCC_JOBS", "x", 1);
-	CHECK(port::task_jobs_from_environment(2) == 2);
-	unsetenv("VCC_JOBS");
-	CHECK(port::task_jobs_from_environment(7) == 7);
 
 	test_small_stack();
 	test_once();

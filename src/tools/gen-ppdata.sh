@@ -1,5 +1,5 @@
 #!/bin/sh
-# gen-ppdata.sh   (writes include/frontend/pp/predef-data.h)
+# gen-ppdata.sh [CLANG]   (writes include/frontend/pp/predef-data.h)
 #
 # Data the preprocessor takes from clang once: the predefined macros for
 # aarch64-linux-gnu with the kernel's flags and for the arm64 darwin host, and
@@ -7,10 +7,10 @@
 # frontend/pp/feature-answers.h and frontend/attribute-names.h, maintained there).
 # vcc itself never runs clang.
 set -e
-CL=${CLANG:-/opt/homebrew/opt/llvm/bin/clang}
+CL=${1:-/opt/homebrew/opt/llvm/bin/clang}
 TOOLS=$(dirname "$0")
 D=$TOOLS/../frontend/pp
-T=${KEEP:-$(mktemp -d)}; mkdir -p $T; [ -n "$KEEP" ] || trap "rm -rf $T" EXIT
+T=$(mktemp -d); trap "rm -rf $T" EXIT
 FL="--target=aarch64-linux-gnu -std=gnu11 -O2 -fno-PIE -mlittle-endian -fshort-wchar -funsigned-char -fno-common -fno-strict-aliasing -mgeneral-regs-only -fno-asynchronous-unwind-tables -fno-unwind-tables -mbranch-protection=none -fno-delete-null-pointer-checks -fno-stack-protector -fno-omit-frame-pointer -fno-strict-overflow"
 FH="-std=gnu11 -O2"
 cstr() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/	"/' -e 's/$/\\n"/'; }

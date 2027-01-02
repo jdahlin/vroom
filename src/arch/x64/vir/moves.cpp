@@ -1213,8 +1213,7 @@ void x64_vir_goto_emit(X64VirContext *context, uint32_t b, uint32_t target)
         vir::block_dominates(context->function, context->save_point, t);
     if (!into_frame &&
         vir::layout_duplicate(context->function, context->loops,
-                              context->rotations, b, t, next, context->dup,
-                              !context->context->unit->cleanups_disabled)) {
+                              context->rotations, b, t, next, context->dup)) {
         context->dup++;
         virbuild_lower_block(&context->drv, t);
         context->dup--;

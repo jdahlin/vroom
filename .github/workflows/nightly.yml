@@ -19,7 +19,7 @@
 #
 # The seed is the run's number times a million, so no two nights share programs and a rerun repeats its own.  A
 # failure names its seed: `vtest --gen asm-shapes x86-64|aarch64 SEED` writes the program; the fix lands with it, reduced,
-# as a test in src/test/vcc or src/test/cxx/run.  The same for vtest's vir-random: `VTEST_SEED=N vtest vir-random --full`
+# as a test in src/test/vcc or src/test/cxx/run.  The same for vtest's vir-random: `vtest vir-random --full --set vir-random.seed=N`
 # finds the same functions again.  By hand, with any seed: gh workflow run nightly.yml -f seed=N
 name: nightly
 on:
@@ -184,7 +184,7 @@ jobs:
       # before configuring: the tests that read them are dropped without them
       - run: sh src/scripts/fetch-testsuites.sh llvm gcc
       # (built here and not taken from `build`, which configured without the suites; its objects are not the release's)
-      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON && cmake --build --preset vcc
+      - run: cd src && cmake --preset vcc -DVCC_CHECK_ALLOCATION=ON -DVCC_CI_FULL=ON && cmake --build --preset vcc
       # (on its own and after the build: vtest writes the tests from the standard's examples; then the list has them)
       - run: sh src/scripts/fetch-testsuites.sh spec && cd src && cmake --preset vcc && cmake --build --preset vcc
       - name: every program at every level and code model, and every suite
@@ -198,8 +198,6 @@ jobs:
       - name: arm64's own tests
         if: ${{ !cancelled() && matrix.arch == 'arm64' }}
         run: build/linux/src/vtest --tests --preset arm64
-        env:
-          CI_FULL: '1'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -312,9 +310,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
-      - run: cd src && cmake --preset vcc-${{ matrix.preset }} -DVCC_CHECK_ALLOCATION=ON && cmake --workflow --preset ${{ matrix.preset }}
-        env:
-          CI_FULL: '1'
+      - run: cd src && cmake --preset vcc-${{ matrix.preset }} -DVCC_CHECK_ALLOCATION=ON -DVCC_CI_FULL=ON && cmake --workflow --preset ${{ matrix.preset }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -360,15 +356,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/linux/ci-logs
-          export VTEST_SEED="${SEED:-$((GITHUB_RUN_NUMBER * 1000000))}"
-          echo "seed $VTEST_SEED"
-          first=$VTEST_SEED
+          first="${SEED:-$((GITHUB_RUN_NUMBER * 1000000))}"
+          echo "seed $first"
           failed=0
           # (2000 at a time: the suite keeps every program of a run in memory)
           for level in 0 1 2 3; do
             for ((done = 0; done < PROGRAMS; done += 2000)); do
               batch=$((PROGRAMS - done < 2000 ? PROGRAMS - done : 2000))
-              VTEST_SEED=$((first + done)) VTEST_PROGRAMS=$batch build/linux/src/vtest asm-random -O $level -j "$(nproc)" \
+              build/linux/src/vtest asm-random -O $level -j "$(nproc)" \
+                --set asm-random.seed=$((first + done)) --set asm-random.programs=$batch \
                 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" >> build/linux/ci-logs/O$level.log 2>&1 || failed=1
             done
             grep -v ' 0 failed' build/linux/ci-logs/O$level.log | head -n 20 || true
@@ -381,10 +377,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/linux/ci-logs
-          export VTEST_SEED="${SEED:-$((GITHUB_RUN_NUMBER * 1000000))}"
-          echo "seed $VTEST_SEED"
+          seed="${SEED:-$((GITHUB_RUN_NUMBER * 1000000))}"
+          echo "seed $seed"
           failed=0
-          build/linux/src/vtest vir-random --full -j "$(nproc)" > build/linux/ci-logs/vir-random.log 2>&1 || failed=1
+          build/linux/src/vtest vir-random --full --set "vir-random.seed=$seed" -j "$(nproc)" > build/linux/ci-logs/vir-random.log 2>&1 || failed=1
           tail -n 60 build/linux/ci-logs/vir-random.log
           exit $failed
       - uses: actions/upload-artifact@v7
@@ -408,7 +404,7 @@ jobs:
       matrix:
         arch: [amd64, arm64]
         project: [v8, skia, skia-full, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libreoffice,
-          boost-tests a-c, boost-tests d-g, boost-tests h-n, boost-tests o-z, libraries]
+          boost-tests-a-c, boost-tests-d-g, boost-tests-h-n, boost-tests-o-z, libraries]
     permissions:
       contents: read
       packages: read
@@ -422,7 +418,7 @@ jobs:
     timeout-minutes: 350
     env:
       PROJECT: ${{ matrix.project }}
-      LARGE: ^packages[.](v8|skia|skia-full|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium|llvm)[.]
+      LARGE: ^packages[.](v8|skia|skia-full|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests-[a-z-]+|chromium|llvm)[.]
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
@@ -460,11 +456,8 @@ jobs:
           if [ "$PROJECT" = libraries ]; then
             select=(-E "$LARGE")
           else
-            select=(-R "^packages[.]${PROJECT%% *}[.]")
+            select=(-R "^packages[.]$PROJECT[.]")
           fi
-          case $PROJECT in
-          'boost-tests '*) export VCC_BOOST_LIBS="^libs/[${PROJECT#* }]" ;; # (packages/ports/boost-tests)
-          esac
           runuser -u builder -- env HOME=/home/builder VCPKG_MAX_CONCURRENCY="$(nproc)" \
             build/linux/src/vtest --tests --preset packages "${select[@]}"
       - if: always()

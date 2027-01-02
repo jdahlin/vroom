@@ -36,7 +36,6 @@ extern "C++" {
 #include "port/cpu.h"
 #include "port/fd.h"
 #include "port/file.h"
-#include "port/module.h"
 #include "port/path.h"
 #include "diag/diag.h"
 
@@ -98,7 +97,6 @@ void source_color_switch(common::Buffer *b, const uint8_t *color,
 int level_from_name(const char *what);
 /* text to where the diagnostics go; frees it */
 void text_write(const Engine *engine, common::Buffer *text);
-void report_site_text(common::Buffer *b, const void *pc);
 
 /* ---------------- text styles ---------------- */
 

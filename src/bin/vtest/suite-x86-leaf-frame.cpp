@@ -1,7 +1,7 @@
 /*
  * Frame-free x86-64 leaves (src/test/x86-leaf-frame/leaf.c): the option policy (-fomit-frame-pointer and its
  * negation, the last wins, -O0 keeps frames), the conservative exclusions (frame and return address, aligned locals,
- * setjmp, alloca, interrupts, stack protector, VCC_NOOPT), prefix hardening with frameless CFI, and each variant run
+ * setjmp, alloca, interrupts, stack protector), prefix hardening with frameless CFI, and each variant run
  * natively.  Not kept from the Python: the mixed-policy declaration-cache replay through `v++ --batch`, the signal
  * unwinding probe, llvm-dwarfdump --verify.
  */
@@ -164,23 +164,7 @@ char *check_extras(const Context *c, int which)
 {
     char *text = nullptr, *why = nullptr;
     if (which ==
-        0) { /* the compiler-wide optimization bypass keeps its frame */
-        setenv("VCC_NOOPT", "1", 1);
-        const std::array<const char *, 1> flags = {"-O2"};
-        why = assemble(c, "noopt", flags.data(), 1, &text);
-        unsetenv(
-            "VCC_NOOPT"); /* (no fork on Windows: the next case runs in this process) */
-        if (why)
-            return why;
-        char *body = function(text, "fl_literal", &why);
-        if (!body)
-            return why;
-        if (!framed(body))
-            return text_dup("VCC_NOOPT did not retain its frame");
-        return nullptr;
-    }
-    if (which ==
-        1) { /* prefix hardening stays before the first instruction, frameless CFA */
+        0) { /* prefix hardening stays before the first instruction, frameless CFA */
         const std::array<const char *, 6> flags = {
             "-O2",
             "-g",
@@ -226,11 +210,9 @@ char *judge(void *, const Instance &instance)
                 return check_variant(c, v);
         return text_dup("no such variant");
     }
-    if (!strcmp(instance.test, "noopt"))
-        return check_extras(c, 0);
     if (!strcmp(instance.test, "hardening"))
-        return check_extras(c, 1);
-    return check_extras(c, 2);
+        return check_extras(c, 0);
+    return check_extras(c, 1);
 }
 
 int run_suite(const Host &h, const Options &o)
@@ -248,7 +230,6 @@ int run_suite(const Host &h, const Options &o)
                         {"O0", "O1", "O2", "O3", "no-cfi", "O0-explicit",
                          "keep", "last-omit", "last-keep"});
     variant.uses({workspace});
-    collector.test("noopt").uses({workspace});
     collector.test("hardening").uses({workspace});
     collector.test("stack-protector").uses({workspace});
     return collector_run("x86-leaf-frame", collector, judge, nullptr, o, true);

@@ -665,12 +665,7 @@ int run_parse_examples(Context &c)
                 add.push_back(c.files[++i]);
         }
     }
-    const char *env = getenv("VCC_SPEC");
-    char *spec_dir = nullptr;
-    if (env && *env)
-        spec_dir = vtest_suite::text_dup(env);
-    else
-        spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
+    char *spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
     state.c = &c;
     state.spec = vtest_suite::text_format("%s/cxx-spec", spec_dir);
     state.out = vtest_suite::text_format("%s/parse-examples", spec_dir);

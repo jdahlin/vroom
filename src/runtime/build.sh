@@ -5,7 +5,7 @@
 #   sh src/runtime/build.sh OUTDIR      (cmake --build --preset vcc --target vccrt: OUTDIR = $(OUT)/vccrt)
 #
 # Parameters (environment):
-#   CC      the compiler for the target.  Default: vcc itself, VCC_BIN's
+#   CC      the compiler for the target.  Default: vcc itself, OUTDIR/..'s
 #           v++ --target=x86_64-w64-mingw32 (its -c writes the COFF object
 #           and assembles stack-probe.S with vcc's own assembler), so the
 #           library is built with no LLVM tool at all.  CC="clang
@@ -15,7 +15,7 @@
 #           intrinsics, no inline asm.
 #   AR      the archiver (default: `ar` from PATH; llvm-ar works too).
 #   CFLAGS  extra flags.
-#   SRC     the sources (default: every .c and .S here but arm64's, NAME-arm64.S).
+# The sources are every .c and .S here but arm64's, NAME-arm64.S.
 #
 # The library must need nothing outside itself: the sources use no operation
 # a compiler for the target lowers to one of these helpers (no 128-bit
@@ -27,16 +27,16 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?usage: build.sh OUTDIR}
 mkdir -p "$out/obj"
-bin=${VCC_BIN:-$(cd "$out/.." && pwd)}
+bin=$(cd "$out/.." && pwd)
 if [ -z "${CC:-}" ]; then
 	if [ ! -x "$bin/v++" ]; then
-		echo "build.sh: no $bin/v++ (cmake --build --preset vcc, set VCC_BIN, or CC=...)" >&2
+		echo "build.sh: no $bin/v++ (cmake --build --preset vcc, or CC=...)" >&2
 		exit 1
 	fi
 	CC="$bin/v++ --target=x86_64-w64-mingw32"
 fi
 CFLAGS=${CFLAGS:-}
-SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null | grep -v -e '-arm64\.' || true)}
+SRC=$(cd "$here" && ls *.c *.S 2>/dev/null | grep -v -e '-arm64\.' || true)
 AR=${AR:-ar}
 objs=
 for f in $SRC; do

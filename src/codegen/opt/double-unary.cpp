@@ -23,8 +23,7 @@ uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     const cc::Node *x = ast_node(c, n), *inner = nullptr, *operand = nullptr;
     uint64_t size = 0;
 
-    if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeKind::Unary ||
+    if (!e->unit->options->opt || x->op != cc::AstNodeKind::Unary ||
         (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenTilde))
         return 0;
     inner = ast_node(c, x->a);

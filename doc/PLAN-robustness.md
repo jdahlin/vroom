@@ -301,8 +301,7 @@ through the job's jump buffer; the driver ends the job with status 70
 (a standalone tool, a worker thread) the process exits with 70.  Every
 `abort()` of the tree outside tests and `runtime/` is gone: allocation
 failures are `out_of_memory()`, a full table `job_fail_table_full`, a limit
-`job_fail`, an impossible case `VBUG`.  `vcc-driver.py` checks the status and
-message (`VCC_TEST_VBUG`), `vtest stress` counts 70 as a crash and
+`job_fail`, an impossible case `VBUG`.  `vtest stress` counts 70 as a crash and
 `vcc-ctests.py` as a failure of category `internal`.  Open: the saved
 reproducer (command line and preprocessed source) is not written yet; the
 `-Wswitch-enum` and `default: break;` lint; the invariants at module borders.

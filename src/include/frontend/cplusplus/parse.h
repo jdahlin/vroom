@@ -627,7 +627,7 @@ class SyntaxTree
  * the declarator a function's name is spelled from) it keeps first, as a
  * copy after the tree's own nodes; the copy's index is what it stores.
  * Tokens and their spellings stay.  With no room left for a copy, nothing
- * more is given back.  VCC_SYNTAX_RELEASE_CHECK=1 makes what is given back
+ * more is given back.  -fcxx-check-released-syntax makes what is given back
  * unreadable, and fills what is less than a page with 0xa5, so that a read
  * that breaks the rule is a fault at the reader, or garbage, and not a
  * silent zero.
@@ -654,7 +654,7 @@ class SyntaxRelease
     /* the reader is past the declaration `last`: of it and of what is
        before it, only the copies are read again */
     void release_through(NodeIndex last);
-    /* as VCC_SYNTAX_RELEASE_CHECK=1 */
+    /* -fcxx-check-released-syntax */
     void check_reads()
     {
         check = true;

@@ -424,8 +424,7 @@ uint32_t layout_order(vir::Function *f, const vir::Loops *lp,
 
 bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
                       const uint32_t *rotation, uint32_t from, uint32_t to,
-                      uint32_t vir_parse_token_next, unsigned depth,
-                      bool optimize)
+                      uint32_t vir_parse_token_next, unsigned depth)
 {
     if (to == vir_parse_token_next || to == from)
         return false;
@@ -440,9 +439,9 @@ bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
        jump, and gives the processor a branch to predict for each) */
     if (!(k->flags & vir::VirBlockFlagAddr) && n == 1 &&
         (op == vir::Op::Ret || op == vir::Op::Ibr ||
-         (optimize && op == vir::Op::Br && depth < 8)))
+         (op == vir::Op::Br && depth < 8)))
         return true;
-    return optimize && to > from && depth < 2 && n <= 2 &&
+    return to > from && depth < 2 && n <= 2 &&
            !(f->blocks[from].flags & vir::VirBlockFlagCold) &&
            (vir::layout_block_is_rotatable(f, to) ||
             vir::layout_block_is_plain(f, to, vir::Op::Br));

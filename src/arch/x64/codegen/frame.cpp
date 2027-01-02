@@ -16,8 +16,7 @@ namespace codegen
 
 bool x64_framefree_candidate(CodegenContext *e)
 {
-    return e->unit->options->omit_frame_pointer &&
-           !e->unit->cleanups_disabled && !e->x64_context->interrupt &&
+    return e->unit->options->omit_frame_pointer && !e->x64_context->interrupt &&
            !e->walk_state->frame_offset &&
            e->walk_state->frame_alignment <= 16 &&
            !e->walk_state->stack_pointer_needed && !e->has_calls;

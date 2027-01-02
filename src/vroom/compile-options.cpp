@@ -269,6 +269,7 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .parser_fallbacks = inspection.parser_fallbacks,
         .analysis_statistics = inspection.statistics,
         .analysis_notes = inspection.notes,
+        .released_syntax_checked = inspection.released_syntax_checked,
         .speculation_limit = inspection.speculation_limit,
     };
 }

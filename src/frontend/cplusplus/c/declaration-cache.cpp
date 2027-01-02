@@ -19,8 +19,6 @@
  * location base (the main file comes first in location space, so the bases
  * differ between TUs), which makes snapshots of different TUs comparable.
  * Restoring is a copy and one pass over the location fields.
- *
- * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
 module;
 
@@ -102,10 +100,10 @@ struct SnapshotRoot {
 };
 static std::atomic<SnapshotRoot *> snapshot_roots;
 
-static std::atomic<uint64_t> snapshot_memory_used, snapshot_memory_limit;
+static std::atomic<uint64_t> snapshot_memory_used;
+static constexpr uint64_t snapshot_memory_limit = uint64_t{256} << 20;
 static std::atomic<unsigned long> snapshot_take_count, snapshot_restore_count,
     snapshot_region_count;
-static int snapshot_disabled;
 static std::atomic<uint64_t> snapshot_tokens_skipped;
 
 /* ---------------- the arrays of a cc ---------------- */
@@ -347,8 +345,7 @@ static bool snapshot_memory_reserve(size_t n)
     uint64_t m = std::atomic_fetch_add_explicit(&snapshot_memory_used, n,
                                                 std::memory_order_relaxed);
 
-    return m + n <= std::atomic_load_explicit(&snapshot_memory_limit,
-                                              std::memory_order_relaxed);
+    return m + n <= snapshot_memory_limit;
 }
 
 static void *snapshot_allocate(size_t n)
@@ -615,26 +612,8 @@ static SnapshotNode *snapshot_node_child(SnapshotNode *n, const void *e,
 
 /* ---------------- per TU ---------------- */
 
-static void snapshot_environment_read()
-{
-    const char *m = getenv("VCC_DC_MAX_MB");
-
-    std::atomic_store(&snapshot_memory_limit,
-                      static_cast<uint64_t>(m ? atoll(m) : 256) << 20);
-    snapshot_disabled = !!getenv("VCC_NODC");
-}
-
 void declaration_cache_begin(Context *c)
 {
-    static port::Once once = PORT_ONCE_INIT;
-
-    port::once(
-        &once,
-        snapshot_environment_read); /* worker threads race to the first TU */
-    if (snapshot_disabled) {
-        c->dc = {};
-        return;
-    }
     c->dc->node = snapshot_root_get(snapshot_options_signature(c->o));
 }
 
@@ -719,8 +698,7 @@ void declaration_cache_boundary_slow(Context *c)
                 !c->errors && !c->ndiag && !pp::error_count(c->p) &&
                 std::atomic_load_explicit(&snapshot_memory_used,
                                           std::memory_order_relaxed) <
-                    std::atomic_load_explicit(&snapshot_memory_limit,
-                                              std::memory_order_relaxed)) {
+                    snapshot_memory_limit) {
                 Snapshot *s = snapshot_take(c, d->node, d->location_base),
                          *z = {};
 
