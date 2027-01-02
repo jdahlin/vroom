@@ -16,9 +16,11 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::Runtime;
 using codegen::gen::Value;
+using codegen::gen::WideKind;
 
 bool ComplexLowering::refuse(Expression e, const char *what)
 {

@@ -24,11 +24,17 @@ namespace cplusplus::sema
 {
 
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_extended;
+using codegen::gen::is_half;
+using codegen::gen::is_int128;
 using codegen::gen::Scalar;
 using codegen::gen::scalar_is_float;
 using codegen::gen::scalar_is_signed;
 using codegen::gen::scalar_type;
 using codegen::gen::Value;
+using codegen::gen::wide_passing;
+using codegen::gen::WideKind;
+using codegen::gen::WideOperand;
 
 bool VectorLowering::refuse(Expression e, const char *what)
 {

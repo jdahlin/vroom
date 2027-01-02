@@ -29,10 +29,14 @@ namespace cplusplus::sema
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_big;
+using codegen::gen::is_extended;
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::WideKind;
 
 /* none: a type a scalar holds, or one not lowered */
 WideKind Lowering::wide_kind(Type type) const

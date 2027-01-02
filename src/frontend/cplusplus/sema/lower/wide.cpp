@@ -25,10 +25,15 @@ namespace cplusplus::sema
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_big;
+using codegen::gen::is_extended;
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::wide_bytes;
+using codegen::gen::WideKind;
 
 /* the operation of an operator that is no comparison */
 Optional<Binary> arithmetic_operator(BinaryOperator op)

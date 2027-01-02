@@ -27,9 +27,12 @@ namespace cplusplus::sema
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_int128;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::WideKind;
+using codegen::gen::WideOperand;
 
 /* __ATOMIC_SEQ_CST, libatomic's memory order */
 static constexpr int64_t seq_cst = 5;

@@ -75,6 +75,7 @@ bool Lowering::is_only_its_value(Tree e) const
 {
     switch (e.kind()) {
     case Kind::Number:
+    case Kind::BitintNumber:
     case Kind::FloatNumber:
     case Kind::String:
     case Kind::Zero:
@@ -294,11 +295,8 @@ Place Lowering::field(const Place &whole, bool is_union, const Tag &record,
     if (is_union)
         p.tag = codegen::gen::AliasTag::Anything;
     if (f.bitfield) {
-        if (wide_kind(f.ty) != WideKind::None) {
-            decline("a bit-field of a wide type");
-            return {};
-        }
-        /* the unit of the declared type that holds the field, or a wider one in the record; else its own bytes */
+        /* the unit of the declared type that holds the field, or a wider one in the record; else its own bytes, in
+           one unit if they can be */
         uint64_t bytes = std::max<uint64_t>(type_of(f.ty).size, 1);
         uint64_t start = 0;
         for (; bytes <= 8; bytes *= 2) {
@@ -311,13 +309,17 @@ Place Lowering::field(const Place &whole, bool is_union, const Tag &record,
             start = f.off / 8;
             bytes = (f.off % 8 + f.width + 7) / 8;
         }
-        if (bytes > 8 || !f.width) {
-            decline("a bit-field in nine bytes");
+        if (!f.width || f.width > UINT16_MAX) {
+            decline("a bit-field of this width");
             return {};
+        }
+        if (bytes > 8 || wide_kind(f.ty) != WideKind::None) {
+            start = f.off / 8;
+            bytes = 0;
         }
         offset = start;
         p.shift = static_cast<uint8_t>(f.off - start * 8);
-        p.width = static_cast<uint8_t>(f.width);
+        p.width = static_cast<uint16_t>(f.width);
         p.unit = static_cast<uint8_t>(bytes);
         p.tag = codegen::gen::AliasTag::Anything;
     }
@@ -434,7 +436,7 @@ Value Lowering::truth(Tree e)
         decline("a condition of this type");
         return {};
     }
-    Value v = value(e);
+    const Value v = value(e);
     if (is_declined() || (!n->is_wide() && v.type == vir::Type::I32))
         return v;
     return is_nonzero(v, *n);
@@ -583,8 +585,8 @@ Value Lowering::cast(CastTree e)
 Value Lowering::unary(UnaryTree e)
 {
     Tree operand = e.operand();
-    if (const WideKind kind = wide_kind(operand.type());
-        kind != WideKind::None && e.token() == lex::LexTokenExclamation) {
+    if (wide_kind(operand.type()) != WideKind::None &&
+        e.token() == lex::LexTokenExclamation) {
         const Value v = truth(operand);
         if (is_declined())
             return v;
@@ -658,13 +660,15 @@ Value Lowering::sum_or_other(int token, Scalar s, Value x, bool x_is_product,
 
 /* pointer + count * size, or - */
 Value Lowering::moved_pointer(Value pointer, Value count,
-                              AstQualifiedType count_type, int64_t size,
+                              AstQualifiedType of_count, int64_t size,
                               bool back)
 {
-    const Scalar s = scalar(count_type);
+    const auto n = number_of(of_count);
+    if (!n)
+        decline("an index of this type");
     if (is_declined())
         return pointer;
-    count = b->convert(count, s, Scalar::I64);
+    count = converted(count, *n, {.scalar = Scalar::I64});
     uint64_t known = 0;
     if (b->constant_bits(count, known)) {
         auto bytes = static_cast<int64_t>(known * static_cast<uint64_t>(size));
@@ -687,11 +691,13 @@ Value Lowering::binary(BinaryTree e)
     Tree left = e.left();
     Tree right = e.right();
     if (const auto l = number_of(left.type()), r = number_of(right.type());
-        l && r && (l->is_wide() || r->is_wide()) && l->scalar != Scalar::Ptr &&
-        r->scalar != Scalar::Ptr)
+        l && r && (l->is_wide() || r->is_wide() || l->width || r->width) &&
+        l->scalar != Scalar::Ptr && r->scalar != Scalar::Ptr)
         return wide_binary(e, *l, *r);
-    const Scalar s = scalar(left.type());
-    const Scalar t = scalar(right.type());
+    /* (a wide one is then an index) */
+    const Scalar s = is_object(left.type()) ? Scalar::I64 : scalar(left.type());
+    const Scalar t =
+        is_object(right.type()) ? Scalar::I64 : scalar(right.type());
     if (is_declined())
         return {};
     const uint32_t before = b->position();
@@ -774,7 +780,8 @@ Value Lowering::assignment(AssignTree e, bool is_used)
     const AstQualifiedType t = left.type();
     if (e.is_compound())
         if (const auto l = number_of(t), r = number_of(right.type());
-            l && r && (l->is_wide() || r->is_wide()))
+            l && r && l->scalar != Scalar::Ptr &&
+            (l->is_wide() || r->is_wide() || l->width || r->width))
             return wide_compound(e, *l, *r);
     if (!scalar_of(t)) {
         if (!is_object(t) || e.is_compound()) {
@@ -785,10 +792,8 @@ Value Lowering::assignment(AssignTree e, bool is_used)
         const Place to = lvalue(left);
         if (is_declined())
             return {};
-        if (const WideKind kind = wide_kind(t); kind != WideKind::None) {
-            wide_copy(to, from, kind);
-            return to.address;
-        }
+        if (const auto n = number_of(t))
+            return wide_stored(to, from.address, *n);
         if (to.is_volatile || from.is_volatile) {
             decline("a volatile record");
             return {};
@@ -804,7 +809,8 @@ Value Lowering::assignment(AssignTree e, bool is_used)
     if (is_declined())
         return {};
     if (e.is_compound()) {
-        const Scalar from = scalar(right.type());
+        const Scalar from =
+            s == Scalar::Ptr ? Scalar::I64 : scalar(right.type());
         if (is_declined())
             return {};
         const Value old = b->load(to);
@@ -846,8 +852,9 @@ Value Lowering::increment(OperandTree e, bool is_used)
 {
     Tree operand = e.operand();
     const AstQualifiedType t = operand.type();
-    if (const WideKind kind = wide_kind(t); kind != WideKind::None)
-        return wide_increment(e, kind);
+    const Number n = number_of(t).value_or(Number{});
+    if (n.is_wide())
+        return wide_increment(e, n);
     const Scalar s = scalar(t);
     if (is_declined())
         return {};
@@ -856,7 +863,7 @@ Value Lowering::increment(OperandTree e, bool is_used)
     const Place p = lvalue(operand);
     if (is_declined())
         return {};
-    const Value old = b->load(p);
+    const Value old = extended(b->load(p), n);
     Value made;
     if (s == Scalar::Ptr) {
         made = b->offset(old, back ? -element_size(t) : element_size(t));
@@ -874,7 +881,7 @@ Value Lowering::increment(OperandTree e, bool is_used)
                          b->integer(old.type, 1),
                          codegen::gen::scalar_is_signed(in),
                          codegen::gen::scalar_is_signed(in));
-        made = b->convert(made, in, s);
+        made = extended(b->convert(made, in, s), n);
     }
     if (is_declined())
         return {};
@@ -959,6 +966,14 @@ Value Lowering::value(Tree e)
     if (is_object(e.type()))
         return object(e);
     b->location(e.location());
+    const Value v = scalar_value(e);
+    if (!bit_precise_width(type_of(e.type())) || is_declined())
+        return v;
+    return extended(v, *number_of(e.type()));
+}
+
+Value Lowering::scalar_value(Tree e)
+{
     switch (e.kind()) {
     case Kind::Number: {
         const Scalar s = scalar(e.type());
@@ -1061,7 +1076,7 @@ Value Lowering::object(Tree e)
     if (is_declined())
         return {};
     b->location(e.location());
-    const WideKind kind = wide_kind(e.type());
+    const Number n = number_of(e.type()).value_or(Number{});
     switch (e.kind()) {
     case Kind::Variable:
     case Kind::Member:
@@ -1071,16 +1086,15 @@ Value Lowering::object(Tree e)
         const Place p = lvalue(e);
         if (is_declined())
             return {};
-        if (kind != WideKind::None)
-            return wide_load(p, kind);
+        if (n.is_wide())
+            return wide_load(p, n);
         /* (C11 6.7.3p7: all of it is read, here) */
         if (p.is_volatile)
             decline("a volatile record");
         return p.address;
     }
     case Kind::Cast:
-        if (as<CastTree>(e).cast() == AstCastKind::Nop &&
-            kind == WideKind::None)
+        if (as<CastTree>(e).cast() == AstCastKind::Nop && !n.is_wide())
             return object(as<CastTree>(e).operand());
         break;
     case Kind::Assign:
@@ -1089,9 +1103,9 @@ Value Lowering::object(Tree e)
         discard(as<PairTree>(e).left());
         return object(as<PairTree>(e).right());
     case Kind::Call:
-        return call(as<CallTree>(e));
+        return extend_object(call(as<CallTree>(e)), n);
     case Kind::VaArg:
-        return variadic_argument(as<OperandTree>(e));
+        return extend_object(variadic_argument(as<OperandTree>(e)), n);
     case Kind::PreIncrement:
     case Kind::PreDecrement:
     case Kind::PostIncrement:
@@ -1123,7 +1137,7 @@ Value Lowering::object(Tree e)
             x = object(chosen.condition());
             if (is_declined())
                 return {};
-            b->branch_if(is_nonzero(x, {.wide = kind}), yes, no);
+            b->branch_if(is_nonzero(x, n), yes, no);
         }
         if (is_declined())
             return {};
@@ -1146,8 +1160,8 @@ Value Lowering::object(Tree e)
     default:
         break;
     }
-    if (kind != WideKind::None)
-        if (const auto made = wide_value(e, kind))
+    if (n.is_wide())
+        if (const auto made = wide_value(e, n))
             return *made;
     decline("this record");
     return {};
@@ -1161,6 +1175,7 @@ void Lowering::discard(Tree e)
     b->location(e.location());
     switch (e.kind()) {
     case Kind::Number:
+    case Kind::BitintNumber:
     case Kind::FloatNumber:
     case Kind::String:
     case Kind::Zero:
@@ -1210,6 +1225,10 @@ void Lowering::discard(Tree e)
         const Place p = lvalue(e);
         if (is_declined() || !p.is_volatile)
             return;
+        if (const auto n = number_of(e.type()); n && n->is_wide()) {
+            (void)wide_load(p, *n);
+            return;
+        }
         if (!scalar_of(e.type())) {
             decline("a volatile record");
             return;
@@ -1341,8 +1360,8 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
     const Value made = object(from);
     if (is_declined())
         return;
-    if (const WideKind wanted = wide_kind(t); wanted != WideKind::None) {
-        wide_copy(to, {.address = made, .align = type.align}, wanted);
+    if (const auto n = number_of(t)) {
+        wide_copy(to, {.address = made, .align = type.align}, *n);
         return;
     }
     if (to.is_volatile || is_volatile(from.type())) {

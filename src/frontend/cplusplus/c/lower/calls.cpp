@@ -45,6 +45,9 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
     case WideKind::Binary128:
         out.push_back({.offset = base, .scalar = Scalar::F64, .vector = 16});
         return true;
+    case WideKind::Big:
+        out.push_back({.offset = base, .memory = true});
+        return true;
     default:
         out.push_back(
             {.offset = base, .scalar = Scalar::I64, .wide_integer = true});
@@ -105,13 +108,24 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         out = {.scalar = *s};
         return true;
     }
-    if (const WideKind kind = wide_kind(t); kind != WideKind::None) {
+    if (const WideKind kind = wide_kind(t);
+        kind != WideKind::None && kind != WideKind::Big) {
         out.is_object = true;
         out.passing =
             codegen::gen::wide_passing({.target = target}, kind, result);
         return true;
     }
     const Ctype &type = type_of(t);
+    if (wide_kind(t) == WideKind::Big) {
+        const codegen::gen::Extent whole = {.size = type.size,
+                                            .align = type.align,
+                                            .natural_align = type.align};
+        codegen::gen::Field field = {.memory = true};
+        out.is_object = true;
+        if (PassingRules{.target = target}.aggregate(&field, 1, whole, result,
+                                                     out.passing))
+            return true;
+    }
     if (!is_record(t) || !type.size ||
         (type.flags & (AstTypeFlagAtomic | AstTypeFlagTransparent))) {
         decline("an argument or a result of this type");

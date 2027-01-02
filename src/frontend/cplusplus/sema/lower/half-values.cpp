@@ -26,6 +26,7 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::WideKind;
 
 /* [impl.clang]: with AVX-512 FP16 a _Float16's arithmetic is
    the format's own */

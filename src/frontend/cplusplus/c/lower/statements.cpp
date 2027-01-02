@@ -318,7 +318,32 @@ void Lowering::for_statement(ForTree s)
     b->place(done);
 }
 
-void Lowering::collect_cases(Tree s, Scalar selector)
+/* goes to `at` where the selector is in the case's range */
+void Lowering::wide_case(CaseTree c, Label at, const Selector &selector)
+{
+    if (c.low() > c.high())
+        return;
+    const auto is = [&](codegen::gen::Compare how, I128 limit) {
+        const Number n = selector.type;
+        const Value made = wide_slot(n);
+        big().store_constant(made, common::BigInteger::of(limit, true),
+                             words_of(made, n).count);
+        return big().compare(how, words_of(selector.value, n),
+                             words_of(made, n));
+    };
+    const Label otherwise = b->label();
+    if (c.low() == c.high()) {
+        b->branch_if(is(codegen::gen::Compare::Eq, c.low()), at, otherwise);
+    } else {
+        const Label above = b->label();
+        b->branch_if(is(codegen::gen::Compare::Ge, c.low()), above, otherwise);
+        b->place(above);
+        b->branch_if(is(codegen::gen::Compare::Le, c.high()), at, otherwise);
+    }
+    b->place(otherwise);
+}
+
+void Lowering::collect_cases(Tree s, const Selector &selector)
 {
     if (!s || is_declined())
         return;
@@ -327,8 +352,14 @@ void Lowering::collect_cases(Tree s, Scalar selector)
         const auto c = as<CaseTree>(s);
         const Label at = b->label();
         cases.push_back({.tree = s.number(), .at = at});
+        if (selector.type.is_wide()) {
+            wide_case(c, at, selector);
+            collect_cases(c.statement(), selector);
+            return;
+        }
         const uint64_t mask =
-            codegen::gen::scalar_size(selector) == 8 ? UINT64_MAX : UINT32_MAX;
+            codegen::gen::scalar_size(selector.type.scalar) == 8 ? UINT64_MAX
+                                                                 : UINT32_MAX;
         uint64_t low = static_cast<uint64_t>(c.low()) & mask;
         const uint64_t high = static_cast<uint64_t>(c.high()) & mask;
         if (c.low() <= c.high()) {
@@ -387,7 +418,9 @@ void Lowering::place_case(Tree s)
 
 void Lowering::switch_statement(ConditionBodyTree s)
 {
-    const Scalar selector = scalar(s.condition().type());
+    const auto type = number_of(s.condition().type());
+    if (!type)
+        decline("a switch on a value of this type");
     const auto known = constant(s.condition());
     Value v;
     if (!known)
@@ -400,7 +433,7 @@ void Lowering::switch_statement(ConditionBodyTree s)
     fallback = done;
     arms.clear();
     first_case = outer_count;
-    collect_cases(s.body(), selector);
+    collect_cases(s.body(), {.type = *type, .value = v});
     if (is_declined())
         return;
     std::sort(arms.begin(), arms.end(),
@@ -408,13 +441,15 @@ void Lowering::switch_statement(ConditionBodyTree s)
                  const codegen::gen::SwitchArm &y) { return x.lo < y.lo; });
     if (known) {
         auto at = static_cast<uint64_t>(*known);
-        if (codegen::gen::scalar_size(selector) < 8)
+        if (codegen::gen::scalar_size(type->scalar) < 8)
             at &= UINT32_MAX;
         Label chosen = fallback;
         for (const auto &arm : arms)
             if (arm.lo <= at && at <= arm.hi)
                 chosen = arm.target;
         b->branch(chosen);
+    } else if (type->is_wide()) {
+        b->branch(fallback);
     } else {
         b->switch_on(v, fallback, arms.data(), arms.size());
     }

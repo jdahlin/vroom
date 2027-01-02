@@ -28,9 +28,14 @@ namespace cplusplus::sema
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_half;
+using codegen::gen::is_int128;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::wide_bytes;
+using codegen::gen::WideKind;
+using codegen::gen::WideOperand;
 
 struct AtomicOperation {
     enum class Kind : uint8_t { Add, Sub, And, Or, Xor, Nand, Min, Max };

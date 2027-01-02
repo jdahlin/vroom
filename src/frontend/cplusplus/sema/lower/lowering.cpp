@@ -27,6 +27,7 @@ namespace cplusplus::sema
 {
 
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::Scalar;
 using codegen::gen::Value;

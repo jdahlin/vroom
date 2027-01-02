@@ -16,6 +16,7 @@
 #include "common/span.h"
 #include "common/vector.h"
 
+#include "codegen/big-integers.h"
 #include "codegen/wide-values.h"
 #include "tree.h"
 
@@ -90,6 +91,7 @@ class Lowering
 
     /* ---- expressions (expressions.cpp) ---- */
     Value value(Tree e);
+    Value scalar_value(Tree e);
     /* of a record, or of a wide type: the address of an object that has the value */
     Value object(Tree e);
     void discard(Tree e);
@@ -106,7 +108,7 @@ class Lowering
     Value unary(UnaryTree e);
     Value binary(BinaryTree e);
     Value arithmetic(int token, Scalar s, Value x, Value y);
-    Value moved_pointer(Value pointer, Value count, AstQualifiedType count_type,
+    Value moved_pointer(Value pointer, Value count, AstQualifiedType of_count,
                         int64_t size, bool back);
     Value assignment(AssignTree e, bool is_used);
     Value increment(OperandTree e, bool is_used);
@@ -135,12 +137,18 @@ class Lowering
     /* ---- the types VIR has no scalar of (wide.cpp) ---- */
     /* a type of numbers: a scalar, or wide */
     struct Number {
+        /* of a wide integer I64 or U64, which says if it has a sign */
         Scalar scalar = Scalar::I32;
         WideKind wide = WideKind::None;
+        /* a _BitInt's, 0 of another type */
+        uint32_t width = 0;
         bool is_wide() const
         {
             return wide != WideKind::None;
         }
+        uint32_t bits() const;
+        /* its operations leave bits above the width that are not the value's */
+        bool has_padding() const;
     };
     WideKind wide_kind(AstQualifiedType t) const;
     /* a record, or wide */
@@ -153,25 +161,40 @@ class Lowering
                (is_record(t) || wide_kind(t) != WideKind::None);
     }
     std::optional<Number> number_of(AstQualifiedType t) const;
+    /* a _BitInt's of at most 64 bits; 0: another type */
+    static uint32_t bit_precise_width(const Ctype &type)
+    {
+        if (type.kind >= AstTypeKind::Char &&
+            type.kind <= AstTypeKind::UnsignedLongLong)
+            return static_cast<uint32_t>(type.n);
+        return 0;
+    }
     static Number common_number(Number x, Number y);
+    static Number common_integer(Number x, Number y);
+    static Number count_type(Number shifted);
     codegen::gen::WideValues wide();
-    Value wide_slot(WideKind kind);
+    codegen::gen::BigIntegers big();
+    static codegen::gen::Words words_of(Value at, Number n);
+    Value wide_slot(Number n);
+    Value extend_object(Value at, Number n);
+    Value extended(Value v, Number n);
     Value is_nonzero(Value v, Number n);
     Value converted(Value v, Number from, Number to);
-    bool wide_constant(Tree e, WideKind kind, Value &out);
-    Value wide_one(WideKind kind);
-    void wide_copy(const Place &to, const Place &from, WideKind kind);
-    Value wide_load(const Place &p, WideKind kind);
+    Value integer_converted(Value v, Number from, Number to);
+    bool wide_constant(Tree e, Number n, Value &out);
+    Value wide_one(Number n);
+    void wide_copy(const Place &to, const Place &from, Number n);
+    Value wide_stored(const Place &p, Value made, Number n);
+    Value wide_load(const Place &p, Number n);
     bool keeps_excess(Tree e, WideKind kind) const;
     Value half_operand(Tree e);
     Value half_arithmetic(BinaryTree e);
-    Value wide_arithmetic(codegen::gen::Binary op, WideKind kind, Value x,
-                          Value y);
+    Value wide_arithmetic(codegen::gen::Binary op, Number n, Value x, Value y);
     Value wide_binary(BinaryTree e, Number left, Number right);
     Value shifted(codegen::gen::Binary op, Number n, Value x, Value count);
     Value wide_compound(AssignTree e, Number left, Number right);
-    Value wide_increment(OperandTree e, WideKind kind);
-    std::optional<Value> wide_value(Tree e, WideKind kind);
+    Value wide_increment(OperandTree e, Number n);
+    std::optional<Value> wide_value(Tree e, Number n);
 
     /* ---- statements (statements.cpp) ---- */
     void statement(Tree s);
@@ -181,7 +204,13 @@ class Lowering
     void do_statement(ConditionBodyTree s);
     void for_statement(ForTree s);
     void switch_statement(ConditionBodyTree s);
-    void collect_cases(Tree s, Scalar selector);
+    /* what a switch is on, if it is wide: each case is a comparison */
+    struct Selector {
+        Number type;
+        Value value;
+    };
+    void collect_cases(Tree s, const Selector &selector);
+    void wide_case(CaseTree c, Label at, const Selector &selector);
     void place_case(Tree s);
     bool ends(Tree condition) const;
     void loop_back(Label to, Tree condition);

@@ -33,6 +33,7 @@ using codegen::gen::Compare;
 using codegen::gen::floating_format;
 using codegen::gen::FloatingFormat;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_extended;
 using codegen::gen::NumberClass;
 using codegen::gen::Place;
 using codegen::gen::Scalar;

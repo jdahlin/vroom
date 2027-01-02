@@ -91,7 +91,7 @@ std::optional<Scalar> Lowering::scalar_of(AstQualifiedType t) const
         break;
     default:
         if (type.kind < AstTypeKind::Char ||
-            type.kind > AstTypeKind::UnsignedLongLong || type.n)
+            type.kind > AstTypeKind::UnsignedLongLong)
             return {};
         break;
     }

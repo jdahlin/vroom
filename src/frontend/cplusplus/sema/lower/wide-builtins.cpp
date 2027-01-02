@@ -25,6 +25,7 @@ using codegen::gen::BuiltinCode;
 using codegen::gen::BuiltinOperand;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_int128;
 using codegen::gen::Scalar;
 using codegen::gen::TwoWords;
 using codegen::gen::Value;

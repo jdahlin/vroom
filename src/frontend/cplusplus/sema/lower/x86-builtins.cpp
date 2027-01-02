@@ -24,7 +24,9 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
+using codegen::gen::is_half;
 using codegen::gen::scalar_type;
+using codegen::gen::WideKind;
 
 X86Builtins::Value X86Builtins::refuse(Expression e, const char *what)
 {

@@ -23,10 +23,15 @@ namespace cplusplus::sema
 
 using codegen::gen::Field;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::is_big;
+using codegen::gen::is_extended;
+using codegen::gen::is_half;
 using codegen::gen::Passing;
 using codegen::gen::PassingRules;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::wide_passing;
+using codegen::gen::WideKind;
 
 /* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
    in order of their offsets: of a class, its data members' ([abi:class-
