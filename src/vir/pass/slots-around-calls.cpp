@@ -523,20 +523,22 @@ bool slots_around_calls_run(vir::Function *f, vir::PassContext *ctx)
     common::AutoFree variable_of =
         static_cast<uint8_t *>(calloc(f->slot_count, 1));
     const size_t blocks = f->block_count;
-    common::AutoFree words = static_cast<uint64_t *>(
-        calloc(blocks, sizeof(uint64_t) + 3 * sizeof(uint32_t)));
-    if (!variable_of || !words)
+    common::AutoFree frequency =
+        static_cast<uint64_t *>(calloc(blocks, sizeof(uint64_t)));
+    common::AutoFree sets =
+        static_cast<uint32_t *>(calloc(3 * blocks, sizeof(uint32_t)));
+    if (!variable_of || !frequency || !sets)
         common::out_of_memory();
-    auto *sets = reinterpret_cast<uint32_t *>(words + blocks);
     SlotsAroundCalls pass = {.f = f,
                              .ctx = ctx,
-                             .frequency = words,
+                             .frequency = frequency,
                              .variable_of = variable_of,
                              .at_pad = sets,
                              .live_in = sets + blocks,
                              .live_out = sets + 2 * blocks};
     pass.candidates_find();
-    if (!pass.count || !vir::cfg_build(f) || !vir::block_frequencies(f, words))
+    if (!pass.count || !vir::cfg_build(f) ||
+        !vir::block_frequencies(f, frequency))
         return false;
     pass.uses_find();
     pass.copies_find();
