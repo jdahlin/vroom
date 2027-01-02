@@ -508,9 +508,16 @@ bool PassingRules::vector(const VectorShape &of, bool result,
 bool PassingRules::atomic_vector(const VectorShape &of, bool result,
                                  Passing &out) const
 {
-    if (microsoft || arm64(*this))
+    if (microsoft)
         return atomic_aggregate({.size = of.size, .align = of.align}, result,
                                 out);
+    /* [impl.clang]: on arm64 as LLVM passes the value: one of 8 or 16 bytes is
+       in a vector register (others are in several, or in parts of one: not
+       yet) */
+    if (arm64(*this))
+        return (of.size == 8 || of.size == 16) &&
+               of.lane != VectorShape::Lane::Bit &&
+               of.lane != VectorShape::Lane::Int128 && vector(of, result, out);
     /* (one of up to 4 bytes, of bits or of __int128: LLVM's own choice of
        registers: not yet) */
     if (of.size <= 4 || of.lane == VectorShape::Lane::Bit ||

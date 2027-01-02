@@ -40,9 +40,7 @@ static bool is_integer(WideKind kind)
 
 WideKind Lowering::wide_kind(AstQualifiedType t) const
 {
-    const Ctype &type = type_of(t);
-    if (type.flags & AstTypeFlagAtomic)
-        return WideKind::None;
+    const Ctype &type = type_of(value_type(t));
     switch (type.kind) {
     case AstTypeKind::Int128:
         return type.n ? WideKind::SignedBits : WideKind::Signed128;
@@ -71,7 +69,7 @@ WideKind Lowering::wide_kind(AstQualifiedType t) const
 /* none: of a type that is no number here */
 std::optional<Lowering::Number> Lowering::number_of(AstQualifiedType t) const
 {
-    const Ctype &type = type_of(t);
+    const Ctype &type = type_of(value_type(t));
     if (const WideKind kind = wide_kind(t); kind != WideKind::None) {
         const Scalar sign = is_signed(t) ? Scalar::I64 : Scalar::U64;
         return Number{.scalar = sign,
@@ -550,7 +548,6 @@ Value Lowering::shifted(Binary op, Number n, Value x, Value count)
 /* l op= r, one of them wide or a _BitInt (C11 6.5.16.2) */
 Value Lowering::wide_compound(AssignTree e, Number left, Number right)
 {
-    const Binary op = operation(e.token());
     const bool in_float = keeps_excess(e.right(), right.wide);
     /* (as clang: the right side, then the left's address and value) */
     Value v = in_float ? half_operand(e.right()) : value(e.right());
@@ -559,11 +556,24 @@ Value Lowering::wide_compound(AssignTree e, Number left, Number right)
     const Place to = lvalue(e.left());
     if (is_declined())
         return {};
+    if (in_float)
+        right = {.scalar = Scalar::F32};
     const Value old =
         left.is_wide() ? wide_load(to, left) : extended(b->load(to), left);
+    const Value made = wide_compounded(e, left, right, to.width, old, v);
+    if (!left.is_wide())
+        return stored(to, made);
+    return wide_stored(to, made, left);
+}
+
+/* (right: the type v has; of a half, maybe the float it was computed in) */
+Value Lowering::wide_compounded(AssignTree e, Number left, Number right,
+                                uint32_t bits, Value old, Value v)
+{
+    const Binary op = operation(e.token());
     /* (a bit-field of fewer bits than int is promoted to int) */
     Number promoted = left;
-    if (!left.is_wide() && !left.width && to.width && to.width < 32 &&
+    if (!left.is_wide() && !left.width && bits && bits < 32 &&
         scalar_size(left.scalar) <= 4)
         promoted = {.scalar = Scalar::I32};
     Value made;
@@ -575,9 +585,8 @@ Value Lowering::wide_compound(AssignTree e, Number left, Number right)
         v = converted(v, right, count_type(in));
         made = shifted(op, in, converted(old, left, in), v);
     } else {
-        in = common_number(promoted, right);
-        if (in_float)
-            right = {.scalar = Scalar::F32};
+        in = common_number(promoted,
+                           number_of(e.right().type()).value_or(right));
         if (is_half(in.wide)) {
             /* (rounded once, to the type of the object) */
             const Number single = {.scalar = Scalar::F32};
@@ -595,10 +604,7 @@ Value Lowering::wide_compound(AssignTree e, Number left, Number right)
                             in);
         }
     }
-    made = converted(made, in, left);
-    if (!left.is_wide())
-        return stored(to, made);
-    return wide_stored(to, made, left);
+    return converted(made, in, left);
 }
 
 Value Lowering::wide_increment(OperandTree e, Number n)

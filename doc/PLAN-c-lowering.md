@@ -263,6 +263,15 @@ operations it made all the same, and a broadcast of a loaded integer reads memor
 128 `bool`s as arguments, WebAssembly's builtins in C, and the errors about processors' builtins that the walker still
 reports.
 
+**L7, done.**  Atomic objects (`AtomicCode`, `codegen/atomic-code.h`) are in the library, moved from C++'s lowering, which
+keeps the builtins' names and the assignments of its own tree; C's are in `c/lower/atomics.cpp`.  C now gives a load and a
+store the memory order that is asked for (every store was an exchange), makes `x += v` and `x++` of an integer or a pointer one
+instruction where it was a loop, and has `_Atomic` vectors, which were an error.  The test compares each operator with the
+same one of a type without `_Atomic`, as gcc does it: clang 23 computes some of them wrong.  On arm64 an `_Atomic` vector
+is now passed as clang passes it.  SQLite's run and text are the same; only the functions that had atomics are new to
+the library.  Objects of more than 8 bytes are still calls that the front end writes as a tree (`c/atomic-wide.cpp`), which the
+walker needs: it goes with that in L10, as the library has them already.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)

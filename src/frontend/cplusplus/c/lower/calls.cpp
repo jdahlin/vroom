@@ -28,6 +28,11 @@ using Values = common::Owned<common::vector<Value>>;
 bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
                          common::vector<codegen::gen::Field> &out) const
 {
+    /* ([impl.clang], SysV: the psABI has no class for _Atomic, clang MEMORY) */
+    if (is_atomic(t) && target == vir::Target::X8664linux) {
+        out.push_back({.offset = base, .memory = true});
+        return true;
+    }
     if (const auto s = scalar_of(t)) {
         out.push_back({.offset = base, .scalar = *s});
         return true;
@@ -57,8 +62,6 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
     if (is_vector(t))
         return vector_fields(t, base, out);
     const Ctype &type = type_of(t);
-    if (type.flags & AstTypeFlagAtomic)
-        return false;
     if (type.kind == AstTypeKind::Array) {
         const uint64_t size = type_of(type.base).size;
         /* (psABI 3.2.3: what has an unaligned field is passed in memory, one without elements too) */
@@ -165,8 +168,7 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         if (rules().aggregate(&field, 1, whole, result, out.passing))
             return true;
     }
-    if (!is_record(t) || !type.size ||
-        (type.flags & (AstTypeFlagAtomic | AstTypeFlagTransparent))) {
+    if (!is_record(t) || !type.size || (type.flags & AstTypeFlagTransparent)) {
         decline("an argument or a result of this type");
         return false;
     }
@@ -177,6 +179,8 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
             std::max<uint32_t>(unit->types.tags[type.aux].ualign, 1)};
     const PassingRules how = rules();
     out.is_object = true;
+    if (is_atomic(t) && how.atomic_aggregate(extent, result, out.passing))
+        return true;
     /* (psABI 3.2.3: class COMPLEX_X87) */
     const Tag &tag = unit->types.tags[type.aux];
     if ((tag.flags & AstRecordFlagComplex) &&

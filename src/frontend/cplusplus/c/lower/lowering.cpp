@@ -48,9 +48,15 @@ bool Lowering::is_pointer(AstQualifiedType t) const
 bool Lowering::is_record(AstQualifiedType t) const
 {
     const Ctype &type = type_of(t);
-    return (type.kind == AstTypeKind::Struct ||
-            type.kind == AstTypeKind::Union) &&
-           !(type.flags & AstTypeFlagAtomic);
+    return type.kind == AstTypeKind::Struct || type.kind == AstTypeKind::Union;
+}
+
+AstQualifiedType Lowering::value_type(AstQualifiedType t) const
+{
+    const Ctype &type = type_of(t);
+    if (type.flags & AstTypeFlagAtomic)
+        return ast_qualified_type(static_cast<uint32_t>(type.n), 0);
+    return t;
 }
 
 bool Lowering::is_volatile(AstQualifiedType t) const
@@ -69,8 +75,6 @@ bool Lowering::is_signed(AstQualifiedType t) const
 std::optional<Scalar> Lowering::scalar_of(AstQualifiedType t) const
 {
     const Ctype &type = type_of(t);
-    if (type.flags & AstTypeFlagAtomic)
-        return {};
     switch (type.kind) {
     case AstTypeKind::Bool:
         return Scalar::Bool;
@@ -123,7 +127,7 @@ AliasTag Lowering::alias_tag(AstQualifiedType t) const
 {
     /* (the type does not keep may_alias) */
     if (!unit->o->optimize.strict_aliasing || unit->may_alias_count ||
-        is_volatile(t))
+        is_volatile(t) || is_atomic(t))
         return AliasTag::Anything;
     const Ctype *type = &type_of(t);
     if (type->kind == AstTypeKind::Enum)

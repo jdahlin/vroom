@@ -3537,9 +3537,18 @@ Template:
 - **Structure**: none known.
 
 ### 2027-01-02 A copy of a record with a vector at an odd offset is made with a store of the wrong width
-- **Seen**: `vir-equiv` on `vcc/vector_values.c`: "store: width 1 does not fit i32x4" behind `slot-forwarding`.
-- **Cause**: a copy whose bytes are known becomes their stores, and the width was the value's size, 16 bytes, whose logarithm
+- **Symptom**: `vir-equiv` on `vcc/vector_values.c`: "store: width 1 does not fit i32x4" behind `slot-forwarding`.
+- **Root cause**: a copy whose bytes are known becomes their stores, and the width was the value's size, 16 bytes, whose logarithm
   does not fit in the flags' two bits: it became 1 byte and another alignment.  A vector's width is its lanes'.
-- **Why nothing found it**: the verifier runs between passes only with `-fvir-verify` and in `vir-equiv`, and no test copied a
+- **Why nothing caught it**: the verifier runs between passes only with `-fvir-verify` and in `vir-equiv`, and no test copied a
   packed record with a vector that had just been stored.
-- **Test**: `vir/pass/slot-forwarding/change-copy-with-vector.vir`.
+- **Fix and test**: `copies_replace` asks the value's type; `vir/pass/slot-forwarding/change-copy-with-vector.vir`.
+
+### 2027-01-02 An `_Atomic` vector is passed in general registers on arm64
+- **Symptom**: a function that takes or returns an `_Atomic` vector of 8 or 16 bytes reads `x0` and `x1` where clang's caller
+  wrote `q0`.
+- **Root cause**: `PassingRules::atomic_vector` took the rule of `_Atomic` records, which clang has for no vector.
+- **Why nothing caught it**: the convention had been compared with clang's on x86-64 alone.
+- **Fix and test**: it is passed as the vector; one of another size, which LLVM splits, is an error.
+  `asm-shape/a64-atomic-vector-argument.c`.
+- **Class**: an ABI rule of clang's that the psABI does not state.

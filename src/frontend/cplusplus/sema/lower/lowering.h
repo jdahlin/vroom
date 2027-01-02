@@ -15,11 +15,7 @@
 namespace cplusplus::sema
 {
 
-struct AtomicOperation;
-
-/* (atomic-values.cpp) the unsigned integer of `size` bytes an instruction
-   operates on */
-codegen::gen::Scalar atomic_bits(uint32_t size);
+struct AtomicArgument;
 
 /* the constant `value` of `scalar` */
 codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
@@ -769,62 +765,18 @@ class Lowering
                                     codegen::gen::FunctionBuilder &b);
     Optional<Expression> chosen_operand(Expression e);
 
-  public:
-    /* (atomic-values.cpp) an atomic object: its bytes, and whether an
-       instruction operates on them */
-    struct AtomicAccess {
-        codegen::gen::Value address;
-        uint64_t size = 4;
-        uint32_t align = 4;
-        bool lock_free = true;
-        bool is_volatile = false;
-        /* [impl.clang]: a builtin's, which calls libatomic's functions of
-           the object's size; a written access calls the generic ones */
-        bool sized = false;
-        codegen::gen::MemoryOrder order =
-            codegen::gen::MemoryOrder::SequentiallyConsistent;
-    };
-    /* an atomic builtin's load or store with the memory order that its
-       argument `written`, of value `order`, names */
-    void atomic_load_ordered(AtomicAccess object, codegen::gen::Value to,
-                             Expression written, codegen::gen::Value order,
-                             codegen::gen::FunctionBuilder &b);
-    void atomic_store_ordered(AtomicAccess object, codegen::gen::Value from,
-                              Expression written, codegen::gen::Value order,
-                              codegen::gen::FunctionBuilder &b);
-
-  private:
+    /* (atomic-values.cpp) */
+    codegen::gen::AtomicCode atomics(codegen::gen::FunctionBuilder &b);
+    codegen::gen::AtomicValue atomic_type(Type value) const;
     Optional<codegen::gen::Value>
     atomic_wide_delta(Expression e, codegen::gen::Value right,
-                      const AtomicAccess &object,
+                      const codegen::gen::AtomicAccess &object,
                       codegen::gen::FunctionBuilder &b);
     /* `known`: the address's alignment where more, or less, than the
        type's is known of it */
-    AtomicAccess atomic_access(Type atomic, codegen::gen::Value address,
-                               Optional<uint32_t> known = none_value) const;
-    codegen::gen::Value atomic_slot(const AtomicAccess &object,
-                                    codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value
-    atomic_sixteen(const char *name, CheckedSpan<const WideOperand> given,
-                   std::optional<codegen::gen::Value> out,
-                   std::optional<codegen::gen::Scalar> result,
-                   codegen::gen::FunctionBuilder &b);
-    static WideOperand sixteen_bytes(codegen::gen::Value at);
-    static WideOperand memory_order(codegen::gen::FunctionBuilder &b);
-    void atomic_combined_floating(const AtomicOperation &operation,
-                                  WideKind kind, codegen::gen::Value old,
-                                  codegen::gen::Value operand,
-                                  codegen::gen::Value made,
-                                  codegen::gen::FunctionBuilder &b);
-    void atomic_load_into(const AtomicAccess &object, codegen::gen::Value to,
-                          codegen::gen::FunctionBuilder &b);
-    void atomic_store_from(const AtomicAccess &object, codegen::gen::Value from,
-                           codegen::gen::FunctionBuilder &b);
-    /* whether the object held `expected`'s bytes and now holds `desired`'s;
-       what it held is left in `expected` */
-    codegen::gen::Value atomic_compare_exchange_from(
-        const AtomicAccess &object, codegen::gen::Value expected,
-        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
+    codegen::gen::AtomicAccess
+    atomic_access(Type atomic, codegen::gen::Value address,
+                  Optional<uint32_t> known = none_value) const;
     codegen::gen::Value atomic_read(Type atomic, codegen::gen::Value address,
                                     codegen::gen::Scalar scalar,
                                     codegen::gen::FunctionBuilder &b);
@@ -833,7 +785,8 @@ class Lowering
                                     codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Value>
     atomic_delta(Expression e, codegen::gen::Value right,
-                 const AtomicAccess &object, codegen::gen::FunctionBuilder &b);
+                 const codegen::gen::AtomicAccess &object,
+                 codegen::gen::FunctionBuilder &b);
     codegen::gen::Value atomic_assign(Expression e, codegen::gen::Value &stored,
                                       codegen::gen::FunctionBuilder &b);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
@@ -916,42 +869,10 @@ class Lowering
     codegen::gen::Value atomic_call(Expression e,
                                     codegen::gen::FunctionBuilder &b,
                                     Optional<codegen::gen::Value> into);
-    codegen::gen::Value atomic_combined(const AtomicOperation &operation,
-                                        codegen::gen::Value old,
-                                        codegen::gen::Value operand,
-                                        codegen::gen::Scalar held,
+    codegen::gen::Value atomic_elements(Type pointer, codegen::gen::Value count,
+                                        codegen::gen::Scalar passed,
                                         codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value atomic_fetch(const AtomicOperation &operation,
-                                     const AtomicAccess &access, Type value,
-                                     codegen::gen::Value operand,
-                                     codegen::gen::Scalar passed,
-                                     Optional<codegen::gen::Value> into,
-                                     codegen::gen::FunctionBuilder &b);
-    void atomic_combined_wide(const AtomicOperation &operation,
-                              codegen::gen::Value old,
-                              codegen::gen::Value operand,
-                              codegen::gen::Value made, bool is_signed,
-                              codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value atomic_fetch_wide(const AtomicOperation &operation,
-                                          const AtomicAccess &access,
-                                          Type value,
-                                          codegen::gen::Value operand,
-                                          Optional<codegen::gen::Value> into,
-                                          codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value atomic_operand_slot(const AtomicAccess &access,
-                                            Expression argument,
-                                            codegen::gen::Value given,
-                                            codegen::gen::FunctionBuilder &b);
-    void atomic_exchange_from(const AtomicAccess &access,
-                              codegen::gen::Value from, codegen::gen::Value to,
-                              codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value atomic_exchange_expected(
-        const AtomicAccess &access, Type value, codegen::gen::Value expected,
-        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value atomic_result(Type value, codegen::gen::Value from,
-                                      uint32_t align,
-                                      Optional<codegen::gen::Value> into,
-                                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::AtomicOrder atomic_order(const AtomicArgument &argument);
     codegen::gen::Value nan(Expression e, codegen::gen::Value text,
                             codegen::gen::FunctionBuilder &b);
     bool clear_padding(Type type, codegen::gen::Value at,

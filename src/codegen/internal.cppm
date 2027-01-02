@@ -978,6 +978,16 @@ enum {
     CodegenLibraryAtomicStore,
     CodegenLibraryAtomicExchange,
     CodegenLibraryAtomicCompareExchange,
+    CodegenLibraryAtomicLoad16,
+    CodegenLibraryAtomicStore16,
+    CodegenLibraryAtomicExchange16,
+    CodegenLibraryAtomicCompareExchange16,
+    CodegenLibraryAtomicFetchAdd16,
+    CodegenLibraryAtomicFetchSub16,
+    CodegenLibraryAtomicFetchAnd16,
+    CodegenLibraryAtomicFetchOr16,
+    CodegenLibraryAtomicFetchXor16,
+    CodegenLibraryAtomicFetchNand16,
     FnMain,                      /* (MinGW: main calls __main first) */
     CodegenLibraryStackChkGuard, /* -fstack-protector on arm64 (data, through the GOT) */
     CodegenLibraryStackChkFail,

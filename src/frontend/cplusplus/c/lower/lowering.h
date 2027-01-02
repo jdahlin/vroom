@@ -16,6 +16,7 @@
 #include "common/span.h"
 #include "common/vector.h"
 
+#include "codegen/atomic-code.h"
 #include "codegen/big-integers.h"
 #include "codegen/vector-code.h"
 #include "codegen/wide-values.h"
@@ -57,6 +58,12 @@ class Lowering
     std::optional<Scalar> scalar_of(AstQualifiedType t) const;
     Scalar scalar(AstQualifiedType t);
     bool is_record(AstQualifiedType t) const;
+    bool is_atomic(AstQualifiedType t) const
+    {
+        return type_of(t).flags & AstTypeFlagAtomic;
+    }
+    /* of an _Atomic type, the type of the value; of another, itself */
+    AstQualifiedType value_type(AstQualifiedType t) const;
     bool is_pointer(AstQualifiedType t) const;
     bool is_volatile(AstQualifiedType t) const;
     bool is_signed(AstQualifiedType t) const;
@@ -123,6 +130,8 @@ class Lowering
     Value compound(AssignTree e, Scalar s, uint32_t bits, Value old, Value v);
     Value bit_cast(CastTree e);
     Value increment(OperandTree e, bool is_used);
+    /* old and one, or less one */
+    Value incremented(Value old, AstQualifiedType t, bool back);
     Value stored(const Place &p, Value v);
     Value conditional(ConditionalTree e);
     Value truth(Tree e);
@@ -179,7 +188,8 @@ class Lowering
     static uint32_t bit_precise_width(const Ctype &type)
     {
         if (type.kind >= AstTypeKind::Char &&
-            type.kind <= AstTypeKind::UnsignedLongLong)
+            type.kind <= AstTypeKind::UnsignedLongLong &&
+            !(type.flags & AstTypeFlagAtomic))
             return static_cast<uint32_t>(type.n);
         return 0;
     }
@@ -207,15 +217,16 @@ class Lowering
     Value wide_binary(BinaryTree e, Number left, Number right);
     Value shifted(codegen::gen::Binary op, Number n, Value x, Value count);
     Value wide_compound(AssignTree e, Number left, Number right);
+    /* old op v, as the left type: where `bits` is a bit-field's width */
+    Value wide_compounded(AssignTree e, Number left, Number right,
+                          uint32_t bits, Value old, Value v);
     Value wide_increment(OperandTree e, Number n);
     std::optional<Value> wide_value(Tree e, Number n);
 
     /* ---- vectors (vectors.cpp) ---- */
     bool is_vector(AstQualifiedType t) const
     {
-        const Ctype &type = type_of(t);
-        return type.kind == AstTypeKind::Vector &&
-               !(type.flags & AstTypeFlagAtomic);
+        return type_of(t).kind == AstTypeKind::Vector;
     }
     /* a lane of a vector of bool */
     struct BitLane {
@@ -249,6 +260,20 @@ class Lowering
     Value load_bit(const BitLane &lane);
     void store_bit(const BitLane &lane, Value v);
     Value vector_compound(AssignTree e);
+
+    /* ---- atomic objects (atomics.cpp) ---- */
+    codegen::gen::AtomicCode atomics();
+    codegen::gen::AtomicValue atomic_type(AstQualifiedType t) const;
+    codegen::gen::AtomicAccess atomic_object(const Place &p,
+                                             AstQualifiedType t) const;
+    codegen::gen::AtomicOrder atomic_order(Tree order);
+    uint32_t known_alignment(Tree pointer) const;
+    uint32_t known_object_alignment(Tree object) const;
+    /* an object of an _Atomic type read, written, and computed with */
+    Value atomic_read(const Place &p, AstQualifiedType t);
+    Value atomic_assignment(AssignTree e);
+    Value atomic_increment(OperandTree e);
+    std::optional<Value> atomic_builtin(BuiltinTree e);
 
     /* ---- builtins (builtins.cpp, processor-builtins.cpp) ---- */
     class CalledBuiltin;

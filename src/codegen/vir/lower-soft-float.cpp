@@ -740,6 +740,16 @@ uint32_t runtime_reference(Runtime h)
         CodegenLibraryAtomicStore,
         CodegenLibraryAtomicExchange,
         CodegenLibraryAtomicCompareExchange,
+        CodegenLibraryAtomicLoad16,
+        CodegenLibraryAtomicStore16,
+        CodegenLibraryAtomicExchange16,
+        CodegenLibraryAtomicCompareExchange16,
+        CodegenLibraryAtomicFetchAdd16,
+        CodegenLibraryAtomicFetchSub16,
+        CodegenLibraryAtomicFetchAnd16,
+        CodegenLibraryAtomicFetchOr16,
+        CodegenLibraryAtomicFetchXor16,
+        CodegenLibraryAtomicFetchNand16,
         CodegenLibraryClearCache,
     };
     return fixed_reference(helpers[static_cast<size_t>(h)]);

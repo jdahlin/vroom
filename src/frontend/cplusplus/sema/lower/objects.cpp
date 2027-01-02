@@ -619,10 +619,10 @@ void Lowering::initialize_unextended(Expression initializer, Value at,
     if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
         initializer.operand().type().as_atomic()) {
         Expression from = initializer.operand();
-        AtomicAccess object =
+        codegen::gen::AtomicAccess object =
             atomic_access(from.type(), accessed_address(from, b));
         Value kept = b.slot(object.size, object.align);
-        atomic_load_into(object, kept, b);
+        atomics(b).load(object, kept);
         uint64_t size = context.layout(initializer.type())->size;
         uint32_t alignment = context.layout(initializer.type())->alignment;
         b.copy(at, alignment, kept, object.align, size);

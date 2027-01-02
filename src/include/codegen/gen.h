@@ -447,6 +447,17 @@ enum class Runtime : uint8_t {
     AtomicStore,
     AtomicExchange,
     AtomicCompareExchange,
+    /* ... of 16 bytes, an __int128 */
+    AtomicLoad16,
+    AtomicStore16,
+    AtomicExchange16,
+    AtomicCompareExchange16,
+    AtomicFetchAdd16,
+    AtomicFetchSub16,
+    AtomicFetchAnd16,
+    AtomicFetchOr16,
+    AtomicFetchXor16,
+    AtomicFetchNand16,
     /* libgcc's __clear_cache */
     ClearCache,
 };

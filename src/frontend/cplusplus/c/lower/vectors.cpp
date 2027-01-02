@@ -577,11 +577,13 @@ bool Lowering::vector_passed_as(AstQualifiedType t, bool result,
         lane = VectorShape::Lane::Double;
     else if (!scalar || scalar_is_float(*scalar))
         lane = VectorShape::Lane::Floating;
-    return rules().vector({.size = type.size,
-                           .align = type.align,
-                           .lanes = lanes_of(t),
-                           .lane = lane},
-                          result, out);
+    const VectorShape shape = {.size = type.size,
+                               .align = type.align,
+                               .lanes = lanes_of(value_type(t)),
+                               .lane = lane};
+    if (is_atomic(t))
+        return rules().atomic_vector(shape, result, out);
+    return rules().vector(shape, result, out);
 }
 
 /* a vector at offset `base` of a record */

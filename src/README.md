@@ -166,7 +166,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   caller does lane by lane.
   `codegen/gen/wide-values.cpp` (`include/codegen/wide-values.h`): `__int128`, x87's `long double`, binary128 and the
   halves as objects, their operators, conversions and run-time calls, for those front ends too.
-  `codegen/gen/vector-code.cpp` is a vector's object and its operators over `lane-operations.h`; the builtins that are
+  `codegen/gen/atomic-code.cpp` is atomic objects; `codegen/gen/vector-code.cpp` is a vector's object and its operators
+  over `lane-operations.h`; the builtins that are
   x86-64 instructions are in `arch/x64/codegen/builtin-code.cpp` (`include/codegen/x86-builtins.h`).
   Every walker function is a template over its target (`walk/target.h`: the
   VIR builder), compiled once;

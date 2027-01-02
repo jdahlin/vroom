@@ -220,8 +220,8 @@ Place Lowering::variable(VariableTree e)
 {
     const SymbolId s = e.symbol();
     const Sym &y = symbol(s);
-    if (type_of(y.ty).flags & (AstTypeFlagVla | AstTypeFlagAtomic)) {
-        decline("a VLA or an _Atomic variable");
+    if (type_of(y.ty).flags & AstTypeFlagVla) {
+        decline("a VLA");
         return {};
     }
     Place p;
@@ -784,6 +784,8 @@ Value Lowering::assignment(AssignTree e, bool is_used)
     Tree left = e.left();
     Tree right = e.right();
     const AstQualifiedType t = left.type();
+    if (is_atomic(t))
+        return atomic_assignment(e);
     if (e.is_compound())
         if (const auto l = number_of(t), r = number_of(right.type());
             l && r && l->scalar != Scalar::Ptr &&
@@ -914,22 +916,10 @@ Value Lowering::bit_cast(CastTree e)
     return aligned_object(held, t);
 }
 
-Value Lowering::increment(OperandTree e, bool is_used)
+Value Lowering::incremented(Value old, AstQualifiedType t, bool back)
 {
-    Tree operand = e.operand();
-    const AstQualifiedType t = operand.type();
     const Number n = number_of(t).value_or(Number{});
-    if (n.is_wide())
-        return wide_increment(e, n);
-    const Scalar s = scalar(t);
-    if (is_declined())
-        return {};
-    const bool back =
-        e.kind() == Kind::PreDecrement || e.kind() == Kind::PostDecrement;
-    const Place p = lvalue(operand);
-    if (is_declined())
-        return {};
-    const Value old = extended(b->load(p), n);
+    const Scalar s = n.scalar;
     Value made;
     if (s == Scalar::Ptr) {
         made = b->offset(old, back ? -element_size(t) : element_size(t));
@@ -949,6 +939,28 @@ Value Lowering::increment(OperandTree e, bool is_used)
                          codegen::gen::scalar_is_signed(in));
         made = extended(b->convert(made, in, s), n);
     }
+    return made;
+}
+
+Value Lowering::increment(OperandTree e, bool is_used)
+{
+    Tree operand = e.operand();
+    const AstQualifiedType t = operand.type();
+    if (is_atomic(t))
+        return atomic_increment(e);
+    const Number n = number_of(t).value_or(Number{});
+    if (n.is_wide())
+        return wide_increment(e, n);
+    (void)scalar(t);
+    if (is_declined())
+        return {};
+    const bool back =
+        e.kind() == Kind::PreDecrement || e.kind() == Kind::PostDecrement;
+    const Place p = lvalue(operand);
+    if (is_declined())
+        return {};
+    const Value old = extended(b->load(p), n);
+    const Value made = incremented(old, t, back);
     if (is_declined())
         return {};
     if (e.kind() == Kind::PostIncrement || e.kind() == Kind::PostDecrement) {
@@ -1073,6 +1085,8 @@ Value Lowering::scalar_value(Tree e)
                 return {};
             return load_bit(lane);
         }
+        if (is_atomic(e.type()))
+            return atomic_read(lvalue(e), e.type());
         return load(lvalue(e));
     case Kind::Address: {
         Tree operand = as<OperandTree>(e).operand();
@@ -1158,6 +1172,8 @@ Value Lowering::object(Tree e)
         const Place p = lvalue(e);
         if (is_declined())
             return {};
+        if (is_atomic(e.type()))
+            return atomic_read(p, e.type());
         if (n.is_wide())
             return wide_load(p, n);
         if (is_vector(e.type()) || p.is_volatile)
@@ -1326,6 +1342,11 @@ void Lowering::discard(Tree e)
     case Kind::Index:
     case Kind::Dereference: {
         const Place p = lvalue(e);
+        if (!is_declined() && is_atomic(e.type()) &&
+            (scalar_of(e.type()) || is_object(e.type()))) {
+            (void)atomic_read(p, e.type());
+            return;
+        }
         if (is_declined() || !p.is_volatile)
             return;
         if (const auto n = number_of(e.type()); n && n->is_wide()) {
@@ -1403,6 +1424,12 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
     if (is_declined() || !from || from.kind() == Kind::Zero)
         return;
     const Ctype &type = type_of(t);
+    /* (an _Atomic object has padding that its value has not: zero, as what is compared and exchanged) */
+    if (is_atomic(t) && type_of(value_type(t)).size < type.size) {
+        b->fill(to.address, to.align, 0, type.size);
+        initialize_parts(from, value_type(t), to, how);
+        return;
+    }
     if (from.kind() == Kind::Initializer) {
         const auto list = as<InitializerTree>(from);
         InitializedAs part = how;

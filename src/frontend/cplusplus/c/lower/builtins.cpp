@@ -438,7 +438,22 @@ Value Lowering::builtin(BuiltinTree e)
         return bits_builtin(e);
     if (number_class(id))
         return classification(e);
+    if (const auto made = atomic_builtin(e))
+        return *made;
     switch (id) {
+    case BuiltinId::AtomicThreadFence:
+        discard(arguments[0]);
+        b->fence();
+        return none;
+    /* (no instruction moves over what it is between, as none of another thread's) */
+    case BuiltinId::AtomicSignalFence:
+        discard(arguments[0]);
+        return none;
+    /* (one that the front end could not answer, of a target whose every size is) */
+    case BuiltinId::AtomicLockFree:
+        for (uint32_t i = 0; i < arguments.size(); i++)
+            discard(arguments[i]);
+        return b->integer(vir::Type::I32, 1);
     case BuiltinId::EhReturnDataRegno:
     case BuiltinId::Expect:
     case BuiltinId::ExpectProb:

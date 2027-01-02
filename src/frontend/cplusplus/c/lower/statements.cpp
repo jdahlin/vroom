@@ -152,7 +152,7 @@ void Lowering::declaration(DeclarationTree d)
     if (!is_local(s))
         return;
     const Ctype &type = type_of(y.ty);
-    if ((type.flags & (AstTypeFlagVla | AstTypeFlagAtomic)) ||
+    if ((type.flags & AstTypeFlagVla) ||
         (y.attrs && unit->attr[y.attrs].cleanup) ||
         (!scalar_of(y.ty) && !is_object(y.ty) &&
          type.kind != AstTypeKind::Array)) {
