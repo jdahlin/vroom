@@ -1430,14 +1430,13 @@ int x64_as_instruction_assemble(as::Context *a, const char *p, const char *e,
     mn[wn] = 0;
     p = as::whitespace_skip(p + wn, e);
     /* prefixes written as their own word: lock, rep, data16, rex64 */
-    if (!strcmp(mn.data(), "lock") || !strcmp(mn.data(), "rep") ||
-        !strcmp(mn.data(), "repz") || !strcmp(mn.data(), "repe") ||
-        !strcmp(mn.data(), "repnz") || !strcmp(mn.data(), "repne") ||
-        !strcmp(mn.data(), "data16") || !strcmp(mn.data(), "rex64") ||
-        !strcmp(mn.data(), "cs") || !strcmp(mn.data(), "notrack") ||
-        !strcmp(mn.data(), "ds") || !strcmp(mn.data(), "ss") ||
-        !strcmp(mn.data(), "es") || !strcmp(mn.data(), "fs") ||
-        !strcmp(mn.data(), "gs")) {
+    static constexpr auto prefixes = std::to_array<std::string_view>(
+        {"lock", "rep", "repz", "repe", "repnz", "repne", "data16", "rex64",
+         "cs", "notrack", "ds", "ss", "es", "fs", "gs"});
+    bool is_prefix = false;
+    for (const std::string_view prefix : prefixes)
+        is_prefix = is_prefix || prefix == std::string_view(mn.data(), wn);
+    if (is_prefix) {
         uint8_t b = 0;
         if (!strcmp(mn.data(), "lock")) {
             b = 0xf0;

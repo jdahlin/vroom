@@ -494,6 +494,7 @@ void slot_strings_compute(const State *state)
         !state->host->string_bytes)
         return; /* (virtest: no compiler behind it) */
     /* the slots a strcpy or a memcpy writes are the only candidates (0), the rest are answered */
+    bool any = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn *in = &f->insns[i];
         uint32_t destination = 0;
@@ -513,9 +514,13 @@ void slot_strings_compute(const State *state)
 
         if (vir::alias::slot_address(f, state->resolve(destination), &slot,
                                      &offset) &&
-            slot < f->slot_count)
+            slot < f->slot_count) {
             state->slot_text_state[slot] = 0;
+            any = true;
+        }
     }
+    if (!any)
+        return;
     common::AutoFree derived =
         static_cast<uint32_t *>(calloc(f->insn_count, sizeof(uint32_t)));
     if (!derived) {
