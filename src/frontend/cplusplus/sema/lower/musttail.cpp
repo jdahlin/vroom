@@ -82,7 +82,7 @@ void Lowering::tail_return(Statement s, FunctionBuilder &b)
         return;
     }
     if (in_memory) {
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         b.load_pieces(returned.passing, *into, returned.passing.align,
                       pieces.data());
         b.return_pieces(returned.passing, pieces.data());

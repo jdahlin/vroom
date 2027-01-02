@@ -70,6 +70,11 @@ AssemblyOperand Lowering::assembly_operand(AssemblyTree s, uint32_t i)
     } else if (const WideKind kind = wide_kind(t); kind != WideKind::None) {
         made.type = Of::Wide;
         made.wide = kind;
+    } else if (is_scalable(t)) {
+        made.type = Of::ScalableVector;
+        /* (a predicate has a bit per byte) */
+        if (type.size == 32)
+            made.type = Of::ScalablePredicate;
     }
     if (e.kind() == Kind::Variable) {
         const Sym &y = symbol(as<VariableTree>(e).symbol());

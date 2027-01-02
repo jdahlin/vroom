@@ -140,6 +140,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     }
     if (auto array = type.as_array()) {
         auto element = context.layout(array->element());
+        /* (a flexible array member) */
+        if (element && element->size && !array->states_bound()) {
+            out.append({.offset = base, .no_elements = true});
+            return true;
+        }
         auto whole = context.layout(type);
         if (!element || !whole)
             return false;
@@ -148,6 +153,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         if (back_end.target() == vir::Target::X8664linux && whole->size > 16 &&
             whole->size != element->size)
             return true;
+        /* (AAPCS64, [impl.clang]: one without elements keeps a class from being
+           homogeneous) */
+        if (!whole->size && element->size) {
+            out.append({.offset = base, .no_elements = true});
+            return true;
+        }
         for (uint64_t at = 0; at < whole->size; at += element->size)
             if (!fields_of(array->element(), base + at, out))
                 return false;
@@ -525,9 +536,13 @@ void Lowering::incoming_pieces(const AbiSignature &abi, OwnedArray<Value> &out,
             out.append(b.parameter(at, p.scalar));
         else if (p.passing.kind != Passing::Kind::Registers)
             out.append(b.parameter(at, Scalar::Ptr));
-        else
+        else {
+            codegen::gen::Pieces pieces;
+            at = b.parameter_pieces(at, p.passing, pieces.data());
             for (uint32_t k = 0; k < p.passing.pieces; k++)
-                out.append(b.parameter_piece(at, k, p.passing.classes[k]));
+                out.append(pieces[k]);
+            continue;
+        }
         at++;
     }
 }

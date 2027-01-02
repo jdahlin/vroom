@@ -87,7 +87,7 @@ Template:
 - **Fix and test**: C's lowering (`c/lower/scopes.cpp`, #2158 L9) has the scope of a label
   from where the label is placed; a jump made before that goes through a block made after the
   body.  `vcc/cleanup_jumps.c`, which fails with `-fvir-c-functions=walker`.
-- **Class**: B.
+- **Class**: A.
 - **Structure**: nothing is assumed of a label without a scope: the jump waits for it.
 
 ### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
@@ -3569,3 +3569,16 @@ Template:
 - **Fix and test**: it is passed as the vector; one of another size, which LLVM splits, is an error.
   `asm-shape/a64-atomic-vector-argument.c`.
 - **Class**: an ABI rule of clang's that the psABI does not state.
+
+### 2027-01-02 A record with an array of no elements is passed in floating-point registers on arm64
+- **Symptom**: `struct { float a; float tail[0]; }` by value in `s0`, where clang and GCC pass it in
+  `w0`, in C and in C++; a call between objects of two compilers reads the wrong register.
+- **Reduced**: `struct s { float a; float tail[0]; }; float f(struct s x) { return x.a; }`.
+- **Root cause**: both front ends gave the classification a list of the record's scalars, in which
+  an array of no elements is nothing.  AAPCS64's homogeneous aggregate, as both compilers read it,
+  has no such member.
+- **Why nothing caught it**: the `abi` suite's two halves are both compiled by vcc, and agree.
+- **Fix and test**: `Field::no_elements` (`codegen/gen.h`), which ends the search for a homogeneous
+  aggregate; `asm-shape/a64-array-of-no-elements-passing.cpp` and `-c.c`, both seen to fail without.
+- **Class**: A.
+- **Structure**: none known; the rule is in one place for the languages now.

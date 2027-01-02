@@ -1574,7 +1574,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
                 return;
             }
             leave(b, true);
-            std::array<Value, 4> pieces{};
+            codegen::gen::Pieces pieces;
             if (p.kind == Passing::Kind::Registers && !failed)
                 b.load_pieces(p, at, p.align, pieces.data());
             if (!failed)
@@ -1598,7 +1598,7 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
                 leave_through_scopes({}, b);
             return;
         }
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p, at, p.align, pieces.data());
         leave(b);
@@ -1686,7 +1686,7 @@ void Lowering::finish_returns(FunctionBuilder &b)
     }
     if (returned.aggregate) {
         const Passing &p = returned.passing;
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p,
                           result_object.value_or(returned_in.value_or(Value{})),
@@ -2901,7 +2901,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             b.allocation_next();
     }
     if (has_result && result.aggregate) {
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         if (abi.result_is_parameter)
             (void)b.call(callee, abi.signature, arguments.data(),
                          arguments.size(), Scalar::Ptr, true);
@@ -3015,7 +3015,7 @@ void Lowering::append_pieces(Value object, Type type, const Passed &p,
         arguments.append(object);
         return;
     }
-    std::array<Value, 4> pieces{};
+    codegen::gen::Pieces pieces;
     b.load_pieces(p.passing, object, context.layout(type)->alignment,
                   pieces.data());
     for (uint32_t k = 0; k < p.passing.pieces; k++)

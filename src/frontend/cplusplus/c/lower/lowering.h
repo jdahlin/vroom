@@ -59,6 +59,11 @@ class Lowering
     std::optional<Scalar> scalar_of(AstQualifiedType t) const;
     Scalar scalar(AstQualifiedType t);
     bool is_record(AstQualifiedType t) const;
+    /* Arm's SVE: an object of the largest size there is */
+    bool is_scalable(AstQualifiedType t) const
+    {
+        return type_of(t).kind == AstTypeKind::SveBuiltin;
+    }
     bool is_atomic(AstQualifiedType t) const
     {
         return type_of(t).flags & AstTypeFlagAtomic;
@@ -94,6 +99,9 @@ class Lowering
     /* ... by a function of Windows x64's convention, or not */
     bool passed_as(AstQualifiedType t, bool result, bool by_microsoft,
                    Passed &out);
+    bool as_object(Passed &p, bool by_microsoft);
+    /* the vector of bool that is all a record has, if it is */
+    AstQualifiedType only_bits(AstQualifiedType t) const;
     bool passed_alike(AstQualifiedType t, bool result, const Passed &p,
                       SymbolId callee);
     bool fields_of(AstQualifiedType t, uint64_t base,
@@ -198,7 +206,8 @@ class Lowering
         return kind > AstTypeKind::UnsignedLongLong &&
                kind != AstTypeKind::Float && kind != AstTypeKind::Double &&
                kind != AstTypeKind::Pointer &&
-               (is_record(t) || is_vector(t) || wide_kind(t) != WideKind::None);
+               (is_record(t) || is_vector(t) || is_scalable(t) ||
+                wide_kind(t) != WideKind::None);
     }
     std::optional<Number> number_of(AstQualifiedType t) const;
     /* a _BitInt's of at most 64 bits; 0: another type */
@@ -311,6 +320,7 @@ class Lowering
                           const NumberValue &y, Number to, Value at);
     Value classification(BuiltinTree e);
     Value quiet_comparison(BuiltinTree e);
+    Value square_root(BuiltinTree e);
     void prefetch(BuiltinTree e);
     void clear_cache(BuiltinTree e);
     bool arm_instruction(BuiltinTree e);

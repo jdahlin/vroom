@@ -411,22 +411,37 @@ bool VectorCode::in_sixteens(Binary which, const Vector &out, const Vector &x,
     return true;
 }
 
-/* packed bits: &, |, ^ and the comparisons == and !=, byte by byte */
+/* packed bits: &, |, ^ and the comparisons, byte by byte; a < b is ~a & b */
 bool VectorCode::packed_binary(LaneOperator which, const Vector &out,
                                const Vector &x, const Vector &y)
 {
     auto o = which.arithmetic();
     auto c = which.comparison();
-    if (c && (*c == Compare::Eq || *c == Compare::Ne))
-        o = Binary::Xor;
+    const Vector *l = &x, *r = &y;
+    /* (each is one of ^, ~l & r and ~l | r, or its complement) */
+    bool is_complement = false;
+    if (c) {
+        o = Binary::And;
+        if (*c == Compare::Eq || *c == Compare::Ne)
+            o = Binary::Xor;
+        else if (*c == Compare::Le || *c == Compare::Ge)
+            o = Binary::Or;
+        if (*c == Compare::Gt || *c == Compare::Ge)
+            std::swap(l, r);
+        is_complement = *c == Compare::Eq;
+    }
     if (!o || !x.packed || !y.packed || !out.packed ||
         (*o != Binary::And && *o != Binary::Or && *o != Binary::Xor))
         return false;
     for (uint32_t i = 0; i < out.size; i++) {
-        Value made = op(*o, load(x, i), load(y, i));
-        if (c == Compare::Eq)
-            made = op(Binary::Xor, made,
-                      b.integer(vir::Type::I32, out.lanes_of_byte(i)));
+        const Value every =
+            b.integer(vir::Type::I32, int64_t{out.lanes_of_byte(i)});
+        Value left = load(*l, i);
+        if (c && *o != Binary::Xor)
+            left = op(Binary::Xor, left, every);
+        Value made = op(*o, left, load(*r, i));
+        if (is_complement)
+            made = op(Binary::Xor, made, every);
         store(out, i, made);
     }
     return true;

@@ -123,6 +123,8 @@ class WideValues
                           Value y);
     /* of any kind but Big */
     void negate(Value out, Value x, WideKind kind);
+    /* by the processor's own instruction; false: it has none for the kind */
+    bool square_root(Value out, Value x, WideKind kind);
     void complement(Value out, Value x);
     /* of any kind but Big (a NaN is unordered: only != holds) */
     Value compare(Compare c, Value x, Value y, WideKind kind);

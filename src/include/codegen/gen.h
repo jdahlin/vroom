@@ -176,6 +176,9 @@ struct Field {
     bool memory = false;
     /* the first of an __int128's two words */
     bool wide_integer = false;
+    /* an array of no elements: nothing, but what has it is none of AAPCS64's
+       homogeneous aggregates */
+    bool no_elements = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -206,6 +209,23 @@ struct Passing {
     /* AAPCS64's result of two or four integers of this many bytes each, in
        all at most 4, widened to fill the 8 of its one piece; else 0 */
     uint8_t widened_lane = 0;
+    /* a vector of bool whose lanes travel apart from each other: how many,
+       else 0; each in bit_bytes bytes of the one piece, or, where those are
+       0, in a general register of its own: a result's pieces, and as many
+       arguments of 4 bytes */
+    uint8_t bits = 0;
+    uint8_t bit_bytes = 0;
+
+    static constexpr uint32_t pieces_max = 128;
+    uint8_t piece_class(uint32_t i) const
+    {
+        return classes[std::min<uint32_t>(i, 3)];
+    }
+    /* each piece is an argument */
+    bool is_arguments() const
+    {
+        return kind == Kind::Registers && bits && !bit_bytes;
+    }
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -304,6 +324,7 @@ struct PassingRules {
     Passing variadic(const Passing &named) const;
     Passing extended(Extended kind, bool result) const;
     bool vector(const VectorShape &of, bool result, Passing &out) const;
+    bool bits(const VectorShape &of, bool result, Passing &out) const;
     /* an aggregate its size alone decides, so that a front end need not
        list a large one's fields; false: aggregate() decides */
     bool aggregate_by_size(const Extent &of, bool result, Passing &out) const;
@@ -320,6 +341,9 @@ struct PassingRules {
 
 /* the bytes of a pointer in memory (a Scalar::Ptr's value has eight) */
 uint32_t pointer_bytes(vir::Target target);
+
+/* an object's pieces, of which most have at most four */
+using Pieces = std::array<Value, Passing::pieces_max>;
 
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
    aggregates as PassingRules says */
@@ -927,6 +951,9 @@ class FunctionBuilder
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
     Value parameter_piece(uint32_t g, uint32_t p, uint8_t piece_class);
+    /* the pieces of the parameter that is p, from group g of the signature;
+       the group after it */
+    uint32_t parameter_pieces(uint32_t g, const Passing &p, Value *pieces);
     Value result_pointer();
     /* an aggregate's pieces read from the object at address (of alignment
        align), and stored to it */
@@ -934,6 +961,8 @@ class FunctionBuilder
                      Value *pieces);
     void store_pieces(const Passing &p, Value address, uint32_t align,
                       const Value *pieces);
+    void load_bits(const Passing &p, Value address, Value *pieces);
+    void store_bits(const Passing &p, Value address, const Value *pieces);
     void copy_widened(const Passing &p, Value to, Value from, uint32_t align,
                       bool widens);
     /* a return of an aggregate's pieces; of an sret result (nothing) */

@@ -569,7 +569,7 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
                                     type_basic(AstTypeKind::Bool), loc, &args);
     uint32_t retry = node_binary_new(
         c, lex::LexTokenEqualEqual, type_basic(AstTypeKind::Int), cas,
-        node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
+        node_integer_new(c, 0, type_basic(AstTypeKind::Bool), loc), loc);
     id_list_append(&body,
                    statement_new(c, AstNodeKind::Do, loc, retry,
                                  statement_new(c, AstNodeKind::Expression, loc,

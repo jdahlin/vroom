@@ -1,4 +1,3 @@
-/*% xfail stage=compile bug=#2056 */
 /* { dg-do compile } */
 /* { dg-additional-options "-std=gnu17" } */
 

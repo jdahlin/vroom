@@ -235,7 +235,7 @@ Value Lowering::power_of_integer(Expression e, FunctionBuilder &b,
         if (p.kind == Passing::Kind::Memory) {
             words.append(x);
         } else {
-            std::array<Value, 4> pieces;
+            codegen::gen::Pieces pieces;
             b.load_pieces(p, x, 16, pieces.data());
             for (uint32_t i = 0; i < p.pieces; i++)
                 words.append(pieces[i]);
@@ -250,7 +250,7 @@ Value Lowering::power_of_integer(Expression e, FunctionBuilder &b,
                       true);
     Value out = into.value_or(temporary(e.type(), b));
     Passing whole = wide(b).passing(kind, true);
-    std::array<Value, 4> pieces;
+    codegen::gen::Pieces pieces;
     b.call(callee, signature, words.data(), words.size(), &whole,
            pieces.data());
     b.store_pieces(whole, out, 16, pieces.data());
@@ -273,7 +273,7 @@ Value Lowering::wide_nan(Expression e, Value text, FunctionBuilder &b,
     signature.result(whole);
     signature.parameter(Scalar::Ptr);
     Symbol library = back_end.declared_function(name, strlen(name));
-    std::array<Value, 4> pieces;
+    codegen::gen::Pieces pieces;
     b.call(b.symbol_address(library.reference()), signature, &text, 1, &whole,
            pieces.data());
     b.store_pieces(whole, out, 16, pieces.data());

@@ -615,8 +615,7 @@ bool Lowering::vector_fields(AstQualifiedType t, uint64_t base,
             out.push_back({.offset = base + byte, .scalar = Scalar::U8});
         return true;
     }
-    if (type_of(type.base).kind == AstTypeKind::Bool ||
-        (type.size != 8 && type.size != 16 && type.size != 32 &&
+    if ((type.size != 8 && type.size != 16 && type.size != 32 &&
          type.size != 64))
         return false;
     /* [impl.clang] SysV's <1 x double>, as GCC's, is of class MEMORY */

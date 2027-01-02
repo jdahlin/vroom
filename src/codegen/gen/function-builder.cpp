@@ -116,6 +116,11 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
 void Signature::group(common::Owned<common::vector<uint32_t>> &out,
                       const Passing &p, bool result, uint32_t flags)
 {
+    if (p.is_arguments() && !result) {
+        for (uint32_t i = 0; i < p.pieces; i++)
+            group(out, Scalar::I32, flags);
+        return;
+    }
     switch (p.kind) {
     case Passing::Kind::Registers: {
         if (p.x87)
@@ -176,7 +181,8 @@ void Signature::parameter(const Passing &p, bool unnamed)
     if (unnamed)
         flags = vir::GROUP_UNNAMED;
     group(argument_words, p, false, flags);
-    groups++;
+    /* (each of a vector's lanes may be a group) */
+    groups = argument_words.size() / 2;
 }
 
 void Signature::parameter(Scalar s, bool unnamed)
@@ -2409,6 +2415,15 @@ Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
     return emit<vir::Op::Param>(t, 0, g, p);
 }
 
+uint32_t FunctionBuilder::parameter_pieces(uint32_t g, const Passing &p,
+                                           Value *pieces)
+{
+    for (uint32_t i = 0; i < p.pieces; i++)
+        pieces[i] = p.is_arguments() ? parameter_piece(g + i, 0, p.classes[0])
+                                     : parameter_piece(g, i, p.piece_class(i));
+    return g + (p.is_arguments() ? p.pieces : 1);
+}
+
 Value FunctionBuilder::result_pointer()
 {
     return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0);
@@ -2427,6 +2442,13 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
     return bytes;
 }
 
+static Scalar unsigned_of_bytes(uint32_t bytes)
+{
+    if (bytes == 4)
+        return Scalar::U32;
+    return bytes == 2 ? Scalar::U16 : Scalar::U8;
+}
+
 /* Passing::widened_lane: each lane from `from` to `to`, into its share of 8
    bytes or out of it; `align` is the packed ones' */
 void FunctionBuilder::copy_widened(const Passing &p, Value to, Value from,
@@ -2434,23 +2456,91 @@ void FunctionBuilder::copy_widened(const Passing &p, Value to, Value from,
 {
     const auto lane = static_cast<uint32_t>(p.widened_lane);
     const auto wide = static_cast<uint32_t>(8 * lane / p.size);
-    auto of_bytes = [](uint32_t bytes) {
-        if (bytes == 4)
-            return Scalar::U32;
-        return bytes == 2 ? Scalar::U16 : Scalar::U8;
-    };
     for (uint32_t i = 0; i * lane < p.size; i++) {
         const Place packed = {.address =
                                   offset(widens ? from : to, int64_t{i} * lane),
-                              .scalar = of_bytes(lane),
+                              .scalar = unsigned_of_bytes(lane),
                               .align = std::min(align, lane)};
         const Place widened = {
             .address = offset(widens ? to : from, int64_t{i} * wide),
-            .scalar = of_bytes(wide),
+            .scalar = unsigned_of_bytes(wide),
             .align = wide};
         const Place &source = widens ? packed : widened;
         const Place &target = widens ? widened : packed;
         store(target, convert(load(source), source.scalar, target.scalar));
+    }
+}
+
+/* Passing::bits: each lane of the packed vector at address, a 0 or 1 */
+void FunctionBuilder::load_bits(const Passing &p, Value address, Value *pieces)
+{
+    Value held;
+    Scalar lane = Scalar::U8;
+    if (p.bit_bytes) {
+        held = slot(p.bits * uint64_t{p.bit_bytes}, 16);
+        lane = unsigned_of_bytes(p.bit_bytes);
+    }
+    Value byte;
+    for (uint32_t i = 0; i < p.bits; i++) {
+        if (!(i % 8))
+            byte = convert(load({.address = offset(address, int64_t{i / 8}),
+                                 .scalar = Scalar::U8}),
+                           Scalar::U8, Scalar::U64);
+        const Value bit = binary(Binary::And,
+                                 binary(Binary::Shr, byte,
+                                        integer(vir::Type::I64, int64_t{i % 8}),
+                                        false, false),
+                                 integer(vir::Type::I64, 1), false, false);
+        if (!p.bit_bytes)
+            pieces[i] = bit;
+        else
+            store({.address = offset(held, int64_t{i} * p.bit_bytes),
+                   .scalar = lane,
+                   .align = p.bit_bytes},
+                  convert(bit, Scalar::U64, lane));
+    }
+    if (const uint32_t bytes = vector_piece_bytes(p.classes[0]))
+        pieces[0] = load_vector(held, class_type(p.classes[0]), bytes);
+    else if (p.bit_bytes)
+        pieces[0] = load({.address = held, .scalar = Scalar::F64, .align = 8});
+}
+
+/* ... and back: the vector at address from its lanes, whose bits but the
+   lowest have no meaning */
+void FunctionBuilder::store_bits(const Passing &p, Value address,
+                                 const Value *pieces)
+{
+    Value held;
+    Scalar lane = Scalar::U64;
+    if (p.bit_bytes) {
+        held = slot(p.bits * uint64_t{p.bit_bytes}, 16);
+        lane = unsigned_of_bytes(p.bit_bytes);
+        if (const uint32_t bytes = vector_piece_bytes(p.classes[0]))
+            store_vector(held, pieces[0], bytes);
+        else
+            store({.address = held, .scalar = Scalar::F64, .align = 8},
+                  pieces[0]);
+    }
+    Value byte;
+    for (uint32_t i = 0; i < p.bits; i++) {
+        Value from;
+        if (p.bit_bytes)
+            from =
+                convert(load({.address = offset(held, int64_t{i} * p.bit_bytes),
+                              .scalar = lane,
+                              .align = p.bit_bytes}),
+                        lane, Scalar::U64);
+        else
+            from = pieces[i];
+        const Value bit = binary(
+            Binary::Shl,
+            binary(Binary::And, from, integer(vir::Type::I64, 1), false, false),
+            integer(vir::Type::I64, int64_t{i % 8}), false, false);
+        byte = i % 8 ? binary(Binary::Or, byte, bit, false, false) : bit;
+        if (i % 8 == 7 || i + 1U == p.bits)
+            store({.address = offset(address, int64_t{i / 8}),
+                   .scalar = Scalar::U8},
+                  convert(byte, Scalar::U64, Scalar::U8));
     }
 }
 
@@ -2459,6 +2549,10 @@ void FunctionBuilder::copy_widened(const Passing &p, Value to, Value from,
 void FunctionBuilder::load_pieces(const Passing &p, Value address,
                                   uint32_t align, Value *pieces)
 {
+    if (p.bits) {
+        load_bits(p, address, pieces);
+        return;
+    }
     if (p.widened_lane) {
         Value held = slot(8, 8);
         copy_widened(p, held, address, align, true);
@@ -2536,6 +2630,10 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
 void FunctionBuilder::store_pieces(const Passing &p, Value address,
                                    uint32_t align, const Value *pieces)
 {
+    if (p.bits) {
+        store_bits(p, address, pieces);
+        return;
+    }
     if (p.widened_lane) {
         Value held = slot(8, 8);
         store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);
@@ -2610,7 +2708,8 @@ void FunctionBuilder::return_pieces(const Passing &p, const Value *pieces)
 {
     if (exit_hook)
         hook(exit_hook, hooked);
-    std::array<uint32_t, 5> words = {0, 0, 0, 0, 0};
+    /* (a result of seven lanes) */
+    std::array<uint32_t, 8> words = {};
     uint32_t n = 0;
     if (p.kind == Passing::Kind::Registers) {
         n = p.pieces;
@@ -2638,7 +2737,7 @@ void FunctionBuilder::call(Value callee, Signature &signature,
     if (pieces == 1)
         results[0] = c;
     for (uint32_t i = 0; pieces > 1 && i < pieces; i++) {
-        vir::Type pt = class_type(result->classes[i]);
+        vir::Type pt = class_type(result->piece_class(i));
         results[i] = emit<vir::Op::Proj>(pt, 0, c, i);
     }
 }

@@ -836,7 +836,7 @@ void Lowering::thunk_body(const ThunkBody &body)
     target.thunk = {};
     Value callee = b.symbol_address(entry_symbol(target).reference());
     if (aggregate) {
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         b.call(callee, abi.signature, arguments.data(), arguments.size(),
                &abi.result.passing, pieces.data());
         b.return_pieces(abi.result.passing, pieces.data());

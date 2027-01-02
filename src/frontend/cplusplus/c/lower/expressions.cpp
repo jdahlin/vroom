@@ -1018,12 +1018,15 @@ Value Lowering::conditional(ConditionalTree e)
         const Scalar from = scalar(e.condition().type());
         if (is_declined())
             return {};
-        if (from != s) {
+        if (is_void) {
+            b->branch_if(is_nonzero(tested, from), done, at_no);
+        } else if (from != s) {
             decline("?: without its second operand, of two types");
             return {};
+        } else {
+            b->store(result, tested);
+            b->branch_if(is_nonzero(tested, from), done, at_no);
         }
-        b->store(result, tested);
-        b->branch_if(is_nonzero(tested, from), done, at_no);
     } else {
         branch(e.condition(), at_yes, at_no, at_yes);
         if (is_declined())
@@ -1524,6 +1527,14 @@ void Lowering::initialize_parts(Tree from, AstQualifiedType t, const Place &to,
             return;
         if (!is_declined())
             b->store(to, v);
+        return;
+    }
+    /* [ext:gnu_compound_literals] of an array */
+    if (type.kind == AstTypeKind::Array) {
+        const Place other = lvalue(from);
+        if (!is_declined())
+            b->copy(to.address, to.align, other.address, other.align,
+                    std::min(type.size, type_of(from.type()).size));
         return;
     }
     if (!is_object(t)) {

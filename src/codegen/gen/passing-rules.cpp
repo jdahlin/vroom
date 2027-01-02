@@ -475,9 +475,8 @@ bool PassingRules::vector(const VectorShape &of, bool result,
             out.stack_unit = 4;
         return true;
     }
-    /* (a result of bits is a lane to a register: not yet) */
     if (of.lane == Lane::Bit && (arm64(*this) || of.size > 8))
-        return false;
+        return bits(of, result, out);
     if (arm64(*this) && of.size <= 4) {
         out = one_register(vir::VirClassInt, of.size, of.align);
         small_arm64_result(of, out);
@@ -502,6 +501,52 @@ bool PassingRules::vector(const VectorShape &of, bool result,
     if (of.size <= 16 || of.align > 16)
         return false;
     out = in_memory(extent, result);
+    return true;
+}
+
+/* [impl.clang] a vector of bool, as LLVM legalizes one of i1, but for the
+   small ones above and SysV's of at most 64 lanes, which are passed as their
+   bytes */
+bool PassingRules::bits(const VectorShape &of, bool result, Passing &out) const
+{
+    const auto lanes = static_cast<uint8_t>(std::min(of.lanes, 255U));
+    const Passing each = {.kind = Passing::Kind::Registers,
+                          .pieces = lanes,
+                          .classes = {vir::VirClassInt, vir::VirClassInt,
+                                      vir::VirClassInt, vir::VirClassInt},
+                          .size = of.size,
+                          .align = of.align,
+                          .bits = lanes};
+    out = in_memory({.size = of.size, .align = of.align}, result);
+    if (!arm64(*this)) {
+        /* (LLVM's of more than 256 lanes in AVX's registers: not yet) */
+        if (of.size > 32 && vector_bytes >= 32)
+            return false;
+        if (!result && lanes <= 128)
+            out = each;
+        return true;
+    }
+    if (!result) {
+        if (lanes == 64 || lanes == 128)
+            out = each;
+        else if (of.size <= 16)
+            out = one_register(vector_class(of.size), of.size, of.align);
+        return true;
+    }
+    if (lanes > 8 && lanes != 16)
+        return true;
+    out = each;
+    if (lanes == 1) {
+        out = one_register(vir::VirClassInt, of.size, of.align);
+    } else if (lanes == 16) {
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassV128;
+        out.bit_bytes = 1;
+    } else if (std::has_single_bit(lanes)) {
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassF64;
+        out.bit_bytes = static_cast<uint8_t>(8 / lanes);
+    }
     return true;
 }
 
@@ -564,6 +609,15 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
 {
     if (aggregate_by_size(of, result, out))
         return true;
+    bool no_elements = false;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (fields[i].no_elements)
+            no_elements = arm64(*this);
+        else
+            fields[kept++] = fields[i];
+    }
+    count = kept;
     if (vir::target_is_wasm(target)) {
         /* the WebAssembly C ABI (clang's WebAssemblyABIInfo): an empty
            class is nothing, one whose only member is a scalar of its size
@@ -640,7 +694,9 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
     std::sort(fields, fields + count, [](const Field &x, const Field &y) {
         return x.offset < y.offset;
     });
-    if (vectors)
+    if (vectors && no_elements)
+        vectors = of.size > 16;
+    else if (vectors)
         with_vectors(*this, fields, count, result, out);
     if (!arm64(*this)) {
         /* SysV 3.2.3: over 16 bytes or with an unaligned field in memory */
@@ -652,7 +708,7 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
        to 16 bytes in general registers; B.4: larger by reference to a copy
        (VIR's memory group), a result through x8 */
     uint8_t h = 0;
-    if (!vectors)
+    if (!vectors && !no_elements)
         h = homogeneous_class(fields, count, of.size);
     if (h) {
         uint32_t bytes = scalar_size(fields[0].scalar);

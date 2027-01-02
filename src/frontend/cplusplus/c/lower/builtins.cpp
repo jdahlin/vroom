@@ -321,6 +321,25 @@ Value Lowering::classification(BuiltinTree e)
     return b->convert(made, Scalar::I32, to);
 }
 
+Value Lowering::square_root(BuiltinTree e)
+{
+    const Tree operand = e.arguments()[0];
+    const auto n = number_of(operand.type());
+    const Value x = n && n->is_wide() ? object(operand) : value(operand);
+    if (is_declined())
+        return {};
+    if (!n || !n->is_wide()) {
+        const Value root = b->square_root(x);
+        if (e.builtin() == BuiltinId::FastRoot4)
+            return b->square_root(root);
+        return root;
+    }
+    const Value made = wide_slot(*n);
+    if (!wide().square_root(made, x, n->wide))
+        decline("the square root of this type");
+    return made;
+}
+
 /* C11 7.12.14: a comparison that a NaN does not raise an exception in */
 Value Lowering::quiet_comparison(BuiltinTree e)
 {
@@ -611,6 +630,9 @@ Value Lowering::builtin(BuiltinTree e)
         return overflow(e);
     case BuiltinId::Fpclassify:
         return classification(e);
+    case BuiltinId::FastSqrt:
+    case BuiltinId::FastRoot4:
+        return square_root(e);
     case BuiltinId::Shufflevector:
         return vector_shuffle(e);
     case BuiltinId::Convertvector:

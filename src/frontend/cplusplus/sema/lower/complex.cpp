@@ -243,7 +243,7 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
             words.append(part);
             continue;
         }
-        std::array<Value, 4> pieces;
+        codegen::gen::Pieces pieces;
         b.load_pieces(one, part, p.size, pieces.data());
         for (uint32_t i = 0; i < one.pieces; i++)
             words.append(pieces[i]);
@@ -251,7 +251,7 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
     bool divides = e.binary_operator() == BinaryOperator::Divide;
     Value callee = b.symbol_address(
         codegen::gen::runtime_reference(annex_g(p.held, p.scalar, divides)));
-    std::array<Value, 4> pieces;
+    codegen::gen::Pieces pieces;
     b.call(callee, shape, words.data(), words.size(), &result.passing,
            pieces.data());
     if (result.passing.kind == Passing::Kind::Registers)

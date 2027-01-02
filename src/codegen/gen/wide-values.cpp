@@ -288,6 +288,22 @@ void WideValues::operate(Binary op, bool is_signed, Value out, Value x, Value y,
     store(out, low, high, false);
 }
 
+bool WideValues::square_root(Value out, Value x, WideKind kind)
+{
+    if (kind == WideKind::X87) {
+        b.x87(vir::Type::Void, out, x,
+              vir::x87_operand(vir::X87Op::SquareRoot));
+        return true;
+    }
+    if (!is_half(kind))
+        return false;
+    /* (a float's square root rounded again is the half's: 24 >= 2 * 11 + 2) */
+    half_from_float(out, kind,
+                    b.square_root(half_to_float(x, kind, Scalar::F32)),
+                    Scalar::F32);
+    return true;
+}
+
 /* [expr.unary.op]/8: -x of the object at `x` */
 void WideValues::negate(Value out, Value x, WideKind kind)
 {

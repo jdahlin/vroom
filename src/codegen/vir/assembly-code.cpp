@@ -348,8 +348,10 @@ bool AssemblyCode::constrain_vector(Operand &o) const
     if (of.type == Type::Scalar) {
         o.scalar = of.scalar;
     } else if (of.size == 16 && of.type != Type::Scalar) {
-        /* (without SSE2 there is no vector register; x86-64's other types of 16 bytes have none) */
-        if (x64 && (of.type != Type::Vector || !has_vectors))
+        /* (without SSE2 there is no vector register; x86-64 has __int128 and __float128 in one too, as clang and GCC) */
+        if (x64 && ((of.type != Type::Vector && of.type != Type::Wide) ||
+                    (of.type == Type::Wide && of.wide == WideKind::X87) ||
+                    !has_vectors))
             return false;
         type = vir::Type::I64x2;
         if (of.type == Type::Vector && of.scalar == Scalar::F32)
