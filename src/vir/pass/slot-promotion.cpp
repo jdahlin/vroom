@@ -898,8 +898,10 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                 state.current_set[j - 1] = b + 1;
                 const int64_t offset = piece.range.offset - range.offset;
                 if (piece.integers)
-                    state.current[j - 1] =
-                        integer_part(ed, ed.resolve(in.b), offset, i);
+                    /* (its type is that of the accesses to it, which may be a float's) */
+                    state.current[j - 1] = cast_insert(
+                        ed, piece.type,
+                        integer_part(ed, ed.resolve(in.b), offset, i), i);
                 else
                     state.current[j - 1] =
                         make.part(ed.resolve(in.b), piece.type, offset);
