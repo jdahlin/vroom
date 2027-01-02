@@ -1065,6 +1065,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_shift_counts,
      .flags = VirbuildPassFlagFromO1,
      .vir = nullptr}, /* shift-counts.cpp */
+    /* behind the simplifier, and behind if-conversion, which knows `x & (1 << k)` as a bit */
+    {.name = "bit-tests",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
+     .vir = vir::pass_find("bit-tests", 9)}, /* vir/pass/bit-tests.cpp */
     /* behind every pass that knows a sum by its shape */
     {.name = "sum-order",
      .run = nullptr,

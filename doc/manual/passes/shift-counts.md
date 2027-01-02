@@ -1,6 +1,6 @@
 # `shift-counts`
 
-`shift-counts` lets a shift read its count without converting it first. The processor only looks at the lowest bits of a count.
+`shift-counts` lets a shift read its count without converting it first. The processor only looks at the lowest bits of a count, so a mask that keeps those bits, as in `1 << (n & 31)`, isn't needed either.
 
 ## Example
 
@@ -33,7 +33,7 @@ b0:
   v1:i64 = param 1.0
   v2:i32 = trunc v1
   v3:i64 = ext.4s v2
-  v4:i64 = lshr v0, v2
+  v4:i64 = lshr v0, v1
   ret v4
 }
 ```

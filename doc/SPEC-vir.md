@@ -506,7 +506,7 @@ other than to equal values, must clear its UB flags (R2).
 
 A shift's count (`b`) may be `i32` or `i64` whatever `T` is: only its low 5 or 6
 bits are read. The builder's rewrites keep it `T`; the `shift-counts` pass, behind
-them, drops a conversion in front of a count.
+them, drops a conversion in front of a count, and a mask that keeps those bits.
 
 `U*`: only when a UB flag is set. `P/F`: pure, unless the function has
 `VF_FENV`; then it reads and writes the floating-point environment and is

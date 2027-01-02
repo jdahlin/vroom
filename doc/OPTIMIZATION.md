@@ -259,7 +259,8 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |
-| `shift-counts` | `-O1` | a shift reads its count from in front of an extension |
+| `shift-counts` | `-O1` | a shift reads its count from in front of an extension, or of a mask that keeps all the bits it reads |
+| `bit-tests` | `-O1` | arm64: `x & (1 << k)`, of which only its being zero is asked, is `(x >> k) & 1`: no register for the 1, and a branch is a `tbz` |
 | `compact` | off | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | `-O1` | see the options below |
 | `demanded-bytes` | `-O1` | an extension or mask that changes only bytes nobody reads is its operand; x86-64 System V narrow parameters come extended.  Not done: a variable shift's range, bits instead of bytes, `bswap` |

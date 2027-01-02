@@ -376,6 +376,8 @@ bool guard_loops_run(vir::Function *f, vir::PassContext *ctx);
 bool float_parameters_run(vir::Function *f, vir::PassContext *ctx);
 /* a sum of more than one word takes the carry of the word before from the flags (carry-chains.cpp) */
 bool sum_order_run(vir::Function *f, vir::PassContext *ctx);
+/* whether one bit is set is a shift and the lowest bit (bit-tests.cpp) */
+bool bit_tests_run(vir::Function *f, vir::PassContext *ctx);
 /* a copied record of two fields is read and written by field (copied-fields.cpp) */
 bool copied_fields_run(vir::Function *f, vir::PassContext *ctx);
 /* a float constant that a block reads more than once is loaded once */

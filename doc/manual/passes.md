@@ -91,6 +91,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | Pass | What it does |
 | --- | --- |
 | [`arm64-asm`](passes/arm64-asm.md) | Turns an `asm` statement that's one vector instruction, such as an intrinsic of `<arm_neon.h>`, into that instruction. |
+| [`bit-tests`](passes/bit-tests.md) | Tests a bit whose number isn't a constant by shifting it down to the lowest place. |
 | [`byte-order`](passes/byte-order.md) | Recognizes shifts and masks that reverse a number's bytes, and uses the processor's own instruction for it. |
 | [`carry-chains`](passes/carry-chains.md) | Adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. |
 | [`carry-placement`](passes/carry-placement.md) | Moves the test for a carry to right behind the addition that made it. |
@@ -383,6 +384,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `scaled-indexes` | [`scaled-indexes`](passes/scaled-indexes.md) |  | yes | yes | yes | yes | x86-64 |
 | `wide-products` | [`wide-products`](passes/wide-products.md) |  | yes | yes | yes | yes | x86-64 |
 | `shift-counts` | [`shift-counts`](passes/shift-counts.md) |  | yes | yes | yes | yes |  |
+| `bit-tests` | [`bit-tests`](passes/bit-tests.md) |  | yes | yes | yes | yes | arm64 |
 | `sum-order` | [`sum-order`](passes/sum-order.md) |  | yes | yes | yes | yes |  |
 | `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64, arm64 |
 | `hoist-small-constants` | [`hoist-small-constants`](passes/hoist-small-constants.md) |  | yes | yes | yes | yes | arm64 |
