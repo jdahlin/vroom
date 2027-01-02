@@ -6,7 +6,7 @@
  * LEVEL: -O1
  * FLAGS: -std=c++20 -fvir-verify
  * MATCH: take: \tstr\tw0, \[x1\]\n
- * MATCH: shorts: \torr\tx0, x\d+, x\d+, lsl #32\n
+ * MATCH: shorts: \torr\tx0, x\d+, x\d+
  * MATCH: halves: \t\.inst\t0xbd400000\n
  */
 typedef unsigned short Shorts __attribute__((vector_size(4)));

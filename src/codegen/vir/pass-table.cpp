@@ -186,7 +186,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* name                 run                    flags, vir (the registry entry of a VIR pass's row: none yet) */
     {.name = "canon",
      .run = virbuild_pass_canon,
-     .flags = VirbuildPassFlagRequired | VirbuildPassFlagPassesLast,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagRequired |
+              VirbuildPassFlagPassesLast,
      .vir = nullptr}, /* vir/vir.cpp */
     /* a count of bits where there is no POPCNT, behind the inliner: whose function it is in is
        known now */
@@ -198,7 +199,7 @@ static const VirbuildPass virbuild_passes[] = {
        (vir/pass/tail-recursion.cpp), as clang's tail recursion elimination */
     {.name = "tail-recursion",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("tail-recursion", 14)},
     /* a switch over the sizes with a memcpy in each case is one memcpy, of the size
        (vir/pass/default-cases.cpp) */
@@ -216,11 +217,12 @@ static const VirbuildPass virbuild_passes[] = {
        operands are all one value is that value (vir/pass/slot-promotion.cpp) */
     {.name = "promote",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
     {.name = "trivial-promoted",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
     /* sqrt, fmin, fmax and fabs computed in place (vir/pass/math-calls.cpp) */
     {.name = "math-calls",
@@ -297,7 +299,7 @@ static const VirbuildPass virbuild_passes[] = {
        dead code removed */
     {.name = "simplify",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* `4 * k < 128` as k < 32, which the loop passes read (vir/pass/scaled-tests.cpp) */
     {.name = "scaled-tests",
@@ -324,7 +326,7 @@ static const VirbuildPass virbuild_passes[] = {
        the way (vir/pass/assumptions.cpp) */
     {.name = "assumptions",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
      .vir = vir::pass_find("assumptions", 11)},
     /* ... of lengths that the simplifier made constants */
     {.name = "memory-calls-again",
@@ -355,7 +357,7 @@ static const VirbuildPass virbuild_passes[] = {
        dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
@@ -368,7 +370,7 @@ static const VirbuildPass virbuild_passes[] = {
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
      .run = nullptr,
-     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
@@ -395,21 +397,21 @@ static const VirbuildPass virbuild_passes[] = {
        one width then (vir/pass/overwritten-stores.cpp) */
     {.name = "overwritten-stores-early",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("overwritten-stores", 18)},
     /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
     {.name = "merge-slot-stores",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
-              VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     /* a call whose virtual table the simplifier found, or whose callee an inlined function had as a
        parameter, is a call of a known function: inlined, the
        table runs again on what it brought (build-attempt.cpp) */
     {.name = "inline-found",
      .run = virbuild_pass_inline_found,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagPassesLast |
-              VirbuildPassFlagRestart,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1 |
+              VirbuildPassFlagPassesLast | VirbuildPassFlagRestart,
      .vir = nullptr},
     /* a vector put together of others' lanes is a shuffle of them (vir/pass/lane-moves.cpp) */
     {.name = "lane-moves",
@@ -428,8 +430,7 @@ static const VirbuildPass virbuild_passes[] = {
     /* a parameter that carries a double's bits, as a copied record's slot leaves it */
     {.name = "float-parameters",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
-              VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("float-parameters", 16)},
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
@@ -468,7 +469,7 @@ static const VirbuildPass virbuild_passes[] = {
        caller may know more; vir/pass/constant-questions.cpp) */
     {.name = "constant-questions",
      .run = nullptr,
-     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagRequired,
      .vir = vir::pass_find("constant-questions", 18)},
     {.name = "simplify-answered",
      .run = nullptr,
@@ -542,7 +543,7 @@ static const VirbuildPass virbuild_passes[] = {
        and if-conversion makes selects of the range check */
     {.name = "switch-values",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagReduces | VirbuildPassFlagFromO1,
      .vir =
          vir::pass_find("switch-values", 13)}, /* vir/pass/switch-values.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
@@ -570,11 +571,19 @@ static const VirbuildPass virbuild_passes[] = {
                            15)}, /* vir/pass/condition-merge.cpp */
     /* behind a threaded branch a path knows whether a slot's value is there: a store to the slot
        that no path reads goes (vir/pass/unread-stores.cpp), and with one width left the slot is
-       a value from `promote-sunk` on (an empty std::optional's byte) */
+       a value right behind it (an empty std::optional's byte) */
     {.name = "unread-stores",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unread-stores", 13)},
+    {.name = "promote-unread",
+     .run = virbuild_pass_slots_drop_unused,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("promote", 7)},
+    {.name = "simplify-unread",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)},
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,
@@ -1108,7 +1117,7 @@ static const VirbuildPass virbuild_passes[] = {
     /* behind all that could find a call dead or an operand constant */
     {.name = "late-errors",
      .run = virbuild_pass_late_errors,
-     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOwnForm},
+     .flags = VirbuildPassFlagRequired},
     {.name = "compact",
      .run = nullptr,
      .flags = PassOffByDefault,

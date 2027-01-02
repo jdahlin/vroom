@@ -6,8 +6,8 @@ Status (2026-12-29): C and C++ inline on VIR (`vir/inline.cpp`); I1 to I5 are do
 
 - The callee is the saved VIR of a function of the same unit, optimized once,
   callees before callers, on one thread before the unit's code generation starts
-  (`virbuild_functions_reduce`; the rows marked `VirbuildPassFlagOwnForm` are left
-  to the caller).  `tramp3d-v4` at `-O2` (2026-12-28): 378 to 23 G instructions to
+  (`virbuild_functions_reduce`; the rows marked `VirbuildPassFlagReduces`
+  only: the others wait for the whole table, run on what the callee became in its callers).  `tramp3d-v4` at `-O2` (2026-12-28): 378 to 23 G instructions to
   compile, 8.3 to 1.2 MB of text.  Calls
   inside a copy are inlined in later rounds: at most 64 rounds, the caller at
   most 40000 instructions (`codegen/vir/build-attempt.cpp`).

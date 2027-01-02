@@ -388,10 +388,9 @@ enum {
         16, /* run again while it changes something (virbuild_parameters_trivial_remove) */
     VirbuildPassFlagRestart =
         32, /* a change starts the table again from the row `canon` (RESTART_MAX times) */
-    VirbuildPassFlagOwnForm =
-        64, /* chooses the form of the function's own memory and vectors: not run on one that is
-               optimized to be inlined (virbuild_functions_reduce), whose caller knows more of what
-               is loaded and stored */
+    VirbuildPassFlagReduces =
+        64, /* also run on a function before it is inlined (virbuild_functions_reduce).  What is small
+                  and straight there is small in its callers; the other rows wait for the whole table */
     PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
     VirbuildPassFlagPassesLast =

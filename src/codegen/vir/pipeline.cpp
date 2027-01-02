@@ -185,7 +185,7 @@ bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
-        if ((p->flags & VirbuildPassFlagOwnForm) && e->reduces_functions)
+        if (e->reduces_functions && !(p->flags & VirbuildPassFlagReduces))
             continue;
         /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagsTarget) &&
