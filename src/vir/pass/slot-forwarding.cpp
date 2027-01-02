@@ -293,13 +293,21 @@ void copies_replace(vir::Function *f, uint32_t copy_count)
                     align = std::min<uint32_t>(
                         align, static_cast<uint32_t>(
                                    std::countr_zero(copy.offset[k])));
+                const uint32_t value = ed.resolve(resolve(copy.value[k]));
+                const vir::Type type = f->insns[value].type;
+                /* (a vector's width is its lanes') */
+                const uint32_t width_log2 =
+                    vir::type_is_vector(type)
+                        ? static_cast<uint32_t>(
+                              std::countr_zero(vir::type_lane_size(type)))
+                        : copy.width_log2[k];
                 ed.insert(vir::Insn{.op = vir::Op::Store,
                                     .type = vir::Type::Void,
-                                    .flags = static_cast<uint16_t>(
-                                        copy.width_log2[k] | align << 4),
+                                    .flags = static_cast<uint16_t>(width_log2 |
+                                                                   align << 4),
                                     .a = vir::address_past(ed, ed.resolve(in.a),
                                                            copy.offset[k], i),
-                                    .b = ed.resolve(resolve(copy.value[k]))},
+                                    .b = value},
                           i);
             }
         }
