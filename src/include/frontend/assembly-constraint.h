@@ -9,6 +9,7 @@
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "host/int128.h"
