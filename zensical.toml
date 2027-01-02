@@ -249,6 +249,7 @@ nav = [
         { "hoist-loop-constants" = "manual/passes/hoist-loop-constants.md" },
         { "hoist-loop-loads" = "manual/passes/hoist-loop-loads.md" },
         { "hoist-loop-values" = "manual/passes/hoist-loop-values.md" },
+        { "hoist-small-constants" = "manual/passes/hoist-small-constants.md" },
         { "induction-offsets" = "manual/passes/induction-offsets.md" },
         { "loop-bases" = "manual/passes/loop-bases.md" },
         { "loop-carried-loads" = "manual/passes/loop-carried-loads.md" },

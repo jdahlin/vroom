@@ -143,6 +143,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`hoist-loop-constants`](passes/hoist-loop-constants.md) | Computes a loop's constants once in front of it. |
 | [`hoist-loop-loads`](passes/hoist-loop-loads.md) | Loads a value once in front of a loop when nothing in the loop can change it. |
 | [`hoist-loop-values`](passes/hoist-loop-values.md) | Computes a value once in front of a loop when the loop computes the same value every round. |
+| [`hoist-small-constants`](passes/hoist-small-constants.md) | Makes a small number once in front of a loop where it costs an instruction each time. |
 | [`induction-offsets`](passes/induction-offsets.md) | Counts in bytes instead of in elements when a loop uses its counter to index with. |
 | [`loop-bases`](passes/loop-bases.md) | Adds the part of an index that a loop doesn't change to the address in front of the loop. |
 | [`loop-carried-loads`](passes/loop-carried-loads.md) | Keeps in a register what one round of a loop stores and the next one loads. |
@@ -379,6 +380,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `shift-counts` | [`shift-counts`](passes/shift-counts.md) |  | yes | yes | yes | yes |  |
 | `sum-order` | [`sum-order`](passes/sum-order.md) |  | yes | yes | yes | yes |  |
 | `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64 |
+| `hoist-small-constants` | [`hoist-small-constants`](passes/hoist-small-constants.md) |  | yes | yes | yes | yes | arm64 |
 | `shared-constants` | [`shared-constants`](passes/shared-constants.md) |  | yes | yes | yes | yes |  |
 | `compact` | [`compact`](passes/compact.md) |  |  |  |  |  | only with `-fvir-passes=+compact` |
 | `redundant-extensions` | [`redundant-extensions`](passes/redundant-extensions.md) |  | yes | yes | yes | yes |  |

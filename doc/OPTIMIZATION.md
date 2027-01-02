@@ -245,6 +245,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
 | `carry-chains` | `-O1` | x86-64: a sum or difference of more than one word is `adc` or `sbb`, with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
+| `hoist-small-constants` | `-O1` | arm64: the small numbers that are no immediate (a factor, what is stored, a mask that is no run of ones), made once in front of a loop (`-fno-hoist-loop-constants`: off) |
 | `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
 | `byte-order` | `-O1` | shifts, masks and ors that put a number together from another's bytes are that number, its `bswap`, or a product that repeats a byte |
@@ -343,6 +344,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
   symbol's address, a floating-point constant, an operand of a compare or of integer
   arithmetic that is not an immediate, as a hash's multiplier) are made once in front of the loop.
   A nest with at most four of them in general registers has them made in front of all of it.
+  arm64 has the registers for twelve and eight, and keeps up to four floating-point ones in d8-d15 in
+  a loop with calls (`TargetTraits`, `include/vir/target-traits.h`).
 
 Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 

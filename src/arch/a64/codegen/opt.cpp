@@ -1336,9 +1336,9 @@ static void dead(CodegenContext *e)
  * OPF_CALL a call, OPF_FRAME a frame slot is referenced.
  */
 /*
- * The general registers an encoded instruction may name, for the frame decision: every
- * register field read as a general register (a vector register's number then counts as the
- * general one's: more is kept, never less).  False when the word may do more than that: a
+ * The general registers an encoded instruction may name, for the frame decision: of a load or a
+ * store, every register field read as a general register (a vector register's number then counts as
+ * the general one's: more is kept, never less).  False when the word may do more than that: a
  * branch, a call, an exception, or a field 31 that can mean sp.
  */
 static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
@@ -1366,7 +1366,17 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
         *m = RB(n);
         return true;
     }
-    if (!fp && (d == 31 || n == 31))
+    if (fp) {
+        /* between the two kinds of registers: fmov, scvtf, fcvtzs and their like, and dup, ins, umov
+           and smov; the others name vector registers alone */
+        const bool converts = (w & 0x7f20fc00u) == 0x1e200000u ||
+                              (w & 0x7f200000u) == 0x1e000000u;
+        const bool copies = (w & 0x9fe08400u) == 0x0e000400u;
+        if (converts || copies)
+            *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0);
+        return true;
+    }
+    if (d == 31 || n == 31)
         return false;
     *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0) | (a < 31 ? RB(a) : 0) |
          (x < 31 ? RB(x) : 0);

@@ -6,14 +6,18 @@
  *
  * A symbol's address, a float but +0 and a number that is no immediate (the shared rules
  * are loop-constants.h's), as an operand that loop-constants.h names: a call's callee and a block
- * copy's size stay constants.  At most HOIST_PINS to a loop, since each holds a register, and none
- * in a loop with a call, an atomic or a barrier (the register would have to survive it).  The loop
+ * copy's size stay constants.  At most loop_constants (target-traits.h) to a loop, since each holds
+ * a register, and in a loop with a call, an atomic or a barrier (the register would have to survive
+ * it) only floats, where calls keep some.  The loop
  * is a natural loop with a preheader (natural-loop.h); a loop the vectorizer took has its own
  * constants made.
  *
  * A loop with loops inside it is taken whole when the constants of all its blocks are few
- * (NEST_PINS in general registers): Shootout/sieve reads its array in both.  With more of them the
+ * (nest_constants in general registers): Shootout/sieve reads its array in both.  With more of them the
  * loops inside are looked at each on its own.
+ *
+ * hoist-small-constants does the same with the numbers that one instruction makes each time they are
+ * read, and runs late: the passes in front of it look for such a number as an operand (`x * 7`).
  *
  * The preheader is rebuilt on the editing layer (vir/edit.h) with the pinned values at its end, and
  * each block of the loop that reads one is rebuilt with that read replaced.
@@ -25,6 +29,7 @@
 #include "natural-loop.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -32,7 +37,7 @@ namespace vir
 namespace
 {
 
-constexpr uint32_t HOIST_PINS = 6, NEST_PINS = 4, HOIST_WORK = 256;
+constexpr uint32_t HOIST_WORK = 256;
 
 /* a constant to make in front of the loops whose preheader is pre, and the reads it replaces */
 struct Pin {
@@ -48,18 +53,25 @@ struct Work {
     uint32_t pin_count, read_count;
 };
 
-/* the loop's reads of a constant worth a register, into W (the loop's pins first); false: some
-   are left out, for want of registers */
+/* the loop's reads of a constant worth a register, into W (the loop's pins first), of floats alone
+   if it has calls, and outside the blocks covered already; false: some are left out, for want of
+   registers */
 bool hoist_loop_collect(const LoopFinder &finder, uint32_t pre, uint32_t count,
+                        bool calls, bool small, const uint32_t *covered,
                         Work *work)
 {
     const vir::Function *f = finder.f;
     uint32_t first_pin = work->pin_count, first_read = work->read_count;
     bool all = true;
+    uint32_t pins_most = vir::target_traits(f).loop_constants;
 
+    if (calls)
+        pins_most = vir::target_traits(f).loop_floats_over_calls;
     for (uint32_t i = 0; i < count; i++) {
         const vir::Block *k = &f->blocks[finder.queue[i]];
 
+        if (covered[finder.queue[i]])
+            continue;
         for (uint32_t q = k->first + k->parameter_count;
              q < k->first + k->insn_count; q++) {
             const vir::Insn &in = f->insns[q];
@@ -69,12 +81,13 @@ bool hoist_loop_collect(const LoopFinder &finder, uint32_t pre, uint32_t count,
                 uint32_t v = (&in.a)[s], j = first_pin;
 
                 if (!(m >> s & 1) || v >= f->constant_count ||
-                    !vir::constant_is_pinned(f, in, f->insns[v]))
+                    !vir::constant_is_pinned(f, in, f->insns[v], small) ||
+                    (calls && f->insns[v].op != vir::Op::Fconst))
                     continue;
                 while (j < work->pin_count && work->pins[j].constant != v)
                     j++;
                 if (j == work->pin_count) {
-                    if (j - first_pin == HOIST_PINS || j == HOIST_WORK) {
+                    if (j - first_pin >= pins_most || j == HOIST_WORK) {
                         all = false;
                         continue;
                     }
@@ -199,9 +212,7 @@ bool hoist_apply(vir::Function *f, vir::PassContext *ctx, Work *work,
     return ed.finish();
 }
 
-} // namespace
-
-bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
+bool loop_constants_hoist(vir::Function *f, vir::PassContext *ctx, bool small)
 {
     if (ctx->no_hoist_loop_constants || !vir::dominators_build(f))
         return false;
@@ -210,33 +221,55 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
     LoopFinder finder = {
         .f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
     uint32_t nb = f->block_count;
+    const vir::TargetTraits &traits = vir::target_traits(f);
 
     uint32_t *covered = x->bs[10]; /* the block is in a loop that was taken */
 
     work.pin_count = work.read_count = 0;
     for (uint32_t b = 0; b < nb; b++)
         finder.in_loop[b] = covered[b] = 0;
-    for (uint32_t h = 1; h < nb; h++) {
-        uint32_t pre = 0, count = 0;
+    /* (the loops with calls last: what is left outside the loops in them) */
+    for (const bool calls : {false, true}) {
+        if (calls && !traits.loop_floats_over_calls)
+            break;
+        for (uint32_t h = 1; h < nb; h++) {
+            uint32_t pre = 0, count = 0;
 
-        if (covered[h] || f->blocks[h].predecessor_count != 2 ||
-            !(count = finder.find(h, &pre)) || !loop_is_plain(f, finder, count))
-            continue;
-        const uint32_t pins = work.pin_count, reads = work.read_count;
-        const bool all = hoist_loop_collect(finder, pre, count, &work);
-        if ((!all || general_pins(f, work, pins) > NEST_PINS) &&
-            !loop_is_innermost(finder, h, count)) {
-            work.pin_count = pins;
-            work.read_count = reads;
-            continue;
+            if (covered[h] || f->blocks[h].predecessor_count != 2 ||
+                !(count = finder.find(h, &pre)) ||
+                loop_is_plain(f, finder, count) == calls)
+                continue;
+            const uint32_t pins = work.pin_count, reads = work.read_count;
+            const bool all = hoist_loop_collect(finder, pre, count, calls,
+                                                small, covered, &work);
+            if (!calls &&
+                (!all || general_pins(f, work, pins) > traits.nest_constants) &&
+                !loop_is_innermost(finder, h, count)) {
+                work.pin_count = pins;
+                work.read_count = reads;
+                continue;
+            }
+            for (uint32_t i = 0; i < count; i++)
+                covered[finder.queue[i]] = 1;
         }
-        for (uint32_t i = 0; i < count; i++)
-            covered[finder.queue[i]] = 1;
     }
     if (!work.read_count)
         return false;
     hoist_apply(f, ctx, &work, x->bs[10]); /* (a failure is vir::is_failed) */
     return true;
+}
+
+} // namespace
+
+bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return loop_constants_hoist(f, ctx, false);
+}
+
+bool hoist_small_constants_run(vir::Function *f, vir::PassContext *ctx)
+{
+    return vir::target_traits(f).small_constants_cost &&
+           loop_constants_hoist(f, ctx, true);
 }
 
 } // namespace vir

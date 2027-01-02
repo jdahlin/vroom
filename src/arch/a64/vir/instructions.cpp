@@ -689,7 +689,15 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                    static_cast<unsigned>(rd));
         return;
     case vir::Op::Bitcast:
-        if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
+        if ((in->type == vir::Type::F32 || in->type == vir::Type::F64) &&
+            context->operand_registers[0] == vir::VirRegisterNone &&
+            a64_vir_value_is_integer_constant(f, in->a)) {
+            auto bits =
+                static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->a]));
+            if (!d)
+                bits &= UINT32_MAX;
+            a64_vir_float_bits_materialize(e, bits, d, vd, RX16);
+        } else if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             a64_record_emit_word(
                 e,
                 a64_word_fmov_to_vector(

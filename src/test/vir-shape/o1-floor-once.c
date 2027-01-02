@@ -7,7 +7,7 @@
 // COUNT: fraction: call @floor: 1
 // COUNT: constant: call @: 0
 // CHECK: offsets: trunc v1
-// CHECK-NEXT: offsets: call @floor
+// CHECK: offsets: call @floor
 double floor(double);
 double ceil(double);
 

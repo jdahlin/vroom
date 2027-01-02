@@ -55,6 +55,44 @@ static void a64_vir_constant_materialize(A64VirContext *context, uint32_t v,
     }
 }
 
+/* the 8 bits by which fmov writes the float, a double or not, of these bits; -1: it cannot.
+   The sign, an exponent of -3 to 4 and 4 bits of the fraction */
+static int a64_vir_float_immediate(uint64_t bits, bool is_double)
+{
+    if (!is_double) {
+        const uint64_t exponent = bits >> 25 & 0x3f;
+        if (bits >> 32 || (bits & 0x7ffff) ||
+            (exponent != 0x1f && exponent != 0x20))
+            return -1;
+        return static_cast<int>((bits >> 24 & 0x80) | (bits >> 19 & 0x7f));
+    }
+    const uint64_t exponent = bits >> 54 & 0x1ff;
+    if ((bits & 0xffffffffffffull) || (exponent != 0xff && exponent != 0x100))
+        return -1;
+    return static_cast<int>((bits >> 56 & 0x80) | (bits >> 48 & 0x7f));
+}
+
+/* the float of these bits into vd, through general register t where no one instruction makes it */
+void a64_vir_float_bits_materialize(CodegenContext *e, uint64_t bits,
+                                    bool is_double, int vd, int t)
+{
+    if (!bits) { /* movi vd.2d, #0 */
+        a64_record_emit_word(e, 0x6f00e400u | static_cast<unsigned>(vd));
+        return;
+    }
+    const int immediate = a64_vir_float_immediate(bits, is_double);
+    if (immediate >= 0) { /* fmov */
+        uint32_t word = 0x1e201000u;
+        if (is_double)
+            word = 0x1e601000u;
+        a64_record_emit_word(e, word | static_cast<unsigned>(immediate) << 13 |
+                                    static_cast<unsigned>(vd));
+        return;
+    }
+    a64_record_emit_move_immediate(e, 1, t, static_cast<int64_t>(bits));
+    a64_record_emit_word(e, a64_word_fmov_to_vector(is_double, vd, t));
+}
+
 /* constant v into float register vd, through general register t */
 static void a64_vir_float_constant_materialize(A64VirContext *context,
                                                uint32_t v, int vd, int t)
@@ -65,13 +103,9 @@ static void a64_vir_float_constant_materialize(A64VirContext *context,
     if (k->op != vir::Op::Fconst)
         a64_vir_fail(context,
                      virbuild_failure(VirbuildFailureFloatConstantNotFconst));
-    if (!k->b && !k->c) {
-        a64_record_emit_word(context->context,
-                             a64_word_fmov_to_vector(d, vd, Zr));
-        return;
-    }
-    a64_vir_constant_materialize(context, v, t);
-    a64_record_emit_word(context->context, a64_word_fmov_to_vector(d, vd, t));
+    a64_vir_float_bits_materialize(
+        context->context, static_cast<uint64_t>(a64_vir_constant_bits(k)), d,
+        vd, t);
 }
 
 /* operand k as a general register: its register, else the constant or its slot in t */

@@ -387,6 +387,7 @@ bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 /* an invariant address addition of an innermost loop made in front of it */
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
+bool hoist_small_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* a counter that only its loop's test reads counts down to zero */
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);

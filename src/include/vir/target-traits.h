@@ -41,6 +41,12 @@ struct TargetTraits {
     uint32_t pointer_bytes = 8;
     /* a copy up to this size is its fields, when that lets the object go */
     int64_t split_copy_bytes = 32;
+    /* the constants that a loop may hold in registers, and a loop with others inside it in general
+       ones; the floats among them where it has a call */
+    uint32_t loop_constants = 12, nest_constants = 8,
+             loop_floats_over_calls = 4;
+    /* a small constant that is no immediate is an instruction each time it is read */
+    bool small_constants_cost = true;
     /* the values that a loop may hold in registers, without a call in it and with one */
     RegisterCounts loop_values = {24, 26}, loop_values_over_calls = {9, 7};
 
@@ -69,6 +75,10 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .orders_by_difference = true,
                                             .signs_by_bits = true,
                                             .split_copy_bytes = 16,
+                                            .loop_constants = 6,
+                                            .nest_constants = 4,
+                                            .loop_floats_over_calls = 0,
+                                            .small_constants_cost = false,
                                             .loop_values = {11, 12},
                                             .loop_values_over_calls = {5, 0},
                                             .vector_bytes_max = 64,
@@ -88,8 +98,17 @@ inline constexpr std::array<TargetTraits, vir::target_count> all_target_traits =
       {},
       {.pointers_are_integers = false,
        .keeps_nan_signs = false,
-       .pointer_bytes = 4},
-      {.pointers_are_integers = false, .keeps_nan_signs = false}}};
+       .pointer_bytes = 4,
+       .loop_constants = 6,
+       .nest_constants = 4,
+       .loop_floats_over_calls = 0,
+       .small_constants_cost = false},
+      {.pointers_are_integers = false,
+       .keeps_nan_signs = false,
+       .loop_constants = 6,
+       .nest_constants = 4,
+       .loop_floats_over_calls = 0,
+       .small_constants_cost = false}}};
 
 /* (a target added in the middle moves the rows behind it) */
 static_assert(all_target_traits[std::to_underlying(vir::Target::A64Windows)]

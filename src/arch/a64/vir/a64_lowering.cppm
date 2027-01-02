@@ -317,6 +317,8 @@ bool a64_vir_insn_is_big_memory(const vir::Function *f,
 /* scalable: for a function of the SVE procedure call standard */
 void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs,
                                 bool scalable);
+void a64_vir_float_bits_materialize(CodegenContext *e, uint64_t bits,
+                                    bool is_double, int vd, int t);
 int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
                                            int t);
 int a64_vir_operand_float_register(A64VirContext *a64_vir_context,

@@ -1056,6 +1056,13 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("carry-chains", 12),
      .option = &cc::Optimizations::carry_flags}, /* vir/pass/carry-chains.cpp */
+    /* ... and the small ones, where each read of them is an instruction (arm64): behind the passes that
+       look for a constant as an operand */
+    {.name = "hoist-small-constants",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
+     .vir = vir::pass_find("hoist-small-constants", 21),
+     .option = &cc::Optimizations::hoist_loop_constants},
     /* behind the simplifier, which would read the constant itself again, and the passes that look
        for one as an operand */
     {.name = "shared-constants",
