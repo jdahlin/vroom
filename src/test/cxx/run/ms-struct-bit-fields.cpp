@@ -1,3 +1,4 @@
+//% skip when=os:windows why=its layout of bit-fields is ms_struct already
 // [ext:gnu_attributes] ms_struct: bit-fields share a unit only with ones whose
 // type has the same size; gcc_struct and #pragma ms_struct.  Sizes are clang's.
 #include <string.h>
