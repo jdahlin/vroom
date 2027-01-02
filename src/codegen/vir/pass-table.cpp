@@ -1053,7 +1053,8 @@ static const VirbuildPass virbuild_passes[] = {
     /* sums of more than one word: behind every pass that could part a carry from its sum */
     {.name = "carry-chains",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("carry-chains", 12),
      .option = &cc::Optimizations::carry_flags}, /* vir/pass/carry-chains.cpp */
     /* ... and the small ones, where each read of them is an instruction (arm64): behind the passes that

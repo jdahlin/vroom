@@ -1,5 +1,5 @@
 /*
- * carry-chains (from -O1; x86-64): numbers of more than one word are added with the carry that the
+ * carry-chains (from -O1; x86-64 and arm64): numbers of more than one word are added with the carry that the
  * word before left in the flags.
  *
  *     s = add x, y                          t = addc x, y, c
@@ -13,7 +13,7 @@
  * two subtractions and their borrows (subb).
  *
  * The last word asks for no carry: `add (add x, y), c` and `add x, c` are an addc when c is a carry
- * made right in front, whose flags are still there (adc x, y; adc $0, x).
+ * made right in front, whose flags are still there (adc x, y; adc $0, x; on arm64 adc x, xzr).
  *
  * What is left of the compares that carry-placement put behind their additions becomes `carry s` too:
  * it reads the flags as the compare does, but not x, whose register the sum can then take.

@@ -89,6 +89,9 @@ bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
         in->type == vir::Type::I32 || a64_vir_value_is_constant(f, j) ||
         (a64_vir_value_is_constant(f, in->a) && in->op != vir::Op::Ptradd))
         return false;
+    /* (its flags are asked for, which smaddl does not set) */
+    if (c + 1 < end && m->op == vir::Op::Carry)
+        return false;
     mem = in->op == vir::Op::Ptradd && c + 1 < end && m->a == c &&
           a64_vir_value_is_folded(context, c) &&
           (m->op == vir::Op::Load || (m->op == vir::Op::Store && m->b != c)) &&

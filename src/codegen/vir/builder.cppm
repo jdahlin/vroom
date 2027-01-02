@@ -714,8 +714,9 @@ enum {
                   something: rows that clean up for one simplifier */
     VirbuildPassFlagTargetWasmSimd =
         32768, /* as TargetX64, for WebAssembly with simd128; with both, for either */
+    VirbuildPassFlagTargetArm64 = 65536, /* as TargetX64, for arm64; with others, for each */
     VirbuildPassFlagsTarget = VirbuildPassFlagTargetX64 |
-        VirbuildPassFlagTargetWasmSimd,
+        VirbuildPassFlagTargetWasmSimd | VirbuildPassFlagTargetArm64,
 };
 
 struct VirbuildPass {
@@ -723,7 +724,7 @@ struct VirbuildPass {
     bool (*run)(
         CodegenContext *
             e); /* returns whether it changed anything; a failure is virbuild_fail */
-    uint16_t flags; /* PASS_* */
+    uint32_t flags; /* PASS_* */
     const vir::PassInfo
         *vir; /* a VIR pass's row: its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */

@@ -603,8 +603,18 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         else if (a64_vir_value_is_integer_constant(f, in->a))
             x->mem |= 1; /* (compared the other way round) */
         return;
+    case vir::Op::Addc:
+    case vir::Op::Subb: /* (+ 0: the zero register) */
+        if (a64_vir_value_is_integer_constant(f, in->b) &&
+            !a64_vir_constant_integer(&f->insns[in->b]))
+            x->mem |= 2;
+        return;
     case vir::Op::Add:
     case vir::Op::Sub:
+        /* (x + k may be emitted as x - -k, whose carry is another) */
+        if (v + 1 < f->insn_count && f->insns[v + 1].op == vir::Op::Carry)
+            return;
+        [[fallthrough]];
     case vir::Op::Ptradd:
     case vir::Op::Shl:
     case vir::Op::Lshr:
@@ -659,6 +669,8 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Store), 1},
          {std::to_underlying(vir::Op::Add), 1},
          {std::to_underlying(vir::Op::Sub), 1},
+         {std::to_underlying(vir::Op::Addc), 1},
+         {std::to_underlying(vir::Op::Subb), 1},
          {std::to_underlying(vir::Op::And), 1},
          {std::to_underlying(vir::Op::Or), 1},
          {std::to_underlying(vir::Op::Xor), 1},

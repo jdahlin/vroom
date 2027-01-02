@@ -31,6 +31,9 @@ static bool a64_vir_carry_follows(A64VirContext *context, uint32_t b,
     const vir::Insn *in = &f->insns[i], *k = nullptr;
     vir::Carry kind{};
 
+    if (i + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
+        f->insns[i + 1].op == vir::Op::Carry)
+        return true;
     if (!context->context->unit->options->optimize.carry_flags ||
         i + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
         context->operand_registers[1] == vir::VirRegisterNone ||
@@ -50,6 +53,119 @@ static bool a64_vir_carry_follows(A64VirContext *context, uint32_t b,
         context->carry_condition = A64ConditionLo;
     context->carry_value = i + 1;
     return true;
+}
+
+/* the borrow of a difference (v is its carry): then the C flag is clear */
+static bool a64_vir_carry_is_borrow(const vir::Function *f, uint32_t v)
+{
+    const vir::Op op = f->insns[f->insns[v].a].op;
+
+    return op == vir::Op::Sub || op == vir::Op::Subb;
+}
+
+/* the addc or subb i reads the carry it takes from the flags: nothing behind that carry, in the
+   same block, writes them.  (The allocator's edits never do.) */
+static bool a64_vir_carry_reaches(const vir::Function *f, uint32_t b,
+                                  uint32_t i)
+{
+    const uint32_t carry = f->insns[i].c;
+
+    if (carry < f->blocks[b].first || carry >= i ||
+        f->insns[carry].op != vir::Op::Carry ||
+        a64_vir_carry_is_borrow(f, carry) != (f->insns[i].op == vir::Op::Subb))
+        return false;
+    for (uint32_t v = carry + 1; v < i; v++) {
+        switch (f->insns[v].op) {
+        case vir::Op::Add:
+        case vir::Op::Sub:
+            /* (adds where its carry is asked for, in either form) */
+            if (f->insns[v + 1].op == vir::Op::Carry ||
+                f->insns[v + 1].op == vir::Op::Icmp)
+                return false;
+            break;
+        case vir::Op::Load:
+        case vir::Op::Store:
+        case vir::Op::Ptradd:
+        case vir::Op::Ext:
+        case vir::Op::Trunc:
+        case vir::Op::Mul:
+        case vir::Op::Umulhi:
+            break;
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
+/* addc and subb: adc and sbc, adcs and sbcs where their own carry is asked for.  A carry that the
+   flags do not hold is put there first: cmp c, #1, and for a borrow cmp xzr, c */
+static void a64_vir_add_with_carry_lower(A64VirContext *context, uint32_t b,
+                                         uint32_t i, int is_64_bit, int rd)
+{
+    const vir::Function *f = context->function;
+    const vir::Insn &in = f->insns[i];
+    CodegenContext *e = context->context;
+    const bool is_borrow = in.op == vir::Op::Subb;
+
+    if (!a64_vir_carry_reaches(f, b, i)) {
+        const int bit = a64_vir_operand_general_register(context, 2, RX16);
+        if (is_borrow)
+            a64_record_emit_three_registers(e, A64OpSubs, 0, Zr, Zr, bit);
+        else
+            a64_record_emit_immediate(e, A64OpSubsi, 0, Zr, bit, 1);
+    }
+    const int x = a64_vir_operand_general_register(context, 0, RX16);
+    int y = Zr;
+    if (!a64_vir_value_is_integer_constant(f, in.b) ||
+        a64_vir_constant_integer(&f->insns[in.b]))
+        y = a64_vir_operand_general_register(context, 1, RX17);
+    int operation = A64OpAdc;
+    if (a64_vir_carry_follows(context, b, i)) {
+        operation = A64OpAdcs;
+        if (is_borrow)
+            operation = A64OpSbcs;
+    } else if (is_borrow) {
+        operation = A64OpSbc;
+    }
+    a64_record_emit_three_registers(e, operation, is_64_bit, rd, x, y);
+}
+
+/* the carry i, which the flags of the instruction in front of it hold: nothing where its one
+   reader takes it from there, else cset */
+static void a64_vir_carry_lower(A64VirContext *context, uint32_t b, uint32_t i,
+                                int rd)
+{
+    const vir::Function *f = context->function;
+    const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+    int condition = A64ConditionHs;
+
+    if (a64_vir_carry_is_borrow(f, i))
+        condition = A64ConditionLo;
+    if (context->uses[i] == 1 &&
+        context->allocation->slot[i] == vir::BLOCK_NONE) {
+        const vir::Insn &next = f->insns[i + 1];
+        if ((next.op == vir::Op::Brif || next.op == vir::Op::Select) &&
+            next.a == i) {
+            context->flag_condition = condition;
+            context->flag_value = i;
+            context->zero_test_register = -1;
+            context->test_bit = -1;
+            virbuild_value_unwritten(&context->drv, i);
+            return;
+        }
+        for (uint32_t v = i + 1; v < end; v++) {
+            if ((f->insns[v].op != vir::Op::Addc &&
+                 f->insns[v].op != vir::Op::Subb) ||
+                f->insns[v].c != i)
+                continue;
+            if (!a64_vir_carry_reaches(f, b, v))
+                break;
+            virbuild_value_unwritten(&context->drv, i);
+            return;
+        }
+    }
+    a64_record_emit_condition_set(context->context, rd, condition);
 }
 
 /* the flags for the icmp i and the condition under which it holds: those of the add or sub in
@@ -283,6 +399,13 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         }
         return;
     }
+    case vir::Op::Addc:
+    case vir::Op::Subb:
+        a64_vir_add_with_carry_lower(context, b, i, x, rd);
+        return;
+    case vir::Op::Carry:
+        a64_vir_carry_lower(context, b, i, rd);
+        return;
     case vir::Op::Psub:
         a64_record_emit_three_registers(
             e, A64OpSub, 1, rd,

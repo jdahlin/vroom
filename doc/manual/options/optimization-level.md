@@ -22,7 +22,7 @@ Optimization can make a hidden bug visible. When a program works at `-O0` and fa
 
 These lists show which [optimization passes](../passes.md) each level runs on x86-64. Every name links to a page with an example of what the pass does.
 
-Two things decide what a pass gets to work on, besides the level: the options that turn off single passes, such as [`-fno-vectorize`](vectorize.md), and the processor. `address-clone`, `address-offsets`, `address-sink`, `carry-chains`, `common-values`, `falling-indexes`, `float-extremes`, `fused-chains`, `lane-division`, `lane-moves`, `load-sink`, `multiply-steps`, `rotate-form`, `row-offsets`, `scaled-indexes`, `slp`, `wide-products`, `wide-stores`, `widen-counters`, `x86-operators`, `x86-population`, and `x86-vector-elements` don't run on arm64 or WebAssembly. `hoist-small-constants` runs only on arm64.
+Two things decide what a pass gets to work on, besides the level: the options that turn off single passes, such as [`-fno-vectorize`](vectorize.md), and the processor. `address-clone`, `address-offsets`, `address-sink`, `common-values`, `falling-indexes`, `float-extremes`, `fused-chains`, `lane-division`, `lane-moves`, `load-sink`, `multiply-steps`, `rotate-form`, `row-offsets`, `scaled-indexes`, `slp`, `wide-products`, `wide-stores`, `widen-counters`, `x86-operators`, `x86-population`, and `x86-vector-elements` don't run on arm64 or WebAssembly. `hoist-small-constants` runs only on arm64, and `carry-chains` doesn't run on WebAssembly.
 
 ### `-O0`
 

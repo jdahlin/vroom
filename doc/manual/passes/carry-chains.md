@@ -1,6 +1,6 @@
 # `carry-chains`
 
-`carry-chains` adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. Subtraction uses `sbb`.
+`carry-chains` adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. Subtraction uses `sbb`, which arm64 calls `sbc`.
 
 ## Example
 
@@ -46,7 +46,7 @@ b0:
 
 ## When it runs
 
-It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.
+It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64 and arm64.
 
 To turn it off, use [`-fno-carry-flags`](../options/carry-flags.md).
 

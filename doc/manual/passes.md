@@ -379,7 +379,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `wide-products` | [`wide-products`](passes/wide-products.md) |  | yes | yes | yes | yes | x86-64 |
 | `shift-counts` | [`shift-counts`](passes/shift-counts.md) |  | yes | yes | yes | yes |  |
 | `sum-order` | [`sum-order`](passes/sum-order.md) |  | yes | yes | yes | yes |  |
-| `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64 |
+| `carry-chains` | [`carry-chains`](passes/carry-chains.md) |  | yes | yes | yes | yes | x86-64, arm64 |
 | `hoist-small-constants` | [`hoist-small-constants`](passes/hoist-small-constants.md) |  | yes | yes | yes | yes | arm64 |
 | `shared-constants` | [`shared-constants`](passes/shared-constants.md) |  | yes | yes | yes | yes |  |
 | `compact` | [`compact`](passes/compact.md) |  |  |  |  |  | only with `-fvir-passes=+compact` |
