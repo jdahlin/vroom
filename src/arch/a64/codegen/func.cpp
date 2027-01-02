@@ -808,7 +808,8 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         if (i->rn != A64RegisterFrame)
             continue;
         i->rm = i->ra = 0; /* slot tags */
-        if (i->opcode != A64OpLd && i->opcode != A64OpSt)
+        if (i->opcode != A64OpLd && i->opcode != A64OpSt &&
+            i->opcode != A64OpLdf && i->opcode != A64OpStf)
             i->condition = i->shift = 0;
         if (bp) {
             i->rn = A64_REGISTER_FRAME_BASE;
@@ -821,6 +822,8 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
             i->immediate = i->immediate - csave + (total - 16);
         }
     }
+    if (e->unit->options->opt)
+        a64_accesses_join(e);
     common::keep_max(align, a->aligned);
     common::keep_max(align, SymbolInfo::of(c, s, false).align);
     a64_test_branch_relax(e);

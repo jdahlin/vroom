@@ -77,7 +77,7 @@ enum {
     A64OpLdx,
     A64OpStx,
     A64OpLdp,
-    A64OpStp, /* x regs rd, ra; [rn + imm]; cond: 0 offset, 1 pre-index, 2 post-index */
+    A64OpStp, /* regs rd, ra (shift: an A64PairKind); [rn + imm]; cond: 0 offset, 1 pre-index, 2 post-index (x alone) */
     /* symbol references: ref (see refs below), off: addend */
     A64OpAdrp,  /* rd = page(ref + off) */
     A64OpAddlo, /* rd = rn + lo12(ref + off) */
@@ -111,7 +111,7 @@ enum {
 			 * a64_function_finish: the epilogue, then b ref or br x16); 4 a return: the epilogue and ret when
 			 * it is short, else b label (the shared epilogue at the end) */
     A64OpLdf,
-    A64OpStf, /* FP register rd (v0-v31; sz 2: s, 3: d) and [rn + imm] (VIR's lowering) */
+    A64OpStf, /* FP register rd (v0-v31; sz 2: s, 3: d, 4: q) and [rn + imm] (VIR's lowering) */
 };
 
 enum {
@@ -126,8 +126,10 @@ inline constexpr auto A64_CALL_ARGUMENT_REGISTERS = 0xa5;
 /* ... and of a preserve_none callee: it reads x20-x28 and x0-x7, and writes x19-x28 too.  A64_OP_TAIL.sz is 1 for a jump to
  * one */
 inline constexpr auto A64_CALL_PRESERVE_NONE = 0xa6;
-/* A64_OP_LD.ra of a volatile access not at A64_REGISTER_FRAME (VIR's lowering) */
-inline constexpr auto A64_LOAD_VOLATILE = 1;
+/* shift of a volatile A64_OP_LD, LDF, ST or STF (VIR's lowering): not merged with its neighbours */
+inline constexpr auto A64_ACCESS_VOLATILE = 1;
+/* A64_OP_LDP.shift and A64_OP_STP.shift: the registers */
+enum class A64PairKind : uint8_t { X, W, SignedW, S, D, Q };
 enum {
     A64ConditionEq,
     A64ConditionNe,

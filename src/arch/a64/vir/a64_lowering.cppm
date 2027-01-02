@@ -222,19 +222,15 @@ inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
     return f->insns[v].type != vir::Type::I32;
 } /* 64-bit */
 
-/* a load or store of a vector: 16 bytes through a base register, no folded address */
-inline bool a64_vir_access_is_vector(const vir::Function *f,
-                                            const vir::Insn *m)
+/* log2 of the bytes that the load or store m takes */
+inline int a64_vir_access_size_log2(const vir::Function *f, const vir::Insn *m)
 {
-    vir::Type selected{};
-    if (m->op == vir::Op::Load) {
-        selected = m->type;
-    } else if (m->op == vir::Op::Store) {
-        selected = f->insns[m->b].type;
-    } else {
-        selected = vir::Type::Void;
-    }
-    return vir::type_is_vector(selected);
+    vir::Type type = m->type;
+    if (m->op == vir::Op::Store)
+        type = f->insns[m->b].type;
+    if (vir::type_is_vector(type))
+        return 4;
+    return vir::insn_width_log2(m->flags);
 }
 
 inline int a64_vir_general_register(uint8_t r)

@@ -172,11 +172,11 @@ void a64_vir_register_copy(A64VirContext *context, uint8_t dst, uint8_t src)
 static void a64_vir_vector_slot_access(A64VirContext *context, bool load, int v,
                                        uint32_t s, int t)
 {
-    a64_record_emit_immediate(context->context, A64OpAddi, 1, t,
-                              A64RegisterFrame, context->spill_offsets[s]);
-    a64_record_emit_word(context->context, (load ? 0x3dc00000u : 0x3d800000u) |
-                                               static_cast<unsigned>(t) << 5 |
-                                               static_cast<unsigned>(v));
+    int opcode = A64OpStf;
+    if (load)
+        opcode = A64OpLdf;
+    a64_record_emit_memory(context->context, opcode, 4, 0, v, A64RegisterFrame,
+                           context->spill_offsets[s]);
 }
 
 /* register dst <- spill slot s, through general register t for a float */

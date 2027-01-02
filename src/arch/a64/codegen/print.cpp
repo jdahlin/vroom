@@ -4,6 +4,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <utility>
 #include <string.h>
 
 module codegen;
@@ -129,6 +130,7 @@ static void a64_print_memory(common::Buffer *b, const A64Record *i)
         scaled = 1;
     }
     common::vtext_char_append(b, '\t');
+    common::keep_min(sz, 3); /* (q's names are d's) */
     if (i->opcode == A64OpSt || i->opcode == A64OpStf)
         common::vtext_name_append(b, a64_store_names[!scaled][sz]);
     else
@@ -136,13 +138,9 @@ static void a64_print_memory(common::Buffer *b, const A64Record *i)
             b, a64_load_names[!scaled][sz][v ? 0 : i->condition]);
     common::vtext_char_append(b, '\t');
     if (v) {
-        char selected = 0;
-        if (sz == 3) {
-            selected = 'd';
-        } else {
-            selected = 's';
-        }
-        common::vtext_char_append(b, selected);
+        static constexpr std::array<char, 5> letters = {'b', 'h', 's', 'd',
+                                                        'q'};
+        common::vtext_char_append(b, letters[i->size]);
         common::vtext_unsigned_append(b, i->rd);
     } else {
         a64_register_name_append(b, i->rd, x);
@@ -154,6 +152,20 @@ static void a64_print_memory(common::Buffer *b, const A64Record *i)
         common::vtext_signed_append(b, off);
     }
     common::vtext_string_append(b, "]\n");
+}
+
+/* a register of an ldp or stp */
+static void a64_print_pair_register(common::Buffer *b, uint8_t kind, int r)
+{
+    static constexpr std::array<char, 6> letters = {0, 0, 0, 's', 'd', 'q'};
+
+    if (letters[kind]) {
+        common::vtext_char_append(b, letters[kind]);
+        common::vtext_unsigned_append(b, static_cast<unsigned>(r));
+    } else {
+        a64_register_name_append(b, r,
+                                 kind != std::to_underlying(A64PairKind::W));
+    }
 }
 
 /* A mnemonic padded with NULs to the 8 bytes vtext_name_append reads. */
@@ -523,14 +535,16 @@ void a64_record_print(cc::Unit *c, common::Buffer *b, const A64Record *i,
         const char *selected_5 = nullptr;
         if (i->opcode == A64OpLdp) {
             selected_5 = "\tldp\t";
+            if (i->shift == std::to_underlying(A64PairKind::SignedW))
+                selected_5 = "\tldpsw\t";
         } else {
             selected_5 = "\tstp\t";
         }
         common::vtext_string_append(b, selected_5);
     }
-        a64_register_name_append(b, i->rd, 1);
+        a64_print_pair_register(b, i->shift, i->rd);
         common::vtext_string_append(b, ", ");
-        a64_register_name_append(b, i->ra, 1);
+        a64_print_pair_register(b, i->shift, i->ra);
         common::vtext_string_append(b, ", [");
         a64_register_name_append(b, i->rn, 1);
         if (i->condition == 2) {

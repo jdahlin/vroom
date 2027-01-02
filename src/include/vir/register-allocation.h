@@ -73,7 +73,8 @@ inline constexpr int
     VirConstraintFlagRestMemory =
         4, /* operands past nopnd are constants or in their spill slots (call arguments) */
     VirConstraintFlagOverChoice =
-        8; /* the result is best made over the second or the third operand (x86's cmov) */
+        8, /* the result is best made over the second or the third operand (x86's cmov) */
+    VirConstraintFlagOverThird = 16; /* ... over the third (arm64's fmla) */
 struct RegisterConstraint {
     uint8_t
         operand_count; /* operands described in opnd[]; the rest are unconstrained (or VIR_CONSTRAINT_FLAG_REST_MEMORY) */

@@ -77,20 +77,6 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                 0x4ea01c00u, a64_vir_operand_float_register(context, 0),
                 a64_vir_operand_float_register(context, 0), vd); /* mov v.16b */
         return true;
-    case vir::Op::Load:
-        if (!vir::type_is_vector(in->type))
-            return false;
-        A64_VIR_VECTOR_WORD2(0x3dc00000u,
-                             a64_vir_operand_general_register(context, 0, RX16),
-                             vd); /* ldr q, [x] */
-        return true;
-    case vir::Op::Store:
-        if (!vir::type_is_vector(f->insns[in->b].type))
-            return false;
-        A64_VIR_VECTOR_WORD2(
-            0x3d800000u, a64_vir_operand_general_register(context, 0, RX16),
-            a64_vir_operand_float_register(context, 1)); /* str q, [x] */
-        return true;
     case vir::Op::Fadd:
     case vir::Op::Fsub:
     case vir::Op::Fmul:

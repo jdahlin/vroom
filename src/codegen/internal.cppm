@@ -1793,6 +1793,16 @@ void opt_function(CodegenContext *e);
 void a64_unreachable_remove(CodegenContext *e);
 enum { OpfAll = 1, OpfCall = 2, OpfFrame = 4 };
 uint64_t a64_registers_used(CodegenContext *e, unsigned *fl);
+/* the general registers that a record reads and writes, a bit each */
+struct RecordRegisters {
+    uint64_t read = 0, written = 0;
+};
+/* ... of record i added to registers; false for a label, a branch, a call and what may touch any */
+bool a64_record_registers(const A64Record &i, RecordRegisters *registers);
+/* the general registers an encoded instruction may name; false when it may do more than that */
+bool a64_word_registers(uint32_t w, uint64_t *m);
+/* loads and stores side by side as ldp and stp, once the frame is laid out */
+void a64_accesses_join(CodegenContext *e);
 bool a64_function_is_frameless(CodegenContext *e, uint32_t n);
 /* Pure control proofs: bounded shared walk, no committed target instructions. */
 bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value);

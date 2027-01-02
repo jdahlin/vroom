@@ -106,6 +106,10 @@ Most passes start here ("The passes" below).  Besides them:
   each function's machine records: liveness, copies, slots, extensions, dead
   records, folds, flags, unreachable code and fall-throughs, a frame only when
   needed, branch relaxation.
+- **arm64**: loads and stores side by side are one `ldp` or `stp` once the frame is laid out
+  (`arch/a64/codegen/pairs.cpp`), also with others between them that leave the registers and the
+  memory alone; volatile ones never.  A copy of 16 to 128 bytes goes through q registers, 32
+  bytes at a time, but with `-mgeneral-regs-only` and `-mstrict-align`.
 - **x86-64**: the frame pointer is omitted in leaves (`-fno-omit-frame-pointer`
   keeps it).
 - **x86-64**: a function that reads `__builtin_frame_address(0)` only to compare it, or to make a

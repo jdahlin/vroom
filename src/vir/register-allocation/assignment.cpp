@@ -37,11 +37,11 @@ static std::array<uint64_t, 2> alloc_pending_projections(vir::Allocator *a,
     return mask;
 }
 
-/* a register for v, an instruction that is made over its second or third operand: the one of these
-   that dies here, before all the one v is hinted to.  -1: neither, or it would have to leave the
+/* a register for v, an instruction that is made over its second or third operand (from the operand
+   `first` on): the one of these that dies here, before all the one v is hinted to.  -1: neither, or it would have to leave the
    register at a call */
 static int alloc_choice_reuse(vir::Allocator *a, uint32_t v, uint32_t c,
-                              uint32_t n)
+                              uint32_t first, uint32_t n)
 {
     const uint64_t free = ax.fr[c] & a->registers->alloc[c] &
                           ~a->parallel_avoid[c] &
@@ -50,7 +50,7 @@ static int alloc_choice_reuse(vir::Allocator *a, uint32_t v, uint32_t c,
         ax.hint[v] ? alloc_hint_register(a, ax.hint[v]) : uint32_t{128};
     int found = -1;
 
-    for (uint32_t j = 1; j < n; j++) {
+    for (uint32_t j = first; j < n; j++) {
         const uint32_t r = a->register_bytes[j];
         if (r == vir::VirRegisterNone || vir::register_class_of(r) != c ||
             !(free >> vir::register_number(r) & 1) ||
@@ -396,7 +396,9 @@ bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i, bool term)
             }
         } else {
             if (fx.flags & vir::VirConstraintFlagOverChoice)
-                r = alloc_choice_reuse(a, i, c, n);
+                r = alloc_choice_reuse(a, i, c, 1, n);
+            else if (fx.flags & vir::VirConstraintFlagOverThird)
+                r = alloc_choice_reuse(a, i, c, 2, n);
             if (r < 0)
                 r = vir::alloc_register_choose(a, i, c, 0);
             if (r < 0)

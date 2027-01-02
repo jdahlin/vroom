@@ -386,6 +386,12 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         unsigned n = 0, opc = i->opcode == A64OpSt || i->opcode == A64OpStf ? 0
                               : v ? 1
                                   : a64_load_opcodes[sz][i->condition];
+        auto size = static_cast<unsigned>(sz);
+        if (sz ==
+            4) { /* (q: the size's two bits are 0, the opcode's upper one set) */
+            size = 0;
+            opc |= 2;
+        }
         bool scaled =
             off >= 0 && (off & ((1 << sz) - 1)) == 0 && (off >> sz) < 4096;
 
@@ -399,15 +405,14 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             scaled = true;
         }
         if (scaled) {
-            w[n++] = a64_ldst_uoff(static_cast<unsigned>(sz), v, opc,
-                                   a64_encode_register_field(i->rd),
-                                   a64_encode_register_field(base),
-                                   static_cast<unsigned>(off >> sz));
+            w[n++] =
+                a64_ldst_uoff(size, v, opc, a64_encode_register_field(i->rd),
+                              a64_encode_register_field(base),
+                              static_cast<unsigned>(off >> sz));
         } else {
-            w[n++] = a64_ldst_imm9(static_cast<unsigned>(sz), v, opc, 0,
-                                   a64_encode_register_field(i->rd),
-                                   a64_encode_register_field(base),
-                                   static_cast<int>(off));
+            w[n++] = a64_ldst_imm9(
+                size, v, opc, 0, a64_encode_register_field(i->rd),
+                a64_encode_register_field(base), static_cast<int>(off));
         }
         return n;
     }
@@ -433,16 +438,29 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                a64_encode_register_field(i->rd);
         return 1;
     case A64OpLdp:
-    case A64OpStp:
+    case A64OpStp: {
+        struct Form {
+            unsigned opcode;
+            int is_float, size;
+        };
+        static constexpr std::array<Form, 6> forms = {
+            Form{.opcode = 2, .is_float = 0, .size = 8},
+            Form{.opcode = 0, .is_float = 0, .size = 4},
+            Form{.opcode = 1, .is_float = 0, .size = 4},
+            Form{.opcode = 0, .is_float = 1, .size = 4},
+            Form{.opcode = 1, .is_float = 1, .size = 8},
+            Form{.opcode = 2, .is_float = 1, .size = 16}};
+        const Form &form = forms[i->shift];
         w[0] = a64_ldstp(
-            2, 0,
+            form.opcode, form.is_float,
             i->condition == 0   ? 2
             : i->condition == 1 ? 3
                                 : 1,
             i->opcode == A64OpLdp, a64_encode_register_field(i->rd),
             a64_encode_register_field(i->ra), a64_encode_register_field(i->rn),
-            static_cast<int>(i->immediate / 8));
+            static_cast<int>(i->immediate / form.size));
         return 1;
+    }
     case A64OpAdrp:
         w[0] = 0x90000000u | a64_encode_register_field(i->rd);
         *f = VCC_LITERAL(CodegenCommitFixup, 0, 0, RAarch64AdrPrelPgHi21,

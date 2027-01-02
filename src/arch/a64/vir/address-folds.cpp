@@ -36,14 +36,12 @@ bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
         base == vir::VirRegisterNone || context->uses[i] != reads ||
         context->allocation->slot[i] != vir::BLOCK_NONE ||
         in->type == vir::Type::I32 || access >= end || nx->a != i ||
-        (nx->op != vir::Op::Load &&
-         !(nx->op == vir::Op::Store && nx->b != i)) ||
-        a64_vir_access_is_vector(f, nx))
+        (nx->op != vir::Op::Load && !(nx->op == vir::Op::Store && nx->b != i)))
         return false;
     k = a64_vir_constant_bits(&f->insns[in->b]);
     /* what the access encodes: 12 bits of its own size, or 9 signed bits of bytes (with any other the constant would
        take a register, and an instruction more than the add) */
-    const uint32_t scale = vir::insn_width_log2(nx->flags);
+    const auto scale = static_cast<uint32_t>(a64_vir_access_size_log2(f, nx));
     const bool is_scaled =
         k >= 0 && !(k & ((int64_t{1} << scale) - 1)) && k >> scale <= 4095;
     if (!is_scaled && (k < -256 || k > 255))
@@ -94,10 +92,9 @@ bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
         return false;
     mem = in->op == vir::Op::Ptradd && c + 1 < end && m->a == c &&
           a64_vir_value_is_folded(context, c) &&
-          (m->op == vir::Op::Load || (m->op == vir::Op::Store && m->b != c)) &&
-          !a64_vir_access_is_vector(f, m);
+          (m->op == vir::Op::Load || (m->op == vir::Op::Store && m->b != c));
     if (mem)
-        w = vir::insn_width_log2(m->flags);
+        w = static_cast<uint32_t>(a64_vir_access_size_log2(f, m));
     *x = VCC_LITERAL(A64VirChain, c, j, (uint8_t)(mem ? A64VirChainMem : 0), 3,
                      0, 0);
     if (j + 1 == c && j > lo && a64_vir_value_is_folded(context, j) &&

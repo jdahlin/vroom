@@ -149,8 +149,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   linker's module);
   `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
   included by `codegen/internal.cppm`), the calling conventions (`abi.cpp`:
-  AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
-  printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
+  AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), `ldp` and
+  `stp` (`pairs.cpp`), the printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
   in the `codegen` module (`codegen_SRC`).
 - `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.cppm`: folding,
   frame slots, labels, the call sequence; it calls a CPU only through

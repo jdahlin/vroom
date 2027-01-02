@@ -430,14 +430,17 @@ static constexpr auto A64_VIR_CALLER_SAVED_INTEGER =
 #define A64_VIR_CALLEE_SAVED_FLOAT_LOW                                         \
     0xff00ull /* v8-v15: a call keeps their low 64 bits */
 
+/* the bytes of a memcpy or memset, all ones where no constant says it */
+static uint64_t a64_vir_memory_size(const vir::Function *f, const vir::Insn *in)
+{
+    if (!a64_vir_value_is_constant(f, in->c))
+        return UINT64_MAX;
+    return static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
+}
+
 bool a64_vir_insn_is_big_memory(const vir::Function *f, const vir::Insn *in)
 {
-    uint64_t n = 0;
-    if (a64_vir_value_is_constant(f, in->c)) {
-        n = static_cast<uint64_t>(a64_vir_constant_bits(&f->insns[in->c]));
-    } else {
-        n = ~0ull;
-    }
+    const uint64_t n = a64_vir_memory_size(f, in);
 
     if (in->op == vir::Op::Memcpy) {
         return n > 128;
@@ -568,6 +571,9 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (in->op == vir::Op::Memset && a64_vir_value_is_zero(f, in->b))
             x->mem |= 2;
         x->mem |= 4;
+        /* (v31 and v30 hold 32 bytes: a64_vir_memory_block_lower) */
+        if (in->op == vir::Op::Memcpy && a64_vir_memory_size(f, in) >= 32)
+            x->clobbered[1] = 1ull << 30;
         return;
     case vir::Op::Load:
     case vir::Op::VaStart:
@@ -633,6 +639,12 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (vir::register_class(f->insns[in->a].type) ==
             vir::register_class(in->type))
             x->flags |= vir::VirConstraintFlagTied;
+        else if (a64_vir_value_is_integer_constant(f, in->a)) /* (fmov) */
+            x->mem |= 1;
+        return;
+    case vir::Op::Fma: /* (fmla adds to a register) */
+        if (vir::type_is_vector(in->type))
+            x->flags |= vir::VirConstraintFlagOverThird;
         return;
     case vir::Op::I2p:
     case vir::Op::P2i:
@@ -685,6 +697,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Trunc), 1},
          {std::to_underlying(vir::Op::Ext), 1},
          {std::to_underlying(vir::Op::Bitcast), 1},
+         {std::to_underlying(vir::Op::Fma), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
          {std::to_underlying(vir::Op::Setjmp), 1},

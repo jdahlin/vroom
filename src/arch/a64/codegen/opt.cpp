@@ -1341,7 +1341,7 @@ static void dead(CodegenContext *e)
  * the general one's: more is kept, never less).  False when the word may do more than that: a
  * branch, a call, an exception, or a field 31 that can mean sp.
  */
-static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
+bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
 {
     unsigned d = w & 31, n = w >> 5 & 31, a = w >> 10 & 31, x = w >> 16 & 31;
     bool fp = (w >> 25 & 7) ==
@@ -1376,10 +1376,28 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
             *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0);
         return true;
     }
+    /* ldr and str of one float or vector register: the base, and the index where there is one */
+    if ((w & 0x3c000000u) == 0x3c000000u && n != 31) {
+        *m = RB(n);
+        if ((w & 0x01200c00u) == 0x00200800u && x < 31)
+            *m |= RB(x);
+        return true;
+    }
     if (d == 31 || n == 31)
         return false;
     *m = (d < 31 ? RB(d) : 0) | (n < 31 ? RB(n) : 0) | (a < 31 ? RB(a) : 0) |
          (x < 31 ? RB(x) : 0);
+    return true;
+}
+
+bool a64_record_registers(const A64Record &i, RecordRegisters *registers)
+{
+    const unsigned ro = roles(&i);
+
+    if ((ro & OP_SLOW) || brkind(&i) != BrNone || i.opcode == A64OpLabel)
+        return false;
+    registers->read |= reads(&i, ro);
+    registers->written |= writes(&i, ro);
     return true;
 }
 
@@ -2179,7 +2197,7 @@ static bool fbytes(CodegenContext *e, uint32_t j, int r, int s, int sz,
 
     ch[(*nch)++] = static_cast<uint32_t>(d);
     if (di->opcode == A64OpLd) {
-        if (di->size || di->rn >= 31 || di->ra == A64_LOAD_VOLATILE ||
+        if (di->size || di->rn >= 31 || di->shift == A64_ACCESS_VOLATILE ||
             *nb >= FB_MAX || (s & 7))
             return false;
         b[(*nb)++] = VCC_LITERAL(Fbyte, (uint32_t)d, di->rn, di->immediate, s,
