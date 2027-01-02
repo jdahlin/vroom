@@ -105,7 +105,8 @@ template <class T> static T clamped(bool subtract, T a, T b)
     }
 #define ORDER(NAME, OP)                                                                            \
     {                                                                                              \
-        int all[N];                                                                                \
+        /* (a char may be unsigned, whose lanes are 255 then) */                                   \
+        decltype(NAME<X>::template two<X>(a, b)) all;                                              \
         for (int i = 0; i < N; i++)                                                                \
             all[i] = -(a[i] OP b[i]);                                                              \
         check(#NAME, N, size, NAME<X>::template two<X>(a, b), all, 0);                             \

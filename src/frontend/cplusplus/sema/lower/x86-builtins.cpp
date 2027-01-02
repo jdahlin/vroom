@@ -136,7 +136,9 @@ X86Builtins::generic(const char *name, Expression e, Optional<Value> into)
         name, {.bytes = lanes * bytes, .is_vector = vector.has_value()}, bytes,
         scalar && !codegen::gen::scalar_is_float(*scalar), call.count(),
         *lowering.building);
-    if (!known)
+    /* (an operation on wider vectors than the function has registers for is done in parts) */
+    if (!known ||
+        known->code.problem == ::codegen::X86StencilCode::Problem::Feature)
         return none_value;
     return made(e, *known, call);
 }

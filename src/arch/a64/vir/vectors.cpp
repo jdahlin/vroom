@@ -1,6 +1,7 @@
 /* arm64 lowering of VIR: vector instructions (NEON as encoded words). */
 module;
 
+#include <array>
 #include <stdint.h>
 #include <utility>
 

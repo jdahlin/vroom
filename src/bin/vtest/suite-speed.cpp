@@ -430,9 +430,9 @@ char *program_measure(const Program &program, const Compiler &with, int level,
     const char *input = "/dev/null";
     if (program.input)
         input = program.input;
-    command = text_format(
-        "cd '%s/run' && %s ../program %s < '%s' > ../out 2> ../err", work,
-        COUNT_COMMAND, program.arguments, input);
+    command =
+        text_format("cd '%s/run' && %s ../program %s < '%s' > ../out 2> ../err",
+                    work, COUNT_COMMAND, program.arguments, input);
     if (system(command))
         return text_format("exits with a failure status: %s/err", work);
     command = text_format("cd '%s' && cat out err > output && rm -r run", work);

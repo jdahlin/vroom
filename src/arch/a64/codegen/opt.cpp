@@ -2674,6 +2674,33 @@ static void flags(CodegenContext *e)
 #undef NOCMP
 #undef MIXED
 
+/* copy k, `mov a, b`, where the last write of both was `mov b, a` or the same copy: a has the value already (what
+   a call returned is kept in b, and passed on in a) */
+static bool copied_back(const CodegenContext *e, uint32_t k)
+{
+    constexpr uint32_t REACH = 16;
+    const A64Record *in = e->records;
+    const RecordRegisterMask a = RB(in[k].rd), b = RB(in[k].rn);
+
+    for (uint32_t j = k, seen = 0; j-- > 0 && seen < REACH; seen++) {
+        if (opt_scratch.blk[j] != opt_scratch.blk[k] ||
+            in[j].opcode == A64OpLabel || (opt_scratch.ro[j] & OpAll))
+            return false;
+        if (in[j].opcode == DELETED)
+            continue;
+        if (is_copy(&in[j]) &&
+            ((in[j].rd == in[k].rn && in[j].rn == in[k].rd) ||
+             (in[j].rd == in[k].rd && in[j].rn == in[k].rn))) {
+            for (uint32_t i = j; i < k; i++)
+                opt_scratch.la[i] |= a | b;
+            return true;
+        }
+        if (opt_scratch.ww[j] & (a | b))
+            return false;
+    }
+    return false;
+}
+
 /* copy propagation (forward, then backward) and dead copies */
 static void copies(CodegenContext *e)
 {
@@ -2703,6 +2730,8 @@ static void copies(CodegenContext *e)
             if (!(opt_scratch.la[k] & RB(in[k].rd)) && in[k].rd != 29 &&
                 in[k].rd != 30)
                 in[k].opcode = DELETED; /* dead */
+            else if (copied_back(e, k))
+                in[k].opcode = DELETED;
             else if (TEMPS & RB(in[k].rd))
                 record_copy_forward(&scan, k,
                                     opt_scratch.be[opt_scratch.blk[k]],
