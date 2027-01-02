@@ -3,8 +3,8 @@
  * (gen/atomic-code.cpp).  Its value is that of its type in a slot of the object's size, whose bytes are compared and
  * exchanged: by an instruction where the object is of 1, 2, 4 or 8 bytes and aligned to them, else by libatomic.
  *
- * A load and a store have the memory order that is asked for; every other operation is sequentially consistent, which
- * is stronger than any.
+ * A load, a store and a call of libatomic have the memory order that is asked for; every other operation is
+ * sequentially consistent, which is stronger than any.
  */
 #ifndef VCC_CODEGEN_ATOMIC_CODE_H
 #define VCC_CODEGEN_ATOMIC_CODE_H
@@ -23,6 +23,12 @@ namespace codegen::gen
 /* the unsigned integer of `size` bytes an instruction compares and exchanges */
 Scalar atomic_bits(uint32_t size);
 
+/* the memory order of a call: a constant, one of the __ATOMIC_ macros, or an int computed */
+struct AtomicOrder {
+    std::optional<int64_t> known;
+    Value value;
+};
+
 /* an atomic object: its bytes, and whether an instruction operates on them */
 struct AtomicAccess {
     Value address;
@@ -34,6 +40,8 @@ struct AtomicAccess {
        generic ones */
     bool sized = false;
     MemoryOrder order = MemoryOrder::SequentiallyConsistent;
+    /* the orders that libatomic is given, as they are written; none: sequentially consistent */
+    std::optional<AtomicOrder> asked, asked_on_failure;
 };
 /* `align`: what is known of the address */
 AtomicAccess atomic_access(Value address, uint64_t size, uint32_t align,
@@ -52,12 +60,6 @@ struct AtomicValue {
     WideKind wide = WideKind::None;
     uint64_t size = 4;
     uint32_t align = 4;
-};
-
-/* the memory order of a call: a constant, one of the __ATOMIC_ macros, or an int computed */
-struct AtomicOrder {
-    std::optional<int64_t> known;
-    Value value;
 };
 
 /* what a function's target and level say of its atomics */
@@ -131,7 +133,11 @@ class AtomicCode
                        std::optional<Value> out, std::optional<Scalar> result);
     Value call(Runtime function, common::VspanRange<const Value> given,
                std::optional<Scalar> result);
-    WideOperand consistent();
+    Value order_of(const std::optional<AtomicOrder> &asked);
+    WideOperand order_operand(const std::optional<AtomicOrder> &asked)
+    {
+        return {.value = order_of(asked), .scalar = Scalar::I32};
+    }
     Value size_of(const AtomicAccess &object);
     Value truncated(Value v, Scalar held);
     Value combined(AtomicOperation::Kind kind, Value old, Value operand,

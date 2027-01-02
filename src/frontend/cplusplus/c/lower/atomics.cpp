@@ -274,9 +274,10 @@ std::optional<Value> Lowering::atomic_builtin(BuiltinTree e)
     const auto operation = operation_of(id);
     const bool compares =
         id == BuiltinId::AtomicCmpxchgN || id == BuiltinId::AtomicCmpxchg;
-    if (!operation && !compares &&
-        !(id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicExchange) &&
-        id != BuiltinId::SyncValCas && id != BuiltinId::SyncBoolCas)
+    const bool is_sync =
+        id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas;
+    if (!operation && !compares && !is_sync &&
+        !(id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicExchange))
         return {};
     const TreeList arguments = e.arguments();
     const Value none = b->integer(vir::Type::I32, 0);
@@ -286,14 +287,21 @@ std::optional<Value> Lowering::atomic_builtin(BuiltinTree e)
     AtomicAccess object = atomic_object(p, t);
     object.sized = true;
     const AtomicValue type = atomic_type(t);
-    /* (whether it may fail without a reason, and the orders, of which only a load's and a store's make a difference) */
+    /* (whether it may fail without a reason, and the orders) */
     std::array<Value, 2> operands;
     const uint32_t count = arguments.size() - (compares ? 3 : 1);
     for (uint32_t i = 1; i < count; i++)
         operands[i - 1] = value(arguments[i]);
-    AtomicOrder order;
+    std::array<AtomicOrder, 3> orders;
     for (uint32_t i = count; i < arguments.size(); i++)
-        order = atomic_order(arguments[i]);
+        orders[i - count] = atomic_order(arguments[i]);
+    const AtomicOrder &order = orders[0];
+    if (compares) {
+        object.asked = orders[1];
+        object.asked_on_failure = orders[2];
+    } else if (!is_sync && !operation) {
+        object.asked = order;
+    }
     if (is_declined())
         return none;
     AtomicCode code = atomics();

@@ -1066,14 +1066,10 @@ void operands_invalid_report(Context *c, int op, uint32_t l, uint32_t r,
 const char *punctuator_spelling(int k);
 uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                         uint32_t loc, bool in_place = false);
-uint32_t atomic_wide_lock_free_runtime_build(Context *c, IdList *args,
+uint32_t atomic_lock_free_call_build(Context *c, IdList *args,
                                              uint32_t loc);
-bool atomic_wide_type_is_wide(Context *c, AstQualifiedType t);
-uint32_t atomic_wide_load_build(Context *c, uint32_t n);
-uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
-                                      int op, bool post, uint32_t loc);
-uint32_t atomic_wide_builtin_build(Context *c, BuiltinId id, AstQualifiedType t,
-                                   const IdList *input, uint32_t loc);
+uint32_t atomic_complex_update_build(Context *c, uint32_t lhs, uint32_t rhs,
+                                     int op, bool post, uint32_t loc);
 uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op,
                            uint32_t loc);
 uint32_t complex_unary(Context *c, int op, uint32_t n, uint32_t loc);
@@ -1650,10 +1646,6 @@ inline AstQualifiedType type_unatomic(Context *c, AstQualifiedType t)
 
 inline uint32_t conversion_apply(Context *c, uint32_t n, AstQualifiedType to)
 {
-    if ((node_at(c, n)->flags & AstNodeFlagLvalue) &&
-        (type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
-        atomic_wide_type_is_wide(c, node_at(c, n)->ty))
-        n = atomic_wide_load_build(c, n);
     to = ast_type_unqualified(to);
     if (ast_type_index(canon(c, node_at(c, n)->ty)) ==
             ast_type_index(canon(c, to)) &&

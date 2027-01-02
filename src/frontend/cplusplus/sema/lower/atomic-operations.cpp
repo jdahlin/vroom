@@ -251,6 +251,12 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
         return code.slot_of(access, atomic_type(operands[i].written.type()),
                             operands[i].value);
     };
+    /* (a compare and exchange's orders are its last arguments) */
+    auto ask = [&] {
+        const size_t count = operands.size();
+        access.asked = atomic_order(operands[count - 2]);
+        access.asked_on_failure = atomic_order(operands[count - 1]);
+    };
     switch (id) {
     /* [ext:clang_atomic]: an initialization, which is not atomic */
     case BuiltinId::AtomicInit:
@@ -279,19 +285,24 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
         code.store(access, slot_of(1), atomic_order(operands[2]));
         return none;
     case BuiltinId::AtomicExchange:
+        access.asked = atomic_order(operands[3]);
         code.exchange(access, operands[1].value, operands[2].value);
         return none;
     case BuiltinId::AtomicExchangeN:
     case BuiltinId::SyncSwap:
     case BuiltinId::SyncLockTestAndSet: {
+        if (id == BuiltinId::AtomicExchangeN)
+            access.asked = atomic_order(operands[2]);
         Value old = b.slot(access.size, access.align);
         code.exchange(access, slot_of(1), old);
         return code.value_in(type, old, access.align, made);
     }
     case BuiltinId::AtomicCompareExchange:
+        ask();
         return code.exchange_expected(access, type, operands[1].value,
                                       operands[2].value);
     case BuiltinId::AtomicCompareExchangeN:
+        ask();
         return code.exchange_expected(access, type, operands[1].value,
                                       slot_of(2));
     case BuiltinId::SyncValCompareAndSwap:

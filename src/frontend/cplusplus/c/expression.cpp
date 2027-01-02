@@ -363,10 +363,9 @@ uint32_t assignment_build(Context *c, int op, uint32_t l, uint32_t r,
         return node_error_new(c, loc); /* clang: the assignment is invalid */
     array_bounds_warn(c, l, false);
     r = conversion_decay(c, r);
-    if ((type_at(c, node_at(c, l)->ty)->flags & AstTypeFlagAtomic) &&
-        (atomic_wide_type_is_wide(c, node_at(c, l)->ty) ||
-         (op && type_is_complex(c, lt))))
-        return atomic_wide_assignment_build(c, l, r, op, false, loc);
+    if (op && type_is_complex(c, lt) &&
+        (type_at(c, node_at(c, l)->ty)->flags & AstTypeFlagAtomic))
+        return atomic_complex_update_build(c, l, r, op, false, loc);
     if (op && (type_is_complex(c, lt) ||
                type_is_complex(
                    c, node_at(c, r)->ty))) /* l = l op r (l evaluated twice) */
@@ -1651,15 +1650,6 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             node_require_lvalue(c, n, loc);
             if (type_is_complex(c, node_at(c, n)->ty)) {
                 n = complex_increment(c, n, op, loc);
-                continue;
-            }
-            if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
-                atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-                n = atomic_wide_assignment_build(
-                    c, n, 0,
-                    op == AstNodeKind::PostIncrement ? lex::LexTokenPlus
-                                                     : lex::LexTokenMinus,
-                    true, loc);
                 continue;
             }
             node_require_scalar(c, n, "increment");

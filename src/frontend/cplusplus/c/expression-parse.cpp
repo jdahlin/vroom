@@ -189,14 +189,6 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         node_require_lvalue(c, n, t->loc);
         if (type_is_complex(c, node_at(c, n)->ty))
             return complex_increment(c, n, op, loc);
-        if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
-            atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-            return atomic_wide_assignment_build(c, n, 0,
-                                                op == AstNodeKind::PreIncrement
-                                                    ? lex::LexTokenPlus
-                                                    : lex::LexTokenMinus,
-                                                false, loc);
-        }
         node_require_scalar(c, n, "increment");
         if (type_is_pointer(c, node_at(c, n)->ty) &&
             type_kind(c, type_at(c, node_at(c, n)->ty)->base) ==

@@ -18,7 +18,8 @@ namespace codegen::gen
 using Kind = AtomicOperation::Kind;
 
 /* the values of the __ATOMIC_ macros */
-static constexpr int64_t relaxed_order = 0, sequential_order = 5;
+static constexpr int64_t relaxed_order = 0, consume_order = 1,
+                         acquire_order = 2, sequential_order = 5;
 
 Scalar atomic_bits(uint32_t size)
 {
@@ -80,11 +81,17 @@ static WideOperand pointer_operand(Value at)
 
 /* ---------------- libatomic ---------------- */
 
-/* (every access of it is sequentially consistent) */
-WideOperand AtomicCode::consistent()
+/* the order that a call of it passes */
+Value AtomicCode::order_of(const std::optional<AtomicOrder> &asked)
 {
-    return {.value = b.integer(vir::Type::I32, sequential_order),
-            .scalar = Scalar::I32};
+    if (!asked)
+        return b.integer(vir::Type::I32, sequential_order);
+    /* (consume is acquire, as in every compiler) */
+    if (asked->known)
+        return b.integer(vir::Type::I32, *asked->known == consume_order
+                                             ? acquire_order
+                                             : *asked->known);
+    return asked->value;
 }
 
 /* a function of 16-byte objects; an operand of the object's bytes is at an address, a result of 16 bytes stored at
@@ -192,14 +199,14 @@ void AtomicCode::load(const AtomicAccess &object, Value to)
     }
     if (is_sixteen(object)) {
         const std::array given = {pointer_operand(object.address),
-                                  consistent()};
+                                  order_operand(object.asked)};
         (void)call_sixteen(Runtime::AtomicLoad16,
                            common::vspan(given.data(), given.size()), to,
                            std::nullopt);
         return;
     }
     const std::array given = {size_of(object), object.address, to,
-                              consistent().value};
+                              order_of(object.asked)};
     (void)call(Runtime::AtomicLoad, common::vspan(given.data(), given.size()),
                std::nullopt);
 }
@@ -212,14 +219,15 @@ void AtomicCode::store(const AtomicAccess &object, Value from)
     }
     if (is_sixteen(object)) {
         const std::array given = {pointer_operand(object.address),
-                                  sixteen_bytes(from), consistent()};
+                                  sixteen_bytes(from),
+                                  order_operand(object.asked)};
         (void)call_sixteen(Runtime::AtomicStore16,
                            common::vspan(given.data(), given.size()),
                            std::nullopt, std::nullopt);
         return;
     }
     const std::array given = {size_of(object), object.address, from,
-                              consistent().value};
+                              order_of(object.asked)};
     (void)call(Runtime::AtomicStore, common::vspan(given.data(), given.size()),
                std::nullopt);
 }
@@ -234,14 +242,15 @@ void AtomicCode::exchange(const AtomicAccess &object, Value from, Value to)
     }
     if (is_sixteen(object)) {
         const std::array given = {pointer_operand(object.address),
-                                  sixteen_bytes(from), consistent()};
+                                  sixteen_bytes(from),
+                                  order_operand(object.asked)};
         (void)call_sixteen(Runtime::AtomicExchange16,
                            common::vspan(given.data(), given.size()), to,
                            std::nullopt);
         return;
     }
     const std::array given = {size_of(object), object.address, from, to,
-                              consistent().value};
+                              order_of(object.asked)};
     (void)call(Runtime::AtomicExchange,
                common::vspan(given.data(), given.size()), std::nullopt);
 }
@@ -260,14 +269,18 @@ Value AtomicCode::compare_exchange(const AtomicAccess &object, Value expected,
     if (is_sixteen(object)) {
         const std::array given = {
             pointer_operand(object.address), pointer_operand(expected),
-            sixteen_bytes(desired), consistent(), consistent()};
+            sixteen_bytes(desired), order_operand(object.asked),
+            order_operand(object.asked_on_failure)};
         return call_sixteen(Runtime::AtomicCompareExchange16,
                             common::vspan(given.data(), given.size()),
                             std::nullopt, Scalar::Bool);
     }
-    const std::array given = {size_of(object),    object.address,
-                              expected,           desired,
-                              consistent().value, consistent().value};
+    const std::array given = {size_of(object),
+                              object.address,
+                              expected,
+                              desired,
+                              order_of(object.asked),
+                              order_of(object.asked_on_failure)};
     return call(Runtime::AtomicCompareExchange,
                 common::vspan(given.data(), given.size()), Scalar::Bool);
 }
@@ -322,6 +335,7 @@ AtomicCode::Paths AtomicCode::ordered(Compare is_weak, const AtomicOrder &order,
 
 void AtomicCode::load(AtomicAccess object, Value to, const AtomicOrder &order)
 {
+    object.asked = order;
     AtomicAccess relaxed = object;
     relaxed.order = MemoryOrder::Relaxed;
     if (order.known) {
@@ -345,6 +359,7 @@ void AtomicCode::load(AtomicAccess object, Value to, const AtomicOrder &order)
 void AtomicCode::store(AtomicAccess object, Value from,
                        const AtomicOrder &order)
 {
+    object.asked = order;
     if (order.known) {
         if (*order.known == relaxed_order)
             object.order = MemoryOrder::Relaxed;
@@ -560,7 +575,8 @@ bool AtomicCode::fetch_sixteen(Kind kind, const AtomicAccess &object,
     if (object.align < 16)
         return false;
     const std::array given = {pointer_operand(object.address),
-                              sixteen_bytes(operand), consistent()};
+                              sixteen_bytes(operand),
+                              order_operand(object.asked)};
     (void)call_sixteen(function, common::vspan(given.data(), given.size()), old,
                        std::nullopt);
     return true;
