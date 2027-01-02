@@ -25,9 +25,9 @@ Record store(int s)
 }
 uint32_t optimize(Record *in, uint32_t count)
 {
-    WalkState wk = { .frame_alignment=16 };
+    FunctionState wk = { .frame_alignment=16 };
     X64LoweringContext x = { .records=in, .record_count=count };
-    CodegenContext e = { .walk_state=&wk, .x64_context=&x };
+    CodegenContext e = { .function_state=&wk, .x64_context=&x };
     unsigned n = 0;
     for (unsigned k = 0; k < count; k++) {
         if (in[k].opcode == X64OpMov && x64_copy_forward_at(&e, k)) continue;

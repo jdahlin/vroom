@@ -136,8 +136,8 @@ int test_main()
     assert(has(f.used, Rsp) && !has(f.used, Rdi)); /* descriptor replaces Rdi */
 
     /* Aligned local slots use R12 even when the Record names Rbp. */
-    WalkState wk = { .frame_alignment = 32 };
-    CodegenContext e = { .walk_state = &wk };
+    FunctionState wk = { .frame_alignment = 32 };
+    CodegenContext e = { .function_state = &wk };
     i = instruction(X64OpLd, 8);
     i.registers[1] = Rbp; i.offset = -16;
     f = x64_record_effects(&e, &i);

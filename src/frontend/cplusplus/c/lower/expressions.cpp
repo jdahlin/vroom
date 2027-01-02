@@ -140,8 +140,9 @@ bool Lowering::is_only_its_value(Tree e) const
     case Kind::Builtin: {
         const auto call = as<BuiltinTree>(e);
         const TreeList arguments = call.arguments();
-        /* (those have their answer) */
+        /* (those have their answer, and evaluate no argument) */
         if (call.builtin() == BuiltinId::ConstantP ||
+            call.builtin() == BuiltinId::ClassifyType ||
             call.builtin() == BuiltinId::ObjectSize ||
             call.builtin() == BuiltinId::DynamicObjectSize)
             return true;
