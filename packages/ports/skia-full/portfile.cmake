@@ -68,6 +68,9 @@ vcpkg_add_to_path("${python_dir}")
 vcpkg_find_acquire_program(GN)
 file(CREATE_LINK "${GN}" "${SOURCE_PATH}/bin/gn" SYMBOLIC)
 
+# (targets.cc calls VectorBytes on arm64, and Skia's list leaves out the file that has it)
+vcpkg_replace_string("${SOURCE_PATH}/third_party/highway/BUILD.gn" "hwy/targets.cc\","
+    "hwy/targets.cc\",\n    \"../externals/highway/hwy/per_target.cc\",")
 # lua: DEPS does not name it
 string(JOIN " " options
     "cc=\"${vcc_bin}/vcc\" cxx=\"${vcc_bin}/v++\" ar=\"ar\""
