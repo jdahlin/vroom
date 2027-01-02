@@ -68,6 +68,9 @@ vcpkg_add_to_path("${python_dir}")
 vcpkg_find_acquire_program(GN)
 file(CREATE_LINK "${GN}" "${SOURCE_PATH}/bin/gn" SYMBOLIC)
 
+# (targets.cc calls VectorBytes on arm64, and Skia's list leaves out the file that has it)
+vcpkg_replace_string("${SOURCE_PATH}/third_party/highway/BUILD.gn" "hwy/targets.cc\","
+    "hwy/targets.cc\",\n    \"../externals/highway/hwy/per_target.cc\",")
 set(cxx_flags "\"-stdlib=vroom\"")
 if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
     # TODO: #2074 Highway chooses SVE at run time where the CPU has it, and vroom's <arm_sve.h> has few of the intrinsics
