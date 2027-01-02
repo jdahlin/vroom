@@ -951,7 +951,7 @@ void Lowering::function(Function f, Optional<Symbol> as,
     }
     if (member)
         this_value = incoming[object_group];
-    /* ([class.mfct.non.static]/2: it is called for an object.  Microsoft's may be entered with a base's) */
+    /* ([expr.prim.this]/1: it is called for an object.  Microsoft's may be entered with a base's) */
     if (member && !through && !context.microsoft_layout())
         b.parameter_is_readable(*this_value, of->nonvirtual_size());
     /* [abi:vcall.implementation]: a thunk that is a second copy of the body
