@@ -216,10 +216,9 @@ char *conditions_preprocessed(const Run &r, const char *source)
 {
     const char *text = conditional_text(source);
     std::array<char, 4096> path = {};
-    int fd = port::file_temporary("conditions", path.data(), path.size());
+    /* (one of the tests includes itself) */
+    int fd = port::file_temporary("conditions", path.data(), path.size(), true);
     (void)port::file_write_all(fd, text, strlen(text));
-    /* (macOS's /dev/fd/N shares this descriptor's offset, Linux's opens at 0) */
-    port::file_seek(fd, 0, SEEK_SET);
     common::vector<char *> args = run_options(r);
     char *directory = run_directory(r);
     for (const char *option : {"-E", "-P", "-iquote"})

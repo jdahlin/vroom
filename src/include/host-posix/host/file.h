@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -425,9 +426,11 @@ inline void dir_scan_close(DirScan *scan)
 /*
  * A scratch file nothing else sees: file_temporary(name, path, cap) opens one for reading and writing and fills
  * `path` with a name another open (a tool in this process) can use while the descriptor is open;
- * file_temporary_close(fd, path) closes and discards it.
+ * file_temporary_close(fd, path) closes and discards it.  `reopened`: it is opened by that name more than once at a
+ * time, each to read all of it (a file that includes itself).
  */
-inline int file_temporary(const char *name, char *path, size_t cap)
+inline int file_temporary(const char *name, char *path, size_t cap,
+                          [[maybe_unused]] bool reopened = false)
 {
 #ifdef __linux__
     int fd = memfd_create(name, 0);
@@ -436,7 +439,8 @@ inline int file_temporary(const char *name, char *path, size_t cap)
         snprintf(path, cap, "/proc/self/fd/%d", fd);
     return fd;
 #else
-    /* (no memfd_create here: a file in the temporary directory, unlinked at once; /dev/fd/N names it) */
+    /* (no memfd_create here: a file in the temporary directory, unlinked at once; /dev/fd/N names it, but each open of
+       that goes on where the last one read to: one to be opened again keeps its own name until the close) */
     const char *directory = getenv("TMPDIR");
     std::array<char, 4096> pattern = {};
 
@@ -445,16 +449,22 @@ inline int file_temporary(const char *name, char *path, size_t cap)
     snprintf(pattern.data(), pattern.size(), "%s/%s.XXXXXX", directory, name);
     int fd = mkstemp(pattern.data());
 
-    if (fd >= 0) {
+    if (fd >= 0 && reopened) {
+        snprintf(path, cap, "%s", pattern.data());
+    } else if (fd >= 0) {
         unlink(pattern.data());
         snprintf(path, cap, "/dev/fd/%d", fd);
     }
     return fd;
 #endif
 }
-inline void file_temporary_close(int fd, const char *)
+inline void file_temporary_close(int fd, [[maybe_unused]] const char *path)
 {
     close(fd);
+#ifndef __linux__
+    if (strncmp(path, "/dev/fd/", 8) != 0)
+        unlink(path);
+#endif
 }
 
 } // namespace port

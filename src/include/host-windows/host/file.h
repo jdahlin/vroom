@@ -489,7 +489,8 @@ inline void dir_scan_close(DirScan *scan)
 }
 
 /* A scratch file nothing else sees, as the POSIX host's: a file of the temporary directory, removed at the close. */
-inline int file_temporary(const char *name, char *path, size_t cap)
+inline int file_temporary(const char *name, char *path, size_t cap,
+                          bool = false)
 {
     static std::atomic<long> counter;
     char directory[MAX_PATH];
