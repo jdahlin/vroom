@@ -1703,8 +1703,9 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
         refuse(e, "lowering a floating-point elementwise builtin");
         return none_value;
     }
-    BuiltinCode code(b, lowering.back_end.target());
-    BuiltinOperand of{.value = x, .scalar = s};
+    using codegen::gen::BitOperation;
+    codegen::gen::BuiltinCode code(b, lowering.back_end.target());
+    codegen::gen::BuiltinOperand of{.value = x, .scalar = s};
     switch (e.vector_operator()) {
     case VectorOperator::Minimum:
     case VectorOperator::ReduceMinimum:
@@ -1743,17 +1744,17 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
     case VectorOperator::ReduceXor:
         return op(Binary::Xor, x, y);
     case VectorOperator::PopulationCount:
-        return code.bits(BuiltinId::Popcountg, of, s);
+        return code.bits(BitOperation::Popcount, of, s);
     case VectorOperator::BitReverse:
-        return code.bits(BuiltinId::Bitreverseg, of, s);
+        return code.bits(BitOperation::Bitreverse, of, s);
     case VectorOperator::LeadingZeros:
         if (count == 2)
-            return code.bits_or(BuiltinId::Clzg, of, y, s);
-        return code.bits(BuiltinId::Clzg, of, s);
+            return code.bits_or(BitOperation::ClzOrWidth, of, y, s);
+        return code.bits(BitOperation::ClzOrWidth, of, s);
     case VectorOperator::TrailingZeros:
         if (count == 2)
-            return code.bits_or(BuiltinId::Ctzg, of, y, s);
-        return code.bits(BuiltinId::Ctzg, of, s);
+            return code.bits_or(BitOperation::CtzOrWidth, of, y, s);
+        return code.bits(BitOperation::CtzOrWidth, of, s);
     case VectorOperator::FunnelLeft:
         return funnel(false, s, x, y, z);
     case VectorOperator::FunnelRight:

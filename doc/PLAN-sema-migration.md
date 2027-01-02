@@ -392,7 +392,7 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   - [x] Windows x64's passing of them (I4)
 - [x] B1 `_BitInt(N)` up to 128 bits and, on x86-64, up to 8388608: beyond
   128 bits a value is an object of 64-bit words (`context/big-integer.h`,
-  `lower/big-integers.cpp`); refused: the bit-counting elementwise builtins
+  `codegen/gen/big-integers.cpp`); refused: the bit-counting elementwise builtins
   over 64 bits, enumerators of such a type
 - [x] C1 `_Complex`, imaginary literals: of every integer and
   floating-point type, through analysis, constant evaluation, lowering,

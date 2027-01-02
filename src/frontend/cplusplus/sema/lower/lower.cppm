@@ -28,6 +28,7 @@ module;
 #include <variant>
 // (what :internal and the headers below both read: here, for a second text after the import is an error)
 #include "port/fd.h"
+#include "common/big-integer.h"
 #include "common/buffer.h"
 #include "common/literal.h"
 #include "frontend/wasm-builtins.h"
@@ -43,6 +44,8 @@ import :context;
 extern "C++" {
 #include "vir/all.h"
 #include "codegen/x86-stencil.h"
+#include "codegen/big-integers.h"
+#include "codegen/builtin-code.h"
 #include "codegen/wide-values.h"
 #include "codegen/emit.h"
 #include "codegen/lane-operations.h"
@@ -54,7 +57,6 @@ extern "C++" {
 #include "basic-type.h"
 #include "big-integers.h"
 #include "bit-field-units.h"
-#include "builtin-code.h"
 #include "complex.h"
 #include "debug-information.h"
 #include "inline-assembly.h"

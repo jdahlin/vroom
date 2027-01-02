@@ -89,13 +89,13 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
-# (it asks the code generator for the run-time library's names; virtest has gen/ without it)
-list(REMOVE_ITEM gen_SRC codegen/gen/wide-values.cpp)
+# (they ask the code generator for the run-time library's names; virtest has gen/ without them)
+list(REMOVE_ITEM gen_SRC codegen/gen/big-integers.cpp codegen/gen/wide-values.cpp)
 # C's lowering, above the code generator
 vcc_glob(c_lower_SRC frontend/cplusplus/c/lower/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
 set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
-  arch/x64/codegen/lane-shuffles.cpp codegen/gen/wide-values.cpp)
+  arch/x64/codegen/lane-shuffles.cpp codegen/gen/big-integers.cpp codegen/gen/wide-values.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema/*/*.cpp frontend/cplusplus/sema/*/*/*.cpp

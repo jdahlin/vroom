@@ -6,7 +6,6 @@
  */
 #pragma once
 
-#include "builtin-code.h"
 #include "lowering.h"
 
 namespace cplusplus::sema

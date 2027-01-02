@@ -21,7 +21,6 @@ struct AtomicOperation;
    operates on */
 codegen::gen::Scalar atomic_bits(uint32_t size);
 
-class BuiltinCode;
 /* the constant `value` of `scalar` */
 codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
                                    codegen::gen::FunctionBuilder &b);
