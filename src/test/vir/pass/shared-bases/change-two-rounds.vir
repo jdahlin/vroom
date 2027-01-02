@@ -1,0 +1,27 @@
+; FORMAT: diff
+-; PASSES: canon,shared-bases
+-; CHANGES: yes
+-; the second round of an unrolled loop: an offset in place of an addition to the index
+vir 1
+target arm64-linux
+-sig %s = (int, int) -> f64
++sig %s0 = (int, int) -> f64
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:ptr = ptradd v0, v1
+  v3:f64 = load.8 v2
+-  v4:i64 = add v1, 8
+-  v5:ptr = ptradd v0, v4
++  v4:ptr = ptradd v2, 8
+-  v6:f64 = load.8 v5
++  v5:f64 = load.8 v4
+-  v7:f64 = fsub v6, v3
++  v6:f64 = fsub v5, v3
+-  ret v7
++  ret v6
+}
++; pass shared-bases @f: changed, 12 instructions

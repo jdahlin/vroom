@@ -51,7 +51,6 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                           uint8_t res)
 {
     CodegenContext *e = context->context;
-    vir::Function *f = context->function;
     int vd = 0;
     if (res == vir::VirRegisterNone) {
         vd = 31;
@@ -61,8 +60,7 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
     /* two 64-bit lanes: the size bit of every lane-wise instruction used here */
     uint32_t d_value = 0;
     if (in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2 ||
-        (in->op == vir::Op::Vreduce &&
-         f->insns[in->a].type == vir::Type::I64x2)) {
+        (in->op == vir::Op::Vreduce && in->type == vir::Type::I64)) {
         d_value = 0x00400000u;
     } else {
         d_value = 0;
@@ -91,6 +89,25 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
                 d_value,
             a64_vir_operand_float_register(context, 1),
             a64_vir_operand_float_register(context, 0), vd);
+        return true;
+    }
+    case vir::Op::Fmin:
+    case vir::Op::Fmax: {
+        if (!vir::type_is_vector(in->type))
+            return false;
+        const bool is_smaller = in->op == vir::Op::Fmin;
+        const int a = a64_vir_operand_float_register(context, 0),
+                  b = a64_vir_operand_float_register(context, 1);
+        if (in->flags & vir::VirInsnFlagNumber) { /* fminnm, fmaxnm */
+            A64_VIR_VECTOR_WORD3(
+                (is_smaller ? 0x4ea0c400u : 0x4e20c400u) | d_value, b, a, vd);
+            return true;
+        }
+        /* fcmgt v31: a is the one; bsl */
+        A64_VIR_VECTOR_WORD3(0x6ea0e400u | d_value, is_smaller ? a : b,
+                             is_smaller ? b : a, 31);
+        A64_VIR_VECTOR_WORD3(0x6e601c00u, b, a, 31);
+        A64_VIR_VECTOR_WORD3(0x4ea01c00u, 31, 31, vd);
         return true;
     }
     case vir::Op::

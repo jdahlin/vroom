@@ -951,6 +951,11 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagFixedPoint,
      .vir = vir::pass_find("address-clone", 13),
      .option = &cc::Optimizations::address_clone},
+    /* the rounds of an unrolled loop, whose indexes the simplifier has made additions to one (arm64) */
+    {.name = "shared-bases",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("shared-bases", 12)},
     /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
        pointers of indices */
     /* what each way to a load has in a register already (vir/pass/joined-loads.cpp) */

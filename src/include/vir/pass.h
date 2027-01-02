@@ -388,6 +388,8 @@ bool hoist_loop_values_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_small_constants_run(vir::Function *f, vir::PassContext *ctx);
+/* accesses through one index share the sum of base and index, each with an offset of its own */
+bool shared_bases_run(vir::Function *f, vir::PassContext *ctx);
 bool increment_sink_run(vir::Function *f, vir::PassContext *ctx);
 /* a counter that only its loop's test reads counts down to zero */
 bool count_down_run(vir::Function *f, vir::PassContext *ctx);

@@ -468,6 +468,11 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
         if (fl & vir::VirInsnFlagContracted)
             vir::print_append(p, " contracted");
         break;
+    case vir::Op::Fmin:
+    case vir::Op::Fmax:
+        if (fl & vir::VirInsnFlagNumber)
+            vir::print_append(p, " number");
+        break;
     case vir::Op::Load:
     case vir::Op::Store:
     case vir::Op::Aload:

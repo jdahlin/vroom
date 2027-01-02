@@ -162,7 +162,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |
-| `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
+| `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place (arm64: `fminnm`, `fmaxnm`); `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there; from `-O1` a copy of up to 64 bytes out of a slot whose bytes are all known is up to eight stores |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
 | `fold-constants` | `-O0`, `-O1` only | the simplifier's rules on instructions with constant operands, and a select a constant decides |
@@ -250,6 +250,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
 | `carry-chains` | `-O1` | x86-64 and arm64: a sum or difference of more than one word is `adc` or `sbb` (`sbc`), with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
 | `hoist-small-constants` | `-O1` | arm64: the small numbers that are no immediate (a factor, what is stored, a mask that is no run of ones), made once in front of a loop (`-fno-hoist-loop-constants`: off) |
+| `shared-bases` | `-O1` | arm64: loads and stores near each other through one index (the rounds of an unrolled loop) share the sum of base and index, and each has an offset |
 | `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
 | `byte-order` | `-O1` | shifts, masks and ors that put a number together from another's bytes are that number, its `bswap`, or a product that repeats a byte |

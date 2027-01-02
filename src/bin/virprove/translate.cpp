@@ -1608,6 +1608,10 @@ Value *Translator::value_translate(const vir::Insn &in, uint32_t v)
             code = 4; /* ogt */
         Value &a = use(in.a);
         Value &b = use(in.b);
+        /* (which of two zeros is not told apart) */
+        if (in.flags & vir::VirInsnFlagNumber)
+            return &select(float_compare(6, a, a), b,
+                           select(float_compare(code, b, a), b, a));
         return &select(float_compare(code, a, b), a, b);
     }
     case vir::Op::Fma: {

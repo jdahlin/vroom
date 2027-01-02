@@ -74,11 +74,13 @@ v1:f64 = fsqrt 0x1.2p+3    ; gives 0x1.8p+1
 ## fmin and fmax
 
 ```text
-RESULT = fmin A, B
-RESULT = fmax A, B
+RESULT = fmin A, B [number]
+RESULT = fmax A, B [number]
 ```
 
 `fmin` is `A < B ? A : B`, and `fmax` is `A > B ? A : B`. If one is a NaN, or if they're 0.0 and -0.0, you get `B`. That's what the x86-64 instructions do, and it isn't the same as `std::fmin`. The [`float-extremes`](../../passes/float-extremes.md) pass makes them, on x86-64 and on WebAssembly with SIMD.
+
+With `number`, they're the C library's `fmin` and `fmax`: if one is a NaN, you get the other, and -0.0 is less than 0.0. That's what arm64's `fminnm` and `fmaxnm` do, and [`math-calls`](../../passes/math-calls.md) makes them there.
 
 ```rust
 v1:f64 = fmin 0x1p+0, 0x1p+1    ; gives 0x1p+0

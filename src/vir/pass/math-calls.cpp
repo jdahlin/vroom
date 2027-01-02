@@ -12,7 +12,8 @@
  *
  * A negative argument of sqrt sets errno (C11 7.12.7.5), so the call stays for it (and a NaN), on a cold path;
  * with -fno-math-errno there is only the instruction, and at -O0 only the call, as clang.  A NaN
- * argument of fmin and fmax gives the other one (C11 F.10.9.2).
+ * argument of fmin and fmax gives the other one (C11 F.10.9.2).  Where the target has an instruction for that
+ * (number_extremes), it is `fmin v0, v1 number`.
  *
  *     v1:i64 = call @labs(v0)      =>  v2:i64 = sub 0, v0;  v3:i32 = icmp.slt v0, 0
  *                                      v1:i64 = select v3, v2, v0
@@ -30,6 +31,7 @@
 #include "../vir-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -181,6 +183,14 @@ void Rewriter::rewrite(uint32_t call, Operation operation) const
         return;
     }
     uint32_t y = ed->resolve(ed->f->extra[in.c + 2]);
+    if (vir::target_traits(ed->f).number_extremes) {
+        vir::Op op = vir::Op::Fmin;
+        if (operation == Operation::Maximum)
+            op = vir::Op::Fmax;
+        ed->replace(call,
+                    insn(op, in.type, vir::VirInsnFlagNumber, x, y, 0, call));
+        return;
+    }
     /* (x is what is asked whether it is a NaN: not the one that a loop carries round, or each round
        waits for the answer about the one before.  Which zero is the smaller is left open) */
     if (ed->f->insns[x].op == vir::Op::Bparam &&

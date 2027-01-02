@@ -195,6 +195,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`integer-addresses`](passes/integer-addresses.md) | Turns an address that was computed as an integer back into a pointer plus an offset. |
 | [`row-offsets`](passes/row-offsets.md) | Moves the constant in an address behind the index, where x86-64 can make it part of the instruction. |
 | [`scaled-indexes`](passes/scaled-indexes.md) | Scales an index inside each address that uses it. |
+| [`shared-bases`](passes/shared-bases.md) | Adds a base and an index once for several loads and stores that are close together. |
 
 ### Calls
 
@@ -362,6 +363,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `falling-indexes` | [`falling-indexes`](passes/falling-indexes.md) |  | yes | yes | yes | yes | x86-64 |
 | `loop-carried-loads` | [`loop-carried-loads`](passes/loop-carried-loads.md) |  | yes | yes | yes | yes |  |
 | `address-clone-unrolled` | [`address-clone`](passes/address-clone.md) |  |  | yes | yes | yes | x86-64 |
+| `shared-bases` | [`shared-bases`](passes/shared-bases.md) |  | yes | yes | yes | yes | arm64 |
 | `joined-loads` | [`joined-loads`](passes/joined-loads.md) |  | yes | yes | yes | yes |  |
 | `trivial-joined` | [`trivial`](passes/trivial.md) |  | yes | yes | yes | yes | if needed |
 | `strided-indexes` | [`strided-indexes`](passes/strided-indexes.md) |  | yes | yes | yes | yes |  |

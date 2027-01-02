@@ -19,6 +19,8 @@ using RegisterCounts = std::array<uint32_t, 2>;
 struct TargetTraits {
     /* an access addresses base + index * (1, 2, 4 or 8) + a 32-bit offset */
     bool scaled_addresses = false;
+    /* an access addresses a register and an index, or a register and an offset: not all three */
+    bool offset_or_index = false;
     /* a 32-bit signed constant is an operand of every integer operation; else 12 bits, of some */
     bool wide_immediates = false;
     /* a value made in another block is read again from its register: keeping an integer costs less
@@ -38,6 +40,8 @@ struct TargetTraits {
     bool pointers_are_integers = true;
     /* the sign of a NaN goes through a conversion of floats */
     bool keeps_nan_signs = true;
+    /* C's fmin and fmax are instructions (arm64's fminnm and fmaxnm) */
+    bool number_extremes = false;
     uint32_t pointer_bytes = 8;
     /* a copy up to this size is its fields, when that lets the object go */
     int64_t split_copy_bytes = 32;
@@ -89,13 +93,16 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .ordered_lanes_pay = true,
                                             .slp = true};
 
+inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
+                                            .number_extremes = true};
+
 /* by vir::Target */
 inline constexpr std::array<TargetTraits, vir::target_count> all_target_traits =
     {{{},
       x64_traits,
-      {},
-      {},
-      {},
+      a64_traits,
+      a64_traits,
+      a64_traits,
       {.pointers_are_integers = false,
        .keeps_nan_signs = false,
        .pointer_bytes = 4,

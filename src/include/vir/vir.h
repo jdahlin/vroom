@@ -269,8 +269,9 @@ enum class Op : uint8_t {
         112, /* x86-64: a vector of 32 or 64 bytes: a its low half, b its high one */
     Vhalf =
         113, /* x86-64: the low (b 0) or high (b 1) half of the wider vector a */
-    Fmin = 114, /* x86-64: a < b ? a : b (b where equal or unordered) */
-    Fmax = 115, /* x86-64: a > b ? a : b (b where equal or unordered) */
+    /* x86-64: a < b ? a : b (b where equal or unordered); arm64: with VirInsnFlagNumber */
+    Fmin = 114,
+    Fmax = 115, /* ... a > b ? a : b */
     Umulwide =
         116, /* x86-64: the unsigned 128-bit product of a and b: proj 0 its low half, 1 its high */
     Vf2s = 117,   /* float lanes to signed i32 ones, toward zero */
@@ -429,7 +430,9 @@ inline constexpr int
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
     /* fma: of a product and a sum of the source, which may be computed apart again */
-    VirInsnFlagContracted = 4;
+    VirInsnFlagContracted = 4,
+    /* fmin fmax: C's fmin and fmax, where a NaN gives way to the number and -0.0 is less than 0.0 */
+    VirInsnFlagNumber = 1;
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
 /* a load's operand c (SPEC-vir 7.2): how many low bits of the value are 0, and
    how many low bits it is of, those above being 0 (0: not said) */

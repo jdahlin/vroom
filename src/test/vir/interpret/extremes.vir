@@ -1,0 +1,82 @@
+; the interpreter: fmin and fmax, and with `number` C's: a NaN gives way, and -0.0 is the smaller zero
+; RUN: @min 0x7ff8000000000000 0x3ff0000000000000 ; @min 0x3ff0000000000000 0x7ff8000000000000 ; @min 0x8000000000000000 0
+; RUN: @least 0x7ff8000000000000 0x3ff0000000000000 ; @least 0x3ff0000000000000 0x7ff8000000000000 ; @least 0x8000000000000000 0 ; @least 0 0x8000000000000000 ; @least 0x4000000000000000 0x3ff0000000000000
+; RUN: @most 0x7ff8000000000000 0x3ff0000000000000 ; @most 0x3ff0000000000000 0x7ff8000000000000 ; @most 0x8000000000000000 0 ; @most 0 0x8000000000000000 ; @most 0x4000000000000000 0x3ff0000000000000
+vir 1
+target arm64-linux
+sig %s = (f64, f64) -> f64
+func @min %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmin v0, v1
+  ret v2
+}
+func @least %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmin v0, v1 number
+  ret v2
+}
+func @most %s {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmax v0, v1 number
+  ret v2
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (f64, f64) -> f64
+
+func @min %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmin v0, v1
+  ret v2
+}
+
+func @least %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmin v0, v1 number
+  ret v2
+}
+
+func @most %s0 {
+b0:
+  v0:f64 = param 0.0
+  v1:f64 = param 1.0
+  v2:f64 = fmax v0, v1 number
+  ret v2
+}
+; run @min 0x7ff8000000000000 0x3ff0000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @min 0x3ff0000000000000 0x7ff8000000000000: ok
+;   ret f64:0x7ff8000000000000
+; run @min 0x8000000000000000 0: ok
+;   ret f64:0x0
+; run @least 0x7ff8000000000000 0x3ff0000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @least 0x3ff0000000000000 0x7ff8000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @least 0x8000000000000000 0: ok
+;   ret f64:0x8000000000000000
+; run @least 0 0x8000000000000000: ok
+;   ret f64:0x8000000000000000
+; run @least 0x4000000000000000 0x3ff0000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @most 0x7ff8000000000000 0x3ff0000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @most 0x3ff0000000000000 0x7ff8000000000000: ok
+;   ret f64:0x3ff0000000000000
+; run @most 0x8000000000000000 0: ok
+;   ret f64:0x0
+; run @most 0 0x8000000000000000: ok
+;   ret f64:0x0
+; run @most 0x4000000000000000 0x3ff0000000000000: ok
+;   ret f64:0x4000000000000000

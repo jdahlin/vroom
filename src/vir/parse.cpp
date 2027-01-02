@@ -1293,6 +1293,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
         {.n = "contracted", .bit = vir::VirInsnFlagContracted, .low = true},
+        {.n = "number", .bit = vir::VirInsnFlagNumber, .low = true},
     };
     int nalign = 0;
 

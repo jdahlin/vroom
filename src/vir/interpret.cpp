@@ -1171,6 +1171,16 @@ double fused(double a, double b, double c)
     return fma(a, b, c);
 }
 
+/* C's fmin or fmax of a and b: `better` when a is the one, `first` when it is among two zeros */
+template <class F> F number_extreme(F a, F b, bool better, bool first)
+{
+    if (isnan(b) || better)
+        return a;
+    if (a == b && first)
+        return a;
+    return b;
+}
+
 /* one float operation in the precision of t */
 template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
 {
@@ -1184,10 +1194,14 @@ template <class F> F float_op(vir::Op op, F a, F b, F c, uint32_t flags)
     case vir::Op::Fdiv:
         return a / b;
     case vir::Op::Fmin:
+        if (flags & vir::VirInsnFlagNumber)
+            return number_extreme(a, b, a < b, signbit(a));
         if (a < b)
             return a;
         return b;
     case vir::Op::Fmax:
+        if (flags & vir::VirInsnFlagNumber)
+            return number_extreme(a, b, a > b, !signbit(a));
         if (a > b)
             return a;
         return b;

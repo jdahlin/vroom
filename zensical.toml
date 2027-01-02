@@ -292,6 +292,7 @@ nav = [
         { "address-offsets" = "manual/passes/address-offsets.md" },
         { "address-sink" = "manual/passes/address-sink.md" },
         { "increment-sink" = "manual/passes/increment-sink.md" },
+        { "shared-bases" = "manual/passes/shared-bases.md" },
         { "integer-addresses" = "manual/passes/integer-addresses.md" },
         { "row-offsets" = "manual/passes/row-offsets.md" },
         { "scaled-indexes" = "manual/passes/scaled-indexes.md" },

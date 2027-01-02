@@ -714,6 +714,29 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 static_cast<unsigned>(vd));
         return;
     }
+    case vir::Op::Fmin:
+    case vir::Op::Fmax: {
+        const bool is_smaller = in->op == vir::Op::Fmin;
+        const auto x_register = static_cast<unsigned>(
+                       a64_vir_operand_float_register(context, 0)),
+                   y_register = static_cast<unsigned>(
+                       a64_vir_operand_float_register(context, 1));
+        const unsigned registers =
+            static_cast<unsigned>(d) << 22 | y_register << 16 | x_register << 5;
+
+        if (in->flags & vir::VirInsnFlagNumber) { /* fminnm, fmaxnm */
+            a64_record_emit_word(e, (is_smaller ? 0x1e207800u : 0x1e206800u) |
+                                        registers | static_cast<unsigned>(vd));
+            return;
+        }
+        /* fcmp x, y; fcsel x, y, mi (gt) */
+        const int condition = is_smaller ? A64ConditionMi : A64ConditionGt;
+        a64_record_emit_word(e, 0x1e202000u | registers);
+        a64_record_emit_word(e, 0x1e200c00u | registers |
+                                    static_cast<unsigned>(condition) << 12 |
+                                    static_cast<unsigned>(vd));
+        return;
+    }
     case vir::Op::
         Fma: /* fmadd, fmsub (the product negated), fnmsub (the addend), fnmadd (both) */
         a64_record_emit_word(
