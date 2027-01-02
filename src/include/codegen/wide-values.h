@@ -11,6 +11,7 @@
 /* (read before gen.h imports vir, which has it too) */
 #include "common/span.h"
 
+#include "codegen/builtin-code.h"
 #include "codegen/gen.h"
 
 namespace codegen::gen
@@ -89,6 +90,11 @@ class WideValues
     void store(Value at, Value low, Value high, bool is_volatile);
     Value half_bits(Value at, bool is_volatile);
     void store_half_bits(Value at, Value bits, bool is_volatile);
+    /* a bit-field of an integer of several words: its value in `words` of
+       them at `out`, and the object at `from` stored in it */
+    void load_bit_field(Value out, uint32_t words, Value at, BitSpan bits,
+                        bool is_volatile);
+    void store_bit_field(Value at, BitSpan bits, Value from, bool is_volatile);
 
     /* ---- calls ---- */
     /* `shape` has the result, which is the object of kind `result` at
@@ -122,6 +128,12 @@ class WideValues
     Value compare(Compare c, Value x, Value y, WideKind kind);
     /* the class of a number, the one bit of __builtin_isfpclass's mask */
     Value float_class(Value x, WideKind kind);
+    /* as BuiltinCode's of a float, each an int */
+    Value classification(NumberClass which, Value x, WideKind kind,
+                         uint32_t classes = 0);
+    Value classify(const std::array<Value, 5> &answers, Value x, WideKind kind);
+    Value less_or_greater(Value x, Value y, WideKind kind);
+    Value unordered(Value x, Value y, WideKind kind);
     void copy_sign(Value out, Value x, std::optional<Value> sign,
                    WideKind kind);
 

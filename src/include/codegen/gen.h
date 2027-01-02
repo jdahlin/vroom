@@ -93,14 +93,24 @@ enum class AliasTag : uint8_t {
    acquire load is a sequentially consistent one to them */
 enum class MemoryOrder : uint8_t { SequentiallyConsistent, Release, Relaxed };
 
+/* width bits from bit shift of the bytes at an address */
+struct BitSpan {
+    uint32_t shift = 0;
+    uint32_t width = 0;
+    bool is_signed = false;
+};
+
 struct Place {
     Value address;
     Scalar scalar = Scalar::I64;
     uint32_t align = 1;
     bool is_volatile = false;
     /* a bit-field: width bits from bit shift of the bytes at address,
-       which are unit bytes (at most 8); width 0: none */
-    uint8_t shift = 0, width = 0, unit = 0;
+       which are unit bytes (at most 8); width 0: none; unit 0: those bytes
+       that the bits are in, at any address (more than 64 bits:
+       WideValues::load_bit_field) */
+    uint8_t shift = 0, unit = 0;
+    uint16_t width = 0;
     AliasTag tag = AliasTag::Anything;
     MemoryOrder order =
         MemoryOrder::SequentiallyConsistent; /* atomic_load, atomic_store */
@@ -635,6 +645,10 @@ class FunctionBuilder
         return x86_64;
     }
     void store(const Place &p, Value v);
+    /* at most 64 bits as an integer of 64, and its low ones stored: in the
+       bytes that hold them, which may be nine at any address, and no others */
+    Value load_bits(Value at, BitSpan bits, bool is_volatile);
+    void store_bits(Value at, BitSpan bits, Value value, bool is_volatile);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
               uint64_t size);

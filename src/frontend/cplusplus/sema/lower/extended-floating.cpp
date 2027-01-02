@@ -159,19 +159,8 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
         else
             values.append(expression(argument, b));
     }
-    auto word = [&](uint32_t v) {
-        return b.integer(vir::Type::I32, static_cast<int64_t>(v));
-    };
-    auto op = [&](Binary o, Value left, Value right) {
-        return b.binary(o, left, right, false, false);
-    };
-    auto compared = [&](Compare c, Value x, Value y) {
-        return wide(b).compare(c, x, y, kind);
-    };
-    auto among = [&](Value of, uint32_t classes) {
-        return b.compare(Compare::Ne, op(Binary::And, of, word(classes)),
-                         word(0), false);
-    };
+    if (const auto which = number_class(id))
+        return wide(b).classification(*which, values[0], kind);
     switch (id) {
     case BuiltinId::Fabsl: {
         Value out = result();
@@ -184,77 +173,32 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
         return out;
     }
     case BuiltinId::IsGreater:
-        return compared(Compare::Gt, values[0], values[1]);
+        return wide(b).compare(Compare::Gt, values[0], values[1], kind);
     case BuiltinId::IsGreaterEqual:
-        return compared(Compare::Ge, values[0], values[1]);
+        return wide(b).compare(Compare::Ge, values[0], values[1], kind);
     case BuiltinId::IsLess:
-        return compared(Compare::Lt, values[0], values[1]);
+        return wide(b).compare(Compare::Lt, values[0], values[1], kind);
     case BuiltinId::IsLessEqual:
-        return compared(Compare::Le, values[0], values[1]);
-    case BuiltinId::IsLessGreater: {
-        Value less = compared(Compare::Lt, values[0], values[1]);
-        return op(Binary::Or, less,
-                  compared(Compare::Gt, values[0], values[1]));
-    }
-    case BuiltinId::IsUnordered: {
-        Value x_is_nan = compared(Compare::Ne, values[0], values[0]);
-        return op(Binary::Or, x_is_nan,
-                  compared(Compare::Ne, values[1], values[1]));
-    }
-    case BuiltinId::Signbit: {
-        if (is_half(kind))
-            return b.binary(Binary::Shr, wide(b).half_bits(values[0], false),
-                            word(15), false, false);
-        uint32_t at = 15;
-        if (kind == WideKind::Binary128)
-            at = 63;
-        Value bit = b.binary(Binary::Shr, wide(b).word(values[0], 1, false),
-                             b.integer(vir::Type::I64, at), false, false);
-        return b.convert(op(Binary::And, bit, b.integer(vir::Type::I64, 1)),
-                         Scalar::U64, Scalar::I32);
-    }
-    case BuiltinId::FpClassify: {
-        Value of = wide(b).float_class(values[5], kind);
-        /* (a NaN, an infinity, a normal number, a subnormal, a zero) */
-        static constexpr std::array<uint32_t, 5> classes = {0x3, 0x204, 0x108,
-                                                            0x90, 0x60};
-        Value made = word(0);
-        for (uint32_t i = 0; i < classes.size(); i++) {
-            Value mask = op(Binary::Sub, word(0), among(of, classes[i]));
-            made = op(Binary::Or, made, op(Binary::And, mask, values[i]));
-        }
-        return made;
-    }
+        return wide(b).compare(Compare::Le, values[0], values[1], kind);
+    case BuiltinId::IsLessGreater:
+        return wide(b).less_or_greater(values[0], values[1], kind);
+    case BuiltinId::IsUnordered:
+        return wide(b).unordered(values[0], values[1], kind);
+    case BuiltinId::FpClassify:
+        return wide(b).classify(
+            {values[0], values[1], values[2], values[3], values[4]}, values[5],
+            kind);
     default:
         break;
     }
-    Value of = wide(b).float_class(values[0], kind);
-    switch (id) {
-    case BuiltinId::IsNan:
-        return among(of, 0x3);
-    case BuiltinId::IsInf:
-        return among(of, 0x204);
-    case BuiltinId::IsFinite:
-        return among(of, 0x1f8);
-    case BuiltinId::IsNormal:
-        return among(of, 0x108);
-    case BuiltinId::IsSubnormal:
-        return among(of, 0x90);
-    case BuiltinId::IsZero:
-        return among(of, 0x60);
-    case BuiltinId::IsSignaling:
-        return among(of, 0x1);
-    case BuiltinId::IsInfSign:
-        return op(Binary::Sub, among(of, 0x200), among(of, 0x4));
-    default:
-        break;
-    }
+    /* IsFpClass */
     auto classes = constant(*std::next(e.arguments().begin()));
     if (!classes) {
         refuse(e.where(), "expr.call", "lowering a builtin of this type");
-        return word(0);
+        return b.integer(vir::Type::I32, 0);
     }
-    return among(of, static_cast<uint32_t>(*classes));
+    return wide(b).classification(codegen::gen::NumberClass::OneOf, values[0],
+                                  kind, static_cast<uint32_t>(*classes));
 }
 
 /* [impl.clang]: __builtin_powi, a call of compiler-rt's (libgcc's) of the

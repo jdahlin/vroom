@@ -4917,156 +4917,45 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     return access.address;
 }
 
-/* the scalar of the most bytes, at most `left`, that one access reads */
-static Scalar piece_of(uint32_t left)
-{
-    if (left >= 8)
-        return Scalar::U64;
-    if (left >= 4)
-        return Scalar::U32;
-    if (left >= 2)
-        return Scalar::U16;
-    return Scalar::U8;
-}
-
-/* bits as an integer of 64: the bytes that hold them, which may be nine at any
-   address and no others, joined */
-Value Lowering::bits_value(Value at, BitSpan bits, bool is_volatile,
-                           FunctionBuilder &b)
-{
-    using codegen::gen::Binary;
-    auto word = [&b](uint64_t value) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(value));
-    };
-    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
-    Value joined = word(0);
-    for (uint32_t from = 0; from < bytes;) {
-        Scalar scalar = piece_of(bytes - from);
-        Value piece = b.convert(b.load({.address = b.offset(at, from),
-                                        .scalar = scalar,
-                                        .align = 1,
-                                        .is_volatile = is_volatile}),
-                                scalar, Scalar::U64);
-        if (from == 0 && bits.shift)
-            piece =
-                b.binary(Binary::Shr, piece, word(bits.shift), false, false);
-        if (from)
-            piece = b.binary(Binary::Shl, piece, word(from * 8 - bits.shift),
-                             false, false);
-        joined = b.binary(Binary::Or, joined, piece, false, false);
-        from += scalar_bytes(scalar);
-    }
-    if (uint32_t above = 64 - bits.width) {
-        joined = b.binary(Binary::Shl, joined, word(above), false, false);
-        joined =
-            b.binary(Binary::Shr, joined, word(above), bits.is_signed, false);
-    }
-    return joined;
-}
-
 /* [ext:gnu_attributes]: a packed bit-field's value, and its assignment */
 Value Lowering::packed_bit_field_value(DataMember field, Value at,
                                        bool is_volatile, FunctionBuilder &b)
 {
     bool is_signed = context.is_signed(field.type().representation());
-    Value joined = bits_value(at,
-                              {.shift = field.bit_shift(),
-                               .width = field.bit_width(),
-                               .is_signed = is_signed},
-                              is_volatile, b);
+    Value joined = b.load_bits(at,
+                               {.shift = field.bit_shift(),
+                                .width = field.bit_width(),
+                                .is_signed = is_signed},
+                               is_volatile);
     return b.convert(joined, Scalar::I64, *scalar_of(field.type()));
 }
 
 void Lowering::store_packed_bit_field(DataMember field, Value at, Value value,
                                       bool is_volatile, FunctionBuilder &b)
 {
-    store_bits(at, {.shift = field.bit_shift(), .width = field.bit_width()},
-               b.convert(value, *scalar_of(field.type()), Scalar::U64),
-               is_volatile, b);
+    b.store_bits(at, {.shift = field.bit_shift(), .width = field.bit_width()},
+                 b.convert(value, *scalar_of(field.type()), Scalar::U64),
+                 is_volatile);
 }
 
-void Lowering::store_bits(Value at, BitSpan bits, Value value, bool is_volatile,
-                          FunctionBuilder &b)
-{
-    using codegen::gen::Binary;
-    auto word = [&b](uint64_t number) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(number));
-    };
-    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
-    uint64_t ones = ~uint64_t{0} >> (64 - bits.width);
-    Value given = b.binary(Binary::And, value, word(ones), false, false);
-    for (uint32_t from = 0; from < bytes;) {
-        Scalar scalar = piece_of(bytes - from);
-        uint64_t whole = ~uint64_t{0} >> (64 - scalar_bytes(scalar) * 8);
-        uint64_t held = ones;
-        Value piece = given;
-        if (from == 0) {
-            held <<= bits.shift;
-            if (bits.shift)
-                piece = b.binary(Binary::Shl, piece, word(bits.shift), false,
-                                 false);
-        } else {
-            uint32_t below = from * 8 - bits.shift;
-            held >>= below;
-            piece = b.binary(Binary::Shr, piece, word(below), false, false);
-        }
-        held &= whole;
-        const codegen::gen::Place access = {.address = b.offset(at, from),
-                                            .scalar = scalar,
-                                            .align = 1,
-                                            .is_volatile = is_volatile};
-        if (held != whole) {
-            Value old = b.convert(b.load(access), scalar, Scalar::U64);
-            old = b.binary(Binary::And, old, word(whole & ~held), false, false);
-            piece = b.binary(Binary::And, piece, word(held), false, false);
-            piece = b.binary(Binary::Or, piece, old, false, false);
-        }
-        b.store(access, b.convert(piece, Scalar::U64, scalar));
-        from += scalar_bytes(scalar);
-    }
-}
-
-/* [class.bit]: the bits of an integer of several words are read and written
-   a word at a time, each in the pieces of the bytes that hold it */
+/* [class.bit]: of an integer of several words */
 void Lowering::load_wide_bit_field(DataMember field, Value at, bool is_volatile,
                                    Value out, FunctionBuilder &b)
 {
-    using codegen::gen::Binary;
-    bool is_signed = context.is_signed(field.type().representation());
-    uint64_t words = context.layout(field.type())->size / 8;
-    Value above = b.integer(vir::Type::I64, 0);
-    for (uint32_t k = 0; k < words; k++) {
-        Value word = above;
-        if (uint32_t from = k * 64; from < field.bit_width()) {
-            uint32_t width = std::min(field.bit_width() - from, 64U);
-            uint32_t first = field.bit_shift() + from;
-            bool last = from + width == field.bit_width();
-            word = bits_value(b.offset(at, first / 8),
-                              {.shift = first % 8,
-                               .width = width,
-                               .is_signed = is_signed && last},
-                              is_volatile, b);
-            if (last && is_signed)
-                above = b.binary(Binary::Shr, word,
-                                 b.integer(vir::Type::I64, 63), true, false);
-        }
-        b.store({.address = b.offset(out, int64_t{k} * 8),
-                 .scalar = Scalar::U64,
-                 .align = 8},
-                word);
-    }
+    wide(b).load_bit_field(
+        out, static_cast<uint32_t>(context.layout(field.type())->size / 8), at,
+        {.shift = field.bit_shift(),
+         .width = field.bit_width(),
+         .is_signed = context.is_signed(field.type().representation())},
+        is_volatile);
 }
 
 void Lowering::store_wide_bit_field(DataMember field, Value at, Value from,
                                     bool is_volatile, FunctionBuilder &b)
 {
-    for (uint32_t k = 0; k * 64 < field.bit_width(); k++) {
-        uint32_t first = field.bit_shift() + k * 64;
-        store_bits(b.offset(at, first / 8),
-                   {.shift = first % 8,
-                    .width = std::min(field.bit_width() - k * 64, 64U)},
-                   wide(b).word(from, k, false), is_volatile, b);
-    }
+    wide(b).store_bit_field(
+        at, {.shift = field.bit_shift(), .width = field.bit_width()}, from,
+        is_volatile);
 }
 
 /* the unit of the class that `field` is accessed in */

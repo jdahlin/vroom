@@ -1,6 +1,7 @@
 /*
  * wide-values.cpp: the values VIR has no scalar of (include/codegen/wide-values.h), for every front end.
  */
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <stddef.h>
@@ -824,6 +825,133 @@ Value WideValues::compare(Compare c, Value x, Value y, WideKind kind)
     Value level = b.compare(Compare::Eq, xh, yh, false);
     Value below = b.compare(c, xl, yl, false);
     return apply(Binary::Or, above, apply(Binary::And, level, below));
+}
+
+/* ---- the classes of numbers ---- */
+
+Value WideValues::less_or_greater(Value x, Value y, WideKind kind)
+{
+    Value less = compare(Compare::Lt, x, y, kind);
+    return b.binary(Binary::Or, less, compare(Compare::Gt, x, y, kind), false,
+                    false);
+}
+
+Value WideValues::unordered(Value x, Value y, WideKind kind)
+{
+    Value x_is_nan = compare(Compare::Ne, x, x, kind);
+    return b.binary(Binary::Or, x_is_nan, compare(Compare::Ne, y, y, kind),
+                    false, false);
+}
+
+/* whether the class `of` (float_class) is one of `classes` */
+static Value is_among(FunctionBuilder &b, Value of, uint32_t classes)
+{
+    Value both = b.binary(Binary::And, of, b.integer(vir::Type::I32, classes),
+                          false, false);
+    return b.compare(Compare::Ne, both, b.integer(vir::Type::I32, 0), false);
+}
+
+/* (float_class's bits are __builtin_isfpclass's) */
+Value WideValues::classification(NumberClass which, Value x, WideKind kind,
+                                 uint32_t classes)
+{
+    if (which == NumberClass::Negative) {
+        if (is_half(kind))
+            return b.binary(Binary::Shr, half_bits(x, false),
+                            b.integer(vir::Type::I32, 15), false, false);
+        uint32_t at = 15;
+        if (kind == WideKind::Binary128)
+            at = 63;
+        Value bit = b.binary(Binary::Shr, word(x, 1, false),
+                             b.integer(vir::Type::I64, at), false, false);
+        return b.convert(b.binary(Binary::And, bit,
+                                  b.integer(vir::Type::I64, 1), false, false),
+                         Scalar::U64, Scalar::I32);
+    }
+    Value of = float_class(x, kind);
+    switch (which) {
+    case NumberClass::Nan:
+        return is_among(b, of, 0x3);
+    case NumberClass::Infinite:
+        return is_among(b, of, 0x204);
+    case NumberClass::Finite:
+        return is_among(b, of, 0x1f8);
+    case NumberClass::Normal:
+        return is_among(b, of, 0x108);
+    case NumberClass::Subnormal:
+        return is_among(b, of, 0x90);
+    case NumberClass::Zero:
+        return is_among(b, of, 0x60);
+    case NumberClass::Signaling:
+        return is_among(b, of, 0x1);
+    case NumberClass::InfiniteSign: {
+        Value positive = is_among(b, of, 0x200);
+        return b.binary(Binary::Sub, positive, is_among(b, of, 0x4), false,
+                        false);
+    }
+    default:
+        return is_among(b, of, classes);
+    }
+}
+
+Value WideValues::classify(const std::array<Value, 5> &answers, Value x,
+                           WideKind kind)
+{
+    Value of = float_class(x, kind);
+    /* (a NaN, an infinity, a normal number, a subnormal, a zero) */
+    static constexpr std::array<uint32_t, 5> classes = {0x3, 0x204, 0x108, 0x90,
+                                                        0x60};
+    const Value zero = b.integer(vir::Type::I32, 0);
+    Value made = zero;
+    for (uint32_t i = 0; i < classes.size(); i++) {
+        Value mask = b.binary(Binary::Sub, zero, is_among(b, of, classes[i]),
+                              false, false);
+        made = b.binary(Binary::Or, made,
+                        b.binary(Binary::And, mask, answers[i], false, false),
+                        false, false);
+    }
+    return made;
+}
+
+/* ---- bit-fields ---- */
+
+/* a word at a time */
+void WideValues::load_bit_field(Value out, uint32_t words, Value at,
+                                BitSpan bits, bool is_volatile)
+{
+    Value above = b.integer(vir::Type::I64, 0);
+    for (uint32_t k = 0; k < words; k++) {
+        Value made = above;
+        if (const uint32_t from = k * 64; from < bits.width) {
+            const uint32_t width = std::min(bits.width - from, 64U);
+            const uint32_t first = bits.shift + from;
+            const bool is_last = from + width == bits.width;
+            made = b.load_bits(b.offset(at, first / 8),
+                               {.shift = first % 8,
+                                .width = width,
+                                .is_signed = bits.is_signed && is_last},
+                               is_volatile);
+            if (is_last && bits.is_signed)
+                above = b.binary(Binary::Shr, made,
+                                 b.integer(vir::Type::I64, 63), true, false);
+        }
+        b.store({.address = b.offset(out, int64_t{k} * 8),
+                 .scalar = Scalar::U64,
+                 .align = 8},
+                made);
+    }
+}
+
+void WideValues::store_bit_field(Value at, BitSpan bits, Value from,
+                                 bool is_volatile)
+{
+    for (uint32_t k = 0; k * 64 < bits.width; k++) {
+        const uint32_t first = bits.shift + k * 64;
+        b.store_bits(
+            b.offset(at, first / 8),
+            {.shift = first % 8, .width = std::min(bits.width - k * 64, 64U)},
+            word(from, k, false), is_volatile);
+    }
 }
 
 } // namespace codegen::gen

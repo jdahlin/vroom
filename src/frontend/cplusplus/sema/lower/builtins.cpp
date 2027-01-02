@@ -601,7 +601,7 @@ static Optional<BitOperation> bit_operation(BuiltinId id)
     }
 }
 
-static Optional<NumberClass> number_class(BuiltinId id)
+Optional<NumberClass> number_class(BuiltinId id)
 {
     switch (id) {
     case BuiltinId::IsNan:

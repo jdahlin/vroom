@@ -75,6 +75,9 @@ inline bool trivially_default_constructible(Type type)
     return !c || c->has_trivial_default_constructor();
 }
 
+/* the question that an isnan-like builtin asks of a number (builtins.cpp) */
+Optional<codegen::gen::NumberClass> number_class(BuiltinId id);
+
 class Lowering
 {
   public:
@@ -858,17 +861,6 @@ class Lowering
     packed_bit_field_value(DataMember field, codegen::gen::Value at,
                            bool is_volatile, codegen::gen::FunctionBuilder &b);
     /* `width` bits, 64 at most, from bit `shift` below 8 of an address */
-    struct BitSpan {
-        uint32_t shift = 0;
-        uint32_t width = 0;
-        bool is_signed = false;
-    };
-    codegen::gen::Value bits_value(codegen::gen::Value at, BitSpan bits,
-                                   bool is_volatile,
-                                   codegen::gen::FunctionBuilder &b);
-    void store_bits(codegen::gen::Value at, BitSpan bits,
-                    codegen::gen::Value value, bool is_volatile,
-                    codegen::gen::FunctionBuilder &b);
     /* a bit-field of an integer of several words: its value in the object
        at `out`, and the object at `from` stored in it */
     bool wide_constant_read(Expression e, codegen::gen::Value at,

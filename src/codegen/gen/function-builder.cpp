@@ -932,8 +932,99 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
     return piece;
 }
 
+/* the scalar of the most bytes, at most `left`, that one access reads */
+static Scalar piece_of(uint32_t left)
+{
+    if (left >= 8)
+        return Scalar::U64;
+    if (left >= 4)
+        return Scalar::U32;
+    if (left >= 2)
+        return Scalar::U16;
+    return Scalar::U8;
+}
+
+/* bits as an integer of 64: the bytes that hold them, which may be nine at any
+   address and no others, joined */
+Value FunctionBuilder::load_bits(Value at, BitSpan bits, bool is_volatile)
+{
+    auto word = [this](uint64_t value) {
+        return integer(vir::Type::I64, static_cast<int64_t>(value));
+    };
+    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
+    Value joined = word(0);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        Value piece = convert(load({.address = offset(at, from),
+                                    .scalar = scalar,
+                                    .align = 1,
+                                    .is_volatile = is_volatile}),
+                              scalar, Scalar::U64);
+        if (from == 0 && bits.shift)
+            piece = binary(Binary::Shr, piece, word(bits.shift), false, false);
+        if (from)
+            piece = binary(Binary::Shl, piece, word(from * 8 - bits.shift),
+                           false, false);
+        joined = binary(Binary::Or, joined, piece, false, false);
+        from += scalar_size(scalar);
+    }
+    if (uint32_t above = 64 - bits.width) {
+        joined = binary(Binary::Shl, joined, word(above), false, false);
+        joined =
+            binary(Binary::Shr, joined, word(above), bits.is_signed, false);
+    }
+    return joined;
+}
+
+void FunctionBuilder::store_bits(Value at, BitSpan bits, Value value,
+                                 bool is_volatile)
+{
+    auto word = [this](uint64_t number) {
+        return integer(vir::Type::I64, static_cast<int64_t>(number));
+    };
+    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
+    uint64_t ones = ~uint64_t{0} >> (64 - bits.width);
+    Value given = binary(Binary::And, value, word(ones), false, false);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        uint64_t whole = ~uint64_t{0} >> (64 - scalar_size(scalar) * 8);
+        uint64_t held = ones;
+        Value piece = given;
+        if (from == 0) {
+            held <<= bits.shift;
+            if (bits.shift)
+                piece =
+                    binary(Binary::Shl, piece, word(bits.shift), false, false);
+        } else {
+            uint32_t below = from * 8 - bits.shift;
+            held >>= below;
+            piece = binary(Binary::Shr, piece, word(below), false, false);
+        }
+        held &= whole;
+        const Place access = {.address = offset(at, from),
+                              .scalar = scalar,
+                              .align = 1,
+                              .is_volatile = is_volatile};
+        if (held != whole) {
+            Value old = convert(load(access), scalar, Scalar::U64);
+            old = binary(Binary::And, old, word(whole & ~held), false, false);
+            piece = binary(Binary::And, piece, word(held), false, false);
+            piece = binary(Binary::Or, piece, old, false, false);
+        }
+        store(access, convert(piece, Scalar::U64, scalar));
+        from += scalar_size(scalar);
+    }
+}
+
 Value FunctionBuilder::load(const Place &p)
 {
+    if (p.width && !p.unit)
+        return convert(load_bits(p.address,
+                                 {.shift = p.shift,
+                                  .width = p.width,
+                                  .is_signed = scalar_is_signed(p.scalar)},
+                                 p.is_volatile),
+                       Scalar::U64, p.scalar);
     if (p.width) {
         /* the bits shifted to the top, then down, extended as the
            field's type says */
@@ -1205,6 +1296,11 @@ Value FunctionBuilder::low_lane(Value v)
 
 void FunctionBuilder::store(const Place &p, Value v)
 {
+    if (p.width && !p.unit) {
+        store_bits(p.address, {.shift = p.shift, .width = p.width},
+                   convert(v, p.scalar, Scalar::U64), p.is_volatile);
+        return;
+    }
     if (p.width) {
         uint64_t ones = ~uint64_t{0} >> (64 - p.width);
         uint64_t mask = ones << p.shift;
