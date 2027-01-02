@@ -2394,6 +2394,117 @@ static inline bool sets_flags(unsigned op)
            op == A64OpSubsi || op == A64OpAndsi;
 }
 
+/* what record i does with the flags: Unknown where it may be anything */
+enum class FlagUse : uint8_t { None, Read, Write, ReadWrite, Unknown };
+static FlagUse flag_use(const A64Record *i, unsigned *condition)
+{
+    *condition = i->condition;
+    switch (i->opcode) {
+    case A64OpCsel:
+    case A64OpCsinc:
+    case A64OpCsinv:
+    case A64OpCsneg:
+    case A64OpBc:
+        return FlagUse::Read;
+    case A64OpAdds:
+    case A64OpSubs:
+    case A64OpAnds:
+    case A64OpAddsi:
+    case A64OpSubsi:
+    case A64OpAndsi:
+        return FlagUse::Write;
+    case A64OpAdc:
+    case A64OpSbc:
+    case A64OpAdcs:
+    case A64OpSbcs:
+    case A64OpMrs:
+        return FlagUse::Unknown;
+    case A64OpWord: {
+        const auto word = static_cast<uint32_t>(i->immediate);
+        *condition = word >> 12 & 15;
+        if ((word & 0xff200c00u) == 0x1e200c00u) /* fcsel */
+            return FlagUse::Read;
+        if ((word & 0x7fe00410u) == 0x7a400000u ||
+            (word & 0x7fe00410u) == 0x3a400000u) /* ccmp, ccmn */
+            return FlagUse::ReadWrite;
+        if ((word & 0xff20fc00u) == 0x1e202000u) /* fcmp */
+            return FlagUse::Write;
+        if ((word & 0xff200c00u) == 0x1e200800u || /* of two floats */
+            (word & 0xff207c00u) == 0x1e204000u)   /* of one */
+            return FlagUse::None;
+        return FlagUse::Unknown;
+    }
+    default:
+        if (i->opcode == DELETED)
+            return FlagUse::None;
+        if (roles(i) & OP_SLOW)
+            return FlagUse::Unknown;
+        return FlagUse::None;
+    }
+}
+
+/* and t, a, b; ...; cmp t, #0: ands.  N and Z are the same and V is 0 in both, C is not: nothing that reads
+   the flags may ask for it */
+static void tests_of_bits(CodegenContext *e)
+{
+    constexpr uint32_t FAR = 8;
+    A64Record *in = e->records;
+
+    for (uint32_t k = 0; k < e->record_count; k++) {
+        const A64Record &compare = in[k];
+        const unsigned t = compare.rn;
+        unsigned condition = 0;
+        uint32_t made = k;
+        bool is_read = false;
+
+        if (compare.opcode != A64OpSubsi || compare.rd != Zr ||
+            compare.immediate || t >= 31)
+            continue;
+        for (uint32_t j = k, far = 0; j-- > 0 && far < FAR; far++) {
+            A64Record *i = &in[j];
+            if (i->opcode == DELETED)
+                continue;
+            if (i->opcode == A64OpLabel || brkind(i) != BrNone ||
+                flag_use(i, &condition) != FlagUse::None)
+                break;
+            if (i->opcode == A64OpWord) /* (floats alone) */
+                continue;
+            if (writes(i, roles(i)) & RB(t)) {
+                if ((i->opcode == A64OpAnd || i->opcode == A64OpAndi) &&
+                    i->size == compare.size && i->rd == t)
+                    made = j;
+                break;
+            }
+            is_read = is_read || (reads(i, roles(i)) & RB(t));
+        }
+        if (made == k)
+            continue;
+        bool fits = true;
+        for (uint32_t j = k + 1; fits && j < e->record_count; j++) {
+            const A64Record *i = &in[j];
+            if (i->opcode == A64OpLabel)
+                break;
+            const FlagUse use = flag_use(i, &condition);
+            if (use == FlagUse::Unknown)
+                fits = (roles(i) & (OpCall | OpRet)) != 0;
+            if (use == FlagUse::Read || use == FlagUse::ReadWrite)
+                fits = condition < 2 || (condition >= 4 && condition < 6) ||
+                       (condition >= 10 && condition < 14);
+            if (use != FlagUse::None && use != FlagUse::Read)
+                break;
+        }
+        if (!fits)
+            continue;
+        if (in[made].opcode == A64OpAnd)
+            in[made].opcode = A64OpAnds;
+        else
+            in[made].opcode = A64OpAndsi;
+        if (!is_read && !(opt_scratch.la[k] & RB(t)))
+            in[made].rd = Zr;
+        in[k].opcode = DELETED;
+    }
+}
+
 /*
  * A compare (rd zr) identical to the one whose flags still hold goes.  The flags hold
  * from a compare on, through conditional branches, until a flag writer, a call or
@@ -2573,6 +2684,7 @@ void opt_function(CodegenContext *e)
     copies(e);
     dead(e);
     fold(e);
+    tests_of_bits(e);
     flags(e);
     uint32_t dj = 0;
 

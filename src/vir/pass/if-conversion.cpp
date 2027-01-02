@@ -32,6 +32,7 @@
  * Two rounds on the editing layer (vir/edit.h): the conversions, then the trivial parameters
  * (vir::parameters_trivial_remove, pass/trivial-parameters.cpp).
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <utility>
@@ -188,7 +189,7 @@ struct Pass {
         }
     }
 
-    /* arm a of b: one predecessor, no parameters, a br, at most 2 cheap instructions (n), and
+    /* arm a of b: one predecessor, no parameters, a br, a few cheap instructions (n), and
        truncations, which are none */
     bool arm_is_hoistable(uint32_t a, uint32_t b, uint32_t cond,
                           uint32_t *n) const
@@ -230,6 +231,11 @@ struct Pass {
                 if (!is_pure(f, op))
                     return false;
                 break;
+            case vir::Op::Fneg:
+                if (!vir::target_traits(f).selects_floats ||
+                    vir::type_is_vector(f->insns[q].type))
+                    return false;
+                break;
             case vir::Op::Select:
                 if (vir::type_is_vector(f->insns[q].type) ||
                     resolve(f->insns[q].c) == cond)
@@ -243,7 +249,8 @@ struct Pass {
             if (resolve(f->insns[q].a) == cond ||
                 resolve(f->insns[q].b) == cond)
                 return false;
-            if (op != vir::Op::Trunc && ++*n > 2)
+            if (op != vir::Op::Trunc &&
+                ++*n > vir::target_traits(f).arm_instructions)
                 return false;
         }
         return true;
@@ -387,6 +394,9 @@ struct Pass {
        loop before chose */
     bool loads_from_choice(uint32_t cond, uint32_t p) const;
 
+    /* parameter v is what an earlier round of a loop passed for parameter p */
+    bool comes_back(uint32_t v, uint32_t p) const;
+
     /* the conversion at b, if it qualifies */
     bool convert(uint32_t b);
     /* ... of a choice between x and -x by a bit */
@@ -415,6 +425,46 @@ struct Origins {
         seen[count++] = {.value = v, .by_load = by_load};
     }
 };
+
+bool Pass::comes_back(uint32_t v, uint32_t p) const
+{
+    std::array<uint32_t, 32> seen = {v};
+    uint32_t count = 1;
+
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[seen[i]];
+        const auto add = [&](uint32_t from) {
+            if (std::ranges::contains(seen.begin(), seen.begin() + count, from))
+                return true;
+            if (count == seen.size())
+                return false;
+            seen[count++] = from;
+            return true;
+        };
+
+        if (in.op == vir::Op::Select) {
+            if (!add(resolve(in.b)) || !add(resolve(in.c)))
+                return true;
+            continue;
+        }
+        if (in.op != vir::Op::Bparam)
+            continue;
+        if (seen[i] >= value_count)
+            return true; /* (a copy an earlier conversion made) */
+        const uint32_t b = block_of[seen[i]];
+        for (uint32_t k = 0; b != NONE && k < blocks[b].predecessor_count;
+             k++) {
+            const uint32_t t = terminator(f, predecessor(f, b, k));
+            if (!t || f->insns[t].op != vir::Op::Br)
+                return true;
+            const uint32_t from =
+                resolve(br_argument(f, t, seen[i] - blocks[b].first));
+            if (from == p || !add(from))
+                return true;
+        }
+    }
+    return false;
+}
 
 bool Pass::loads_from_choice(uint32_t cond, uint32_t p) const
 {
@@ -736,16 +786,18 @@ bool Pass::convert(uint32_t b)
             return false;
         sel[nsel] = i, tv[nsel] = a, fv[nsel++] = c;
     }
-    /* Values that each either keep a block parameter or replace it (a maximum, and its index,
-       in a search loop) stay a branch on arm64: as selects every round waits for the one
+    /* Values that each either keep what the round before made or replace it (a maximum, and its
+       index, in a search loop) stay a branch on arm64: as selects every round waits for the one
        before, and such a branch is mostly not taken (TSVC s314-s316, s3110).  x86-64 keeps the
        selects, which its vectorizer takes as ordered reductions. */
     if (nsel && !vir::target_traits(f).chained_selects) {
         bool all = true;
 
         for (uint32_t k = 0; k < nsel; k++)
-            all &= f->insns[tv[k]].op == vir::Op::Bparam ||
-                   f->insns[fv[k]].op == vir::Op::Bparam;
+            all &= (f->insns[tv[k]].op == vir::Op::Bparam &&
+                    comes_back(tv[k], jb->first + sel[k])) ||
+                   (f->insns[fv[k]].op == vir::Op::Bparam &&
+                    comes_back(fv[k], jb->first + sel[k]));
         if (all)
             return false;
     }

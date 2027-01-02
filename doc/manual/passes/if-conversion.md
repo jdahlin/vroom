@@ -60,7 +60,7 @@ b1:
 
 ## Notes
 
-Each way may hold at most two cheap instructions, and none that could fail, such as a load from an unknown address. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early.
+Each way may hold at most two cheap instructions (four on arm64, where the negation of a float is one of them), and none that could fail, such as a load from an unknown address. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early.
 
 ## When it runs
 

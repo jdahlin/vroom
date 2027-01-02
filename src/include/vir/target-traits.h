@@ -40,6 +40,10 @@ struct TargetTraits {
     bool pointers_are_integers = true;
     /* the sign of a NaN goes through a conversion of floats */
     bool keeps_nan_signs = true;
+    /* a choice between two floats is an instruction */
+    bool selects_floats = false;
+    /* the cheap instructions of a branch's arm that are done whether it is taken or not, for a select */
+    uint32_t arm_instructions = 2;
     /* C's fmin and fmax are instructions (arm64's fminnm and fmaxnm) */
     bool number_extremes = false;
     uint32_t pointer_bytes = 8;
@@ -99,6 +103,8 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .slp = true};
 
 inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
+                                            .selects_floats = true,
+                                            .arm_instructions = 4,
                                             .number_extremes = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
