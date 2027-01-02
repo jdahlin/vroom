@@ -4,8 +4,10 @@
 #if !__has_builtin(memcpy) || !__has_builtin(strlen) || !__has_builtin(sqrtf)
 #error a library function is a builtin
 #endif
-#if __has_builtin(strdup) == defined(__STRICT_ANSI__) ||                       \
-    __has_builtin(alloca) == defined(__STRICT_ANSI__)
+/* (Windows' target defines no __STRICT_ANSI__ in any mode) */
+#if !defined(_WIN32) &&                                                        \
+    (__has_builtin(strdup) == defined(__STRICT_ANSI__) ||                      \
+     __has_builtin(alloca) == defined(__STRICT_ANSI__))
 #error a GNU function is a builtin in the GNU modes
 #endif
 #if __has_builtin(__builtin_types_compatible_p)
