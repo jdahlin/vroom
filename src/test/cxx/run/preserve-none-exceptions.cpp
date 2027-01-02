@@ -1,5 +1,5 @@
+//% skip when=os:windows why=preserve_none is refused there
 /* cxx-run-flags: -std=c++20 -fexceptions */
-/* vcc-skip-win64: preserve_none is refused for Windows */
 //% skip when=os:emscripten why=preserve_none is refused for WebAssembly
 /* exceptions that leave a preserve_none function, which gives its caller none of its registers back: what the caller has
    alive is in its frame, and a C function between them gives its own caller all of them */
