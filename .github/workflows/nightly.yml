@@ -434,6 +434,8 @@ jobs:
             fonts-liberation gettext gperf libarchive-zip-perl patch \
             libegl-dev libfontconfig-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
             tzdata unzip xsltproc xz-utils zip zlib1g-dev
+          # (V8's metagen; the image's Dockerfile removes the library)
+          [ "$PROJECT" != v8 ] || apt-get install -y -q --reinstall libclang1-23
       - uses: actions/download-artifact@v8
         with:
           name: vcc-build-${{ matrix.arch }}
