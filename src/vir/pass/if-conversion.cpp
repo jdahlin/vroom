@@ -21,6 +21,9 @@
  * arguments are one value (or itself) is that value, to a fixed point; the parameter and its
  * arguments go (one whose arguments are all itself, in an unreachable cycle, stays).
  *
+ * Two arms that each only load, from one object at two constant offsets (`bit ? n->right : n->left`), are
+ * one load at an offset that is selected: one of the two loads runs either way.
+ *
  * The last test of `p && q`, whose 0 the tests before it pass on too, is the value itself.
  *
  * A choice between x and -x by a bit is no select but the bit xor'ed into x's sign.
@@ -443,6 +446,9 @@ struct Pass {
     bool sign_convert(uint32_t b);
     /* ... of a choice between 1 and 0 whose arm other blocks go to as well */
     bool truth_convert(uint32_t b);
+    uint32_t only_load(uint32_t a, uint32_t b, uint32_t *base,
+                       int64_t *offset) const;
+    bool loads_convert(uint32_t b);
 };
 
 /* the values that a condition is computed from, in the order they are found */
@@ -809,6 +815,118 @@ bool Pass::truth_convert(uint32_t b)
     return true;
 }
 
+/* the arm a does nothing but load what it passes on: the load, from base + offset; 0: it does more */
+uint32_t Pass::only_load(uint32_t a, uint32_t b, uint32_t *base,
+                         int64_t *offset) const
+{
+    uint32_t begin = 0, end = 0, load = 0, address = 0;
+
+    const uint32_t t = terminator(f, a);
+
+    if (a == b || !t || f->insns[t].op != vir::Op::Br || rebuilt[a] ||
+        blocks[a].predecessor_count != 1 || blocks[a].parameter_count ||
+        (blocks[a].flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
+        return 0;
+    block_body(f, a, &begin, &end);
+    for (uint32_t q = begin; q < end; q++) {
+        if (resolve(q) != q)
+            continue;
+        if (f->insns[q].op == vir::Op::Load && !load)
+            load = q;
+        else if (f->insns[q].op == vir::Op::Ptradd && !address && !load)
+            address = q;
+        else
+            return 0;
+    }
+    if (!load || (f->insns[load].flags & vir::VirInsnFlagVol))
+        return 0;
+    *base = resolve(f->insns[load].a), *offset = 0;
+    if (address && *base != address)
+        return 0;
+    const vir::Insn &in = f->insns[*base];
+    if (in.op == vir::Op::Ptradd &&
+        vir::alias::signed_constant(f, resolve(in.b), offset))
+        *base = resolve(in.a);
+    return address && *base == address ? 0 : load;
+}
+
+/* c ? p->x : p->y, a branch over two loads: one load at the offset that c selects.  Not where c comes of what the
+   round before loaded so (a search down a tree), which a predicted branch does not wait for */
+bool Pass::loads_convert(uint32_t b)
+{
+    const uint32_t t = terminator(f, b), cond = resolve(f->insns[t].a);
+    const std::array<uint32_t, 2> arms = {f->insns[t].b, f->insns[t].c};
+    std::array<uint32_t, 2> loads = {}, bases = {};
+    std::array<int64_t, 2> offsets = {};
+
+    for (uint32_t i = 0; i < 2; i++) {
+        loads[i] = only_load(arms[i], b, &bases[i], &offsets[i]);
+        if (!loads[i])
+            return false;
+    }
+    const vir::Insn load = f->insns[loads[0]], other = f->insns[loads[1]];
+    const uint32_t br = terminator(f, arms[0]),
+                   other_br = terminator(f, arms[1]), join = f->insns[br].a;
+    std::array<uint32_t, 64> args;
+    const uint32_t count = blocks[join].parameter_count;
+    if (bases[0] != bases[1] || load.type != other.type ||
+        load.flags != other.flags || load.b != other.b || load.c != other.c ||
+        join != f->insns[other_br].a || join == b || count > args.size())
+        return false;
+    uint32_t chosen = NONE;
+    for (uint32_t i = 0; i < count; i++) {
+        args[i] = resolve(br_argument(f, br, i));
+        const uint32_t second = resolve(br_argument(f, other_br, i));
+
+        if (args[i] == loads[0] && second == loads[1] && chosen == NONE)
+            chosen = i;
+        else if (args[i] != second)
+            return false;
+    }
+    if (chosen == NONE || loads_from_choice(cond, blocks[join].first + chosen))
+        return false;
+
+    uint32_t begin = 0, end = 0;
+    block_body(f, b, &begin, &end);
+    inner |= blocks[b].predecessor_count == 1 && !blocks[b].parameter_count;
+    ed->block_restart(b);
+    rebuilt[b] = rebuilt[arms[0]] = rebuilt[arms[1]] = 1;
+    for (uint32_t q = blocks[b].first; q < end; q++)
+        if (resolve(q) == q)
+            ed->copy(q);
+    for (const uint32_t arm : arms)
+        ed->debug_values_none(arm, true);
+    constexpr vir::Type word = vir::Type::I64;
+    const auto constant = [&](int64_t k) {
+        const auto u = static_cast<uint64_t>(k);
+        return ed->insert(vir::Insn{.op = vir::Op::Iconst,
+                                    .type = word,
+                                    .b = static_cast<uint32_t>(u),
+                                    .c = static_cast<uint32_t>(u >> 32)},
+                          t);
+    };
+    const uint32_t yes = constant(offsets[0]), no = constant(offsets[1]);
+    const uint32_t offset = ed->insert(vir::Insn{.op = vir::Op::Select,
+                                                 .type = word,
+                                                 .a = resolve(cond),
+                                                 .b = yes,
+                                                 .c = no},
+                                       t);
+    vir::Insn one = load;
+    one.a = ed->insert(vir::Insn{.op = vir::Op::Ptradd,
+                                 .type = vir::Type::Ptr,
+                                 .a = resolve(bases[0]),
+                                 .b = offset},
+                       t);
+    args[chosen] = ed->insert(one, t);
+    ed->insert(vir::Insn{.op = vir::Op::Br,
+                         .type = vir::Type::Void,
+                         .a = join,
+                         .c = vir::extra_add(f, args.data(), count)},
+               t);
+    return true;
+}
+
 bool Pass::convert(uint32_t b)
 {
     uint32_t t = terminator(f, b);
@@ -838,7 +956,7 @@ bool Pass::convert(uint32_t b)
     else if (ef && fj == t_value)
         j = t_value, et = false;
     else
-        return truth_convert(b);
+        return loads_convert(b) || truth_convert(b);
     if (j == b || (et && ef && (j == t_value || j == f_value)))
         return false;
     /* the values J gets along each way: an arm's br arguments (a direct edge passes none) */

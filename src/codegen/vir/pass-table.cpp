@@ -962,7 +962,7 @@ static const VirbuildPass virbuild_passes[] = {
     /* the rounds of an unrolled loop, whose indexes the simplifier has made additions to one (arm64) */
     {.name = "shared-bases",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("shared-bases", 12)},
     /* a counter that is left for its loop's test alone: behind the passes that unroll loops and make
        pointers of indices */
@@ -1081,7 +1081,8 @@ static const VirbuildPass virbuild_passes[] = {
        look for a constant as an operand */
     {.name = "hoist-small-constants",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagVectorGate |
+              VirbuildPassFlagTargetArm64,
      .vir = vir::pass_find("hoist-small-constants", 21),
      .option = &cc::Optimizations::hoist_loop_constants},
     /* behind the simplifier, which would read the constant itself again, and the passes that look

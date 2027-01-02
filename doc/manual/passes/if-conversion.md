@@ -60,7 +60,7 @@ b1:
 
 ## Notes
 
-Each way may hold at most two cheap instructions (four on arm64, where the negation of a float is one of them), and none that could fail, such as a load from an unknown address. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early. On arm64, a binary search is the exception: each step moves one end or the other, which the processor can't guess, so both ends become selects.
+Each way may hold at most two cheap instructions (four on arm64, where the negation of a float is one of them), and none that could fail, such as a load from an unknown address. If both ways only load, from the same object at two fixed offsets, as in `bit ? n->right : n->left`, one load remains, and only its offset is selected. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early. On arm64, a binary search is the exception: each step moves one end or the other, which the processor can't guess, so both ends become selects.
 
 ## When it runs
 
