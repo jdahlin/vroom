@@ -186,7 +186,7 @@ void contained_pragma_run(pp::Context *p, const char *s, const char *e)
     const pp::PpContext *c = pp::file_context_current(p);
 
     /* (which files the unit has is no input that the header cache knows) */
-    pp::header_cache_region_reject(p, __LINE__);
+    pp::header_cache_region_reject(p);
     if (!c)
         return;
     if (!all.on) {
@@ -285,7 +285,7 @@ bool contained_file_names(pp::Context *p, const lex::File *f, const char *path,
 void contained_enter(pp::Context *p)
 {
     pp::Contained &all = p->contained;
-    pp::header_cache_region_reject(p, __LINE__);
+    pp::header_cache_region_reject(p);
     for (uint32_t i = all.headers.size(); i-- > 0;) {
         const pp::ContainedHeader h = all.headers[i];
         if (h.waits && is_named(all, h))
