@@ -1,0 +1,140 @@
+; PASSES: canon,slots-around-calls
+; CHANGES: yes
+; the pad reads the variable: also the invoke that is not passed it writes it, and the pad loads it
+vir 1
+target x86_64-linux
+extern @kept
+extern @other
+extern @__gxx_personality_v0
+sig %p = (int) -> none
+sig %r = (int) -> int
+sig %s = (int) -> int
+func @grow %p {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4u v0
+  v2:i32 = mul v1, 3
+  store.4 v0, v2
+  ret
+}
+func @f %s personality @__gxx_personality_v0 {
+  slot $0 size 8 align 4
+b0:
+  v0:i64 = param 0.0
+  v9:i32 = trunc v0
+  store.4 $0, 1:i32
+  store.4 $0+4, 2:i32
+  br b1(0:i32)
+b1(v1:i32):
+  v2:i32 = load.4u $0
+  v3:i32 = load.4u $0+4
+  v4:i32 = add v2, v3
+  store.4 $0, v4
+  v5:i32 = add v3, v1
+  store.4 $0+4, v5
+  v6:i32 = icmp.eq v1, 5
+  brif v6, b2, b3 unlikely
+b2 cold:
+  invoke @grow %p ($0:ptr) -> b6 unwind b8
+b6 cold:
+  invoke @other %p (0:ptr) -> b7 unwind b8
+b7 cold:
+  br b3
+b3:
+  v7:i32 = add v1, 1
+  v8:i32 = icmp.slt v7, v9
+  brif v8, b4, b5
+b4:
+  br b1(v7)
+b5:
+  v10:i32 = load.4u $0
+  v11:i32 = load.4u $0+4
+  v12:i32 = xor v10, v11
+  v13:i64 = ext.4u v12
+  ret v13
+b8 cold lpad:
+  v40:multi = landingpad cleanup
+  v41:ptr = proj v40, 0
+  v42:i32 = load.4u $0
+  store.4 @kept, v42
+  resume v41
+}
+; ---
+vir 1
+target x86_64-linux
+extern @kept
+extern @other
+extern @__gxx_personality_v0
+sig %s0 = (int) -> none
+sig %s1 = (int) -> int
+
+func @grow %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4u v0
+  v2:i32 = mul v1, 3
+  store.4 v0, v2
+  ret
+}
+
+func @f %s1 personality @__gxx_personality_v0 {
+  slot $0 size 8 align 4
+  slot $1 size 8 align 4
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = trunc v0
+  store.4 $1, 1:i32
+  store.4 $1+4, 2:i32
+  br b1(0)
+b1(v2:i32):
+  v3:i32 = load.4u $1
+  v4:i32 = load.4u $1+4
+  v5:i32 = add v3, v4
+  store.4 $1, v5
+  v6:i32 = add v4, v2
+  store.4 $1+4, v6
+  v7:i32 = icmp.eq v2, 5
+  brif v7, b2, b5 unlikely
+b2 cold:
+  v8:i32 = load.4u $1
+  store.4 $0, v8
+  v9:i32 = load.4u $1+4
+  store.4 $0+4, v9
+  invoke @grow %s0 ($0:ptr) -> b3 unwind b8
+b3 cold:
+  v10:i32 = load.4u $0
+  store.4 $1, v10
+  v11:i32 = load.4u $0+4
+  store.4 $1+4, v11
+  v12:i32 = load.4u $1
+  store.4 $0, v12
+  v13:i32 = load.4u $1+4
+  store.4 $0+4, v13
+  invoke @other %s0 (0x0:ptr) -> b4 unwind b8
+b4 cold:
+  br b5
+b5:
+  v14:i32 = add v2, 1
+  v15:i32 = icmp.slt v14, v1
+  brif v15, b6, b7
+b6:
+  br b1(v14)
+b7:
+  v16:i32 = load.4u $1
+  v17:i32 = load.4u $1+4
+  v18:i32 = xor v16, v17
+  v19:i64 = ext.4u v18
+  ret v19
+b8 cold lpad:
+  v20:multi = landingpad cleanup
+  v21:ptr = proj v20, 0
+  v22:i32 = load.4u $0
+  store.4 $1, v22
+  v23:i32 = load.4u $0+4
+  store.4 $1+4, v23
+  v24:i32 = load.4u $1
+  store.4 @kept, v24
+  resume v21
+}
+; pass slots-around-calls @grow: unchanged
+; pass slots-around-calls @f: changed, 1 instructions

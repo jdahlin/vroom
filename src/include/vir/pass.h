@@ -204,6 +204,9 @@ struct PassContext {
     /* its bytes when it is a scalar variable, else 0; NULL: not known */
     uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
+    /* the function that a call of the symbol runs, as it was saved for the inliner; nullptr: not known, or another
+       may be linked in its place.  NULL: no symbol's is */
+    const vir::Function *(*called_body)(const void *data, uint32_t ref);
     bool minimum_size; /* -Oz: the shorter code, not the faster */
     bool for_size;     /* -Os, -Oz: no copy of code that only saves time */
     bool
@@ -357,6 +360,8 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a variable whose address only seldom made calls have is a copy of its own between them (slots-around-calls.cpp) */
+bool slots_around_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that keeps a flag of two numbers is a loop for each (loop-states.cpp) */
 bool loop_states_run(vir::Function *f, vir::PassContext *ctx);
 /* loops nested in one header get one each (separate-loops.cpp) */
