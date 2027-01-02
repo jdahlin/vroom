@@ -2,7 +2,12 @@
 // <iosfwd> [iosfwd.syn].
 #pragma once
 #include <__v/traits.h>
-#include <bits/types/mbstate_t.h> // (libc's, a dozen lines: programs give its mbstate_t to us and back)
+// libc's mbstate_t, which programs give to us and back: glibc has it in a header of a dozen lines
+#if __has_include(<bits/types/mbstate_t.h>)
+#include <bits/types/mbstate_t.h>
+#else
+#include <wchar.h>
+#endif
 
 namespace std
 {
