@@ -378,6 +378,20 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
         ".end_data_region",
         ".alt_entry",
     });
+    /* (a section with a directive of its own) */
+    struct OwnSection {
+        const char *directive, *name;
+    };
+    static constexpr auto sections = std::to_array<OwnSection>({
+        {.directive = ".const", .name = "__TEXT,__const"},
+        {.directive = ".const_data", .name = "__DATA,__const"},
+        {.directive = ".cstring", .name = "__TEXT,__cstring"},
+        {.directive = ".literal4", .name = "__TEXT,__const"},
+        {.directive = ".literal8", .name = "__TEXT,__const"},
+        {.directive = ".literal16", .name = "__TEXT,__const"},
+        {.directive = ".mod_init_func", .name = "__DATA,__mod_init_func"},
+        {.directive = ".mod_term_func", .name = "__DATA,__mod_term_func"},
+    });
 
     for (const char *p = t, *e = t + n; p < e;) {
         const char *nl = static_cast<const char *>(
@@ -408,6 +422,11 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
             for (size_t k = 0; k < std::size(drop) && !done; k++)
                 if (dt_word(s, c, drop[k]))
                     done = dropped = true;
+            for (const auto &entry : sections)
+                if (!done && dt_word(s, c, entry.directive)) {
+                    dt_section(&b, entry.name, entry.name + strlen(entry.name));
+                    done = true;
+                }
             if (!done && dt_word(s, c, ".section")) {
                 const char *a = s + 8;
 

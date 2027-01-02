@@ -1271,6 +1271,8 @@ int codegen_frame_sizes_warn(cc::Unit *c);
 /* unit-emit.cpp: the unit's machine and format on obj; an error of the assembler over its text */
 void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj);
 VFORMAT(2, 3) void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...);
+/* b's text from `from` on, an asm statement's in Apple's dialect, in the one that the assembler reads */
+void codegen_apple_assembly_translate(common::Buffer *b, size_t from);
 /* type.c */
 
 inline cc::AstQualifiedType codegen_type_primitive(cc::AstTypeKind k);

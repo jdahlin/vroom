@@ -128,6 +128,21 @@ void codegen_work_enqueue(CodegenUnit *unit, uint32_t item)
     port::cond_signal(&unit->queue_condition);
 }
 
+void codegen_apple_assembly_translate(common::Buffer *b, size_t from)
+{
+    const bool has_end = b->n > from && b->p[b->n - 1] == '\n';
+    size_t size = 0;
+    char *text = as::macho_dialect_translate(b->p + from, b->n - from, &size);
+
+    if (!text)
+        common::out_of_memory();
+    if (size && !has_end) /* (the translation ends each line) */
+        size--;
+    b->n = from;
+    common::vtext_append(b, text, size);
+    free(text);
+}
+
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
 /* a quoted assembler string */
 void codegen_string_quote_append(common::Buffer *b, const char *s)
@@ -1096,7 +1111,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     for (uint32_t i = 0; i < c->ntlasm; i++) {
         const AstAsmStatement *a = &c->asms[ast_node(c, c->tlasm[i])->a];
 
+        const size_t written = hdr.n;
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
+        if (target_is_darwin(c))
+            codegen_apple_assembly_translate(&hdr, written);
         common::vtext_string_append(&hdr, "\n\t.text\n");
     }
     {
