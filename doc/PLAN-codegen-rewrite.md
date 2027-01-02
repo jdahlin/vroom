@@ -88,7 +88,7 @@ Everything is written to buffers of the function.  They join the section when it
 An offset is final when it is written; nothing is relaxed afterwards.  The upper bound from step 3 picks the form of branches for the whole
 function: on arm64 `tbz` only if the bound is below 32 KB, a conditional branch only if it is below 1 MB, and else the inverted test over a `b`.
 x86-64 has 32-bit branches at `-O0`.  Branches forward are patched in place and never grow.  So line, unwind and exception tables can
-be written at once.  FTLC does a variant: it writes the function again in the long form when a branch didn't reach [01].
+be written at once.  FTLC does a variant: it writes the function again in a long form when a branch didn't reach (`long_` in its arm64 `codegen.cpp`).
 Text of inline assembly is bounded by its lines; a directive that can make more than that is assembled first, and its size is known.
 
 #### When the frame is final
