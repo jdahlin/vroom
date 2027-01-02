@@ -64,9 +64,18 @@ uint32_t dead_values_remove(vir::Function *f)
     for (auto &d : common::vspan(f->debug_values, f->debug_value_count))
         if (d.value && f->insns[d.value].op == vir::Op::Nop)
             d.value = uses[d.value]; /* (0: none) */
-    if (removed && !vir::canon(f))
+    if (!removed)
         return 0;
-    return removed;
+    /* (no edge changed: dominators that the caller has still hold) */
+    bool kept = vir::dominators_keep_order(f);
+    if (kept && vir::context_get()->check_analyses)
+        if (const char *stale = vir::analyses_stale(f, f->valid)) {
+            vir::context_get()->stale_analysis = stale;
+            kept = false;
+        }
+    const bool numbered =
+        kept ? vir::canon_dominated(f, nullptr) : vir::canon(f);
+    return numbered ? removed : 0;
 }
 
 bool dead_values_run(vir::Function *f, vir::PassContext *ctx)

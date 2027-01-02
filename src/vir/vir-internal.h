@@ -101,5 +101,7 @@ const char *unit_string_copy(vir::Unit *u, const char *s,
 /* vir::canon once dominators_build ran on the control flow as it is (bs[2] holds its order) */
 bool canon_dominated(vir::Function *f, const uint32_t *replaced,
                      bool reverse_postorder = false);
+/* f's dominators are valid, and each block is behind its own: canon_dominated needs no more */
+bool dominators_keep_order(const vir::Function *f);
 } // namespace vir
 #endif

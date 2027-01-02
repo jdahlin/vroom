@@ -1379,9 +1379,12 @@ inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
             fn(in->c, 2u);
         return;
     }
-    vir::OperandIterator it = vir::operand_iterator_lists(f, in, false);
-    while (uint32_t *word = vir::operand_iterator_next(&it))
-        fn(*word, it.pos);
+    const vir::OperandIterator it = vir::operand_iterator_lists(f, in, false);
+    for (uint32_t k = 0; k < 3; k++)
+        if (it.field_mask >> k & 1u)
+            fn(it.fields[k], k);
+    for (uint32_t i = 0, at = it.base; i < it.count; i++, at += it.stride)
+        fn(it.function->extra[at], 3u);
 }
 
 /* whether `in` may have an operand among the `count` values from `first` on: a test of its three words, whatever they
