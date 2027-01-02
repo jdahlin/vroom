@@ -95,8 +95,6 @@ struct A64VirContext {
         tail{}; /* a call right before a ret may be a sibling call (virbuild_tail_call_reason) */
     bool
         ret32{}; /* the function returns a 32-bit integer: the upper half of x0 is unspecified */
-    int64_t callee_saved_float_offsets
-        [8]; /* the A64_REGISTER_FRAME offsets where d8-d15 are kept (those in o->callee[1]) */
     /* SVE parameters and the SVE result: where each operand word's object is
        in the frame (a64_vir_scalable_parameters_store) */
     common::vector<int64_t> scalable_offsets;
@@ -384,8 +382,6 @@ void a64_vir_scalable_parameters_store(A64VirContext *context);
 void a64_vir_scalable_result_load(A64VirContext *context);
 void a64_vir_scalable_callee_saved(A64VirContext *context, bool restore, int t);
 bool a64_vir_scalable_must_save(const cc::Unit *c, const vir::Function *f);
-void a64_vir_callee_saved_float_save(A64VirContext *context25,
-                                           bool restore, int t);
 void a64_vir_return_lower(A64VirContext *context26);
 /* the general registers the returns leave the result in (bit r: xr) */
 uint32_t a64_vir_result_registers(const vir::Function *f);

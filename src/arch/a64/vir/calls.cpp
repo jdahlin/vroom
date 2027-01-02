@@ -207,7 +207,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         } else {
             selected = RX16;
         }
-        a64_vir_callee_saved_float_save(context, true, selected);
+        a64_vir_scalable_callee_saved(context, true, selected);
         int callee = 0;
         if (context->operand_registers[0] != vir::VirRegisterNone)
             callee = a64_vir_general_register(context->operand_registers[0]);

@@ -896,6 +896,7 @@ struct CodegenContext {
     uint32_t temporaries_in_use; /* bit i: tempregs[i] in use */
     uint32_t
         callee_saved_used; /* callee-saved registers used (bit = x number) */
+    uint32_t callee_saved_floats; /* arm64: of d8-d15, bit = d number */
     bool
         saves_d8_d15; /* arm64: an asm clobbers one of d8-d15, so the prologue saves q8-q15 */
     /* control */

@@ -1,7 +1,7 @@
 // A vectorized loop over a * b + c, a * b - c, c - a * b and -(a * b) - c has the signs of the scalar one, fused or not.
 //
 // Why: arm64's lowering negated the addend of a * b - c and then subtracted the product too.
-#include <cstdio>
+extern "C" int printf(const char *, ...);
 
 constexpr int N = 19;
 double a[N], b[N], c[N], out[N];
@@ -51,6 +51,6 @@ int main()
         a[i] = i + 1, b[i] = i - 4, c[i] = 3 * i + 7;
         af[i] = static_cast<float>(a[i]), bf[i] = static_cast<float>(b[i]), cf[i] = static_cast<float>(c[i]);
     }
-    std::printf("%d %d %d %d %g\n", check<0>(), check<1>(), check<2>(), check<3>(), constant_addend(a, N));
+    printf("%d %d %d %d %g\n", check<0>(), check<1>(), check<2>(), check<3>(), constant_addend(a, N));
     return 0;
 }

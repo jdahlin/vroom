@@ -1,4 +1,4 @@
-/* arm64 lowering of VIR: returns, jumps between blocks, the d8-d15 save and sibling-call candidates. */
+/* arm64 lowering of VIR: returns, jumps between blocks and sibling-call candidates. */
 module;
 
 #include <stdint.h>
@@ -21,29 +21,6 @@ uint32_t a64_vir_block_chase(A64VirContext *context, uint32_t t)
 }
 
 /* a return: the epilogue and ret, or a jump to the shared one (a64_function_finish decides) */
-/* d8-d15 as the caller had them: at the entry into their slots, before every way out back */
-void a64_vir_callee_saved_float_save(A64VirContext *context, bool restore,
-                                     int t)
-{
-    a64_vir_scalable_callee_saved(context, restore, t);
-    for (int r = 8; r < 16; r++)
-        if (context->allocation->callee[1] >> r & 1) {
-            if (restore) {
-                a64_record_emit_memory(
-                    context->context, A64OpLd, 3, 0, t, A64RegisterFrame,
-                    context->callee_saved_float_offsets[r - 8]);
-                a64_record_emit_word(context->context,
-                                     a64_word_fmov_to_vector(1, r, t));
-            } else {
-                a64_record_emit_word(context->context,
-                                     a64_word_fmov_from_vector(1, t, r));
-                a64_record_emit_memory(
-                    context->context, A64OpSt, 3, 0, t, A64RegisterFrame,
-                    context->callee_saved_float_offsets[r - 8]);
-            }
-        }
-}
-
 void a64_vir_return_lower(A64VirContext *context)
 {
     CodegenContext *e = context->context;
@@ -51,7 +28,7 @@ void a64_vir_return_lower(A64VirContext *context)
 
     if (!e->is_reachable)
         return;
-    a64_vir_callee_saved_float_save(context, true, RX16);
+    a64_vir_scalable_callee_saved(context, true, RX16);
     a64_vir_scalable_result_load(context);
     if (e->canary_needed)
         codegen::a64_canary_check_emit(e);
