@@ -10,7 +10,7 @@
 // clang's side is REFERENCES (suite-speed-references.h), and gcc's, which is reported and not judged: `--bless`
 // measures both again and writes them, the one mode that runs either.  `--vflags=-fvir-passes=-NAME` shows what the pass NAME is worth.
 //
-// The suite is not in CI: it needs work/ and perf, and fails without them.
+// The suite is not in CI: it needs work/ and perf, and is skipped without work/ when every suite runs.
 #include "check.h"
 #include "collector.h"
 #include "common/digest.h"
@@ -654,6 +654,12 @@ int run_speed(const Host &h, const Options &o)
         return collector_run("speed", collector, judge_speed, nullptr, o, true);
 
     speed.sources = text_format("%s/testsuites", work_directory(h));
+    const char *programs = text_format("%s/llvm-test-suite", speed.sources);
+    if (access(programs, R_OK)) {
+        fprintf(stderr, "speed: needs %s (src/scripts/fetch-testsuites.sh)\n",
+                programs);
+        return exit_nothing_run;
+    }
     speed.drivers = text_format("%s/src/test/speed", h.source_root);
     const char *scratch = text_format("%s/build", h.source_root);
     if (o.out_directory)

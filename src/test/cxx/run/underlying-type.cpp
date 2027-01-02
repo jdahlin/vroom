@@ -4,7 +4,11 @@
 enum Small : unsigned char { small_a = 200 };
 enum class Scoped { a, b };
 enum Plain { plain_a = -1, plain_b = 1 };
+#ifdef _MSC_VER // (an enumeration without a base is an int in Microsoft's ABI)
+enum Big : long long { big_a = 0x100000000LL };
+#else
 enum Big { big_a = 0x100000000LL };
+#endif
 template <class T> using underlying_t = __underlying_type(T);
 template <class T> underlying_t<T> as_underlying(T v) { return (underlying_t<T>)v; }
 __underlying_type(Small) s = small_a;

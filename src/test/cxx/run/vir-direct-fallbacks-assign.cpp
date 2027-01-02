@@ -21,7 +21,7 @@ int right()
 void assign() { left() = right(); }
 
 #ifdef _WIN32
-constexpr int alignment = 4096; // (the most that link.exe gives a section)
+constexpr int alignment = 2048; // (link.exe of CI refuses a section of 4096)
 #else
 constexpr int alignment = 65536;
 #endif

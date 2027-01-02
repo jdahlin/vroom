@@ -1,3 +1,4 @@
+//% skip when=os:windows why=an enumeration without a base is an int there, whatever its enumerators are
 /* [dcl.init.list]/7: a conversion "from an integer type or unscoped
    enumeration type" to a floating-point type, or to an integer type that
    cannot represent all its values, is narrowing, and so is one from a

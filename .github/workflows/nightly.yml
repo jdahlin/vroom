@@ -176,7 +176,9 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
       # (gdb traces the programs of `vtest debug-values`; TSan turns address randomization off)
-      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+      # (1001 is the runner's user, who owns the checkout: tests are not for root, whom no limit on processes and no
+      # file's mode holds for)
+      options: --user 1001 --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7

@@ -475,6 +475,11 @@ int run_asm(const Host &h, const Options &o)
         if (!h.intrinsics_include && text && strstr(text, "mmintrin.h>"))
             collector.drop(
                 text_format("%s: needs mmintrin.h>, not on this host", file));
+        /* (a v++ built on Windows is given no directory of ours) */
+        else if (!strcmp(h.os, "windows") && text &&
+                 strstr(text, "<arm_neon.h>"))
+            collector.drop(
+                text_format("%s: needs arm_neon.h, not on this host", file));
         else
             collector.test(file).uses({workspace});
     }
