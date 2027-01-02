@@ -54,8 +54,7 @@ Suite depfile_suite = {
     .about = "C++ -MD/-MMD/-MP depfiles from another "
              "directory (src/test/cxx/depfile)",
     .collect = collect_depfile,
-    .snapshot = true,
-    .darwin_gap = "#2182: the depfile text differs from clang's on this host"};
+    .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
 
 } // namespace
