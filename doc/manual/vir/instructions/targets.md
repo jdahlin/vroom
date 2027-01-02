@@ -99,12 +99,22 @@ x87 vp, vq, 0
 ### neon
 
 ```text
-RESULT = neon A, B, WORD
+RESULT = neon A, B, WORD [into]
 ```
 
 One arm64 vector instruction that only computes. The number is the instruction's 32-bit word, with 0 for the registers. If the highest bit is set, the instruction reads only `A`.
 
-The operators of vector types, such as `a << b` with a vector on each side, become it when no other VIR instruction does the same.
+With `into`, the instruction changes its destination: `A` is what the destination holds before, and `B` is the one operand.
+
+The operators of vector types, such as `a << b` with a vector on each side, become it when no other VIR instruction does the same. So do most intrinsics of `<arm_neon.h>` ([`arm64-asm`](../../passes/arm64-asm.md)).
+
+### neoninto
+
+```text
+RESULT = neoninto A, B, C form NUMBER
+```
+
+One arm64 vector instruction with two operands that changes its destination, such as `mla` or `bsl`. `A` is what the destination holds before. The form is the instruction's word without the bits of its registers.
 
 ## WebAssembly
 

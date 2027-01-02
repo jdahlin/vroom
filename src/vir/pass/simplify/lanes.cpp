@@ -399,6 +399,35 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
     return lane_follow(state, q, r);
 }
 
+/* the lowest lane of a vector as an operand of an arm64 instruction is the vector: what is above a
+   scalar in its register is no part of it */
+bool neon_operands_simplify(State *state, uint32_t q)
+{
+    vir::Function *f = state->f;
+    const bool is_into = f->insns[q].op == vir::Op::Neoninto ||
+                         (f->insns[q].flags & vir::VirInsnFlagInto);
+    bool changed = false;
+
+    auto widen = [&](uint32_t &operand) {
+        const uint32_t v = state->resolve(operand);
+        const vir::Insn &from = f->insns[v];
+        if (from.op != vir::Op::Vextract || from.b ||
+            (from.type != vir::Type::F64 && from.type != vir::Type::F32) ||
+            vir::type_size(f->insns[from.a].type) != 16)
+            return;
+        use_count_decrement(state, v);
+        use_count_increment(state, from.a);
+        operand = from.a;
+        changed = true;
+    };
+    if (!is_into)
+        widen(f->insns[q].a);
+    widen(f->insns[q].b);
+    if (f->insns[q].op == vir::Op::Neoninto)
+        widen(f->insns[q].c);
+    return changed;
+}
+
 /* bits and'ed with none are none, and those and'ed with all or or'ed with none themselves; and
    `(t & mask) | (e & ~mask)` is one choice by the mask's bits.  Each side read here alone:
    otherwise it is computed all the same. */

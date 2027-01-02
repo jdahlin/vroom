@@ -764,6 +764,8 @@ bool x64_wide_operation(const vir::LaneRequest &request,
                         vir::WideOperation *out);
 /* arch/x64/vir/population.cpp: the x86-population row; whether it changed f */
 bool x64_vir_population_expand(vir::Function *f);
+/* arch/a64/vir/assembly-instructions.cpp */
+bool a64_vir_assembly_instructions(CodegenContext *e);
 /* arch/wasm/vir/operators.cpp: the wasm-operators row; whether it changed f */
 bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes);
 } // namespace codegen

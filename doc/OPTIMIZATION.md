@@ -158,6 +158,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 |---|---|---|
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
+| `arm64-asm` | `-O1` | arm64: an `asm` statement that is one instruction on vector registers, as most intrinsics of `<arm_neon.h>` are, is `neon` or `neoninto`: the passes move, number and copy it, and its operands stay in their registers. Behind the inliner, as an intrinsic is a function (`arch/a64/vir/assembly-instructions.cpp`) |
 | `tail-recursion` | `-O1` | a self call in tail position is a loop, also with up to four operations on its result that come to one (`f(x) + 1 + f(y)`) (today also with `-fno-optimize-sibling-calls`: #1871) |
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |

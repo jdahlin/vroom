@@ -504,6 +504,13 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Wasmeffect:
         vir::print_append_format(p, " row %u", fl);
         break;
+    case vir::Op::Neon:
+        if (fl & vir::VirInsnFlagInto)
+            vir::print_append(p, " into");
+        break;
+    case vir::Op::Neoninto:
+        vir::print_append_format(p, " form %u", fl);
+        break;
     case vir::Op::Memcpy:
     case vir::Op::Memset:
         if (vir::insn_align_log2(fl))

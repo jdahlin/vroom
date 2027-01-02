@@ -1363,6 +1363,19 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             in->flags = static_cast<uint16_t>(row);
             continue;
         }
+        if (in->op == vir::Op::Neon &&
+            vir::parse_token_is_identifier(t, "into")) {
+            p->position++;
+            in->flags = vir::VirInsnFlagInto;
+            continue;
+        }
+        if (in->op == vir::Op::Neoninto &&
+            vir::parse_token_is_identifier(t, "form")) {
+            p->position++;
+            in->flags = static_cast<uint16_t>(
+                vir::parse_unsigned_expect(p, "the form", UINT16_MAX));
+            continue;
+        }
         if (vir::parse_token_is_identifier(t, "tag")) {
             uint32_t v = 0;
 

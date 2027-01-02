@@ -585,8 +585,12 @@ An operand the instruction does not have is any value.
 operands alone: bits 0-30 of `c` are its word with 0 for every register (bit 31
 of the words used is 0), and bit 31 says that it has one operand, `a`.  The
 registers are put in bits 0-4 (the result), 5-9 (`a`) and 16-20 (`b`).  One on
-8 bytes clears the upper half of its result.  An instruction that changes its
-destination (`bsl`, `mla`) cannot be written so.
+8 bytes clears the upper half of its result.  An operand or a result may be an
+`f32` or an `f64`: nothing is said of the register's bits above it.  One that
+changes its destination has what it starts as in `a`, of the result's type:
+`neon into` has its other operand in `b` (`sadalp`, `sqshrn2`), and `neoninto`
+its two in `b` and `c` (`bsl`, `mla`, `smlal`), with bits 10-15 and 21-30 of the
+word as its flags, lowest first (`form N` in the text).
 
 7.5.1b `bitcast` of a vector type takes any vector type: the same 128 bits.
 
@@ -634,7 +638,8 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 94 | `x86` | V | v | v | code | P | An x86 instruction on `a` and `b` (a unary one reads `a`): `c` names it (bits 0-11 the mnemonic, 12 from the builtin table, 13 an immediate, 14 unary, 16-23 the immediate). Pure: it reads no memory and no state |
 | 125 | `wasm` | V, `i32` `i64` `f32` `f64` | v | v | code | P | WebAssembly: the instruction `c` names, on `a` and `b` (one of a single operand reads `a`): 7.5.1e |
 | 130 | `data` | `ptr` | extra: count, words | - | - | P | the address of constant words that the instruction has itself, `data w0, w1, ...`: 32-bit, low byte first, 1 to 512, aligned to 8 bytes.  Nothing may write them.  Whether two `data` have one address is not said.  Before lowering, the row `data-addresses` puts them behind the function and makes each a `symaddr` |
-| 131 | `neon` | V | v | v | code | P | arm64: the vector instruction `c`, its word without registers, on `a` and `b` (one of a single operand reads `a`): 7.5.1f |
+| 131 | `neon` | V | v | v | code | P | arm64: the vector instruction `c`, its word without registers, on `a` and `b` (one of a single operand reads `a`); flag `into`: it changes `a` and reads `b`: 7.5.1f |
+| 132 | `neoninto` | V | v:T | v | v | P | arm64: the vector instruction that the flags name, which changes `a`, on `b` and `c`: 7.5.1f |
 | 126 | `wasmeffect` | V, `i32` `i64` `f32` `f64` | v | v | v | R W U | WebAssembly: the instruction row N of the flags names, `wasmeffect a, b, c row N`: 7.5.1e |
 
 Lane indices must be smaller than the number of lanes (T2). Insert and extract

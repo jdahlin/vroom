@@ -178,6 +178,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = virbuild_pass_x86_population,
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagTargetX64,
      .vir = nullptr}, /* arch/x64/vir/population.cpp */
+    /* an asm statement that is one vector instruction, an intrinsic of <arm_neon.h>, is that
+       instruction, which the passes know computes only */
+    {.name = "arm64-asm",
+     .run = codegen::a64_vir_assembly_instructions,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetArm64,
+     .vir = nullptr}, /* arch/a64/vir/assembly-instructions.cpp */
     /* a call of the function to itself, returned as it is, becomes a jump to its start
        (vir/pass/tail-recursion.cpp), as clang's tail recursion elimination */
     {.name = "tail-recursion",

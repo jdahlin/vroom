@@ -2912,6 +2912,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
     case vir::Op::X86:
         rewritten = mask_choice_simplify(state, q, r);
         break;
+    case vir::Op::Neon:
+    case vir::Op::Neoninto:
+        rewritten = neon_operands_simplify(state, q);
+        break;
     case vir::Op::Vjoin:
     case vir::Op::Vhalf:
         rewritten = halves_simplify(state, q, r);

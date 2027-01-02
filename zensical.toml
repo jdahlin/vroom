@@ -202,6 +202,7 @@ nav = [
         { "wide-logic" = "manual/passes/wide-logic.md" },
       ] },
       { "Arithmetic" = [
+        { "arm64-asm" = "manual/passes/arm64-asm.md" },
         { "byte-order" = "manual/passes/byte-order.md" },
         { "carry-chains" = "manual/passes/carry-chains.md" },
         { "carry-placement" = "manual/passes/carry-placement.md" },

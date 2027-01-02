@@ -90,6 +90,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 
 | Pass | What it does |
 | --- | --- |
+| [`arm64-asm`](passes/arm64-asm.md) | Turns an `asm` statement that's one vector instruction, such as an intrinsic of `<arm_neon.h>`, into that instruction. |
 | [`byte-order`](passes/byte-order.md) | Recognizes shifts and masks that reverse a number's bytes, and uses the processor's own instruction for it. |
 | [`carry-chains`](passes/carry-chains.md) | Adds numbers of more than one word with `adc`, which takes the carry from the word before straight from the processor's flags. |
 | [`carry-placement`](passes/carry-placement.md) | Moves the test for a carry to right behind the addition that made it. |
@@ -230,6 +231,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `canon` | [`canon`](passes/canon.md) | yes | yes | yes | yes | yes |  |
 | `x86-population` | [`x86-population`](passes/x86-population.md) | yes | yes | yes | yes | yes | x86-64 |
+| `arm64-asm` | [`arm64-asm`](passes/arm64-asm.md) |  | yes | yes | yes | yes | arm64 |
 | `tail-recursion` | [`tail-recursion`](passes/tail-recursion.md) |  | yes | yes | yes | yes |  |
 | `default-cases` | [`default-cases`](passes/default-cases.md) |  | yes | yes | yes | yes |  |
 | `memory-calls` | [`memory-calls`](passes/memory-calls.md) |  | yes | yes | yes | yes |  |

@@ -300,6 +300,8 @@ enum class Op : uint8_t {
         130, /* the address of constant 32-bit words that the instruction has itself: f->extra[a] is their number, and they follow */
     Neon =
         131, /* arm64: the vector instruction c, its word without registers, on a and b (NeonUnary: a) */
+    Neoninto =
+        132, /* arm64: the vector instruction the flags name on b and c, which changes a (neon_into_word) */
     TargetFirst = 144, /* 144-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;
@@ -317,6 +319,15 @@ constexpr void data_byte_set(uint32_t *list, uint64_t at, uint8_t byte)
 
 /* in `neon`'s c, where no such word has a bit: the instruction reads one register */
 inline constexpr uint32_t NeonUnary = 1u << 31;
+/* `neoninto`'s flags: bits 10-15 and 21-30 of the word, all that are no register's but bit 31, which is 0 */
+constexpr uint16_t neon_into_flags(uint32_t word)
+{
+    return static_cast<uint16_t>((word >> 21 & 0x3ff) << 6 | (word >> 10 & 63));
+}
+constexpr uint32_t neon_into_word(uint16_t flags)
+{
+    return uint32_t{flags} >> 6 << 21 | (flags & 63u) << 10;
+}
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
 enum class X87Op : uint8_t {
@@ -381,6 +392,7 @@ inline constexpr int
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
     VirInsnFlagDotFma = 1,
+    VirInsnFlagInto = 1, /* neon: it changes a, its other operand is b */
     VirInsnFlagDotBlend =
         2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
     /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:

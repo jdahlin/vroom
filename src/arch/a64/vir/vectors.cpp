@@ -268,6 +268,7 @@ bool a64_vir_vector_lower(A64VirContext *context, const vir::Insn *in,
         return true;
     }
     case vir::Op::Neon:
+    case vir::Op::Neoninto:
         a64_vir_neon_lower(context, *in, vd);
         return true;
     case vir::Op::Vshuffle:

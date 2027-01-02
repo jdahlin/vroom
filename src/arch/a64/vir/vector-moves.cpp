@@ -35,6 +35,12 @@ uint32_t registers(int m, int n, int d)
            static_cast<uint32_t>(d);
 }
 
+/* mov vD.16b, vN.16b */
+uint32_t vector_move(int d, int n)
+{
+    return 0x4ea01c00u | registers(n, n, d);
+}
+
 /* imm8 of movi, mvni and fmov: a b c in bits 16-18, d to h in 5-9 */
 uint32_t immediate_field(uint32_t imm8)
 {
@@ -407,6 +413,28 @@ void a64_vir_vector_constant(CodegenContext *e, uint64_t low, uint64_t high,
 void a64_vir_neon_lower(A64VirContext *context, const vir::Insn &in, int vd)
 {
     const vir::Function *f = context->function;
+    if (in.op == vir::Op::Neoninto || (in.flags & vir::VirInsnFlagInto)) {
+        const int from = a64_vir_operand_float_register(context, 0);
+        const int first = a64_vir_operand_float_register(context, 1);
+        uint32_t changes = in.c;
+        int second = 0, into = vd;
+        bool is_read = first == vd;
+        if (in.op == vir::Op::Neoninto) {
+            changes = vir::neon_into_word(in.flags);
+            second = a64_vir_operand_float_register(context, 2);
+            is_read = is_read || second == vd;
+        }
+        /* (where the allocator has a already, unless a is read again) */
+        if (from != vd && is_read)
+            into = SCRATCH;
+        if (from != into)
+            a64_record_emit_word(context->context, vector_move(into, from));
+        a64_record_emit_word(context->context,
+                             changes | registers(second, first, into));
+        if (into != vd)
+            a64_record_emit_word(context->context, vector_move(vd, into));
+        return;
+    }
     const uint32_t word = in.c & ~vir::NeonUnary;
 
     if (!vir::register_class(f->insns[in.a].type)) { /* dup .16b, w */

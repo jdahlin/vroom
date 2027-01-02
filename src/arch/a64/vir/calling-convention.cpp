@@ -649,6 +649,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (!vir::register_class(f->insns[in->a].type) &&
             a64_vir_value_is_number(f, in->a))
             x->mem |= 3;
+        if (in->flags & vir::VirInsnFlagInto)
+            x->flags |= vir::VirConstraintFlagTied;
+        return;
+    case vir::Op::Neoninto:
+        x->flags |= vir::VirConstraintFlagTied;
         return;
     case vir::Op::Vextract: /* (a float in lane 0 is the register) */
         if (!in->b && vir::register_class(in->type))
@@ -719,6 +724,7 @@ static constexpr auto a64_vir_operand_fixes =
          {std::to_underlying(vir::Op::Fma), 1},
          {std::to_underlying(vir::Op::Vsplat), 1},
          {std::to_underlying(vir::Op::Neon), 1},
+         {std::to_underlying(vir::Op::Neoninto), 1},
          {std::to_underlying(vir::Op::Vextract), 1},
          {std::to_underlying(vir::Op::Select), 1},
          {std::to_underlying(vir::Op::Tlsaddr), 1},
