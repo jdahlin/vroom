@@ -63,15 +63,17 @@ b0:
 
 ## Notes
 
-From `-O2`, other passes place addresses and this one doesn't run.
+On arm64, one instruction can add an index to an address, or a constant, but not both. So an index moves only if it's added without a scale, or scaled by the size of the number in memory.
+
+For x86-64, other passes place addresses from `-O2`, and this one doesn't run.
 
 ## When it runs
 
-It runs at `-O0`, `-O1` and `-Og`. From `-O2`, other passes do its work. It works for x86-64.
+For x86-64, it runs at `-O0`, `-O1` and `-Og`. For arm64, it runs at every level except `-O0`. It doesn't run for WebAssembly.
 
-It runs more than once, and each place in the pipeline has a name of its own: `address-sink` and `address-sink-late`. [The order of the passes](../passes.md#order) shows each of them in its place.
+It runs more than once, and each place in the pipeline has a name of its own: `address-sink`, `address-sink-late`, and `address-sink-indexes`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-address-sink,-address-sink-late`.
+No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-address-sink,-address-sink-late,-address-sink-indexes`.
 
 ## Source
 

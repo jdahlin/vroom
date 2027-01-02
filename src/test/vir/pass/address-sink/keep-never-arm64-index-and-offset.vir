@@ -1,0 +1,38 @@
+; PASSES: canon,address-sink
+; CHANGES: no
+; EQUIV: @f 3
+; arm64 has no base + index + constant: the sum that two accesses add a constant to stays
+vir 1
+target arm64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = and v1, 15
+  v3:ptr = ptradd v0, v2
+  v4:ptr = ptradd v3, 8
+  v5:i64 = load.8 v4
+  v6:ptr = ptradd v3, 16
+  v7:i64 = load.8 v6
+  v8:i64 = add v5, v7
+  ret v8
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = and v1, 15
+  v3:ptr = ptradd v0, v2
+  v4:ptr = ptradd v3, 8
+  v5:i64 = load.8u v4
+  v6:ptr = ptradd v3, 16
+  v7:i64 = load.8u v6
+  v8:i64 = add v5, v7
+  ret v8
+}

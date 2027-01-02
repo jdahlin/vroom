@@ -1,5 +1,5 @@
 /*
- * address-sink (-O0, -O1; x86-64): the address computation of a load or store, built where the
+ * address-sink (x86-64: -O0, -O1; arm64: from -O1): the address computation of a load or store, built where the
  * walker evaluated the lvalue, is moved to right before its access, so the lowering sees base,
  * scaled index, displacement and access next to each other and makes them one operand
  * (arch/x64/vir/folds.cpp: movl %eax, (%rcx,%rdx,4)).  As LLVM's CodeGenPrepare sinks
@@ -18,6 +18,11 @@
  * and a constant.  Another (the base of a[i][j], which is itself a sum; an index times 16) moves
  * when it has one use, and else stays where it is, in one register for all of them.
  *
+ * Arm64's operand is a base and an index, or a base and a constant (TargetTraits'
+ * offset_or_index): there only an index that is scaled by 1 or by the size of every access through
+ * the address is computed again, and a base + index under a constant stays in its register.  Its
+ * instruction costs the same with an index as without, so this runs at every level.
+ *
  * What moves: an i2p, an i64 add, or an i64 mul or shl by a constant, in the access's block,
  * whose every use is the address of a load or store of that block or an operand of another such
  * instruction that moves; chains of at most SINK_DEPTH.  They are pure, so moving them later in
@@ -29,10 +34,13 @@
  */
 #include "../vir-internal.h"
 #include "vir/edit.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 
 namespace vir
 {
@@ -41,7 +49,8 @@ namespace
 {
 
 constexpr uint32_t SINK_COUNT = (1u << 12) - 1, SINK_GOOD_SHIFT = 12,
-                   SINK_DEPTH_SHIFT = 24, SINK_DEPTH = 6, SINK_MOVES = 1u << 31,
+                   SINK_DEPTH_SHIFT = 24, SINK_DEPTH = 6, SINK_SIZE_SHIFT = 27,
+                   SINK_MIXED = 7, SINK_MOVES = 1u << 31,
                    SINK_REBUILD =
                        1u << 30; /* on a terminator: its block changes */
 
@@ -109,15 +118,38 @@ bool sink_scales(const vir::Function *f, uint32_t v)
     const vir::Insn &by = f->insns[in.b];
     if (by.op != vir::Op::Iconst || by.c)
         return false;
+    /* (arm64's 16 bytes at an index times 16) */
+    const uint32_t most = vir::target_traits(f).offset_or_index ? 4 : 3;
     if (in.op == vir::Op::Shl)
-        return by.b <= 3;
-    return by.b == 1 || by.b == 2 || by.b == 4 || by.b == 8;
+        return by.b <= most;
+    return std::has_single_bit(by.b) && by.b <= 1u << most;
+}
+
+uint32_t sink_scale_log2(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if (in.op == vir::Op::Shl)
+        return f->insns[in.b].b;
+    return static_cast<uint32_t>(std::countr_zero(f->insns[in.b].b));
+}
+
+/* the accesses through address i are of this size too: 1 + its power of two, SINK_MIXED for two sizes */
+void sink_size_add(uint32_t *s, uint32_t i, uint32_t log2)
+{
+    const uint32_t old = s[i] >> SINK_SIZE_SHIFT & SINK_MIXED;
+    uint32_t size = std::min(log2 + 1, SINK_MIXED);
+
+    if (old && old != size)
+        size = SINK_MIXED;
+    s[i] = (s[i] & ~(SINK_MIXED << SINK_SIZE_SHIFT)) | size << SINK_SIZE_SHIFT;
 }
 
 /* operand n of movable instruction in is part of the memory operand made of in: it is what a
    conversion converts, what a constant is added to, or a scaled index */
-bool sink_folds(const vir::Function *f, const vir::Insn &in, uint32_t n)
+bool sink_folds(const vir::Function *f, uint32_t i, uint32_t n)
 {
+    const vir::Insn &in = f->insns[i];
     uint32_t v = in.a;
 
     if (n == 1)
@@ -126,6 +158,13 @@ bool sink_folds(const vir::Function *f, const vir::Insn &in, uint32_t n)
         return true;
     if (in.op != vir::Op::Add && in.op != vir::Op::Ptradd)
         return false;
+    if (vir::target_traits(f).offset_or_index) {
+        /* (an index, by 1 or by the size of the access, alone beside the base) */
+        const uint32_t size = f->scratch[i] >> SINK_SIZE_SHIFT & SINK_MIXED;
+        return n == 1 && in.op == vir::Op::Ptradd && size &&
+               size != SINK_MIXED && sink_scales(f, v) &&
+               sink_scale_log2(f, v) + 1 == size;
+    }
     return in.b < f->constant_count || sink_scales(f, v);
 }
 
@@ -221,12 +260,15 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
             if (sink_access(in) && sink_kind(f, b, in.a) &&
                 !(in.op == vir::Op::Store && in.b == in.a)) {
                 s[in.a] += 1u << SINK_GOOD_SHIFT;
+                sink_size_add(s, in.a,
+                              static_cast<uint32_t>(std::countr_zero(
+                                  alias::access_bytes(f, &in))));
             } else if (s[i] & SINK_MOVES) {
                 vir::Insn c = in;
                 for (uint32_t n = 0; n < 2; n++) {
                     uint32_t *q = sink_operand(&c, n);
                     if (q && sink_kind(f, b, *q) && !(n == 1 && *q == c.a) &&
-                        (sink_uses(s, *q) == 1 || sink_folds(f, in, n)))
+                        (sink_uses(s, *q) == 1 || sink_folds(f, i, n)))
                         s[*q] += 1u << SINK_GOOD_SHIFT;
                 }
             }

@@ -369,6 +369,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `strided-indexes` | [`strided-indexes`](passes/strided-indexes.md) |  | yes | yes | yes | yes |  |
 | `count-down` | [`count-down`](passes/count-down.md) |  | yes | yes | yes | yes |  |
 | `address-sink-late` | [`address-sink`](passes/address-sink.md) |  | yes |  |  |  | x86-64 |
+| `address-sink-indexes` | [`address-sink`](passes/address-sink.md) |  | yes | yes | yes | yes | arm64 |
 | `step-compare` | [`step-compare`](passes/step-compare.md) |  | yes | yes | yes | yes |  |
 | `increment-sink` | [`increment-sink`](passes/increment-sink.md) |  | yes | yes | yes | yes |  |
 | `float-extremes-below` | [`float-extremes`](passes/float-extremes.md) | yes | yes |  |  |  | x86-64 |

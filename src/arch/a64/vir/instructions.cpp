@@ -1102,11 +1102,18 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
              fp = a64_vir_edge_is_plain(context, b, 1);
 
         if (tp && fp) {
-            uint32_t t = a64_vir_block_chase(context, in->b),
-                     el = a64_vir_block_label(
-                         context, a64_vir_block_chase(context, in->c));
+            const uint32_t t = a64_vir_block_chase(context, in->b),
+                           other = a64_vir_block_chase(context, in->c),
+                           el = a64_vir_block_label(context, other),
+                           at = context->order_positions[context->at];
+            /* (back to a loop's top in one branch, also when what is behind the loop is not next:
+               a return whose copy with the epilogue comes last) */
+            const bool is_back = context->order_positions[other] <= at;
 
-            if (t == a64_vir_block_fallthrough(context)) {
+            if (is_back && t != a64_vir_block_fallthrough(context)) {
+                a64_vir_branch_conditional_emit(e, cc, true, el);
+                a64_vir_goto_emit(context, b, t);
+            } else if (t == a64_vir_block_fallthrough(context)) {
                 a64_vir_branch_conditional_emit(e, cc, true, el);
                 a64_jump_emit(e, a64_vir_block_label(context, t));
             } else {

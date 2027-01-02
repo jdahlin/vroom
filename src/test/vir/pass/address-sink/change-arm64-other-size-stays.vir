@@ -1,0 +1,41 @@
+; PASSES: canon,address-sink
+; CHANGES: yes
+; EQUIV: @f 3
+; arm64: an index by 4 is no operand of an access of 8 bytes, and the two share the product
+vir 1
+target arm64-linux
+sig %s = (int, int, int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = and v2, 3
+  v4:i64 = shl v3, 2
+  v5:ptr = ptradd v0, v4
+  v6:ptr = ptradd v1, v4
+  v7:i64 = load.8 v6
+  v8:i64 = mul v7, v7
+  store.8 v5, v8
+  ret
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = and v2, 3
+  v4:i64 = shl v3, 2
+  v5:ptr = ptradd v1, v4
+  v6:i64 = load.8u v5
+  v7:i64 = mul v6, v6
+  v8:ptr = ptradd v0, v4
+  store.8 v8, v7
+  ret
+}
+; pass address-sink @f: changed, 11 instructions

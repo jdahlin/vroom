@@ -240,6 +240,7 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `address-clone-unrolled` | `-O2` | x86-64: the load and the store of an unrolled round each have an address of their own again, behind `simplify-counted`, which shares it, and behind the hoisters |
 | `joined-loads` | `-O1` | a load whose bytes every way to it has just stored or loaded takes that value along in a register; a loop's first load of a global moves in front of the loop when each round hands on what it stored |
 | `address-sink-late` | `-O1` only | x86-64 |
+| `address-sink-indexes` | `-O1`.. | arm64: base + index, by 1 or the size of the access, in each access |
 | `count-down` | `-O1` | a counter that only its loop's test reads counts the rounds left down to 0: the step's flags are the test, and the bound needs no register.  Not yet (`src/test/vir/pass/count-down/keep-todo-*`): `<=`, a bound divided by a step, a loop without a guard |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
