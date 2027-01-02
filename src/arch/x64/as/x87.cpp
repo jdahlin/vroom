@@ -37,7 +37,7 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
     static constexpr auto waiting = std::to_array<const char *>(
         {"fstcw", "fstcww", "fstsw", "fstsww", "fsave", "finit", "fclex"});
     for (const char *name : waiting)
-        if (!strcmp(mn, name)) {
+        if (mnemonic_is(mn, name)) {
             /* wait, then the instruction of the name with fn- */
             static constexpr uint8_t wait = 0x9b;
             if (as::x64_raw(a, &wait, 1))
@@ -87,18 +87,18 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
         };
 
         if (nops == 1 && as::x64_is_general(&o[0], 2) && o[0].reg == 0 &&
-            (!strcmp(mn, "fnstsw") || !strcmp(mn, "fnstsww")))
+            (mnemonic_is(mn, "fnstsw") || mnemonic_is(mn, "fnstsww")))
             return as::x64_x87r(a, 0xdf, 0xe0, 0); /* %ax */
         if (nops == 1 && o[0].kind != as::XkReg) {
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;
-            if (!strcmp(mn, "fstenv")) {
+            if (mnemonic_is(mn, "fstenv")) {
                 if (as::x64_raw(a, common::text_bytes("\x9b"), 1))
                     return -1;
                 return as::x64_x87m(a, 0xd9, 6, &o[0]);
             }
             for (auto entry : fm)
-                if (!strcmp(mn, entry.n))
+                if (mnemonic_is(mn, entry.n))
                     return as::x64_x87m(a, entry.op, entry.d, &o[0]);
         }
         struct OneRegister {
@@ -121,21 +121,21 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (nops == 2)
                 both |= o[1].reg;
-            if (!strcmp(mn, "fstp") && nops == 1)
+            if (mnemonic_is(mn, "fstp") && nops == 1)
                 return as::x64_x87r(a, 0xdd, 0xd8, i);
-            if (!strcmp(mn, "fst") && nops == 1)
+            if (mnemonic_is(mn, "fst") && nops == 1)
                 return as::x64_x87r(a, 0xdd, 0xd0, i);
-            if (!strcmp(mn, "fld") && nops == 1)
+            if (mnemonic_is(mn, "fld") && nops == 1)
                 return as::x64_x87r(a, 0xd9, 0xc0, i);
-            if (!strcmp(mn, "fxch") && nops == 1)
+            if (mnemonic_is(mn, "fxch") && nops == 1)
                 return as::x64_x87r(a, 0xd9, 0xc8, i);
             if (nops == 1)
                 for (auto entry : one)
-                    if (!strcmp(mn, entry.n))
+                    if (mnemonic_is(mn, entry.n))
                         return as::x64_x87r(a, entry.op, entry.base, i);
-            if (!strcmp(mn, "fucomip") || !strcmp(mn, "fucomi") ||
-                !strcmp(mn, "fcomip") || !strcmp(mn, "fcomi") ||
-                !strcmp(mn, "fucompi") || !strcmp(mn, "fcompi")) {
+            if (mnemonic_is(mn, "fucomip") || mnemonic_is(mn, "fucomi") ||
+                mnemonic_is(mn, "fcomip") || mnemonic_is(mn, "fcomi") ||
+                mnemonic_is(mn, "fucompi") || mnemonic_is(mn, "fcompi")) {
                 if (nops == 2 && o[1].reg)
                     return as::x64_operands_refused(a);
                 int u = mn[1] == 'u', pop = strchr(mn + 4, 'p') != nullptr;
@@ -169,7 +169,7 @@ int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 };
 
                 for (auto entry : fp2)
-                    if (!strcmp(mn, entry.n))
+                    if (mnemonic_is(mn, entry.n))
                         return as::x64_x87r(a, entry.op, entry.base, both);
             }
         }
@@ -202,7 +202,7 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_x87r(a, 0xdc, base0[static_cast<size_t>(k)] + 8,
                                     o[1].reg);
             }
-            if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 2 &&
+            if (mnemonic_is(mn, ar[static_cast<size_t>(k)]) && nops == 2 &&
                 o[0].kind == as::XkReg && o[0].cls == as::XrSt &&
                 o[1].cls == as::XrSt) {
                 if (o[1].reg == 0)
@@ -211,7 +211,7 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_x87r(a, 0xdc, base0[static_cast<size_t>(k)],
                                     o[1].reg);
             }
-            if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 1 &&
+            if (mnemonic_is(mn, ar[static_cast<size_t>(k)]) && nops == 1 &&
                 o[0].kind == as::XkReg && o[0].cls == as::XrSt)
                 return as::x64_x87r(a, 0xd8, base0[static_cast<size_t>(k)],
                                     o[0].reg);
@@ -259,7 +259,7 @@ int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (o[0].kind == as::XkExpr)
                     o[0].kind = as::XkMem;
                 for (auto entry : im)
-                    if (!strcmp(mn, entry.n))
+                    if (mnemonic_is(mn, entry.n))
                         return as::x64_x87m(a, entry.op, entry.d, &o[0]);
             }
         }

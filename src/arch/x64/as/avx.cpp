@@ -139,20 +139,20 @@ static bool x64_vex_widths(const char *mn, const as::XOp *rm,
         return false;
     if (source)
         for (const char *name : counted)
-            if (!strcmp(mn, name))
+            if (mnemonic_is(mn, name))
                 narrow = 16;
     for (const char *stem : widening)
         if (!strncmp(mn, stem, strlen(stem)))
             narrow = 16;
     /* (two lanes from memory only) */
-    if (rm->kind == as::XkReg &&
-        (!strcmp(mn, "vbroadcasti128") || !strcmp(mn, "vbroadcastf128")))
+    if (rm->kind == as::XkReg && (mnemonic_is(mn, "vbroadcasti128") ||
+                                  mnemonic_is(mn, "vbroadcastf128")))
         return false;
     for (const char *name : across)
-        if (!strcmp(mn, name) && width != 32)
+        if (mnemonic_is(mn, name) && width != 32)
             return false;
     for (const char *name : scalar)
-        if (!strcmp(mn, name) && width != 16)
+        if (mnemonic_is(mn, name) && width != 16)
             return false;
     if (!strncmp(mn, "vinsert", 7)) {
         if (width != 32)
@@ -1387,7 +1387,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         for (size_t i = 0; dst && i < sizeof vx / sizeof *vx; i++) {
             int need = (vx[i].form == 0 ? 3 : 2) + vx[i].imm;
 
-            if (strcmp(mn, vx[i].n) || nops != need)
+            if (!mnemonic_is(mn, vx[i].n) || nops != need)
                 continue;
             if (vx[i].imm && o[0].kind != as::XkImm)
                 continue;
@@ -1449,9 +1449,9 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_emit(a, &f);
             }
         }
-        if (!strcmp(mn, "vpmovmskb") && nops == 2 && o[0].kind == as::XkReg &&
-            o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
-            dst->cls == as::XrGpr && dst->size == 4)
+        if (mnemonic_is(mn, "vpmovmskb") && nops == 2 &&
+            o[0].kind == as::XkReg && o[0].cls == as::XrXmm &&
+            dst->kind == as::XkReg && dst->cls == as::XrGpr && dst->size == 4)
             return as::x64_emit_form(
                 a, as::XForm{.opsz16 = 1,
                              .op = common::text_bytes("\x0f\xd7"),
@@ -1460,9 +1460,9 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                              .rm = o,
                              .vex = 1,
                              .vl = o[0].size == 32});
-        if (!strcmp(mn, "vmovmskps") && nops == 2 && o[0].kind == as::XkReg &&
-            o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
-            dst->cls == as::XrGpr && dst->size == 4)
+        if (mnemonic_is(mn, "vmovmskps") && nops == 2 &&
+            o[0].kind == as::XkReg && o[0].cls == as::XrXmm &&
+            dst->kind == as::XkReg && dst->cls == as::XrGpr && dst->size == 4)
             return as::x64_emit_form(
                 a, as::XForm{.op = common::text_bytes("\x0f\x50"),
                              .nop = 2,
@@ -1531,7 +1531,7 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "vmovntpd", .is_load = false, .has_prefix = true, .op = 0x2b},
         });
         for (auto entry : past_cache) {
-            if (nops != 2 || strcmp(mn, entry.n))
+            if (nops != 2 || !mnemonic_is(mn, entry.n))
                 continue;
             as::XOp *r = &o[entry.is_load], *m = &o[!entry.is_load];
             if (m->kind == as::XkExpr)
@@ -1555,9 +1555,10 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                                          .vl = r->size == 32});
         }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
-        if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||
-                          !strcmp(mn, "vmovaps") || !strcmp(mn, "vmovups") ||
-                          !strcmp(mn, "vmovapd") || !strcmp(mn, "vmovupd"))) {
+        if (nops == 2 &&
+            (mnemonic_is(mn, "vmovdqa") || mnemonic_is(mn, "vmovdqu") ||
+             mnemonic_is(mn, "vmovaps") || mnemonic_is(mn, "vmovups") ||
+             mnemonic_is(mn, "vmovapd") || mnemonic_is(mn, "vmovupd"))) {
             bool dq = mn[5] == 'q', al = dq ? mn[6] == 'a' : mn[4] == 'a';
             int pp = 0;
             if (dq) {
@@ -1625,7 +1626,8 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                                                   .vex = 1,
                                                   .vl = r->size == 32});
         }
-        if (nops == 2 && (!strcmp(mn, "vmovd") || !strcmp(mn, "vmovq"))) {
+        if (nops == 2 &&
+            (mnemonic_is(mn, "vmovd") || mnemonic_is(mn, "vmovq"))) {
             bool q = mn[4] == 'q';
             bool tox = o[1].kind == as::XkReg && o[1].cls == as::XrXmm;
             as::XOp *x = tox ? &o[1] : &o[0], *g = tox ? &o[0] : &o[1];
@@ -1692,7 +1694,8 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         /* vextracti128/vextractf128 $i, ymm, xmm/m: 66 0f3a 39/19 (reg = the ymm) */
         if (nops == 3 && o[0].kind == as::XkImm &&
-            (!strcmp(mn, "vextracti128") || !strcmp(mn, "vextractf128"))) {
+            (mnemonic_is(mn, "vextracti128") ||
+             mnemonic_is(mn, "vextractf128"))) {
             uint8_t selected_5 = 0;
             if (mn[8] == 'i') {
                 selected_5 = 0x39;
@@ -1775,8 +1778,9 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 return gathered;
         }
         /* vcvtps2ph $imm, xmm/ymm, xmm/m: 66 0f3a 1d /r ib (reg = the source) */
-        if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XkImm &&
-            o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
+        if (nops == 3 && mnemonic_is(mn, "vcvtps2ph") &&
+            o[0].kind == as::XkImm && o[1].kind == as::XkReg &&
+            o[1].cls == as::XrXmm) {
             int64_t value = 0;
             uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
             auto f = as::XForm{.opsz16 = 1,
@@ -1804,13 +1808,13 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         /* vpblendvb ymm4, ymm3/m, ymm2, ymm1: 66 0f3a 4c /r is4 (vblendvps: 4a,
          * vblendvpd: 4b) */
         if (nops == 4 &&
-            (!strcmp(mn, "vpblendvb") || !strcmp(mn, "vblendvps") ||
-             !strcmp(mn, "vblendvpd"))) {
+            (mnemonic_is(mn, "vpblendvb") || mnemonic_is(mn, "vblendvps") ||
+             mnemonic_is(mn, "vblendvpd"))) {
             uint8_t ops[3] = {0x0f, 0x3a, 0x4c};
 
-            if (!strcmp(mn, "vblendvps"))
+            if (mnemonic_is(mn, "vblendvps"))
                 ops[2] = 0x4a;
-            if (!strcmp(mn, "vblendvpd"))
+            if (mnemonic_is(mn, "vblendvpd"))
                 ops[2] = 0x4b;
             auto f = as::XForm{.opsz16 = 1,
                                .op = ops,
@@ -4554,7 +4558,7 @@ static int x64_mask_shift(as::Context *a, const char *mn, as::XOp *o, int n)
         {.name = "kshiftlq", .opcode = 0x33, .w = 1},
     });
     for (const auto &shift : shifts) {
-        if (strcmp(mn, shift.name))
+        if (!mnemonic_is(mn, shift.name))
             continue;
         if (n != 3)
             return as::error_report(a, "invalid operand count");
@@ -4614,7 +4618,7 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
     int operands = 0;
 
     for (const auto &unpack : unpacks)
-        if (!strcmp(mn, unpack.name)) {
+        if (mnemonic_is(mn, unpack.name)) {
             opcode[1] = 0x4b;
             operands = 3;
             x64_mask_size(unpack.size, &f);
@@ -4660,7 +4664,7 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
                (r->cls == as::XrXmm || r->cls == as::XrZmm);
     };
     for (const auto &gather : gathers) {
-        if (strcmp(mn, gather.n))
+        if (!mnemonic_is(mn, gather.n))
             continue;
         as::XOp *mem = nullptr, *gdst = nullptr, *mask = nullptr;
 
@@ -4707,7 +4711,7 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
    vmovq between two (AVX512F, with xmm16-xmm31) */
 static int x64_evex_word_move(as::Context *a, const char *mn, as::XOp *o, int n)
 {
-    if (n != 2 || (strcmp(mn, "vmovd") && strcmp(mn, "vmovq")))
+    if (n != 2 || (!mnemonic_is(mn, "vmovd") && !mnemonic_is(mn, "vmovq")))
         return as::X64Next;
     as::XOp *x = &o[1], *other = &o[0];
     uint8_t opcode = 0x6e;
@@ -4862,7 +4866,7 @@ static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
             return emitted;
     }
     for (const struct X64Evex &in : x64_evex_instructions) {
-        if (strcmp(mn, in.name))
+        if (!mnemonic_is(mn, in.name))
             continue;
         /* one mnemonic, several forms: take the one the operands have */
         const int emitted = x64_evex_row(a, in, o, n);

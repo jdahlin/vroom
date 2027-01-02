@@ -1172,6 +1172,10 @@ bool frame_compares_decide(vir::Function *f, const vir::PassContext *ctx)
         if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
             f->insns[in.a].type != vir::Type::Ptr)
             continue;
+        /* (most are of other addresses, which needs no look at all of f) */
+        if (!vir::alias::is_slot_address(f, in.a) &&
+            !vir::alias::is_slot_address(f, in.b))
+            continue;
         if (!pointers.f)
             pointers = vir::alias::pointers_describe(f, ctx);
         if (!vir::alias::compares_frame_address(pointers, in))

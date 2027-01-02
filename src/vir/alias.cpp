@@ -274,6 +274,11 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
            !pointers.exposed[f->insns[a].a];
 }
 
+bool is_slot_address(const vir::Function *f, uint32_t v)
+{
+    return f->insns[pointer_base(f, v)].op == vir::Op::Slotaddr;
+}
+
 bool compares_frame_address(const Pointers &pointers, const vir::Insn &in)
 {
     const vir::Function *f = pointers.f;

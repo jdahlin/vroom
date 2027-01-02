@@ -797,10 +797,16 @@ int directive_leb128(as::Context *a, const char *p, const char *e, int sgn)
         as::dwarf_line_row_append(a);
     for (;;) {
         int64_t v = 0;
-        as::Value x;
-        if (as::expression_value_parse(a, &p, e, &x))
-            return -1;
-        as::value_fold(a, &x);
+        as::Value x{};
+        /* (a small number alone, as most in an exception table are) */
+        p = as::whitespace_skip(p, e);
+        if (e - p == 1 && *p >= '0' && *p <= '9') {
+            x.c = *p++ - '0';
+        } else {
+            if (as::expression_value_parse(a, &p, e, &x))
+                return -1;
+            as::value_fold(a, &x);
+        }
         if (x.add ||
             x.sub) { /* a label difference not known yet: a variable item */
             if (x.add && !x.sub)

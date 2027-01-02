@@ -441,8 +441,8 @@ static void x64_intel_branch_target(std::string_view mn, int bytes, as::XOp *o)
 int x64_intel_convert(as::Context *a, char *mn, size_t capacity, as::XOp *o,
                       int nops, int memory_size)
 {
-    bool branch = *mn == 'j' || !strcmp(mn, "call") ||
-                  !strncmp(mn, "loop", 4) || !strcmp(mn, "xbegin");
+    bool branch = *mn == 'j' || mnemonic_is(mn, "call") ||
+                  !strncmp(mn, "loop", 4) || mnemonic_is(mn, "xbegin");
 
     if (nops == 1)
         x64_intel_branch_target(mn, memory_size, &o[0]);
@@ -458,7 +458,8 @@ int x64_intel_convert(as::Context *a, char *mn, size_t capacity, as::XOp *o,
         o[nops - 1 - i] = swapped;
     }
     /* movzx/movsx/movsxd: AT&T names both sizes */
-    if (!strcmp(mn, "movzx") || !strcmp(mn, "movsx") || !strcmp(mn, "movsxd")) {
+    if (mnemonic_is(mn, "movzx") || mnemonic_is(mn, "movsx") ||
+        mnemonic_is(mn, "movsxd")) {
         int from = memory_size;
 
         if (nops == 2 && o[0].kind == as::XkReg)
@@ -486,7 +487,7 @@ int x64_intel_convert(as::Context *a, char *mn, size_t capacity, as::XOp *o,
     for (const auto &xop : common::vspan(o, nops))
         vector = vector || (xop.kind == as::XkReg && xop.cls != as::XrGpr);
     /* (movsd and cmpsd with a register are SSE's) */
-    if (nops && !strcmp(mn, "movsd"))
+    if (nops && mnemonic_is(mn, "movsd"))
         for (const auto &xop : common::vspan(o, nops))
             vector = vector || xop.kind == as::XkReg;
     if (!vector && n > 1 && mn[n - 1] == 'd' && as::x64_string_name(mn))

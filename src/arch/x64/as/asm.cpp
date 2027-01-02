@@ -1794,12 +1794,12 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o,
     if (*mn != 'v')
         return false;
     for (const char *name : evex_only)
-        if (!strcmp(mn, name))
+        if (mnemonic_is(mn, name))
             return true;
     if (vex_asked)
         return false;
     for (const char *name : vex_where_asked)
-        if (!strcmp(mn, name))
+        if (mnemonic_is(mn, name))
             return true;
     return false;
 }

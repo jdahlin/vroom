@@ -1588,6 +1588,10 @@ class SiteConstants
     {
         return !reached || reached[block];
     }
+    bool knows_any() const
+    {
+        return known;
+    }
     /* insn i is a constant in the copy, or a branch that goes one way */
     bool is_known(uint32_t i) const
     {
@@ -1725,7 +1729,8 @@ uint32_t inline_optimized_cost(const vir::Function *g,
     constexpr uint32_t PARKED_COST_MAX = 9;
     const SiteConstants parked(*site, g, true);
     const uint32_t cost = optimized_cost(g, site, &parked);
-    if (cost <= PARKED_COST_MAX)
+    /* (what is a constant is one where the parked ones are too: none there, and the answer is the same) */
+    if (cost <= PARKED_COST_MAX || !parked.knows_any())
         return cost;
     const SiteConstants constants(*site, g, false);
     return optimized_cost(g, site, &constants);

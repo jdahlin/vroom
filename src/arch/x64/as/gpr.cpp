@@ -72,7 +72,7 @@ static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
     };
 
     for (const auto &branch : branches) {
-        if (strcmp(mn, branch.name))
+        if (!mnemonic_is(mn, branch.name))
             continue;
         uint32_t fragment = a->fragment_current;
         size_t length = 2 + static_cast<size_t>(branch.address32);
@@ -122,12 +122,12 @@ int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
         if (r != as::X64Next)
             return r;
     }
-    if (nops == 1 && !strcmp(mn, "xbegin") && o[0].kind == as::XkExpr)
+    if (nops == 1 && mnemonic_is(mn, "xbegin") && o[0].kind == as::XkExpr)
         return x64_begin_transaction(a, o[0].v);
     if (mn[0] == 'j' && nops == 1) {
         const char *c = mn + 1;
 
-        if (!strcmp(mn, "jmp") || !strcmp(mn, "jmpq")) {
+        if (mnemonic_is(mn, "jmp") || mnemonic_is(mn, "jmpq")) {
             if (o[0].star || o[0].kind != as::XkExpr) {
                 if (!x64_general_or_memory(&o[0], 8))
                     return x64_operands_refused(a);
@@ -143,7 +143,7 @@ int x64_i_jump(as::Context *a, char *mn, as::XOp *o, int nops)
         if ((cc = as::x64_cc(c)) >= 0 && o[0].kind == as::XkExpr)
             return as::x64_branch(a, cc, o[0].v, o[0].mod);
     }
-    if ((!strcmp(mn, "call") || !strcmp(mn, "callq")) && nops == 1) {
+    if ((mnemonic_is(mn, "call") || mnemonic_is(mn, "callq")) && nops == 1) {
         if (o[0].star || o[0].kind != as::XkExpr) {
             if (!x64_general_or_memory(&o[0], 8))
                 return x64_operands_refused(a);
@@ -339,7 +339,7 @@ int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;
             for (auto entry : pf)
-                if (!strcmp(mn, entry.n)) {
+                if (mnemonic_is(mn, entry.n)) {
                     std::array<uint8_t, 2> ops = {0x0f, entry.op};
 
                     if (o[0].kind != as::XkMem)
@@ -716,7 +716,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             for (k = 0; k < 8; k++)
                 if (m[0] == alu[static_cast<size_t>(k)][0] &&
-                    !strcmp(m, alu[static_cast<size_t>(k)])) {
+                    mnemonic_is(m, alu[static_cast<size_t>(k)])) {
                     if (nops != 2)
                         return as::error_report(a, "invalid operand count");
                     int size = as::x64_size(a, sz, &o[0], &o[1]);
@@ -726,7 +726,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 }
             for (k = 0; k < 8; k++)
                 if (m[0] == sh[static_cast<size_t>(k)][0] &&
-                    !strcmp(m, sh[static_cast<size_t>(k)])) {
+                    mnemonic_is(m, sh[static_cast<size_t>(k)])) {
                     as::XOp *d = &o[nops - 1];
                     int s = as::x64_size(a, sz, d, d), digit = k == 6 ? 4 : k;
 
@@ -786,14 +786,14 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                       .isz = 1});
                     }
                 }
-            if (!strcmp(m, "mov") && nops == 2) {
+            if (mnemonic_is(m, "mov") && nops == 2) {
                 if (!x64_general_operands(o, as::x64_size(a, sz, &o[0], &o[1])))
                     return x64_operands_refused(a);
                 return x64_mov(a, sz, o);
             }
-            if (!strcmp(m, "movabs") && nops == 2)
+            if (mnemonic_is(m, "movabs") && nops == 2)
                 return x64_movabs(a, sz, o);
-            if (!strcmp(m, "lea") && nops == 2) {
+            if (mnemonic_is(m, "lea") && nops == 2) {
                 int z = 0;
                 if (sz) {
                     z = sz;
@@ -805,7 +805,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                     return x64_operands_refused(a);
                 return x64_lea(a, z, o);
             }
-            if (!strcmp(m, "test") && nops == 2) {
+            if (mnemonic_is(m, "test") && nops == 2) {
                 as::XOp *s = &o[0], *d = &o[1];
                 int z = as::x64_size(a, sz, s, d);
 
@@ -829,7 +829,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                 };
 
                 for (auto entry : un)
-                    if (!strcmp(m, entry.n) && nops == 1) {
+                    if (mnemonic_is(m, entry.n) && nops == 1) {
                         int z = as::x64_size(a, sz, &o[0], &o[0]);
 
                         if (!x64_general_or_memory(&o[0], z))
@@ -845,7 +845,8 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                       .rm = &o[0],
                                       .rex8 = as::rex8(&o[0])});
                     }
-                if ((!strcmp(m, "inc") || !strcmp(m, "dec")) && nops == 1) {
+                if ((mnemonic_is(m, "inc") || mnemonic_is(m, "dec")) &&
+                    nops == 1) {
                     int z = as::x64_size(a, sz, &o[0], &o[0]);
 
                     if (!x64_general_or_memory(&o[0], z))
@@ -861,9 +862,10 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                      .rex8 = as::rex8(&o[0])});
                 }
             }
-            if (!strcmp(m, "imul"))
+            if (mnemonic_is(m, "imul"))
                 return x64_imul(a, sz, o, nops);
-            if ((!strcmp(m, "push") || !strcmp(m, "pop")) && nops == 1) {
+            if ((mnemonic_is(m, "push") || mnemonic_is(m, "pop")) &&
+                nops == 1) {
                 int pop = m[1] == 'o';
 
                 if (sz == 1 || sz == 4 || (pop && o[0].kind == as::XkImm))
@@ -897,9 +899,9 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                  .reg = pop ? 0 : 6,
                                  .rm = &o[0]});
             }
-            if ((!strcmp(m, "bsf") || !strcmp(m, "bsr") ||
-                 !strcmp(m, "popcnt") || !strcmp(m, "lzcnt") ||
-                 !strcmp(m, "tzcnt")) &&
+            if ((mnemonic_is(m, "bsf") || mnemonic_is(m, "bsr") ||
+                 mnemonic_is(m, "popcnt") || mnemonic_is(m, "lzcnt") ||
+                 mnemonic_is(m, "tzcnt")) &&
                 nops == 2) {
                 int z = as::x64_size(a, sz, &o[0], &o[1]);
                 uint8_t op = 0;
@@ -927,7 +929,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                  .reg = o[1].reg,
                                  .rm = &o[0]});
             }
-            if (!strcmp(m, "bswap") && nops == 1) {
+            if (mnemonic_is(m, "bswap") && nops == 1) {
                 int z = as::x64_size(a, sz, &o[0], &o[0]);
 
                 if ((z != 4 && z != 8) || !x64_is_general(&o[0], z))
@@ -938,7 +940,7 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                  .nop = 2,
                                  .oreg = o[0].reg + 1});
             }
-            if (!strcmp(m, "xchg") && nops == 2) {
+            if (mnemonic_is(m, "xchg") && nops == 2) {
                 int z = as::x64_size(a, sz, &o[0], &o[1]);
                 /* MC: ModRM.reg is the second register, or the one that is */
                 as::XOp *r = &o[1], *x = &o[0];
@@ -977,7 +979,8 @@ int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                                  .rm = x,
                                  .rex8 = as::rex8(r) || as::rex8(x)});
             }
-            if ((!strcmp(m, "cmpxchg") || !strcmp(m, "xadd")) && nops == 2) {
+            if ((mnemonic_is(m, "cmpxchg") || mnemonic_is(m, "xadd")) &&
+                nops == 2) {
                 int z = as::x64_size(a, sz, &o[0], &o[1]);
                 std::array<uint8_t, 2> ops = {
                     0x0f, static_cast<uint8_t>((m[1] == 'm' ? 0xb0 : 0xc0) +
@@ -1020,7 +1023,7 @@ int x64_i_movx(as::Context *a, char *mn, as::XOp *o, int nops)
         }
     }
     /* AT&T movzx/movsx with register operands: the widths are the registers' (a memory source is ambiguous, as MC) */
-    if ((!strcmp(mn, "movzx") || !strcmp(mn, "movsx")) && nops == 2 &&
+    if ((mnemonic_is(mn, "movzx") || mnemonic_is(mn, "movsx")) && nops == 2 &&
         o[0].kind == as::XkReg && o[0].cls == as::XrGpr &&
         o[1].kind == as::XkReg && o[1].cls == as::XrGpr) {
         int from = o[0].size, to = o[1].size, sx = mn[3] == 's';
