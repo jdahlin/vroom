@@ -559,15 +559,18 @@ bool PassingRules::bits(const VectorShape &of, bool result, Passing &out) const
     if (lanes > 8 && lanes != 16)
         return true;
     out = each;
+    /* (a piece has a class, and no other has one) */
+    for (uint32_t i = lanes; i < out.classes.size(); i++)
+        out.classes[i] = vir::VirClassNone;
     if (lanes == 1) {
         out = one_register(vir::VirClassInt, of.size, of.align);
     } else if (lanes == 16) {
         out.pieces = 1;
-        out.classes[0] = vir::VirClassV128;
+        out.classes = {vir::VirClassV128};
         out.bit_bytes = 1;
     } else if (std::has_single_bit(lanes)) {
         out.pieces = 1;
-        out.classes[0] = vir::VirClassF64;
+        out.classes = {vir::VirClassF64};
         out.bit_bytes = static_cast<uint8_t>(8 / lanes);
     }
     return true;

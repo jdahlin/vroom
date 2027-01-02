@@ -902,6 +902,14 @@ Value FunctionBuilder::symbol_address(uint32_t symbol)
         vir::Type::Ptr};
 }
 
+/* the tag of an access to the place: a volatile one has none (SPEC-vir.md 7.2) */
+static uint32_t tag_of_access(const Place &p)
+{
+    if (p.is_volatile)
+        return static_cast<uint32_t>(AliasTag::Anything);
+    return static_cast<uint32_t>(p.tag);
+}
+
 uint16_t FunctionBuilder::memory_flags(const Place &p) const
 {
     uint32_t size = scalar_size(p.scalar);
@@ -1094,13 +1102,12 @@ Value FunctionBuilder::load(const Place &p)
         vir::LoadFacts facts;
         if (p.scalar == Scalar::Bool && !p.is_volatile)
             facts.bits = 1;
-        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
-                                         static_cast<uint32_t>(p.tag),
-                                         vir::load_operand(facts));
+        Value wide =
+            emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
+                                tag_of_access(p), vir::load_operand(facts));
         return emit<vir::Op::Trunc>(0, wide);
     }
-    return emit<vir::Op::Load>(t, flags, p.address,
-                               static_cast<uint32_t>(p.tag), 0);
+    return emit<vir::Op::Load>(t, flags, p.address, tag_of_access(p), 0);
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -1354,8 +1361,7 @@ void FunctionBuilder::store(const Place &p, Value v)
         }
         return;
     }
-    emit<vir::Op::Store>(memory_flags(p), p.address, v,
-                         static_cast<uint32_t>(p.tag));
+    emit<vir::Op::Store>(memory_flags(p), p.address, v, tag_of_access(p));
 }
 
 std::optional<Value> FunctionBuilder::folded(const vir::Insn &operation)
