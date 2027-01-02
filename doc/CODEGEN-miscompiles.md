@@ -73,6 +73,19 @@ Template:
 
 ## Entries
 
+### 2027-01-02 A vectorized `a * b - c` is the negative of the sum, on arm64
+- **Symptom**: `loop_unroll` of llvm-test-suite prints that its checks failed, at `-O2` for arm64.
+  A loop over `a[i] * b[i] - c` in lanes computes `-c - a[i] * b[i]`.
+- **Reduced**: `cxx/run/vectorized-product-signs.cpp`.
+- **Root cause**: the lowering of a fused product in lanes negates the addend in a register of its
+  own, and then chose between `fmla` and `fmls` by both signs, as if the addend was not negated yet.
+- **Why nothing caught it**: the fused forms with a negated addend were tested as scalars, and
+  vectors as `a * b + c`.  `vir-equiv` runs VIR's interpreter, not arm64's code.
+- **Fix and test**: the product's sign alone chooses; `cxx/run/vectorized-product-signs.cpp` was
+  seen to fail without the fix.
+- **Class**: B.
+- **Structure**: none known.
+
 ### 2027-01-01 `-fno-semantic-interposition`: a library and its program have two copies of one variable
 - **Symptom**: a program sets a variable of a shared library, and the library's own functions read the old value.  x86-64 and
   arm64, every level, with `-fPIC -fno-semantic-interposition` (CPython's `--enable-shared`).
@@ -3487,17 +3500,4 @@ Template:
   `{x64,a64}-no-jump-tables-*.cpp`; all but `no-jump-tables.cpp`, which checks values alone,
   were seen to fail without it or, on arm64, have an x86-64 twin that was.
 - **Class**: new: an option that one of two front ends reads.
-- **Structure**: none known.
-
-### 2027-01-02 A vectorized `a * b - c` is the negative of the sum, on arm64
-- **Symptom**: `loop_unroll` of llvm-test-suite prints that its checks failed, at `-O2` for arm64.
-  A loop over `a[i] * b[i] - c` in lanes computes `-c - a[i] * b[i]`.
-- **Reduced**: `cxx/run/vectorized-product-signs.cpp`.
-- **Root cause**: the lowering of a fused product in lanes negates the addend in a register of its
-  own, and then chose between `fmla` and `fmls` by both signs, as if the addend was not negated yet.
-- **Why nothing caught it**: the fused forms with a negated addend were tested as scalars, and
-  vectors as `a * b + c`.  `vir-equiv` runs VIR's interpreter, not arm64's code.
-- **Fix and test**: the product's sign alone chooses; `cxx/run/vectorized-product-signs.cpp` was
-  seen to fail without the fix.
-- **Class**: B.
 - **Structure**: none known.
