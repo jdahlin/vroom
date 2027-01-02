@@ -32,6 +32,7 @@ inline constexpr auto named_functions = std::to_array<NamedFunction>({
     {.name = "__memcpy_chk", .function = vir::LibraryFunction::MemcpyChecked},
     {.name = "__memmove_chk", .function = vir::LibraryFunction::MemmoveChecked},
     {.name = "__memset_chk", .function = vir::LibraryFunction::MemsetChecked},
+    {.name = "__strcpy_chk", .function = vir::LibraryFunction::StrcpyChecked},
     {.name = "pow", .function = vir::LibraryFunction::Pow},
     {.name = "powf", .function = vir::LibraryFunction::Powf},
     {.name = "__powidf2", .function = vir::LibraryFunction::Powi},

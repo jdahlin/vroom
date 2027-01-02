@@ -39,6 +39,7 @@ enum class LibraryFunction : uint8_t {
     MemcpyChecked,
     MemmoveChecked,
     MemsetChecked,
+    StrcpyChecked,
     Calloc,
     Free,
     /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */

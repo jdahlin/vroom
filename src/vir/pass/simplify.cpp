@@ -18,6 +18,7 @@
  * whose list changed order or gained a ptradd are rebuilt from it, and the new constants go in
  * the entry block (canon moves them to the constant region).
  */
+#include <algorithm>
 #include <utility>
 
 #include "simplify/simplify-internal.h"
@@ -451,6 +452,27 @@ bool literal_string(const State *state, uint32_t v, uint64_t *length)
     return true;
 }
 
+/* whether the call copies a string as strcpy does: strcpy itself, or the checked one that
+   _FORTIFY_SOURCE makes of it, where the literal it copies fits the object (its last argument:
+   the object's size, -1 where that is not known) */
+bool is_string_copy(const State *state, const vir::Insn *call)
+{
+    const vir::Function *f = state->f;
+    const uint32_t *list = &f->extra[call->c];
+    const vir::LibraryFunction name =
+        state->host->library_function(state->host->host, &f->insns[call->a]);
+    uint64_t length = 0;
+    int64_t room = 0;
+
+    if (name == vir::LibraryFunction::Strcpy)
+        return list[0] == 2;
+    return name == vir::LibraryFunction::StrcpyChecked && list[0] == 3 &&
+           state->host->string_bytes &&
+           value_integer_constant(state, list[3], &room) &&
+           literal_string(state, state->resolve(list[2]), &length) &&
+           length < static_cast<uint64_t>(room);
+}
+
 /* the bytes of the string a pointer is known to point to, up to and including its terminator: a
    string literal, or a local array that nothing but copies of one literal (strcpy, memcpy) writes
    and strcmp, strlen and loads read (so whenever a read happens, one copy has: the read of an
@@ -500,11 +522,7 @@ void slot_strings_compute(const State *state)
 
         if (in->op == vir::Op::Memcpy)
             destination = in->a;
-        else if (in->op == vir::Op::Call &&
-                 state->host->library_function(state->host->host,
-                                               &f->insns[in->a]) ==
-                     vir::LibraryFunction::Strcpy &&
-                 f->extra[in->c] == 2)
+        else if (in->op == vir::Op::Call && is_string_copy(state, in))
             destination = f->extra[in->c + 1];
         else
             continue;
@@ -538,8 +556,7 @@ void slot_strings_compute(const State *state)
                       name == vir::LibraryFunction::Strlen;
             /* strcpy(array, literal), its result unused: the copy memcpy of it will be (the
                fold of it comes later in the pass than the loads this serves) */
-            if (name == vir::LibraryFunction::Strcpy && f->extra[in->c] == 2 &&
-                !state->use_counts[i]) {
+            if (is_string_copy(state, in) && !state->use_counts[i]) {
                 uint32_t other = 0,
                          source = state->resolve(f->extra[in->c + 2]);
                 int64_t o = 0;
@@ -766,12 +783,14 @@ void literal_string_call_fold(State *state, uint32_t q)
     vir::Function *f = state->f;
     vir::Insn call = f->insns[q];
 
-    if (q >= state->value_count || f->extra[call.c] < 1 || f->extra[call.c] > 2)
+    if (q >= state->value_count || f->extra[call.c] < 1 || f->extra[call.c] > 3)
         return;
     vir::LibraryFunction name =
         state->host->library_function(state->host->host, &f->insns[call.a]);
     uint32_t arguments = f->extra[call.c];
-    uint32_t source = state->resolve(f->extra[call.c + arguments]);
+    /* (a third is the size of the object that __strcpy_chk writes) */
+    uint32_t source =
+        state->resolve(f->extra[call.c + std::min(arguments, 2u)]);
     uint64_t length = 0;
     const char *text = nullptr;
 
@@ -810,8 +829,7 @@ void literal_string_call_fold(State *state, uint32_t q)
             return;
         state->forward[q] = k;
         f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
-    } else if (name == vir::LibraryFunction::Strcpy && arguments == 2 &&
-               !state->use_counts[q] &&
+    } else if (!state->use_counts[q] && is_string_copy(state, &call) &&
                literal_string(state, source, &length) && length < 128) {
         uint32_t destination = state->resolve(f->extra[call.c + 1]);
         /* (an argument passed as an integer, a pointer local read from its slot: memcpy takes
