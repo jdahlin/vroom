@@ -157,6 +157,9 @@ inline void job_region_release(port::JobRegion *r, size_t used)
                                 r->cap - port::job_region_keep_bytes);
         return;
     }
+    /* (never taken: the round had no use for it) */
+    if (!r->p)
+        return;
     used = common::align_up_power(used, VJOB_REGION_PAGE);
     used = std::min(used, r->cap);
     if (used <= port::job_region_keep_bytes) {
