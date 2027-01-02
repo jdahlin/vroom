@@ -102,6 +102,16 @@ endforeach()
 vcc_add_test(NAME driver-preprocess-cxx COMMAND ${OUT}/v++ -E -P -std=c++17 ${SRC}/test/driver/preprocess-cxx.cpp)
 vcc_test_properties(driver-preprocess-cxx PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "\\?\\?=define replaced 1\nlong big = 1'000'000\;\nconst char \\*raw = R\"x\\(\\?\\?=\\)x\"\;\nint attribute = 201907L;")
+# #pragma vroom contains (frontend/pp/contained.cpp): the units are of one process, so headers come from the cache too
+vcc_add_test(NAME driver-contained COMMAND ${OUT}/v++ -std=c++20 -fsyntax-only contained.cpp contained-none.cpp contained.cpp
+  WORKING_DIRECTORY ${SRC}/test/driver)
+vcc_test_properties(driver-contained PROPERTIES LABELS fast)
+vcc_add_test(NAME driver-contained-module COMMAND ${OUT}/v++ -std=c++20 -fmodule-output=${OUT}/contained_module.pcm
+  -c ${SRC}/test/driver/contained-module.cppm -o ${OUT}/contained-module.o)
+vcc_test_properties(driver-contained-module PROPERTIES LABELS fast FIXTURES_SETUP contained-module)
+vcc_add_test(NAME driver-contained-import COMMAND ${OUT}/v++ -std=c++20 -fmodule-file=contained_module=${OUT}/contained_module.pcm
+  -fsyntax-only ${SRC}/test/driver/contained-import.cpp)
+vcc_test_properties(driver-contained-import PROPERTIES LABELS fast FIXTURES_REQUIRED contained-module)
 vcc_add_test(NAME driver-input-second-letter-w COMMAND ${OUT}/v++ -fsyntax-only MWAWCell.cpp
   WORKING_DIRECTORY ${SRC}/test/driver)
 vcc_test_properties(driver-input-second-letter-w PROPERTIES LABELS fast)

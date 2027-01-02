@@ -13,6 +13,9 @@ namespace std
 inline namespace __v1
 {
 
+// storage of `to` bytes with the `used` ones at p, whose `room` bytes are given back
+void *__moved_bytes(void *__p, size_t __used, size_t __room, size_t __to);
+
 template <class _Tp, class _Al = allocator<_Tp>> class vector
 {
     static_assert(
@@ -112,7 +115,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     _VXX_CONSTEXPR20 ~vector()
     {
         if (__first) {
-            if constexpr (!__is_plain<_Al> || !__is_trivially_destructible(_Tp))
+            if constexpr (!__makes || !__is_trivially_destructible(_Tp))
                 __end_at(__first);
             if constexpr (__is_storage_plain)
                 if (!__builtin_is_constant_evaluated()) {
@@ -354,7 +357,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             __grow_for(__v);
             return;
         }
-        if constexpr (__is_plain<_Al>)
+        if constexpr (__makes)
             ::new (static_cast<void *>(__last)) _Tp(__v);
         else
             allocator_traits<_Al>::construct(__a, __last, __v);
@@ -366,7 +369,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             __grow_for(static_cast<_Tp &&>(__v));
             return;
         }
-        if constexpr (__is_plain<_Al>)
+        if constexpr (__makes)
             ::new (static_cast<void *>(__last)) _Tp(static_cast<_Tp &&>(__v));
         else
             allocator_traits<_Al>::construct(__a, __last,
@@ -380,7 +383,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             __grow_for(static_cast<_Args &&>(__args)...);
             return __last[-1];
         }
-        if constexpr (__is_plain<_Al>)
+        if constexpr (__makes)
             ::new (static_cast<void *>(__last))
                 _Tp(static_cast<_Args &&>(__args)...);
         else
@@ -398,7 +401,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         const size_t __i = static_cast<size_t>(__at - __first);
         if (__at == __last) {
             emplace_back(static_cast<_Args &&>(__args)...);
-        } else if constexpr (__is_plain<_Al>) {
+        } else if constexpr (__makes) {
             // (made first: the arguments may be of an element that moves)
             _Tp __v(static_cast<_Args &&>(__args)...);
             __open(__i);
@@ -467,6 +470,15 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         _Tp *const __hole = __first + (__f - __first);
         if (__f == __l)
             return __hole;
+        if constexpr (__is_flat)
+            if (!__builtin_is_constant_evaluated()) {
+                const size_t __n = static_cast<size_t>(__last - __l);
+                __builtin_memmove(static_cast<void *>(__hole),
+                                  static_cast<const void *>(__l),
+                                  __n * sizeof(_Tp));
+                __last = __hole + __n;
+                return __hole;
+            }
         _Tp *__to = __hole;
         for (_Tp *__from = __first + (__l - __first); __from != __last;
              (void)++__from, ++__to)
@@ -491,17 +503,23 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     }
 
   private:
+    // whether objects are made and ended here, and not by the allocator
+    static constexpr bool __makes = __is_plain<_Al> || __extends<_Al>;
     static constexpr size_t __most = static_cast<size_t>(-1) / 2 / sizeof(_Tp);
     // whether an object made from *_It is a copy of its bytes
     template <class _It>
     static constexpr bool __is_bytes_from =
-        __is_plain<_Al> && __is_trivially_copyable(_Tp) && __is_pointer(_It) &&
+        __makes && __is_trivially_copyable(_Tp) && __is_pointer(_It) &&
         __is_same(__remove_cv(__remove_pointer(_It)), _Tp);
 
     // whether the storage is what operator new gives without an alignment: nobody sees an allocator asked for it.  (In a
     // constant expression only std::allocator may ask for it, [expr.const])
     static constexpr bool __is_storage_plain =
         __is_plain<_Al> && alignof(_Tp) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+    // whether the objects are bytes, in storage that one function of libv++.a or the allocator can make larger
+    static constexpr bool __is_flat = __is_trivially_copyable(_Tp) &&
+                                      __is_constructible(_Tp, _Tp &&) &&
+                                      (__is_storage_plain || __extends<_Al>);
     static constexpr bool __asks_allocator =
         !__is_storage_plain || __cplusplus >= 202002L;
     _VXX_CONSTEXPR20 void __give_back() noexcept
@@ -511,6 +529,27 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         else
             __a.deallocate(pointer_traits<pointer>::pointer_to(*__first),
                            static_cast<size_t>(__limit - __first));
+    }
+    // flat: storage for n objects, no fewer than there are
+    void __remake(size_t __n)
+    {
+        const size_t __count = static_cast<size_t>(__last - __first);
+        if constexpr (__extends<_Al>)
+            __first = __a.reallocate(__first, capacity(), __n);
+        else
+            __first = static_cast<_Tp *>(__v1::__moved_bytes(
+                __first, __count * sizeof(_Tp), capacity() * sizeof(_Tp),
+                __n * sizeof(_Tp)));
+        __last = __first + __count;
+        __limit = __first + __n;
+    }
+    // flat: room for n objects more.  The first storage has some to spare
+    void __widen(size_t __n)
+    {
+        constexpr size_t __few = sizeof(_Tp) < 64 ? 64 / sizeof(_Tp) : 1;
+        __n = __v1::__grown(static_cast<size_t>(__last - __first), __n,
+                            max_size());
+        __remake(__n < __few ? __few : __n);
     }
     // the first storage
     _VXX_CONSTEXPR20 void __get(size_t __n)
@@ -554,7 +593,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     // the objects from p on end
     _VXX_CONSTEXPR20 void __end_at(_Tp *__p) noexcept
     {
-        if constexpr (!__is_plain<_Al>) {
+        if constexpr (!__makes) {
             while (__last != __p)
                 allocator_traits<_Al>::destroy(__a, --__last);
         } else if constexpr (__is_trivially_destructible(_Tp)) {
@@ -568,7 +607,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     template <class... _Value>
     _VXX_CONSTEXPR20 void __append(size_t __n, const _Value &...__v)
     {
-        if constexpr (__is_plain<_Al> && sizeof...(_Value) == 0 &&
+        if constexpr (__makes && sizeof...(_Value) == 0 &&
                       __is_scalar(_Tp) && !__is_member_pointer(_Tp))
             if (!__builtin_is_constant_evaluated()) {
                 if (__n)
@@ -578,7 +617,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 return;
             }
         for (; __n; (void)--__n, ++__last)
-            if constexpr (__is_plain<_Al>)
+            if constexpr (__makes)
                 ::new (static_cast<void *>(__last)) _Tp(__v...);
             else
                 allocator_traits<_Al>::construct(__a, __last, __v...);
@@ -596,7 +635,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 return;
             }
         for (; __f != __l; (void)++__f, ++__last)
-            if constexpr (__is_plain<_Al>)
+            if constexpr (__makes)
                 ::new (static_cast<void *>(__last)) _Tp(*__f);
             else
                 allocator_traits<_Al>::construct(__a, __last, *__f);
@@ -611,7 +650,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     // the objects go to the storage of an empty vector, which becomes ours
     _VXX_CONSTEXPR20 void __move_into(vector &__to)
     {
-        if constexpr (__is_plain<_Al> && __is_relocatable<_Tp>)
+        if constexpr (__makes && __is_relocatable<_Tp>)
             if (!__builtin_is_constant_evaluated()) {
                 const size_t __n = static_cast<size_t>(__last - __first);
                 if (__n)
@@ -624,7 +663,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
                 return;
             }
         for (_Tp *__from = __first; __from != __last; (void)++__from, ++__to.__last)
-            if constexpr (!__is_plain<_Al>)
+            if constexpr (!__makes)
                 allocator_traits<_Al>::construct(
                     __a, __to.__last,
                     static_cast<conditional_t<__moves, _Tp &&, const _Tp &>>(
@@ -639,6 +678,11 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     }
     _VXX_CONSTEXPR20 void __move_to(size_t __n)
     {
+        if constexpr (__is_flat)
+            if (!__builtin_is_constant_evaluated()) {
+                __remake(__n);
+                return;
+            }
         vector __to(__a);
         __to.__get(__n);
         __move_into(__to);
@@ -647,10 +691,19 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
     [[__gnu__::__noinline__]] _VXX_CONSTEXPR20 void
     __grow_for(_Args &&...__args)
     {
+        if constexpr (__is_flat)
+            if (!__builtin_is_constant_evaluated()) {
+                // (the arguments may be of an object that moves)
+                _Tp __v(static_cast<_Args &&>(__args)...);
+                __widen(1);
+                ::new (static_cast<void *>(__last++))
+                    _Tp(static_cast<_Tp &&>(__v));
+                return;
+            }
         const size_t __count = static_cast<size_t>(__last - __first);
         vector __to(__a);
         __to.__get(__v1::__grown(__count, 1, max_size()));
-        if constexpr (__is_plain<_Al> &&
+        if constexpr (__makes &&
                       __is_nothrow_constructible(_Tp, _Tp &&)) {
             // (before the others move: the arguments may be of one of them)
             ::new (static_cast<void *>(__to.__first + __count))
@@ -687,10 +740,15 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
         if (__n <= __count) {
             __end_at(__first + __n);
         } else if (__n > capacity()) {
+            if constexpr (__is_flat && __is_bytes_to_append<_Value...>)
+                if (!__builtin_is_constant_evaluated()) {
+                    __fill_wider(__n - __count, __v...);
+                    return;
+                }
             // (the value may be an element: the new ones are made while the old ones are there)
             vector __to(__a);
             __to.__get(__v1::__grown(__count, __n - __count, max_size()));
-            if constexpr (__is_plain<_Al> &&
+            if constexpr (__makes &&
                           __is_nothrow_constructible(_Tp, _Tp &&)) {
                 vector __more(__a);
                 __more.__first = __more.__last =
@@ -718,6 +776,19 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             __append(__n - __count, __v...);
             __t.__count = __n;
         }
+    }
+    template <class... _Value>
+    static constexpr bool __is_bytes_to_append =
+        __is_nothrow_constructible(_Tp, const _Value &...);
+    void __fill_wider(size_t __n)
+    {
+        __widen(__n);
+        __append(__n);
+    }
+    void __fill_wider(size_t __n, _Tp __v) // (it may have been an object here)
+    {
+        __widen(__n);
+        __append(__n, __v);
     }
     // ends the objects of a vector that does not own its storage
     struct __part {
@@ -759,7 +830,7 @@ template <class _Tp, class _Al = allocator<_Tp>> class vector
             __move_to(__v1::__grown(static_cast<size_t>(__last - __first), 1,
                                     max_size()));
         _Tp *const __at = __first + __i;
-        if constexpr (__is_plain<_Al> && __is_trivially_copyable(_Tp))
+        if constexpr (__makes && __is_trivially_copyable(_Tp))
             if (!__builtin_is_constant_evaluated()) {
                 __builtin_memmove(static_cast<void *>(__at + 1),
                                   static_cast<const void *>(__at),

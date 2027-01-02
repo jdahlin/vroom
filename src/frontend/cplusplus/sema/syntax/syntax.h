@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include <concepts>
+
 namespace cplusplus::sema::syntax
 {
 

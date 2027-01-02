@@ -44,6 +44,28 @@ class BlockArena
     {
         return take<true>(n);
     }
+    /* the `old` bytes at p (null: none) as the first of n.  Longer where they are when nothing was allocated behind
+       them, else copied: the old place is then an error to use.  (Fewer stay where they are, and what is behind them
+       is not handed out again: a block that was zero is not where they were) */
+    void *reallocate(void *p, size_t old, size_t n)
+    {
+        if (p && n <= old)
+            return p;
+        auto *first = static_cast<uint8_t *>(p);
+        if (p && first + ((old + 15) & ~size_t{15}) == at &&
+            n <= static_cast<size_t>(end - first) &&
+            ((n + 15) & ~size_t{15}) <= static_cast<size_t>(end - first)) {
+            at = first + ((n + 15) & ~size_t{15});
+            asan_unpoison(p, n);
+            return p;
+        }
+        void *moved = allocate(n);
+        if (p) {
+            memcpy(moved, p, old);
+            asan_poison(p, old);
+        }
+        return moved;
+    }
     /* the arena empty, its memory given back */
     void release()
     {

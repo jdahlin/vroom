@@ -1,6 +1,7 @@
 /* ACLE type variants and compiler builtin spellings for NEON, SVE and SME. */
 #include "reader.h"
 
+#include <cstddef>
 #include <cctype>
 #include <stdexcept>
 #include <utility>

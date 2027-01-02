@@ -2,12 +2,14 @@
 #include <iomanip>
 #include <istream>
 #include <locale>
+#include <locale.h>
 #include <mutex>
 #include <nl_types.h>
 #include <ostream>
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
+#include <wchar.h>
 
 namespace std
 {
@@ -320,22 +322,28 @@ template void __read_time(streambuf &, const locale &, __iostate &, tm *,
 template void __read_time(wstreambuf &, const locale &, __iostate &, tm *,
                           const wchar_t *, const wchar_t *);
 
+// with the names of the system's locale l; null: those of "C"
 template <class Ch>
 void __write_time(basic_streambuf<Ch> &b, const tm *t, char conversion,
-                  char modifier)
+                  char modifier, void *l)
 {
-    char format[5], text[256], *f = format;
-    *f++ = '%';
+    static const locale_t c = newlocale(LC_ALL_MASK, "C", nullptr);
+    const locale_t here = l ? static_cast<locale_t>(l) : c;
+    Ch format[5], text[256], *f = format;
+    *f++ = Ch('%');
     if (modifier)
-        *f++ = modifier;
-    *f++ = conversion;
+        *f++ = static_cast<Ch>(modifier);
+    *f++ = static_cast<Ch>(conversion);
     *f = 0;
-    const size_t n = strftime(text, sizeof text, format, t);
-    for (size_t i = 0; i != n; ++i)
-        b.sputc(static_cast<Ch>(text[i]));
+    size_t n;
+    if constexpr (sizeof(Ch) == 1)
+        n = strftime_l(text, sizeof text, format, t, here);
+    else
+        n = wcsftime_l(text, sizeof text / sizeof(Ch), format, t, here);
+    b.sputn(text, static_cast<streamsize>(n));
 }
-template void __write_time(streambuf &, const tm *, char, char);
-template void __write_time(wstreambuf &, const tm *, char, char);
+template void __write_time(streambuf &, const tm *, char, char, void *);
+template void __write_time(wstreambuf &, const tm *, char, char, void *);
 
 // ---- money ----
 

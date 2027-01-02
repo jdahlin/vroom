@@ -186,6 +186,30 @@ template <class Ch> class named_numpunct : public numpunct<Ch>
         return grouping_;
     }
 };
+// and of times
+template <class Ch> class named_time_put : public time_put<Ch>
+{
+    locale_t l_;
+
+  public:
+    explicit named_time_put(locale_t l) : l_(duplocale(l))
+    {
+    }
+
+  protected:
+    ~named_time_put() override
+    {
+        freelocale(l_);
+    }
+    ostreambuf_iterator<Ch> do_put(ostreambuf_iterator<Ch> o, ios_base &, Ch,
+                                   const tm *t, char conversion,
+                                   char modifier) const override
+    {
+        __writes_to<Ch, ostreambuf_iterator<Ch>> to(o);
+        __write_time<Ch>(to, t, conversion, modifier, l_);
+        return o;
+    }
+};
 } // namespace
 locale::locale(const char *name) : __b(nullptr)
 {
@@ -208,9 +232,15 @@ locale::locale(const char *name) : __b(nullptr)
     const locale half(classic(),
                       static_cast<facet *>(new named_numpunct<char>(l)),
                       &numpunct<char>::id);
-    const locale whole(half,
-                       static_cast<facet *>(new named_numpunct<wchar_t>(l)),
-                       &numpunct<wchar_t>::id);
+    const locale numbers(half,
+                         static_cast<facet *>(new named_numpunct<wchar_t>(l)),
+                         &numpunct<wchar_t>::id);
+    const locale times(numbers,
+                       static_cast<facet *>(new named_time_put<char>(l)),
+                       &time_put<char>::id);
+    const locale whole(times,
+                       static_cast<facet *>(new named_time_put<wchar_t>(l)),
+                       &time_put<wchar_t>::id);
     freelocale(l);
     whole.__b->name = static_cast<string &&>(n);
     add(whole.__b->refs, 1);

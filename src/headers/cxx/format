@@ -1,0 +1,1035 @@
+// -*- C++ -*-
+// <format> [format.syn] (C++20).
+//
+// The values are formatted in libv++.a, which has one function for all of the standard's types: a call of format() makes
+// an array of its arguments and no more.  Here are the arguments, and what a program sees of a formatter.  A format
+// string is checked when it is compiled ([format.fmt.string]), so the parsers are constexpr.
+#pragma once
+#include <__v/locale.h>
+#include <__v/monostate.h>
+#include <stdexcept>
+
+#if __cplusplus >= 202002L
+namespace std
+{
+inline namespace __v1
+{
+
+class format_error : public runtime_error
+{
+  public:
+    explicit format_error(const string &__s) : runtime_error(__s)
+    {
+    }
+    explicit format_error(const char *__s) : runtime_error(__s)
+    {
+    }
+    format_error(const format_error &) noexcept = default;
+    format_error &operator=(const format_error &) noexcept = default;
+    ~format_error() noexcept override;
+};
+// (not constexpr: a format string that comes here is no constant)
+[[noreturn]] void __throw_format_error(const char *);
+
+// what an argument is [format.arg]; those after __handle are a handle as an argument, with a formatter of ours
+enum class __format_kind : unsigned char {
+    __none,
+    __bool,
+    __char,
+    __int,
+    __unsigned,
+    __long_long,
+    __unsigned_long_long,
+    __float,
+    __double,
+    __long_double,
+    __c_string,
+    __string,
+    __pointer,
+    __handle,
+    __wide,
+    __unsigned_wide
+};
+template <class _Tp, class _Ch>
+constexpr __format_kind __format_kind_of =
+    __is_same(_Tp, bool) ? __format_kind::__bool
+    : __is_same(_Tp, _Ch) || (__is_same(_Tp, char) && __is_same(_Ch, wchar_t))
+        ? __format_kind::__char
+    : !__is_same(_Tp, __remove_cv(_Tp)) || __is_same(_Tp, wchar_t) ||
+            __is_same(_Tp, char) || __is_same(_Tp, char8_t) ||
+            __is_same(_Tp, char16_t) || __is_same(_Tp, char32_t)
+        ? __format_kind::__handle
+    : __is_same(_Tp, __int128)          ? __format_kind::__wide
+    : __is_same(_Tp, unsigned __int128) ? __format_kind::__unsigned_wide
+    : __is_integral(_Tp)
+        ? (sizeof(_Tp) <= sizeof(int)
+               ? (__is_signed(_Tp) ? __format_kind::__int
+                                   : __format_kind::__unsigned)
+               : (__is_signed(_Tp) ? __format_kind::__long_long
+                                   : __format_kind::__unsigned_long_long))
+    : __is_same(_Tp, float)       ? __format_kind::__float
+    : __is_same(_Tp, double)      ? __format_kind::__double
+    : __is_same(_Tp, long double) ? __format_kind::__long_double
+    : __is_same(_Tp, _Ch *) || __is_same(_Tp, const _Ch *)
+        ? __format_kind::__c_string
+    : __is_same(_Tp, void *) || __is_same(_Tp, const void *) ||
+            __is_same(_Tp, decltype(nullptr))
+        ? __format_kind::__pointer
+        : __format_kind::__handle;
+template <class _Ch, size_t __n>
+constexpr __format_kind __format_kind_of<_Ch[__n], _Ch> =
+    __format_kind::__c_string;
+template <class _Ch, size_t __n>
+constexpr __format_kind __format_kind_of<const _Ch[__n], _Ch> =
+    __format_kind::__c_string;
+template <class _Ch, class _Tr, class _Al>
+constexpr __format_kind __format_kind_of<basic_string<_Ch, _Tr, _Al>, _Ch> =
+    __format_kind::__string;
+template <class _Ch, class _Tr>
+constexpr __format_kind __format_kind_of<basic_string_view<_Ch, _Tr>, _Ch> =
+    __format_kind::__string;
+
+template <class _Ch> class basic_format_parse_context;
+using format_parse_context = basic_format_parse_context<char>;
+using wformat_parse_context = basic_format_parse_context<wchar_t>;
+
+// what the check of a format string knows of an argument: its kind, and the parser of a program's formatter
+template <class _Ch> struct __format_checker {
+    __format_kind __k;
+    void (*__parse)(basic_format_parse_context<_Ch> &);
+};
+
+// [format.parse.ctx]
+template <class _Ch> class basic_format_parse_context
+{
+    const _Ch *__b, *__e;
+    size_t __n;
+    size_t __next = 0; // ~0: the indices are written
+
+  public:
+    const __format_checker<_Ch> *__c = nullptr; // while it is compiled
+
+    using char_type = _Ch;
+    using const_iterator = const _Ch *;
+    using iterator = const_iterator;
+    constexpr explicit basic_format_parse_context(basic_string_view<_Ch> __s,
+                                                  size_t __args = 0) noexcept
+        : __b(__s.data()), __e(__b + __s.size()), __n(__args)
+    {
+    }
+    basic_format_parse_context(const basic_format_parse_context &) = delete;
+    basic_format_parse_context &
+    operator=(const basic_format_parse_context &) = delete;
+    constexpr const_iterator begin() const noexcept
+    {
+        return __b;
+    }
+    constexpr const_iterator end() const noexcept
+    {
+        return __e;
+    }
+    constexpr void advance_to(const_iterator __i)
+    {
+        __b = __i;
+    }
+    constexpr size_t next_arg_id()
+    {
+        if (__next == ~0ul)
+            __v1::__throw_format_error("a format string has either all indices "
+                                       "of its arguments or none");
+        if (__builtin_is_constant_evaluated() && __next >= __n)
+            __v1::__throw_format_error("a format string has more fields than "
+                                       "there are arguments");
+        return __next++;
+    }
+    constexpr void check_arg_id(size_t __i)
+    {
+        if (__next != ~0ul && __next)
+            __v1::__throw_format_error("a format string has either all indices "
+                                       "of its arguments or none");
+        __next = ~0ul;
+        if (__builtin_is_constant_evaluated() && __i >= __n)
+            __v1::__throw_format_error("a format string has an index that no "
+                                       "argument has");
+    }
+#if __cplusplus > 202302L
+    constexpr void __check_dynamic(size_t __i, unsigned __kinds)
+    {
+        if (__builtin_is_constant_evaluated() &&
+            (__i >= __n ||
+             (__c && !(__kinds >> static_cast<int>(__c[__i].__k) & 1))))
+            __v1::__throw_format_error("the argument of a dynamic format "
+                                       "specifier has another type");
+    }
+    constexpr void check_dynamic_spec_integral(size_t __i) noexcept
+    {
+        __check_dynamic(__i, 0x78);
+    }
+    constexpr void check_dynamic_spec_string(size_t __i) noexcept
+    {
+        __check_dynamic(__i, 0xc00);
+    }
+#endif
+};
+
+// a std-format-spec [format.string.std]
+struct __format_spec {
+    int __width = 0;
+    int __precision = -1;
+    int __width_arg = -1; // an index, in the place of the number
+    int __precision_arg = -1;
+    char32_t __fill = ' ';
+    char __align = 0;
+    char __sign = 0;
+    char __type = 0;
+    bool __alternate = false;
+    bool __zero = false;
+    bool __local = false;
+};
+
+template <class _Ch>
+constexpr const _Ch *__format_number(const _Ch *__b, const _Ch *__e, int &__n)
+{
+    long __x = 0;
+    for (; __b != __e && *__b >= '0' && *__b <= '9'; ++__b)
+        if ((__x = __x * 10 + (*__b - '0')) > __INT_MAX__)
+            __v1::__throw_format_error("a number in a format string is too "
+                                       "large");
+    __n = static_cast<int>(__x);
+    return __b;
+}
+// the arg-id after a brace, which may be none [format.string.general]
+template <class _Ch>
+constexpr const _Ch *__format_index(const _Ch *__b, const _Ch *__e,
+                                    basic_format_parse_context<_Ch> &__c,
+                                    int &__i)
+{
+    if (__b == __e || *__b < '0' || *__b > '9') {
+        __i = static_cast<int>(__c.next_arg_id());
+        return __b;
+    }
+    if (*__b == '0') {
+        ++__b;
+        __i = 0;
+    } else {
+        __b = __v1::__format_number(__b, __e, __i);
+    }
+    __c.check_arg_id(static_cast<size_t>(__i));
+    return __b;
+}
+// the width or the precision: a number or {arg-id}
+template <class _Ch>
+constexpr const _Ch *
+__format_size(const _Ch *__b, const _Ch *__e,
+              basic_format_parse_context<_Ch> &__c, int &__n, int &__arg)
+{
+    if (*__b != '{')
+        return __v1::__format_number(__b, __e, __n);
+    __b = __v1::__format_index(__b + 1, __e, __c, __arg);
+    if (__b == __e || *__b != '}')
+        __v1::__throw_format_error("the index of a width or precision does not "
+                                   "end with }");
+    if (__c.__c && (__c.__c[__arg].__k < __format_kind::__int ||
+                    __c.__c[__arg].__k > __format_kind::__unsigned_long_long))
+        __v1::__throw_format_error("the argument of a width or precision is no "
+                                   "integer");
+    return __b + 1;
+}
+// how many units the character at b has; 0: it is none
+template <class _Ch>
+constexpr int __format_decode(const _Ch *__b, const _Ch *__e, char32_t &__c)
+{
+    if constexpr (sizeof(_Ch) != 1) {
+        __c = static_cast<char32_t>(*__b);
+        return __c < 0xd800 || (__c > 0xdfff && __c < 0x110000);
+    } else {
+        const unsigned char __x = static_cast<unsigned char>(*__b);
+        __c = __x;
+        if (__x < 0x80)
+            return 1;
+        const int __n = __x >= 0xf0 ? 4 : __x >= 0xe0 ? 3 : 2;
+        if (__x < 0xc2 || __x > 0xf4 || __e - __b < __n)
+            return 0;
+        __c = __x & (0xffu >> (__n + 1));
+        for (int __i = 1; __i != __n; ++__i) {
+            const unsigned char __y = static_cast<unsigned char>(__b[__i]);
+            if (__y >> 6 != 2)
+                return 0;
+            __c = __c << 6 | (__y & 0x3fu);
+        }
+        return (__n == 3 && __c < 0x800) || (__n == 4 && __c < 0x10000) ||
+                       (__c > 0xd7ff && __c < 0xe000) || __c > 0x10ffff
+                   ? 0
+                   : __n;
+    }
+}
+constexpr bool __format_aligns(int __c) noexcept
+{
+    return __c == '<' || __c == '>' || __c == '^';
+}
+// whether the types of this kind have these options
+constexpr void __format_check(const __format_spec &__s, __format_kind __k)
+{
+    const char *__types = "";
+    bool __number = false; // a sign, #, 0
+    switch (__k) {
+    case __format_kind::__bool:
+        __types = "sbBdoxX";
+        __number = __s.__type && __s.__type != 's';
+        break;
+    case __format_kind::__char:
+        __types = "cbBdoxX";
+        __number = __s.__type && __s.__type != 'c';
+        break;
+    case __format_kind::__float:
+    case __format_kind::__double:
+    case __format_kind::__long_double:
+        __types = "aAeEfFgG";
+        __number = true;
+        break;
+    case __format_kind::__c_string:
+    case __format_kind::__string:
+        __types = "s";
+        break;
+    case __format_kind::__pointer:
+        __types = "pP";
+        break;
+    default:
+        __types = "bBcdoxX";
+        __number = __s.__type != 'c';
+    }
+    if (__s.__type) {
+        while (*__types && *__types != __s.__type)
+            ++__types;
+        if (!*__types)
+            __v1::__throw_format_error("the argument of a format string has "
+                                       "no such presentation type");
+    }
+    const bool __text = __k == __format_kind::__c_string ||
+                        __k == __format_kind::__string;
+    const bool __pointer = __k == __format_kind::__pointer;
+    if (!__number && (__s.__sign || __s.__alternate ||
+                      (__s.__zero && !__pointer)))
+        __v1::__throw_format_error("a sign, # and 0 in a format string are for "
+                                   "numbers");
+    if (__s.__local && (__text || __pointer))
+        __v1::__throw_format_error("L in a format string is for numbers");
+    if ((__s.__precision >= 0 || __s.__precision_arg >= 0) && !__text &&
+        (__k < __format_kind::__float || __k > __format_kind::__long_double))
+        __v1::__throw_format_error("a precision in a format string is for "
+                                   "strings and floating-point numbers");
+}
+template <class _Ch>
+constexpr const _Ch *
+__format_parse(basic_format_parse_context<_Ch> &__c, __format_spec &__s,
+               __format_kind __k)
+{
+    const _Ch *__b = __c.begin();
+    const _Ch *const __e = __c.end();
+    __s = __format_spec();
+    if (__b == __e || *__b == '}')
+        return __b;
+    char32_t __fill = 0;
+    const int __n = __v1::__format_decode(__b, __e, __fill);
+    if (__n && __n < __e - __b &&
+        __v1::__format_aligns(static_cast<int>(__b[__n]))) {
+        if (__fill == '{')
+            __v1::__throw_format_error("a format string cannot fill with {");
+        __s.__fill = __fill;
+        __s.__align = static_cast<char>(__b[__n]);
+        __b += __n + 1;
+    } else if (__v1::__format_aligns(static_cast<int>(*__b))) {
+        __s.__align = static_cast<char>(*__b++);
+    }
+    if (__b != __e && (*__b == '+' || *__b == '-' || *__b == ' '))
+        __s.__sign = static_cast<char>(*__b++);
+    if (__b != __e && *__b == '#') {
+        __s.__alternate = true;
+        ++__b;
+    }
+    if (__b != __e && *__b == '0') {
+        __s.__zero = true;
+        ++__b;
+    }
+    if (__b != __e && ((*__b >= '1' && *__b <= '9') || *__b == '{'))
+        __b = __v1::__format_size(__b, __e, __c, __s.__width, __s.__width_arg);
+    if (__b != __e && *__b == '.') {
+        if (++__b == __e || ((*__b < '0' || *__b > '9') && *__b != '{'))
+            __v1::__throw_format_error("a precision in a format string has no "
+                                       "number");
+        __b = __v1::__format_size(__b, __e, __c, __s.__precision,
+                                  __s.__precision_arg);
+    }
+    if (__b != __e && *__b == 'L') {
+        __s.__local = true;
+        ++__b;
+    }
+    if (__b != __e && *__b != '}') {
+        if (*__b > 0 && *__b < 0x7f)
+            __s.__type = static_cast<char>(*__b);
+        if (!__s.__type || (++__b != __e && *__b != '}'))
+            __v1::__throw_format_error("a field of a format string has more "
+                                       "than a format specifier");
+    }
+    __v1::__format_check(__s, __k);
+    return __b;
+}
+
+// Where the characters go: to memory, and when that is full to a function that takes them out
+template <class _Ch> struct __format_sink {
+    _Ch *__p, *__e;
+    void (*__full)(__format_sink *);
+    void __put(_Ch __c)
+    {
+        if (__p == __e)
+            __full(this);
+        *__p++ = __c;
+    }
+};
+// the iterator of format_context, which appends to a sink
+template <class _Ch> struct __format_out {
+    __format_sink<_Ch> *__s;
+    using iterator_category = output_iterator_tag;
+    using value_type = void;
+    using difference_type = ptrdiff_t;
+    using pointer = void;
+    using reference = void;
+    __format_out &operator=(const _Ch &__c)
+    {
+        __s->__put(__c);
+        return *this;
+    }
+    __format_out &operator*() noexcept
+    {
+        return *this;
+    }
+    __format_out &operator++() noexcept
+    {
+        return *this;
+    }
+    __format_out operator++(int) noexcept
+    {
+        return *this;
+    }
+};
+
+template <class _Out, class _Ch> class basic_format_context;
+using format_context = basic_format_context<__format_out<char>, char>;
+using wformat_context = basic_format_context<__format_out<wchar_t>, wchar_t>;
+template <class _Ctx> class basic_format_arg;
+template <class _Ctx> class basic_format_args;
+using format_args = basic_format_args<format_context>;
+using wformat_args = basic_format_args<wformat_context>;
+
+// one argument, whatever its context is
+struct __format_object {
+    const void *__p;
+    void (*__f)(); // (of the type of its context)
+};
+template <class _Ch> struct __format_text {
+    const _Ch *__p;
+    size_t __n;
+};
+template <class _Ch> struct __format_value {
+    union {
+        bool __b;
+        _Ch __c;
+        int __i;
+        unsigned __u;
+        long long __l;
+        unsigned long long __ul;
+        float __f;
+        double __d;
+        long double __ld;
+        const _Ch *__s;
+        __format_text<_Ch> __t;
+        const void *__p;
+        __format_object __o;
+        __int128 __i128;
+        unsigned __int128 __u128;
+    };
+    __format_kind __k = __format_kind::__none;
+};
+
+// [format.formatter]: this one is disabled
+template <class _Tp, class _Ch = char> struct formatter {
+    formatter() = delete;
+    formatter(const formatter &) = delete;
+    formatter &operator=(const formatter &) = delete;
+};
+
+template <class _Ctx, class _Tp>
+void __format_with(basic_format_parse_context<typename _Ctx::char_type> &__p,
+                   _Ctx &__c, const void *__o)
+{
+    typename _Ctx::template formatter_type<__remove_const(_Tp)> __f;
+    __p.advance_to(__f.parse(__p));
+    __c.advance_to(
+        __f.format(*static_cast<_Tp *>(const_cast<void *>(__o)), __c));
+}
+template <class _Ctx, class _Ch, class _Tp>
+void __format_set(__format_value<_Ch> &__v, _Tp &__x) noexcept
+{
+    using _Dp = __remove_const(_Tp);
+    constexpr __format_kind __k = __format_kind_of<_Dp, _Ch>;
+    __v.__k = __k;
+    if constexpr (__k == __format_kind::__bool) {
+        __v.__b = __x;
+    } else if constexpr (__k == __format_kind::__char) {
+        // (LWG 3944: a char that becomes a wchar_t is not negative)
+        if constexpr (sizeof(_Dp) == 1)
+            __v.__c = static_cast<_Ch>(static_cast<unsigned char>(__x));
+        else
+            __v.__c = __x;
+    } else if constexpr (__k == __format_kind::__int) {
+        __v.__i = __x;
+    } else if constexpr (__k == __format_kind::__unsigned) {
+        __v.__u = __x;
+    } else if constexpr (__k == __format_kind::__long_long) {
+        __v.__l = __x;
+    } else if constexpr (__k == __format_kind::__unsigned_long_long) {
+        __v.__ul = __x;
+    } else if constexpr (__k == __format_kind::__float) {
+        __v.__f = __x;
+    } else if constexpr (__k == __format_kind::__double) {
+        __v.__d = __x;
+    } else if constexpr (__k == __format_kind::__long_double) {
+        __v.__ld = __x;
+    } else if constexpr (__k == __format_kind::__c_string) {
+        __v.__s = __x;
+    } else if constexpr (__k == __format_kind::__string) {
+        __v.__t = {__x.data(), __x.size()};
+    } else if constexpr (__k == __format_kind::__pointer) {
+        __v.__p = __x;
+    } else {
+        constexpr bool __has =
+            __is_constructible(typename _Ctx::template formatter_type<_Dp>);
+        static_assert(__has, "the type of this argument has no std::formatter "
+                             "[format.formatter.spec]/5");
+        __v.__k = __format_kind::__handle;
+        if constexpr (__has)
+            __v.__o = {
+                __builtin_addressof(__x),
+                reinterpret_cast<void (*)()>(&__v1::__format_with<_Ctx, _Tp>)};
+    }
+}
+
+// [format.arg]
+template <class _Ctx> class basic_format_arg
+{
+    using _Ch = typename _Ctx::char_type;
+    friend class basic_format_args<_Ctx>;
+    __format_value<_Ch> __v;
+    explicit basic_format_arg(const __format_value<_Ch> &__x) noexcept
+        : __v(__x)
+    {
+    }
+
+  public:
+    class handle
+    {
+        friend class basic_format_arg;
+        __format_object __o;
+        explicit handle(__format_object __x) noexcept : __o(__x)
+        {
+        }
+
+      public:
+        void format(basic_format_parse_context<_Ch> &__p, _Ctx &__c) const
+        {
+            reinterpret_cast<void (*)(basic_format_parse_context<_Ch> &, _Ctx &,
+                                      const void *)>(__o.__f)(__p, __c,
+                                                              __o.__p);
+        }
+    };
+    basic_format_arg() noexcept = default;
+    explicit operator bool() const noexcept
+    {
+        return __v.__k != __format_kind::__none;
+    }
+    template <class _Result, class _Visitor>
+    _Result __visit(_Visitor &&__f) const
+    {
+#define _VXX_CASE(__kind, ...)                                                 \
+    case __format_kind::__kind:                                                \
+        return static_cast<_Visitor &&>(__f)(__VA_ARGS__);
+        switch (__v.__k) {
+            _VXX_CASE(__bool, bool(__v.__b))
+            _VXX_CASE(__char, _Ch(__v.__c))
+            _VXX_CASE(__int, int(__v.__i))
+            _VXX_CASE(__unsigned, static_cast<unsigned>(__v.__u))
+            _VXX_CASE(__long_long, static_cast<long long>(__v.__l))
+            _VXX_CASE(__unsigned_long_long,
+                      static_cast<unsigned long long>(__v.__ul))
+            _VXX_CASE(__float, float(__v.__f))
+            _VXX_CASE(__double, double(__v.__d))
+            _VXX_CASE(__long_double, static_cast<long double>(__v.__ld))
+            _VXX_CASE(__c_string, static_cast<const _Ch *>(__v.__s))
+            _VXX_CASE(__string,
+                      basic_string_view<_Ch>(__v.__t.__p, __v.__t.__n))
+            _VXX_CASE(__pointer, static_cast<const void *>(__v.__p))
+            _VXX_CASE(__handle, handle(__v.__o))
+        default:
+            return static_cast<_Visitor &&>(__f)(monostate());
+        }
+#undef _VXX_CASE
+    }
+#if __cplusplus > 202302L
+    template <class _Visitor>
+    decltype(auto) visit(this basic_format_arg __a, _Visitor &&__f)
+    {
+        return __a.template __visit<decltype(static_cast<_Visitor &&>(__f)(
+            monostate()))>(static_cast<_Visitor &&>(__f));
+    }
+    template <class _Result, class _Visitor>
+    _Result visit(this basic_format_arg __a, _Visitor &&__f)
+    {
+        return __a.template __visit<_Result>(static_cast<_Visitor &&>(__f));
+    }
+#endif
+};
+template <class _Visitor, class _Ctx>
+decltype(auto) visit_format_arg(_Visitor &&__f, basic_format_arg<_Ctx> __a)
+{
+    return __a.template __visit<decltype(static_cast<_Visitor &&>(__f)(
+        monostate()))>(static_cast<_Visitor &&>(__f));
+}
+
+// [format.arg.store], [format.args]
+template <class _Ctx, size_t __n> struct __format_store {
+    __format_value<typename _Ctx::char_type> __a[__n + 1];
+};
+template <class _Ctx> class basic_format_args
+{
+    using _Ch = typename _Ctx::char_type;
+
+  public:
+    const __format_value<_Ch> *__a;
+    size_t __n;
+
+    basic_format_args(const __format_value<_Ch> *__x, size_t __m) noexcept
+        : __a(__x), __n(__m)
+    {
+    }
+    template <size_t __m>
+    basic_format_args(const __format_store<_Ctx, __m> &__s) noexcept
+        : __a(__s.__a), __n(__m)
+    {
+    }
+    basic_format_arg<_Ctx> get(size_t __i) const noexcept
+    {
+        return __i < __n ? basic_format_arg<_Ctx>(__a[__i])
+                         : basic_format_arg<_Ctx>();
+    }
+};
+// (the arguments live longer than the store: LWG 3631, P2905)
+template <class _Ctx = format_context, class... _Args>
+__format_store<_Ctx, sizeof...(_Args)>
+make_format_args(_Args &...__x) noexcept
+{
+    __format_store<_Ctx, sizeof...(_Args)> __s;
+    [[maybe_unused]] auto *__p = __s.__a;
+    (__v1::__format_set<_Ctx>(*__p++, __x), ...);
+    return __s;
+}
+template <class... _Args>
+__format_store<wformat_context, sizeof...(_Args)>
+make_wformat_args(_Args &...__x) noexcept
+{
+    return __v1::make_format_args<wformat_context>(__x...);
+}
+
+// [format.context]
+template <class _Out, class _Ch> class basic_format_context
+{
+    const __format_value<_Ch> *__a;
+    size_t __n;
+    const __v1::locale *__l;
+    _Out __o;
+
+  public:
+    using iterator = _Out;
+    using char_type = _Ch;
+    template <class _Tp> using formatter_type = formatter<_Tp, _Ch>;
+    basic_format_context(_Out __x,
+                         basic_format_args<basic_format_context> __args,
+                         const __v1::locale *__loc = nullptr)
+        : __a(__args.__a), __n(__args.__n), __l(__loc), __o(static_cast<_Out &&>(__x))
+    {
+    }
+    basic_format_context(const basic_format_context &) = delete;
+    basic_format_context &operator=(const basic_format_context &) = delete;
+    basic_format_arg<basic_format_context> arg(size_t __i) const noexcept
+    {
+        return __args().get(__i);
+    }
+    __v1::locale locale()
+    {
+        return __l ? *__l : __v1::locale();
+    }
+    iterator out()
+    {
+        return static_cast<_Out &&>(__o);
+    }
+    void advance_to(iterator __i)
+    {
+        __o = static_cast<_Out &&>(__i);
+    }
+    basic_format_args<basic_format_context> __args() const noexcept
+    {
+        return {__a, __n};
+    }
+    const __v1::locale *__locale() const noexcept
+    {
+        return __l;
+    }
+};
+
+// ---- in libv++.a, for char and wchar_t ----
+
+// formats one value of the standard's; args are for a width or precision that is an argument
+template <class _Ch>
+void __format_one(__format_sink<_Ch> &, const __format_value<_Ch> &,
+                  const __format_spec &, const __format_value<_Ch> *__args,
+                  size_t, const locale *);
+// the value of a width or precision that is an argument
+template <class _Ch>
+int __format_size_of(const __format_value<_Ch> *__args, size_t, int __index);
+template <class _Ch>
+void __format_all(__format_sink<_Ch> &, basic_string_view<_Ch>,
+                  basic_format_args<basic_format_context<__format_out<_Ch>, _Ch>>,
+                  const locale *);
+
+// what is written to an iterator of a program's
+template <class _Out, class _Ch> struct __format_sink_to : __format_sink<_Ch> {
+    _Out __o;
+    size_t __most, __seen = 0;
+    _Ch __m[256];
+    explicit __format_sink_to(_Out __x, size_t __n = ~0ul)
+        : __format_sink<_Ch>{__m, __m + 256, &__take}, __o(static_cast<_Out &&>(__x)),
+          __most(__n)
+    {
+    }
+    static void __take(__format_sink<_Ch> *__s)
+    {
+        static_cast<__format_sink_to *>(__s)->__empty();
+    }
+    void __empty()
+    {
+        for (_Ch *__q = __m; __q != this->__p; ++__q)
+            if (__seen++ < __most)
+                *__o++ = *__q;
+        this->__p = __m;
+    }
+};
+struct __format_nowhere {
+    __format_nowhere &operator*() noexcept
+    {
+        return *this;
+    }
+    __format_nowhere operator++(int) noexcept
+    {
+        return *this;
+    }
+    template <class _Ch> void operator=(const _Ch &) noexcept
+    {
+    }
+};
+
+// the formatters of [format.formatter.spec]
+template <class _Tp, class _Ch>
+    requires(__format_kind_of<_Tp, _Ch> != __format_kind::__handle &&
+             (__is_same(_Ch, char) || __is_same(_Ch, wchar_t)))
+struct formatter<_Tp, _Ch> {
+    __format_spec __s;
+    constexpr const _Ch *parse(basic_format_parse_context<_Ch> &__c)
+    {
+        return __v1::__format_parse(__c, __s, __format_kind_of<_Tp, _Ch>);
+    }
+    template <class _Out>
+    _Out format(const _Tp &__x, basic_format_context<_Out, _Ch> &__c) const
+    {
+        __format_value<_Ch> __v;
+        if constexpr (__format_kind_of<_Tp, _Ch> == __format_kind::__wide) {
+            __v.__k = __format_kind::__wide;
+            __v.__i128 = __x;
+        } else if constexpr (__format_kind_of<_Tp, _Ch> ==
+                             __format_kind::__unsigned_wide) {
+            __v.__k = __format_kind::__unsigned_wide;
+            __v.__u128 = __x;
+        } else {
+            __v1::__format_set<basic_format_context<_Out, _Ch>>(__v, __x);
+        }
+        if constexpr (__is_same(_Out, __format_out<_Ch>)) {
+            _Out __o = __c.out();
+            __v1::__format_one(*__o.__s, __v, __s, __c.__args().__a,
+                               __c.__args().__n, __c.__locale());
+            return __o;
+        } else {
+            __format_sink_to<_Out, _Ch> __o(__c.out());
+            __v1::__format_one(__o, __v, __s, __c.__args().__a,
+                               __c.__args().__n, __c.__locale());
+            __o.__empty();
+            return static_cast<_Out &&>(__o.__o);
+        }
+    }
+};
+
+// [format.fmt.string]
+template <class _Ch>
+constexpr void __format_check_all(basic_string_view<_Ch> __f,
+                                  const __format_checker<_Ch> *__a, size_t __n)
+{
+    basic_format_parse_context<_Ch> __c(__f, __n);
+    __c.__c = __a;
+    const _Ch *__b = __c.begin();
+    const _Ch *const __e = __c.end();
+    while (__b != __e) {
+        const _Ch __x = *__b++;
+        if (__x != '{' && __x != '}')
+            continue;
+        if (__b != __e && *__b == __x) {
+            ++__b;
+            continue;
+        }
+        if (__x == '}')
+            __v1::__throw_format_error("a } in a format string is written }}");
+        int __i = 0;
+        __b = __v1::__format_index(__b, __e, __c, __i);
+        const bool __has = __b != __e && *__b == ':';
+        if (__has)
+            ++__b;
+        else if (__b == __e || *__b != '}')
+            __v1::__throw_format_error("a field of a format string does not "
+                                       "end with }");
+        __c.advance_to(__b);
+        if (__a[__i].__parse) {
+            __a[__i].__parse(__c);
+            __b = __c.begin();
+        } else if (__has) {
+            __format_spec __s;
+            __b = __v1::__format_parse(__c, __s, __a[__i].__k);
+        }
+        if (__b == __e || *__b != '}')
+            __v1::__throw_format_error("a field of a format string does not "
+                                       "end with }");
+        ++__b;
+    }
+}
+template <class _Tp, class _Ch>
+constexpr void __format_parse_with(basic_format_parse_context<_Ch> &__c)
+{
+    // (format() says it when there is none)
+    if constexpr (__is_constructible(formatter<_Tp, _Ch>)) {
+        formatter<_Tp, _Ch> __f;
+        __c.advance_to(__f.parse(__c));
+    }
+}
+template <class _Tp, class _Ch>
+constexpr __format_checker<_Ch> __format_checker_of = {
+    __format_kind_of<_Tp, _Ch>, nullptr};
+template <class _Tp, class _Ch>
+    requires(__format_kind_of<_Tp, _Ch> >= __format_kind::__handle)
+constexpr __format_checker<_Ch> __format_checker_of<_Tp, _Ch> = {
+    __format_kind::__handle, &__format_parse_with<_Tp, _Ch>};
+
+#if __cplusplus > 202302L
+template <class _Ch> struct __runtime_format {
+    basic_string_view<_Ch> __s;
+    __runtime_format(basic_string_view<_Ch> __x) noexcept : __s(__x)
+    {
+    }
+    __runtime_format(const __runtime_format &) = delete;
+    __runtime_format &operator=(const __runtime_format &) = delete;
+};
+inline __runtime_format<char> runtime_format(string_view __s) noexcept
+{
+    return __s;
+}
+inline __runtime_format<wchar_t> runtime_format(wstring_view __s) noexcept
+{
+    return __s;
+}
+#endif
+template <class _Ch, class... _Args> struct basic_format_string {
+  private:
+    consteval void __check() const
+    {
+        const __format_checker<_Ch> __c[] = {
+            __format_checker_of<__remove_cvref(_Args), _Ch>..., {}};
+        __v1::__format_check_all(__s, __c, sizeof...(_Args));
+    }
+
+  public:
+    basic_string_view<_Ch> __s;
+
+    // (the same as the next for a literal, without a function for each length)
+    consteval basic_format_string(const _Ch *__x) : __s(__x)
+    {
+        __check();
+    }
+    template <class _Tp>
+        requires(__is_convertible(const _Tp &, basic_string_view<_Ch>))
+    consteval basic_format_string(const _Tp &__x) : __s(__x)
+    {
+        __check();
+    }
+#if __cplusplus > 202302L
+    basic_format_string(__runtime_format<_Ch> __x) noexcept : __s(__x.__s)
+    {
+    }
+#endif
+    constexpr basic_string_view<_Ch> get() const noexcept
+    {
+        return __s;
+    }
+};
+template <class... _Args>
+using format_string = basic_format_string<char, type_identity_t<_Args>...>;
+template <class... _Args>
+using wformat_string = basic_format_string<wchar_t, type_identity_t<_Args>...>;
+
+// [format.functions]
+// (output_iterator and iter_difference_t, without <iterator>)
+template <class _Out, class _Ch>
+concept __format_output = requires(_Out __o, const _Ch &__c) { *__o++ = __c; };
+template <class _Out> struct __format_distance {
+    using type = typename _Out::difference_type;
+};
+template <class _Tp> struct __format_distance<_Tp *> {
+    using type = ptrdiff_t;
+};
+template <class _Out> struct format_to_n_result {
+    _Out out;
+    typename __format_distance<_Out>::type size;
+};
+[[nodiscard]] string vformat(string_view, format_args);
+[[nodiscard]] wstring vformat(wstring_view, wformat_args);
+[[nodiscard]] string vformat(const locale &, string_view, format_args);
+[[nodiscard]] wstring vformat(const locale &, wstring_view, wformat_args);
+size_t __vformatted_size(string_view, format_args, const locale *);
+size_t __vformatted_size(wstring_view, wformat_args, const locale *);
+
+template <class _Out, class _Ch>
+_Out __vformat_to(
+    _Out __o, basic_string_view<_Ch> __f,
+    basic_format_args<basic_format_context<__format_out<_Ch>, _Ch>> __a,
+    const locale *__l)
+{
+    if constexpr (__is_same(_Out, __format_out<_Ch>)) {
+        __v1::__format_all(*__o.__s, __f, __a, __l);
+        return __o;
+    } else if constexpr (__is_same(_Out, _Ch *)) {
+        __format_sink<_Ch> __s{__o, reinterpret_cast<_Ch *>(~0ul & -sizeof(_Ch)),
+                               nullptr};
+        __v1::__format_all(__s, __f, __a, __l);
+        return __s.__p;
+    } else {
+        __format_sink_to<_Out, _Ch> __s(static_cast<_Out &&>(__o));
+        __v1::__format_all(__s, __f, __a, __l);
+        __s.__empty();
+        return static_cast<_Out &&>(__s.__o);
+    }
+}
+template <class _Out, class _Ch>
+format_to_n_result<_Out> __vformat_to_n(
+    _Out __o, size_t __n, basic_string_view<_Ch> __f,
+    basic_format_args<basic_format_context<__format_out<_Ch>, _Ch>> __a,
+    const locale *__l)
+{
+    __format_sink_to<_Out, _Ch> __s(static_cast<_Out &&>(__o), __n);
+    __v1::__format_all(__s, __f, __a, __l);
+    __s.__empty();
+    return {static_cast<_Out &&>(__s.__o),
+            static_cast<decltype(format_to_n_result<_Out>::size)>(__s.__seen)};
+}
+
+// (Each is there for char and wchar_t, with a locale and without.)
+#define _VXX_FORMAT(_Ch, _Fmt, _Ctx)                                           \
+    template <__format_output<_Ch> _Out>                                       \
+    _Out vformat_to(_Out __o, basic_string_view<_Ch> __f,                      \
+                    basic_format_args<_Ctx> __a)                               \
+    {                                                                          \
+        return __v1::__vformat_to(static_cast<_Out &&>(__o), __f, __a,         \
+                                  nullptr);                                    \
+    }                                                                          \
+    template <__format_output<_Ch> _Out>                                       \
+    _Out vformat_to(_Out __o, const locale &__l, basic_string_view<_Ch> __f,   \
+                    basic_format_args<_Ctx> __a)                               \
+    {                                                                          \
+        return __v1::__vformat_to(static_cast<_Out &&>(__o), __f, __a, &__l);  \
+    }                                                                          \
+    template <class... _Args>                                                  \
+    [[nodiscard]] basic_string<_Ch> format(_Fmt<_Args...> __f,                 \
+                                           _Args &&...__a)                     \
+    {                                                                          \
+        return __v1::vformat(__f.__s, __v1::make_format_args<_Ctx>(__a...));   \
+    }                                                                          \
+    template <class... _Args>                                                  \
+    [[nodiscard]] basic_string<_Ch> format(const locale &__l,                  \
+                                           _Fmt<_Args...> __f,                 \
+                                           _Args &&...__a)                     \
+    {                                                                          \
+        return __v1::vformat(__l, __f.__s,                                     \
+                             __v1::make_format_args<_Ctx>(__a...));            \
+    }                                                                          \
+    template <class... _Args>                                                  \
+    [[nodiscard]] size_t formatted_size(_Fmt<_Args...> __f, _Args &&...__a)    \
+    {                                                                          \
+        return __v1::__vformatted_size(                                        \
+            __f.__s, __v1::make_format_args<_Ctx>(__a...), nullptr);           \
+    }                                                                          \
+    template <class... _Args>                                                  \
+    [[nodiscard]] size_t formatted_size(const locale &__l,                     \
+                                        _Fmt<_Args...> __f, _Args &&...__a)    \
+    {                                                                          \
+        return __v1::__vformatted_size(                                        \
+            __f.__s, __v1::make_format_args<_Ctx>(__a...), &__l);              \
+    }                                                                          \
+    template <__format_output<_Ch> _Out, class... _Args>                       \
+    _Out format_to(_Out __o, _Fmt<_Args...> __f, _Args &&...__a)               \
+    {                                                                          \
+        return __v1::__vformat_to<_Out, _Ch>(                                  \
+            static_cast<_Out &&>(__o), __f.__s,                                \
+            __v1::make_format_args<_Ctx>(__a...), nullptr);                    \
+    }                                                                          \
+    template <__format_output<_Ch> _Out, class... _Args>                       \
+    _Out format_to(_Out __o, const locale &__l, _Fmt<_Args...> __f,            \
+                   _Args &&...__a)                                             \
+    {                                                                          \
+        return __v1::__vformat_to<_Out, _Ch>(                                  \
+            static_cast<_Out &&>(__o), __f.__s,                                \
+            __v1::make_format_args<_Ctx>(__a...), &__l);                       \
+    }                                                                          \
+    template <__format_output<_Ch> _Out, class... _Args>                       \
+    format_to_n_result<_Out> format_to_n(                                      \
+        _Out __o, typename __format_distance<_Out>::type __n,                  \
+        _Fmt<_Args...> __f, _Args &&...__a)                                    \
+    {                                                                          \
+        return __v1::__vformat_to_n<_Out, _Ch>(                                \
+            static_cast<_Out &&>(__o),                                         \
+            __n < 0 ? 0 : static_cast<size_t>(__n), __f.__s,                   \
+            __v1::make_format_args<_Ctx>(__a...), nullptr);                    \
+    }                                                                          \
+    template <__format_output<_Ch> _Out, class... _Args>                       \
+    format_to_n_result<_Out> format_to_n(                                      \
+        _Out __o, typename __format_distance<_Out>::type __n,                  \
+        const locale &__l, _Fmt<_Args...> __f, _Args &&...__a)                 \
+    {                                                                          \
+        return __v1::__vformat_to_n<_Out, _Ch>(                                \
+            static_cast<_Out &&>(__o),                                         \
+            __n < 0 ? 0 : static_cast<size_t>(__n), __f.__s,                   \
+            __v1::make_format_args<_Ctx>(__a...), &__l);                       \
+    }
+_VXX_FORMAT(char, format_string, format_context)
+_VXX_FORMAT(wchar_t, wformat_string, wformat_context)
+#undef _VXX_FORMAT
+
+} // namespace __v1
+} // namespace std
+#define _VXX_HAS_FORMAT
+#ifdef _VXX_HAS_TIME
+#pragma vroom contains std: format vformat format_to vformat_to format_to_n formatted_size formatter format_string wformat_string basic_format_string make_format_args make_wformat_args runtime_format print println vprint_unicode
+#include <__v/time_formatter.h>
+#endif
+#endif

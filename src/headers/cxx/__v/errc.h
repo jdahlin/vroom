@@ -87,6 +87,8 @@ enum class errc {
     value_too_large = EOVERFLOW,
     wrong_protocol_type = EPROTOTYPE
 };
+// throws a system_error, for who does not need its class
+[[noreturn]] void __throw_system_error(int, const char *);
 
 } // namespace __v1
 } // namespace std

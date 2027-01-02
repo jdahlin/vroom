@@ -914,5 +914,6 @@ _To sample(_It __f, _It __l, _To __to, _Distance __n, _Rng &&__g)
 } // namespace __v1
 } // namespace std
 #if __cplusplus >= 202002L
+#pragma vroom contains ranges: *
 #include <__v/range_algorithms.h>
 #endif

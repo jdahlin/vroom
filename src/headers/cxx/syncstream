@@ -1,0 +1,284 @@
+// -*- C++ -*-
+// <syncstream> [syncstream.syn] (C++20).
+//
+// What is written waits in a string, and goes to the stream under it at once: under a lock that libv++.a has for the
+// buffer's address.
+#pragma once
+#include <ostream>
+#include <string>
+
+#if __cplusplus >= 202002L
+namespace std
+{
+inline namespace __v1
+{
+
+// what the manipulators know a basic_syncbuf by, whatever its allocator is
+template <class _Ch, class _Tr>
+class __syncbuf : public basic_streambuf<_Ch, _Tr>
+{
+  protected:
+    basic_streambuf<_Ch, _Tr> *__to;
+    bool __flushes = false;       // one has been asked for since the last emit()
+    bool __emits_on_sync = false;
+    explicit __syncbuf(basic_streambuf<_Ch, _Tr> *__x) : __to(__x)
+    {
+    }
+
+  public:
+    virtual bool emit() = 0;
+    void set_emit_on_sync(bool __x) noexcept
+    {
+        __emits_on_sync = __x;
+    }
+};
+// in libv++.a: n characters to the buffer, then a flush; false where one of them fails
+template <class _Ch, class _Tr>
+bool __emit_to(basic_streambuf<_Ch, _Tr> *, const _Ch *, size_t __n,
+               bool __flush);
+
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_syncbuf : public __syncbuf<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+    using allocator_type = _Al;
+    using streambuf_type = basic_streambuf<_Ch, _Tr>;
+
+  private:
+    basic_string<_Ch, _Tr, _Al> __s; // the put area is all of it
+    size_t __size() const
+    {
+        return static_cast<size_t>(this->pptr() - this->pbase());
+    }
+    void __start(size_t __n)
+    {
+        this->setp(__s.data(), __s.data() + __s.size());
+        this->__put_at(__s.data() + __n);
+    }
+    void __take(basic_syncbuf &__x)
+    {
+        const size_t __n = __x.__size();
+        __s = static_cast<basic_string<_Ch, _Tr, _Al> &&>(__x.__s);
+        this->__to = __x.__to;
+        this->__flushes = __x.__flushes;
+        this->__emits_on_sync = __x.__emits_on_sync;
+        __start(__n);
+        __x.__to = nullptr;
+        __x.__flushes = false;
+        __x.__s.clear();
+        __x.__start(0);
+    }
+
+  public:
+    basic_syncbuf() : basic_syncbuf(nullptr)
+    {
+    }
+    explicit basic_syncbuf(streambuf_type *__x) : basic_syncbuf(__x, _Al())
+    {
+    }
+    basic_syncbuf(streambuf_type *__x, const _Al &__a)
+        : __syncbuf<_Ch, _Tr>(__x), __s(__a)
+    {
+    }
+    basic_syncbuf(basic_syncbuf &&__x)
+        : __syncbuf<_Ch, _Tr>(nullptr), __s(__x.get_allocator())
+    {
+        __take(__x);
+    }
+    ~basic_syncbuf() override
+    {
+#if __cpp_exceptions
+        try {
+            emit();
+        } catch (...) {
+        }
+#else
+        emit();
+#endif
+    }
+    basic_syncbuf &operator=(basic_syncbuf &&__x)
+    {
+        emit();
+        if (this != &__x)
+            __take(__x);
+        return *this;
+    }
+    void swap(basic_syncbuf &__x)
+    {
+        const size_t __n = __size();
+        const size_t __m = __x.__size();
+        __s.swap(__x.__s);
+        auto *const __t = this->__to;
+        this->__to = __x.__to;
+        __x.__to = __t;
+        const bool __f = this->__flushes;
+        this->__flushes = __x.__flushes;
+        __x.__flushes = __f;
+        const bool __e = this->__emits_on_sync;
+        this->__emits_on_sync = __x.__emits_on_sync;
+        __x.__emits_on_sync = __e;
+        __start(__m);
+        __x.__start(__n);
+    }
+    bool emit() override
+    {
+        if (!this->__to)
+            return false;
+        const size_t __n = __size();
+        const bool __flush = this->__flushes;
+        this->__flushes = false;
+        __start(0);
+        return __v1::__emit_to(this->__to, __s.data(), __n, __flush);
+    }
+    streambuf_type *get_wrapped() const noexcept
+    {
+        return this->__to;
+    }
+    allocator_type get_allocator() const noexcept
+    {
+        return __s.get_allocator();
+    }
+
+  protected:
+    int sync() override
+    {
+        this->__flushes = true;
+        return this->__emits_on_sync && !emit() ? -1 : 0;
+    }
+    int_type overflow(int_type __c = _Tr::eof()) override
+    {
+        if (!this->__to)
+            return _Tr::eof();
+        if (_Tr::eq_int_type(__c, _Tr::eof()))
+            return _Tr::not_eof(__c);
+        const size_t __n = __size();
+        __s.resize(__n < 128 ? 256 : 2 * __n);
+        __start(__n);
+        return this->sputc(_Tr::to_char_type(__c));
+    }
+};
+template <class _Ch, class _Tr, class _Al>
+void swap(basic_syncbuf<_Ch, _Tr, _Al> &__x, basic_syncbuf<_Ch, _Tr, _Al> &__y)
+{
+    __x.swap(__y);
+}
+
+template <class _Ch, class _Tr = char_traits<_Ch>, class _Al = allocator<_Ch>>
+class basic_osyncstream : public basic_ostream<_Ch, _Tr>
+{
+  public:
+    using char_type = _Ch;
+    using int_type = typename _Tr::int_type;
+    using pos_type = typename _Tr::pos_type;
+    using off_type = typename _Tr::off_type;
+    using traits_type = _Tr;
+    using allocator_type = _Al;
+    using streambuf_type = basic_streambuf<_Ch, _Tr>;
+    using syncbuf_type = basic_syncbuf<_Ch, _Tr, _Al>;
+
+  private:
+    syncbuf_type __b;
+
+  public:
+    basic_osyncstream(streambuf_type *__x, const _Al &__a)
+        : basic_ostream<_Ch, _Tr>(nullptr), __b(__x, __a)
+    {
+        this->init(__builtin_addressof(__b));
+    }
+    explicit basic_osyncstream(streambuf_type *__x)
+        : basic_osyncstream(__x, _Al())
+    {
+    }
+    basic_osyncstream(basic_ostream<_Ch, _Tr> &__o, const _Al &__a)
+        : basic_osyncstream(__o.rdbuf(), __a)
+    {
+    }
+    explicit basic_osyncstream(basic_ostream<_Ch, _Tr> &__o)
+        : basic_osyncstream(__o, _Al())
+    {
+    }
+    basic_osyncstream(basic_osyncstream &&__x) noexcept
+        : basic_ostream<_Ch, _Tr>(static_cast<basic_ostream<_Ch, _Tr> &&>(__x)),
+          __b(static_cast<syncbuf_type &&>(__x.__b))
+    {
+        this->set_rdbuf(__builtin_addressof(__b));
+    }
+    ~basic_osyncstream() override = default;
+    basic_osyncstream &operator=(basic_osyncstream &&__x)
+    {
+        basic_ostream<_Ch, _Tr>::operator=(
+            static_cast<basic_ostream<_Ch, _Tr> &&>(__x));
+        __b = static_cast<syncbuf_type &&>(__x.__b);
+        return *this;
+    }
+
+    void emit()
+    {
+        const typename basic_ostream<_Ch, _Tr>::sentry __ok(*this);
+        if (!__ok)
+            return;
+#if __cpp_exceptions
+        try {
+            if (__b.emit())
+                return;
+        } catch (...) {
+            this->__failed();
+            return;
+        }
+#else
+        if (__b.emit())
+            return;
+#endif
+        this->setstate(ios_base::badbit);
+    }
+    streambuf_type *get_wrapped() const noexcept
+    {
+        return __b.get_wrapped();
+    }
+    syncbuf_type *rdbuf() const noexcept
+    {
+        return const_cast<syncbuf_type *>(__builtin_addressof(__b));
+    }
+};
+
+// [ostream.manip]/8-19: nothing for another stream
+#ifdef __cpp_rtti
+#define _VXX_EMIT(__name, ...)                                                 \
+    template <class _Ch, class _Tr>                                            \
+    basic_ostream<_Ch, _Tr> &__name(basic_ostream<_Ch, _Tr> &__o)              \
+    {                                                                          \
+        if (auto *const __b =                                                  \
+                dynamic_cast<__syncbuf<_Ch, _Tr> *>(__o.rdbuf())) {            \
+            __VA_ARGS__;                                                       \
+        }                                                                      \
+        return __o;                                                            \
+    }
+_VXX_EMIT(emit_on_flush, __b->set_emit_on_sync(true))
+_VXX_EMIT(noemit_on_flush, __b->set_emit_on_sync(false))
+#undef _VXX_EMIT
+template <class _Ch, class _Tr>
+basic_ostream<_Ch, _Tr> &flush_emit(basic_ostream<_Ch, _Tr> &__o)
+{
+    __o.flush();
+    if (auto *const __b = dynamic_cast<__syncbuf<_Ch, _Tr> *>(__o.rdbuf())) {
+        const typename basic_ostream<_Ch, _Tr>::sentry __ok(__o);
+        if (__ok && !__b->emit())
+            __o.setstate(ios_base::badbit);
+    }
+    return __o;
+}
+#endif
+
+using syncbuf = basic_syncbuf<char>;
+using wsyncbuf = basic_syncbuf<wchar_t>;
+using osyncstream = basic_osyncstream<char>;
+using wosyncstream = basic_osyncstream<wchar_t>;
+
+} // namespace __v1
+} // namespace std
+#endif

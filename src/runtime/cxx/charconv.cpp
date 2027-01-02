@@ -155,11 +155,57 @@ static long double parsed(const char *s, char **end, long double)
 {
     return strtold_l(s, end, c_locale());
 }
+// %La begins with any digit that is not 0, which depends on the format of the type.  This begins with 1, as a double does.
+static to_chars_result print_hex(char *first, char *last, long double v,
+                                 int precision)
+{
+    string text;
+    if (__builtin_signbit(v)) {
+        text += '-';
+        v = -v;
+    }
+    int exponent = 0;
+    char of[32]; // the digits, and zeros
+    __builtin_memset(of, 0, sizeof of);
+    int n = 0;
+    if (v != 0) {
+        v = __builtin_frexpl(v, &exponent) * 2;
+        --exponent;
+        do {
+            of[n] = static_cast<char>(v);
+            v = (v - of[n++]) * 16;
+        } while (v != 0);
+    }
+    if (precision >= 0 && n > precision + 1) {
+        const int half = of[precision + 1];
+        bool more = false;
+        for (int i = precision + 2; i < n; ++i)
+            more |= of[i] != 0;
+        n = precision + 1;
+        int i = n - 1;
+        if (half > 8 || (half == 8 && (more || of[i] % 2)))
+            while (++of[i] == 16)
+                of[i--] = 0;
+    }
+    text += digits[static_cast<int>(of[0])];
+    const int after = precision >= 0 ? precision : n > 1 ? n - 1 : 0;
+    if (after)
+        text += '.';
+    for (int i = 1; i <= after; ++i)
+        text += i < n ? digits[static_cast<int>(of[i])] : '0';
+    char end[16];
+    text.append(
+        end, static_cast<size_t>(snprintf(end, sizeof end, "p%+d", exponent)));
+    return written(first, last, text.data(), text.size());
+}
+
 // printf's `conversion`, with this precision if it has one
 template <class T>
 static to_chars_result print(char *first, char *last, T v, char conversion,
                              int precision)
 {
+    if (conversion == 'a' && sizeof(T) > sizeof(double) && v - v == 0)
+        return print_hex(first, last, static_cast<long double>(v), precision);
     const InC locale;
     char format[8], *q = format;
     *q++ = '%';
