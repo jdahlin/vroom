@@ -293,7 +293,7 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
     if (!is_void && !passed_as(result_type, true, returned))
         return false;
     codegen::gen::Signature signature;
-    if (returned.is_record)
+    if (returned.is_object)
         signature.result(returned.passing);
     else if (!is_void)
         signature.result(returned.scalar);
@@ -305,7 +305,7 @@ bool Lowering::run(vir::Function *built, codegen::gen::NamedBlocks &named)
         Passed p;
         if (!passed_as(symbol(body.parameter(i)).ty, false, p))
             return false;
-        if (p.is_record)
+        if (p.is_object)
             signature.parameter(p.passing);
         else
             signature.parameter(p.scalar);

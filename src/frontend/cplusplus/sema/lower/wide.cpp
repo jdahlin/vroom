@@ -417,41 +417,23 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             return true;
         }
         Value x = wide_address(e.operand(), b);
-        if (is_extended(kind)) {
-            if (e.unary_operator() == UnaryOperator::Minus)
-                wide(b).float_negate(at, x, kind);
-            else
-                b.copy(at, 16, x, 16, 16);
-            return true;
-        }
-        Value low = wide(b).word(x, 0, false);
-        Value high = wide(b).word(x, 1, false);
-        Value ones = b.integer(vir::Type::I64, -1);
         switch (e.unary_operator()) {
         case UnaryOperator::Plus:
-            break;
+            b.copy(at, 16, x, 16, 16);
+            return true;
         case UnaryOperator::Complement:
-            low = b.binary(Binary::Xor, low, ones, false, false);
-            high = b.binary(Binary::Xor, high, ones, false, false);
-            break;
-        case UnaryOperator::Minus: {
-            Value zero = b.integer(vir::Type::I64, 0);
-            Value borrow = b.convert(b.compare(Compare::Ne, low, zero, false),
-                                     Scalar::U32, Scalar::U64);
-            low = b.binary(Binary::Sub, zero, low, false, false);
-            high = b.binary(Binary::Sub,
-                            b.binary(Binary::Sub, zero, high, false, false),
-                            borrow, false, false);
-            break;
-        }
+            wide(b).complement(at, x);
+            return true;
+        case UnaryOperator::Minus:
+            wide(b).negate(at, x, kind);
+            return true;
         case UnaryOperator::Not:
         case UnaryOperator::Real:
         case UnaryOperator::Imag:
-            refuse(e.where(), "expr.unary.op",
-                   "lowering this operator of an __int128");
-            return true;
+            break;
         }
-        wide(b).store(at, low, high, false);
+        refuse(e.where(), "expr.unary.op",
+               "lowering this operator of a wide value");
         return true;
     }
     /* [expr.post.incr]/1: the value before */

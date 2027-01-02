@@ -115,7 +115,9 @@ class WideValues
     void shift(Value out, bool left, bool is_signed, Value x, Value count);
     void float_arithmetic(Binary op, WideKind kind, Value out, Value x,
                           Value y);
-    void float_negate(Value out, Value x, WideKind kind);
+    /* of any kind but Big */
+    void negate(Value out, Value x, WideKind kind);
+    void complement(Value out, Value x);
     /* of any kind but Big (a NaN is unordered: only != holds) */
     Value compare(Compare c, Value x, Value y, WideKind kind);
     /* the class of a number, the one bit of __builtin_isfpclass's mask */
@@ -128,6 +130,7 @@ class WideValues
     void float_from_scalar(Value value, Scalar from, Value at, WideKind to);
     Value float_to_scalar(Value from, WideKind kind, Scalar to);
     Value float_truth(Value x, WideKind kind);
+    void float_negate(Value out, Value x, WideKind kind);
     void float_convert(Value out, WideKind to, Value x, WideKind from);
     Value float_compare(Compare c, Value x, Value y, WideKind kind);
     void half_convert(Value out, WideKind to, Value x, WideKind from);

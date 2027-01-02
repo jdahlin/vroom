@@ -287,6 +287,43 @@ void WideValues::operate(Binary op, bool is_signed, Value out, Value x, Value y,
     store(out, low, high, false);
 }
 
+/* [expr.unary.op]/8: -x of the object at `x` */
+void WideValues::negate(Value out, Value x, WideKind kind)
+{
+    if (is_half(kind)) {
+        store_half_bits(out,
+                        b.binary(Binary::Xor, half_bits(x, false),
+                                 b.integer(vir::Type::I32, 0x8000), false,
+                                 false),
+                        false);
+        return;
+    }
+    if (is_extended(kind)) {
+        float_negate(out, x, kind);
+        return;
+    }
+    Value low = word(x, 0, false);
+    Value high = word(x, 1, false);
+    Value zero = b.integer(vir::Type::I64, 0);
+    Value borrow = b.convert(b.compare(Compare::Ne, low, zero, false),
+                             Scalar::U32, Scalar::U64);
+    low = b.binary(Binary::Sub, zero, low, false, false);
+    high =
+        b.binary(Binary::Sub, b.binary(Binary::Sub, zero, high, false, false),
+                 borrow, false, false);
+    store(out, low, high, false);
+}
+
+/* [expr.unary.op]/10: ~x of an integer's object */
+void WideValues::complement(Value out, Value x)
+{
+    Value low = word(x, 0, false);
+    Value high = word(x, 1, false);
+    Value ones = b.integer(vir::Type::I64, -1);
+    store(out, b.binary(Binary::Xor, low, ones, false, false),
+          b.binary(Binary::Xor, high, ones, false, false), false);
+}
+
 /* 2**bits as an x87 value (bits 62 and up), in a slot of its own */
 Value WideValues::x87_power_of_two(uint32_t bits)
 {

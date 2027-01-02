@@ -588,7 +588,7 @@ bool VectorLowering::words_unary(Expression e, const Vector &out,
             continue;
         }
         if (which == UnaryOperator::Minus && is_extended(x.words)) {
-            lowering.wide(b).float_negate(lane_at(out, i), from, x.words);
+            lowering.wide(b).negate(lane_at(out, i), from, x.words);
             continue;
         }
         if (which == UnaryOperator::Not) {

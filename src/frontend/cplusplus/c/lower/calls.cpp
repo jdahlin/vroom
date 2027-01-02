@@ -32,6 +32,25 @@ bool Lowering::fields_of(AstQualifiedType t, uint64_t base,
         out.push_back({.offset = base, .scalar = *s});
         return true;
     }
+    switch (wide_kind(t)) {
+    case WideKind::None:
+        break;
+    case WideKind::Half:
+    case WideKind::Bfloat:
+        out.push_back({.offset = base, .scalar = Scalar::U16, .half = true});
+        return true;
+    case WideKind::X87:
+        out.push_back({.offset = base, .scalar = Scalar::I64, .x87 = true});
+        return true;
+    case WideKind::Binary128:
+        out.push_back({.offset = base, .scalar = Scalar::F64, .vector = 16});
+        return true;
+    default:
+        out.push_back(
+            {.offset = base, .scalar = Scalar::I64, .wide_integer = true});
+        out.push_back({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
     const Ctype &type = type_of(t);
     if (type.flags & AstTypeFlagAtomic)
         return false;
@@ -86,6 +105,12 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         out = {.scalar = *s};
         return true;
     }
+    if (const WideKind kind = wide_kind(t); kind != WideKind::None) {
+        out.is_object = true;
+        out.passing =
+            codegen::gen::wide_passing({.target = target}, kind, result);
+        return true;
+    }
     const Ctype &type = type_of(t);
     if (!is_record(t) || !type.size ||
         (type.flags & (AstTypeFlagAtomic | AstTypeFlagTransparent))) {
@@ -98,7 +123,15 @@ bool Lowering::passed_as(AstQualifiedType t, bool result, Passed &out)
         .natural_align =
             std::max<uint32_t>(unit->types.tags[type.aux].ualign, 1)};
     const PassingRules rules = {.target = target};
-    out.is_record = true;
+    out.is_object = true;
+    /* (psABI 3.2.3: class COMPLEX_X87) */
+    const Tag &tag = unit->types.tags[type.aux];
+    if ((tag.flags & AstRecordFlagComplex) &&
+        wide_kind(tag.f[0].ty) == WideKind::X87) {
+        out.passing =
+            rules.extended(codegen::gen::Extended::X87Complex, result);
+        return true;
+    }
     if (target == vir::Target::X8664linux && ends_in_flexible_array(t)) {
         out.passing = PassingRules::in_memory(extent, result);
         return true;
@@ -119,7 +152,7 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
     Values incoming;
     for (uint32_t i = 0; i < passed.size(); i++) {
         const Passed &p = passed[i];
-        if (!p.is_record)
+        if (!p.is_object)
             incoming.push_back(b->parameter(i, p.scalar));
         else if (p.passing.kind != Passing::Kind::Registers)
             incoming.push_back(b->parameter(i, Scalar::Ptr));
@@ -128,7 +161,7 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
                 incoming.push_back(
                     b->parameter_piece(i, k, p.passing.classes[k]));
     }
-    if (returned.is_record && returned.passing.kind == Passing::Kind::Result)
+    if (returned.is_object && returned.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
     uint32_t at = 0;
     for (uint32_t i = 0; i < passed.size(); i++) {
@@ -137,7 +170,7 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
         const AstQualifiedType t = symbol(s).ty;
         const uint32_t align = object_alignment(s);
         Value home;
-        if (p.is_record && p.passing.kind != Passing::Kind::Registers) {
+        if (p.is_object && p.passing.kind != Passing::Kind::Registers) {
             /* (the caller's copy is the parameter; at -O0 a debugger finds it by a slot with its address) */
             home = incoming[at++];
             if (!unit->o->opt) {
@@ -149,7 +182,7 @@ bool Lowering::parameters(BodyTree body, const common::vector<Passed> &passed)
                 b->store({.address = held, .scalar = Scalar::Ptr, .align = 8},
                          home);
             }
-        } else if (p.is_record) {
+        } else if (p.is_object) {
             home = slot(type_of(t).size, align);
             b->store_pieces(p.passing, home, align, &incoming[at]);
             at += p.passing.pieces;
@@ -182,13 +215,13 @@ void Lowering::return_statement(ValueTree s)
             b->return_void();
         return;
     }
-    if (!returned.is_record) {
+    if (!returned.is_object) {
         const Value made = value(v);
         if (!is_declined())
             b->return_scalar(made, returned.scalar);
         return;
     }
-    const Value from = record(v);
+    const Value from = object(v);
     if (is_declined())
         return;
     const Ctype &type = type_of(result_type);
@@ -207,7 +240,7 @@ void Lowering::return_zero()
         b->return_void();
         return;
     }
-    if (!returned.is_record) {
+    if (!returned.is_object) {
         b->return_scalar(integer(0, returned.scalar), returned.scalar);
         return;
     }
@@ -222,13 +255,13 @@ void Lowering::return_zero()
 
 void Lowering::argument(Tree e, const Passed &p, common::vector<Value> &out)
 {
-    if (!p.is_record) {
+    if (!p.is_object) {
         const Value v = value(e);
         if (!is_declined())
             out.push_back(b->to_piece(v, p.scalar));
         return;
     }
-    const Value from = record(e);
+    const Value from = object(e);
     if (is_declined())
         return;
     const Ctype &type = type_of(e.type());
@@ -342,7 +375,7 @@ std::optional<I128> Lowering::literals_compared(CallTree e) const
     return (order > 0) - (order < 0);
 }
 
-Value Lowering::call(CallTree e)
+Value Lowering::call(CallTree e, Value into)
 {
     Tree callee = e.callee();
     const TreeList arguments = e.arguments();
@@ -419,7 +452,7 @@ Value Lowering::call(CallTree e)
     if (!is_void && !passed_as(type.base, true, result))
         return {};
     codegen::gen::Signature signature;
-    if (result.is_record)
+    if (result.is_object)
         signature.result(result.passing);
     else if (!is_void)
         signature.result(result.scalar);
@@ -427,8 +460,8 @@ Value Lowering::call(CallTree e)
         signature.variadic();
     Values pieces;
     Value made;
-    if (result.is_record) {
-        made = record_slot(type.base);
+    if (result.is_object) {
+        made = into.id ? into : record_slot(type.base);
         if (result.passing.kind == Passing::Kind::Result)
             pieces.push_back(made);
     }
@@ -438,9 +471,9 @@ Value Lowering::call(CallTree e)
         if (!passed_as(a.type(), false, p))
             return {};
         const bool unnamed = (type.flags & AstTypeFlagVariadic) && i >= type.n;
-        if (unnamed && p.is_record)
+        if (unnamed && p.is_object)
             p.passing = PassingRules::unnamed(p.passing);
-        if (p.is_record)
+        if (p.is_object)
             signature.parameter(p.passing, unnamed);
         else
             signature.parameter(p.scalar, unnamed);
@@ -451,7 +484,7 @@ Value Lowering::call(CallTree e)
     /* (at the name called, as clang's: the call's own place is its parenthesis) */
     b->location(e.callee().location() ? e.callee().location() : e.location());
     Value given;
-    if (result.is_record) {
+    if (result.is_object) {
         std::array<Value, 4> back{};
         b->call(to, signature, pieces.data(), pieces.size(), &result.passing,
                 back.data());
@@ -467,7 +500,7 @@ Value Lowering::call(CallTree e)
     }
     if (is_noreturn) {
         b->trap();
-        if (is_void || !result.is_record)
+        if (is_void || !result.is_object)
             return integer(0, result.scalar);
         return made;
     }
@@ -497,7 +530,7 @@ Value Lowering::variadic_argument(OperandTree e)
     if (!passed_as(e.type(), false, p))
         return {};
     Passing how = p.passing;
-    if (!p.is_record) {
+    if (!p.is_object) {
         /* (an object of one scalar is passed as the scalar is) */
         const uint32_t size = codegen::gen::scalar_size(p.scalar);
         const codegen::gen::Extent extent = {
@@ -518,7 +551,7 @@ Value Lowering::variadic_argument(OperandTree e)
         return {};
     }
     const uint32_t align = std::min<uint32_t>(how.align, 8);
-    if (!p.is_record)
+    if (!p.is_object)
         return b->load({.address = at, .scalar = p.scalar, .align = align});
     const Ctype &type = type_of(e.type());
     const Value made = record_slot(e.type());

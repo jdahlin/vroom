@@ -236,6 +236,13 @@ a function with an `asm goto` was not inlined, a bit count of a constant was no 
 a branch had excluded, if-conversion put an instruction between a call's two results, and an arm64 prologue in
 the wrong place (`doc/CODEGEN-miscompiles.md`).
 
+**L4, done.**  `gen::WideValues` has the operators, conversions, calls and classes of every type that VIR has no scalar
+of, `__int128` too, so the first half of L5 came with it.  C++'s objects are the same bytes but for three at `-O0`, where
+`-x` and `+x` of an `__int128` read the words in another order.  In C a wide value is the address of an object, as a
+record's is (`c/lower/wide.cpp`).  SQLite and zlib do not change; compiling SQLite costs 0.2 % more at `-O0`.
+What a C program sees: a sum of products of `_Float16` or `__bf16` is rounded once, as clang does.  A call that
+initializes a record makes its result in the variable, and `x != x` reads `x` once: both for complex products.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)

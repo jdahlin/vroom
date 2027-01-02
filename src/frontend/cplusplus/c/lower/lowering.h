@@ -4,7 +4,7 @@
  * tree itself (codegen/walk/).
  *
  * A scalar is a Value as the builder has it: narrower than its register, it is extended as its type says.  A
- * record is the address of an object that has it.
+ * record, and a number that VIR has no scalar of, is the address of an object that has it.
  */
 #pragma once
 
@@ -16,7 +16,7 @@
 #include "common/span.h"
 #include "common/vector.h"
 
-#include "codegen/gen.h"
+#include "codegen/wide-values.h"
 #include "tree.h"
 
 namespace cc::lower
@@ -28,6 +28,14 @@ using codegen::gen::Passing;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
+using codegen::gen::WideKind;
+
+/* the library's operator that a token is (expressions.cpp) */
+std::optional<codegen::gen::Compare> comparison(int token);
+codegen::gen::Binary operation(int token);
+bool is_shift(int token);
+/* C11 6.3.1.8: the type that `x op= y` is computed in */
+Scalar common_scalar(Scalar x, Scalar y);
 
 class Lowering
 {
@@ -60,7 +68,7 @@ class Lowering
 
     /* ---- calls (calls.cpp) ---- */
     struct Passed {
-        bool is_record = false;
+        bool is_object = false;
         Scalar scalar = Scalar::I32;
         Passing passing;
     };
@@ -69,7 +77,8 @@ class Lowering
     bool fields_of(AstQualifiedType t, uint64_t base,
                    common::vector<codegen::gen::Field> &out) const;
     bool parameters(BodyTree body, const common::vector<Passed> &passed);
-    Value call(CallTree e);
+    /* into: where a result that is an object is made; none: in a new one */
+    Value call(CallTree e, Value into = {});
     void argument(Tree e, const Passed &p, common::vector<Value> &out);
     Value variadic_argument(OperandTree e);
     Value list_address(Tree list);
@@ -81,7 +90,8 @@ class Lowering
 
     /* ---- expressions (expressions.cpp) ---- */
     Value value(Tree e);
-    Value record(Tree e);
+    /* of a record, or of a wide type: the address of an object that has the value */
+    Value object(Tree e);
     void discard(Tree e);
     Place lvalue(Tree e);
     Place variable(VariableTree e);
@@ -121,6 +131,47 @@ class Lowering
     void initialize(Tree from, AstQualifiedType t, const Place &to);
     void initialize_parts(Tree from, AstQualifiedType t, const Place &to,
                           bool is_part);
+
+    /* ---- the types VIR has no scalar of (wide.cpp) ---- */
+    /* a type of numbers: a scalar, or wide */
+    struct Number {
+        Scalar scalar = Scalar::I32;
+        WideKind wide = WideKind::None;
+        bool is_wide() const
+        {
+            return wide != WideKind::None;
+        }
+    };
+    WideKind wide_kind(AstQualifiedType t) const;
+    /* a record, or wide */
+    bool is_object(AstQualifiedType t) const
+    {
+        const AstTypeKind kind = type_of(t).kind;
+        return kind > AstTypeKind::UnsignedLongLong &&
+               kind != AstTypeKind::Float && kind != AstTypeKind::Double &&
+               kind != AstTypeKind::Pointer &&
+               (is_record(t) || wide_kind(t) != WideKind::None);
+    }
+    std::optional<Number> number_of(AstQualifiedType t) const;
+    static Number common_number(Number x, Number y);
+    codegen::gen::WideValues wide();
+    Value wide_slot(WideKind kind);
+    Value is_nonzero(Value v, Number n);
+    Value converted(Value v, Number from, Number to);
+    bool wide_constant(Tree e, WideKind kind, Value &out);
+    Value wide_one(WideKind kind);
+    void wide_copy(const Place &to, const Place &from, WideKind kind);
+    Value wide_load(const Place &p, WideKind kind);
+    bool keeps_excess(Tree e, WideKind kind) const;
+    Value half_operand(Tree e);
+    Value half_arithmetic(BinaryTree e);
+    Value wide_arithmetic(codegen::gen::Binary op, WideKind kind, Value x,
+                          Value y);
+    Value wide_binary(BinaryTree e, Number left, Number right);
+    Value shifted(codegen::gen::Binary op, Number n, Value x, Value count);
+    Value wide_compound(AssignTree e, Number left, Number right);
+    Value wide_increment(OperandTree e, WideKind kind);
+    std::optional<Value> wide_value(Tree e, WideKind kind);
 
     /* ---- statements (statements.cpp) ---- */
     void statement(Tree s);

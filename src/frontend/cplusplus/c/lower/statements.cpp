@@ -154,7 +154,7 @@ void Lowering::declaration(DeclarationTree d)
     const Ctype &type = type_of(y.ty);
     if ((type.flags & (AstTypeFlagVla | AstTypeFlagAtomic)) ||
         (y.attrs && unit->attr[y.attrs].cleanup) ||
-        (!scalar_of(y.ty) && !is_record(y.ty) &&
+        (!scalar_of(y.ty) && !is_object(y.ty) &&
          type.kind != AstTypeKind::Array)) {
         decline("a variable of this type");
         return;

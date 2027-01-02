@@ -107,12 +107,7 @@ void Lowering::half_negate(Expression e, Value out, FunctionBuilder &b)
         wide(b).half_from_float(out, kind, half_operand(e, b), Scalar::F32);
         return;
     }
-    Value bits = wide(b).half_bits(wide_address(e.operand(), b), false);
-    wide(b).store_half_bits(out,
-                            b.binary(Binary::Xor, bits,
-                                     b.integer(vir::Type::I32, 0x8000), false,
-                                     false),
-                            false);
+    wide(b).negate(out, wide_address(e.operand(), b), kind);
 }
 
 } // namespace cplusplus::sema

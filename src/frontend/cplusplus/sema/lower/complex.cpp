@@ -172,7 +172,7 @@ ComplexLowering::Value ComplexLowering::negate(Value x, const Part &p)
 {
     if (p.held != WideKind::None) {
         Value made = lowering.temporary(p.type, b);
-        lowering.wide(b).float_negate(made, x, p.held);
+        lowering.wide(b).negate(made, x, p.held);
         return made;
     }
     if (codegen::gen::scalar_is_float(p.scalar))
