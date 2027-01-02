@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
 // [ext:clang_vectors]: __builtin_convertvector of halves to integers, which goes through float.
 typedef short S8 __attribute__((vector_size(16)));
 typedef _Float16 H8 __attribute__((vector_size(16)));

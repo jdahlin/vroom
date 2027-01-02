@@ -1,3 +1,4 @@
+//% skip when=os:emscripten why=WebAssembly has no __builtin_setjmp (clang refuses it)
 // [ext:gnu_builtins] A local written between __builtin_setjmp and the
 // __builtin_longjmp to it, volatile or not, has its new value after.
 static void *buffer[5];

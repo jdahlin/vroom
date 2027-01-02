@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=inline assembly of x86-64 and arm64 */
 /* A function with an asm goto is inlined: Linux's static branches (arch_static_branch) give theirs the address of a
    key that is constant only where they are inlined, and a table of the jumps to patch. */
 extern int printf(const char *, ...);

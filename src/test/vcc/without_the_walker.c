@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no _BitInt of more than 128 bits (clang refuses it) */
 /* What only the walk over C's tree had code for, before C's lowering made every function (doc/PLAN-c-lowering.md).  With
    -frounding-math: a literal of a wide type is a constant there as well. */
 //% flags -std=c23 -frounding-math -Wno-unused-value

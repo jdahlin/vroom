@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* Vectors' values where the order, the precision or the bits are easily got wrong: an operand that the other operand's
    call changes, halves computed as floats and rounded once, lanes of one bit, more lanes than a list names, an
    element with less alignment than its type, a volatile one, lanes through the ellipsis. */
