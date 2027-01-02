@@ -1,6 +1,6 @@
 ; PASSES: canon,if-conversion
-; CHANGES: no
-; each way replaces one of two values, but neither new one is computed from both: a branch, as for a maximum
+; CHANGES: yes
+; each way replaces one of two values, but neither new one is computed from both: two selects of integers
 vir 1
 target arm64-linux
 sig %s = (int, int, int) -> int
@@ -45,21 +45,18 @@ b0:
   br b1(0, 0, 0)
 b1(v4:i64, v5:i64, v6:i64):
   v7:i32 = icmp.ult v6, v2
-  brif v7, b2, b6
+  brif v7, b2, b3
 b2:
   v8:i64 = shl v6, 3
   v9:ptr = ptradd v1, v8
   v10:i64 = load.8u v9
   v11:i32 = icmp.slt v10, v3
-  brif v11, b3, b4
-b3:
-  br b5(v10, v5)
-b4:
-  br b5(v4, v10)
-b5(v12:i64, v13:i64):
+  v12:i64 = select v11, v10, v4
+  v13:i64 = select v11, v5, v10
   v14:i64 = add v6, 1
   br b1(v12, v13, v14)
-b6:
+b3:
   v15:i64 = add v4, v5
   ret v15
 }
+; pass if-conversion @f: changed, 19 instructions

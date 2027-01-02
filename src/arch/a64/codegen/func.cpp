@@ -619,7 +619,10 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     int32_t csave = 0;
     int64_t locals = 0, outs = 0, total = 0;
     const Attrs *a = codegen_symbol_attributes(c, s);
-    uint32_t align = 4;
+    /* (a short loop's speed depends on where its first instructions are in a line) */
+    uint32_t align = 16;
+    if (!e->unit->options->opt || e->unit->options->for_size)
+        align = 4;
 
     bool bp = e->frame_alignment > 16 && e->dynamic_frame, leaf = false;
     const bool windows = target_is_winarm64(c);

@@ -197,13 +197,29 @@ struct Pass {
         }
     }
 
+    /* arm a reads its value v, or passes it on.  (What an earlier conversion replaced is still there) */
+    bool is_read_in(uint32_t a, uint32_t v) const
+    {
+        const vir::Block &arm = blocks[a];
+
+        for (uint32_t q = v + 1; q < arm.first + arm.insn_count; q++) {
+            vir::Insn in = f->insns[q];
+            vir::OperandIterator it = vir::operand_iterator(f, &in, true);
+            for (const uint32_t *o = nullptr;
+                 (o = vir::operand_iterator_next(&it));)
+                if (resolve(*o) == v)
+                    return true;
+        }
+        return false;
+    }
+
     /* arm a of b: one predecessor, no parameters, a br, a few cheap instructions (n), and
        truncations, which are none */
     bool arm_is_hoistable(uint32_t a, uint32_t b, uint32_t cond,
                           uint32_t *n) const
     {
         const vir::Block *k = &blocks[a];
-        uint32_t t = terminator(f, a), begin = 0, end = 0;
+        uint32_t t = terminator(f, a), begin = 0, end = 0, read = 0;
 
         if (a == b || !t || f->insns[t].op != vir::Op::Br ||
             k->predecessor_count != 1 || predecessor(f, a, 0) != b ||
@@ -263,8 +279,11 @@ struct Pass {
                 (resolve(f->insns[q].a) == cond ||
                  resolve(f->insns[q].b) == cond))
                 return false;
-            if (op != vir::Op::Trunc &&
-                ++*n > vir::target_traits(f).arm_instructions)
+            if (op == vir::Op::Trunc)
+                continue;
+            ++*n;
+            if (is_read_in(a, q) &&
+                ++read > vir::target_traits(f).arm_instructions)
                 return false;
         }
         return true;
@@ -339,8 +358,8 @@ struct Pass {
         return false;
     }
 
-    /* the way that goes on with the loop's value `kept` joins x to it, by *op: x; 0: not so.  (A constant is
-       no work to select: `n + 1` or n is one instruction) */
+    /* the way that goes on with the loop's value `kept` joins x to it, by *op: x; 0: not so.  (`n + 1` or n is one
+       instruction) */
     uint32_t joined_operand(uint32_t changed, uint32_t kept, uint32_t p,
                             vir::Op *op) const
     {
@@ -359,7 +378,11 @@ struct Pass {
             x = resolve(in.b);
         else if (in.op != vir::Op::Sub && resolve(in.b) == kept)
             x = resolve(in.a);
-        return x < f->constant_count || x == kept ? 0 : x;
+        const bool is_step = in.op == vir::Op::Add || in.op == vir::Op::Sub;
+        if (is_step && f->insns[x].op == vir::Op::Iconst &&
+            f->insns[x].b == 1 && f->insns[x].c == 0)
+            return 0;
+        return x == kept ? 0 : x;
     }
 
     /* where arm instructions go in b: before `*last` (0: at the end) */
@@ -486,6 +509,17 @@ struct Pass {
                is_computed_from(low_moved, high) &&
                is_computed_from(high_moved, low) &&
                is_computed_from(high_moved, high);
+    }
+
+    /* the condition and parameter p are integers: a compare and a choice of two are two cycles, where
+       floats take four or more */
+    bool integers_alone(uint32_t cond, uint32_t p) const
+    {
+        const vir::Type type = f->insns[p].type;
+
+        return f->insns[cond].op != vir::Op::Fcmp &&
+               (type == vir::Type::I32 || type == vir::Type::I64 ||
+                type == vir::Type::Ptr);
     }
 
     /* the conversion at b, if it qualifies */
@@ -1034,8 +1068,9 @@ bool Pass::convert(uint32_t b)
         sel[nsel] = i, tv[nsel] = a, fv[nsel++] = c;
     }
     /* Values that each either keep what the round before made or replace it (a maximum, and its
-       index, in a search loop) stay a branch on arm64: as selects every round waits for the one
-       before, and such a branch is mostly not taken (TSVC s314-s316, s3110).  x86-64 keeps the
+       index, in a search loop) stay a branch on arm64 where they are floats, or more than two: as
+       selects every round waits for the one before, and such a branch is mostly not taken (TSVC
+       s314-s316, s3110).  x86-64 keeps the
        selects, which its vectorizer takes as ordered reductions. */
     bool halves = false;
     if (nsel && !vir::target_traits(f).chained_selects) {
@@ -1047,8 +1082,9 @@ bool Pass::convert(uint32_t b)
         halves = all && nsel == 2 &&
                  (is_bisection(tv[0], fv[0], tv[1], fv[1]) ||
                   is_bisection(tv[1], fv[1], tv[0], fv[0]));
-        if (all && !halves)
-            return false;
+        for (uint32_t k = 0; k < nsel && all && !halves; k++)
+            if (nsel > 2 || !integers_alone(cond, jb->first + sel[k]))
+                return false;
     }
     for (uint32_t k = 0; k < nsel && !halves; k++)
         if (loads_from_choice(cond, jb->first + sel[k]))
@@ -1058,6 +1094,10 @@ bool Pass::convert(uint32_t b)
         work += nt;
     if (ef)
         work += nf;
+    /* (with three or more to select, what is left unread counts too: it is what was made for them) */
+    if (std::max(nt, nf) > vir::target_traits(f).arm_instructions &&
+        (nsel > 2 || !vir::target_traits(f).selects_operands))
+        return loads_convert(b) || truth_convert(b);
     if (!nsel && work)
         return false; /* (nothing to select: the arms' work is dead or shared; leave it) */
 

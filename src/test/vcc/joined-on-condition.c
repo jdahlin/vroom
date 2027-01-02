@@ -29,6 +29,10 @@ BOTH(turned, unsigned long long, 1, if (v > 3) s ^= (unsigned long long)v << 33)
 BOTH(either, unsigned, 1, if (v & 4) s += v; else s ^= v)
 BOTH(from_zero, int, 0, if (v & 8) s = v - s)
 BOTH(twice, unsigned, 1, if (v & 1) s += s)
+BOTH(flags, unsigned char, 0, if ((v & 1) && (v & 6)) s |= 4; if ((v & 2) && (v & 9)) s |= 8; if ((v & 1) && (v & 2)) s ^= 9)
+BOTH(smallest, int, 99, if (v < s) s = v)
+BOTH(modular, unsigned, 3, if (v & 1) { unsigned left = 1000u - s; s = (unsigned)v >= left ? v - left : s + v; })
+BOTH(stepped, unsigned, 0, if (v & 2) s += 5; if (v & 4) s -= 1)
 BOTH(counted, int, 0, if (v > 100) s++)
 
 int main(void)
@@ -42,6 +46,7 @@ int main(void)
     if (name(p, n) != name##_branches(p, n))                                                                           \
         return 1;
         SAME(set) SAME(evens) SAME(less) SAME(turned) SAME(either) SAME(from_zero) SAME(twice) SAME(counted)
+        SAME(flags) SAME(smallest) SAME(modular) SAME(stepped)
     }
     return 0;
 }

@@ -64,6 +64,8 @@ Each way may hold at most two cheap instructions (four on arm64, where the negat
 
 On arm64, a loop that adds to a sum only under a condition, as in `if (v) set |= 1 << v`, selects what it adds, or 0, and then always adds. Each round then waits for one operation of the round before, and [`vectorize`](vectorize.md) can take the sum. This also works for a difference, an `or` and a `xor` of integers.
 
+A value that each round of a loop keeps or replaces, such as a running minimum, becomes a select on arm64 when it's an integer. It stays a branch when it's a floating-point number, because each round would then wait four cycles or more for the round before, or when the branch chooses more than two such values.
+
 ## When it runs
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
