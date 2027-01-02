@@ -531,7 +531,9 @@ int run_x86_headers(const Host &h, const Options &o)
 
 int run_arm_headers(const Host &h, const Options &o)
 {
-    if (!host_has_native_runtime(h) || strcmp(h.cpu, "aarch64") != 0) {
+    /* (the programs are Linux's: macOS's headers and loader are not theirs) */
+    if (!host_has_native_runtime(h) || strcmp(h.cpu, "aarch64") != 0 ||
+        !strcmp(h.os, "darwin")) {
         fprintf(stderr, "arm-headers: needs arm64 Linux with glibc, or qemu's "
                         "user mode (--qemu)\n");
         return 0;

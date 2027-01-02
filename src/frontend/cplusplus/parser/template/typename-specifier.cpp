@@ -63,8 +63,11 @@ NodeIndex Parser::typename_specifier()
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(PreprocessingOpOrPunc::Less)) {
-        arguments = !known || is_template_kind(names.lookup_qualified(
-                                  scope, tokens.identifier(name_first)));
+        /* (a name not found may be a partial specialization's member) */
+        NameKind kind = NameKind::NotDeclared;
+        if (known)
+            kind = names.lookup_qualified(scope, tokens.identifier(name_first));
+        arguments = kind == NameKind::NotDeclared || is_template_kind(kind);
     }
     if (arguments && at(PreprocessingOpOrPunc::Less)) {
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);

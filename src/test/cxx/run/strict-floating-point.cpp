@@ -33,6 +33,7 @@ static void check(bool value, bool invalid)
     exceptions_clear();
 }
 
+#ifndef _WIN32 // (long double is double there, and long has 32 bits)
 static void converts(long double from, unsigned long to, bool inexact)
 {
     volatile long double x = from;
@@ -43,6 +44,7 @@ static void converts(long double from, unsigned long to, bool inexact)
         failed++;
     exceptions_clear();
 }
+#endif
 
 int main()
 {
@@ -57,11 +59,13 @@ int main()
     check(__builtin_isless(nan, one), false);
     check(__builtin_islessgreater(nan, one), false);
 
+#ifndef _WIN32
     converts(0.0L, 0, false);
     converts(3.5L, 3, true);
     converts(9223372036854775807.0L, 9223372036854775807UL, false);
     converts(9223372036854775808.0L, 9223372036854775808UL, false);
     converts(1e19L, 10000000000000000000UL, false);
     converts(18446744073709551615.0L, 18446744073709551615UL, false);
+#endif
     return failed;
 }

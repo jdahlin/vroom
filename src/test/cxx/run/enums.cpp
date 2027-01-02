@@ -2,7 +2,11 @@
 // [expr.prim.id.qual]/4, [stmt.switch]
 enum Color { Red, Green = 5, Blue };
 enum class Size : unsigned char { Small = 1, Large };
-enum Big { BigOne = 0x100000000L, BigTwo };
+#ifdef _MSC_VER // (an enumeration without a base is an int in Microsoft's ABI)
+enum Big : long long { BigOne = 0x100000000LL, BigTwo };
+#else
+enum Big { BigOne = 0x100000000LL, BigTwo };
+#endif
 enum Neg { Minus = -2, Zero = Minus + 2, Plus };
 enum : short { Anon = 7 };
 typedef enum { TA, TB = 3 } Typed;
@@ -50,7 +54,7 @@ int main() {
     failures += sizeof(Size) != 1;
     failures += sizeof(Big) != 8;
     failures += sizeof(Color) != 4;
-    failures += BigTwo != 0x100000001L;
+    failures += BigTwo != 0x100000001LL;
     failures += Plus != 1 || Zero != 0;
     failures += Anon + 1 != 8;
     failures += typed(TB) != 3;

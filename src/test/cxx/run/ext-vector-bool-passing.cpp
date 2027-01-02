@@ -1,3 +1,4 @@
+//% skip when=os:windows why=a vector of bool is not passed to a function there yet (#2323)
 /* [impl.clang] vectors of bool as arguments and results: some travel a lane at
    a time, in registers and then on the stack, others widened or in memory */
 template <unsigned N> using Bits = bool __attribute__((ext_vector_type(N)));

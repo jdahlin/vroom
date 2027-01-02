@@ -263,8 +263,10 @@ struct Group {
             piece.type = vir::Type::F64x2;
         else if (bytes.size == 8)
             piece.type = has_float ? vir::Type::F64 : vir::Type::I64;
+        else if (bytes.size == 4 && has_float)
+            piece.type = vir::Type::F32;
         else
-            piece.type = has_float ? vir::Type::F32 : vir::Type::I32;
+            piece.type = vir::Type::I32;
         return true;
     }
     void settle(uint32_t group)

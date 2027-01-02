@@ -507,6 +507,10 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (left.kind() == ExpressionKind::Property)
         return property_subscripted(left, right);
     if (left.type().as_class() || right.type().as_class()) {
+        /* ([temp.inst]/2: whether a class has a conversion function needs its definition) */
+        for (Type operand : {left.type(), right.type()})
+            if (Checked made = TemplateRules(context).complete(operand); !made)
+                return made.failure();
         if (left.type().as_class() && !has_conversions(left) &&
             !has_conversions(right))
             return object_subscript(at, left, right);

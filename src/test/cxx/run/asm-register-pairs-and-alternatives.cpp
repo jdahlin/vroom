@@ -1,3 +1,4 @@
+//% skip when=os:windows why=its operands are longs of 64 bits and long doubles of the x87, which clang refuses there too
 /* cxx-run-requires: cpu=x86_64 */
 // [ext:gnu_asm_statements] operands of x86-64 that take more than one register's choice: the x87 stack, rdx:rax,
 // constraints of several alternatives chosen together, and more operands than there are registers

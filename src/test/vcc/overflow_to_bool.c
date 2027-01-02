@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=WebAssembly has no _BitInt of more than 128 bits (clang refuses it) */
 /* __builtin_*_overflow with a _Bool result stores the lowest bit of the exact one, whatever the operands are. */
 #define CHECKED(NAME, TYPE)                                                    \
     __attribute__((noinline)) static int NAME(TYPE a, TYPE b)                  \

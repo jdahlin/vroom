@@ -1,4 +1,4 @@
-//% xfail bug=#2323 when=os:emscripten
+//% skip when=os:windows why=a vector of bool is not passed to a function there yet (#2323)
 /* the loads and stores of the lanes a mask has: no other lane's memory is touched */
 typedef bool M4 __attribute__((ext_vector_type(4)));
 typedef int V4 __attribute__((ext_vector_type(4)));

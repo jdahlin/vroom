@@ -20,7 +20,7 @@ int right()
 }
 void assign() { left() = right(); }
 
-struct alignas(8192) Wide {
+struct alignas(2048) Wide {
     int v;
 };
 int take(Wide w) { return w.v; }

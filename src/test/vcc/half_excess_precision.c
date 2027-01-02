@@ -1,3 +1,4 @@
+/*% skip when=os:emscripten why=_Float16 and __bf16 are not supported on WebAssembly, in clang and in vcc */
 /* A sum of products of _Float16 or __bf16 is computed in float and rounded once, as clang does on a processor
    without arithmetic of the format ([impl.clang], -ffloat16-excess-precision=standard); an assignment, a cast and
    an argument round. */

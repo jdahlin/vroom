@@ -14,6 +14,7 @@ endif()
 # order of generated headers and the precompiled headers that include them
 vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES
     buffer-format-without-libdrm.patch installed-process-directory.patch instantiate-emit-shuffle.patch
+    instantiate-put-direct.patch
     static-libwebp-dependencies.patch generated-headers-before-subtargets.patch)
 file(REMOVE "${SOURCE_PATH}/Source/cmake/FindICU.cmake")
 vcpkg_find_acquire_program(PYTHON3)

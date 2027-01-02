@@ -4,6 +4,7 @@
  */
 module;
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <optional>

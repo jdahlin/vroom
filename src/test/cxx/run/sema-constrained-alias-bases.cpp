@@ -27,5 +27,6 @@ int main()
     Derived<Q>::Inner i{{'b'}};
     Derived<Q *> p{{'c'}, {&d.b}};
     Base<int, char> &first = p;
-    printf("%c%c%c%d\n", d.b, i.b, first.b, static_cast<int>(sizeof(p)));
+    printf("%c%c%c%d\n", d.b, i.b, first.b,
+           static_cast<int>(sizeof(p) / sizeof(void *)));
 }

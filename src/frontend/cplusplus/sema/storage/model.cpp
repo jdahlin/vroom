@@ -2664,10 +2664,14 @@ void LookupResult::named_in(Class c)
 
 bool LookupResult::all_functions() const
 {
-    bool all = true;
-    for (Declaration d : *this)
-        all = all && (d.as_function() || d.as_template());
-    return all;
+    for (Declaration d : *this) {
+        auto t = d.as_template();
+        bool function_template =
+            t && t->templated() == DeclarationKind::Function;
+        if (!d.as_function() && !function_template)
+            return false;
+    }
+    return true;
 }
 
 bool LookupResult::has_function_template() const

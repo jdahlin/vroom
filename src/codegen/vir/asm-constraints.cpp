@@ -128,6 +128,19 @@ int asm_clobber_float(const char *s, bool *bad)
     return -1;
 }
 
+/* whether the name is that of one of APX's general registers, r16 to r31, or of a part of one */
+bool x64_asm_register_is_extended(const char *name)
+{
+    if (*name == '%')
+        name++;
+    if (*name != 'r' || name[1] < '1' || name[1] > '3' || name[2] < '0' ||
+        name[2] > '9')
+        return false;
+    const int number = (name[1] - '0') * 10 + (name[2] - '0');
+    const bool whole = !name[3], part = name[3] && strchr("bwd", name[3]);
+    return number >= 16 && number <= 31 && (whole || (part && !name[4]));
+}
+
 /* an x86-64 clobber: into *integer or *vector, *bad when it names one the
    function cannot give up (rsp, rbp) or no register the builder knows */
 void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
@@ -164,6 +177,9 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
     for (const char *file : {"mm", "k", "tmm"})
         if (asm_numbered_register(s, file, 8))
             return;
+    /* (nor in one of APX's) */
+    if (x64_asm_register_is_extended(s))
+        return;
     *bad = true;
 }
 

@@ -68,10 +68,13 @@ enum VirbuildFailure {
 };
 
 struct VirbuildFailureInfo {
-    const char *name, *message;
+    const char *name;
+    /* (the characters, not a pointer to a literal: a reason is known by its message's address, and only what is part of
+       the table has the same one in every file) */
+    std::array<char, 128> message;
 };
 
-/* a reason's name in the statistic and its message; a reason is known by its message's address */
+/* a reason's name in the statistic and its message */
 inline constexpr auto virbuild_failure_table =
     common::indexed_table<VirbuildFailureInfo, VirbuildFailureCount>({
         {VirbuildFailureOutOfMemory, {"out_of_memory", "out of memory"}},
@@ -200,7 +203,7 @@ inline constexpr auto virbuild_failure_table =
     });
 constexpr const char *virbuild_failure(VirbuildFailure reason)
 {
-    return virbuild_failure_table[reason].message;
+    return virbuild_failure_table[reason].message.data();
 }
 
 } // namespace codegen

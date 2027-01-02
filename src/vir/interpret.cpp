@@ -1220,12 +1220,17 @@ F math_value(vir::MathFunction::Operation operation, F x, F y)
         return y;
     return x;
 }
-/* x and y are zeros of different signs: which one fmin and fmax give is open (C11 F.10.9.2) */
-bool are_opposite_zeros(vir::Type t, uint64_t x, uint64_t y)
+/* x and y are zeros of different signs or two different NaNs: which one fmin and fmax give is open
+   (C11 F.10.9.2) */
+bool either_is_the_extreme(vir::Type t, uint64_t x, uint64_t y)
 {
+    if (x == y)
+        return false;
     if (t == vir::Type::F32)
-        return x != y && as_f32(x) == 0 && as_f32(y) == 0;
-    return x != y && as_f64(x) == 0 && as_f64(y) == 0;
+        return (as_f32(x) == 0 && as_f32(y) == 0) ||
+               (isnan(as_f32(x)) && isnan(as_f32(y)));
+    return (as_f64(x) == 0 && as_f64(y) == 0) ||
+           (isnan(as_f64(x)) && isnan(as_f64(y)));
 }
 
 Value math_result(const vir::MathFunction &m, Value x, Value y)
@@ -1605,10 +1610,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             if (options_.one_nan &&
                 (m->operation == vir::MathFunction::Operation::Minimum ||
                  m->operation == vir::MathFunction::Operation::Maximum) &&
-                are_opposite_zeros(m->type, values_[args[0]].lo,
-                                   values_[args[1]].lo)) {
+                either_is_the_extreme(m->type, values_[args[0]].lo,
+                                      values_[args[1]].lo)) {
                 fail(vir::RunStatus::Unsupported,
-                     "fmin or fmax of zeros of different signs");
+                     "fmin or fmax of two zeros or two NaNs of different bits");
                 return false;
             }
             values_[id] =

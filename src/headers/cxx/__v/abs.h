@@ -1,6 +1,11 @@
 // abs of each type [c.math.abs], which <cmath> and <cstdlib> both have.
 #pragma once
+// (as libc's <stdlib.h> declares it, which may come before or after this: glibc's is noexcept, others' is not)
+#if __has_include(<gnu/libc-version.h>)
 extern "C" int abs(int) noexcept;
+#else
+extern "C" int abs(int);
+#endif
 #define _VXX_ABS(_Tp, __name)                                                  \
     constexpr _Tp abs(_Tp __x) noexcept                                        \
     {                                                                          \

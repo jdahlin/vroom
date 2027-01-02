@@ -43,6 +43,7 @@ if(MSVC)
 else()
   if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     list(APPEND vtest_files bin/vtest/macho-run.cpp)
+    list(FILTER vtest_files EXCLUDE REGEX "suite-vbuild-(boundary|modules)\\.cpp$") # (vbuild is Linux's: vbuild-vccrt.cmake)
   endif()
   # Run each standalone C probe in the worker itself. The numeric prefix
   # preserves canonical fail-fast order without a separate case list.

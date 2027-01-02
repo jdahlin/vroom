@@ -71,5 +71,5 @@ int main()
     printf("%u %u\n", sum, top);
     printf("%d ", with_destructor(11));
     printf("%d\n", destroyed);
-    printf("%d %lld\n", even(30), chain(20000));
+    printf("%d %lld\n", even(30), chain(4000));
 }

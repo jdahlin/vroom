@@ -59,9 +59,10 @@ endforeach()
 
 # What a pull request does not wait for (nightly.yml, on every host: x86-64 and arm64 Linux, arm64 macOS): every suite
 # that runs its programs, at every level, as the fixed-address, position-independent executable and library code it can
-# make.  A suite that fails does not stop the others: the log names every one that did.
+# make.  A suite that fails does not stop the others: the log names every one that did.  One without a case for
+# the host (5: `atomic` on macOS) is no failure.
 set(PROGRAM_SUITES "vcc gcc tcc inline alias bitint atomic abi cxx-abi eh cxx-run")
-set(RUN_PROGRAM_SUITES [=[bad=; for S in $SUITES; do "$BUILD/vtest" "$S" -j "$J" $OPTIONS || bad="$bad $S"; done; [ -z "$bad" ] || { echo "failed:$bad"; exit 1; }]=])
+set(RUN_PROGRAM_SUITES [=[bad=; for S in $SUITES; do "$BUILD/vtest" "$S" -j "$J" $OPTIONS || [ $? = 5 ] || bad="$bad $S"; done; [ -z "$bad" ] || { echo "failed:$bad"; exit 1; }]=])
 foreach(level 0 1 2 3)
   foreach(code static pie pic)
     set(options "-O ${level}")

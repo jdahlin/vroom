@@ -37,3 +37,7 @@ void w(M *x) { x->lock(); x->unlock(); (*x).lock(); }
 bool x() { return d ? true : false; }
 void y() { while (true) { G g(m); if (d) return; } }
 void z() { m.lock(); { G g(n); goto out; } out: m.unlock(); }
+void twice() { G g(m); G h(m); g.unlock(); d = 1; }
+void again() { m.lock(); G g(m); }
+void inner() { m.lock(); { G g(m); } d = 1; m.unlock(); }
+void early() { m.lock(); G g(m); m.unlock(); }

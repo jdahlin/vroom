@@ -1,0 +1,22 @@
+noexcept-of-function-in-decltype.cpp:7:59: error: static assertion failed due to requirement 'sizeof(Empty) > 1': too small [dcl.pre]
+    7 | template <class T> constexpr bool large() { static_assert(sizeof(T) > 1, "too small"); return true; }
+      |                                                           ^         - expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:7:69: note: expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:13:63: note: in instantiation of function template specialization 'large<Empty>' requested here
+   13 | struct Any { template <class T> operator T &() const noexcept(large<T>()); };
+      |                                                               ^
+noexcept-of-function-in-decltype.cpp:7:59: error: static assertion failed due to requirement 'sizeof(Small) > 1': too small [dcl.pre]
+    7 | template <class T> constexpr bool large() { static_assert(sizeof(T) > 1, "too small"); return true; }
+      |                                                           ^         - expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:7:69: note: expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:14:51: note: in instantiation of function template specialization 'large<Small>' requested here
+   14 | template <class T> void free_function(T) noexcept(large<T>());
+      |                                                   ^
+noexcept-of-function-in-decltype.cpp:7:59: error: static assertion failed due to requirement 'sizeof(Other) > 1': too small [dcl.pre]
+    7 | template <class T> constexpr bool large() { static_assert(sizeof(T) > 1, "too small"); return true; }
+      |                                                           ^         - expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:7:69: note: expression evaluates to '1 > 1'
+noexcept-of-function-in-decltype.cpp:15:60: note: in instantiation of function template specialization 'large<Other>' requested here
+   15 | struct Object { template <class T> void member(T) noexcept(large<T>()); };
+      |                                                            ^
+3 errors generated.

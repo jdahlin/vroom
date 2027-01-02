@@ -1,3 +1,4 @@
+//% skip when=os:windows why=an enumeration without a base is an int there, packed or not
 /* packed enumerations take the smallest type of their values; large
    alignments; an explicit specialization constexpr where its template is
    not */

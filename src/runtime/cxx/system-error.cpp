@@ -23,6 +23,15 @@ bool error_category::equivalent(const error_code &c, int v) const noexcept
 
 namespace
 {
+// strerror_r's text: glibc's gives it, and need not use the buffer; POSIX's gives an error number
+[[maybe_unused]] const char *text_of(const char *text, const char *)
+{
+    return text;
+}
+[[maybe_unused]] const char *text_of(int, const char *buffer)
+{
+    return buffer;
+}
 class errno_category : public error_category
 {
     const char *name_;
@@ -37,8 +46,8 @@ class errno_category : public error_category
     }
     string message(int v) const override
     {
-        char buffer[256];
-        return strerror_r(v, buffer, sizeof buffer);
+        char buffer[256] = "";
+        return text_of(strerror_r(v, buffer, sizeof buffer), buffer);
     }
     // (the numbers of the system are those of POSIX)
     error_condition default_error_condition(int v) const noexcept override

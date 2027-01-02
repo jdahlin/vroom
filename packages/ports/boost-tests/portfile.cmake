@@ -1,20 +1,49 @@
 # Every Boost library's own test suite (libs/NAME/test, and the sub-libraries' libs/NAME/SUB/test),
 # built by v++ (the vcc build in VCC_BUILD, default build/linux/src of the checkout) through b2, the
 # build system Boost's tests are written for, and run.  b2 itself is built by v++ too.  A test that
-# fails fails the install, after all the libraries have run: Boost's tests are not ours to change, and
-# there is no list of known failures.  Nothing is installed but a stamp and the per-library counts.
+# fails fails the install, after all the libraries have run.  Those that clang fails in the same way are left out, or
+# corrected where it takes a line, by fail-with-clang-too.patch, which says why at each; one that only v++ fails stays.
+# Nothing is installed but a stamp and the per-library counts.
 # VCC_BOOST_LIBS (a regular expression on the test directory, as "libs/(core|mp11)/test"; vcpkg's --x-cmake-args=-DVCC_BOOST_LIBS=...) narrows the
 # run while bringing a library up; the b2 tree is kept between runs, so a rerun builds what changed.
 #
-# (the archive for cmake is the whole tree: the ones for b2 have neither the libraries' include
-# directories nor the examples in their documentation, which some of the tests read)
-vcpkg_download_distfile(ARCHIVE
-    URLS "https://github.com/boostorg/boost/releases/download/boost-${VERSION}/boost-${VERSION}-cmake.tar.xz"
-    FILENAME "boost-${VERSION}-cmake.tar.xz"
-    SHA512 0e292ac237b5ae52cff6755c67faaae38c76084d771aeda8f1e858c3f8a0f956b0296201a515277c9efa923271646d6ca9037395d1887085f375f8829e3df076)
-# (Boost.Config knows each standard library by name: the patch tells it of vroom's own, -stdlib=vroom, and changes nothing
-# for the others)
-vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES vroom-library.patch)
+# The source is a commit of Boost's `develop` branch, not a release: the tests are here to find errors of v++, and what
+# is an error of Boost's own is fixed there first.  The commit names the one of each library (a submodule), so it is
+# pinned as a release is; to go on to a newer one, change REVISION and the date in vcpkg.json.
+set(REVISION d2f657731697c42db50de9fc7208d51cb123b011)
+vcpkg_find_acquire_program(GIT)
+# (kept between installs, as the b2 tree: it is complete when the stamp is there)
+# (Boost.Config knows each standard library by name: the first patch tells it of vroom's own, -stdlib=vroom, and changes
+# nothing for the others)
+set(source_id "${REVISION}")
+foreach(patch IN ITEMS vroom-library fail-with-clang-too)
+    file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/${patch}.patch" patch_hash)
+    string(APPEND source_id "${patch_hash}")
+endforeach()
+string(SHA256 source_id "${source_id}")
+string(SUBSTRING "${source_id}" 0 12 source_id)
+set(SOURCE_PATH "${CURRENT_BUILDTREES_DIR}/develop-${source_id}")
+if(NOT EXISTS "${SOURCE_PATH}/vroom-complete")
+    file(REMOVE_RECURSE "${SOURCE_PATH}")
+    file(MAKE_DIRECTORY "${SOURCE_PATH}")
+    foreach(step IN ITEMS
+            "init -q"
+            "fetch -q --depth 1 https://github.com/boostorg/boost.git ${REVISION}"
+            "checkout -q FETCH_HEAD"
+            # (the submodules' URLs are relative to the remote's)
+            "remote add origin https://github.com/boostorg/boost.git"
+            "submodule update -q --init --depth 1 --jobs 8"
+            "apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/vroom-library.patch"
+            "apply --whitespace=nowarn ${CMAKE_CURRENT_LIST_DIR}/fail-with-clang-too.patch")
+        separate_arguments(step)
+        list(GET step 0 name)
+        vcpkg_execute_required_process(
+            COMMAND "${GIT}" ${step}
+            WORKING_DIRECTORY "${SOURCE_PATH}"
+            LOGNAME "git-${name}-${TARGET_TRIPLET}")
+    endforeach()
+    file(TOUCH "${SOURCE_PATH}/vroom-complete")
+endif()
 
 if(VCC_BUILD)
     set(vcc_bin "${VCC_BUILD}")
@@ -25,7 +54,7 @@ set(BOOST_CXX "${vcc_bin}/v++")
 
 set(dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(MAKE_DIRECTORY "${dir}")
-# (the engine stays with the b2 tree: vcpkg extracts the sources anew for each install)
+# (the engine stays with the b2 tree)
 if(NOT EXISTS "${dir}/b2")
     vcpkg_execute_required_process(
         COMMAND "${SOURCE_PATH}/tools/build/src/engine/build.sh" clang "--cxx=${BOOST_CXX}"

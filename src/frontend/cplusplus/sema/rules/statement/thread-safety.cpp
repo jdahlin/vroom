@@ -76,6 +76,9 @@ struct HeldLock {
     /* the scoped lockable variable that releases it */
     Optional<DeclarationIndex> owner;
     bool shared = false;
+    /* acquired again by a scoped lockable variable: each that manages it
+       releases it */
+    bool acquired_again = false;
     /* assert_capability: nothing here acquired it */
     bool asserted = false;
 };
@@ -188,6 +191,8 @@ class ThreadSafetyAnalysis
     void merge(LockSet &into, LockSet &from, Location at);
     void left_behind(const HeldLock &lock, Location at, Meeting meeting);
     void drop_owned(uint32_t from);
+    void release_owned(DeclarationIndex owner);
+    bool owns(DeclarationIndex owner, const HeldLock &lock) const;
 
     /* ---- the walk ---- */
     void statement(Statement s);
@@ -564,13 +569,14 @@ void ThreadSafetyAnalysis::acquire(const LockPath &path, Location at,
                                    Optional<DeclarationIndex> owner)
 {
     if (auto i = locks.find(path)) {
-        if (locks.held[*i].asserted || owner)
+        if (locks.held[*i].asserted)
             return;
         Words words(*this, path);
         context.optional_warning(at, group,
                                  "acquiring {} '{}' that is already held",
                                  words.kind.text(), words.name.text());
         context.note(locks.held[*i].at, "{} acquired here", words.kind.text());
+        locks.held[*i].acquired_again = locks.held[*i].acquired_again || owner;
         return;
     }
     locks.held.append(
@@ -665,15 +671,34 @@ void ThreadSafetyAnalysis::merge(LockSet &into, LockSet &from, Location at)
     join(into, from, at, Meeting::Join);
 }
 
+/* whether the scoped lockable variable `owner` releases `lock` */
+bool ThreadSafetyAnalysis::owns(DeclarationIndex owner,
+                                const HeldLock &lock) const
+{
+    if (lock.owner == Optional<DeclarationIndex>(owner))
+        return true;
+    if (!lock.acquired_again)
+        return false;
+    for (const Managed &m : managed)
+        if (m.owner == owner && m.path == lock.path)
+            return true;
+    return false;
+}
+
+void ThreadSafetyAnalysis::release_owned(DeclarationIndex owner)
+{
+    for (uint32_t i = 0; i < locks.held.size();)
+        if (owns(owner, locks.held[i]))
+            locks.remove(i);
+        else
+            i++;
+}
+
 /* the scoped lockable variables from the `from`th on are destroyed */
 void ThreadSafetyAnalysis::drop_owned(uint32_t from)
 {
     for (uint32_t k = from; k < scoped.size(); k++)
-        for (uint32_t i = 0; i < locks.held.size();)
-            if (locks.held[i].owner == Optional<DeclarationIndex>(scoped[k]))
-                locks.remove(i);
-            else
-                i++;
+        release_owned(scoped[k]);
 }
 
 /* ---- statements ---- */
@@ -1017,11 +1042,7 @@ void ThreadSafetyAnalysis::called(Expression e)
                 continue;
             bool own = relocked && named_locks(written, i).empty();
             if (own && role == Role::Release) {
-                for (uint32_t k = 0; k < locks.held.size();)
-                    if (locks.held[k].owner == relocked)
-                        locks.remove(k);
-                    else
-                        k++;
+                release_owned(*relocked);
                 continue;
             }
             if (own && role == Role::Acquire) {

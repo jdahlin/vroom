@@ -9,6 +9,7 @@
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "host/int128.h"
@@ -560,6 +561,11 @@ inline const char *assembly_register_spelling(bool x64, const char *spelled,
     const char *name = assembly_register_name(spelled);
     if (assembly_numbered_register(x64, name, numbered))
         return numbered.data();
+    /* arm64's other names of x0 to x30, as clang has them: r0 to r30 */
+    if (!x64 && assembly_name_is_numbered(name, "r", 30)) {
+        snprintf(numbered.data(), numbered.size(), "x%s", name + 1);
+        return numbered.data();
+    }
     return name;
 }
 

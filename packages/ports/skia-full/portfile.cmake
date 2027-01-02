@@ -68,11 +68,19 @@ vcpkg_add_to_path("${python_dir}")
 vcpkg_find_acquire_program(GN)
 file(CREATE_LINK "${GN}" "${SOURCE_PATH}/bin/gn" SYMBOLIC)
 
+# (targets.cc calls VectorBytes on arm64, and Skia's list leaves out the file that has it)
+vcpkg_replace_string("${SOURCE_PATH}/third_party/highway/BUILD.gn" "hwy/targets.cc\","
+    "hwy/targets.cc\",\n    \"../externals/highway/hwy/per_target.cc\",")
+set(cxx_flags "\"-stdlib=vroom\"")
+if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
+    # TODO: #2074 Highway chooses SVE at run time where the CPU has it, and vroom's <arm_sve.h> has few of the intrinsics
+    string(APPEND cxx_flags ",\"-DHWY_DISABLED_TARGETS=HWY_ALL_SVE\"")
+endif()
 # lua: DEPS does not name it
 string(JOIN " " options
     "cc=\"${vcc_bin}/vcc\" cxx=\"${vcc_bin}/v++\" ar=\"ar\""
     "is_official_build=false is_debug=false"
-    "extra_cflags_cc=[\"-stdlib=vroom\"] extra_ldflags=[\"-stdlib=vroom\"]"
+    "extra_cflags_cc=[${cxx_flags}] extra_ldflags=[\"-stdlib=vroom\"]"
     "skia_enable_graphite=true skia_use_vulkan=true skia_use_egl=true"
     "skia_compile_modules=true skia_use_bidi=true skia_use_libgrapheme=true skia_use_libjxl_decode=true"
     "skia_use_lua=false")
@@ -80,8 +88,10 @@ vcpkg_configure_gn(SOURCE_PATH "${SOURCE_PATH}" OPTIONS_RELEASE "${options}")
 vcpkg_build_ninja(TARGETS all)
 
 set(dm "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/dm")
+# (left out: a test that wants a Vulkan device whatever --nogpu says)
 vcpkg_execute_required_process(
     COMMAND "${dm}" --src tests gm --config 8888 --nogpu --resourcePath "${SOURCE_PATH}/resources"
+        --match "~^VkProtectedContext_CreateNonprotectedContext_Graphite$"
     WORKING_DIRECTORY "${SOURCE_PATH}"
     LOGNAME test-${TARGET_TRIPLET})
 file(INSTALL "${dm}" DESTINATION "${CURRENT_PACKAGES_DIR}/tools/${PORT}" USE_SOURCE_PERMISSIONS)
