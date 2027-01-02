@@ -76,13 +76,18 @@ std::optional<uint64_t> Object::allocated(const vir::Insn &call) const
         vir::library_function_called(f, context, call);
     if (!is_allocation(function))
         return {};
-    const uint32_t *arguments = &f->extra[call.c];
-    const auto first = integer_of(f->insns[arguments[0]]);
+    /* (the count, then the arguments) */
+    const uint32_t *list = &f->extra[call.c];
+    const uint32_t wanted =
+        function == vir::LibraryFunction::Calloc ? uint32_t{2} : uint32_t{1};
+    if (list[0] < wanted)
+        return {};
+    const auto first = integer_of(f->insns[list[1]]);
     if (!first || *first < 0)
         return {};
     if (function != vir::LibraryFunction::Calloc)
         return static_cast<uint64_t>(*first);
-    const auto each = integer_of(f->insns[arguments[1]]);
+    const auto each = integer_of(f->insns[list[2]]);
     uint64_t bytes = 0;
     if (!each || *each < 0 ||
         !common::checked_multiply(static_cast<uint64_t>(*first),

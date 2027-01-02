@@ -234,6 +234,10 @@ Place Lowering::variable(VariableTree e)
     const SymbolId s = e.symbol();
     const Sym &y = symbol(s);
     Place p;
+    if (is_stack_pointer(s)) {
+        decline("the stack pointer as an object");
+        return {};
+    }
     if (is_variable_array(y.ty)) {
         p = pointed_to(
             b->load({.address = local(s), .scalar = Scalar::Ptr, .align = 8}),
@@ -838,6 +842,14 @@ Value Lowering::assignment(AssignTree e, bool is_used)
             store_bit(to, v);
         return v;
     }
+    if (left.kind() == Kind::Variable &&
+        is_stack_pointer(as<VariableTree>(left).symbol())) {
+        if (e.is_compound())
+            v = compound(e, s, 0, value(left), v);
+        if (!is_declined())
+            b->stack_restore(b->convert(v, s, Scalar::Ptr));
+        return v;
+    }
     const Place to = lvalue(left);
     if (is_declined())
         return {};
@@ -1101,6 +1113,10 @@ Value Lowering::scalar_value(Tree e)
         return integer(0, s);
     }
     case Kind::Variable:
+        if (is_stack_pointer(as<VariableTree>(e).symbol()))
+            return b->convert(b->stack_save(), Scalar::Ptr,
+                              scalar_of(e.type()).value_or(Scalar::Ptr));
+        [[fallthrough]];
     case Kind::Member:
     case Kind::Index:
     case Kind::Dereference:

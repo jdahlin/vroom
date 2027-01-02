@@ -3,7 +3,7 @@
 Issue [#2158](https://github.com/jdahlin/vroom/issues/2158).  Decided by the owner 2026-12-08,
 and on 2027-01-01 to come before the code generator is taken apart from C's parser (steps U2
 to U4 of [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md)).  **Status: approved 2027-01-01;
-L0 to L10 are done.  Left: the ports and the arm64 kernel of "Checks of each piece", last built with L3.**
+L0 to L10 are done, with the ports and the arm64 kernel of "Checks of each piece".**
 The text below is the plan as it was; each piece's result is beside it.
 
 Goal: one lowering library, `codegen/gen/`.  C, C++ and Rust each walk their own tree and call it.
@@ -296,6 +296,10 @@ instructions at `-O0` (3,439 to 3,370 M) and 0.3 % fewer at `-O2`.  Found by the
 operand with an effect was the walker's alone (glibc's `<tgmath.h>`), and the library gave libatomic the strongest memory
 order whatever was asked.
 A register variable of arm64 named `r0` to `r30`, as the kernel's firmware calls have, is that register: the walker took any.
+PostgreSQL, CPython, FFmpeg, QEMU and Ruby pass their own tests (QEMU and Ruby from changed copies of their ports:
+#2402, #2268), and the arm64 kernel (1,097 files) boots Debian 13.  They found three errors that no suite had: a statement
+expression that ends with an array had no code, a variable that is the stack pointer was read from memory at a symbol `sp`,
+and the size of what `calloc` gave was another number (L3; `doc/CODEGEN-miscompiles.md`).
 
 ## 6. U1
 

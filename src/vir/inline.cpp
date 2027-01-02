@@ -74,8 +74,8 @@ Shape shape_of(const vir::Function *g, bool always)
         case vir::Op::Ibr:
         case vir::Op::VaStart:
         case vir::Op::VaArg:
-        case vir::Op::Alloca:
-        case vir::Op::Stacksave:
+        case vir::Op::
+            Alloca: /* (a stacksave alone is a read of the stack pointer) */
         case vir::Op::Stackrestore:
         case vir::Op::Setjmp:
         case vir::Op::Longjmp:

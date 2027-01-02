@@ -101,6 +101,19 @@ AssemblyOperand Lowering::assembly_operand(AssemblyTree s, uint32_t i)
     return made;
 }
 
+/* the object of an operand.  The stack pointer's is a copy, and what the statement writes there is lost: it is
+   named to say that the frame must be there ("+r"(current_stack_pointer)) */
+Place Lowering::assembly_place(Tree e)
+{
+    if (e.kind() != Kind::Variable ||
+        !is_stack_pointer(as<VariableTree>(e).symbol()))
+        return lvalue(e);
+    const Ctype &type = type_of(e.type());
+    const Place copy = pointed_to(slot(type.size, type.align), e.type());
+    b->store(copy, value(e));
+    return copy;
+}
+
 void Lowering::assembly_statement(AssemblyTree s)
 {
     common::Owned<common::vector<AssemblyOperand>> operands;
@@ -133,7 +146,7 @@ void Lowering::assembly_statement(AssemblyTree s)
             break;
         }
         case AssemblyCode::Needs::Place: {
-            const Place p = lvalue(e);
+            const Place p = assembly_place(e);
             if (!is_declined())
                 code.give(i, p);
             break;
@@ -143,7 +156,7 @@ void Lowering::assembly_statement(AssemblyTree s)
             if (const Tree whole = designated_operand(s, i))
                 p = lvalue(whole);
             else if (operands[i].is_output)
-                p = lvalue(e);
+                p = assembly_place(e);
             else
                 p.address = object(e);
             if (!is_declined())

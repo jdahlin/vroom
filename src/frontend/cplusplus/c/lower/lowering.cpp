@@ -234,6 +234,15 @@ bool Lowering::is_local(SymbolId s) const
              !(y.flags & AstSymbolFlagGlobal)));
 }
 
+/* [ext:gnu_global_register_variables]: declaration.cpp takes no register but the stack pointer */
+bool Lowering::is_stack_pointer(SymbolId s) const
+{
+    const Sym &y = symbol(s);
+    return y.kind == AstSymbolKind::Variable &&
+           y.sc == AstStorageClass::Register && y.attrs &&
+           unit->attr[y.attrs].asmname && !is_local(s);
+}
+
 uint32_t Lowering::arrays_held(AstQualifiedType t, bool is_member) const
 {
     const Ctype &type = type_of(t);

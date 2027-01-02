@@ -1047,8 +1047,9 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
             ls = node_at(c, ls)->c;
         if (ls && node_at(c, ls)->op == AstNodeKind::Expression &&
             node_at(c, ls)->a) {
-            uint32_t e = conversion_decay(c, node_at(c, ls)->a);
-
+            /* (an array or a function is given as its address) */
+            const uint32_t e = conversion_decay(c, node_at(c, ls)->a);
+            node_at(c, ls)->a = e;
             *last = ast_type_unqualified(node_at(c, e)->ty);
         }
     }

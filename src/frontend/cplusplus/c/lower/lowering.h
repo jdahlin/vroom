@@ -93,6 +93,7 @@ class Lowering
     const Sym &symbol(SymbolId s) const;
     SymbolId canonical(SymbolId s) const;
     bool is_local(SymbolId s) const;
+    bool is_stack_pointer(SymbolId s) const;
 
     /* ---- calls (calls.cpp) ---- */
     struct Passed {
@@ -350,6 +351,7 @@ class Lowering
     std::optional<Value> builtin_constant(BuiltinTree e);
 
     /* ---- inline assembly (assembly.cpp) ---- */
+    Place assembly_place(Tree e);
     void assembly_statement(AssemblyTree s);
     codegen::gen::AssemblyOperand assembly_operand(AssemblyTree s, uint32_t i);
     Tree designated_operand(AssemblyTree s, uint32_t i) const;

@@ -73,6 +73,16 @@ Template:
 
 ## Entries
 
+### 2027-01-02 The size of what `calloc` gave was another number
+- **Symptom**: Ruby stops at its start with "buffer overflow detected", in a fortified `memset`.
+- **Reduced**: `p = calloc(1, 244)`, then `__builtin_object_size(p, 0)` in a function that is inlined: 0 or 1, not 244.
+- **Root cause**: `vir/pass/constant-questions.cpp` read a call's arguments from the start of its list, which is their
+  count: the size was taken from constants that have nothing to do with the call (#2158, L3).
+- **Why nothing caught it**: the tests of the questions asked about variables, none about an allocation.
+- **Fix and test**: the arguments are behind the count.  `vcc/object-size-of-allocation.c`.
+- **Class**: D.
+- **Structure**: each pass reads the list by hand.
+
 ### 2027-01-02 A register variable in another register: arm64's `asm("r0")`
 - **Symptom**: C, arm64, every level.  The operand of an `asm` that is a variable of `r0` to `r30` is in any register.
 - **Reduced**: `register long r asm("r3") = x; asm volatile("hvc %0" :: "r"(r));` used `x0`.

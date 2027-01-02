@@ -8,6 +8,7 @@
  */
 #include "check.h"
 #include "collector.h"
+#include "host-cpu.h"
 #include "native.h"
 #include <array>
 #include <stdio.h>
@@ -228,9 +229,13 @@ void variadic_names(const Host &h, common::vector<char *> *names)
     if (!host_has_runtime(h))
         return;
     for (const char *tag : {"32-vector", "32-struct", "32-union", "64-vector",
-                            "64-struct", "64-union"})
+                            "64-struct", "64-union"}) {
+        /* (the value is in a register of AVX-512) */
+        if (!strcmp(tag, "64-vector") && !host_cpu_has_features("avx512f"))
+            continue;
         for (const char *kind : {"direct", "indirect", "reverse"})
             names->push_back(text_format("%s:%s", kind, tag));
+    }
 }
 
 const char *workspace_up(FixtureFrame &, Context &c)
@@ -263,6 +268,8 @@ int run_suite(const Host &h, const Options &o)
         collector.test(text_format("variadic-%s", name)).uses({workspace});
     if (!host_has_runtime(h))
         collector.drop("variadic-*: needs x86-64 Linux with glibc");
+    else if (!host_cpu_has_features("avx512f"))
+        collector.drop("variadic-*:64-vector: needs a CPU with AVX-512");
     return collector_run("x86target", collector, judge, nullptr, o, true);
 }
 

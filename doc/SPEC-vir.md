@@ -488,7 +488,7 @@ other than to equal values, must clear its UB flags (R2).
 | 70 | `frameaddr` | ptr | # level | - | - | R | `__builtin_frame_address(level)`; level 4294967295 (arm64-windows): the stack pointer at the function's entry, the frame `_setjmpex` is told |
 | 71 | `retaddr` | ptr | # level | - | - | R | `__builtin_return_address(level)` |
 | 100 | `alloca` | ptr | v:i64 size | - | - | R,W | `a` bytes rounded up to 16 below the stack pointer, which moves down; their address. Freed by a `stackrestore` to a `stacksave` from before it or at the return |
-| 101 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore` |
+| 101 | `stacksave` | ptr | - | - | - | R,W | The stack pointer, for `stackrestore`, or for a variable that is this register (`register long sp asm("sp")`) |
 | 102 | `stackrestore` | void | v:ptr | - | - | R,W | The stack pointer back to `a`, a `stacksave`'s value: what `alloca` took since is freed |
 | 103 | `setjmp` | i32 | v:ptr buffer | - | - | C | `__builtin_setjmp`: the frame, the resume address and the stack pointer to the buffer; 0, then 1 each time `longjmp` comes back, with every register lost. A function using it keeps its locals in their slots |
 | 104 | `longjmp` | void | v:ptr buffer | - | - | T | `__builtin_longjmp` to a `setjmp`'s buffer (a terminator) |
