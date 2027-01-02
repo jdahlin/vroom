@@ -61,6 +61,14 @@ Optional<DeclarationIndex> NameLookup::limit_in(Scope region) const
         return context.namespace_limit(horizon);
     if (region.is_block())
         return horizon;
+    /* [class.mem]/6: outside a complete-class context, what a class declares
+       later is not found (one in such a context was analysed after all the
+       members).  An instantiated class declares its members as they are
+       needed, in no order of the source: the name was found in its pattern */
+    if (auto owner = region.owner())
+        if (auto c = owner->as_class();
+            c && !c->instantiated_from() && !c->instantiation_pattern())
+            return horizon;
     return none_value;
 }
 
