@@ -67,14 +67,17 @@ static A64Record a64_frame_pair_record(bool load, const int *cs, int k,
 
     if (cs[k] >= FloatSave) { /* stp, ldp d, d, [base, #offset] */
         const uint32_t scaled = static_cast<uint32_t>(offset / 8) & 0x7f;
-        uint32_t word = 0x6d000000u;
+        uint32_t word = 0x6d000000u, number = base;
+        if (base ==
+            Sp) /* (which records number apart from the zero register) */
+            number = 31;
         if (load)
             word = 0x6d400000u;
         return {.opcode = A64OpWord,
                 .immediate = static_cast<int64_t>(
                     word | scaled << 15 |
                     static_cast<uint32_t>(cs[k + 1] - FloatSave) << 10 |
-                    base << 5 | static_cast<uint32_t>(cs[k] - FloatSave))};
+                    number << 5 | static_cast<uint32_t>(cs[k] - FloatSave))};
     }
     uint8_t opcode = A64OpStp;
     if (load)

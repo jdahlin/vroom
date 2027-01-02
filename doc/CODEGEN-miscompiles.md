@@ -73,6 +73,20 @@ Template:
 
 ## Entries
 
+### 2027-01-02 arm64: d8-d15 restored from `x0` in front of a tail call
+- **Symptom**: `simdcomp` stopped with an illegal instruction at `-O2`.  Never on main: the commit that saves d8-d15 in
+  pairs and this fix are in the same pull request.
+- **Reduced**: a function without calls that needs more than 24 floats and ends in a tail call
+  (`src/test/vcc/floats-kept-by-leaf.c`).
+- **Root cause**: the frame's restores in front of a tail call are records, and the pairs of d registers are raw words.
+  The records number `sp` 32, apart from the zero register's 31, and the word took that number for the field of 5 bits:
+  bit 5 went into the second register's field and the base became `x0`.
+- **Why nothing caught it**: the epilogue of a `ret` is text, which names `sp`, and a leaf with that many floats and a tail
+  call was in no suite.
+- **Fix and test**: `a64_frame_pair_record` writes 31 for `sp`; the test fails without it from `-O1`.
+- **Class**: a new one: a raw instruction word put together from numbers of another space.
+- **Structure**: one typed encoder for raw words that takes the records' registers, or records for these instructions.
+
 ### 2027-01-02 A vectorized `a * b - c` is the negative of the sum, on arm64
 - **Symptom**: `loop_unroll` of llvm-test-suite prints that its checks failed, at `-O2` for arm64.
   A loop over `a[i] * b[i] - c` in lanes computes `-c - a[i] * b[i]`.
