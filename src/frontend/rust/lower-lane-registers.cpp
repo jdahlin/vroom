@@ -24,16 +24,6 @@ namespace rust
 using codegen::gen::LaneOperand;
 using codegen::gen::X64LaneOperations;
 
-uint32_t CrateLowering::constant_words(const uint32_t *words, uint32_t count)
-{
-    constexpr uint32_t align = 64, size = sizeof(uint32_t);
-    StaticData data = {};
-    data.bytes.resize(uint64_t{count} * size);
-    for (uint32_t i = 0; i < count; i++)
-        write_bytes(data, uint64_t{i} * size, words[i], size);
-    return constant_data(data, align);
-}
-
 /* (VIR's interpreter, which evaluates a constant, has no instructions of one
    CPU) */
 VectorRegisters FunctionLowering::vector_registers()
@@ -53,8 +43,7 @@ VectorRegisters FunctionLowering::vector_registers()
 X64LaneOperations FunctionLowering::lane_registers()
 {
     const VectorRegisters has = vector_registers();
-    return {b,    crate, has.bytes, has.integer_bytes, has.has_byte_shuffle,
-            false};
+    return {b, has.bytes, has.integer_bytes, has.has_byte_shuffle, false};
 }
 
 static LaneOperand operand(Program &program, Type *vector, Value address)

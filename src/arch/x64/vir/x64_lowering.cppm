@@ -10,7 +10,7 @@ module;
 module codegen:x64_lowering;
 
 import :internal;
-import :walk;
+import :function;
 import :builder;
 import :x64;
 

@@ -2,8 +2,11 @@
  * The value of an integer operation on constants: the simplifier's folding and what
  * steady-parameters works out ahead of it.
  */
+#include <bit>
+
 #include "common/constant-arithmetic.h"
-#include "integer-fold.h"
+#include "../vir-internal.h"
+#include "vir/integer-fold.h"
 
 namespace vir
 {
@@ -29,10 +32,38 @@ uint32_t integer_operands(const vir::Insn &in)
         return 2;
     case vir::Op::Neg:
     case vir::Op::Not:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
+    case vir::Op::Popcnt:
+    case vir::Op::Bswap:
         return 1;
     default:
         return 0;
     }
+}
+
+/* clz, ctz, popcnt and bswap of k */
+static bool bits_fold(const vir::Insn &in, int64_t k, int64_t *r)
+{
+    const uint32_t width = 8 * vir::type_size(in.type);
+    const uint64_t a = static_cast<uint64_t>(k) << (64 - width) >> (64 - width);
+
+    /* (of no zero: SPEC-vir.md says nothing of what one would give) */
+    if (!a && (in.flags & vir::VirInsnFlagNz))
+        return false;
+    if (in.op == vir::Op::Popcnt)
+        *r = std::popcount(a);
+    else if (in.op == vir::Op::Bswap)
+        *r = static_cast<int64_t>(std::byteswap(a) >> (64 - width));
+    else if (!a)
+        *r = width;
+    else if (in.op == vir::Op::Ctz)
+        *r = std::countr_zero(a);
+    else
+        *r = std::countl_zero(a) - static_cast<int>(64 - width);
+    if (in.type == vir::Type::I32)
+        *r = static_cast<int32_t>(*r);
+    return true;
 }
 
 bool integer_fold(const vir::Insn &in, int64_t k, int64_t k2, int64_t *r)
@@ -42,6 +73,9 @@ bool integer_fold(const vir::Insn &in, int64_t k, int64_t k2, int64_t *r)
     common::IntegerOperation operation{};
     bool is_signed = false, shift = false;
 
+    if (in.op == vir::Op::Clz || in.op == vir::Op::Ctz ||
+        in.op == vir::Op::Popcnt || in.op == vir::Op::Bswap)
+        return bits_fold(in, k, r);
     switch (in.op) {
     case vir::Op::Add:
         operation = common::IntegerOperation::Add;

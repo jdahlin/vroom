@@ -25,7 +25,6 @@ module;
 module codegen;
 
 import :internal;
-import :walk;
 
 extern "C++" {
 
@@ -97,22 +96,27 @@ bool wasm_abi_single_element(cc::Unit *c, cc::AstQualifiedType t,
     /* (no padding around it) */
     return found && codegen_type_size(c, *element) == codegen_type_size(c, t);
 }
-} // namespace
 
-void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t, WalkArgument *a,
-                       bool unnamed)
+/* a parameter or result as the ABI passes it: pieces of class `is_float`, in memory, or nothing (an empty record) */
+struct WasmArgument {
+    uint32_t piece_count;
+    uint64_t size; /* (a record passed as its one member: the member's) */
+    bool is_float, is_in_memory;
+    bool is_vector; /* 16 bytes: one v128 (is_simd), or two i64 */
+    bool is_simd;
+    bool is_externref;
+};
+
+WasmArgument wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t)
 {
     uint64_t size = codegen_type_size(c, t);
 
-    memset(a, 0, sizeof *a);
-    a->is_unnamed = unnamed;
-    a->align = std::max(codegen_type_alignment(c, t), uint32_t{1});
+    WasmArgument a{};
     if (codegen_type_is_record(c, t)) {
         cc::AstQualifiedType element = t;
 
-        a->is_record = true;
         if (!size || wasm_abi_is_empty(c, t))
-            return;
+            return a;
         /* (clang's useFirstFieldIfTransparentUnion: a transparent union
            is passed as its first member) */
         bool as_member = false;
@@ -128,74 +132,65 @@ void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t, WalkArgument *a,
             }
         }
         if (!as_member && !wasm_abi_single_element(c, t, &element)) {
-            a->is_in_memory = true;
-            a->size = size;
-            return;
+            a.is_in_memory = true;
+            a.size = size;
+            return a;
         }
         /* (the member's bytes are the record's: its slot is read as it is) */
         t = element;
-        a->is_single_element = true;
     }
     cc::AstTypeKind k = ast_type_kind(c, t);
     if (codegen_type_is_array(c, t) || codegen_type_is_bitint_big(c, t) ||
         (codegen_type_is_vector(c, t) && size != 16) || size > 16) {
         /* (a _BitInt over 128 bits, as clang where it has them; a vector that
            is not one v128: in memory, which no other compiler defines) */
-        a->is_in_memory = true;
-        a->size = size;
-        return;
+        a.is_in_memory = true;
+        a.size = size;
+        return a;
     }
-    a->size = size;
+    a.size = size;
     if (codegen_type_is_externref(c, t)) {
-        a->is_externref = true;
-        a->eightbyte_count = 1;
-        a->classes[0] = a->classes[1] = WalkArgumentInteger;
-        return;
+        a.is_externref = true;
+        a.piece_count = 1;
+        return a;
     }
     if (codegen_type_is_vector(c, t)) {
         /* (a record that is its one vector or binary128 member is that
            value in every way: 16 bytes in its slot) */
-        a->is_record = false;
-        a->is_vector = true;
-        a->is_simd = (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
-        a->eightbyte_count = 1;
-        a->classes[0] = a->classes[1] = WalkArgumentSse;
-        return;
+        a.is_vector = true;
+        a.is_simd = (c->o->wasm_features & ::wasm::FeatureSimd128) != 0;
+        a.piece_count = 1;
+        a.is_float = true;
+        return a;
     }
     if (k == cc::AstTypeKind::LongDouble || k == cc::AstTypeKind::Float128) {
         /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6; its
            alignment is the type's: 8 for emscripten, where an unnamed one
            follows a double without padding) */
-        a->is_record = false;
-        a->is_vector = true;
-        a->eightbyte_count = 1;
-        a->classes[0] = a->classes[1] = WalkArgumentSse;
-        return;
+        a.is_vector = true;
+        a.piece_count = 1;
+        a.is_float = true;
+        return a;
     }
     if (size > 8) {
-        a->align = 16;
-        a->eightbyte_count = 2;
-        a->classes[0] = a->classes[1] = WalkArgumentInteger;
-        return;
+        a.piece_count = 2;
+        return a;
     }
-    a->eightbyte_count = 1;
-    a->classes[0] = a->classes[1] = WalkArgumentInteger;
-    if (codegen_type_is_float(c, t))
-        a->classes[0] = a->classes[1] = WalkArgumentSse;
+    a.piece_count = 1;
+    a.is_float = codegen_type_is_float(c, t);
+    return a;
 }
 
-namespace
-{
-char wasm_abi_piece_letter(const WalkArgument &piece)
+char wasm_abi_piece_letter(const WasmArgument &piece)
 {
     if (piece.is_externref)
         return 'e';
-    if (piece.classes[0] == WalkArgumentSse) {
+    if (piece.is_float) {
         if (piece.size == 4)
             return 'f';
         return 'd';
     }
-    if (piece.eightbyte_count == 1 && piece.size <= 4)
+    if (piece.piece_count == 1 && piece.size <= 4)
         return 'i';
     return 'l';
 }
@@ -211,9 +206,8 @@ char wasm_abi_address_letter(const cc::Unit *c)
 void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
                                 common::vector<char> *letters)
 {
-    WalkArgument a{};
+    const WasmArgument a = wasm_abi_classify(c, t);
 
-    wasm_abi_classify(c, t, &a, false);
     if (a.is_in_memory) {
         letters->push_back(wasm_abi_address_letter(c));
     } else if (a.is_simd) {
@@ -222,7 +216,7 @@ void wasm_abi_parameter_letters(cc::Unit *c, cc::AstQualifiedType t,
         letters->push_back('l');
         letters->push_back('l');
     } else {
-        for (int piece = 0; piece < a.eightbyte_count; piece++)
+        for (uint32_t piece = 0; piece < a.piece_count; piece++)
             letters->push_back(wasm_abi_piece_letter(a));
     }
 }
@@ -232,17 +226,16 @@ void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
 {
     const cc::Ctype *function = ast_type(c, type);
     const char address = wasm_abi_address_letter(c);
-    WalkArgument a{};
 
     parameters->clear();
     *result = 0;
     if (ast_type_kind(c, function->base) != cc::AstTypeKind::Void) {
-        wasm_abi_classify(c, function->base, &a, false);
+        const WasmArgument a = wasm_abi_classify(c, function->base);
         if (a.is_simd)
             *result = 'v';
-        else if (a.is_in_memory || a.is_vector || a.eightbyte_count > 1)
+        else if (a.is_in_memory || a.is_vector || a.piece_count > 1)
             parameters->push_back(address);
-        else if (a.eightbyte_count)
+        else if (a.piece_count)
             *result = wasm_abi_piece_letter(a);
     }
     for (uint32_t i = 0; i < function->n; i++)

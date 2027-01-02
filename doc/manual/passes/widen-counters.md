@@ -81,6 +81,8 @@ b4:
 
 Overflow of a signed counter is undefined, which is what allows this. With `-fwrapv`, or an `unsigned` counter, the loop may keep its extension.
 
+An inner loop's counter that starts from the outer loop's is also widened when only the code after the inner loop extends it.
+
 ## When it runs
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for x86-64.

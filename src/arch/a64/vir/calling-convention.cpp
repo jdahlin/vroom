@@ -39,7 +39,7 @@ A64VirScalable scalable_kind(uint32_t w1)
 
 namespace a64
 {
-/* as the direct emitter (arch/a64/codegen/func.cpp): x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
+/* x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
    16 bytes each in a 128-byte one (none under -mgeneral-regs-only, as clang: __vr_offs 0) */
 void vir_variadic_save_areas_store(A64VirContext *context)
 {
@@ -565,7 +565,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (in->op == vir::Op::Memcpy &&
             f->insns[in->b].op == vir::Op::Slotaddr)
             x->mem |= 2;
-        if (in->op == vir::Op::Memset && a64_vir_value_is_zero(f, in->b))
+        if (in->op == vir::Op::Memset && a64_vir_value_is_constant(f, in->b))
             x->mem |= 2;
         x->mem |= 4;
         return;

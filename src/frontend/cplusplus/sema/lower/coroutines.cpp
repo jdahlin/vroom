@@ -546,7 +546,7 @@ void Lowering::coroutine_result(uint32_t unreturned, FunctionBuilder &b)
         retire(unreturned);
         constructed(lowered->return_type(), at);
         call_coroutine(suspending.resume, suspending.frame, b);
-        std::array<Value, 4> pieces{};
+        codegen::gen::Pieces pieces;
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p, at, p.align, pieces.data());
         leave(b);

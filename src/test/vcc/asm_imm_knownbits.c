@@ -1,9 +1,10 @@
 /* vcc-requires: cpu=aarch64 */
+/*% skip when=opt:0 why=no bits are known there (clang: an error too) */
 /* An "i" operand that is not a constant expression but whose every bit is
    known: runtime values ORed in and masked away again, as the kernel's
    PIE_E1 in asm-offsets.c (`arm64_use_ng_mappings ? PTE_NG : 0`,
    `lpa2_is_enabled() ? 0 : ...`).  Clang takes it from LLVM's known bits at
-   -O1 and above; vcc failed with "impossible constraint in asm: 'i'" and
+   -O1 and above (at -O0 it is an error there too); vcc failed with "impossible constraint in asm: 'i'" and
    the build fell back to clang.  The call inside must still be made. */
 #include <stdlib.h>
 

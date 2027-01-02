@@ -18,15 +18,11 @@ void deflabel(CodegenContext *e, uint32_t l)
 {
     if (e->label_reference_counts[l])
         e->is_reachable = true;
-    if (!e->dry_run_depth) {
-        if (!e->is_reachable) {
-            e->label_states[l] = CodegenLabelStateDropped;
-        } else {
-            e->label_states[l] = CodegenLabelStatePlaced;
-        }
-    }
-    if (!e->is_reachable)
+    if (!e->is_reachable) {
+        e->label_states[l] = CodegenLabelStateDropped;
         return;
+    }
+    e->label_states[l] = CodegenLabelStatePlaced;
     a64_record_emit(e, A64OpLabel)->label = l;
 }
 

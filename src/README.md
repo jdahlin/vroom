@@ -13,7 +13,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 | Path | What |
 |---|---|
 | [frontend/](frontend/) | lexer, preprocessor, C and C++ front ends |
-| [codegen/](codegen/) | code generation: the C walker, what C++ builds with (`gen/`), the VIR builder |
+| [codegen/](codegen/) | code generation: what the front ends build VIR with (`gen/`), its passes' table and the driver |
 | [vir/](vir/) | VIR, the SSA IR every optimization level goes through |
 | [arch/](arch/) | per-CPU assembler, lowering, linker parts |
 | [as/](as/) | GNU as syntax |
@@ -96,9 +96,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
     include-directory cache.
   - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
     next to it.
-- `codegen/`: code generator (AST, walker, VIR, machine records): the shared part, state
+- `codegen/`: code generator (VIR, machine records): the shared part, state
   and types (`internal.cppm`), the work queue and threads (`unit-emit.cpp`), data
-  objects, the prepass; the arm64 part is `arch/a64/codegen/`.
+  objects; the arm64 part is `arch/a64/codegen/`.
 - `as/`: GNU as syntax (`as.cpp`: statements, directives, macros,
   conditionals, expressions; internal header `internal.cppm`; one module with
   `arch/<cpu>/as/parse.cpp`, `as_SRC`).
@@ -115,7 +115,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
   and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
   Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
-  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
+  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `proven-value.cpp` (the number that a value always is, for an operand of inline assembly), `known-bits.cpp` (known bits of
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
@@ -148,24 +148,22 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   application and range-extension thunks (`ld/*.cpp`, parts of the
   linker's module);
   `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-  included by `codegen/internal.cppm`), the calling conventions (`abi.cpp`:
-  AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
+  included by `codegen/internal.cppm`), inline asm, the record optimizer (`opt.cpp`), the
   printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
   in the `codegen` module (`codegen_SRC`).
-- `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.cppm`: folding,
-  frame slots, labels, the call sequence; it calls a CPU only through
-  `LO()`) and the machine records with their per-CPU op table (`record.h`),
-   `arch/x64/codegen/`: x86-64's lowering
+- `codegen/rec/`: the machine records with their per-CPU op table (`record.h`);
+  `arch/x64/codegen/`: x86-64's lowering
   (`x64.cppm`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
-  also the Windows frame and its `.seh_*`), calls by System V's rules
-  (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
-  Both CPUs go through the walker and VIR.
+  also the Windows frame and its `.seh_*`); its lowering of VIR and the calls' conventions are `arch/x64/vir/`.
   `lane-operations.cpp` and `lane-shuffles.cpp` (`include/codegen/lane-operations.h`):
   operators, conversions and shuffles of vector types of any width in whole registers, for
   the front ends that build VIR through `gen.h`; what they plan no instruction for the
   caller does lane by lane.
-  Every walker function is a template over its target (`walk/target.h`: the
-  VIR builder), compiled once;
+  `codegen/gen/wide-values.cpp` (`include/codegen/wide-values.h`): `__int128`, x87's `long double`, binary128 and the
+  halves as objects, their operators, conversions and run-time calls, for those front ends too.
+  `codegen/gen/atomic-code.cpp` is atomic objects; `codegen/vir/assembly-code.cpp` is inline assembly; `codegen/gen/vector-code.cpp` is a vector's object and its operators
+  over `lane-operations.h`; the builtins that are
+  x86-64 instructions are in `arch/x64/codegen/builtin-code.cpp` (`include/codegen/x86-builtins.h`).
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
   operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
   (shared header `x64.cppm`), one file per instruction family (`sys.cpp`,
@@ -225,6 +223,10 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   files by topic, one internal partition each (`internal.cppm`) with the types
   and prototypes the files share.  Every file compiles alone (no unity build: it made
   the C++ front end one 35 s TU).
+  C's functions are made as VIR in `frontend/cplusplus/c/lower/` with the library that C++'s are made with
+  (`codegen/gen/`):
+  `tree.h` is typed views of the nodes, `lowering.cpp` types, slots and the function, and `expressions.cpp`,
+  `calls.cpp`, `statements.cpp`, `wide.cpp`, `vectors.cpp`, `builtins.cpp` and `processor-builtins.cpp` the rest.
   What code generation is given of a C unit is `cc::Unit`
   (`include/frontend/cplusplus/c/unit.h`); the parser's `cc::Context` stays in `frontend/cplusplus/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,

@@ -8,7 +8,8 @@
  * No pass is named here: a new row of the table (codegen/vir/pass-table.cpp) is checked from the day it is added.
  * A run of vir-equiv over every source (no name given) also fails for a row that has no function it changed and the
  * interpreter could compare: such a pass is not tested, and needs a source in src/test/vir-shape that it changes.
- * (The rows on x86's own instructions, which the interpreter does not run, need only the change: opaque_rows.)  A source v++ rejects at these flags is not a failure (its own suite reports that).
+ * (The rows on x86's own instructions and on asm statements, which the interpreter does not run, need only the change:
+ * opaque_row.)  A source v++ rejects at these flags is not a failure (its own suite reports that).
  */
 #include "common/fail.h"
 #include "../virtest/virtest.h"
@@ -54,7 +55,8 @@ bool opaque_row(const char *name)
     return !strcmp(name, "sorted-table") || !strcmp(name, "x86-operators") ||
            !strcmp(name, "x86-vector-elements") ||
            !strcmp(name, "x86-vector-elements-below-o2") ||
-           !strcmp(name, "lane-moves-joined") || !strcmp(name, "inline-found");
+           !strcmp(name, "lane-moves-joined") ||
+           !strcmp(name, "inline-found") || !strcmp(name, "late-errors");
 }
 
 void results_add(virtest::PassResults *to, const virtest::PassResults &from)
@@ -190,6 +192,11 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         /* (it rounds a sum twice that was rounded once, as the source allows: equal only where nothing is
            rounded, which src/test/vir/pass/fused-chains runs) */
         if (!strcmp(r.name.data(), "fused-chains"))
+            untested = false;
+        /* (only a function that is optimized leaves a question open, or an operand for what inlining finds) */
+        if (!strcmp(d->level, "-O0") &&
+            (!strcmp(r.name.data(), "constant-questions") ||
+             !strcmp(r.name.data(), "late-errors")))
             untested = false;
         if (whole)
             printf("%s: %-30s %7u functions, %6u changed, %6u equal, %u "

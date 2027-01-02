@@ -1702,6 +1702,18 @@ bool calls_itself(const common::Buffer &log, const char *text, size_t length)
     return calls_count(log, name.data()) != 0;
 }
 
+/* how many of a unit's questions, isconst and objsize, have no answer yet */
+uint32_t questions_count(const char *text, size_t length)
+{
+    const std::string_view unit(text, length);
+    uint32_t count = 0;
+    for (const std::string_view question : {" = isconst ", " = objsize "})
+        for (size_t at = unit.find(question); at != std::string_view::npos;
+             at = unit.find(question, at + 1))
+            count++;
+    return count;
+}
+
 /* a dump cut off at `at`: a failure, not the end of what there is to compare */
 void dump_malformed(virtest::PassResults *results, const char *at)
 {
@@ -1738,6 +1750,9 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
         return;
     }
     /* (inline-found puts bodies in place of calls, which a stub in place of each cannot follow) */
+    /* (an answer is what is known when it is given: the interpreter's, that nothing is, need not be the compiler's) */
+    const bool answers = !first && questions_count(previous, previous_length) >
+                                       questions_count(text, length);
     if (c->have_runs && !strcmp(pass, "inline-found")) {
         runs_free(&c->runs);
     } else if (c->have_runs) {
@@ -1763,7 +1778,7 @@ void chain_step(Chain *c, const char *pass, const char *text, size_t length,
         }
         if (!strcmp(verdict, "equal"))
             k->equal++;
-        if (!strcmp(verdict, "differ")) {
+        if (!strcmp(verdict, "differ") && !answers) {
             k->failed++;
             fprintf(virtest_out, "@%s: after %s: differs (seed %u)",
                     c->name.data(), pass, at + 1);

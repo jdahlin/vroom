@@ -845,6 +845,12 @@ void DebugInformation::variable(Variable v, Value at, bool indirect,
     slot(local(v, false), at, indirect, b);
 }
 
+void DebugInformation::reported_at(Location where, FunctionBuilder &b)
+{
+    if (!shown)
+        b.location(context.source_location(where));
+}
+
 void DebugInformation::place(Location where, FunctionBuilder &b)
 {
     if (!shown)

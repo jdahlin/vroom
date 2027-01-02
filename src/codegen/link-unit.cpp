@@ -148,9 +148,9 @@ void places_write(const cc::Unit *c, common::Buffer *out)
 class LinkSymbols
 {
   public:
-    /* walker: C's functions are saved as VIR as they are found (codegen_functions_save) */
-    explicit LinkSymbols(cc::Unit *unit, CodegenContext *walker = nullptr)
-        : c(unit), saves(walker)
+    /* saver: C's functions are saved as VIR as they are found (codegen_functions_save) */
+    explicit LinkSymbols(cc::Unit *unit, CodegenContext *saver = nullptr)
+        : c(unit), saves(saver)
     {
         seen.resize(codegen_symbol_count(c) + 1);
     }
@@ -378,7 +378,7 @@ void LinkSymbols::print(common::Buffer *out)
 {
     /* a file-scope asm's own symbols: the text is the assembler's to read */
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const AstAsmStatement &a = c->asms[c->nodes[c->tlasm[i]].a];
+        const AstAsmStatement &a = c->asms[c->tlasm[i]];
         common::vtext_string_append(out, c->strs[a.tmpl - 1].s);
         common::vtext_string_append(out, "\n\t.text\n");
     }
@@ -557,29 +557,13 @@ void InitialNodes::children_keep(const cc::Node &x)
     }
 }
 
-/* the builtin calls whose code is made from the call itself (VIR_ASM_STENCIL) */
-static void stencils_keep(const cc::Unit *c, InitialNodes *needed)
-{
-    const gen::PrebuiltFunctions *functions = c->prebuilt_functions;
-    for (uint32_t s = 0; functions && s < functions->symbol_span(); s++) {
-        const vir::Function *f = functions->find(s);
-        for (uint32_t i = 0; f && i < f->insn_count; i++)
-            if (f->insns[i].op == vir::Op::Asm &&
-                (f->insns[i].a & VIR_ASM_STENCIL))
-                needed->keep(f->insns[i].a & ~VIR_ASM_STENCIL);
-    }
-}
-
 /* C's functions are in VIR: their bodies go, of which only the options are asked (codegen_body_flags) */
 static void bodies_drop(cc::Unit *c, const common::vector<uint8_t> &reached)
 {
     InitialNodes needed(c);
-    for (uint32_t i = 0; i < c->ntlasm; i++)
-        needed.keep(c->tlasm[i]);
     for (uint32_t s = 1; s < c->nsym; s++)
         if (reached[s] && c->syms[s].kind == cc::AstSymbolKind::Variable)
             needed.keep(c->syms[s].body);
-    stencils_keep(c, &needed);
     needed.find();
     /* an asm's operands are in its instruction, but for their types */
     for (uint32_t i = 0; i < c->nasm; i++)

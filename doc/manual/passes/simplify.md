@@ -76,7 +76,7 @@ It runs again after each pass that's likely to leave it something to do. LLVM's 
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-It runs more than once, and each place in the pipeline has a name of its own: `simplify-peeled`, `simplify`, `simplify-branches`, `simplify-again`, `simplify-emptied`, `simplify-narrowed`, `simplify-unrolled`, `simplify-folded`, `simplify-vectorized`, `simplify-left`, `simplify-moved`, `simplify-factored`, `simplify-sunk`, `simplify-steady`, `simplify-hoisted`, and `simplify-counted`. [The order of the passes](../passes.md#order) shows each of them in its place.
+It runs more than once, and each place in the pipeline has a name of its own: `simplify-peeled`, `simplify`, `simplify-branches`, `simplify-again`, `simplify-answered`, `simplify-emptied`, `simplify-narrowed`, `simplify-unrolled`, `simplify-folded`, `simplify-vectorized`, `simplify-left`, `simplify-moved`, `simplify-factored`, `simplify-sunk`, `simplify-steady`, `simplify-hoisted`, and `simplify-counted`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
 No ordinary option turns it off. To see what it does for your program, leave it out at one or more of these places: `-fvir-passes=-simplify-peeled` leaves out one, and commas separate several.
 

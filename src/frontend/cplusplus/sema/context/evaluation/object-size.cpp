@@ -348,6 +348,20 @@ Evaluated Evaluator::unknown_size(Expression call, Expression pointer,
     return value(~uint64_t{0} >> (64 - context.pointer_layout().size * 8));
 }
 
+/* [impl.clang]: what is inlined may make a number of `operand`, which only its
+   value is asked of (a pointer is not asked about again) */
+bool Evaluator::asked_when_inlined(Expression operand) const
+{
+    Type type = operand.type();
+    if (!type.is_arithmetic() && !type.as_enumeration())
+        return false;
+    auto layout = context.layout(type);
+    if (!layout || layout->size > 8)
+        return false;
+    const OperandEffects effects = operand_effects(operand);
+    return !effects.side_effects && !effects.calls && !effects.unknown;
+}
+
 /* [impl.clang]: the value of a call of it; one with no answer is no constant
    expression */
 Evaluated Evaluator::object_size(Expression call)

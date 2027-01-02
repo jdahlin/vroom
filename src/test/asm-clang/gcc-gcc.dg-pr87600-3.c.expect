@@ -1,3 +1,4 @@
 gcc: reject
-vcc: accept
-verdict: we-accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'test2': VIR: no code for two asm operands in one register

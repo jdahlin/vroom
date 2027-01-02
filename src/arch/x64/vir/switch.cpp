@@ -55,7 +55,7 @@ void x64_vir_switch_lower(X64VirContext *context, uint32_t block,
     uint64_t lo = 0, span = 0;
     uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
-        uint32_t table = virbuild_walk_label_new(e);
+        uint32_t table = function_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
             x64_record_emit_three_registers(e, X64OpMov, static_cast<int>(size),
                                             R10, selector, X64RegisterNone);

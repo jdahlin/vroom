@@ -95,7 +95,7 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | --- | --- | --- | --- |
 | `deprecated`, `unavailable` | a warning or an error for each use | yes | yes |
 | `error` | an error if a call remains | yes | yes |
-| `warning` | a warning if a call remains | ignored | error |
+| `warning` | [a warning](../warnings/attribute-warning.md) if a call remains | yes | yes |
 | `diagnose_if` | a message of your own | ignored | yes |
 | `warn_unused_result`, `nonnull` | warnings for the callers | yes | yes |
 | `format` | check the arguments as for `printf` | yes | yes |

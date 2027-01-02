@@ -146,16 +146,14 @@ char result_letter(const Lowering *lowering, uint32_t value, uint32_t k)
     return 'i';
 }
 
-/* the call `node` of __builtin_wasm_test_function_pointer_signature, on the
-   pointer `from` */
-void function_test_lower(Lowering *lowering, uint32_t value, uint32_t node,
-                         uint32_t from)
+/* __builtin_wasm_test_function_pointer_signature, on the pointer `from` of `type` */
+void function_test_lower(Lowering *lowering, uint32_t value,
+                         cc::AstQualifiedType type, uint32_t from)
 {
     cc::Unit *c = lowering->unit;
-    const cc::Node *argument = &c->nodes[c->lists[c->nodes[node].b]];
     Signature signature;
 
-    wasm_abi_function_signature(c, ast_type(c, argument->ty)->base,
+    wasm_abi_function_signature(c, ast_type(c, type)->base,
                                 &signature.parameters, &signature.result);
     address_push(lowering, from);
     /* (wasm64's table has 64-bit indexes.  clang 23 wraps the pointer to 32

@@ -513,7 +513,7 @@ void translation_unit_parse(Context *c)
             continue;
         }
         if (token_at_asm(c)) {
-            c->tlasm[c->ntlasm++] = asm_statement_parse(c, true);
+            c->tlasm[c->ntlasm++] = node_at(c, asm_statement_parse(c, true))->a;
             continue;
         }
         declaration_parse(c, {}, true);

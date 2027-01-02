@@ -46,6 +46,7 @@ enum class Module : uint8_t {
     Assembler,
     C,
     Codegen,
+    CLower,
     /* the C++ front end's, CplusplusHeaders to Cplusplus */
     CplusplusHeaders,
     CplusplusLexer,
@@ -121,6 +122,12 @@ constexpr std::array<ModuleRow, module_count> modules = {{
      .uses = base | set(Module::Vir, Module::Object, Module::FrontendTables,
                         Module::A64Encoder, Module::Diagnostics,
                         Module::Preprocessor, Module::Assembler, Module::C)},
+    /* C's functions as VIR */
+    {.module = Module::CLower,
+     .name = "c/lower",
+     .uses = base | set(Module::Vir, Module::Object, Module::Lex,
+                        Module::FrontendTables, Module::Diagnostics,
+                        Module::Preprocessor, Module::C, Module::Codegen)},
     {.module = Module::CplusplusHeaders,
      .name = "cplusplus-headers",
      .uses = base | set(Module::Lex, Module::FrontendTables,
@@ -285,6 +292,9 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/frontend/cplusplus/c/", .module = Module::C},
     {.start = "src/include/frontend/cplusplus/c/", .module = Module::C},
     {.start = "src/include/frontend/ast.h", .module = Module::C},
+    {.start = "src/frontend/cplusplus/c/lower/", .module = Module::CLower},
+    {.start = "src/include/frontend/cplusplus/c/lower.h",
+     .module = Module::CLower},
 
     {.start = "src/codegen/", .module = Module::Codegen},
     {.start = "src/include/codegen/", .module = Module::Codegen},

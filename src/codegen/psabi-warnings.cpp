@@ -30,6 +30,37 @@ extern "C++" {
 namespace codegen
 {
 
+/* the callee sym of a direct call, or 0 */
+static uint32_t codegen_call_direct_callee(cc::Unit *c, uint32_t fn,
+                                           uint32_t *ref)
+{
+    const cc::Node *f = ast_node(c, fn);
+
+    while (f->op == cc::AstNodeKind::Cast &&
+           (f->cast_kind() == cc::AstCastKind::FunctionDecay ||
+            f->cast_kind() == cc::AstCastKind::Nop ||
+            f->cast_kind() == cc::AstCastKind::PointerToPointer) &&
+           (ast_node(c, f->a)->op == cc::AstNodeKind::Variable ||
+            ast_node(c, f->a)->op == cc::AstNodeKind::Cast))
+        f = ast_node(c, f->a);
+    if (f->op != cc::AstNodeKind::Variable)
+        return 0;
+    if (c->syms[f->a].kind == cc::AstSymbolKind::Builtin) {
+        *ref = reference_make(CodegenReferenceName,
+                              static_cast<uint32_t>(c->syms[f->a].val));
+        return 0;
+    }
+    if (c->syms[f->a].kind != cc::AstSymbolKind::Function)
+        return 0;
+    /* calls through a cast to another function type stay direct only if the types agree */
+    if (ast_node(c, fn)->op == cc::AstNodeKind::Cast &&
+        ast_node(c, ast_node(c, fn)->a)->op == cc::AstNodeKind::Cast)
+        return 0;
+    *ref = reference_make(CodegenReferenceSymbol,
+                          codegen_symbol_canonical(c, f->a));
+    return codegen_symbol_canonical(c, f->a);
+}
+
 struct CodegenPsabi {
     cc::Unit *c;
     uint8_t *queued; /* per symbol */

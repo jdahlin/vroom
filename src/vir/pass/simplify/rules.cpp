@@ -9,7 +9,7 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "../../float-constants.h"
-#include "../integer-fold.h"
+#include "vir/integer-fold.h"
 #include "../nonnegative.h"
 #include "simplify-internal.h"
 #include "vir/alias.h"
@@ -303,6 +303,27 @@ bool integer_to_float_fold(State *state, const vir::Insn &in, uint32_t *r)
     else
         *r = constant_float(state, vir::Type::F64, bits);
     return true;
+}
+
+/* fabs(x) < 0, or 0 > fabs(x), of which neither holds, also of a NaN */
+static bool is_magnitude_below_zero(const State *state,
+                                    const vir::Insn &compare)
+{
+    constexpr uint16_t less = 2, greater = 4;
+    const uint32_t condition = compare.flags & 15u;
+    uint32_t magnitude = compare.a, zero = compare.b;
+    if (condition == greater)
+        std::swap(magnitude, zero);
+    else if (condition != less)
+        return false;
+    const vir::Insn &constant = state->f->insns[zero];
+    if (state->f->insns[magnitude].op != vir::Op::Fabs ||
+        constant.op != vir::Op::Fconst || !state->is_constant(zero))
+        return false;
+    /* (either zero) */
+    if (constant.type == vir::Type::F32)
+        return !(constant.b << 1);
+    return !constant.b && !(constant.c << 1);
 }
 
 /* two float constants: their result (round to nearest, as the instruction; a NaN is left to
@@ -942,7 +963,20 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
     return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
 }
 
-/* the address of a slot, or what a new-expression allocates */
+/* ... a symaddr inside the variable or the string literal it names, or one past its end */
+bool symbol_address_inside(const State *state, uint32_t v)
+{
+    const vir::Insn &x = state->f->insns[v];
+    uint64_t size = 0;
+
+    if (x.op != vir::Op::Symaddr || !state->host || !state->host->object_size ||
+        !state->host->object_size(state->host->host, x.a, true, &size))
+        return false;
+    const auto offset = static_cast<int64_t>(uint64_t{x.c} << 32 | x.b);
+    return offset >= 0 && static_cast<uint64_t>(offset) <= size;
+}
+
+/* the address of an object, or what a new-expression allocates */
 bool is_never_null(const State *state, uint32_t v)
 {
     const vir::Function *f = state->f;
@@ -955,7 +989,7 @@ bool is_never_null(const State *state, uint32_t v)
         return true;
     if (in.op == vir::Op::Param && (in.flags & vir::VirInsnFlagNonnull))
         return true;
-    return slot_address_inside(f, v);
+    return slot_address_inside(f, v) || symbol_address_inside(state, v);
 }
 
 /* how many of v's low bits are known to be 0: the alignment of an address, a scaled number */
@@ -1784,7 +1818,7 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
                               compare_constants(cc, vir::Type::I64, 0, 0));
         return false;
     }
-    /* a stack slot's address is never null (an address inside it, up to one past its end:
+    /* an object's address is never null (an address inside it, up to one past its end:
        another addend may wrap to 0), nor is what a new-expression allocates */
     if ((cc == 0 /* eq */ || cc == 1 /* ne */) &&
         ((is_never_null(state, in.a) &&
@@ -2480,8 +2514,8 @@ bool mul_add_distribute(State *state, uint32_t q, const vir::Insn &in)
     return true;
 }
 
-/* two integer constants of an operation (pass/integer-fold.h): what became constant only here (an
-   inlined argument, a directly built function's constant expression; the walker folded the rest) */
+/* two integer constants of an operation (vir/integer-fold.h): what became constant only here (an
+   inlined argument, a directly built function's constant expression) */
 bool integer_fold(State *state, const vir::Insn &in, uint32_t *r)
 {
     int64_t k = 0, k2 = 0, result = 0;
@@ -2883,11 +2917,30 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         }
     }
     switch (in.op) {
+    case vir::Op::Isconst: {
+        const vir::Op asked = f->insns[in.a].op;
+        if (asked == vir::Op::Iconst || asked == vir::Op::Fconst)
+            *r = constant_integer(state, in.type, 1);
+        break;
+    }
+    case vir::Op::Objsize:
+        if (const auto bytes = object_bytes_known(f, state->host, in))
+            *r = constant_integer(state, in.type, static_cast<int64_t>(*bytes));
+        break;
     case vir::Op::I2p:
     case vir::Op::
         P2i: { /* a pointer and its address as an integer are the same bits, and the round trip is the pointer (SPEC-vir 6.7) */
         if (in.op == vir::Op::I2p && f->insns[in.a].type == vir::Type::Ptr) {
             *r = in.a;
+            break;
+        }
+        /* (the null pointer, which is no object's) */
+        if (f->insns[in.a].op == vir::Op::Iconst && !f->insns[in.a].b &&
+            !f->insns[in.a].c) {
+            if (in.op == vir::Op::I2p)
+                *r = constant_make(state, vir::Op::Iconst, in.type, 0, 0, 0);
+            else
+                *r = constant_integer(state, in.type, 0);
             break;
         }
         vir::Op inverse = vir::Op::I2p;
@@ -3031,6 +3084,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
             rewritten = float_negated_operand(state, q);
         break;
     case vir::Op::Fcmp:
+        if (!(f->flags & vir::VirFunctionFlagFenv) &&
+            is_magnitude_below_zero(state, in)) {
+            if (const uint32_t none =
+                    constant_integer(state, vir::Type::I32, 0))
+                *r = none;
+            break;
+        }
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_compare_fold(state, in, r);
         if (*r == q && !(f->flags & vir::VirFunctionFlagFenv))

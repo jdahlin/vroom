@@ -62,3 +62,16 @@ v3:i32 = select 0:i32, 10, 20    ; gives 20
 ```
 
 The [`if-conversion`](../../passes/if-conversion.md) pass makes a `select` from a small `if`.
+
+## isconst
+
+```text
+RESULT:i32 = isconst A
+```
+
+1 if the value is a constant, for `__builtin_constant_p`. The [`simplify`](../../passes/simplify.md) pass answers 1 when it knows. The [`constant-questions`](../../passes/constant-questions.md) pass answers 0 for what's left after inlining.
+
+```rust
+v1:i32 = isconst va
+v2:i32 = isconst 7:i32    ; gives 1
+```

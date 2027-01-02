@@ -157,6 +157,11 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskI, T, None, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Bswap, "bswap", vir::VirFormStd, vir::VirTypeMaskI,
                    T, None, None, 0, vir::VirEffectP),
+    /* (what a pointer's readers are asked about: neither lets the address out) */
+    VIR_OPCODE_ROW(vir::Op::Isconst, "isconst", vir::VirFormStd,
+                   vir::VirTypeMaskI32, Any, None, None, 0, vir::VirEffectP),
+    VIR_OPCODE_ROW(vir::Op::Objsize, "objsize", vir::VirFormStd,
+                   vir::VirTypeMaskI64, Ptr, Imm, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Ext, "ext", vir::VirFormExt, vir::VirTypeMaskI, I,
                    None, None, 7, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Trunc, "trunc", vir::VirFormStd,

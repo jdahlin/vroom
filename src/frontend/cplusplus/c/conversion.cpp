@@ -74,9 +74,6 @@ VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
                                          AstQualifiedType t, AstTypeKind k)
 {
     if (type_at(c, t)->flags & AstTypeFlagAtomic) {
-        if ((node_at(c, n)->flags & AstNodeFlagLvalue) &&
-            atomic_wide_type_is_wide(c, t))
-            return atomic_wide_load_build(c, n);
         return cast_insert(c, n, ast_type_unqualified(type_unatomic(c, t)),
                            AstCastKind::Nop);
     }

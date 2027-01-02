@@ -1,25 +1,14 @@
 #ifndef VCC_FRONTEND_C_AST_BUILDER_H
 #define VCC_FRONTEND_C_AST_BUILDER_H
 /*
- * ast-builder.h: the AST that code generation reads (frontend/ast.h, the
- * records of frontend/cplusplus/c/cc.h), built by another front end: the C++ front
- * end's lowering (frontend/cplusplus/lower/).
+ * ast-builder.h: the symbols, types and data that code generation reads
+ * (frontend/ast.h, the records of frontend/cplusplus/c/cc.h), made by another
+ * front end: C++'s (frontend/cplusplus/sema/lower/) and Rust's.  Functions are not
+ * here: they are VIR (include/codegen/gen.h), and no node of C's tree is made.
  *
  * The builder is compiled in C's module and makes every record through
  * the C front end's own constructors, so the side tables codegen reads
- * (spans, interned types, pools) are as C's parser leaves them.  The AST's
- * conventions are C's:
- *
- *   - an lvalue node (AST_NODE_FLAG_LVALUE) used as a value is read by
- *     codegen: there is no load node; every other conversion is a CAST;
- *   - a function's body is an AST_NODE_BLOCK whose a/aux are the list and
- *     count of its parameter symbols (every parameter has one, name 0 if
- *     unnamed); an automatic variable is an AST_NODE_DECLARATION (a: sym,
- *     b: initializer), a static local only its symbol (body: initializer);
- *   - a label, case or default node's c is its statement;
- *   - AST_NODE_FOR's c is the list [step, body];
- *   - a pointer plus an integer has the pointer first and the integer
- *     converted to ptrdiff_t; comparisons and logical operators are int.
+ * (interned types, pools) are as C's parser leaves them.
  *
  * Names are the symbol's: a symbol of file scope is named by its symbol
  * name (codegen adds Darwin's underscore), a static local by its assembler
@@ -30,7 +19,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "arch/x64/x86features.h"
 #include "frontend/ast.h"
+#include "frontend/x86-builtin-call.h"
 
 namespace common
 {
@@ -48,8 +39,6 @@ Unit *ast_builder_open(pp::Context *p, const Options *o);
    reads it is merged with another or moved past a call */
 void ast_builder_floating_environment(Unit *unit);
 bool ast_builder_reads_floating_environment(const Unit &unit);
-/* the AST to read (the first member of cc) */
-Ast *ast_builder_ast(Unit *unit);
 /* the unit symbol table, built from the symbols the front end made, when it
    has made them all: the back end reads them there (SymbolInfo::of) and not in
    the parser's.  codegen_built_unit_emit (codegen/emit.h) calls it */
@@ -269,6 +258,8 @@ uint32_t ast_builder_vector_bytes(Unit *unit, uint32_t s);
 uint32_t ast_builder_integer_vector_bytes(Unit *unit, uint32_t s);
 /* whether the target is WebAssembly with `feature` (arch/wasm/features.h) */
 bool ast_builder_has_wasm_feature(const Unit *unit, uint32_t feature);
+/* the x86-64 features that function s may use */
+X86Features ast_builder_x86_features(const Unit *unit, uint32_t s);
 /* whether function s may pick a register's bytes by a table (x86-64: pshufb, SSSE3) */
 bool ast_builder_has_byte_shuffle(Unit *unit, uint32_t s);
 /* __builtin_cpu_supports(name), or _is: the runtime table's name (empty: a
@@ -289,6 +280,9 @@ void ast_builder_symbol_comdat(Unit *unit, uint32_t s, const char *name,
                                size_t length);
 void ast_builder_symbol_section(Unit *unit, uint32_t s, const char *name,
                                 size_t length);
+/* GNU C's __attribute__((error(message))) on a function, or warning(message) */
+void ast_builder_symbol_call_diagnosed(Unit *unit, uint32_t s, bool is_warning,
+                                       std::string_view message);
 /* WebAssembly's import_module, import_name and export_name of a function: a
    null one is not said */
 void ast_builder_symbol_wasm_names(Unit *unit, uint32_t s,
@@ -335,12 +329,6 @@ void ast_builder_symbol_make_static(Unit *unit, uint32_t s);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(Unit *unit, uint32_t s);
 
-/* ---- nodes ---- */
-uint32_t ast_builder_node(Unit *unit, AstNodeKind op, AstQualifiedType t,
-                          uint32_t a, uint32_t b, uint32_t c_, uint16_t aux,
-                          uint8_t flags);
-uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count);
-
 /* a builtin of the C front end's table named so (name[0..length)): its
    signature in the table's letters (the result, then the parameters), or
    NULL */
@@ -361,25 +349,18 @@ bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result);
 /* whether name is a _Float16's or a __float128's function: __builtin_sinf16 */
 bool ast_builder_sized_float_is_known(std::string_view name);
-/* an operand of an x86 builtin whose code is a stencil: a constant (its
-   value) or a value, which stands for itself by its type */
-struct AstBuilderOperand {
-    AstQualifiedType type = 0;
-    bool constant = false;
-    int64_t value = 0;
-};
-/* the builtin name[0..length) of result type t over such operands, or the
-   type-generic builtin name over them; 0 if it is not one a stencil does */
-uint32_t ast_builder_x86_operands_call(Unit *unit, const char *name,
-                                       size_t length, AstQualifiedType t,
-                                       const AstBuilderOperand *operands,
-                                       uint32_t count);
-uint32_t ast_builder_x86_generic_operands(Unit *unit, const char *name,
-                                          const AstBuilderOperand *operands,
-                                          uint32_t count);
-/* value: the constant's 64 bits, sign-extended for a signed type and
-   zero-extended for an unsigned one (unsigned __int128 included) */
-uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value);
+/* the builtin name[0..length) of these operands (their shapes, and the values of those that are
+   constants, which the parameters' types convert) as a call the code generator has x86-64 code
+   of; its table None: it has none */
+frontend::X86BuiltinCall ast_builder_x86_call(
+    Unit *unit, const char *name, size_t length, frontend::X86Shape result,
+    const frontend::X86BuiltinCall::Argument *operands, uint32_t count);
+/* ... the type-generic builtin of a name, whose first operand says which code it is: a
+   scalar or a vector with lanes of so many bytes */
+frontend::X86BuiltinCall
+ast_builder_x86_generic_call(const Unit *unit, const char *name,
+                             frontend::X86Shape shape, uint32_t lane_bytes,
+                             bool is_integer, uint32_t count);
 /* the bytes of variable s (size of them, the rest of its type zero) and the
    addresses stored in them, with no initializer tree; `before`:
    RawData::before */
@@ -415,17 +396,14 @@ struct AstBuilderAsmText {
     const char *text = {};
     size_t length = 0;
 };
-/* one operand: its [symbolic name] (text NULL: none), its constraint and
-   the expression's node (an lvalue for an output) */
+/* one operand: its [symbolic name] (text NULL: none), its constraint and its type */
 struct AstBuilderAsmOperand {
     AstBuilderAsmText name, constraint;
-    uint32_t expr = 0;
-    /* the operand's type, when no node stands for it (expr 0) */
     uint32_t type = 0;
 };
 /* a file-scope asm("...") of the translation unit */
 void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl);
-/* AST_NODE_ASM of an asm statement: operands[0 .. outputs) are the
+/* the number of an asm statement: operands[0 .. outputs) are the
    outputs, the rest inputs; extended is false for basic asm (no colon) */
 uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
                          bool is_inline, bool extended,

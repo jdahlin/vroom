@@ -1,5 +1,5 @@
 #include "condition-chain.h"
-#include "integer-fold.h"
+#include "vir/integer-fold.h"
 #include "vir/alias.h"
 
 namespace vir

@@ -96,6 +96,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`carry-placement`](passes/carry-placement.md) | Moves the test for a carry to right behind the addition that made it. |
 | [`common-values`](passes/common-values.md) | Reuses an integer that the function has already computed. |
 | [`constant-division`](passes/constant-division.md) | Replaces a division or remainder by a constant with a multiplication and shifts. |
+| [`constant-questions`](passes/constant-questions.md) | Answers what `__builtin_constant_p` and `__builtin_object_size` still ask after inlining. |
 | [`demanded-bytes`](passes/demanded-bytes.md) | Drops an extension or a mask when nobody reads the bytes that it changes. |
 | [`factor-sums`](passes/factor-sums.md) | Changes `a * k + b * k` into `(a + b) * k`, which saves a multiplication. |
 | [`float-extremes`](passes/float-extremes.md) | Computes the smaller or larger of two floating-point numbers with one instruction (`minss` or `maxss`) instead of a comparison followed by a choice. |
@@ -274,6 +275,10 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `byte-order` | [`byte-order`](passes/byte-order.md) |  | yes | yes | yes | yes |  |
 | `tail-recursion-again` | [`tail-recursion`](passes/tail-recursion.md) |  | yes | yes | yes | yes |  |
 | `trivial-recursion` | [`trivial`](passes/trivial.md) |  | yes | yes | yes | yes | if needed |
+| `constant-questions` | [`constant-questions`](passes/constant-questions.md) | yes | yes | yes | yes | yes |  |
+| `simplify-answered` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
+| `promote-answered` | [`promote`](passes/promote.md) |  | yes | yes | yes | yes | if needed |
+| `memory-calls-answered` | [`memory-calls`](passes/memory-calls.md) |  | yes | yes | yes | yes | if needed |
 | `dead-branches` | [`dead-branches`](passes/dead-branches.md) |  | yes | yes | yes | yes |  |
 | `fill-loops` | [`fill-loops`](passes/fill-loops.md) |  | yes | yes | yes | yes |  |
 | `delete-loops-again` | [`delete-loops`](passes/delete-loops.md) |  | yes | yes | yes | yes |  |

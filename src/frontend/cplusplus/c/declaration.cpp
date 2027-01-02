@@ -1013,7 +1013,10 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     c->constexpr_init = 0;
                 }
                 c->defer_rt = st || ds.constexpr_, c->ndefer = 0;
+                const uint32_t node0 = c->nnode;
                 v = initializer_parse(c, &it, st);
+                if (st && !file)
+                    initializer_questions_decide(c, node0);
                 c->constexpr_init = saved_constexpr;
                 if (c->syms[s].nref != nr0 && !st)
                     c->uv_any |= 2; /* (a self-reference: -Wuninitialized) */

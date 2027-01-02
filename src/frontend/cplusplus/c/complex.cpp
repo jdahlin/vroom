@@ -493,101 +493,6 @@ uint32_t complex_unary(Context *c, int op, uint32_t n, uint32_t loc)
                          neg(c, im), loc));
 }
 
-/* Atomically update both components with a compare-exchange retry loop.
- * The expected value is refreshed by each failed CAS, including the imaginary
- * payload; only the successful old/new snapshot becomes the expression value. */
-static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
-                                         uint32_t loc)
-{
-    AstQualifiedType t = ast_type_unqualified(
-                         type_unatomic(c, node_at(c, n)->ty)),
-                     et = complex_element_type(c, t);
-    bool inc = op == AstNodeKind::PreIncrement ||
-               op == AstNodeKind::PostIncrement,
-         post = op == AstNodeKind::PostIncrement ||
-                op == AstNodeKind::PostDecrement;
-    std::array<uint32_t, 2> vars;
-    std::array<uint32_t, 2> pointers;
-    uint32_t pre = 0;
-    uint32_t address = node_new(c, AstNodeKind::Address,
-                                type_pointer(c, node_at(c, n)->ty), loc);
-    node_at(c, address)->a = n;
-    address = lowering_once(c, address, &pre);
-    for (uint32_t i = 0; i < 2; i++) {
-        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
-        c->syms[sym].sc = AstStorageClass::Auto;
-        vars[static_cast<size_t>(i)] =
-            node_new(c, AstNodeKind::Variable, t, loc);
-        node_at(c, vars[static_cast<size_t>(i)])->a = sym;
-        node_at(c, vars[static_cast<size_t>(i)])->flags = AstNodeFlagLvalue;
-        pointers[static_cast<size_t>(i)] =
-            node_new(c, AstNodeKind::Address, type_pointer(c, t), loc);
-        node_at(c, pointers[static_cast<size_t>(i)])->a = vars[i];
-    }
-    IdList args, body;
-    id_list_init(c, &args);
-    id_list_init(c, &body);
-    if (pre) {
-        id_list_append(&body,
-                       node_new_operands(c, AstNodeKind::Declaration,
-                                         type_basic(AstTypeKind::Void), loc,
-                                         node_at(c, node_at(c, pre)->a)->a, 0));
-        id_list_append(
-            &body, statement_new(c, AstNodeKind::Expression, loc, pre, 0, 0));
-    }
-    for (auto var : vars)
-        id_list_append(&body, node_new_operands(c, AstNodeKind::Declaration,
-                                                type_basic(AstTypeKind::Void),
-                                                loc, node_at(c, var)->a, 0));
-    id_list_append(&args, address);
-    id_list_append(&args, pointers[0]);
-    id_list_append(&args,
-                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-    uint32_t load = builtin_node_new(c, BuiltinId::AtomicLoad,
-                                     type_basic(AstTypeKind::Void), loc, &args);
-    id_list_append(&body,
-                   statement_new(c, AstNodeKind::Expression, loc, load, 0, 0));
-    uint32_t re = binary_build(
-        c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
-        node_rvalue(c, complex_part(c, vars[0], 0)),
-        node_integer_new(c, 1, type_basic(AstTypeKind::Int), loc), loc);
-    uint32_t desired =
-        complex_node_new(c, t, conversion_apply(c, re, et),
-                         node_rvalue(c, complex_part(c, vars[0], 1)), loc);
-    uint32_t update = assignment_build(c, 0, vars[1], desired, loc);
-    args.clear();
-    id_list_append(&args, address);
-    id_list_append(&args, pointers[0]);
-    id_list_append(&args, pointers[1]);
-    id_list_append(&args,
-                   node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc));
-    id_list_append(&args,
-                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-    id_list_append(&args,
-                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-    uint32_t cas = builtin_node_new(c, BuiltinId::AtomicCmpxchg,
-                                    type_basic(AstTypeKind::Bool), loc, &args);
-    uint32_t retry = node_binary_new(
-        c, lex::LexTokenEqualEqual, type_basic(AstTypeKind::Int), cas,
-        node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
-    id_list_append(&body,
-                   statement_new(c, AstNodeKind::Do, loc, retry,
-                                 statement_new(c, AstNodeKind::Expression, loc,
-                                               update, 0, 0),
-                                 0));
-    id_list_append(
-        &body,
-        statement_new(c, AstNodeKind::Expression, loc,
-                      node_rvalue(c, vars[static_cast<size_t>(post ? 0 : 1)]),
-                      0, 0));
-    uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
-                                   id_list_freeze(c, &body), body.size());
-    uint32_t out = node_new(c, AstNodeKind::StatementExpression, t, loc);
-    node_at(c, out)->a = block;
-    node_at(c, out)->aux = static_cast<uint16_t>(op);
-    return out;
-}
-
 /* Increment/decrement only the real component, retaining the original
  * imaginary representation and evaluating the operand's location once. */
 uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op, uint32_t loc)
@@ -606,17 +511,8 @@ uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op, uint32_t loc)
                          inc ? "++" : "--");
     }
     if (type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) {
-        if (atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-            return atomic_wide_assignment_build(
-                c, n, 0, inc ? lex::LexTokenPlus : lex::LexTokenMinus, post,
-                loc);
-        }
-        if (type_size(c, t) <= 8)
-            return complex_atomic_increment(c, n, op, loc);
-        report_error(
-            c, loc,
-            "atomic complex increment and decrement are not supported yet");
-        return node_error_new(c, loc);
+        return atomic_complex_update_build(
+            c, n, 0, inc ? lex::LexTokenPlus : lex::LexTokenMinus, post, loc);
     }
     if (node_at(c, n)->op != AstNodeKind::Variable) {
         /* This is an internal address, also valid for a register aggregate. */

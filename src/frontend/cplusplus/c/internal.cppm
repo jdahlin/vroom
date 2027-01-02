@@ -1066,14 +1066,10 @@ void operands_invalid_report(Context *c, int op, uint32_t l, uint32_t r,
 const char *punctuator_spelling(int k);
 uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                         uint32_t loc, bool in_place = false);
-uint32_t atomic_wide_lock_free_runtime_build(Context *c, IdList *args,
+uint32_t atomic_lock_free_call_build(Context *c, IdList *args,
                                              uint32_t loc);
-bool atomic_wide_type_is_wide(Context *c, AstQualifiedType t);
-uint32_t atomic_wide_load_build(Context *c, uint32_t n);
-uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
-                                      int op, bool post, uint32_t loc);
-uint32_t atomic_wide_builtin_build(Context *c, BuiltinId id, AstQualifiedType t,
-                                   const IdList *input, uint32_t loc);
+uint32_t atomic_complex_update_build(Context *c, uint32_t lhs, uint32_t rhs,
+                                     int op, bool post, uint32_t loc);
 uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op,
                            uint32_t loc);
 uint32_t complex_unary(Context *c, int op, uint32_t n, uint32_t loc);
@@ -1164,6 +1160,10 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
 uint32_t builtin_library_call_build(Context *c, const Builtin *b,
                                     AstQualifiedType ft, AstQualifiedType rt,
                                     IdList *args, uint32_t loc);
+/* items in the lists that nodes and records refer to */
+uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count);
+/* whether x86_header_call_build() makes a call of `count` arguments of this name */
+bool x86_header_body_exists(const char *name, uint32_t count);
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc);
 uint32_t builtin_body_apply(Context *c, const frontend::BodyBinding *k,
@@ -1379,6 +1379,8 @@ void translation_unit_parse(Context *c);
 uint32_t instrument_functions(Context *c, uint32_t fn, uint32_t body);
 void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0);
 void function_body_fold(Context *c, uint32_t sym0, uint32_t node0);
+void function_questions_leave(Context *c, uint32_t node0);
+void initializer_questions_decide(Context *c, uint32_t node0);
 /* type-name.c, layout-check.c */
 const char *tyname(Context *c, AstQualifiedType t);
 void layout_check(Context *c);
@@ -1644,10 +1646,6 @@ inline AstQualifiedType type_unatomic(Context *c, AstQualifiedType t)
 
 inline uint32_t conversion_apply(Context *c, uint32_t n, AstQualifiedType to)
 {
-    if ((node_at(c, n)->flags & AstNodeFlagLvalue) &&
-        (type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
-        atomic_wide_type_is_wide(c, node_at(c, n)->ty))
-        n = atomic_wide_load_build(c, n);
     to = ast_type_unqualified(to);
     if (ast_type_index(canon(c, node_at(c, n)->ty)) ==
             ast_type_index(canon(c, to)) &&

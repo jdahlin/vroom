@@ -147,7 +147,7 @@ static void x64_asm_label_append(CodegenContext *e, common::Buffer *b,
                                  uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
-    common::vtext_unsigned_append(b, e->walk_state->function_symbol);
+    common::vtext_unsigned_append(b, e->function_state->function_symbol);
     common::vtext_char_append(b, '_');
     common::vtext_unsigned_append(b, l);
 }
@@ -218,7 +218,7 @@ void x64_callee_save_use(CodegenContext *e, int r)
     if (context->preserves_none && (X64_PRESERVE_NONE_WRITTEN >> r & 1))
         return;
     context->csmask |= UINT64_C(1) << r;
-    if (r == R12 && e->walk_state->frame_alignment > 16)
+    if (r == R12 && e->function_state->frame_alignment > 16)
         codegen_fatal_report(e, e->current_location,
                              "x86-64: asm using r12 in a function with locals "
                              "aligned above 16 is not supported");
@@ -234,7 +234,7 @@ void x64_callee_save_use(CodegenContext *e, int r)
             context->push_room)
             context->pushed_registers |= bit;
         else if (!context->callee_save_slots[r])
-            context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
+            context->callee_save_slots[r] = frame_slot_make(e, 8, 8);
     }
 }
 

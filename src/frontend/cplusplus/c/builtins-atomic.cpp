@@ -450,14 +450,6 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                              : 1);
          i < want; i++)
         args[i] = conversion_apply(c, args[i], type_basic(AstTypeKind::Int));
-    if (((id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicMinFetch) ||
-         id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas) &&
-        (atomic_wide_type_is_wide(c, t) ||
-         (id >= BuiltinId::AtomicFetchAdd && type_is_float(c, t)) ||
-         /* a record's value operands and results are objects: the generic
-            forms with temporaries, as for a wide type */
-         (id <= BuiltinId::AtomicCmpxchgN && type_is_record(c, t))))
-        return atomic_wide_builtin_build(c, id, t, &args, loc);
     return builtin_node_new(c, id, rt, loc, &args);
 }
 
@@ -545,7 +537,7 @@ uint32_t builtin_atomic_lock_free_apply(Context *c, const Builtin *b,
     id_list_append(&args, pointer);
     if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpWinArm64 ||
         target_is_x86_64(c) || pp::target_is_wasm(c->o->target))
-        return atomic_wide_lock_free_runtime_build(c, &args, loc);
+        return atomic_lock_free_call_build(c, &args, loc);
     return builtin_node_new(c, BuiltinId::AtomicLockFree,
                             type_basic(AstTypeKind::Bool), loc, &args);
 }

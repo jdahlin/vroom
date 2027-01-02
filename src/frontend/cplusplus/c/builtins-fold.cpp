@@ -132,6 +132,8 @@ bool builtin_is_pure(BuiltinId id)
     switch (id) {
     case BuiltinId::ClassifyType:
     case BuiltinId::ConstantP:
+    case BuiltinId::ConstantAsked:
+    case BuiltinId::ObjectSizeAsked:
     case BuiltinId::EhReturnDataRegno:
     case BuiltinId::Expect:
     case BuiltinId::ExpectProb:

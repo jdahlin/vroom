@@ -8,8 +8,10 @@ void bad(void) __attribute__((error("code path is reachable")));
 
 static inline __attribute__((always_inline)) void *null_lockable(void *x)
 {
+#ifdef __OPTIMIZE__ /* (left at -O0, as by clang) */
     if (x != 0)
         bad();
+#endif
     return 0;
 }
 

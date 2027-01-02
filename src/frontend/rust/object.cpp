@@ -83,51 +83,13 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
                                   features.size());
 }
 
-static cc::AstQualifiedType instruction_type(cc::Unit &unit,
-                                             InstructionType type)
+static codegen::X86Shape shape_of(InstructionType type)
 {
-    cc::AstTypeKind basic = cc::AstTypeKind::Int;
-    switch (type.lane) {
-    case codegen::gen::Scalar::I8:
-        basic = cc::AstTypeKind::SignedChar;
-        break;
-    case codegen::gen::Scalar::Bool:
-    case codegen::gen::Scalar::U8:
-        basic = cc::AstTypeKind::UnsignedChar;
-        break;
-    case codegen::gen::Scalar::I16:
-        basic = cc::AstTypeKind::Short;
-        break;
-    case codegen::gen::Scalar::U16:
-        basic = cc::AstTypeKind::UnsignedShort;
-        break;
-    case codegen::gen::Scalar::U32:
-        basic = cc::AstTypeKind::UnsignedInt;
-        break;
-    case codegen::gen::Scalar::I64:
-        basic = cc::AstTypeKind::LongLong;
-        break;
-    case codegen::gen::Scalar::U64:
-        basic = cc::AstTypeKind::UnsignedLongLong;
-        break;
-    case codegen::gen::Scalar::F32:
-        basic = cc::AstTypeKind::Float;
-        break;
-    case codegen::gen::Scalar::F64:
-        basic = cc::AstTypeKind::Double;
-        break;
-    default:
-        break;
-    }
     if (type.is_void)
-        basic = cc::AstTypeKind::Void;
-    cc::AstQualifiedType made = cc::ast_builder_type_basic(basic);
-    if (type.lane == codegen::gen::Scalar::Ptr)
-        made = cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
-    if (type.lanes)
-        made = cc::ast_builder_type_vector(&unit, made, type.lanes);
-    return made;
+        return {};
+    return {.bytes = codegen::gen::scalar_size(type.lane) *
+                     std::max<uint32_t>(type.lanes, 1),
+            .is_vector = type.lanes != 0};
 }
 
 X86Stencil ObjectUnit::stencil(std::string_view name, InstructionType result,
@@ -139,20 +101,21 @@ X86Stencil ObjectUnit::stencil(std::string_view name, InstructionType result,
          {std::string_view("__builtin_ia32_"), name})
         for (const char c : part)
             spelling.push_back(c);
-    OwnedArray<cc::AstBuilderOperand> given;
+    OwnedArray<codegen::X86BuiltinCall::Argument> given;
     for (const InstructionOperand &operand : operands)
-        given.push_back({.type = instruction_type(unit, operand.type),
-                         .constant = operand.is_constant,
+        given.push_back({.shape = shape_of(operand.type),
+                         .is_constant = operand.is_constant,
                          .value = operand.value});
-    X86Stencil made;
-    made.record = cc::ast_builder_x86_operands_call(
-        &unit, spelling.data(), spelling.size(), instruction_type(unit, result),
-        given.data(), given.size());
-    if (!made.record ||
-        !codegen::x64_stencil_operands(&unit, made.record, &made.in_block))
+    const codegen::X86BuiltinCall call =
+        cc::ast_builder_x86_call(&unit, spelling.data(), spelling.size(),
+                                 shape_of(result), given.data(), given.size());
+    if (!call.is_known())
         return {};
-    made.op = codegen::x64_operator_of(&unit, made.record, function);
-    return made;
+    const X86Features features = cc::ast_builder_x86_features(&unit, function);
+    return {.is_known = true,
+            .code = codegen::x64_stencil_code(call, features),
+            .in_block = codegen::x64_arguments_in_block(call),
+            .op = codegen::x64_operator_of(call, features)};
 }
 
 VectorRegisters ObjectUnit::vector_registers(Symbol function)
@@ -212,11 +175,10 @@ uint32_t ObjectUnit::assembly(std::string_view text, uint32_t results,
         labels.push_back(0);
     const cc::AstBuilderAsmText memory{.text = clobber.data(),
                                        .length = clobber.size()};
-    const uint32_t node = cc::ast_builder_asm(
+    return cc::ast_builder_asm(
         &unit, {.text = text.data(), .length = text.size()}, is_volatile, false,
         label_count != 0, operands.data(), results, operands.size(), &memory, 1,
         labels.data(), labels.size());
-    return cc::ast_builder_ast(&unit)->nodes[node].a;
 }
 
 void ObjectUnit::file_assembly(std::string_view text)

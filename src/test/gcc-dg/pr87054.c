@@ -1,4 +1,3 @@
-/*% xfail when=arch:x86_64 stage=compile bug=#2056 */
 // { dg-do run }
 // { dg-options "-O2" }
 

@@ -1,4 +1,3 @@
-/*% xfail when=arch:x86_64 stage=link bug=#2055 */
 /* { dg-do run } */
 /* { dg-options "-O2" } */
 

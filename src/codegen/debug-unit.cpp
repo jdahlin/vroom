@@ -1867,7 +1867,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
         uint32_t p = y.parameter(c, i);
         const CodegenDebugLocal *l = nullptr;
 
-        /* (the parameters are the first the walker noted) */
+        /* (the parameters are the first noted) */
         for (uint32_t k = 0; frame && !l && k < frame->count; k++)
             if (frame->locals[k].symbol == p)
                 l = &frame->locals[k];

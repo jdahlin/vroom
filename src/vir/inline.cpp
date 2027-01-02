@@ -19,7 +19,8 @@
 #include "vir/block-frequency.h"
 #include "vir/edit.h"
 #include "vir/inline.h"
-#include "pass/integer-fold.h"
+#include "vir/pass.h"
+#include "vir/integer-fold.h"
 #include "pass/kept-addresses.h"
 
 #include <algorithm>
@@ -72,11 +73,10 @@ Shape shape_of(const vir::Function *g, bool always)
         switch (in.op) {
         case vir::Op::Labeladdr:
         case vir::Op::Ibr:
-        case vir::Op::Asmgoto:
         case vir::Op::VaStart:
         case vir::Op::VaArg:
-        case vir::Op::Alloca:
-        case vir::Op::Stacksave:
+        case vir::Op::
+            Alloca: /* (a stacksave alone is a read of the stack pointer) */
         case vir::Op::Stackrestore:
         case vir::Op::Setjmp:
         case vir::Op::Longjmp:
@@ -110,9 +110,10 @@ Shape shape_of(const vir::Function *g, bool always)
                 return s;
         }
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
-            in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
-            in.op == vir::Op::Br || in.op == vir::Op::Switch ||
-            in.op == vir::Op::Landingpad || in.op == vir::Op::Data)
+            in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto ||
+            in.op == vir::Op::Ret || in.op == vir::Op::Br ||
+            in.op == vir::Op::Switch || in.op == vir::Op::Landingpad ||
+            in.op == vir::Op::Data)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -194,7 +195,7 @@ class CallResults
     uint32_t *links = nullptr;
 };
 
-/* a value of one type can be had as the other's by a conversion of no bits: the walker passes C's pointers as integers */
+/* a value of one type can be had as the other's by a conversion of no bits: a front end may pass pointers as integers */
 bool is_same_word(vir::Type x, vir::Type y)
 {
     return x == y || (x == vir::Type::I64 && y == vir::Type::Ptr) ||
@@ -202,7 +203,7 @@ bool is_same_word(vir::Type x, vir::Type y)
 }
 
 /* the call's signature passes what the callee's expects: the same, but for a value in one integer register, whose
-   alignment says nothing (C's walker and C++'s lowering write different ones) and which as an argument may be a larger
+   alignment says nothing (front ends write different ones) and which as an argument may be a larger
    one, as C's calls through a declaration without parameters have it (an `int` for a `char`, which the callee
    narrows) */
 bool signature_fits(const uint32_t *call, const uint32_t *callee,
@@ -642,10 +643,13 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         uint32_t open = ids[b];
         for (uint32_t q = k.first; q < k.first + k.insn_count; q++) {
             const vir::Insn &from = g->insns[q];
-            while (locations && run < g->location_count &&
-                   g->locations[run].first <= q)
-                location =
-                    locations->location(g->locations[run++].source_location);
+            while (run < g->location_count && g->locations[run].first <= q) {
+                const uint32_t own = g->locations[run++].source_location;
+                if (locations)
+                    location = locations->location(own);
+                else if (own)
+                    location = own;
+            }
             if (from.op == vir::Op::Param || from.op == vir::Op::Nop)
                 continue;
             if (from.op == vir::Op::Ret) {
@@ -711,7 +715,8 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 else
                     in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
-            case vir::Op::Asm: {
+            case vir::Op::Asm:
+            case vir::Op::Asmgoto: {
                 /* [outputs, inputs, output descriptors, (descriptor, value)
                    per input, two words of clobbered registers]: the values
                    are the callee's */
@@ -721,6 +726,13 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                     uint32_t &value = f->extra[in.b + 3 + no + 2 * p];
                     value = s.values[value];
                 }
+                if (in.op == vir::Op::Asm)
+                    break;
+                /* [labels, the block behind it, a block per label] */
+                const uint32_t targets = 1 + g->extra[from.c];
+                in.c = extra(&g->extra[from.c], 1 + targets);
+                for (uint32_t t = 1; !vir::is_failed() && t <= targets; t++)
+                    f->extra[in.c + t] = ids[f->extra[in.c + t]];
                 break;
             }
             case vir::Op::Call:
@@ -1578,7 +1590,7 @@ class SiteConstants
     }
 
   private:
-    /* What v, an argument, was stored as: C's walker parks each argument in a slot until the call, and the
+    /* What v, an argument, was stored as: a front end may park each argument in a slot until the call, and the
        caller is not optimized yet.  Read for an estimate alone, so nothing is asked of what is between */
     static uint32_t parked_value(const vir::Function *f, uint32_t v)
     {
@@ -1617,6 +1629,8 @@ class SiteConstants
                 if (constant(in.a, &a) &&
                     constant(static_cast<int32_t>(a) ? in.b : in.c, &values[i]))
                     known[i] = 1;
+            } else if (in.op == vir::Op::Isconst) {
+                values[i] = known[i] = constant(in.a, &a);
             } else if ((operands || in.op == vir::Op::Icmp ||
                         in.op == vir::Op::Ext || in.op == vir::Op::Trunc) &&
                        constant(in.a, &a) &&
@@ -1806,6 +1820,20 @@ bool never_returns(const vir::Function *g)
     return g->block_count != 0;
 }
 
+/* some block jumps to itself or to one before it */
+static bool has_loop(vir::Function *f)
+{
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::OperandIterator it = vir::operand_iterator(
+            f, &f->insns[vir::block_terminator(f, b)], true);
+        for (const uint32_t *to = nullptr;
+             (to = vir::operand_iterator_next(&it));)
+            if (*to <= b)
+                return true;
+    }
+    return false;
+}
+
 /* f's calls of itself are a tenth of its expected time or more: what its loops do is not faster in a copy, which is
    only larger (a quicksort was 4% slower) */
 static bool own_calls_matter(vir::Function *f, uint32_t symbol)
@@ -1853,10 +1881,12 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
         if (!n)
             break;
         made += n;
-        /* (block_frequencies reads the blocks in their order) */
+        /* (block_frequencies reads the blocks in their order, and a loop as a range of them: what follows one
+           counted as in it, 32 times as often, when its way out was in front of its body. */
         if (!has_site(f, host))
             break;
-        if (!vir::canon(f))
+        if (!vir::canon(f) ||
+            (has_loop(f) && !vir::blocks_reverse_postorder(f)))
             vir::context_get()->fail = true;
     }
     if (made && !vir::is_failed() && !vir::canon(f))

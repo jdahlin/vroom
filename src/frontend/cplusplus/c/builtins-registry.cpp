@@ -1314,6 +1314,18 @@ uint64_t builtin_names_fingerprint()
             all = common::hash_fnv1a(row.name, strlen(row.name) + 1, all);
     return all;
 }
+int64_t builtin_of_function(const char *name, size_t length)
+{
+    constexpr size_t prefix = 10;
+    for (size_t i = 0; builtin_table[i].name; i++) {
+        const char *row = builtin_table[i].name;
+        if (!strncmp(row, "__builtin_", prefix) &&
+            strlen(row) == prefix + length &&
+            !memcmp(row + prefix, name, length))
+            return static_cast<int64_t>(i);
+    }
+    return -1;
+}
 LibraryKind builtin_library_kind(int64_t i)
 {
     return static_cast<LibraryKind>(

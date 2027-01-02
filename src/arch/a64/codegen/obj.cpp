@@ -974,25 +974,33 @@ int a64_function_commit(CodegenCommitContext *context,
         uint32_t npend = 0;
 
         context->serial++;
-        for (const char *q = raw, *qe = raw + h->raw_count;
-             (q = static_cast<const char *>(
-                  memmem(q, static_cast<size_t>(qe - q), ".LBB", 4)));) {
-            uint32_t fid = 0, l = 0;
-            const char *d = q += 4;
-
-            for (int v = 0; q < qe && (v = common::hex_digit_value(*q)) >= 0;
-                 q++)
-                fid = fid * 16 + static_cast<uint32_t>(v);
-            if (q == d || q >= qe || *q != '_' || fid != h->function_id)
+        /* (each statement by itself: what follows a label at the end of one may be more hexadecimal digits) */
+        for (uint32_t k = 0; k < h->record_count; k++) {
+            const A64Record *i = &in[k];
+            if (i->opcode != A64OpRaw)
                 continue;
-            d = ++q;
-            for (int v = 0; q < qe && (v = common::hex_digit_value(*q)) >= 0;
-                 q++)
-                l = l * 16 + static_cast<uint32_t>(v);
-            if (q > d && l < h->label_count) {
-                CodegenCommitLabel *label = a64_commit_label_state(context, l);
+            const char *statement = raw + i->offset;
+            for (const char *q = statement, *qe = statement + i->reference;
+                 (q = static_cast<const char *>(
+                      memmem(q, static_cast<size_t>(qe - q), ".LBB", 4)));) {
+                uint32_t fid = 0, l = 0;
+                const char *d = q += 4;
 
-                label->flags |= A64CommitLabelNamed;
+                for (int v = 0;
+                     q < qe && (v = common::hex_digit_value(*q)) >= 0; q++)
+                    fid = fid * 16 + static_cast<uint32_t>(v);
+                if (q == d || q >= qe || *q != '_' || fid != h->function_id)
+                    continue;
+                d = ++q;
+                for (int v = 0;
+                     q < qe && (v = common::hex_digit_value(*q)) >= 0; q++)
+                    l = l * 16 + static_cast<uint32_t>(v);
+                if (q > d && l < h->label_count) {
+                    CodegenCommitLabel *label =
+                        a64_commit_label_state(context, l);
+
+                    label->flags |= A64CommitLabelNamed;
+                }
             }
         }
         for (uint32_t k = 0; k < h->record_count; k++) {

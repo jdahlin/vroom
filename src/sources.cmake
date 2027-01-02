@@ -42,7 +42,7 @@ set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
 set(cc_interface_SRC frontend/cplusplus/c/cc.cppm frontend/cplusplus/c/internal.cppm)
-set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
+set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/function-state.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
 set(rust_interface_SRC frontend/rust/rust.cppm frontend/rust/internal.cppm frontend/rust/check.cppm
@@ -62,7 +62,7 @@ set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus
 set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/binary.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/branch-prediction.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+  vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/branch-prediction.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/proven-value.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
 set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
   vir/register-allocation/state.cpp vir/register-allocation/webs.cpp vir/register-allocation/liveness.cpp vir/register-allocation/registers.cpp
   vir/register-allocation/edge-moves.cpp vir/register-allocation/block-entry.cpp vir/register-allocation/loop-entry.cpp
@@ -78,10 +78,10 @@ vcc_glob(pp_files frontend/pp/*.cpp)
 list(REMOVE_ITEM pp_files frontend/pp/dircache.cpp)
 set(pp_SRC ${pp_files})
 vcc_glob(diag_SRC diag/*.cpp)
-set(codegen_globs codegen/*.cpp codegen/opt/*.cpp codegen/rec/*.cpp codegen/flow/*.cpp
+set(codegen_globs codegen/*.cpp codegen/rec/*.cpp
   arch/a64/codegen/*.cpp arch/a64/vir/*.cpp
   arch/wasm/codegen/*.cpp arch/wasm/vir/*.cpp)
-list(APPEND codegen_globs codegen/walk/*.cpp arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
+list(APPEND codegen_globs arch/x64/codegen/*.cpp arch/x64/vir/*.cpp codegen/vir/*.cpp)
 # (the Makefile's $(wildcard) sorts within each pattern, in pattern order)
 set(codegen_SRC "")
 foreach(g IN LISTS codegen_globs)
@@ -89,9 +89,16 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
+# (they ask the code generator for the run-time library's names; virtest has gen/ without them)
+list(REMOVE_ITEM gen_SRC codegen/gen/atomic-code.cpp codegen/gen/big-integers.cpp codegen/gen/vector-code.cpp
+  codegen/gen/wide-values.cpp)
+# C's lowering, above the code generator
+vcc_glob(c_lower_SRC frontend/cplusplus/c/lower/*.cpp)
 # what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
-set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
-  arch/x64/codegen/lane-shuffles.cpp)
+set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/builtin-code.cpp
+  arch/x64/codegen/lane-operations.cpp
+  arch/x64/codegen/lane-shuffles.cpp codegen/gen/atomic-code.cpp codegen/gen/big-integers.cpp codegen/gen/vector-code.cpp
+  codegen/gen/wide-values.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema/*/*.cpp frontend/cplusplus/sema/*/*/*.cpp

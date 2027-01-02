@@ -650,7 +650,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
         const vir::Insn *t = nullptr;
 
         /* a store to this frame's own slot (the results kept in the
-           walker's record): nothing reads it once the function returns */
+           debug record): nothing reads it once the function returns */
         while (j < k->first + k->insn_count &&
                f->insns[j].op == vir::Op::Store &&
                !(f->insns[j].flags & vir::VirInsnFlagVol) &&

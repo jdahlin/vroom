@@ -34,7 +34,7 @@ static VNORETURN void a64_label_back_edge_fail(CodegenContext *e, uint32_t l)
 /* a reachable edge to l (call before counting it in lrefc) */
 void a64_label_edge_add(CodegenContext *e, uint32_t l)
 {
-    if (e->label_states[l] == CodegenLabelStateDropped && !e->dry_run_depth)
+    if (e->label_states[l] == CodegenLabelStateDropped)
         a64_label_back_edge_fail(e, l);
 }
 
@@ -42,8 +42,7 @@ void a64_label_edge_add(CodegenContext *e, uint32_t l)
 void a64_label_define_forced(CodegenContext *e, uint32_t l)
 {
     e->is_reachable = true;
-    if (!e->dry_run_depth)
-        e->label_states[l] = CodegenLabelStatePlaced;
+    e->label_states[l] = CodegenLabelStatePlaced;
     a64_record_emit(e, A64OpLabel)->label = l;
 }
 

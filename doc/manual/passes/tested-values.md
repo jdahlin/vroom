@@ -1,6 +1,6 @@
 # `tested-values`
 
-`tested-values` uses what a comparison has just shown. Behind `n == 5`, every use of `n` is the constant 5.
+`tested-values` uses what a comparison has just shown. Behind `n == 5`, every use of `n` is the constant 5. Behind `n != 5`, a `switch (n)` has no `case 5`.
 
 ## Example
 

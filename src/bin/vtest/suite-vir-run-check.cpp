@@ -515,6 +515,9 @@ char *judge(void *ctx, const Instance &instance)
         if (!strcmp(function, "vir_check_original_main") || !global ||
             !signature_of(unit, function, &sig) || has_call(unit))
             continue;
+        /* (which block a C label's symbol is, the dump does not say: the interpreter takes any) */
+        if (strstr(unit, "@.Ltmp.lbl."))
+            continue;
         /* (Apple arm64 packs stack arguments by their size, and the caller declares every integer a long) */
         if (!strcmp(c->host.os, "darwin") && std::ssize(sig.args) > 8)
             continue;

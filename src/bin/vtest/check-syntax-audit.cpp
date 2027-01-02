@@ -300,8 +300,10 @@ int run_audit(Context &c)
                                "%s/clang++", beside ? beside : ""),
                            .directory = directory,
                            .flags = flags};
+    /* (vir: what include/vir/module.h imports, for the lowerings) */
     for (const Unit &unit : modules.units.units)
-        if (starts_with(unit.file->path, front) && !modules.build(c, unit))
+        if ((starts_with(unit.file->path, front) || unit.name == "vir") &&
+            !modules.build(c, unit))
             return verdict(true);
     settings.flags = vtest_suite::text_format("-x c++ %s", flags);
     /* the files: not the parser's infrastructure (its own .cpp files) */

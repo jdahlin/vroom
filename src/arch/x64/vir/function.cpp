@@ -464,7 +464,7 @@ void result_pointer_return(CodegenContext *e, uint32_t store, int pointer)
         return;
     }
     const CodegenLvalue at = {.kind = CodegenLvalueFrame,
-                              .offset = virbuild_walk_slot_temporary(e, 8, 8)};
+                              .offset = frame_slot_make(e, 8, 8)};
     e->x64_context->records[store].offset = static_cast<int32_t>(at.offset);
     x64_record_emit_memory(e, X64OpLd, 8, Rax, &at, false);
 }
@@ -549,7 +549,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
        try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
     /* -fstack-protector* (vir::needs_canary).  The printer stores and checks the canary
        relative to rbp, so the frame keeps its pointer. */
-    const bool guarded = e->walk_state->stack_pointer_needed;
+    const bool guarded = e->function_state->stack_pointer_needed;
     const bool naked = codegen_function_is_naked(e->compile_context, sym);
     /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
        restored (setjmp's resume): the frame is rbp's */
@@ -878,7 +878,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         *why = virbuild_failure(VirbuildFailureX64AllocationCheckFailed);
         return false;
     }
-    /* No partial function is published before x64_finish; a failed lowering retries the walker. */
+    /* No partial function is published before x64_finish; a failed lowering leaves none. */
     context->lowering_edge_labels.assign(
         size_t{context->allocation.edge_count} + 1, 0);
     x64_vir_context.edge_labels = context->lowering_edge_labels.data();
@@ -902,14 +902,11 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             ast_type(e->compile_context,
                      SymbolInfo::of(e->compile_context, sym, false).type)
                 ->n);
-    e->walk_state->statement_depth =
-        e->walk_state->temporary_slot_in_use_count =
-            e->walk_state->temporary_slot_free_count = 0;
-    e->walk_state->frame_offset = 0;
-    e->walk_state->frame_alignment = outgoing_align;
-    e->walk_state->label_count = 0;
-    e->walk_state->stack_pointer_needed = false;
-    e->walk_state->canary = 0;
+    e->function_state->frame_offset = 0;
+    e->function_state->frame_alignment = outgoing_align;
+    e->function_state->label_count = 0;
+    e->function_state->stack_pointer_needed = false;
+    e->function_state->canary = 0;
     if (spframe && outgoing_align <= 16)
         x64_pushes_reserve(e, context->allocation.callee[0]);
     if (interrupt) {
@@ -927,18 +924,16 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             x64_record_emit_memory(e, X64OpLd, 8, Rsi, &frame, false);
         }
     }
-    /* exceptions: the walker's table state, filled per invoke and landing pad (instructions.cpp) */
+    /* exceptions: the table's state, filled per invoke and landing pad (instructions.cpp) */
     {
-        WalkState *state = e->walk_state;
+        FunctionState *state = e->function_state;
 
-        state->eh_sites.clear();
-        state->eh_marks = state->eh_term = 0;
-        state->eh_vir = 1;
+        state->call_sites.clear();
+        state->eh_marks = 0;
         state->eh_lsda.clear();
-        state->eh_in_pads = 0;
-        state->eh_fn = (f->flags & vir::VirFunctionFlagEh) != 0;
+        state->has_exception_table = (f->flags & vir::VirFunctionFlagEh) != 0;
         /* (per block, no limit: a function of thousands of invokes) */
-        if (state->eh_fn) {
+        if (state->has_exception_table) {
             state->eh_pad.assign(size_t{f->block_count} + 1, 0);
             state->eh_action.assign(size_t{f->block_count} + 1, 0);
         }
@@ -952,10 +947,10 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             x64_record_emit_memory(e, X64OpSt, 8, x64w_argreg(p), &home, false);
         }
     if (guarded) {
-        /* the canary's slot first, above every local (as the walker's, statement.cpp) */
-        e->walk_state->canary =
-            static_cast<int32_t>(virbuild_walk_slot_temporary(e, 8, 8));
-        e->walk_state->stack_pointer_needed = true;
+        /* the canary's slot first, above every local */
+        e->function_state->canary =
+            static_cast<int32_t>(frame_slot_make(e, 8, 8));
+        e->function_state->stack_pointer_needed = true;
     }
     /* (where the address of a result in memory is kept, unless its register keeps it: known
        once the function is lowered) */
@@ -980,18 +975,17 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
             x64_vir_memory_block_is_small(f, &insn) &&
             x64_vir_constant_bits(&f->insns[insn.c]) >= 32)
             x64_vir_context.uses_ymm = true;
-    codegen::virbuild_slots_place(e, f, x64_vir_context.slot,
-                                  virbuild_walk_slot_temporary);
+    codegen::virbuild_slots_place(e, f, x64_vir_context.slot, frame_slot_make);
     virbuild_debug_locals_place(e, x64_vir_context.slot);
     /* spill slots, the largest first (no padding between them) */
     for (uint32_t want = 64; want >= 4; want >>= 1)
         for (uint32_t k = 0; k < context->allocation.spill_count; k++)
             if (context->allocation.slot_sizes[k] == want)
-                x64_vir_context.spill[k] = virbuild_walk_slot_temporary(
-                    e, want, std::min<uint32_t>(want, 16));
+                x64_vir_context.spill[k] =
+                    frame_slot_make(e, want, std::min<uint32_t>(want, 16));
     for (auto &entry : common::vspan(x64_vir_context.label, f->block_count))
-        entry = virbuild_walk_label_new(e);
-    x64_vir_context.ret = virbuild_walk_label_new(e);
+        entry = function_label_new(e);
+    x64_vir_context.ret = function_label_new(e);
     e->x64_context->return_label = x64_vir_context.ret;
     e->x64_context->returns_in_body = false;
     context->lowering_layout.resize_for_overwrite(6 * f->block_count);

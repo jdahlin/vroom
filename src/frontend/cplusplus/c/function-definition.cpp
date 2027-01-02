@@ -174,6 +174,8 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         function_body_fold(c, object_sym0, object_node0);
     if (clean && (c->syms[s].flags & AstSymbolFlagObjectSizeQuery))
         function_object_size_locals(c, object_sym0, object_node0);
+    if (clean)
+        function_questions_leave(c, object_node0);
     /* for the emitter: the parameter syms, on the body block */
     node_at(c, body)->a = d->psyms;
     node_at(c, body)->aux = static_cast<uint16_t>(d->npsyms);

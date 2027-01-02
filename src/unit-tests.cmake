@@ -142,16 +142,10 @@ function(codegen_unit_mutant name unit implementation std from to)
   set(unit_targets ${unit_targets} unit-${name} PARENT_SCOPE)
 endfunction()
 
-codegen_unit(switch-plan 23)
 codegen_unit(rec-copies 23)
-codegen_unit(rec-dead 23)
 codegen_unit(rec-effects 23)
-codegen_unit(rec-mulconst 23)
 codegen_unit(rec-slots 23)
 codegen_unit(rec-slot-values 23)
-codegen_unit(flow 23)
-codegen_unit(flow-values 23)
-codegen_unit(unused-init 23)
 codegen_unit(emit-names-asm 23 -D_GNU_SOURCE -ffunction-sections -fdata-sections)
 codegen_unit(x86native 23)
 codegen_unit(perf-lifecycle 23 -pthread)
@@ -163,7 +157,6 @@ if(NOT MSVC)
   add_dependencies(unit-emit-names-builtins builtin-registrations)
 endif()
 
-codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23 "case[ \t\r\n]+3[ \t\r\n]*:[ \t\r\n]*return[ \t\r\n]+1[ \t\r\n]*;" "case 3: return 2;")
 
 # The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
 # tests and returns the number of failed CHECKs; linked with common/fail.cpp, port/failure.cpp, archive-reader.cpp, constant-arithmetic.cpp, digest-md5.cpp, inflate.cpp, itanium-demangle.cpp, regular-expression.cpp and

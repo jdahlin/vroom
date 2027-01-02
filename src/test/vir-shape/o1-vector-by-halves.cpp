@@ -1,7 +1,6 @@
-// promote-again (vir/pass/slot-promotion.cpp): a class of four floats computed as a vector on two
+// promote (vir/pass/slot-promotion.cpp): a class of four floats computed as a vector on two
 // paths and returned as two f64 is a value: each half is taken out of the vector.
-// PASSES: -promote-simplified
-// ROW: promote-again
+// ROW: none
 // LEVEL: -O1
 // TARGETS: x64
 // FLAGS: -fno-inline

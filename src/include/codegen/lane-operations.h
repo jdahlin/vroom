@@ -13,7 +13,9 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
+#include "codegen/builtin-call.h"
 #include "codegen/gen.h"
 #include "codegen/x86-stencil.h"
 #include "frontend/wasm-builtins.h"
@@ -28,18 +30,6 @@ struct LaneOperand {
     Value every; /* id 0: none, the object at address */
     Value
         register_value; /* id 0: none; a shift's count, as the instruction reads it */
-};
-
-/* where the constant vectors of an operation go: the unit's read-only data */
-class LaneTables
-{
-  protected:
-    ~LaneTables() = default;
-
-  public:
-    /* the reference of a private constant holding these words, 64-byte
-       aligned; equal ones share it */
-    virtual uint32_t constant_words(const uint32_t *words, uint32_t count) = 0;
 };
 
 class LaneOperations
@@ -107,12 +97,11 @@ class X64LaneOperations final : public LaneOperations
        widest its integer instructions work on; 0: no vectors; byte_shuffle:
        pshufb is there; divides_later: the passes run, which make a product
        of a division once its divisor is a constant (lane-division) */
-    X64LaneOperations(FunctionBuilder &builder, LaneTables &tables,
-                      uint32_t bytes, uint32_t integer_bytes, bool byte_shuffle,
+    X64LaneOperations(FunctionBuilder &builder, uint32_t bytes,
+                      uint32_t integer_bytes, bool byte_shuffle,
                       bool divides_later)
-        : b(builder), tables(tables), float_bytes(bytes),
-          integer_bytes(integer_bytes), byte_shuffle(byte_shuffle),
-          divides_later(divides_later)
+        : b(builder), float_bytes(bytes), integer_bytes(integer_bytes),
+          byte_shuffle(byte_shuffle), divides_later(divides_later)
     {
     }
 
@@ -275,7 +264,6 @@ class X64LaneOperations final : public LaneOperations
     Value pattern_lanes(uint64_t pattern, uint32_t bytes);
 
     FunctionBuilder &b;
-    LaneTables &tables;
     uint32_t float_bytes, integer_bytes;
     bool byte_shuffle, divides_later;
 };
@@ -323,9 +311,11 @@ class WasmLaneOperations final : public LaneOperations
                       uint32_t lane = 0);
     /* the null __externref_t */
     Value null_reference();
-    /* a call of one of clang's __builtin_wasm_ functions on its arguments, a
-       vector's as an i64x2 value; `bytes` are a shuffle's constants.  A
-       vector it returns is an i64x2 value too */
+    /* a call of one of clang's __builtin_wasm_ functions: its value, or the address of the vector it returns; none:
+       an argument that has to be a constant is none, or is out of range */
+    std::optional<Value> call(const frontend::WasmBuiltin &row, BuiltinCall &e);
+    /* ... on its arguments, a vector's as an i64x2 value; `bytes` are a shuffle's constants.  A vector it returns is
+       an i64x2 value too */
     Value builtin(const frontend::WasmBuiltin &row, const Value *arguments,
                   uint32_t count, const std::array<uint8_t, 16> &bytes);
 

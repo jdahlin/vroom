@@ -105,6 +105,19 @@ uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
     return f->extra[f->blocks[b].predecessor_first + i];
 }
 
+/* v, or what it extends from the width of the loop's narrow counter: the counter
+   holds what fits in that width, so both are the same number */
+uint32_t narrow_counter(const vir::Function *f, const BranchLoop &loop,
+                        uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+    if (loop.narrow && in.op == vir::Op::Ext && in.type == vir::Type::I32 &&
+        8u << vir::insn_width_log2(in.flags) == loop.narrow &&
+        ((in.flags & vir::VirInsnFlagMs) != 0) == loop.narrow_signed)
+        return in.a;
+    return v;
+}
+
 /* the counter's value in round n */
 int64_t counter_at(const BranchLoop &loop, vir::Type ty, uint32_t n)
 {
@@ -358,22 +371,14 @@ bool loop_trips(const vir::Function *f, BranchLoop *loop)
                 latched = true;
                 const vir::Insn &add = *addp;
                 counts = counts && f->insns[lt].op == vir::Op::Br &&
-                         add.op == vir::Op::Add && add.a == p &&
+                         add.op == vir::Op::Add &&
+                         narrow_counter(f, *loop, add.a) == p &&
                          vir::alias::integer_constant(f, add.b, &s) &&
                          (!step_value || s == step);
                 step = s;
                 step_value = next;
             }
-            /* (a test of the counter extended from its own width reads the same value) */
-            uint32_t tested_value = compare.a;
-            const vir::Insn &tested = f->insns[tested_value];
-
-            if (loop->narrow && tested.op == vir::Op::Ext &&
-                tested.type == vir::Type::I32 &&
-                8u << vir::insn_width_log2(tested.flags) == loop->narrow &&
-                ((tested.flags & vir::VirInsnFlagMs) != 0) ==
-                    loop->narrow_signed)
-                tested_value = tested.a;
+            const uint32_t tested_value = narrow_counter(f, *loop, compare.a);
             bool next_tested = tested_value == step_value;
             if (!counts || (tested_value != p && !next_tested))
                 continue;

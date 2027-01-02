@@ -44,7 +44,7 @@ fp (floating point the emitter rejects), emit, link, opt (an
 undefined link_error/link_failure: the test checks that the optimizer removed
 a call, and vcc has no such pass), run.
 
--O1, -O3, ...: vcc's level (default -O2, VIR; -O1 is the direct emitter, doc/OPTIMIZATION.md); a
+-O1, -O3, ...: vcc's level (default -O2, VIR; doc/OPTIMIZATION.md); a
 test's own -O flags still win, and clang's reference stays at -O2.  --vflags 'FLAGS': more
 flags for vcc alone (-fvir-check, -fvir-passes=..., -fno-rotate-loops).
 --fe stops after the front end (no code, no qemu): fe pass rate only.

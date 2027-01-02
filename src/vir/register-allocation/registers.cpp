@@ -247,6 +247,17 @@ static uint64_t alloc_registers_fixed_ahead(vir::Allocator *a, uint32_t v,
     if (start == v)
         end = std::min(ax.endp[v], end);
     uint32_t held = v;
+    /* (a constant that the instruction at start makes its result in place of: what lives on is the result) */
+    if (start != v && vir::alloc_value_is_constant(f, v) &&
+        alloc_tied_operand(f, f->insns[start]) == v &&
+        vir::alloc_value_class(f, start) == c) {
+        const vir::RegisterConstraint x = vir::alloc_fixed_registers(a, start);
+        if ((x.flags & vir::VirConstraintFlagTied) &&
+            x.result == vir::VirRegisterNone) {
+            held = start;
+            end = std::min(ax.endp[start], end);
+        }
+    }
     for (uint32_t j = start + 1; j < most && j < f->insn_count; j++) {
         const vir::Insn *in = &f->insns[j];
 

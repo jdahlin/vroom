@@ -1,4 +1,4 @@
-/* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
+/* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering uses */
 module;
 
 #include <atomic>

@@ -1,4 +1,4 @@
-/* vcc code generator, x86-64: the walker's operations as records (x64.cppm) */
+/* vcc code generator, x86-64: a function's records: making them, and the passes over them (x64.cppm) */
 module;
 
 #include <bit>
@@ -227,24 +227,15 @@ int x64_treg(CodegenContext *e)
 
 bool x64_target_has_feature(CodegenContext *e, unsigned feature)
 {
-    uint32_t fn = 0;
-    if (e->walk_state->inline_call) {
-        fn = e->walk_state->inline_call->function;
-    } else {
-        fn = e->walk_state->function_symbol;
-    }
-    return x86_feature_has(cc::x86_features_get(e->compile_context, fn),
-                           feature);
+    return x86_feature_has(
+        cc::x86_features_get(e->compile_context,
+                             e->function_state->function_symbol),
+        feature);
 }
 
 bool x64_target_has_no_simd(CodegenContext *e)
 {
     return !x64_target_has_feature(e, X86_FEATURE_SSE2);
-}
-
-bool x64_target_has_no_x87(CodegenContext *e)
-{
-    return !x64_target_has_feature(e, X86_FEATURE_X87);
 }
 
 void x64_nofp(CodegenContext *e)
@@ -290,8 +281,6 @@ void x64_label(CodegenContext *e, uint32_t l)
 {
     e->is_reachable = true;
     x64_record_emit(e, X64OpLabel)->label = l;
-    walk_array_elements_clear(e, UINT32_MAX);
-    /* (other edges come in: element values unknown) */ /* (the walker skips label-free statements after a jump) */
 }
 void x64_jump(CodegenContext *e, uint32_t l)
 {
@@ -326,7 +315,6 @@ void x64_begin(CodegenContext *e, uint32_t s)
     context->vector_pool_count = 0;
     context->temporaries_in_use = 0;
     context->outstanding_pushes = 0;
-    e->discarded_scalar = false;
     memset(context->callee_save_slots, 0, sizeof context->callee_save_slots);
     memset(context->vector_save_slots, 0, sizeof context->vector_save_slots);
     context->vector_save_bytes = 0;
@@ -346,7 +334,7 @@ void x64_pushes_reserve(CodegenContext *e, uint64_t saved)
 
     context->push_room = static_cast<uint32_t>(std::popcount(saved & general));
     if (context->push_room > 1)
-        walk_slot_permanent(e, uint64_t{8} * (context->push_room - 1), 8);
+        frame_slot_make(e, uint64_t{8} * (context->push_room - 1), 8);
 }
 
 struct X64CompactDebug {
@@ -386,7 +374,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
 
     for (uint8_t r : general)
         if (!(result >> r & 1))
-            context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
+            context->callee_save_slots[r] = frame_slot_make(e, 8, 8);
     if (preserve != AstPreserve::All || x64_target_has_no_simd(e))
         return;
     context->vector_save_bytes = 16;
@@ -395,7 +383,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
     for (int r = 0; r < 16; r++)
         if (!(result >> (Xmm0 + r) & 1))
             context->vector_save_slots[r] =
-                walk_slot_permanent(e, context->vector_save_bytes, 16);
+                frame_slot_make(e, context->vector_save_bytes, 16);
 }
 
 /* the save slots of the allocator's callee-saved registers, once the records are final */
@@ -445,8 +433,6 @@ void x64_finish(CodegenContext *e, uint32_t s, uint32_t result)
     e->x64_context->record_count = record_fallthrough_drop(
         e->x64_context->records, e->x64_context->record_count, &layout,
         !e->debug_rows.empty() ? x64_compact_remap : nullptr, &d);
-    if (e->unit->options->opt >= 1)
-        x64_dead(e);
     x64_two_address_convert(e);
     if (e->unit->options->opt >= 1)
         x64_zero_idioms(e);

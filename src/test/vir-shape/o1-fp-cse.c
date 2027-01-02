@@ -4,6 +4,8 @@
 // instructions with three multiplies where clang has two.
 // ROW: simplify
 // LEVEL: -O1
+// (arm64 makes one of the products and the sum one operation)
+// TARGETS: x64
 // STAGE: simplify
 // COUNT: twice: = fmul: 1
 double twice(double a, double b)

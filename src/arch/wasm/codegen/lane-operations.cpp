@@ -691,6 +691,36 @@ static vir::Type result_type(char letter, uint32_t pointer_bytes)
     }
 }
 
+std::optional<Value> WasmLaneOperations::call(const frontend::WasmBuiltin &row,
+                                              BuiltinCall &e)
+{
+    std::array<Value, 3> values = {};
+    std::array<uint8_t, 16> bytes = {};
+    uint32_t operands = 0;
+    uint32_t choices = 0;
+    for (uint32_t i = 0; i < e.count(); i++) {
+        if (frontend::wasm_builtin_takes_constant(row, i)) {
+            auto choice = e.constant(i);
+            if (!choice || (row.form == frontend::WasmBuiltinForm::Throw &&
+                            static_cast<uint64_t>(*choice) >=
+                                frontend::wasm_throw_instructions.size()))
+                return std::nullopt;
+            bytes[choices++] = static_cast<uint8_t>(*choice & 31);
+            continue;
+        }
+        Value v = e.value(i);
+        if (e.shape(i).is_vector())
+            v = b.load_vector(v, any_lanes, e.shape(i).align);
+        values[operands++] = v;
+    }
+    const Value made = builtin(row, values.data(), operands, bytes);
+    if (!e.result().is_vector())
+        return made;
+    Value to = e.destination();
+    b.store_vector(to, made, 16);
+    return to;
+}
+
 Value WasmLaneOperations::builtin(const frontend::WasmBuiltin &row,
                                   const Value *arguments, uint32_t count,
                                   const std::array<uint8_t, 16> &bytes)

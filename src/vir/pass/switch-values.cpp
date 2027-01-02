@@ -518,11 +518,12 @@ void switch_replace(vir::Editor &ed, uint32_t b, uint32_t t, const Plan &plan)
         words[i + 1] = writer.argument(
             plan, i, f->insns[f->extra[plan.runs[0].list + i]].type);
     if (plan.destination.join == vir::BLOCK_NONE) {
-        vir::Insn ret = {.op = vir::Op::Ret, .type = vir::Type::Void};
-
-        if (plan.destination.count)
-            ret.c = vir::extra_add(f, words.data(), plan.destination.count + 1);
-        ed.insert(ret, t);
+        /* (one without a value has a list too, of none) */
+        ed.insert(
+            {.op = vir::Op::Ret,
+             .type = vir::Type::Void,
+             .c = vir::extra_add(f, words.data(), plan.destination.count + 1)},
+            t);
         return;
     }
     vir::Insn br = {

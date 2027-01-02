@@ -85,8 +85,8 @@ For the modules still without a namespace, and the library's `v` names.
 | AST and types (language-neutral) | `ast_` | `ld/` | `ld_` |
 | `frontend/cplusplus/c/` (parser, sema) | `cc_` | `vroom/` | namespace `vroom` |
 | `codegen/` shared | `codegen_` | `arch/a64/` | `a64_` |
-| `codegen/walk/` | `walk_` | `arch/x64/` | `x64_` |
-| `codegen/rec/` | `record_` | `platform/OS/` | the format: `elf_`, `macho_` |
+| `codegen/rec/` | `record_` | `arch/x64/` | `x64_` |
+| | | `platform/OS/` | the format: `elf_`, `macho_` |
 
 A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 

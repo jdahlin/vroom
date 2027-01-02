@@ -47,6 +47,13 @@ out:
 static inline __attribute__((always_inline)) int isk(int x) { return __builtin_constant_p(x); }
 static inline __attribute__((always_inline)) int isk2(int x) { return __builtin_constant_p(x + 1) && x == 4; }
 
+/* (asked after inlining, as clang: 0 at -O0) */
+#ifdef __OPTIMIZE__
+#define CONSTANT(x) (x)
+#else
+#define CONSTANT(x) (!(x))
+#endif
+
 int main(void)
 {
 	volatile int v = 5;
@@ -60,6 +67,6 @@ int main(void)
 	printf("%d %d", clean(1), clean(v));
 	for (int i = 0; i < nlog; i++)
 		printf(" %d", log_[i]);
-	printf("\n%d %d %d %d\n", isk(3), isk(v), isk2(4), isk2(v));
+	printf("\n%d %d %d %d\n", CONSTANT(isk(3)), isk(v), CONSTANT(isk2(4)), isk2(v));
 	return 0;
 }

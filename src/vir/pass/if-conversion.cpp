@@ -313,6 +313,9 @@ struct Pass {
         block_body(f, b, &begin, &end);
         if (end == begin || end - 1 != cond)
             return 0;
+        /* (the results of a call are read in a row behind it) */
+        if (f->insns[cond].op == vir::Op::Proj)
+            return 0;
         /* a joined condition (condition-merge: compare, compare, and/or ...) ends b: before
            all of it, when it is b's last instructions and the arms read none of them */
         std::array<uint32_t, 16> m;

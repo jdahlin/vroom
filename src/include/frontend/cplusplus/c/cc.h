@@ -343,6 +343,11 @@ constexpr uint32_t ast_reference_string(uint32_t i)
 {
     return (1u << 28) | i;
 }
+/* ... of a library function by its builtin's number (CodegenReferenceName) */
+constexpr uint32_t ast_reference_library(uint32_t i)
+{
+    return (3u << 28) | i;
+}
 struct RawRelocation {
     uint32_t offset;
     /* the code generator's reference (kind in the top 4 bits) */
@@ -643,7 +648,7 @@ struct Optimizations {
     bool delete_null_pointer_checks;
     /* VIR: a loop over a sorted constant table is a binary search */
     bool sorted_tables;
-    /* type-based aliasing: an access of one type does not write another (codegen/walk alias classes, the tag of VIR's load and store) */
+    /* type-based aliasing: an access of one type does not write another (the tag of VIR's load and store) */
     bool strict_aliasing;
 };
 inline constexpr size_t CcOptimizationCount = sizeof(Optimizations);

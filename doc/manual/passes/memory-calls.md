@@ -52,15 +52,15 @@ b0:
 
 ## Notes
 
-The limits are 128 bytes for `memcpy`, 32 for `memmove` and `memset`, and 256 for a `memset` to zero. The checked forms that `_FORTIFY_SOURCE` calls lose a check that can't fail. With `-fno-builtin` or `-ffreestanding`, the calls stay.
+The limits are 128 bytes for `memcpy`, 32 for `memmove` and `memset`, and 256 for a `memset` to zero. The checked forms that `_FORTIFY_SOURCE` calls lose a check that can't fail, so `__strcpy_chk` becomes `strcpy` when the size isn't known. With `-fno-builtin` or `-ffreestanding`, the calls stay.
 
 ## When it runs
 
 It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
 
-It runs more than once, and each place in the pipeline has a name of its own: `memory-calls` and `memory-calls-again`. [The order of the passes](../passes.md#order) shows each of them in its place.
+It runs more than once, and each place in the pipeline has a name of its own: `memory-calls`, `memory-calls-again` and `memory-calls-answered`. [The order of the passes](../passes.md#order) shows each of them in its place.
 
-No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-memory-calls,-memory-calls-again`.
+No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-memory-calls,-memory-calls-again,-memory-calls-answered`.
 
 ## Source
 

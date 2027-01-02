@@ -80,6 +80,7 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/cplusplus/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
+| `c/lower` | `frontend/cplusplus/c/lower/` | vir, obj, lex, frontend-tables, diag, pp, c, codegen |
 | `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, diag, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
@@ -94,10 +95,10 @@ two differ.
 | `driver` | `driver/` | all above |
 | `programs` | `bin/` | all |
 
-`codegen` above `c` is how it is, not how it should stay: `codegen` reads C's AST.
-C's walker is to be rewritten onto `codegen/gen/`, as C++ and Rust are (`DECISIONS.md`,
-2026-12-08); then `codegen` drops below every front end.  This plan does not wait
-for it and does nothing it would undo.
+`codegen` above `c` is how it is, not how it should stay.  C's functions are built onto `codegen/gen/`, as those of
+C++ and Rust ([PLAN-c-lowering.md](PLAN-c-lowering.md)); what still reads C's AST is the data of variables
+(`data-objects.cpp`), `-Wpsabi` and a few questions about symbols.  When they are C's, `codegen` drops below every
+front end ([PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md), U2 to U4).
 
 ## Steps
 
@@ -161,7 +162,7 @@ The assembler, the linker and the driver do not report through it yet: #2155.  D
 beside it, and the functions of the C front end it calls.  `cc::Context`, which
 derives from it, is in `frontend/cplusplus/c/context.h`, and only the C front end includes it;
 C++ and Rust, which build the AST through `ast-builder.h`, have a `cc::Unit` too.
-The rewrite of C's walker (above) deletes most of the readers.
+Most of the readers went with C's walker.
 Left: `cc::Unit` owns the functions that C++ and Rust built
 (`codegen::gen::PrebuiltFunctions *`), so `unit.h` declares a type of the layer above
 it, which the check does not see.  Code generation should hold them.

@@ -53,140 +53,30 @@ bool BigIntegerLowering::is_builtin(const Lowering &lowering, Expression call)
     return false;
 }
 
-Value BigIntegerLowering::population(Value x, uint32_t count)
-{
-    BuiltinCode code(b, lowering.back_end.target());
-    Value total = cell(0);
-    for (WordLoop i(b, count); i.next();) {
-        Value ones = code.bits(BuiltinId::Popcountg,
-                               {.value = load(i.at(x)), .scalar = Scalar::U64},
-                               Scalar::I32);
-        store(total, apply(Binary::Add, load(total),
-                           b.convert(ones, Scalar::I32, Scalar::I64)));
-    }
-    return load(total);
-}
-
-Value BigIntegerLowering::leading_zeros(Value x, uint32_t count)
-{
-    BuiltinCode code(b, lowering.back_end.target());
-    Value zeros = cell(0);
-    for (WordLoop i(b, count); i.next();) {
-        Value held = load(i.at(x));
-        Value own =
-            code.bits(BuiltinId::Clzg, {.value = held, .scalar = Scalar::U64},
-                      Scalar::I32);
-        /* (of a word of zeros, those below it too) */
-        Value below = apply(Binary::Add, load(zeros), word(64));
-        store(zeros, b.select(b.compare(Compare::Ne, held, word(0), false),
-                              b.convert(own, Scalar::I32, Scalar::I64), below));
-    }
-    return load(zeros);
-}
-
-Value BigIntegerLowering::trailing_zeros(Value x, uint32_t count)
-{
-    BuiltinCode code(b, lowering.back_end.target());
-    Value zeros = cell(0);
-    for (WordLoop i(b, count, WordLoop::Order::Down); i.next();) {
-        Value held = load(i.at(x));
-        Value own =
-            code.bits(BuiltinId::Ctzg, {.value = held, .scalar = Scalar::U64},
-                      Scalar::I32);
-        Value above = apply(Binary::Add, load(zeros), word(64));
-        store(zeros, b.select(b.compare(Compare::Ne, held, word(0), false),
-                              b.convert(own, Scalar::I32, Scalar::I64), above));
-    }
-    return load(zeros);
-}
-
-/* the words in the opposite order, each one's bytes or bits too, then down
-   to the width */
-void BigIntegerLowering::reversed(Value out, Value x, uint32_t count,
-                                  uint32_t width, bool bits)
-{
-    BuiltinCode code(b, lowering.back_end.target());
-    BuiltinId id = BuiltinId::Bswapg;
-    if (bits)
-        id = BuiltinId::Bitreverseg;
-    Value made = words(count);
-    Value end = b.offset(made, (int64_t{count} - 1) * 8);
-    for (WordLoop i(b, count); i.next();) {
-        Value turned = code.bits(
-            id, {.value = load(i.at(x)), .scalar = Scalar::U64}, Scalar::U64);
-        Value back =
-            apply(Binary::Sub, word(0), apply(Binary::Shl, i.index(), word(3)));
-        store(b.offset(end, back), turned);
-    }
-    shift(out, {.at = made, .count = count, .is_signed = false},
-          word(uint64_t{count} * 64 - width), false);
-}
-
-/* x modulo `modulus`, no more than 2**32: from the top word on, the rest
-   times 2**64 and the next word */
-Value BigIntegerLowering::residue(Words x, uint32_t modulus)
-{
-    Value by = word(modulus);
-    Value radix =
-        word(static_cast<uint64_t>((common::UInt128{1} << 64) % modulus));
-    /* (a negative number is its words' less 2**(64 * count)) */
-    Value rest = cell(0);
-    store(rest, apply(Binary::And, sign_of(x), word(modulus - 1)));
-    for (WordLoop i(b, x.count, WordLoop::Order::Down); i.next();) {
-        Value above =
-            apply(Binary::Rem, apply(Binary::Mul, load(rest), radix), by);
-        Value own = apply(Binary::Rem, load(i.at(x.at)), by);
-        store(rest, apply(Binary::Rem, apply(Binary::Add, above, own), by));
-    }
-    return load(rest);
-}
-
-void BigIntegerLowering::rotated(Value out, Words x, uint32_t width, Words by,
-                                 bool left)
-{
-    Value turn = residue(by, width);
-    Value back = apply(Binary::Sub, word(width), turn);
-    Value one = words(x.count);
-    Value other = words(x.count);
-    shift(one, x, turn, left);
-    shift(other, x, back, !left);
-    bitwise(Binary::Or, out, one, other, x.count);
-}
-
-/* [impl.clang]: whether the exact result, in as many words as it needs, is
-   not what the object pointed to holds of it */
-Value BigIntegerLowering::overflows(BuiltinId id, Words x, Words y, Type result,
+Value BigIntegerLowering::overflows(Binary op, Words x, Words y, Type result,
                                     Value at)
 {
     bool held = lowering.is_wide(result);
     uint32_t kept = 1;
     if (held)
         kept = of(at, result).count;
-    uint32_t count = std::max(x.count, y.count);
-    if (id == BuiltinId::MulOverflow)
-        count = x.count + y.count;
-    /* (and a word for the sign) */
-    count = std::max(count, kept) + 1;
-    Value left = words(count);
-    Value right = words(count);
-    Value exact = words(count);
-    widen(left, count, x);
-    widen(right, count, y);
-    if (id == BuiltinId::MulOverflow)
-        multiply(exact, left, right, count);
-    else
-        (void)sum(exact, left, right, count, id == BuiltinId::SubOverflow);
+    const auto exact = integers.exact(op, x, y, kept);
     Words stored{.at = at,
                  .count = kept,
                  .is_signed =
                      lowering.context.is_signed(result.representation())};
     if (held) {
-        b.copy(at, 8, exact, 8, uint64_t{kept} * 8);
+        b.copy(at, 8, exact.at, 8, uint64_t{kept} * 8);
         if (lowering.padded_width(result))
             lowering.extend_object(result, at, b);
     } else {
         Scalar to = *lowering.scalar_of(result);
-        Value low = b.convert(load(exact), Scalar::U64, to);
+        Value bits = integers.load(exact.at);
+        /* (a bool's is the lowest) */
+        if (to == Scalar::Bool)
+            bits = b.binary(Binary::And, bits, b.integer(vir::Type::I64, 1),
+                            false, false);
+        Value low = b.convert(bits, Scalar::U64, to);
         if (lowering.padded_width(result))
             low = lowering.extended(result, low, b);
         b.store({.address = at,
@@ -195,9 +85,7 @@ Value BigIntegerLowering::overflows(BuiltinId id, Words x, Words y, Type result,
                 low);
         stored = number(low, result);
     }
-    widen(left, count, stored);
-    return b.convert(nonzero(differs(exact, left, count)), Scalar::U64,
-                     Scalar::Bool);
+    return integers.exceeds(exact, stored);
 }
 
 bool BigIntegerLowering::elementwise(Expression e, Value at)
@@ -211,17 +99,17 @@ bool BigIntegerLowering::elementwise(Expression e, Value at)
     uint32_t count = x.count;
     switch (e.vector_operator()) {
     case VectorOperator::Absolute:
-        negate_where(at, x.at, sign_of(x), count);
+        integers.negate_where(at, x.at, integers.sign_of(x), count);
         return true;
     case VectorOperator::Minimum:
     case VectorOperator::Maximum: {
-        Value first = below(x, y);
+        Value first = integers.below(x, y);
         if (e.vector_operator() == VectorOperator::Maximum)
-            first = below(y, x);
-        first = b.compare(Compare::Ne, first, word(0), false);
-        for (WordLoop i(b, count); i.next();)
-            store(i.at(at),
-                  b.select(first, load(i.at(x.at)), load(i.at(y.at))));
+            first = integers.below(y, x);
+        first = b.compare(Compare::Ne, first, integers.word(0), false);
+        for (codegen::gen::WordLoop i(b, count); i.next();)
+            integers.store(i.at(at), b.select(first, integers.load(i.at(x.at)),
+                                              integers.load(i.at(y.at))));
         return true;
     }
     case VectorOperator::AddSaturated:
@@ -231,31 +119,33 @@ bool BigIntegerLowering::elementwise(Expression e, Value at)
         return false;
     }
     bool adds = e.vector_operator() == VectorOperator::AddSaturated;
-    BuiltinId id = BuiltinId::SubOverflow;
+    Binary op = Binary::Sub;
     if (adds)
-        id = BuiltinId::AddOverflow;
+        op = Binary::Add;
     /* (it passes the end the second operand moves towards) */
-    Value upwards = word(0);
+    Value upwards = integers.word(0);
     if (adds)
-        upwards = word(~uint64_t{0});
+        upwards = integers.word(~uint64_t{0});
     if (x.is_signed)
-        upwards = apply(Binary::Xor, upwards, sign_of(y));
-    Value passes = overflows(id, x, y, e.type(), at);
+        upwards = integers.apply(Binary::Xor, upwards, integers.sign_of(y));
+    Value passes = overflows(op, x, y, e.type(), at);
     /* (the highest value, or its complement, is all ones up to the sign) */
     uint32_t width = lowering.context.width(e.type().representation());
     uint64_t top = ~uint64_t{0} >> (count * 64 - width);
     if (x.is_signed)
         top >>= 1;
-    Value flipped = word(0);
+    Value flipped = integers.word(0);
     if (x.is_signed)
-        flipped = apply(Binary::Xor, upwards, word(~uint64_t{0}));
-    for (WordLoop i(b, count - 1); i.next();)
-        store(i.at(at), b.select(passes, upwards, load(i.at(at))));
+        flipped =
+            integers.apply(Binary::Xor, upwards, integers.word(~uint64_t{0}));
+    for (codegen::gen::WordLoop i(b, count - 1); i.next();)
+        integers.store(i.at(at),
+                       b.select(passes, upwards, integers.load(i.at(at))));
     Value last = b.offset(at, (int64_t{count} - 1) * 8);
-    Value end = apply(Binary::And, upwards, word(top));
+    Value end = integers.apply(Binary::And, upwards, integers.word(top));
     if (x.is_signed)
-        end = apply(Binary::Xor, flipped, word(top));
-    store(last, b.select(passes, end, load(last)));
+        end = integers.apply(Binary::Xor, flipped, integers.word(top));
+    integers.store(last, b.select(passes, end, integers.load(last)));
     return true;
 }
 
@@ -273,9 +163,15 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
             values[given++] = lowering.expression(argument, b);
     }
     Words x = number(values[0], types[0]);
-    if (id == BuiltinId::AddOverflow || id == BuiltinId::SubOverflow ||
-        id == BuiltinId::MulOverflow)
-        return overflows(id, x, number(values[1], types[1]),
+    Optional<Binary> checked;
+    if (id == BuiltinId::AddOverflow)
+        checked = Binary::Add;
+    else if (id == BuiltinId::SubOverflow)
+        checked = Binary::Sub;
+    else if (id == BuiltinId::MulOverflow)
+        checked = Binary::Mul;
+    if (checked)
+        return overflows(*checked, x, number(values[1], types[1]),
                          types[2].as_pointer()->pointee(), values[2]);
 
     uint32_t count = x.count;
@@ -293,25 +189,27 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
                         "lowering this builtin of a signed _BitInt");
         return b.integer(vir::Type::I32, 0);
     }
-    Value padding = word(uint64_t{count} * 64 - width);
+    Value padding = integers.word(uint64_t{count} * 64 - width);
     Value number_made;
     switch (id) {
     case BuiltinId::Popcountg:
-        number_made = population(x.at, count);
+        number_made = integers.population(x.at, count);
         break;
     case BuiltinId::Clzg:
-        number_made = apply(Binary::Sub, leading_zeros(x.at, count), padding);
+        number_made = integers.apply(
+            Binary::Sub, integers.leading_zeros(x.at, count), padding);
         break;
     case BuiltinId::Ctzg: {
-        Value zeros = trailing_zeros(x.at, count);
+        Value zeros = integers.trailing_zeros(x.at, count);
         number_made =
-            b.select(b.compare(Compare::Gt, zeros, word(width), false),
-                     word(width), zeros);
+            b.select(b.compare(Compare::Gt, zeros, integers.word(width), false),
+                     integers.word(width), zeros);
         break;
     }
     case BuiltinId::Bswapg:
     case BuiltinId::Bitreverseg:
-        reversed(out, x.at, count, width, id == BuiltinId::Bitreverseg);
+        integers.reversed(out, x.at, count, width,
+                          id == BuiltinId::Bitreverseg);
         return out;
     case BuiltinId::RotateLeft:
     case BuiltinId::RotateRight:
@@ -321,18 +219,18 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
         bool left =
             id == BuiltinId::RotateLeft || id == BuiltinId::StdcRotateLeft;
         if (object && is_big(types[0])) {
-            rotated(out, x, width, by, left);
+            integers.rotated(out, x, width, by, left);
             extend(call.type(), out);
             return out;
         }
         /* (the count alone is of so many bits: its residue) */
-        Value held = words(3);
-        widen(held, 3, x);
-        Value turned = words(3);
-        rotated(turned, {.at = held, .count = 3, .is_signed = false}, width, by,
-                left);
+        Value held = integers.words(3);
+        integers.widen(held, 3, x);
+        Value turned = integers.words(3);
+        integers.rotated(turned, {.at = held, .count = 3, .is_signed = false},
+                         width, by, left);
         if (!object) {
-            Value low = b.convert(load(turned), Scalar::U64,
+            Value low = b.convert(integers.load(turned), Scalar::U64,
                                   *lowering.scalar_of(call.type()));
             if (lowering.padded_width(call.type()))
                 low = lowering.extended(call.type(), low, b);
@@ -346,22 +244,25 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
     case BuiltinId::AlignUp:
     case BuiltinId::AlignDown:
     case BuiltinId::IsAligned: {
-        Value mask = words(count);
-        Value one = words(count);
-        Value made = words(count);
-        widen(mask, count, number(values[1], types[1]));
-        widen(one, count, {.at = cell(1), .count = 1, .is_signed = false});
-        (void)sum(mask, mask, one, count, true);
+        Value mask = integers.words(count);
+        Value one = integers.words(count);
+        Value made = integers.words(count);
+        integers.widen(mask, count, number(values[1], types[1]));
+        integers.widen(
+            one, count,
+            {.at = integers.cell(1), .count = 1, .is_signed = false});
+        (void)integers.sum(mask, mask, one, count, true);
         if (id == BuiltinId::IsAligned) {
-            bitwise(Binary::And, made, x.at, mask, count);
-            number_made = apply(Binary::Xor, any(made, count), word(1));
+            integers.bitwise(Binary::And, made, x.at, mask, count);
+            number_made = integers.apply(Binary::Xor, integers.any(made, count),
+                                         integers.word(1));
             break;
         }
         b.copy(made, 8, x.at, 8, uint64_t{count} * 8);
         if (id == BuiltinId::AlignUp)
-            (void)sum(made, made, mask, count, false);
-        complement(mask, mask, count);
-        bitwise(Binary::And, out, made, mask, count);
+            (void)integers.sum(made, made, mask, count, false);
+        integers.complement(mask, mask, count);
+        integers.bitwise(Binary::And, out, made, mask, count);
         extend(call.type(), out);
         return out;
     }
@@ -373,9 +274,9 @@ Value BigIntegerLowering::builtin(Expression call, Optional<Value> into)
     /* (of none, what the caller asks for) */
     if ((id == BuiltinId::Clzg || id == BuiltinId::Ctzg) && given == 2 &&
         !lowering.counts_zero_itself(call))
-        number_made =
-            b.select(b.compare(Compare::Eq, number_made, word(width), false),
-                     load(number(values[1], types[1]).at), number_made);
+        number_made = b.select(
+            b.compare(Compare::Eq, number_made, integers.word(width), false),
+            integers.load(number(values[1], types[1]).at), number_made);
     return b.convert(number_made, Scalar::U64,
                      *lowering.scalar_of(call.type()));
 }
