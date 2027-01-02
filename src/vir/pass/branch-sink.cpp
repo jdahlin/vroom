@@ -22,6 +22,10 @@
  * What a `br` passes to a block counts as read by the `br`.  It moves right in front of its first
  * reader; in front of the compare when the reader is the branch behind it, which tests its flags.
  *
+ * A compare that only its own block's branch reads moves in front of that branch too, where the target's
+ * stores and loads leave the flags alone and no instruction does a compare and a store in one (arm64; x86-64
+ * has `dec` of memory): with a store between the two the compare would be a 0 or 1 that is compared again.
+ *
  * What moves: a pure instruction with one result.  Not a load: a store may be on the way.
  */
 #include <stdlib.h>
@@ -31,6 +35,7 @@
 #include "vir/edit.h"
 #include "vir/loops.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 #include <algorithm>
 
@@ -48,6 +53,8 @@ struct BranchSink {
     uint32_t *block = nullptr, *reader = nullptr, *next = nullptr;
     /* per instruction: the first value put in front of it */
     uint32_t *first = nullptr;
+    /* per value: how many operands it is */
+    uint32_t *uses = nullptr;
 
     bool is_movable(const vir::Insn &in) const
     {
@@ -117,6 +124,36 @@ struct BranchSink {
             return out.a;
         return t;
     }
+    /* the compare of block b that moves in front of the branch of b, its one reader, or 0 */
+    uint32_t late_compare(uint32_t b) const
+    {
+        const uint32_t t = vir::block_terminator(f, b);
+        const vir::Insn &out = f->insns[t];
+
+        if (!vir::target_traits(f).compares_at_branch || !t ||
+            out.op != vir::Op::Brif || out.a < f->blocks[b].first ||
+            out.a + 1 >= t || uses[out.a] != 1)
+            return 0;
+        const vir::Insn &compare = f->insns[out.a];
+        if ((compare.op != vir::Op::Icmp && compare.op != vir::Op::Fcmp) ||
+            !is_movable(compare))
+            return 0;
+        /* (its operands would live across a call, in the place of one value, or beside what is made
+           of them, a counter and its next value) */
+        for (uint32_t i = out.a + 1; i < t; i++) {
+            vir::Insn &in = f->insns[i];
+            if (vir::op_is_call(in.op))
+                return 0;
+            if (in.type == vir::Type::Void)
+                continue;
+            vir::OperandIterator it = vir::operand_iterator(f, &in, false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                if (*o >= f->constant_count &&
+                    (*o == compare.a || *o == compare.b))
+                    return 0;
+        }
+        return out.a;
+    }
     uint32_t choose();
     void apply(vir::Editor *ed) const;
 };
@@ -127,9 +164,21 @@ uint32_t BranchSink::choose()
 {
     uint32_t moved = 0;
 
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &k = f->blocks[b];
+        for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
+            while (const uint32_t *o = vir::operand_iterator_next(&it))
+                uses[*o]++;
+        }
+    }
     for (uint32_t b = f->block_count; b-- > 0;) {
         const vir::Block &k = f->blocks[b];
         const bool reached = k.immediate_dominator != vir::BLOCK_NONE;
+
+        if (late_compare(b))
+            moved++;
 
         for (uint32_t v = k.first + k.insn_count; v-- > k.first;) {
             const uint32_t readers = block[v];
@@ -183,7 +232,8 @@ void BranchSink::apply(vir::Editor *ed) const
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block k = f->blocks[b];
-        bool changes = false;
+        const uint32_t late = late_compare(b);
+        bool changes = late != 0;
 
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++)
             if (block[v] != b || first[v])
@@ -194,7 +244,9 @@ void BranchSink::apply(vir::Editor *ed) const
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
             for (uint32_t w = first[v]; w; w = next[w])
                 ed->copy(w);
-            if (block[v] == b)
+            if (late && v + 1 == k.first + k.insn_count)
+                ed->copy(late);
+            if (block[v] == b && v != late)
                 ed->copy(v);
         }
     }
@@ -211,13 +263,14 @@ bool branch_sink_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     const uint32_t count = f->insn_count;
     common::AutoFree memory =
-        static_cast<uint32_t *>(calloc(size_t{count} * 4, sizeof(uint32_t)));
+        static_cast<uint32_t *>(calloc(size_t{count} * 5, sizeof(uint32_t)));
     if (!memory)
         return false;
     sink.block = memory;
     sink.reader = sink.block + count;
     sink.next = sink.reader + count;
     sink.first = sink.next + count;
+    sink.uses = sink.first + count;
     std::fill(sink.block, sink.block + count, vir::BLOCK_NONE);
     if (!sink.choose())
         return false;

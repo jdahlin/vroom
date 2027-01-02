@@ -55,6 +55,7 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
     l->chain_high = 0;
     l->carry_value = vir::BLOCK_NONE;
     l->folded_low = l->folded_high = 0;
+    l->flag_end = 0;
     l->pointer_value = 0, l->index_value = 0,
     l->chain_consumer = vir::BLOCK_NONE;
     l->edit_first = o->block_offsets[l->function->block_count + 1 + b],
@@ -88,7 +89,7 @@ static void vl_target_instruction(void *ctx, uint32_t b, uint32_t i,
     (void)opr; /* (the driver filled L->ov and L->opr) */
     l->operand_count = nopr;
     if (l->flag_condition >= 0 && l->flag_value != l->function->insns[i].a &&
-        !(i > l->folded_low && i < l->folded_high))
+        !(i > l->folded_low && i < l->folded_high) && i > l->flag_end)
         l->flag_condition = -1;
     if (!e->is_reachable)
         a64_label_define_forced(

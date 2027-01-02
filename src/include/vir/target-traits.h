@@ -48,6 +48,8 @@ struct TargetTraits {
     bool number_extremes = false;
     /* a float rounded to an integral number, in any mode, is an instruction */
     bool rounds_floats = false;
+    /* loads, stores and moves leave the flags of a compare alone, and no instruction on memory sets them */
+    bool compares_at_branch = false;
     uint32_t pointer_bytes = 8;
     /* a copy up to this size is its fields, when that lets the object go */
     int64_t split_copy_bytes = 32;
@@ -109,6 +111,7 @@ inline constexpr TargetTraits a64_traits = {.offset_or_index = true,
                                             .arm_instructions = 4,
                                             .number_extremes = true,
                                             .rounds_floats = true,
+                                            .compares_at_branch = true,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
                                             .scalars_are_lanes = true,

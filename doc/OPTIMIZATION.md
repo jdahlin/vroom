@@ -241,13 +241,13 @@ example before and after it ([Optimization passes](manual/passes.md)).
 | `address-clone-unrolled` | `-O2` | x86-64: the load and the store of an unrolled round each have an address of their own again, behind `simplify-counted`, which shares it, and behind the hoisters |
 | `joined-loads` | `-O1` | a load whose bytes every way to it has just stored or loaded takes that value along in a register; a loop's first load of a global moves in front of the loop when each round hands on what it stored |
 | `address-sink-late` | `-O1` only | x86-64 |
-| `address-sink-indexes` | `-O1`.. | arm64: base + index, by 1 or the size of the access, in each access |
+| `address-sink-indexes` | `-O1`.. | arm64: base + index, by 1 or the size of the access, in each access; a base that is a sum is made once |
 | `count-down` | `-O1` | a counter that only its loop's test reads counts the rounds left down to 0: the step's flags are the test, and the bound needs no register.  Not yet (`src/test/vir/pass/count-down/keep-todo-*`): `<=`, a bound divided by a step, a loop without a guard |
 | `step-compare` | `-O1` | `n-- > 0` as a compare of the stepped value, whose flags x86-64 reads |
 | `increment-sink` | `-O1` | see the options below |
 | `float-extremes` | `-O0` | x86-64: a strict float compare and the select of its operands are `minss` or `maxss` |
 | `slp` | `-O2` | x86-64, arm64: what straight code computes several times alike (the re and im of a butterfly, the elements of a small matrix, two terms of a sum) is computed once, in lanes: two doubles or longs, four floats or ints, or two floats (an x and a y, also when joined to one number of 8 bytes) in half a vector, also two numbers that a loop carries round (the smallest x and y of points), and two compares of floats in a chain, which become one and one branch, and the terms of a sum of integers, eight neighbours in memory or more or what is computed alike of such (`-fslp-vectorize`).  Not yet (`src/test/vir/pass/slp/keep-todo-*`): bytes and shorts, the terms of a sum of floats, vectors of 32 bytes |
-| `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
+| `branch-sink` | `-O1` | a value that only one way out of a branch reads is made on that way; arm64: a compare moves over a store to the branch that reads it.  Not yet (`src/test/vir/pass/branch-sink/keep-todo-*`): a load, a copy for each of two ways |
 | `load-sink` | `-O1` | x86-64: a load moves to right before its one reader, which then reads memory itself.  Not yet (`src/test/vir/pass/load-sink/keep-todo-*`): a float compare's or conversion's load, one from another block |
 | `sum-order` | `-O1` | the terms of a chain of sums, or of an `and`, `or` or `xor`, are joined in the order in which they are there, when the result is there earlier for it |
 | `carry-chains` | `-O1` | x86-64 and arm64: a sum or difference of more than one word is `adc` or `sbb` (`sbc`), with the carry of the word before still in the flags (`-fno-carry-flags`: off) |

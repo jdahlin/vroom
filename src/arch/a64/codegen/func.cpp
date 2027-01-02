@@ -397,33 +397,44 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
 }
 
 /*
- * tbz/tbnz reach +-32 KB: one whose label may be farther (word offsets from a64_record_word_count, with
- * room for the printer's and the object writer's own relaxation of b.cond) becomes the
- * inverted test over a b, as LLVM's BranchRelaxation does.
+ * tbz/tbnz reach +-32 KB: one whose label may be farther becomes the inverted test over a b, as LLVM's
+ * BranchRelaxation does.  Offsets are in words from a64_record_word_count, with a word more for each branch
+ * that may grow: these, and in a function of 512 KB or more those that the printer and the object writer relax
+ * (b.cond, cbz; 1 MB).  An asm statement, whose size is not known, counts as 4 MB: only what goes across it is far.
  */
 static void a64_test_branch_relax(CodegenContext *e)
 {
     constexpr int Near = 6000; /* words, of the 8191 tbz reaches */
-    uint32_t m = 0, n = e->record_count, *at = nullptr, total = 0;
+    constexpr uint64_t Large = 1u << 17;
+    const uint32_t n = e->record_count;
+    uint32_t m = 0;
+    uint64_t total = 0;
 
-    for (const auto &entry : common::vspan(e->records, n))
+    for (const auto &entry : common::vspan(e->records, n)) {
         m += entry.opcode == A64OpTbz || entry.opcode == A64OpTbnz;
+        total += a64_record_word_count(&entry);
+    }
     if (!m)
         return;
-    at = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(n) + 1 + e->label_count) * sizeof *at));
+    auto *at = static_cast<uint64_t *>(
+        malloc((static_cast<size_t>(n) + e->label_count) * sizeof(uint64_t)));
     if (!at)
         common::out_of_memory();
-    uint32_t *lat = at + n + 1;
+    uint64_t *lat = at + n;
+    const bool is_large = total >= Large;
 
+    total = 0;
     for (uint32_t k = 0; k < n; k++) {
+        const A64Record &in = e->records[k];
         at[k] = total;
-        if (e->records[k].opcode == A64OpLabel)
-            lat[e->records[k].label] = total;
-        total += a64_record_word_count(&e->records[k]);
-        common::keep_min(total, 1u << 30);
+        if (in.opcode == A64OpLabel)
+            lat[in.label] = total;
+        total += a64_record_word_count(&in);
+        if (in.opcode == A64OpTbz || in.opcode == A64OpTbnz ||
+            (is_large && (in.opcode == A64OpBc || in.opcode == A64OpCbz ||
+                          in.opcode == A64OpCbnz)))
+            total++;
     }
-    at[n] = total;
     if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
         common::job_fail("function too large");
     }
@@ -437,8 +448,8 @@ static void a64_test_branch_relax(CodegenContext *e)
             e->records[--w] = t;
             continue;
         }
-        d = static_cast<int64_t>(lat[t.label]) - at[k];
-        if (total < (1u << 17) && d > -Near && d < Near) {
+        d = static_cast<int64_t>(lat[t.label] - at[k]);
+        if (d > -Near && d < Near) {
             e->records[--w] = t;
             continue;
         }

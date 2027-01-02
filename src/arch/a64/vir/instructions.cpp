@@ -99,6 +99,38 @@ static bool a64_vir_carry_reaches(const vir::Function *f, uint32_t b,
     return true;
 }
 
+/* the i32 v is made by an instruction on w registers, which clears the register's upper half; not one of the
+   copies, which keep what a wider value has there */
+static bool a64_vir_clears_upper_half(const vir::Function *f, uint32_t v)
+{
+    const vir::Insn &in = f->insns[v];
+
+    /* (a constant is loaded whole, with the copies of its sign) */
+    if (in.type != vir::Type::I32 || a64_vir_insn_is_constant(f, in))
+        return false;
+    switch (in.op) {
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Neg:
+    case vir::Op::Not:
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+    case vir::Op::Load:
+    case vir::Op::Icmp:
+    case vir::Op::Fcmp:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* addc and subb: adc and sbc, adcs and sbcs where their own carry is asked for.  A carry that the
    flags do not hold is put there first: cmp c, #1, and for a borrow cmp xzr, c */
 static void a64_vir_add_with_carry_lower(A64VirContext *context, uint32_t b,
@@ -556,8 +588,10 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                                      w == 2 ? 31 : (8 << w) - 1);
         else if (in->flags & vir::VirInsnFlagMs)
             a64_record_emit_bitfield(e, A64OpSbfm, x, rd, a, 0, (8 << w) - 1);
-        else if (w == 2)
+        else if (w == 2 && (rd != a || !a64_vir_clears_upper_half(f, in->a)))
             a64_record_emit_three_registers(e, A64OpMov, 0, rd, a, 0);
+        else if (w == 2)
+            return;
         else
             a64_record_emit_bitfield(e, A64OpUbfm, 0, rd, a, 0, (8 << w) - 1);
         return;
@@ -588,7 +622,9 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             virbuild_value_unwritten(&context->drv, i);
             return;
         }
-        const uint32_t readers = a64_vir_flag_readers(context, b, i);
+        uint32_t last_reader = 0;
+        const uint32_t readers =
+            a64_vir_flag_readers(context, b, i, &last_reader);
         const bool fuse = readers != 0;
 
         /* against 0 for a branch: x == 0, x != 0, x <=u 0, x >u 0 as cbz, cbnz; x < 0, x >= 0 as
@@ -654,6 +690,7 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             context->flag_condition = cc;
             context->flag_value = i;
             context->flag_uses = readers;
+            context->flag_end = last_reader;
             context->zero_test_register = -1, context->test_bit = -1;
             virbuild_value_unwritten(&context->drv, i);
             return;

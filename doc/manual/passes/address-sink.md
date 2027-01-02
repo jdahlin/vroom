@@ -63,7 +63,7 @@ b0:
 
 ## Notes
 
-On arm64, one instruction can add an index to an address, or a constant, but not both. So an index moves only if it's added without a scale, or scaled by the size of the number in memory.
+On arm64, one instruction can add an index to an address, or a constant, but not both. So an index moves only if it's added without a scale, or scaled by the size of the number in memory. If the address it's added to is itself a sum, that sum is computed once for all the accesses that share it.
 
 For x86-64, other passes place addresses from `-O2`, and this one doesn't run.
 

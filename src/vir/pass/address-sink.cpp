@@ -20,7 +20,8 @@
  *
  * Arm64's operand is a base and an index, or a base and a constant (TargetTraits'
  * offset_or_index): there only an index that is scaled by 1 or by the size of every access through
- * the address is computed again, and a base + index under a constant stays in its register.  Its
+ * the address is computed again, and a base + index under a constant stays in its register, as does a base
+ * that is itself a sum when several accesses go through the address.  Its
  * instruction costs the same with an index as without, so this runs at every level.
  *
  * What moves: an i2p, an i64 add, or an i64 mul or shl by a constant, in the access's block,
@@ -168,6 +169,18 @@ bool sink_folds(const vir::Function *f, uint32_t i, uint32_t n)
     return in.b < f->constant_count || sink_scales(f, v);
 }
 
+/* v, which is no part of the operand made of in, moves with it: in is its one reader.  Arm64's operand has so few
+   parts that what is left is an instruction of its own, which is not made for each of several accesses */
+bool sink_moves_alone(const vir::Function *f, uint32_t i, uint32_t v)
+{
+    const uint32_t *s = f->scratch;
+
+    if (sink_uses(s, v) != 1)
+        return false;
+    return !vir::target_traits(f).offset_or_index ||
+           (f->insns[i].op == vir::Op::Ptradd && sink_uses(s, i) == 1);
+}
+
 /* the placed values of an instruction's moved operands (0: not moved) */
 using SinkOperands = std::array<uint32_t, 2>;
 
@@ -268,7 +281,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
                 for (uint32_t n = 0; n < 2; n++) {
                     uint32_t *q = sink_operand(&c, n);
                     if (q && sink_kind(f, b, *q) && !(n == 1 && *q == c.a) &&
-                        (sink_uses(s, *q) == 1 || sink_folds(f, i, n)))
+                        (sink_moves_alone(f, i, *q) || sink_folds(f, i, n)))
                         s[*q] += 1u << SINK_GOOD_SHIFT;
                 }
             }

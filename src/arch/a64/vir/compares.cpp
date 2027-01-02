@@ -182,26 +182,64 @@ void a64_vir_compare_chained_lower(A64VirContext *context, const vir::Insn *in,
     context->chain_condition = condition;
 }
 
-/* how many instructions behind the compare i in block b read its flags: selects, csel each, which leave
- * them alone, and a brif; 0: another reader needs the value */
+/* the lowering of in leaves the flags alone, whatever its operands are */
+static bool a64_vir_keeps_flags(const vir::Insn &in)
+{
+    if (vir::type_is_vector(in.type))
+        return false;
+    switch (in.op) {
+    case vir::Op::
+        Add: /* (adds and subs are for a compare or a carry behind them, which end the search) */
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Mul:
+    case vir::Op::Ptradd:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+    case vir::Op::I2p:
+    case vir::Op::P2i:
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fma:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* how many instructions behind the compare i in block b read its flags: selects, csel each, and a brif, with
+ * nothing between that changes them; 0: another reader needs the value.  *last: the last of them */
 uint32_t a64_vir_flag_readers(const A64VirContext *context, uint32_t b,
-                              uint32_t i)
+                              uint32_t i, uint32_t *last)
 {
     const vir::Function *f = context->function;
     const uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
-    uint32_t j = i + 1;
+    uint32_t count = 0;
 
     if (context->allocation->slot[i] != vir::BLOCK_NONE)
         return 0;
-    while (j < end && f->insns[j].op == vir::Op::Select && f->insns[j].a == i &&
-           f->insns[j].b != i && f->insns[j].c != i &&
-           (j == i + 1 || !vir::type_is_vector(f->insns[j].type)))
-        j++;
-    if (j < end && f->insns[j].op == vir::Op::Brif && f->insns[j].a == i)
-        j++;
-    if (j - i - 1 != context->uses[i])
+    for (uint32_t j = i + 1; j < end && count < context->uses[i]; j++) {
+        const vir::Insn &in = f->insns[j];
+        if (in.a == i && (in.op == vir::Op::Brif ||
+                          (in.op == vir::Op::Select && in.b != i && in.c != i &&
+                           (j == i + 1 || !vir::type_is_vector(in.type))))) {
+            count++;
+            *last = j;
+        } else if (!a64_vir_keeps_flags(in)) {
+            break;
+        }
+    }
+    if (count != context->uses[i])
         return 0;
-    return context->uses[i];
+    return count;
 }
 
 /* the flags of a condition value (operand 0): the fused compare's, else `cmp w, #0` and NE */
