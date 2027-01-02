@@ -208,9 +208,9 @@ bool uses_count(State *state)
                 break;
             vir::Insn *in = &f->insns[x];
 
-            vir::OperandIterator it = vir::operand_iterator(f, in, false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                use_count_increment(state, *o);
+            vir::value_operands_each(f, in, [state](uint32_t o, uint32_t) {
+                use_count_increment(state, o);
+            });
             if (!has_memcmp && in->op == vir::Op::Call && state->host)
                 has_memcmp = state->host->named_memcmp(state->host->host,
                                                        &f->insns[in->a]);

@@ -287,7 +287,8 @@ bool Editor::finish()
     /* every entry takes its chain's end, so that canon renames an operand with one read; from
        the last value down, as a replacement is mostly a later value, whose entry is then final */
     for (uint32_t v = f->insn_count; v-- > 0;)
-        map[v] = resolve(map[v]);
+        if (map[v] != v)
+            map[v] = resolve(map[v]);
     debug_values_move();
     /* canon renames the operands through the map as it renumbers them: the dominators still
        hold, and the reverse postorder of those built above is still in the scratch canon orders
@@ -316,7 +317,8 @@ bool Editor::rename()
         return false;
     }
     for (uint32_t v = f->insn_count; v-- > 0;)
-        map[v] = resolve(map[v]);
+        if (map[v] != v)
+            map[v] = resolve(map[v]);
     for (const vir::Block &block : f->blocks_range())
         for (uint32_t q = block.first; q < block.first + block.insn_count;
              q++) {

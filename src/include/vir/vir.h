@@ -1331,6 +1331,9 @@ inline vir::OperandIterator operand_iterator(vir::Function *f, vir::Insn *in,
                 .fields = vir::operand_fields(in),
                 .field_mask = mask & 7u};
     }
+    if (in->op == vir::Op::Br && in->a < f->block_count &&
+        !f->blocks[in->a].parameter_count)
+        return {.function = f, .fields = vir::operand_fields(in)};
     return vir::operand_iterator_lists(f, in, blocks);
 }
 /* past this a volatile copy is a volatile memcpy, not loads and stores of words: clang's limit
@@ -1377,6 +1380,14 @@ inline void value_operands_each(vir::Function *f, vir::Insn *in, Fn &&fn)
             fn(in->b, 1u);
         if (mask & 4u)
             fn(in->c, 2u);
+        return;
+    }
+    /* (one block in two ends in a br, most of them without arguments) */
+    if (in->op == vir::Op::Br && in->a < f->block_count) {
+        const uint32_t count = f->blocks[in->a].parameter_count;
+        if (static_cast<uint64_t>(in->c) + count <= f->extra_count)
+            for (uint32_t i = 0; i < count; i++)
+                fn(f->extra[in->c + i], 3u);
         return;
     }
     const vir::OperandIterator it = vir::operand_iterator_lists(f, in, false);
