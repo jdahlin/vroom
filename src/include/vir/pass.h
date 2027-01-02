@@ -357,6 +357,8 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 /* a loop that tests first tests at its end when a load can then leave it; a load that reads what the
    round before stored takes that value */
 bool rotate_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a loop that keeps a flag of two numbers is a loop for each (loop-states.cpp) */
+bool loop_states_run(vir::Function *f, vir::PassContext *ctx);
 /* loops nested in one header get one each (separate-loops.cpp) */
 bool separate_loops_run(vir::Function *f, vir::PassContext *ctx);
 /* the first test of a loop in front of it, where a load leaves the loop then (rotate-loops.cpp) */
@@ -372,6 +374,8 @@ bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 /* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* bytes side by side joined with others by and, or or xor are done at once (wide-logic.cpp) */
+bool wide_logic_run(vir::Function *f, vir::PassContext *ctx);
 /* shifts and ors that reverse a value's bytes: bswap (byte-order.cpp) */
 bool byte_order_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */

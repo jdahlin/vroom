@@ -505,6 +505,15 @@ static const VirbuildPass virbuild_passes[] = {
          vir::pass_find("switch-values", 13)}, /* vir/pass/switch-values.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
+    /* a loop that keeps a flag of two numbers is a loop for each, before its branches are selects */
+    {.name = "loop-states",
+     .run = nullptr,
+     .flags = 0,
+     .vir = vir::pass_find("loop-states", 11)}, /* vir/pass/loop-states.cpp */
+    {.name = "simplify-states",
+     .run = nullptr,
+     .flags = VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* a branch that an earlier one on the same condition, or a constant, decides goes its way without the
        test: in front of condition-merge, which joins what is left */
     {.name = "thread-branches",
@@ -657,6 +666,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("byte-loads", 10)},
+    /* bytes side by side that are the and, or or xor of two others are done at once (vir/pass/wide-logic.cpp) */
+    {.name = "wide-logic",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("wide-logic", 10)},
     /* constants, or one value, stored side by side are stored at once (vir/pass/merge-stores.cpp) */
     {.name = "merge-stores",
      .run = nullptr,

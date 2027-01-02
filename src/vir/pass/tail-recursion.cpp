@@ -25,7 +25,8 @@
  *       ret z                             ret s
  *
  * What the block computes between the call and the addition must be pure, since it runs before the
- * callee's work now.  A 32-bit sum is found in the extended form results have, when every return's
+ * callee's work now.  The result may meet several operations in a row, all of one kind, as in
+ * `return f(x) + f(y) + 1`: each operand is added to the parameter.  A 32-bit sum is found in the extended form results have, when every return's
  * value is a zero-extended 32-bit one.  All the sites of a function share one operation; those of
  * another stay calls.  (After the slots are values: the first row sees stores and loads there.)
  *
@@ -81,13 +82,20 @@ bool signature_plain(const uint32_t *sig)
     return true;
 }
 
-constexpr uint32_t TAIL_SITES = 16, TAIL_PARAMETERS = 16;
+constexpr uint32_t TAIL_SITES = 16, TAIL_PARAMETERS = 16, TAIL_OPERATIONS = 4;
 
-/* a call that becomes a jump; with an accumulator the operation on its result, and what the
-   result is combined with */
+/* a call that becomes a jump; with an accumulator the operations on its result, each on that of
+   the one before, and what each combines it with */
 struct Site {
     uint32_t block = 0, call = 0;
-    uint32_t operation = 0, other = 0;
+    uint32_t operation_count = 0;
+    std::array<uint32_t, TAIL_OPERATIONS> operations = {}, others = {};
+
+    /* the value that stands for the result so far */
+    uint32_t last() const
+    {
+        return operation_count ? operations[operation_count - 1] : call;
+    }
 };
 
 /* the value that `op` leaves the other operand as it is with; false: the order of `op` matters */
@@ -142,6 +150,8 @@ struct Returns {
     bool is_word(uint32_t v, uint32_t depth) const;
     bool all_words() const;
     bool is_of_result(const Site &site, uint32_t i, bool words) const;
+    bool operation_add(Site *site, const vir::Insn &in, uint32_t i,
+                       bool words) const;
     bool site_find(uint32_t b, bool words, Site *site) const;
 };
 
@@ -216,7 +226,7 @@ bool Returns::all_words() const
     return true;
 }
 
-/* whether instruction i of the site's block is the result passed on: with `words`, its low half,
+/* whether instruction i of the site's block is the result, or that of an operation on it, passed on: with `words`, its low half,
    which is all of it (a function of 64 bits reads the half as another value) */
 bool Returns::is_of_result(const Site &site, uint32_t i, bool words) const
 {
@@ -224,7 +234,37 @@ bool Returns::is_of_result(const Site &site, uint32_t i, bool words) const
     if (words)
         v = word(i);
 
-    return v == site.call || (site.operation && v == site.operation);
+    for (uint32_t k = 0; k < site.operation_count; k++)
+        if (v == site.operations[k])
+            return true;
+    return v == site.call;
+}
+
+/* whether instruction `in` is one more operation on the site's result: on the last one's, for what
+   reads an earlier one would need it twice.  Adds it to the site, as instruction i */
+bool Returns::operation_add(Site *site, const vir::Insn &in, uint32_t i,
+                            bool words) const
+{
+    uint64_t identity = 0;
+
+    if (site->operation_count == TAIL_OPERATIONS ||
+        !identity_of(in.op, &identity))
+        return false;
+    if (site->operation_count) {
+        const vir::Insn &first = f->insns[site->operations[0]];
+        if (in.op != first.op || in.type != first.type)
+            return false;
+    }
+    const bool a = is_of_result(*site, in.a, words);
+    if (a == is_of_result(*site, in.b, words))
+        return false;
+    const uint32_t result = a ? in.a : in.b;
+    if ((words ? word(result) : result) != site->last())
+        return false;
+    site->operations[site->operation_count] = i;
+    site->others[site->operation_count] = a ? in.b : in.a;
+    site->operation_count++;
+    return true;
 }
 
 /* whether block b returns the result of `call @self`, or an operation on it */
@@ -244,22 +284,14 @@ bool Returns::site_find(uint32_t b, bool words, Site *site) const
     *site = Site{.block = b, .call = call};
     for (uint32_t i = call + 1; i < t; i++) {
         vir::Insn in = f->insns[i];
-        uint64_t identity = 0;
 
         if (in.op == vir::Op::Nop || is_of_result(*site, i, words))
             continue;
         /* (a promise of no overflow made after the call would be made before it) */
         if (!is_pure(in))
             return false;
-        const bool a = is_of_result(*site, in.a, words);
-        if (!site->operation && identity_of(in.op, &identity) &&
-            a != is_of_result(*site, in.b, words)) {
-            site->operation = i;
-            site->other = in.a;
-            if (a)
-                site->other = in.b;
+        if (operation_add(site, in, i, words))
             continue;
-        }
         if (in.flags && (vir::opcode_info(in.op).effects & vir::VirEffectUf))
             return false;
         vir::OperandIterator it = vir::operand_iterator(f, &in, false);
@@ -268,11 +300,11 @@ bool Returns::site_find(uint32_t b, bool words, Site *site) const
             if (is_of_result(*site, *o, words))
                 return false;
     }
-    if (!site->operation)
+    if (!site->operation_count)
         return is_returned(b, call, words);
-    const vir::Type type = f->insns[site->operation].type;
+    const vir::Type type = f->insns[site->last()].type;
     return (type == vir::Type::I64 || (type == vir::Type::I32 && words)) &&
-           is_returned(b, site->operation, type == vir::Type::I32);
+           is_returned(b, site->last(), type == vir::Type::I32);
 }
 
 /* whether block b holds nothing but jumps without arguments to a ret of nothing (what a void
@@ -376,11 +408,11 @@ struct Accumulator {
                                     .c = static_cast<uint32_t>(k >> 32)},
                           at);
     }
-    uint32_t combine(uint32_t value, uint32_t at)
+    uint32_t combine(uint32_t sum, uint32_t value, uint32_t at)
     {
         vir::Insn in = operation;
 
-        in.a = parameter;
+        in.a = sum;
         in.b = value;
         return ed.insert(in, at);
     }
@@ -396,7 +428,7 @@ struct Accumulator {
                                         .type = vir::Type::I32,
                                         .a = value},
                               t);
-        value = combine(value, t);
+        value = combine(parameter, value, t);
         if (narrow)
             value =
                 ed.insert(vir::Insn{.op = vir::Op::Ext,
@@ -445,12 +477,12 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
             if (!accumulates || !returns.site_find(b, words, &site) ||
                 !signature_is_own(f, f->insns[site.call]))
                 continue;
-            if (site.operation && operation &&
-                (f->insns[operation].op != f->insns[site.operation].op ||
-                 f->insns[operation].type != f->insns[site.operation].type))
+            if (site.operation_count && operation &&
+                (f->insns[operation].op != f->insns[site.last()].op ||
+                 f->insns[operation].type != f->insns[site.last()].type))
                 continue;
-            if (site.operation)
-                operation = site.operation;
+            if (site.operation_count)
+                operation = site.last();
         }
         if (site_count == TAIL_SITES)
             return false;
@@ -594,10 +626,11 @@ bool tail_recursion_run(vir::Function *f, vir::PassContext *ctx)
                                       call);
         }
         uint32_t jump_list = 0;
-        if (s.operation)
-            values[param_count] = accumulator.combine(s.other, call);
-        else if (operation)
+        if (operation)
             values[param_count] = accumulator.parameter;
+        for (uint32_t q = 0; q < s.operation_count; q++)
+            values[param_count] =
+                accumulator.combine(values[param_count], s.others[q], call);
         if (jump_count)
             jump_list = vir::extra_add(f, values.data(), jump_count);
         ed.insert(vir::Insn{.op = vir::Op::Br,

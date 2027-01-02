@@ -27,7 +27,9 @@ struct Field {
     bool by_lanes; /* a vector whose halves or lanes are written */
     bool by_parts; /* loads read a part of it, or it as another type */
     /* what its accesses are */
-    bool written;
+    bool read, written;
+    bool
+        written_solid; /* a value is stored that takes instructions to take apart */
     bool has_float, has_double, has_pointer;
     bool has_other_integer; /* an i64 but 0 is stored */
     bool has_integer;       /* of 4 bytes */

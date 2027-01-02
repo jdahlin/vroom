@@ -502,6 +502,27 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
         vir::Insn{.op = vir::Op::Or, .type = g.type, .a = a, .b = x}, i);
 }
 
+/* the i32 that has the bytes from `offset` on of integer v, which is wider than they are; what is above them is left */
+uint32_t integer_part(vir::Editor &ed, uint32_t v, int64_t offset, uint32_t at)
+{
+    const vir::Insn in = ed.f->insns[v];
+    const auto shift = static_cast<uint32_t>(8 * offset);
+
+    if (in.op == vir::Op::Iconst) {
+        const uint64_t bits = (uint64_t{in.c} << 32 | in.b) >> shift;
+        return ed.insert(vir::Insn{.op = vir::Op::Iconst,
+                                   .type = vir::Type::I32,
+                                   .b = static_cast<uint32_t>(bits)},
+                         at);
+    }
+    if (shift)
+        v = shift_insert(ed, vir::Op::Lshr, in.type, v, shift, at);
+    if (in.type == vir::Type::I32)
+        return v;
+    return ed.insert(
+        vir::Insn{.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v}, at);
+}
+
 /* block b rebuilt: its parameters, then its instructions with the promoted accesses replaced */
 /* the variable (+1) a value of slot s stored at original instruction q of block b (q 0: at the
    block's top) belongs to, 0 none */
@@ -875,9 +896,13 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                 if (state.current_set[j - 1] != b + 1)
                     state.touched[nt++] = j - 1;
                 state.current_set[j - 1] = b + 1;
-                state.current[j - 1] =
-                    make.part(ed.resolve(in.b), piece.type,
-                              piece.range.offset - range.offset);
+                const int64_t offset = piece.range.offset - range.offset;
+                if (piece.integers)
+                    state.current[j - 1] =
+                        integer_part(ed, ed.resolve(in.b), offset, i);
+                else
+                    state.current[j - 1] =
+                        make.part(ed.resolve(in.b), piece.type, offset);
             }
             continue;
         }
