@@ -86,6 +86,8 @@ static unsigned roles_sw(const A64Record *i)
     case A64OpAnds:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAdcs:
@@ -1254,6 +1256,8 @@ static bool pure(const A64Record *i)
     case A64OpEor:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAddi:
@@ -1546,6 +1550,8 @@ static bool fplain(const A64Record *i)
     case A64OpAnds:
     case A64OpBic:
     case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics:
     case A64OpAdc:
     case A64OpSbc:
     case A64OpAdcs:
@@ -1676,6 +1682,23 @@ static inline bool fgpr(int r)
     return r < 31;
 }
 
+/* the instruction that is `opcode` with the complement of its second operand; A64OpLabel: there is none */
+static uint8_t with_complement(unsigned opcode)
+{
+    switch (opcode) {
+    case A64OpAnd:
+        return A64OpBic;
+    case A64OpOrr:
+        return A64OpOrn;
+    case A64OpEor:
+        return A64OpEon;
+    case A64OpAnds:
+        return A64OpBics;
+    default:
+        return A64OpLabel;
+    }
+}
+
 /* reader k: one fold, true if it changed (k is looked at again) */
 static bool fold1(CodegenContext *e, uint32_t k)
 {
@@ -1698,7 +1721,9 @@ static bool fold1(CodegenContext *e, uint32_t k)
     case A64OpEor:
     case A64OpAnds:
     case A64OpBic:
-    case A64OpOrn: {
+    case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics: {
         bool as = i->opcode <= A64OpSubs,
              comm = i->opcode == A64OpAdd || i->opcode == A64OpAdds ||
                     i->opcode == A64OpAnd || i->opcode == A64OpOrr ||
@@ -1721,6 +1746,22 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 continue;
             const A64Record *di = &in[d];
             Fdef f = fclass(di);
+
+            /* a complement: bic, orn, eon, bics, with its shift.  (Of a word, its upper half is zero: for a
+               reader of words alone) */
+            if (di->opcode == A64OpOrn && di->rn == Zr && fgpr(di->rm) &&
+                (di->size == i->size || (di->size && !di->shift)) &&
+                with_complement(i->opcode) != A64OpLabel &&
+                fkept(e, static_cast<uint32_t>(d), k, RB(di->rm))) {
+                if (side)
+                    i->rn = i->rm;
+                i->opcode = with_complement(i->opcode);
+                i->rm = di->rm;
+                i->condition = di->condition;
+                i->shift = di->shift;
+                fdone(e, static_cast<uint32_t>(d), k);
+                return true;
+            }
 
             /* madd/msub: the product's register read once */
             if ((di->opcode == A64OpMadd || di->opcode == A64OpSmaddl ||
@@ -2390,8 +2431,8 @@ static void fold(CodegenContext *e)
 static inline bool sets_flags(unsigned op)
 {
     return op == A64OpAdds || op == A64OpSubs || op == A64OpAnds ||
-           op == A64OpAdcs || op == A64OpSbcs || op == A64OpAddsi ||
-           op == A64OpSubsi || op == A64OpAndsi;
+           op == A64OpBics || op == A64OpAdcs || op == A64OpSbcs ||
+           op == A64OpAddsi || op == A64OpSubsi || op == A64OpAndsi;
 }
 
 /* what record i does with the flags: Unknown where it may be anything */
@@ -2409,6 +2450,7 @@ static FlagUse flag_use(const A64Record *i, unsigned *condition)
     case A64OpAdds:
     case A64OpSubs:
     case A64OpAnds:
+    case A64OpBics:
     case A64OpAddsi:
     case A64OpSubsi:
     case A64OpAndsi:
@@ -2471,7 +2513,8 @@ static void tests_of_bits(CodegenContext *e)
             if (i->opcode == A64OpWord) /* (floats alone) */
                 continue;
             if (writes(i, roles(i)) & RB(t)) {
-                if ((i->opcode == A64OpAnd || i->opcode == A64OpAndi) &&
+                if ((i->opcode == A64OpAnd || i->opcode == A64OpAndi ||
+                     i->opcode == A64OpBic) &&
                     i->size == compare.size && i->rd == t)
                     made = j;
                 break;
@@ -2498,6 +2541,8 @@ static void tests_of_bits(CodegenContext *e)
             continue;
         if (in[made].opcode == A64OpAnd)
             in[made].opcode = A64OpAnds;
+        else if (in[made].opcode == A64OpBic)
+            in[made].opcode = A64OpBics;
         else
             in[made].opcode = A64OpAndsi;
         if (!is_read && !(opt_scratch.la[k] & RB(t)))

@@ -416,7 +416,10 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         int a = a64_vir_operand_general_register(context, 0, RX16);
 
         if (context->operand_registers[1] == vir::VirRegisterNone &&
-            a64_vir_value_is_integer_constant(f, in->b))
+            a64_vir_is_complement(f, *in))
+            a64_record_emit_three_registers(e, A64OpOrn, x, rd, Zr, a);
+        else if (context->operand_registers[1] == vir::VirRegisterNone &&
+                 a64_vir_value_is_integer_constant(f, in->b))
             a64_record_emit_immediate(
                 e, ri[std::to_underlying(in->op)], x, rd, a,
                 in->op == vir::Op::And || in->op == vir::Op::Or ||

@@ -1,0 +1,42 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; x & ~x is 0, x | ~x and x ^ ~x are all ones, in either order; of another value's complement nothing is known
+vir 1
+target arm64-linux
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v1
+  v4:i64 = xor v0, -1
+  v5:i64 = and v0, v4
+  v6:i64 = or v4, v0
+  v7:i64 = xor v0, v4
+  v8:i32 = xor v3, -1
+  v9:i32 = or v3, v8
+  v10:i64 = ext.4u v9
+  v11:i64 = and v2, v4
+  v12:i64 = add v5, v6
+  v13:i64 = mul v12, v7
+  v14:i64 = xor v13, v10
+  v15:i64 = add v14, v11
+  ret v15
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int, int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = xor v0, -1
+  v4:i64 = and v2, v3
+  v5:i64 = add v4, 4294967294
+  ret v5
+}
+; pass simplify @f: changed, 11 instructions

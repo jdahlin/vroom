@@ -174,21 +174,25 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpEor:
     case A64OpAnds:
     case A64OpBic:
-    case A64OpOrn: {
+    case A64OpOrn:
+    case A64OpEon:
+    case A64OpBics: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
         static constexpr auto opc =
-            common::indexed_table<uint8_t, (A64OpOrn) + 1>({{A64OpAnd, 0},
-                                                            {A64OpOrr, 1},
-                                                            {A64OpEor, 2},
-                                                            {A64OpAnds, 3},
-                                                            {A64OpBic, 0},
-                                                            {A64OpOrn, 1}});
+            common::indexed_table<uint8_t, (A64OpBics) + 1>({{A64OpAnd, 0},
+                                                             {A64OpOrr, 1},
+                                                             {A64OpEor, 2},
+                                                             {A64OpAnds, 3},
+                                                             {A64OpBic, 0},
+                                                             {A64OpOrn, 1},
+                                                             {A64OpEon, 2},
+                                                             {A64OpBics, 3}});
 
-        w[0] = a64_logic_reg(
-            sf, opc[i->opcode], i->opcode == A64OpBic || i->opcode == A64OpOrn,
-            a64_encode_register_field(i->rd), a64_encode_register_field(i->rn),
-            a64_encode_register_field(i->rm), i->shift ? i->condition : 0,
-            i->shift);
+        w[0] = a64_logic_reg(sf, opc[i->opcode], i->opcode >= A64OpBic,
+                             a64_encode_register_field(i->rd),
+                             a64_encode_register_field(i->rn),
+                             a64_encode_register_field(i->rm),
+                             i->shift ? i->condition : 0, i->shift);
         return 1;
     }
     case A64OpAdc:

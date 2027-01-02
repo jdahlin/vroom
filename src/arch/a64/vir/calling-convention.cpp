@@ -597,10 +597,11 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor: /* (a record's logical immediate must be encodable) */
-        if (a64_vir_value_is_integer_constant(f, in->b) &&
-            a64_logical_immediate_is_encodable(
-                a64_vir_constant_logical_immediate(&f->insns[in->b]),
-                in->type != vir::Type::I32))
+        if (a64_vir_is_complement(f, *in) ||
+            (a64_vir_value_is_integer_constant(f, in->b) &&
+             a64_logical_immediate_is_encodable(
+                 a64_vir_constant_logical_immediate(&f->insns[in->b]),
+                 in->type != vir::Type::I32)))
             x->mem |= 2;
         return;
     case vir::Op::Icmp:

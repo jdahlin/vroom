@@ -2655,6 +2655,23 @@ static uint32_t other_operand(const State *state, const vir::Insn &in,
     return a == v ? b : 0;
 }
 
+/* x is ~y, or y is ~x */
+static bool are_complements(const State *state, uint32_t x, uint32_t y)
+{
+    const auto is_complement_of = [state](uint32_t v, uint32_t of) {
+        const vir::Insn &in = state->f->insns[v];
+        int64_t k = 0;
+        if (state->resolve(in.a) != of)
+            return false;
+        return in.op == vir::Op::Not ||
+               (in.op == vir::Op::Xor &&
+                value_integer_constant(state, state->resolve(in.b), &k) &&
+                (in.type == vir::Type::I32 ? static_cast<int32_t>(k) : k) ==
+                    -1);
+    };
+    return is_complement_of(x, y) || is_complement_of(y, x);
+}
+
 /* what is left where the second of two operations undoes the first, or adds nothing to it: 0 if neither.
    one and other: operand and the other of an operation that has no order, asked both ways */
 static uint32_t pair_identity(const State *state, vir::Op op, uint32_t one,
@@ -2708,6 +2725,10 @@ static uint32_t integer_identity(State *state, const vir::Insn &in)
     const bool by_constant = value_integer_constant(state, in.b, &right);
     if (in.type == vir::Type::I32)
         right = static_cast<int32_t>(right);
+    if ((in.op == vir::Op::And || in.op == vir::Op::Or ||
+         in.op == vir::Op::Xor) &&
+        are_complements(state, in.a, in.b))
+        return constant_integer(state, in.type, in.op == vir::Op::And ? 0 : -1);
     if (const uint32_t v = pair_identity(state, in.op, in.a, in.b))
         return v;
     if (const uint32_t v = pair_identity(state, in.op, in.b, in.a))

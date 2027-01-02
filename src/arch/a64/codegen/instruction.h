@@ -31,6 +31,8 @@ enum {
     A64OpAnds,
     A64OpBic,
     A64OpOrn,
+    A64OpEon,
+    A64OpBics,
     A64OpAdc,
     A64OpSbc,
     A64OpAdcs,

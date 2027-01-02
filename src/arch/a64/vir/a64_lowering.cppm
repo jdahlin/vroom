@@ -218,6 +218,15 @@ inline bool a64_vir_value_is_zero(const vir::Function *f, uint32_t v)
            !f->insns[v].b && !f->insns[v].c;
 }
 
+/* x ^ -1, a complement: mvn.  (No logical immediate is all ones) */
+inline bool a64_vir_is_complement(const vir::Function *f, const vir::Insn &in)
+{
+    if (in.op != vir::Op::Xor || !a64_vir_value_is_integer_constant(f, in.b))
+        return false;
+    const int64_t k = a64_vir_constant_integer(&f->insns[in.b]);
+    return (in.type == vir::Type::I32 ? static_cast<int32_t>(k) : k) == -1;
+}
+
 inline bool a64_vir_value_is_memory_address(
     const vir::Function *f,
     uint32_t v) /* an address a load or store uses directly */
