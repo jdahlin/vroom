@@ -1243,7 +1243,8 @@ char *judge_stress(void *, const Instance &instance)
 
 int run_stress(const Host &h, const Options &o)
 {
-    isolate_all = o.isolate;
+    /* (on macOS a fault ended the run without a word of the case) */
+    isolate_all = o.isolate || !strcmp(h.os, "darwin");
     suite_host = h;
     Collector collector;
     workspace = collector.fixtures().add<StressContext, workspace_up>(
