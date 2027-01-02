@@ -43,7 +43,7 @@ namespace codegen
 static int virbuild_failure_find(const char *why)
 {
     for (int k = 0; k < VirbuildFailureCount; k++)
-        if (virbuild_failure_table[k].message == why)
+        if (virbuild_failure_table[k].message.data() == why)
             return k;
     return -1;
 }
