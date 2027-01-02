@@ -109,6 +109,22 @@ bool symbol_sum_fold(vir::Function &f, uint32_t v)
     return true;
 }
 
+/* v, whose every bit is known, made that number in place.  Whether they were */
+bool proven_value_fold(vir::Function &f, uint32_t v)
+{
+    if (f.insns[v].op == vir::Op::Iconst || v < f.constant_count ||
+        f.insns[v].op == vir::Op::Bparam)
+        return false;
+    const auto known = vir::value_proven(&f, v);
+    if (!known)
+        return false;
+    f.insns[v] = {.op = vir::Op::Iconst,
+                  .type = f.insns[v].type,
+                  .b = static_cast<uint32_t>(*known),
+                  .c = static_cast<uint32_t>(*known >> 32)};
+    return true;
+}
+
 /* the operands of an asm or asmgoto that had no value when it was built (VIR_ASM_OPEN);
    false: an error.  `folded`: an instruction became a constant */
 bool operands_check(CodegenContext *e, const vir::Insn &in, uint32_t location,
@@ -128,7 +144,8 @@ bool operands_check(CodegenContext *e, const vir::Insn &in, uint32_t location,
         const AstAsmOperand &operand =
             statement.ops[vir_asm_descriptor_index(pair[0])];
         const char *constraint = c->strs[operand.constraint - 1].s;
-        folded |= symbol_sum_fold(f, pair[1]);
+        if (symbol_sum_fold(f, pair[1]) || proven_value_fold(f, pair[1]))
+            folded = true;
         const vir::Insn &value = f.insns[pair[1]];
         int64_t printed = 0;
         if (value.op == vir::Op::Symaddr)

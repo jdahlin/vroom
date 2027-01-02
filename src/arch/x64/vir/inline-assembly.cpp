@@ -317,8 +317,8 @@ void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
         for (uint32_t k = 0; k <= a->nlabel; k++)
             trampolines[k] = virbuild_walk_label_new(e);
     }
-    x64_asm_template_append(e, rb, a, e->current_location, op, nplus,
-                            trampolines, serial);
+    x64_asm_template_append(e, rb, a, codegen::instruction_location(e, *f, in),
+                            op, nplus, trampolines, serial);
     /* the x87 stack after the template: its outputs from st(0) up, then the
        inputs it did not pop (one in st(1) is popped when the asm clobbers
        st(1), as GCC's rules) */

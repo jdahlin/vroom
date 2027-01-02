@@ -16,6 +16,7 @@
 #include "common/span.h"
 #include "common/vector.h"
 
+#include "codegen/assembly-code.h"
 #include "codegen/atomic-code.h"
 #include "codegen/big-integers.h"
 #include "codegen/vector-code.h"
@@ -298,6 +299,11 @@ class Lowering
     void clear_cache(BuiltinTree e);
     bool arm_instruction(BuiltinTree e);
     std::optional<Value> builtin_constant(BuiltinTree e);
+
+    /* ---- inline assembly (assembly.cpp) ---- */
+    void assembly_statement(AssemblyTree s);
+    codegen::gen::AssemblyOperand assembly_operand(AssemblyTree s, uint32_t i);
+    Tree designated_operand(AssemblyTree s, uint32_t i) const;
 
     /* ---- statements (statements.cpp) ---- */
     void statement(Tree s);

@@ -86,6 +86,7 @@ extern "C++" {
 #include "common/nonzero-or.h"
 #include "port/stack-guard.h"
 #include "codegen/gen.h"
+#include "codegen/assembly-code.h"
 #include "common/record-stream.h"
 #include "common/zero-squeeze.h"
 #include "codegen/link-exports.h"
@@ -1830,6 +1831,9 @@ uint32_t debug_location_encode(CodegenContext *e, uint32_t location);
 /* a location id's source location; the inlined call it is in, 0 none */
 uint32_t debug_location_decode(const CodegenContext *e,
                                      uint32_t *location);
+/* where the source has the instruction `in` of `f`; 0: unknown */
+uint32_t instruction_location(const CodegenContext *e, const vir::Function &f,
+                              const vir::Insn *in);
 void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
                                    bool is_indirect);

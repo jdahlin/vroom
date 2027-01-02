@@ -272,6 +272,15 @@ is now passed as clang passes it.  SQLite's run and text are the same; only the 
 the library.  Objects of more than 8 bytes are still calls that the front end writes as a tree (`c/atomic-wide.cpp`), which the
 walker needs: it goes with that in L10, as the library has them already.
 
+**L8, done.**  Inline assembly is `AssemblyCode` (`codegen/assembly-code.h`, `codegen/vir/assembly-code.cpp`): a front end
+describes the operands, is told for each whether its value, its place or its object is asked for, and gives that.
+Constraints, alternatives, registers, the slots of `asm goto` and the descriptors of the instruction are the library's.
+It is what C++'s lowering and C's walker had between them, so C++ now has the x87 stack, `rdx:rax`, alternatives chosen
+together, SVE operands, and memory for what has no register left, each an error before
+(`cxx/run/asm-register-pairs-and-alternatives.cpp`).  An immediate that is no constant but whose bits are all known is found on VIR
+(`vir/proven-value.cpp`), from `-O1` as in clang, in C++ too.  `__builtin_flt_rounds` of arm64 is C's as well.  SQLite and
+zlib have no such statement: their code is the same, and compiling them costs the same.
+
 ## 6. U1
 
 **Done**: an x86-64 builtin is a `codegen::X86BuiltinCall`, what its code needs (the table's row and the constants in it)

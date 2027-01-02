@@ -134,6 +134,9 @@ void Lowering::statement(Tree s)
     case Kind::Return:
         return_statement(as<ValueTree>(s));
         break;
+    case Kind::Asm:
+        assembly_statement(as<AssemblyTree>(s));
+        break;
     default:
         decline("this statement");
         break;

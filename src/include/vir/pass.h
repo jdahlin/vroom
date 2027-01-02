@@ -310,6 +310,9 @@ bool pure_where_defined(const vir::Function *f, const vir::Insn &in);
  * (z = s = w: nothing known; other types: 64).  It builds the CFG; false if that fails. */
 bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
+/* the number that the i32 or i64 value v always is, by its operands' known bits (proven-value.cpp) */
+std::optional<uint64_t> value_proven(vir::Function *f, uint32_t v);
+
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
 /* a constant added in front of an index is added behind it (vir/pass/row-offsets.cpp) */

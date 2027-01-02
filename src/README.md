@@ -115,7 +115,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
   and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
   Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
-  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
+  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `proven-value.cpp` (the number that a value always is, for an operand of inline assembly), `known-bits.cpp` (known bits of
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
@@ -166,7 +166,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   caller does lane by lane.
   `codegen/gen/wide-values.cpp` (`include/codegen/wide-values.h`): `__int128`, x87's `long double`, binary128 and the
   halves as objects, their operators, conversions and run-time calls, for those front ends too.
-  `codegen/gen/atomic-code.cpp` is atomic objects; `codegen/gen/vector-code.cpp` is a vector's object and its operators
+  `codegen/gen/atomic-code.cpp` is atomic objects; `codegen/vir/assembly-code.cpp` is inline assembly; `codegen/gen/vector-code.cpp` is a vector's object and its operators
   over `lane-operations.h`; the builtins that are
   x86-64 instructions are in `arch/x64/codegen/builtin-code.cpp` (`include/codegen/x86-builtins.h`).
   Every walker function is a template over its target (`walk/target.h`: the

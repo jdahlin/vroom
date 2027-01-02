@@ -230,7 +230,8 @@ char *check_constant_control(const char *text, bool arm, int level)
         bool memory_read = false;
         Match m, n;
         if (!arm) {
-            char *direct = text_format(R"(\bmovl\s+%s\(%%rip\))", p.symbol);
+            char *direct =
+                text_format(R"(\bmov(?:l|slq)\s+%s\(%%rip\))", p.symbol);
             char *addr =
                 text_format(R"(\bleaq\s+%s\(%%rip\),\s*%%(\w+))", p.symbol);
             memory_read = found(direct, body, length, 0, &m);
@@ -269,7 +270,9 @@ char *check_constant_control(const char *text, bool arm, int level)
                                w.group_end[1] - w.group_begin[1]);
                         word[w.group_end[1] - w.group_begin[1]] = 0;
                         unsigned long v = strtoul(word, nullptr, 16);
-                        if ((v & 0xfffffc00UL) == 0x88dffc00UL &&
+                        /* (ldar, and ldr: what a relaxed load needs) */
+                        const unsigned long load = v & 0xfffffc00UL;
+                        if ((load == 0x88dffc00UL || load == 0xb9400000UL) &&
                             static_cast<int>((v >> 5) & 31) == reg)
                             memory_read = true;
                     }
@@ -606,6 +609,8 @@ void decode(Decoder *d, const char *text)
                     access_note(d, false, address_of(d, src), {});
                     access_note(d, true, address_of(d, dst), value_of(d, src));
                 }
+                if (!strcmp(op, "movslq"))
+                    access_note(d, false, address_of(d, src), {});
                 if (!strcmp(op, "xchgl") || !strcmp(op, "xaddl")) {
                     access_note(d, true, address_of(d, dst), value_of(d, src));
                     if (!strcmp(op, "xaddl"))
@@ -638,9 +643,11 @@ void decode(Decoder *d, const char *text)
                 unsigned long opcode = word & 0xfffffc00UL;
                 std::array<char, 8> base = {};
                 snprintf(base.data(), base.size(), "x%lu", (word >> 5) & 31);
-                if (opcode == 0x88dffc00UL || opcode == 0x885ffc00UL)
+                /* (ldar, ldaxr, ldr; stlr, stlxr, str) */
+                if (opcode == 0x88dffc00UL || opcode == 0x885ffc00UL ||
+                    opcode == 0xb9400000UL)
                     access_note(d, false, d->get(base.data()), {});
-                else if (opcode == 0x889ffc00UL ||
+                else if (opcode == 0x889ffc00UL || opcode == 0xb9000000UL ||
                          (word & 0xffe0fc00UL) == 0x8800fc00UL)
                     access_note(d, true, d->get(base.data()), {});
                 free(line);

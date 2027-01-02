@@ -668,6 +668,11 @@ void FunctionBuilder::fence()
     emit<vir::Op::Afence>(0);
 }
 
+void FunctionBuilder::barrier(vir::BarrierKind kind)
+{
+    emit<vir::Op::Barrier>(static_cast<uint16_t>(kind));
+}
+
 Value FunctionBuilder::frame_address(uint32_t level)
 {
     return emit<vir::Op::Frameaddr>(0, level);
@@ -2158,6 +2163,16 @@ void FunctionBuilder::hint(uint32_t word)
 Value FunctionBuilder::fp_control()
 {
     return emit<vir::Op::Fpcontrol>(0);
+}
+
+Value FunctionBuilder::rounding_mode()
+{
+    Value mode =
+        binary(Binary::Add, fp_control(),
+               integer(vir::Type::I64, int64_t{1} << 22), false, false);
+    mode = binary(Binary::Shr, mode, integer(vir::Type::I64, 22), false, false);
+    return binary(Binary::And, convert(mode, Scalar::I64, Scalar::I32),
+                  integer(vir::Type::I32, 3), false, false);
 }
 
 Value FunctionBuilder::crc32c(Value seed, Value data, uint32_t width_log2)

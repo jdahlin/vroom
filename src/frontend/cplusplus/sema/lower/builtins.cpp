@@ -299,12 +299,7 @@ Value Lowering::rounding_mode(FunctionBuilder &b)
         return b.binary(Binary::And, shifted, b.integer(vir::Type::I32, 3),
                         false, false);
     }
-    Value x =
-        b.binary(Binary::Add, b.fp_control(),
-                 b.integer(vir::Type::I64, int64_t{1} << 22), false, false);
-    x = b.binary(Binary::Shr, x, b.integer(vir::Type::I64, 22), false, false);
-    return b.binary(Binary::And, b.convert(x, Scalar::I64, Scalar::I32),
-                    b.integer(vir::Type::I32, 3), false, false);
+    return b.rounding_mode();
 }
 
 /* the instruction TEXT, whose one operand is the general register it writes */

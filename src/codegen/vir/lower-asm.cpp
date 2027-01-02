@@ -1148,6 +1148,38 @@ bool FunctionBuilder::asm_address_is_direct(cc::Unit *c, Value address,
     return codegen::asm_address_is_direct(c, *f, address.id, names_r12);
 }
 
+bool FunctionBuilder::asm_address_is_symbol(cc::Unit *c, Value address) const
+{
+    const vir::Insn &at = f->insns[address.id];
+    return at.op == vir::Op::Symaddr &&
+           reference_kind(at.a) == CodegenReferenceSymbol &&
+           (at.b || at.c || !codegen_symbol_needs_got(c, at.a));
+}
+
+bool FunctionBuilder::realigns_frame() const
+{
+    for (uint32_t i = 0; i < f->slot_count; i++)
+        if (f->slot[i].align > 16)
+            return true;
+    return false;
+}
+
+std::optional<uint32_t> asm_general_register(vir::Target target,
+                                             const char *name)
+{
+    int number = -1;
+    bool bad = false;
+    if (target == vir::Target::X8664linux) {
+        number = x64_asm_register_lookup(name);
+        bad = number == Rsp || number == Rbp || number >= Xmm0;
+    } else if (!vir::target_is_wasm(target)) {
+        number = asm_clobber_integer(name, &bad);
+    }
+    if (number < 0 || bad)
+        return std::nullopt;
+    return static_cast<uint32_t>(number);
+}
+
 bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
                  uint32_t &vector)
 {
@@ -1168,7 +1200,7 @@ bool asm_clobber(vir::Target target, const char *name, uint32_t &integer,
         return !bad;
     }
     return !bad && (!strcmp(name, "memory") || !strcmp(name, "cc") ||
-                    asm_clobber_is_unused(name));
+                    !strcmp(name, "unwind") || asm_clobber_is_unused(name));
 }
 
 uint32_t asm_stand_in_bits(vir::Target target, uint32_t reg)

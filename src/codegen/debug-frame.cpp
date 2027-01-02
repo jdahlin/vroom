@@ -436,6 +436,21 @@ uint32_t debug_location_decode(const CodegenContext *e, uint32_t *location)
     return e->debug_inline_locations[k].inline_call;
 }
 
+uint32_t instruction_location(const CodegenContext *e, const vir::Function &f,
+                              const vir::Insn *in)
+{
+    const auto v = static_cast<uint32_t>(in - f.insns);
+    uint32_t location = 0;
+    for (const vir::Location &run :
+         common::vspan(f.locations, f.location_count)) {
+        if (run.first > v)
+            break;
+        location = run.source_location;
+    }
+    debug_location_decode(e, &location);
+    return location;
+}
+
 /* a new block scope, current, inside the current one */
 void codegen_debug_scope_open(CodegenContext *e)
 {

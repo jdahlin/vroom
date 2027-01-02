@@ -138,7 +138,7 @@ class AtomicCode
                    Scalar held);
     void combined_words(AtomicOperation::Kind kind, Value old, Value operand,
                         Value made, bool is_signed);
-    void combined_floats(AtomicOperation::Kind kind, WideKind wide, Value old,
+    void combined_floats(AtomicOperation::Kind kind, WideKind of, Value old,
                          Value operand, Value made);
     void choose(Value replaces, Value made, Value old, Value operand,
                 uint32_t bytes);

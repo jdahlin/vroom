@@ -5,8 +5,10 @@
 #pragma once
 
 #include <stdint.h>
+#include <string_view>
 
 #include "common/vector.h"
+#include "port/intern.h"
 #include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/c/unit.h"
 
@@ -399,6 +401,69 @@ struct GotoTree : Tree {
     LabelId label() const
     {
         return LabelId{node().a};
+    }
+};
+class AssemblyTree : public Tree
+{
+  public:
+    /* the code generator's number for the statement */
+    uint32_t statement() const
+    {
+        return node().a;
+    }
+    uint32_t operand_count() const
+    {
+        return written().nout + written().nin;
+    }
+    /* (the outputs are the first) */
+    bool is_output(uint32_t i) const
+    {
+        return i < written().nout;
+    }
+    Tree operand(uint32_t i) const
+    {
+        return at(written().ops[i].expr);
+    }
+    const char *constraint(uint32_t i) const
+    {
+        return string(written().ops[i].constraint);
+    }
+    std::string_view name(uint32_t i) const
+    {
+        const uint32_t name = written().ops[i].name;
+        if (!name)
+            return {};
+        return {port::intern_ents[name].s, port::intern_ents[name].len};
+    }
+    const char *text() const
+    {
+        return string(written().tmpl);
+    }
+    uint32_t clobber_count() const
+    {
+        return written().nclob;
+    }
+    const char *clobber(uint32_t i) const
+    {
+        return string(written().clob[i]);
+    }
+    uint32_t label_count() const
+    {
+        return written().nlabel;
+    }
+    LabelId label(uint32_t i) const
+    {
+        return LabelId{written().labels[i]};
+    }
+
+  private:
+    const AstAsmStatement &written() const
+    {
+        return unit->asms[node().a];
+    }
+    const char *string(uint32_t number) const
+    {
+        return number ? unit->strs[number - 1].s : "";
     }
 };
 /* Expression, Return: none where a return has no value */

@@ -728,10 +728,11 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
                                          cc::AstSymbolFlagNoinline);
 }
 
-bool BackEnd::asm_address_is_direct(const codegen::gen::FunctionBuilder &b,
-                                    codegen::gen::Value address, bool names_r12)
+codegen::gen::AssemblyCode
+BackEnd::assembly_code(codegen::gen::FunctionBuilder &b,
+                       bool has_vector_registers)
 {
-    return b.asm_address_is_direct(&unit, address, names_r12);
+    return {b, &unit, target(), has_vector_registers};
 }
 
 void BackEnd::thread_model(Symbol object, ThreadModel model)

@@ -44,6 +44,7 @@ import :context;
 extern "C++" {
 #include "vir/all.h"
 #include "codegen/x86-stencil.h"
+#include "codegen/assembly-code.h"
 #include "codegen/atomic-code.h"
 #include "codegen/big-integers.h"
 #include "codegen/builtin-code.h"

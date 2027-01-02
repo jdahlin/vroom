@@ -571,6 +571,11 @@ Value Lowering::builtin(BuiltinTree e)
     /* (after the prologue, as clang) */
     case BuiltinId::StackAddress:
         return b->stack_save();
+    /* (x86-64's is in the front end's tree: the x87 control word's) */
+    case BuiltinId::FltRounds:
+        if (target != vir::Target::A64Linux)
+            break;
+        return b->rounding_mode();
     case BuiltinId::ReturnAddress:
     case BuiltinId::FrameAddress: {
         const auto level = constant(arguments[0]);

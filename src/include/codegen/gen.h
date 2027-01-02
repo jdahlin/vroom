@@ -216,6 +216,9 @@ uint32_t asm_vector_stand_in_bits(vir::Target target, uint32_t reg);
    it names no such register */
 std::optional<uint32_t> asm_vector_register(vir::Target target,
                                             const char *name);
+/* ... and of the general register, which the function can give up */
+std::optional<uint32_t> asm_general_register(vir::Target target,
+                                             const char *name);
 /* [impl.clang] whether a letter of constraint takes an inline asm's integer
    constant value, of a type of bits bits (_Bool: 1), as an immediate; printed:
    what its text has, the bits sign-extended (an unsigned type's too), or for
@@ -595,6 +598,11 @@ class FunctionBuilder
        register (`names_r12`: the statement names that register) */
     bool asm_address_is_direct(cc::Unit *c, Value address,
                                bool names_r12) const;
+    /* `address` is a symbol's, which no table has to be read for */
+    bool asm_address_is_symbol(cc::Unit *c, Value address) const;
+    /* a slot asks for more alignment than the stack has: its frame needs a
+       register for the slots' base */
+    bool realigns_frame() const;
     /* an x86 builtin's stencil asm (codegen::X86StencilCode's code and
        constants), the block of its result and operands at block */
     void stencil(uint32_t code, Value block, uint32_t constants);
@@ -787,6 +795,8 @@ class FunctionBuilder
     void hint(uint32_t word);
     /* arm64's floating-point control register (FPCR), an i64 */
     Value fp_control();
+    /* FLT_ROUNDS by it, an i32: (FPCR + (1 << 22)) >> 22 & 3, as clang */
+    Value rounding_mode();
     /* a CRC32C updated with the low 1 << width_log2 bytes of data (x86's
        crc32 instruction, arm64's crc32c), as a 64-bit value */
     Value crc32c(Value seed, Value data, uint32_t width_log2);
@@ -886,6 +896,8 @@ class FunctionBuilder
     /* the same bits as type to (i32 with f32, i64 with f64) */
     Value bitcast(Value a, vir::Type to);
     void fence();
+    /* an instruction of no operands that reads and writes all exposed memory; Compiler: none */
+    void barrier(vir::BarrierKind kind);
     /* __builtin_frame_address, __builtin_return_address */
     Value frame_address(uint32_t level);
     /* the frame Windows' _setjmp is told (virbuild_jump_frame()) */
