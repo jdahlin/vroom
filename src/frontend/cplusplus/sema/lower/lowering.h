@@ -1184,7 +1184,7 @@ class Lowering
     Optional<codegen::gen::Value> last_old_left;
     /* ... and the value of the ++E or --E lowered last, of a scalar */
     Optional<codegen::gen::Value> last_stored;
-    BackEnd::VectorRegisters vectors;
+    codegen::gen::VectorRegisters vectors;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

@@ -49,6 +49,7 @@ extern "C++" {
 #include "codegen/wide-values.h"
 #include "codegen/emit.h"
 #include "codegen/lane-operations.h"
+#include "codegen/vector-code.h"
 #include "codegen/initializer-section.h"
 #include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/c/ast-builder.h"

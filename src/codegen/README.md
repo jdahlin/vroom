@@ -7,7 +7,7 @@ From a front end to VIR, and from allocated VIR to machine records. C comes as a
 | [walk/](walk/) | the walker over C's AST |
 | [vir/](vir/) | the walker's VIR builder (`lower-*.cpp`), the pass table, the pipeline and what both lowerings share (`lowering-driver.cpp`), which functions call each other in a circle (`recursion-groups.cpp`), `-g` through functions kept as VIR (`debug-saved.cpp`); the passes are in [../vir/pass/](../vir/pass/) |
 | [rec/](rec/) | machine records and the clean-ups both CPUs share |
-| [gen/](gen/) | `FunctionBuilder`: the library that builds VIR, used by every front end; `wide-values.cpp`, `big-integers.cpp` and `builtin-code.cpp` compute what VIR has no scalar of, and the builtins that are operations |
+| [gen/](gen/) | `FunctionBuilder`: the library that builds VIR, used by every front end; `wide-values.cpp`, `big-integers.cpp` and `builtin-code.cpp` compute what VIR has no scalar of, and the builtins that are operations; `vector-code.cpp` is the code of vectors |
 | [opt/](opt/) | choices the walker makes on C's AST (division by constants, unused initializers), and tail calls |
 | [flow/](flow/) | control flow over machine records |
 

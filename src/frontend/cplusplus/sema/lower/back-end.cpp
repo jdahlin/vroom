@@ -189,7 +189,7 @@ void BackEnd::returns_int32(Symbol function)
             &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Int)));
 }
 
-BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
+codegen::gen::VectorRegisters BackEnd::vector_registers(Symbol function)
 {
     uint32_t s = function.reference();
     return {.bytes = cc::ast_builder_vector_bytes(&unit, s),

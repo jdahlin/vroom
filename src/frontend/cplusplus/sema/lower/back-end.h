@@ -133,17 +133,7 @@ class BackEnd final : public codegen::gen::LaneTables
     {
     }
     vir::Target target() const;
-    /* the widest vector register the function uses, and the widest with
-       integer instructions, in bytes (x86-64: 0 without SSE2) */
-    struct VectorRegisters {
-        uint32_t bytes = 16;
-        uint32_t integer_bytes = 16;
-        /* pshufb is there */
-        bool byte_shuffle = false;
-        /* WebAssembly with simd128 */
-        bool is_wasm = false;
-    };
-    VectorRegisters vector_registers(Symbol function);
+    codegen::gen::VectorRegisters vector_registers(Symbol function);
     uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     bool has_x86_feature(Symbol function, const char *name);
     /* -ffp-contract is not off; the function's target has a fused
